@@ -1,12 +1,27 @@
 import { EventEmitter } from 'node:events';
-import { createServer } from 'node:net';
+import { connect } from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import startTestApi, { apiEnvironment, apiUrl, grantRole, testSchemaVariable } from './browser/testApi';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
 vi.mock('node:fs', () => ({ openSync: vi.fn(() => 99), closeSync: vi.fn() }));
+vi.mock('node:net', () => ({ connect: vi.fn() }));
 
+/** The port probe completes through the same socket events as node:net, without connecting to a real server. */
+function fakePortConnection(listening = false) {
+  const socket = Object.assign(new EventEmitter(), { destroy: vi.fn() });
+  vi.mocked(connect).mockImplementation(() => {
+    queueMicrotask(() => {
+      if (listening) socket.emit('connect');
+      else socket.emit('error', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+    });
+    return socket as unknown as ReturnType<typeof connect>;
+  });
+  return socket;
+}
+
+let portSocket: ReturnType<typeof fakePortConnection>;
 const psql = vi.mocked(execFileSync);
 const sqlSent = () => psql.mock.calls.map(([, , options]) => String((options as { input: string }).input));
 
@@ -29,6 +44,7 @@ function databaseAnswers(migrated: 't' | 'f') {
 }
 
 beforeEach(() => {
+  portSocket = fakePortConnection();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
 });
 
@@ -62,13 +78,11 @@ describe('apiEnvironment', () => {
 
 describe('startTestApi', () => {
   it('refuses to start while another process holds the API port, before touching the database', async () => {
-    const occupant = createServer();
-    await new Promise<void>((resolve) => occupant.listen(Number(new URL(apiUrl).port), '127.0.0.1', resolve));
-    try {
-      await expect(startTestApi()).rejects.toThrow(`${apiUrl} is already in use`);
-    } finally {
-      await new Promise((resolve) => occupant.close(resolve));
-    }
+    portSocket = fakePortConnection(true);
+
+    await expect(startTestApi()).rejects.toThrow(`${apiUrl} is already in use`);
+    expect(connect).toHaveBeenCalledWith(Number(new URL(apiUrl).port), new URL(apiUrl).hostname);
+    expect(portSocket.destroy).toHaveBeenCalledOnce();
     expect(psql).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();
   });
@@ -78,6 +92,8 @@ describe('startTestApi', () => {
     fakeApiProcess(false);
 
     const stop = await startTestApi();
+    expect(connect).toHaveBeenCalledWith(Number(new URL(apiUrl).port), new URL(apiUrl).hostname);
+    expect(portSocket.destroy).toHaveBeenCalledOnce();
     const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
     const role = env?.DB_USERNAME;
     expect(role).toMatch(/^mw_browser_[0-9a-f]{12}$/);
