@@ -1,0 +1,38 @@
+name: Isolated test database
+description: Install psql 18 and create a disposable role and schema on medi_wish_test
+runs:
+  using: composite
+  steps:
+    - name: Install pinned PostgreSQL client
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo install -d /usr/share/postgresql-common/pgdg
+        curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+        echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+        sudo apt-get update
+        sudo apt-get install --no-install-recommends -y postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2
+        /usr/lib/postgresql/18/bin/psql --version
+        echo '/usr/lib/postgresql/18/bin' >> "$GITHUB_PATH"
+    - name: Create role and schema
+      shell: bash
+      run: |
+        set -euo pipefail
+        role="mw_ci_$(openssl rand -hex 6)"
+        password="$(openssl rand -base64 24)"
+        echo "::add-mask::$password"
+        # Public disposable container credential, never a repository or production secret.
+        PGPASSWORD=ci-local-only psql -X -h 127.0.0.1 -p 5432 -U postgres -d medi_wish_test -v ON_ERROR_STOP=1 \
+          -c "CREATE ROLE \"$role\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$password'; GRANT CONNECT, CREATE ON DATABASE medi_wish_test TO \"$role\"; CREATE SCHEMA \"$role\" AUTHORIZATION \"$role\";"
+        {
+          echo 'TEST_DB_HOST=127.0.0.1'
+          echo 'TEST_DB_PORT=5432'
+          echo 'TEST_DB_NAME=medi_wish_test'
+          echo "TEST_DB_USERNAME=$role"
+          echo "TEST_DB_PASSWORD=$password"
+          echo 'DB_HOST=127.0.0.1'
+          echo 'DB_PORT=5432'
+          echo 'DB_NAME=medi_wish_test'
+          echo "DB_USERNAME=$role"
+          echo "DB_PASSWORD=$password"
+        } >> "$GITHUB_ENV"

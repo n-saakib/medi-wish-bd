@@ -3,10 +3,12 @@
 This directory mirrors the checked-in backend build and source tree. Each page documents one source file or build file and is kept beside the same relative path under `docs`:
 
 - `pom.xml` is documented by [`pom.xml.md`](pom.xml.md).
+- The executable shell wrapper is documented by [`mvnw.md`](mvnw.md).
+- The verified Maven distribution is documented by [`.mvn/wrapper/maven-wrapper.properties.md`](.mvn/wrapper/maven-wrapper.properties.md).
 - `src/main` contains runtime code, configuration, migrations and messages.
 - `src/test` contains unit, integration, compatibility and safety tests.
 
-The source files remain the executable source of truth. A mirrored page records the current purpose, behavior, reasoning, use cases and test boundary for that file. When a source file changes, update its matching page in the same change. The Maven wrapper and generated `target/` output are build tooling or generated artifacts, so they are outside this source mirror.
+The source files remain the executable source of truth. A mirrored page records the current purpose, behavior, reasoning, use cases and test boundary for that file. When a source file changes, update its matching page in the same change. Changed wrapper scripts and configuration have matching pages; generated `target/` output remains outside the source mirror.
 
 ## Architecture maps
 
@@ -14,6 +16,7 @@ The source files remain the executable source of truth. A mirrored page records 
 | --- | --- |
 | Database architecture | [`db-architecture.md`](db-architecture.md) |
 | Backend code architecture | [`code-architecture.md`](code-architecture.md) |
+| Continuous integration and its acceptance checks (`ci/Test-CiAcceptance.ps1`), with smoke and browser port guards at their job boundaries | [`ci.md`](ci.md) |
 
 ## Runtime map
 
@@ -35,6 +38,7 @@ The source files remain the executable source of truth. A mirrored page records 
 
 | Boundary | Documentation |
 | --- | --- |
+| CI workflow policy and regression tests | [`CiWorkflowPolicy.java.md`](src/test/java/bd/mediwish/build/CiWorkflowPolicy.java.md), [`CiWorkflowPolicyTest.java.md`](src/test/java/bd/mediwish/build/CiWorkflowPolicyTest.java.md) |
 | Health and restart behavior, including denied-route error bounds, HEAD checks, CSRF-before-authorization, redaction and request correlation | [`HealthIT.java.md`](src/test/java/bd/mediwish/health/HealthIT.java.md) |
 | Integration harness: run-owned test schema, role safety, application launch under the `test` profile and shared response assertions | [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md), [`TestDatabaseGuardTest.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabaseGuardTest.java.md), [`TestApplication.java.md`](src/test/java/bd/mediwish/testsupport/TestApplication.java.md), [`ApiAssertions.java.md`](src/test/java/bd/mediwish/testsupport/ApiAssertions.java.md) — safe database, version, role and privilege guard failures are reported separately |
 | Connection-loss simulation | [`DisconnectableTcpProxy.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxy.java.md), [`DisconnectableTcpProxyTest.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxyTest.java.md) |

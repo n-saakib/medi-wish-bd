@@ -34,3 +34,7 @@ The frontend uses the Next App Router with server components and request-scoped 
 ## Use and verification
 
 Use `npm ci` from `frontend/` for a clean lockfile installation, then `npm run verify` before handing off frontend changes. Set `MEDI_WISH_API_URL` only for integration tests or the health probe; it is not needed for the unit suite or build.
+
+## Integration evidence output
+
+The `test:integration` script selects Vitest's verbose reporter so CI and the local acceptance harness can verify that the health, session, CLI and denied-path suites actually ran by their file names. The existing `npm run test:integration` command still runs the complete integration project; reporting changes no test selection or assertion.

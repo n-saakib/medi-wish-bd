@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { probeHealth } from '../src/lib/health.ts';
+import { probeHealth, waitForHealth } from '../src/lib/health.ts';
 
 describe('public health probe', () => {
   it('reports a live and ready API using only its public statuses', async () => {
@@ -46,4 +46,91 @@ describe('public health probe', () => {
     const result = await probeHealth('http://localhost:8080', { fetch: async () => response() });
     expect(result).toEqual({ liveness: 'invalid-response', readiness: 'invalid-response' });
   });
+});
+
+it('waitForHealth returns immediately when both health groups are up', async () => {
+  let elapsed = 0;
+  const result = await waitForHealth('http://localhost:8080', {
+    timeoutMs: 3000,
+    intervalMs: 1000,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms; },
+    probe: async () => ({ liveness: 'up', readiness: 'up' }),
+  });
+  expect(result).toEqual({ liveness: 'up', readiness: 'up' });
+  expect(elapsed).toBe(0);
+});
+it('waitForHealth retries readiness until healthy and reports only state changes', async () => {
+  let elapsed = 0;
+  const changes: unknown[] = [];
+  const result = await waitForHealth('http://localhost:8080', {
+    timeoutMs: 3000,
+    intervalMs: 1000,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms; },
+    probe: async () => ({ liveness: 'up', readiness: elapsed < 2000 ? 'down' : 'up' }),
+    onChange: (state) => changes.push(state),
+  });
+  expect(result).toEqual({ liveness: 'up', readiness: 'up' });
+  expect(elapsed).toBe(2000);
+  expect(changes).toEqual([
+    { liveness: 'up', readiness: 'down' },
+    { liveness: 'up', readiness: 'up' },
+  ]);
+});
+it('waitForHealth bounds requests and sleep by the remaining deadline', async () => {
+  let elapsed = 0;
+  const budgets: number[] = [];
+  const result = await waitForHealth('http://localhost:8080', {
+    timeoutMs: 1500,
+    intervalMs: 1000,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms; },
+    probe: async (_url, options) => {
+      budgets.push(options.timeoutMs!);
+      elapsed += 600;
+      return { liveness: 'unavailable', readiness: 'unavailable' };
+    },
+  });
+  expect(result).toEqual({ liveness: 'unavailable', readiness: 'unavailable' });
+  expect(elapsed).toBe(1500);
+  expect(budgets).toEqual([1500]);
+});
+it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])('waitForHealth rejects an invalid timeout %s', async (timeoutMs) => {
+  await expect(waitForHealth('http://localhost:8080', { timeoutMs })).rejects.toThrow(RangeError);
+});
+
+it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])('waitForHealth rejects an invalid retry interval %s', async (intervalMs) => {
+  await expect(waitForHealth('http://localhost:8080', { timeoutMs: 1000, intervalMs })).rejects.toThrow(RangeError);
+});
+it('waitForHealth treats a probe rejection as unavailable without exposing its reason', async () => {
+  let elapsed = 0;
+  const changes: unknown[] = [];
+  const result = await waitForHealth('http://synthetic-user:synthetic-secret@localhost:8080', {
+    timeoutMs: 1000,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms; },
+    probe: async () => { throw new Error('Synthetic backend credential or body'); },
+    onChange: (state) => changes.push(state),
+  });
+  expect(result).toEqual({ liveness: 'unavailable', readiness: 'unavailable' });
+  expect(changes).toEqual([{ liveness: 'unavailable', readiness: 'unavailable' }]);
+  expect(elapsed).toBe(1000);
+});
+it('waitForHealth stops when a failed probe consumes the remaining budget', async () => {
+  let elapsed = 0;
+  const budgets: number[] = [];
+  const result = await waitForHealth('http://localhost:8080', {
+    timeoutMs: 2500,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms; },
+    probe: async (_url, options) => {
+      budgets.push(options.timeoutMs!);
+      elapsed += budgets.length === 1 ? 600 : 900;
+      return { liveness: 'up', readiness: 'invalid-response' };
+    },
+  });
+  expect(result).toEqual({ liveness: 'up', readiness: 'invalid-response' });
+  expect(elapsed).toBe(2500);
+  expect(budgets).toEqual([2500, 900]);
 });

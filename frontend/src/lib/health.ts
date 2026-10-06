@@ -24,3 +24,41 @@ export async function probeHealth(baseUrl: string, options: ProbeOptions = {}): 
   const [liveness, readiness] = await Promise.all([check('liveness'), check('readiness')]);
   return { liveness, readiness };
 }
+
+type WaitOptions = {
+  timeoutMs: number;
+  intervalMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  probe?: (baseUrl: string, options: ProbeOptions) => Promise<HealthResult>;
+  onChange?: (result: HealthResult) => void;
+};
+
+export async function waitForHealth(baseUrl: string, options: WaitOptions): Promise<HealthResult> {
+  const intervalMs = options.intervalMs ?? 1000;
+  if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0
+    || !Number.isInteger(intervalMs) || intervalMs <= 0) {
+    throw new RangeError('Health wait durations must be positive integer milliseconds.');
+  }
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const probe = options.probe ?? probeHealth;
+  const deadline = now() + options.timeoutMs;
+  let previous: HealthResult | undefined;
+  while (true) {
+    let result: HealthResult;
+    try {
+      result = await probe(baseUrl, { timeoutMs: Math.max(1, Math.min(3000, deadline - now())) });
+    } catch {
+      result = { liveness: 'unavailable', readiness: 'unavailable' };
+    }
+    if (result.liveness !== previous?.liveness || result.readiness !== previous?.readiness) {
+      options.onChange?.(result);
+    }
+    if (result.liveness === 'up' && result.readiness === 'up') return result;
+    if (now() >= deadline) return result;
+    previous = result;
+    await sleep(Math.min(intervalMs, deadline - now()));
+    if (now() >= deadline) return result;
+  }
+}

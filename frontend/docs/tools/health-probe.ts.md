@@ -2,16 +2,18 @@
 
 Source: [`../../tools/health-probe.ts`](../../tools/health-probe.ts)
 
-## Purpose
+## Purpose and behavior
 
-This is the command-line adapter for the reusable `probeHealth` function. It gives local development, CI, and deployment checks a process exit code without duplicating HTTP or response-validation logic.
+The CLI reads `MEDI_WISH_API_URL`, defaulting to `http://127.0.0.1:8080`. With no arguments, it preserves the existing one-shot contract: print the normalized liveness/readiness JSON and exit `0` when both are `up`, otherwise `1`.
 
-## Behavior
+`node tools/health-probe.ts --wait 90` checks immediately and retries every second for at most 90 seconds through `waitForHealth`. It prints only changed normalized states (`waiting: up/down`, for example), ending in `healthy` when both groups are up. It exits `0` for healthy and `1` at the deadline. URLs, credentials, response bodies, headers and exception details never appear in output.
 
-The script reads `MEDI_WISH_API_URL`, defaulting to `http://127.0.0.1:8080` for the standard local backend. It awaits `probeHealth`, prints only the compact JSON result, and sets `process.exitCode` to `0` only when both liveness and readiness are `up`; every other state returns `1`.
+`--wait` accepts one integer from 1 through 600. Missing values, nonnumeric or fractional values, out-of-range values and unknown or extra arguments produce only the fixed usage message on stderr and exit `2`, before any HTTP request.
 
-Keeping the output to the two normalized states makes the command safe to consume in logs and automation. Detailed backend diagnostics remain behind the backend’s own protected operational surfaces.
+## Verification
 
-## Use cases and verification
+`tests/health-probe.integration.test.ts` runs the real CLI with controlled loopback HTTP fixtures: one-shot success/degraded readiness, argument validation, immediate and delayed startup, deadline expiry, and safe output for body/header/URL credentials. Run it with `npx vitest run --project integration tests/health-probe.integration.test.ts`; it requires no backend. Health unit tests exercise the waiting clock and HTTP normalization separately. The full integration suite also checks the real backend.
 
-Use `npm run probe` while the backend is running locally or in a deployment health step. The health unit tests verify the imported function, and the live-backend integration test checks the endpoint boundary. `tests/health-probe.integration.test.ts` launches this actual script against a controlled local HTTP fixture and verifies normalized output plus exit codes for healthy and degraded readiness states without requiring a backend.
+## Recorded verification
+
+Post-review verification on 2026-10-05 over base `8b6924c`: all 14 controlled CLI tests passed; the real-backend `--wait 90` probe exited 0 before the 18-test integration suite passed. After stopping that task-owned backend, `--wait 1` printed normalized unavailable states and exited 1. Node 24.21.0 / npm 11.19.0 were used.

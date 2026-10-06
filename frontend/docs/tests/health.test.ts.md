@@ -19,3 +19,11 @@ The tests therefore protect both operational behavior and the health endpoint’
 ## Verification
 
 Run from `frontend/` with `npm run test:unit`. The Vitest configuration includes this file in the `unit` project and excludes files whose names end in `.integration.test.ts`.
+
+## Startup waiting
+
+The exported `waitForHealth` boundary is tested with a fake clock, sleep and probe. Cases cover immediate success; readiness retries; reporting only changed statuses; truncating sleeps and request timeouts to the remaining deadline; stopping after a probe consumes the budget; safe normalization of a rejected probe; and rejection of zero, negative, fractional and nonfinite timeout/interval values. These waiting tests use no real delay or network.
+
+## Recorded verification
+
+Post-review verification on 2026-10-05 over base `8b6924c`: this file passed 23 tests, and `npm run verify` passed lint, typecheck, all 270 unit tests and the production build with Node 24.21.0 / npm 11.19.0.

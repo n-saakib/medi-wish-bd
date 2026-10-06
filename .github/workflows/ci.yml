@@ -1,0 +1,328 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [dev, test, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  JAVA_VERSION: '25.0.4.1+1'
+  NODE_VERSION: '24.21.0'
+  PG_IMAGE: postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+        env:
+          # Public disposable service credential on this runner only.
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: medi_wish_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medi_wish_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '${{ env.JAVA_VERSION }}'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/wrapper/maven-wrapper.properties
+      - name: Resolved versions
+        run: |
+          echo "Runner $ImageOS $ImageVersion"
+          java -version
+      - uses: ./.github/actions/test-db
+      - name: Unit and integration tests
+        working-directory: backend
+        run: ./mvnw -B -ntp verify
+      - name: Compatibility profile
+        working-directory: backend
+        run: ./mvnw -B -ntp -Pcompatibility verify
+      - name: Package jar
+        working-directory: backend
+        run: ./mvnw -B -ntp -DskipTests package
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: backend-jar
+          path: backend/target/medi-wish.jar
+          retention-days: 1
+          if-no-files-found: error
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: backend-reports
+          path: |
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
+          retention-days: 7
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Resolved versions
+        working-directory: frontend
+        run: |
+          echo "Runner $ImageOS $ImageVersion"
+          node --version
+          npm --version
+          test "$(npm --version)" = "$(node -p "require('./package.json').packageManager.slice(4)")"
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint, types, units and build
+        working-directory: frontend
+        run: npm run verify
+  api-smoke:
+    needs: [backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      SERVER_ADDRESS: 127.0.0.1
+      SERVER_PORT: '8080'
+      APP_AUTH_COOKIE_SECURE: 'false'
+      MEDI_WISH_API_URL: http://127.0.0.1:8080
+    services:
+      postgres:
+        image: postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+        env:
+          # Public disposable service credential on this runner only.
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: medi_wish_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medi_wish_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '${{ env.JAVA_VERSION }}'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Resolved versions
+        working-directory: frontend
+        run: |
+          echo "Runner $ImageOS $ImageVersion"
+          java -version
+          node --version
+          npm --version
+          test "$(npm --version)" = "$(node -p "require('./package.json').packageManager.slice(4)")"
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - uses: ./.github/actions/test-db
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: backend-jar
+          path: backend/target
+      - name: Generate runtime keys
+        run: |
+          jwt="$(openssl rand -base64 32)"
+          mfa="$(openssl rand -base64 32)"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$mfa"
+          { echo "APP_AUTH_JWT_SECRET=$jwt"; echo "APP_AUTH_MFA_SECRET_KEY=$mfa"; } >> "$GITHUB_ENV"
+      - name: Start API
+        run: |
+          java -jar backend/target/medi-wish.jar > smoke-backend.log 2>&1 &
+          echo "$!" > smoke-backend.pid
+      - name: Wait for health
+        working-directory: frontend
+        run: node tools/health-probe.ts --wait 90
+      - name: HTTP journey and denied paths
+        working-directory: frontend
+        run: npm run test:integration
+      - name: Stop API
+        if: always()
+        run: |
+          if test -f smoke-backend.pid; then
+            pid="$(cat smoke-backend.pid)"
+            if kill -0 "$pid" 2>/dev/null; then
+              kill "$pid"
+              while kill -0 "$pid" 2>/dev/null; do sleep 1; done
+            fi
+          fi
+      - name: Withhold unsafe smoke log
+        if: always()
+        run: |
+          set -euo pipefail
+          if test -f smoke-backend.log; then
+            unsafe=0
+            for value in "$DB_PASSWORD" "$APP_AUTH_JWT_SECRET" "$APP_AUTH_MFA_SECRET_KEY"; do
+              if test -n "$value" && grep -Fq -- "$value" smoke-backend.log; then unsafe=1; fi
+            done
+            if grep -Eiq '(password|secret|otp)[[:space:]]*[:=]' smoke-backend.log; then unsafe=1; fi
+            if test "$unsafe" = 1; then
+              echo 'Withheld: smoke log contains sensitive diagnostics.' > smoke-backend.log
+              exit 1
+            fi
+          fi
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: smoke-log
+          path: smoke-backend.log
+          retention-days: 7
+  browser:
+    needs: [backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: '5432'
+      TEST_DB_ADMIN: postgres
+      PGPASSWORD: ci-local-only
+      PSQL: /usr/lib/postgresql/18/bin/psql
+    services:
+      postgres:
+        image: postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+        env:
+          # Public disposable service credential on this runner only.
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: medi_wish_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medi_wish_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '${{ env.JAVA_VERSION }}'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Resolved versions
+        working-directory: frontend
+        run: |
+          echo "Runner $ImageOS $ImageVersion"
+          java -version
+          node --version
+          npm --version
+          test "$(npm --version)" = "$(node -p "require('./package.json').packageManager.slice(4)")"
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install pinned PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2
+          /usr/lib/postgresql/18/bin/psql --version
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: backend-jar
+          path: backend/target
+      - name: Install browser channels
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chrome msedge
+          google-chrome --version
+          microsoft-edge --version
+      - name: Browser journeys
+        working-directory: frontend
+        run: |
+          set -o pipefail
+          npm run test:browser 2>&1 | tee playwright-output.log
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: browser-output
+          path: frontend/playwright-output.log
+          retention-days: 7
+  migration-upgrade:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      SPRING_PROFILES_ACTIVE: test
+      SERVER_ADDRESS: 127.0.0.1
+      SERVER_PORT: '8080'
+      APP_AUTH_COOKIE_SECURE: 'false'
+    services:
+      postgres:
+        image: postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+        env:
+          # Public disposable service credential on this runner only.
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: medi_wish_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medi_wish_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '${{ env.JAVA_VERSION }}'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/wrapper/maven-wrapper.properties
+      - name: Resolved versions
+        run: |
+          echo "Runner $ImageOS $ImageVersion"
+          java -version
+      - uses: ./.github/actions/test-db
+      - name: Generate runtime keys
+        run: |
+          jwt="$(openssl rand -base64 32)"
+          mfa="$(openssl rand -base64 32)"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$mfa"
+          { echo "APP_AUTH_JWT_SECRET=$jwt"; echo "APP_AUTH_MFA_SECRET_KEY=$mfa"; } >> "$GITHUB_ENV"
+      - name: Check out immutable PR base
+        run: git worktree add --detach base "$BASE_SHA"
+      - name: Package PR base
+        working-directory: base/backend
+        run: sh ./mvnw -B -ntp -DskipTests package
+      - name: Package candidate
+        working-directory: backend
+        run: ./mvnw -B -ntp -DskipTests package
+      - name: Migrate base schema
+        run: java -jar base/backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false
+      - name: Upgrade candidate schema
+        run: java -jar backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false
+      - name: Repeat candidate migration
+        run: java -jar backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false
