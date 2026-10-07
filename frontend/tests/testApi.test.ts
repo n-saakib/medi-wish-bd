@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { EventEmitter, getEventListeners } from 'node:events';
 import { connect } from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -109,6 +109,71 @@ describe('startTestApi', () => {
     expect(process.env[testSchemaVariable]).toBeUndefined();
   });
 
+  it('refuses allocation when the runner was cancelled before setup loaded', async () => {
+    databaseAnswers('t');
+    fakeApiProcess(false);
+    vi.stubEnv('MEDI_WISH_BROWSER_CANCELLED', '1');
+    let stop: (() => Promise<void>) | undefined;
+    try {
+      const starting = startTestApi();
+      stop = await starting.catch(() => undefined);
+      await expect(starting).rejects.toThrow('cancelled during startup');
+      expect(psql).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+      expect(getEventListeners(process, 'medi-wish-browser-cancel')).toHaveLength(0);
+    } finally {
+      await stop?.();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('refuses allocation when cancelled during the initial port probe', async () => {
+    databaseAnswers('t');
+    fakeApiProcess(false);
+    const socket = Object.assign(new EventEmitter(), { destroy: vi.fn() });
+    vi.mocked(connect).mockReturnValue(socket as unknown as ReturnType<typeof connect>);
+    const starting = startTestApi();
+    let stop: (() => Promise<void>) | undefined;
+    try {
+      const cleanup = getEventListeners(process, 'medi-wish-browser-cancel');
+      expect(cleanup).toHaveLength(1);
+      await Promise.all(cleanup.map(listener => listener()));
+      socket.emit('error', new Error('connection refused'));
+      await expect(starting).rejects.toThrow('cancelled during startup');
+      expect(psql).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+      expect(socket.destroy).toHaveBeenCalledOnce();
+      expect(getEventListeners(process, 'medi-wish-browser-cancel')).toHaveLength(0);
+    } finally {
+      if (socket.listenerCount('error')) socket.emit('error', new Error('connection refused'));
+      stop = await starting.catch(() => undefined);
+      await stop?.();
+    }
+  });
+  it('releases the API and role when cancellation arrives before readiness returns', async () => {
+    databaseAnswers('t');
+    fakeApiProcess(false);
+    let ready!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { ready = resolve; })));
+    const starting = startTestApi();
+    let stop: (() => Promise<void>) | undefined;
+    try {
+      await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+      const cleanup = getEventListeners(process, 'medi-wish-browser-cancel');
+      expect(cleanup).toHaveLength(1);
+      await Promise.all(cleanup.map(listener => listener()));
+      expect(sqlSent().at(-1)).toMatch(/DROP ROLE mw_browser_[0-9a-f]{12};/);
+      expect(process.env[testSchemaVariable]).toBeUndefined();
+      ready(new Response(null, { status: 200 }));
+      await expect(starting).rejects.toThrow('cancelled during startup');
+      expect(sqlSent().filter(sql => sql.includes('DROP ROLE'))).toHaveLength(1);
+      expect(getEventListeners(process, 'medi-wish-browser-cancel')).toHaveLength(0);
+    } finally {
+      ready(new Response(null, { status: 200 }));
+      stop = await starting.catch(() => undefined);
+      await stop?.();
+    }
+  });
   it('replaces an inherited MFA key with its own', async () => {
     databaseAnswers('t');
     fakeApiProcess(false);

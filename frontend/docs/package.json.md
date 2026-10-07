@@ -28,7 +28,7 @@ The frontend uses the Next App Router with server components and request-scoped 
 | `test` / `test:unit` | Runs the Vitest unit project. |
 | `test:integration` | Runs only real-backend integration tests. |
 | `probe` | Runs the health CLI adapter. |
-| `test:browser` | Runs the Playwright browser specs against the test API; see [`playwright.config.ts`](playwright.config.ts.md). |
+| `test:browser` | Runs Playwright through the private-output launcher and writes safe console/artifact diagnostics; see [`tools/browser-test.ts`](tools/browser-test.ts.md) and [`playwright.config.ts`](playwright.config.ts.md). |
 | `verify` | Runs lint, typecheck, unit tests, and production build in sequence. |
 
 ## Use and verification

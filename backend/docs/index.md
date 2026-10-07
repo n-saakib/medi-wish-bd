@@ -16,7 +16,7 @@ The source files remain the executable source of truth. A mirrored page records 
 | --- | --- |
 | Database architecture | [`db-architecture.md`](db-architecture.md) |
 | Backend code architecture | [`code-architecture.md`](code-architecture.md) |
-| Continuous integration and its acceptance checks (`ci/Test-CiAcceptance.ps1`), with smoke and browser port guards at their job boundaries | [`ci.md`](ci.md) |
+| Continuous integration and its acceptance checks (`ci/Test-CiAcceptance.ps1`), with protected browser diagnostics and smoke/browser port guards at their job boundaries | [`ci.md`](ci.md) |
 
 ## Runtime map
 
@@ -58,3 +58,5 @@ The source files remain the executable source of truth. A mirrored page records 
 | Request correlation | [`RequestCorrelationFilterTest.java.md`](src/test/java/bd/mediwish/web/RequestCorrelationFilterTest.java.md) — one server-generated UUID across normal and ERROR dispatches; one final status event, no premature 200, and no caller-supplied ID reflection |
 
 Local commands, environment rules and dependency research are maintained in the repository's agent runbooks when those local-only files are present; the mirrored pages above document the behavior that the source tree itself guarantees.
+
+CI review regressions: the [CI guide](ci.md) documents strict browser-summary and executed-project parsing, artifact byte preservation and archive-backed exact PostgreSQL client pins; the policy mirrors describe the availability guard.

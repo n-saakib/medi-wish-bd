@@ -123,7 +123,7 @@ test('the authenticator key, codes and backup codes stay out of storage, URLs, t
   await page.goBack();
   await expect(page).toHaveURL('/staff');
   await expect(page.getByRole('heading', { name: 'Staff access verified' })).toBeVisible();
-  await expect(page.getByText(backupCodes[0])).toHaveCount(0);
+  await expect.poll(() => page.getByText(backupCodes[0]).count()).toBe(0);
   await expect(page.locator('details code')).toHaveCount(0);
   await snapshotStorage();
 

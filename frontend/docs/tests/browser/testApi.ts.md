@@ -46,3 +46,9 @@ node --input-type=module -e "import { execSync } from 'node:child_process'; cons
 ```
 
 Production defaults are unchanged: the lifetime, cookie and CORS overrides exist only in this process's environment.
+
+## Browser command cancellation
+
+The run registers its owned cleanup hook before waiting for API readiness. The IPC runner awaits that hook before emitting Playwright SIGINT, including when global setup has not yet returned. Teardown is idempotent: cancellation, startup failure and Playwright's returned teardown share one promise, kill only this API process, close its log and drop only this run's database role/schema. The hook is removed during teardown. The 30-second launcher deadline reports a cleanup-inspection warning if forced termination is necessary; external database objects or servers are never stopped.
+
+Cancellation is also guarded before the initial port probe and immediately after it returns. The cleanup hook is registered before any await; the runner's fixed MEDI_WISH_BROWSER_CANCELLED=1 marker persists cancellation received before this setup module loads. These guards reject before SQL, logs or Java allocation, and early failures remove the hook.

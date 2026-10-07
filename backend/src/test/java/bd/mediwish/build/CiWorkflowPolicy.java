@@ -133,7 +133,17 @@ final class CiWorkflowPolicy {
                 }
             }
             case CREDENTIALS -> credentials(workflow, problems);
-            case VERSIONS -> checkPom(input.pom(), problems);
+            case VERSIONS -> {
+                checkPom(input.pom(), problems);
+                for (var step : steps) {
+                    String run = text(step.get("run"));
+                    if (run.contains("postgresql-client-18=")
+                            && (!run.contains("https://apt-archive.postgresql.org/pub/repos/apt")
+                            || !run.contains("noble-pgdg-archive"))) {
+                        problems.add("exact PostgreSQL client versions require the historical PGDG archive");
+                    }
+                }
+            }
             case WRAPPER -> {
                 var properties = new Properties();
                 try { properties.load(new StringReader(input.wrapper())); }

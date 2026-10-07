@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   forbidOnly: true,
   timeout: 120_000,
-  reporter: 'list',
+  reporter: './tools/browser-reporter.ts',
   use: { baseURL: frontendUrl, trace: 'off', video: 'off', screenshot: 'off' },
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },

@@ -17,7 +17,7 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration --reporter=verbose",
     "probe": "node tools/health-probe.ts",
-    "test:browser": "playwright test",
+    "test:browser": "node tools/browser-test.ts",
     "verify": "npm run lint && npm run typecheck && npm run test:unit && npm run build"
   },
   "dependencies": {

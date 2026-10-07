@@ -11,3 +11,5 @@ Additional cases cover inverted and broader migration conditions, npm install, i
 ## Verification
 
 Run from `backend/`: `./mvnw.cmd -o -B -ntp test -Dtest=CiWorkflowPolicyTest`. The first trigger tracer was verified red then green on 2026-10-04 at `8b6924c` with uncommitted Ticket 55 work. On 2026-10-05, all 56 tests passed on the actual workflow and a fresh candidate clone. Review regressions proved write-all and late-second-secret masking red before their fixes; the masking fixture also proved acceptance check 39 rejects the defect and passes after restoration. No GitHub execution is claimed.
+
+Archive regressions reject exact PostgreSQL client pins backed only by the live repository and accept the historical archive; the real workflow passes the same policy. These tests do not execute APT or establish hosted installation success.

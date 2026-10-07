@@ -26,7 +26,7 @@ The password, mobile, email and every captured token must not appear in:
 - any request URL or frame navigation, which includes history writes;
 - local storage, session storage, `history.state` and the location, read after each step, and that no IndexedDB database exists, so none can hold a value.
 
-Failures report only the surface and the number of values found, never a value. The user's own profile on `/account` is the one allowed display.
+Failures report only the surface and the number of values found, never a value. The post-navigation backup-code check polls the locator count and asserts zero, so assertion diagnostics contain a count rather than a secret-bearing locator. The browser command also protects console and uploaded diagnostics through its allowlisted reporter and process-output boundary. The user's own profile on `/account` is the one allowed display.
 
 ## MFA pages
 

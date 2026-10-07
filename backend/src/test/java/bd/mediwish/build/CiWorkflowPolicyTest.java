@@ -378,6 +378,21 @@ class CiWorkflowPolicyTest {
     void separatelyMaskedSecretsAreAllowed() {
         assertThat(CiWorkflowPolicy.violations(MASKING, action(twoSecrets("echo \"::add-mask::$mfa\"\n        echo \"APP_AUTH_MFA_SECRET_KEY=$mfa\" >> \"$GITHUB_ENV\"")))).isEmpty();
     }
+    @Test
+    void exactPostgresClientPinsRequireHistoricalArchive() {
+        String install = "echo 'deb https://apt.postgresql.org/pub/repos/apt noble-pgdg main'\n"
+                + "apt-get install postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2";
+        rejects(VERSIONS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify", "- run: |\n          " + install.replace("\n", "\n          "))));
+    }
+
+    @Test
+    void historicalArchiveAllowsExactPostgresClientPins() {
+        String install = "echo 'deb https://apt-archive.postgresql.org/pub/repos/apt noble-pgdg-archive main'\n"
+                + "apt-get install postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2";
+        assertThat(CiWorkflowPolicy.violations(VERSIONS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify",
+                "- run: |\n          " + install.replace("\n", "\n          "))))).isEmpty();
+    }
+
     private static String twoSecrets(String mfaUse) {
         return ACTION.replace("password=$(openssl rand -base64 24)", "password=$(openssl rand -base64 24)\n        mfa=$(openssl rand -base64 32)")
                 .replace("echo 'TEST_DB_HOST=127.0.0.1'", mfaUse + "\n        echo 'TEST_DB_HOST=127.0.0.1'");

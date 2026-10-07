@@ -13,3 +13,5 @@ The fourteen pipeline rules cover triggers, read permissions (including rejectio
 Both workflow steps and composite-action steps are checked. Maven property versions are resolved before inspection; the project's own snapshot version is allowed. Effective Bash shells supply pipeline failure propagation. The PR base SHA is the accepted exception to event interpolation. Diagnostics permit report paths and the packaged jar; dependency caches exclude build outputs and private browser captures. XML parsing disables external resources.
 
 SnakeYAML's YAML 1.1 interpretation of the unquoted `on` key is handled explicitly. These checks validate the accepted policy, not all GitHub expressions, runner behavior or Actions syntax. Only a real GitHub Actions run verifies execution; actionlint remains deferred.
+
+Exact PostgreSQL client package pins require the official historical PGDG archive distribution, which retains older versions after the live repository advances. The workflow keeps its accepted client/libpq versions and signing-key verification.

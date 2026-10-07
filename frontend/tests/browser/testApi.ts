@@ -79,68 +79,88 @@ async function waitUntilReady(exited: () => boolean): Promise<void> {
  * with random JWT and MFA secrets and a 10-second access lifetime, and returns the teardown that stops it and drops both.
  */
 export default async function startTestApi(): Promise<() => Promise<void>> {
-  // Otherwise another API already on the port could answer the readiness check for this run's API.
-  if (await isListening(new URL(apiUrl))) throw new Error(`${apiUrl} is already in use; stop that process first`);
-  if (psql("SELECT current_setting('server_version_num')::int / 10000") !== '18') {
-    throw new Error('Browser tests require PostgreSQL 18');
-  }
-  // The schema is named after the role, so the default `"$user"` search path puts every table in it.
-  const role = `mw_browser_${randomBytes(6).toString('hex')}`;
-  const password = randomBytes(24).toString('hex');
-  psql(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${password}';`
-    + ` GRANT CONNECT ON DATABASE ${database} TO ${role}; CREATE SCHEMA ${role} AUTHORIZATION ${role};`);
-  const dropDatabaseObjects = () => psql(
-    `DROP OWNED BY ${role} CASCADE; REVOKE ALL ON DATABASE ${database} FROM ${role}; DROP ROLE ${role};`);
-
-  const log = openSync(apiLogPath, 'w');
-  const api = spawn('java', ['-jar', jarPath], {
-    env: {
-      ...apiEnvironment(process.env),
-      SPRING_PROFILES_ACTIVE: 'test',
-      SERVER_ADDRESS: '127.0.0.1',
-      SERVER_PORT: new URL(apiUrl).port,
-      DB_HOST: process.env.TEST_DB_HOST ?? '127.0.0.1',
-      DB_PORT: process.env.TEST_DB_PORT ?? '5432',
-      DB_NAME: database,
-      DB_USERNAME: role,
-      DB_PASSWORD: password,
-      APP_AUTH_JWT_SECRET: randomBytes(32).toString('base64'),
-      // The API refuses to start without a Base64 key of exactly 32 bytes for authenticator seeds.
-      APP_AUTH_MFA_SECRET_KEY: randomBytes(32).toString('base64'),
-      APP_AUTH_COOKIE_SECURE: 'false',
-      APP_AUTH_ACCESS_TOKEN_LIFETIME: `PT${accessTokenLifetimeMs / 1000}S`,
-      APP_CORS_ALLOWED_ORIGINS: frontendUrl,
-    },
-    stdio: ['ignore', log, log],
-  });
-  // Set after the spawn so the API never sees it; Playwright workers inherit it.
-  process.env[testSchemaVariable] = role;
-  let exited = false;
-  // A failed spawn (for example, no jar) emits `error` instead of `exit`; both mean the API is not running.
-  const exit = once(api, 'exit').catch(() => undefined).then(() => { exited = true; });
-
-  const stop = async () => {
-    try {
-      if (!exited) {
-        api.kill();
-        await exit;
-      }
-    } finally {
-      delete process.env[testSchemaVariable];
-      closeSync(log);
-      dropDatabaseObjects();
+  let cancelled = false;
+  let stopOwnedResources: (() => Promise<void>) | undefined;
+  const cancel = () => {
+    cancelled = true;
+    return stopOwnedResources?.();
+  };
+  const refuseCancelledSetup = () => {
+    if (cancelled || process.env.MEDI_WISH_BROWSER_CANCELLED === '1') {
+      throw new Error('The test API was cancelled during startup');
     }
   };
-
+  // Register before the port probe yields; cancellation may precede module loading.
+  process.on('medi-wish-browser-cancel', cancel);
   try {
+    refuseCancelledSetup();
+    // Otherwise another API already on the port could answer the readiness check for this run's API.
+    const listening = await isListening(new URL(apiUrl));
+    refuseCancelledSetup();
+    if (listening) throw new Error(`${apiUrl} is already in use; stop that process first`);
+    if (psql("SELECT current_setting('server_version_num')::int / 10000") !== '18') {
+      throw new Error('Browser tests require PostgreSQL 18');
+    }
+    // The schema is named after the role, so the default `"$user"` search path puts every table in it.
+    const role = `mw_browser_${randomBytes(6).toString('hex')}`;
+    const password = randomBytes(24).toString('hex');
+    psql(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${password}';`
+      + ` GRANT CONNECT ON DATABASE ${database} TO ${role}; CREATE SCHEMA ${role} AUTHORIZATION ${role};`);
+    const dropDatabaseObjects = () => psql(
+      `DROP OWNED BY ${role} CASCADE; REVOKE ALL ON DATABASE ${database} FROM ${role}; DROP ROLE ${role};`);
+
+    const log = openSync(apiLogPath, 'w');
+    const api = spawn('java', ['-jar', jarPath], {
+      env: {
+        ...apiEnvironment(process.env),
+        SPRING_PROFILES_ACTIVE: 'test',
+        SERVER_ADDRESS: '127.0.0.1',
+        SERVER_PORT: new URL(apiUrl).port,
+        DB_HOST: process.env.TEST_DB_HOST ?? '127.0.0.1',
+        DB_PORT: process.env.TEST_DB_PORT ?? '5432',
+        DB_NAME: database,
+        DB_USERNAME: role,
+        DB_PASSWORD: password,
+        APP_AUTH_JWT_SECRET: randomBytes(32).toString('base64'),
+        // The API refuses to start without a Base64 key of exactly 32 bytes for authenticator seeds.
+        APP_AUTH_MFA_SECRET_KEY: randomBytes(32).toString('base64'),
+        APP_AUTH_COOKIE_SECURE: 'false',
+        APP_AUTH_ACCESS_TOKEN_LIFETIME: `PT${accessTokenLifetimeMs / 1000}S`,
+        APP_CORS_ALLOWED_ORIGINS: frontendUrl,
+      },
+      stdio: ['ignore', log, log],
+    });
+    // Set after the spawn so the API never sees it; Playwright workers inherit it.
+    process.env[testSchemaVariable] = role;
+    let exited = false;
+    // A failed spawn (for example, no jar) emits `error` instead of `exit`; both mean the API is not running.
+    const exit = once(api, 'exit').catch(() => undefined).then(() => { exited = true; });
+
+    let cleanup: Promise<void> | undefined;
+    const stop = () => cleanup ??= (async () => {
+      try {
+        if (!exited) {
+          api.kill();
+          await exit;
+        }
+      } finally {
+        process.off('medi-wish-browser-cancel', cancel);
+        delete process.env[testSchemaVariable];
+        closeSync(log);
+        dropDatabaseObjects();
+      }
+    })();
+    stopOwnedResources = stop;
     await waitUntilReady(() => exited);
+    refuseCancelledSetup();
     // Liquibase's table in this run's schema proves the ready API is ours and migrated the run's own database.
     if (psql(`SELECT to_regclass('${role}.databasechangelog') IS NOT NULL`) !== 't') {
       throw new Error("The test API did not migrate this run's schema");
     }
+    return stop;
   } catch (reason) {
-    await stop();
+    process.off('medi-wish-browser-cancel', cancel);
+    await stopOwnedResources?.();
     throw reason;
   }
-  return stop;
 }

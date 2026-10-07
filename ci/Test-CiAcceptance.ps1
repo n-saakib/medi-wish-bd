@@ -1852,8 +1852,11 @@ function Ensure-BrowserJob {
             $ok = (@($results | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
             $seconds = ($results | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $all = ($results | ForEach-Object { $_.Result.Output }) -join "`n"
-            if ($all -match '(\d+) passed') { $script:Summary.counts.browser = [int]$Matches[1] }
-            $script:Summary.counts.browserSkipped = $(if ($all -match '(\d+) skipped') { [int]$Matches[1] } else { 0 })
+            try { $browserCounts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text $all }
+            catch { Stop-Check 'FAIL: browser output has no unique complete summary line' }
+            $script:Summary.counts.browser = $browserCounts.Passed
+            $script:Summary.counts.browserSkipped = $browserCounts.Skipped
+            $script:Summary.counts.browserNotRun = $browserCounts.NotRun
             $script:Summary.jobs.browser = [ordered]@{ ok = $ok; seconds = $seconds; steps = (Format-Steps $results) }
             return [pscustomobject]@{ Ok = $ok; Results = $results; Output = $all; LeftRoles = $left; Seconds = $seconds }
         })
@@ -1933,8 +1936,13 @@ Register-Check 'E2E-55-42' T5 Full 'browser job: Chrome and Edge suites pass aga
     $job = Ensure-BrowserJob
     $problems = New-Object System.Collections.Generic.List[string]
     if (-not $job.Ok) { $problems.Add("failed: $(Format-Steps $job.Results) :: $(Get-Tail $job.Results[-1].Result.Output 5)") }
-    foreach ($p in @('[chrome]', '[msedge]')) { if (-not $job.Output.Contains($p)) { $problems.Add("no $p tests in the output") } }
-    if ($job.Output -match '(\d+) failed') { $problems.Add("$($Matches[1]) failed") }
+    $counts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text $job.Output
+    foreach ($p in @('ChromePassed', 'MsedgePassed')) {
+        if ($counts.$p -le 0) { $problems.Add("no executed $p tests in the output") }
+    }
+    foreach ($p in @('Failed', 'Skipped', 'Flaky', 'NotRun')) {
+        if ($counts.$p -gt 0) { $problems.Add("$($counts.$p) $p") }
+    }
     if ($job.LeftRoles.Count) { $problems.Add("mw_browser_ role(s) appeared during the browser job and remain (its teardown did not run, or another suite created them); not dropped, ownership unproven: $($job.LeftRoles -join ', ')") }
     return (From-Problems $problems (Format-Steps $job.Results))
 }
@@ -2054,6 +2062,9 @@ Register-Check 'E2E-55-50' T5 Full 'Controlled failure: a failing frontend unit 
 # Tests that ran (skipped ones excluded) must reach the delivered-story baseline; a backend skip needs an
 # accepted-skip line naming it, and the frontend and browser suites may not skip.
 Register-Check 'E2E-55-51' T5 Full 'Every suite ran and counts are recorded (nothing silently empty)' 'end goal 7 (new stories picked up); cumulative checkpoint; T8 counts' {
+    $clone = Ensure-Clone
+    $parserProof = Invoke-Logged 'browser-summary-regression' 'powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-BrowserSummary.ps1' $clone.Root 30
+    if ($parserProof.ExitCode -ne 0) { return (Fail 'the browser summary command regression failed') }
     $b = Ensure-BackendJob; [void](Ensure-FrontendJob); [void](Ensure-SmokeJob); [void](Ensure-BrowserJob)
     $c = $script:Summary.counts
     $problems = New-Object System.Collections.Generic.List[string]
@@ -2070,7 +2081,7 @@ Register-Check 'E2E-55-51' T5 Full 'Every suite ran and counts are recorded (not
     }
     $accepted = Get-AcceptedSkips
     foreach ($name in (@($b.Unit.skippedCases) + @($b.It.skippedCases))) { if ($name -notin $accepted) { $problems.Add("skipped without an accepted-skip line: $name") } }
-    foreach ($k in @('frontendUnitSkipped', 'frontendIntegrationSkipped', 'browserSkipped')) { if ([int]$c[$k] -gt 0) { $problems.Add("$k is $($c[$k])") } }
+    foreach ($k in @('frontendUnitSkipped', 'frontendIntegrationSkipped', 'browserSkipped', 'browserNotRun')) { if ([int]$c[$k] -gt 0) { $problems.Add("$k is $($c[$k])") } }
     $script:Summary.counts.ran = $ran
     $text = "ran: $(($SuiteKeys | ForEach-Object { "$_=$($ran[$_])" }) -join ' '); baseline: $(if ($baseline) { ($SuiteKeys | ForEach-Object { "$_=$($baseline[$_])" }) -join ' ' } else { 'none' }); backend skipped $($b.Unit.skipped + $b.It.skipped) (accepted only)"
     return (From-Problems $problems $text)
@@ -2123,6 +2134,22 @@ Register-Check 'E2E-55-61' T6 Full 'Failure diagnostics (the exact upload paths)
     $clone = Ensure-Clone; $wf = Get-CloneWorkflow
     [void](Ensure-SmokeJob); [void](Ensure-BrowserJob)
     $problems = New-Object System.Collections.Generic.List[string]
+    # Harness-generated values cannot cover credentials issued inside Playwright. Exercise the browser runner's
+    # actual console/artifact boundary with a controlled failure as well as inspecting the job diagnostics below.
+    $browserLog = Join-Path $clone.Root 'frontend/playwright-output.log'
+    $beforeArtifact = $(if (Test-Path -LiteralPath $browserLog) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($browserLog)) } else { $null })
+    $privacy = Invoke-Logged 'browser-diagnostic-privacy' 'npm run test:unit -- tests/browserDiagnostics.test.ts' (Join-Path $clone.Root 'frontend') 120
+    if ($privacy.ExitCode -ne 0) { $problems.Add('the controlled browser diagnostic privacy regression failed') }
+    $afterArtifact = $(if (Test-Path -LiteralPath $browserLog) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($browserLog)) } else { $null })
+    if ($null -eq $beforeArtifact -or $beforeArtifact -cne $afterArtifact) {
+        $problems.Add('the browser diagnostic artifact changed during the privacy fixture or is missing')
+    }
+    try {
+        $artifactCounts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text (Read-Text $browserLog)
+        if ($artifactCounts.Passed -ne [int]$script:Summary.counts.browser -or $artifactCounts.Skipped -ne [int]$script:Summary.counts.browserSkipped -or $artifactCounts.NotRun -ne [int]$script:Summary.counts.browserNotRun) {
+            $problems.Add('the browser artifact summary disagrees with the real journey summary')
+        }
+    } catch { $problems.Add('the browser diagnostic artifact has no unique complete summary line') }
     $files = New-Object System.Collections.Generic.List[string]
     # Each expected diagnostic is required on its own: every failure-upload path, and the backend reports, the smoke log
     # and the Playwright output per job; one non-empty path must not stand in for a missing one.
@@ -2150,7 +2177,7 @@ Register-Check 'E2E-55-61' T6 Full 'Failure diagnostics (the exact upload paths)
         if (Test-ContainsSecret (Read-Text $f)) { $problems.Add("$f contains a generated secret") }
     }
     if ((Test-Path -LiteralPath $red) -and -not @(Get-ChildItem -LiteralPath $red -Recurse -File | Where-Object { (Read-Text $_.FullName) -match 'CiProofTest' }).Count) { $problems.Add('the red-run reports do not name the failing test') }
-    return (From-Problems $problems "$($files.Count) diagnostic file(s) inspected; failing test named; no secrets")
+    return (From-Problems $problems "$($files.Count) diagnostic file(s) inspected; failing test named; generated-value scan and controlled browser privacy regression executed")
 }
 Register-Check 'E2E-55-62' T6 Static 'GitHub: a cache-hit re-run still runs every test and migration' 'R1 proof run; T6 step 1' -Blocked { Test-EvidenceLine 'E2E-55-62' 1 @('(?i)failsafe', '(?i)cache hit|warm cache', 'migration-upgrade') }
 Register-Check 'E2E-55-63' T6 Static 'GitHub: failure artifacts downloaded and inspected' 'AC3; T6 step 5' -Blocked { Test-EvidenceLine 'E2E-55-63' 1 @('(?i)artifact', '(?i)inspected', '(?i)no secret') }
