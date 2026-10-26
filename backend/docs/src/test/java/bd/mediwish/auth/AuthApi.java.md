@@ -41,3 +41,7 @@ Six-digit values have separate whole-digit-token privacy tracking; the existing 
 `useBackupCode`, `regenerateBackupCodes` and `replace` call real HTTP routes and track returned backup codes in both displayed and canonical forms. `backupCodes` checks ten distinct D4 codes; `Replaced` redacts its generated diagnostic string. `verifyMobile` is the existing verified-mobile fixture helper; no duplicate is added. `notifier` exposes only the guarded local/test capture adapter.
 
 `authenticatorCode` uses the application's Clock, enabling controlled-clock evidence without changing production time. Existing static `totp` remains available to earlier tests. Submitted six-digit codes are checked as standalone values in error bodies and captured logs, avoiding matches inside UUIDs/timestamps; longer secrets retain exact substring checks. New replacement sessions use the existing ten-minute contract; contactNotice is allowed only with a verified backup-code response and must be one of the four accepted outcomes.
+
+## Ticket 13 profile reads
+
+`profileSearch(token, Map)` serializes only the JSON body; its raw JSON overload supports malformed, null and oversized boundary cases. `adminProfile(token, UUID)` calls the separate Admin projection route. Both use the existing Bearer/send privacy boundary and expose no new public test route. Tests explicitly track actual synthetic search strings, including normalized/case/space variants of at least eight characters, before sending them.

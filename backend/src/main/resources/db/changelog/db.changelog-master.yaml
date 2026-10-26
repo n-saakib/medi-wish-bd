@@ -945,3 +945,29 @@ databaseChangeLog:
                 last_at TIMESTAMP WITH TIME ZONE NOT NULL
               );
               CREATE INDEX ix_account_code_limits_window ON account_code_limits (window_started_at);
+  - changeSet:
+      id: 020-admin-profile-access
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE admin_profile_access_events (
+                id UUID PRIMARY KEY,
+                occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                subject_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                kind VARCHAR(16) NOT NULL,
+                data_groups VARCHAR(32) NOT NULL,
+                filter_kind VARCHAR(16),
+                result_count INTEGER,
+                request_id VARCHAR(64),
+                CONSTRAINT ck_admin_profile_access_kind CHECK (kind IN ('PROFILE_VIEW', 'PROFILE_SEARCH')),
+                CONSTRAINT ck_admin_profile_access_view CHECK (kind <> 'PROFILE_VIEW'
+                  OR (data_groups = 'PROFILE,ADDRESSES' AND filter_kind IS NULL AND result_count IS NULL)),
+                CONSTRAINT ck_admin_profile_access_search CHECK (kind <> 'PROFILE_SEARCH'
+                  OR (data_groups = 'SUMMARY' AND subject_user_id IS NULL AND result_count IS NOT NULL AND result_count BETWEEN 0 AND 50
+                      AND (filter_kind IS NULL OR filter_kind IN ('USERNAME', 'MOBILE', 'EMAIL'))))
+              );
+              CREATE INDEX ix_admin_profile_access_subject ON admin_profile_access_events (subject_user_id, occurred_at);
+              CREATE INDEX ix_admin_profile_access_actor ON admin_profile_access_events (actor_user_id, occurred_at);

@@ -29,6 +29,7 @@ This is the Liquibase changelog entry point configured by `application.yaml`. It
 | `id: 014-role-required-search-path` | Pins `user_role_required()` to the schema it was migrated into (Ticket 08 fix forward). |
 | `id: 018-staff-mfa-recovery` | Nullable session replacement-factor binding and backup-code consuming-session ID, replacement-factor FK and consistency checks. Existing rows retain nulls. |
 | `id: 019-account-email-recovery` | Nullable email verification timestamp with email-presence check, purpose-bound account codes and opaque issue/attempt limits. Existing Users remain unverified. |
+| `id: 020-admin-profile-access` | Creates metadata-only Admin profile access events with nullable actor/subject references using ON DELETE SET NULL so audit rows survive User deletion, bounded view/search row shapes and result counts, and supporting time indexes. Existing tables and applied history remain unchanged. |
 
 Liquibase owns schema evolution while Hibernate is configured only to validate. User generates its UUID identifier and creation timestamp in the Java constructor; changeset `003-customer-java-owned-values` removes the original defaults without changing an applied changeset's checksum, and `004-shared-users-and-roles` preserves existing identities while moving them to the shared User vocabulary. The changelog is applied in the configured schema, including the unique schema created by the integration harness.
 
@@ -64,3 +65,9 @@ Changeset 017-saved-addresses adds owner-scoped saved addresses and owner/time-o
 019-account-email-recovery appends nullable users.email_verified_at, its email-presence check, purpose-bound account_codes and opaque account_code_limits plus its age index. Existing users remain unverified; email values are not normalized or backfilled. The changeset validates existing rows normally. Forward fixes append a new changeset after merge; there is no destructive rollback block, because dropping the verification column would discard accepted verification state. 018 supplies Ticket 09 staff MFA recovery.
 
 Changesets 018 and 019 are additive and preserve applied history. Changeset 018 requires replacement sessions to remain unverified and consumed codes to carry both a timestamp and presenting-session ID. The replacement-factor FK uses ON DELETE SET NULL; consumed_session_id has no FK so history may outlive its session. Existing factor indexes remain sufficient. Real PostgreSQL migration/upgrade verification is recorded separately.
+
+## Ticket 13 access metadata (020)
+
+Appends admin_profile_access_events for successful Admin profile views/searches. It records only UUID identities, time, kind/data-group/filter-kind enums, result count and request correlation; no contact or search text. Nullable actor/subject foreign keys use ON DELETE SET NULL and each has a supporting time index. Checks bound view/search row shapes and count 0–50.
+
+The existing migration history is unchanged. The schema is additive and forward-only: a prior jar remains compatible; fixes use another changeset rather than deleting audit evidence. AdminProfileReadIT proves startup/Hibernate mapping and committed rows; T5 AdminProfileMigrationIT owns complete fresh/upgrade/constraint/FK proofs.

@@ -597,6 +597,18 @@ final class AuthApi implements AutoCloseable {
         return send("GET", "/api/admin/users/" + id, bearer(token), null);
     }
 
+    /** Admin profile filters stay in JSON; no search value enters a path or query string. */
+    HttpResponse<String> profileSearch(String token, Map<String, Object> body) throws Exception {
+        return profileSearch(token, JSON.writeValueAsString(body));
+    }
+
+    HttpResponse<String> profileSearch(String token, String rawJson) throws Exception {
+        return post("/api/admin/users/profile-search", bearerJson(token), rawJson);
+    }
+
+    HttpResponse<String> adminProfile(String token, UUID id) throws Exception {
+        return send("GET", "/api/admin/users/" + id + "/profile", bearer(token), null);
+    }
     HttpResponse<String> putRole(String token, UUID id, String role, long version) throws Exception {
         return send("PUT", "/api/admin/users/" + id + "/roles", bearerJson(token),
                 JSON.writeValueAsString(Map.of("role", role, "rolesVersion", version)));

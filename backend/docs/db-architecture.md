@@ -4,10 +4,10 @@ This is the living database architecture map for the backend. It describes the
 schema that is currently created by Liquibase and mapped by JPA; it is not a
 design claim for tables that belong to later tickets.
 
-**Last reviewed:** 2026-10-19<br/>
+**Last reviewed:** 2026-10-26<br/>
 **Current scope:** Ticket 01 health baseline, Ticket 02 shared User
 registration/RBAC foundation, Ticket 03 durable password sessions and Ticket 06
-staff MFA, first-Admin bootstrap and security audit events, plus Ticket 05 verified secondary-email recovery, Ticket 08 single-role assignment and audit, Ticket 11 Customer profile and staged mobile changes, Ticket 12 saved addresses, Ticket 14 catalog, Ticket 15 image metadata and Ticket 16 Discounts; Ticket 09 adds replacement-session binding and backup-code consumption evidence.<br/>
+staff MFA, first-Admin bootstrap and security audit events, plus Ticket 05 verified secondary-email recovery, Ticket 08 single-role assignment and audit, Ticket 11 Customer profile and staged mobile changes, Ticket 12 saved addresses, Ticket 14 catalog, Ticket 15 image metadata and Ticket 16 Discounts; Ticket 09 adds replacement-session binding and backup-code consumption evidence; Ticket 13 adds metadata audit for Admin profile reads.<br/>
 
 **Schema source of truth:** [`src/main/resources/db/changelog/db.changelog-master.yaml`](../src/main/resources/db/changelog/db.changelog-master.yaml)<br/>
 **Runtime rule:** Liquibase owns schema changes; Hibernate runs with
@@ -29,6 +29,8 @@ erDiagram
     USERS |o--o| STAFF_BOOTSTRAP : "is the Super Admin"
     USERS |o--o{ SECURITY_AUDIT_EVENTS : "is the subject of"
     USERS ||--o| USER_MOBILE_CHANGES : "stages one replacement"
+    USERS |o--o{ ADMIN_PROFILE_ACCESS_EVENTS : "is the nullable actor"
+    USERS |o--o{ ADMIN_PROFILE_ACCESS_EVENTS : "is the nullable subject"
     USERS ||--o{ ACCOUNT_CODES : "owns one code per purpose"
 
     ACCOUNT_CODES {
@@ -200,6 +202,7 @@ substitute.
 | `staff_bootstrap` | `bd.mediwish.auth.StaffBootstrap` | `SMALLINT` primary key with `ck_staff_bootstrap_singleton` (`id = 1`); nullable `super_admin_user_id` (`fk_staff_bootstrap_super_admin`, `ON DELETE SET NULL`); non-null `provisioned_at` | Permanent singleton claimed once by the first-Admin command; it names the Super Admin and is never reopened. |
 | `security_audit_events` | `bd.mediwish.auth.SecurityAuditEvent` | UUID primary key; non-null `occurred_at` and `event_type`; nullable `subject_user_id` (`fk_security_audit_events_subject`, `ON DELETE SET NULL`), `session_id` (no FK) and `request_id`; `idx_security_audit_events_subject` on `(subject_user_id, occurred_at)` | Append-only record of staff MFA and provisioning events. It has no free-text column. |
 | `user_role_changes` | `bd.mediwish.auth.UserRoleChange` | UUID primary key; timestamp; nullable actor/target User foreign keys ON DELETE SET NULL; valid unequal old/new roles; nullable request id; target/time descending index | Atomic role-change evidence with no free-text or profile columns. |
+| `admin_profile_access_events` | `bd.mediwish.admin.AdminProfileAccess` | UUID primary key, timestamp, nullable actor/subject User FKs with ON DELETE SET NULL; view/search row-shape checks, count 0–50 and actor/time plus subject/time indexes | Retained successful-read metadata without profile values or search text; no read/reporting or mutation API. |
 | `DATABASECHANGELOG` | Liquibase | Tool-managed applied-change records | Migration history and checksum protection; not application domain data. |
 | `DATABASECHANGELOGLOCK` | Liquibase | Tool-managed migration lock | Prevents concurrent Liquibase updates; not application domain data. |
 
@@ -288,6 +291,7 @@ substitute.
 | `017-saved-addresses` | Owner-scoped composite address keys, one-default partial uniqueness, bounded fields and owner/time-only successful-change rows with cascading User foreign keys. | User-locked Java rules enforce the cap and configurable Dhaka allowances without schema count constraints; saved addresses have no incoming references. |
 | `019-account-email-recovery` | Adds nullable users.email_verified_at with a consistency CHECK, purpose-bound account_codes and opaque account_code_limits. Existing Users are unverified. | Forward-only additive migration; 018 supplies Ticket 09 staff MFA recovery. No previous checksum or historical migration is edited. |
 | `018-staff-mfa-recovery` | Adds nullable replacement-factor binding to sessions and consumption-session evidence to backup codes, with a factor FK and two consistency checks. | Existing rows keep nulls; replacement authorization carries no verified assurance and consumption evidence outlives sessions. |
+| `020-admin-profile-access` | Adds metadata-only Admin profile read events, nullable actor/subject foreign keys, bounded row shapes and time indexes. | Additive, forward-only evidence survives User removal; existing tables and applied history are unchanged. |
 
 When a later ticket changes persistence, add a new append-only changeset and
 update this page in the same change. Do not rewrite an applied changeset to
@@ -369,3 +373,9 @@ Requests count the address before User lookup, then lock and refresh the User an
 Successful verification changes only email_verified_at and consumes its verification code. It does not increment profile_version or clear a pending mobile change. Profile email change clears email_verified_at and increments profile_version through the existing profile mutation. Reset changes only password_hash and revokes all session families with password-reset; email change revokes other families with email-changed and retains the current one. The migration does not change role, MFA, saved-address or retained audit tables. Security audit rows contain only safe event types, User/session identity and correlation metadata, never a code, address or password.
 
 019 is additive and forward-only. Tests validate the fresh schema and upgrade from historical profile snapshots without backfilling verification; runtime Hibernate validation remains authoritative. Persistent replay, attempt commits, fresh-state lock waits and concurrent issue/reset/cleanup behavior are tested against PostgreSQL rather than inferred from repository mocks.
+
+## Ticket 13 profile-access metadata
+
+Changeset 020-admin-profile-access adds admin_profile_access_events without rewriting existing tables. Assigned UUID, occurred_at, nullable actor/subject User references, bounded kind/data_groups/filter_kind, result_count and request_id describe successful reads without personal data or filter text. Both foreign keys use ON DELETE SET NULL so profile removal preserves metadata; actor/time and subject/time indexes support those actions.
+
+Database checks distinguish PROFILE_VIEW (PROFILE,ADDRESSES, no filter/count) from PROFILE_SEARCH (SUMMARY, null subject, optional allowed filter kind, count 0–50). The append-only entity maps every column non-updatable and adds no mutation/reporting API or trigger. Reads and audit insertion share one transaction. Additive deployment rollback means redeploying the prior jar; migration fixes go forward, preserving audit evidence. Retention/purge and completed Account Closure remain Ticket 47.

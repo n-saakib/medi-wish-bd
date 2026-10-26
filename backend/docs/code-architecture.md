@@ -4,11 +4,11 @@ This is the living code map for the current Spring Boot backend. Source files
 remain authoritative; this page records package ownership, dependency
 direction and the observable request boundaries.
 
-**Last reviewed:** 2026-10-19
+**Last reviewed:** 2026-10-26
 **Current scope:** health baseline, shared User profile/roles, Ticket 03
 password sessions with Bearer, CSRF, CORS and refresh-cookie adapters, and
 Ticket 06 first-Admin provisioning, staff TOTP MFA, security audit events and
-the staff route, Ticket 11 profile editing with staged mobile changes, Ticket 12 saved addresses, Ticket 05 verified secondary-email recovery, Ticket 14 staff catalog, Ticket 15 Product images, Ticket 16 Discounts and Ticket 17 public catalog reads.
+the staff route, Ticket 11 profile editing with staged mobile changes, Ticket 12 saved addresses, Ticket 05 verified secondary-email recovery, Ticket 14 staff catalog, Ticket 15 Product images, Ticket 16 Discounts, Ticket 17 public catalog reads and Ticket 13 audited Admin profile search/detail.
 **Later boundaries:** mobile OTP, staff management beyond the current role/MFA workflows, and deployment.
 
 Ticket08 adds `bd.mediwish.admin.AdminUserController`: strict JSON commands and UUID reads. It calls `auth.RoleAssignmentService`, which owns the role policy, bounded projections, audit persistence and atomic revocation because it shares the package-private SessionService. The User aggregate exposes one role and rolesVersion over the retained private role collection; PostgreSQL enforces exactly-one at commit. The Spring role hierarchy expands the single authority only at authorization; restricted MFA sessions hold no role authority. Password session creation locks the User FOR SHARE, rejects a password hash changed since verification, reads the current role, then writes sessions; bearer authentication holds the same User share lock while reading current session evidence, role and factor in one transaction, releasing it before route handling; role commands lock actor/target in UUID order before sessions.
@@ -402,3 +402,11 @@ Profile email changes require the current password after no-op/version checks an
 Tests separate pure rules/HMAC/password boundaries, service decisions through repository seams, after-commit/executor behavior, and PostgreSQL persistence/concurrency. Controller, authorization, CSRF, bounded-error and browser contracts remain separate verification gates. Matching source mirrors and the index describe each class and test.
 
 Ticket 05 HTTP wiring: the two public password-reset POST commands share credential CSRF exemptions and 16 KiB limits, ignore bearer headers and issue no session. The two owner email-verification POST commands share bearer/MFA authorization and limits with profile commands. Strict controller JSON validation precedes service transactions, while bounded recovery exceptions reuse the common correlated no-store error envelope.
+
+## Ticket 13 audited profile reads
+
+The admin feature owns AdminProfileRules, six explicit projection/filter/page records, AdminProfileReadRepository, AdminProfileService and AdminProfileAccess persistence. The service reads scalar User/role/pending-mobile values and ordered SavedAddress rows, returning only permitted profile fields. Search reads byte-ordered IDs and bounded summaries, restores ID order and drops missing rows rather than loading credential-bearing User entities. Existing role-admin and owner-profile contracts remain separate.
+
+Both business reads use a read-write transaction so a successful private-data response has one committed audit event. An audit failure propagates; no unrecorded profile is returned. Events contain actor/subject identity, enums/counts, time and correlation only. Current-role/MFA route authorization is the HTTP adapter's responsibility; the direct service is used by T2's projection/data proof. READ COMMITTED gives one consistent profile row/version but not one snapshot across profile, address and summary statements.
+
+Ticket 13 HTTP entry points are isolated in `admin.AdminProfileController`: POST profile-search and GET one User/profile call `AdminProfileService` with the authenticated actor ID. `web.SecurityConfiguration` explicitly requires Admin and verified staff MFA, and limits the search body after authorization. The existing role-management controller is unchanged; scalar reads and transactional metadata audit remain owned by the admin feature.

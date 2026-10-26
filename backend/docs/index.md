@@ -418,3 +418,53 @@ Combined recovery regression coverage:
 - [CombinedRecoveryMigrationIT](src/test/java/bd/mediwish/auth/CombinedRecoveryMigrationIT.java.md): standalone-05 schema upgrade through the missing 018, with retained checksum/data across restart.
 
 [Tickets 05, 09 and 17 integration evidence](integration-05-09-17.md) records completed backend, live-client, cumulative browser, smoke, demonstrations and 12 subsequent in-app browser checks, verified-contact notices and preserved migration history. Final cleanup and evidence inspection passed; the guarded local promotion manifest records the resulting dev revision.
+
+## Ticket 13 Admin profile core
+
+- [AdminProfileRules.java](src/main/java/bd/mediwish/admin/AdminProfileRules.java.md)
+- [ProfileFilter.java](src/main/java/bd/mediwish/admin/ProfileFilter.java.md)
+- [ProfileSummary.java](src/main/java/bd/mediwish/admin/ProfileSummary.java.md)
+- [ProfilePage.java](src/main/java/bd/mediwish/admin/ProfilePage.java.md)
+- [ProfileRow.java](src/main/java/bd/mediwish/admin/ProfileRow.java.md)
+- [ProfileDetail.java](src/main/java/bd/mediwish/admin/ProfileDetail.java.md)
+- [ProfileAddress.java](src/main/java/bd/mediwish/admin/ProfileAddress.java.md)
+- [AdminProfileAccess.java](src/main/java/bd/mediwish/admin/AdminProfileAccess.java.md)
+- [AdminProfileAccessRepository.java](src/main/java/bd/mediwish/admin/AdminProfileAccessRepository.java.md)
+- [AdminProfileReadRepository.java](src/main/java/bd/mediwish/admin/AdminProfileReadRepository.java.md)
+- [AdminProfileService.java](src/main/java/bd/mediwish/admin/AdminProfileService.java.md)
+- [AdminProfileRulesTest.java](src/test/java/bd/mediwish/admin/AdminProfileRulesTest.java.md)
+- [AdminProfileServiceTest.java](src/test/java/bd/mediwish/admin/AdminProfileServiceTest.java.md)
+- [AdminProfileReadIT.java](src/test/java/bd/mediwish/auth/AdminProfileReadIT.java.md)
+
+## Ticket 13 HTTP boundary
+
+| File | Documentation |
+| --- | --- |
+| Admin profile controller | [`AdminProfileController.java.md`](src/main/java/bd/mediwish/admin/AdminProfileController.java.md) |
+| Controller contract units | [`AdminProfileControllerTest.java.md`](src/test/java/bd/mediwish/admin/AdminProfileControllerTest.java.md) |
+| Production profile authorization chain | [`AdminProfileSecurityTest.java.md`](src/test/java/bd/mediwish/web/AdminProfileSecurityTest.java.md) |
+
+The existing SecurityConfiguration mirror records the explicit matchers and post-authorization search body limit. Existing role-management endpoints retain their contract.
+
+## Ticket 13 live integration and database contracts
+
+| Boundary | Documentation |
+| --- | --- |
+| Real route mappings, filters, projections and failed commit | [`AdminProfileIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileIT.java.md) |
+| Actor/MFA and guessed-identifier denials | [`AdminProfilePermissionIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfilePermissionIT.java.md) |
+| Exact access metadata | [`AdminProfileAuditIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileAuditIT.java.md) |
+| UTF8 round-trip | [`AdminProfileUnicodeIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileUnicodeIT.java.md) |
+| Actual SQL data/writes allow-list | [`AdminProfileSchemaGuardIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileSchemaGuardIT.java.md) |
+| Fresh/upgrade schema, constraints and retained audit identity | [`AdminProfileMigrationIT.java.md`](src/test/java/bd/mediwish/admin/AdminProfileMigrationIT.java.md) |
+
+The existing AuthApi mirror documents the three body-only profile-search/detail helpers. SQL and fixture assertions run against an isolated PostgreSQL schema; final cumulative verification remains separate.
+
+| Ticket 13 resource boundary | Documentation |
+| --- | --- |
+| Constant request-wide query counts and bounded payloads | [`AdminProfilePerformanceIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfilePerformanceIT.java.md) |
+| Revocation, deletion, hostile requests and state tripwire | [`AdminProfileRegressionIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileRegressionIT.java.md) |
+| Concurrent read audits, owner-edit consistency and restart | [`AdminProfileRecoveryIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileRecoveryIT.java.md) |
+
+Ticket 13 original acceptance at 505299c plus the pre-review working snapshot (2026-10-25/26): default 1,230 units passed and 477 integration entries ran (476 passed, one expected compatibility-only skip); full compatibility 1,230 units and all 477 integrations passed with no skips. Focused profile 43, role-management 33 and owner-profile/address 63 cases passed, including UTF8. Both independent review axes found zero actionable issues. All task-owned roles/schemas and processes were released; no commit/merge.
+
+Latest [implementation review](<D:/Web Dev/medi-wish-bd/.scratch/launch-reconciliation/ticket-drafts/13 - View full Customer profiles with Admin-only authorization/evidence/2026-10-26-t13-implementation-review-loops.md>) on 2026-10-26: all 1,230 backend units and 138 affected PostgreSQL integrations passed. The frontend sign-out correction changed no backend implementation. Full compatibility and cumulative integration suites were not rerun for that correction; the preceding counts describe the original acceptance snapshot.
