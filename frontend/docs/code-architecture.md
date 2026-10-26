@@ -5,7 +5,7 @@ remains authoritative; this page documents the route structure, the
 server/client boundary, the shared session state and the small API client
 seams.
 
-**Last reviewed:** 2026-10-19<br/>
+**Last reviewed:** 2026-10-26<br/>
 **Current scope:** application shell, English localization, health probe
 boundary, and the Ticket 03.01 designed storefront routes: home, sign-in,
 registration (Ticket 02), account with sign-out (Ticket 03 browser session),
@@ -13,10 +13,10 @@ the staff authenticator setup, code and verified staff landing (Ticket 06),
 the editable customer profile with pending mobile changes (Ticket 11),
 verified-email verification and password recovery (Ticket 05),
 the saved-address book (Ticket 12), the
-Admin Users and roles pages (Ticket 08) and the staff Product and Category
+Admin Users and roles pages (Ticket 08), including read-only Admin profile search/detail (Ticket 13) and the staff Product and Category
 catalog pages (Ticket 14), including the existing Product image editor (Ticket 15)
-and Admin Discounts with current effective prices and derived history (Ticket 16). Storefront search, cart, orders, the staff
-dashboard, mobile OTP, backup-code sign-in and OAuth screens are not
+and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17). Storefront search, cart, orders, the staff
+dashboard, mobile OTP and OAuth screens are not
 implemented in this slice.
 
 Ticket08 adds `/admin/users` and `/admin/users/[userId]` in the staff route group. UserList and UserRoleForm use the shared session guard and `authenticatedFetch` through the bounded `lib/adminUsers` client; private username filters travel only in POST bodies and route IDs are UUIDs. The forms render one role, explicit disabled reasons, busy/error/retry states and the latest20 history entries. The session guard resolves in the browser; dynamic detail IDs are validated before any API call. Admin document responses carry no-store.
@@ -78,6 +78,8 @@ flowchart TD
     ADMINPAGES[Admin user route wrappers]
     ADMINCOMP[UserList / UserRoleForm]
     ADMINLIB[adminUsers.ts<br/>bounded search/detail/role client]
+    PROFILECOMP[ProfileSearch / UserProfileCards]
+    PROFILELIB[adminProfiles.ts<br/>bounded profile search/detail client]
     STAFFGROUP --> ADMINPAGES
     ADMINPAGES --> ADMINCOMP
     ADMINCOMP --> REDIRECT
@@ -85,6 +87,12 @@ flowchart TD
     ADMINCOMP --> ADMINLIB
     ADMINLIB --> SESSION
     ADMINLIB --> APIMOD
+    ADMINCOMP --> PROFILECOMP
+    PROFILECOMP --> REDIRECT
+    PROFILECOMP --> PROVIDER
+    PROFILECOMP --> PROFILELIB
+    PROFILELIB --> SESSION
+    PROFILELIB --> APIMOD
 
     subgraph SHELL[src/shell]
         SITEHEADER[SiteHeader.tsx<br/>client]
@@ -334,7 +342,7 @@ are returned to the page component, which keeps them in state, clears them on
 
 ## Editable profile seam
 
-The profile route loads GET `/api/user/me/profile`, then sends exactly full name, email, date of birth and the loaded version on PUT. A successful save replaces the baseline and focuses the success notice; STALE_UPDATE offers Reload. Username and current mobile are text. The native dialog stages a proposed mobile with POST `/api/user/me/mobile-change`; DELETE cancels it. Stage/cancel preserve the field draft, baseline and version so another tab's save remains detectable.
+The profile route loads GET `/api/user/me/profile`, then sends full name, email, date of birth and the loaded version on PUT, with optional `currentPassword` required when the normalized email changes. A successful save replaces the baseline and focuses the success notice; STALE_UPDATE offers Reload. Username and current mobile are text. The native dialog stages a proposed mobile with POST `/api/user/me/mobile-change`; DELETE cancels it. Stage/cancel preserve the field draft, baseline and version so another tab's save remains detectable.
 
 One in-flight marker excludes competing profile commands. The provider publishes a reducer-owned generation on session transitions, while refresh leaves it stable. The form hides old data and drops late answers when that generation changes, including sign-out followed by sign-in with the same user object. ACCOUNT_CLOSING disables fields and commands while leaving existing pending-mobile information readable. SMS, OTP and activation remain later-ticket work.
 
@@ -343,7 +351,7 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | Module | Responsibility | Boundary |
 | --- | --- | --- |
 | `src/app/layout.tsx` | Root HTML shell, metadata title template, `NextIntlClientProvider` and the single `SessionProvider`. | Server component boundary. |
-| `src/app/(store)/*` | Store layout with `SiteHeader`; home page (`/`), account page (`/account`), profile editor (`/account/profile`) and address book (`/account/addresses`). | Server route files composing client components. |
+| `src/app/(store)/*` | Store layout with `SiteHeader`; home page (`/`), Category directory/detail (`/categories`, `/categories/[categoryId]`), Product detail (`/products/[productId]`), account page (`/account`), profile editor (`/account/profile`) and address book (`/account/addresses`). | Public catalog routes load anonymous data on the server; account route files compose guarded client components. |
 | `src/app/(auth)/*` | Auth layout with `AuthHeader` and centered card; sign-in (`/sign-in`), registration (`/register`), authenticator setup (`/staff/mfa/enroll`) and code (`/staff/mfa`) pages. | Server route files composing client components. |
 | `src/app/(staff)/*` | Staff layout with `StaffHeader`; `/staff`, Products list/new/edit and Categories routes. | Server route files compose client components; edit reads `useParams` in the browser. |
 | `src/app/globals.css` | Design tokens and component styles ported from `agent-docs/ui-design/assets/styles.css`, limited to the current pages. | Global stylesheet. |
@@ -351,17 +359,19 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | `src/account/` | Account summary, editable profile, native mobile-change dialog and saved-address book; dirty drafts, optimistic versions, stale reload and closure state. | Client UI; calls use `user.ts`, `profile.ts` or `addresses.ts` through the provider. |
 | `src/staff/` | Staff landing: loads `GET /api/staff/me` for a verified session and shows the username, role, Super Admin label and role-appropriate links (Users and roles for Admins; Products and Categories for Admins and Moderators). | Client UI; the call goes through `staff.ts` and the provider. |
 | `src/catalog/` | Products table and filters, Product new/edit forms, image management, separate Admin pricing form, inline Categories manager and Admin Discounts. | Client UI; every route waits for verified MFA and uses the catalog, image or discount client through the provider. |
+| `src/admin/` | Roles-default User pages, explicit Profiles search and read-only Profile/Addresses cards. | Verified staff client guard; current Admin authorization remains enforced by the API; pending sign-out hides profile search/detail data immediately. |
+| `src/storefront/` | Anonymous catalog views, Category navigation, Product details/gallery and server loaders. | Server catalog reads with bounded failure/not-found behavior; no authenticated profile data. |
 | `src/shell/` | Store, auth and staff headers, logo, decorative icons and the alert component. | Presentation; `SiteHeader` reads session state. |
 | `src/lib/api.ts` | Base URL, request defaults, 10-second timeout, 16 KiB default JSON bound with a caller-specified larger success bound, `ApiError` and error-code-to-copy key. | Shared HTTP boundary for the API clients. |
 | `src/lib/session.ts` | Login, CSRF bootstrap, MFA status, enrollment start and verification with token replacement, memory-only access token, cross-tab cookie-mutation Web Lock, refresh single-flight, restore (`204` none, `401` expired), Bearer requests with one refresh and retry, epoch invalidation and logout. | Injectable browser session seam; refresh credentials remain cookie-backed. |
 | `src/lib/user.ts` | Registration (any `201` succeeds) and the `GET /api/user/me` profile through `authenticatedFetch`, with field projection. | Network seam to the backend; no credential persistence. |
-| `src/lib/profile.ts` | Nine-field profile projection and GET/PUT profile, POST/DELETE mobile-change commands with strict expected statuses. | Caller-owned authenticated network seam; no identifier URLs. |
+| `src/lib/profile.ts` | Ten-field profile projection including `emailVerified`, GET/PUT profile, POST/DELETE mobile-change and POST email-verification request/confirm commands with strict expected statuses. | Caller-owned authenticated network seam; no identifier URLs. |
 | `src/lib/identifiers.ts` | Accepted ASCII dot-atom email validation for new profile input. | Pure function; the backend remains authoritative. |
 | `src/lib/staff.ts` | `GET /api/staff/me` through `authenticatedFetch`, with bounded projection of username, roles and Super Admin flag. | Network seam to the backend. |
 | `src/lib/catalog.ts` | Staff Product/Category reads and commands through `authenticatedFetch`, strict response projections, BDT string formatting and client UUIDs. | Catalog and pricing routes are separate; valid 50-item success pages use a 256 KiB response bound. |
 | `src/lib/health.ts` | Parallel liveness/readiness probe with bounded result states and timeout. | Operational probe seam. |
 | `src/i18n/request.ts` | Selects the English locale and loads the message catalog. | Server localization boundary. |
-| `messages/en.json` | User-visible English strings by feature namespace (`metadata`, `header`, `home`, `signIn`, `register`, `account`, `profile`, `addresses`, `staffMfa`, `staffHome`, `adminUsers`, `catalog`, `categories`, `productImages`, `discounts`, `errors`). | Externalized message source, including the BDT symbol. |
+| `messages/en.json` | User-visible English strings by feature namespace (`metadata`, `header`, `home`, `signIn`, `register`, `forgotPassword`, `account`, `profile`, `addresses`, `staffMfa`, `staffHome`, `adminUsers`, `adminProfiles`, `catalog`, `categories`, `productImages`, `discounts`, `storefront`, `errors`). | Externalized message source, including the BDT symbol. |
 | `tests/` and `tools/` | Exercise the API seams, provider and redirect rules, mounted pages' components (with real session clients over the shared `fakeApi` routes), health integration and the supported probe path. | Verification boundary; synthetic data only. |
 
 ## Frontend safety rules
@@ -389,7 +399,7 @@ implementation and contract are actually introduced.
 
 `src/catalog/ProductImages.tsx` adds the accepted Images card to an existing Product editor. It uses the current session client through `src/lib/productImages.ts`; one pending command disables controls and the upload retry retains its original UUID, File, description and replacement identity. Metadata saves carry the displayed image version, and Make main image carries the entire displayed order as its stale-update precondition. Loading/error states, native dialog confirmation and focus targets follow the staff edit design.
 
-`ProductImage.tsx` provides dimensions, alt text and an accessible failure placeholder through `next/image`. `src/lib/imageConfig.ts` defines the optimizer's exact API-origin/public-image path boundary; Next's image settings disallow local paths and redirects, retain no disk cache and cap cache lifetime at60seconds. It produces WebP for display while uploads remain PNG/JPEG only. The public Product page remains Ticket17 scope.
+`ProductImage.tsx` provides dimensions, alt text and an accessible failure placeholder through `next/image`. `src/lib/imageConfig.ts` defines the optimizer's exact API-origin/public-image path boundary; Next's image settings disallow local paths and redirects, retain no disk cache and cap cache lifetime at60seconds. It produces WebP for display while uploads remain PNG/JPEG only. The delivered Ticket 17 public Product detail page renders its gallery through `src/storefront/ProductDetailsView.tsx`.
 
 ## Ticket 16 discount flow
 
@@ -413,3 +423,11 @@ flowchart LR
   ProfileForm --> ProfileClient[lib/profile.ts]
   ProfileClient --> AuthFetch[session authenticatedFetch]
 ```
+
+## Admin profile reads (Ticket 13)
+
+`UserList` retains the default role-management list and adds accessible Roles/Profiles mode pills in local state. `ProfileSearch` sends no profile request until an explicit search, classifies one username/mobile/email field and sends filters only in POST JSON. The API returns contact-free summaries; a stable denial callback avoids repeat audit-producing requests on unrelated parent renders. Search/retry clears old rows, paging retains keyboard focus and effect cleanup ignores late answers.
+
+`UserRolePage` keys the existing role form and its `UserProfileCards` child by UUID. The optional form slot mounts only after role detail succeeds, placing read-only Profile/Addresses cards above Role. Profile detail has its own API authorization, projection and late-response guard. A stale role Reload remounts cards once and preserves heading focus; failed role saves leave cards visible. Only profile access denial focuses its alert. The Admin contract omits owner-only email verification and address versions, all profile/address commands and undeveloped orders/MFA/session panels.
+
+`lib/adminProfiles.ts` owns classification, summary/page/detail/address projections and authenticated search/detail reads. It bounds legacy profile columns and normalized saved-address fields, drops unknown keys and accepts zero to three unique addresses with at most one default. It reuses bounded HTTP errors and shared UUID/role predicates without widening the Ticket 08 client. English strings use `adminProfiles`, existing `adminUsers` copy and shared staff role names. Existing design classes suffice; no CSS or dependency changes are needed.

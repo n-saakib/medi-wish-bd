@@ -237,3 +237,15 @@ describe('UserRolePage navigation', () => {
     expect(page.querySelector('[role="status"]')).toBeNull();
   });
 });
+
+describe('UserRoleForm content slot', () => {
+  it('mounts children only after the independently guarded role detail has loaded', async () => {
+    const held = deferred<Response>();
+    const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => held.promise });
+    const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }, createElement('p', null, 'Profile slot')),
+      createSessionClient({ fetch: api.fetch }));
+    expect(page.textContent).not.toContain('Profile slot');
+    await act(async () => held.resolve(Response.json(detail))); await settle();
+    expect(page.textContent).toContain('Profile slot');
+  });
+});

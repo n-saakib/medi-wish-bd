@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
@@ -24,7 +24,7 @@ function failureKey(reason: unknown): Failure {
 }
 
 /** Loads a UUID detail and replaces one role. Failed saves retain the intent and version for a safe retry. */
-export function UserRoleForm({ userId }: { userId: string }) {
+export function UserRoleForm({ userId, children }: { userId: string; children?: ReactNode }) {
   const t = useTranslations('adminUsers');
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
@@ -101,6 +101,7 @@ export function UserRoleForm({ userId }: { userId: string }) {
             {' '}<button type="button" className="btn btn-secondary" onClick={reload}>{t('reload')}</button>
           </>}</Alert>}
           {success && <Alert tone="success" focusOnShow>{t('saved', { username: data.username })}</Alert>}
+          {children}
           <section className="card" aria-labelledby="admin-role-heading">
             <div className="card-head"><h2 id="admin-role-heading">{t('role')}</h2></div>
             <form method="post" onSubmit={(event) => void submit(event)}>

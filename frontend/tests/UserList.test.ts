@@ -151,3 +151,52 @@ describe('UserList states and filters', () => {
     expect(page.querySelector('table')).toBeNull();
   });
 });
+
+describe('UserList profile mode', () => {
+  it('keeps Roles as the default and changes the pressed tab without an initial profile search', async () => {
+    const api = listApi(() => Response.json(firstPage));
+    const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
+    await settle();
+    const button = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find((item) => item.textContent === label)!;
+    expect(button('Roles')).toBeDefined();
+    expect(button('Roles').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Profiles').getAttribute('aria-pressed')).toBe('false');
+    await act(async () => button('Profiles').click()); await settle();
+    expect(button('Profiles').getAttribute('aria-pressed')).toBe('true');
+    expect(page.querySelector('#admin-user-search')).toBeNull();
+    expect(page.querySelector('#admin-profile-search')).not.toBeNull();
+    expect(api.paths().filter((path) => path.endsWith('/profile-search'))).toEqual([]);
+    await act(async () => button('Roles').click()); await settle();
+    expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe('Users');
+  });
+});
+
+describe('UserList integrated profile states', () => {
+  it('shows only the existing denial after a profile search is refused', async () => {
+    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+      '/api/admin/users/search': () => Response.json(firstPage),
+      '/api/admin/users/profile-search': () => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }) });
+    const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch })); await settle();
+    await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Profiles')?.click());
+    await submitForm(page); await settle();
+    const alert = requiredElement(page, '[role="alert"]');
+    expect(alert.textContent).toBe('Only Admins can manage users.');
+    expect(document.activeElement).toBe(alert);
+    expect(page.querySelector('form')).toBeNull();
+    expect(page.querySelector('[role="group"]')).toBeNull();
+    expect(page.querySelector('table')).toBeNull();
+  });
+  it('does not repeat a profile search when the old Roles response finishes later', async () => {
+    const roles = deferred<Response>();
+    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+      '/api/admin/users/search': () => roles.promise,
+      '/api/admin/users/profile-search': () => Response.json({ ...firstPage,
+        items: [{ id: user.id, username: 'demo.customer', fullName: 'Demo Customer', role: 'CUSTOMER', accountState: 'ACTIVE', createdAt: user.createdAt }] }) });
+    const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch })); await settle();
+    await act(async () => [...page.querySelectorAll('button')].find((button) => button.textContent === 'Profiles')?.click());
+    await submitForm(page); await settle();
+    await act(async () => roles.resolve(Response.json(firstPage))); await settle();
+    expect(api.paths().filter((path) => path.endsWith('/profile-search'))).toHaveLength(1);
+    expect(requiredElement(page, 'tbody').textContent).toContain('Demo Customer');
+  });
+});

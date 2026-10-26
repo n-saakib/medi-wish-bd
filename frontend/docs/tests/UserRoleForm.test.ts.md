@@ -11,3 +11,5 @@ Staff UI correction (2026-10-08): the stale-reload case asserts that focus lands
 The deleted-actor history line now expects the shared `d Mon yyyy, h:mm am|pm` time (2026-10-08).
 
 Ticket 09 adds `REPLACEMENT_REQUIRED → /staff/mfa/enroll` to the existing guard table. A replacement session redirects to setup without requesting user-list or user-detail data.
+
+Ticket 13 adds a children-slot case: content is absent until role detail succeeds. Existing no-children, navigation, permission and focus assertions remain unchanged. Navigation cases now also mount the independently loaded profile cards; their existing adapter leaves that route unhandled and the cards use their bounded generic-error state. No existing helper or case needed adjustment.

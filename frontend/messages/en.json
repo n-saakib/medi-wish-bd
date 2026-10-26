@@ -318,6 +318,11 @@
     "showing": "Showing {start}–{end} of {total}", "next": "Next", "previous": "Previous"
   },
   "adminUsers": {
+    "tabs": {
+      "label": "User view",
+      "roles": "Roles",
+      "profiles": "Profiles"
+    },
     "pageTitle": "Users and roles",
     "title": "Users and roles",
     "intro": "Registered accounts. Guests are not users and don’t appear here.",
@@ -365,6 +370,32 @@
       "SETUP_REQUIRED": "Setup pending",
       "ENROLLED": "Enrolled"
     }
+  },
+  "adminProfiles": {
+    "searchPlaceholder": "Username, mobile or email",
+    "results": "Profile search results",
+    "account": "Account",
+    "noName": "No name",
+    "retry": "Try again",
+    "accessDenied": "Only Admins can view profiles.",
+    "profile": "Profile",
+    "adminOnly": "Admin-only view",
+    "fullName": "Full name",
+    "mobile": "Mobile",
+    "pendingMobile": "Pending mobile",
+    "email": "Email",
+    "dateOfBirth": "Date of birth",
+    "notProvided": "Not provided",
+    "verified": "Verified",
+    "notVerified": "Not verified",
+    "accountStates": {
+      "ACTIVE": "Active",
+      "CLOSURE_REQUESTED": "Closure requested"
+    },
+    "addresses": "Addresses",
+    "noAddresses": "No saved addresses.",
+    "default": "Default",
+    "loadingProfile": "Loading profile…"
   },
   "discounts": {
     "title": "Discounts",

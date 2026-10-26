@@ -11,3 +11,5 @@ Staff UI correction (2026-10-08): an `ACCESS_DENIED` list shows the heading and 
 A pager regression checks that keyboard focus moves to Previous when Next loads the last page.
 
 Ticket 09 adds `REPLACEMENT_REQUIRED → /staff/mfa/enroll` to the existing guard table. A replacement session redirects to setup without requesting user-list or user-detail data.
+
+Ticket 13 adds default Roles/Profiles pressed-mode behavior, no initial profile request, profile denial using the existing only-alert boundary, and a deferred Roles response proving the stable denial callback does not trigger a second profile search. All existing Ticket 08 assertions remain unchanged.

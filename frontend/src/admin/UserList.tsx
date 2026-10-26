@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
@@ -9,6 +9,7 @@ import { listUsers, userRoles, type UserFilter, type UserPage, type UserRole } f
 import { ApiError } from '../lib/api';
 import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
+import { ProfileSearch } from './ProfileSearch';
 
 /** The Admin's bounded list. Filters live only in memory and search bodies; the API decides authorization. */
 export function UserList() {
@@ -18,11 +19,13 @@ export function UserList() {
   useSessionRedirect('staff');
   const verified = session.profile !== null && session.mfa === 'VERIFIED';
   const { authenticatedFetch } = session;
+  const [mode, setMode] = useState<'roles' | 'profiles'>('roles');
   const [username, setUsername] = useState('');
   const [role, setRole] = useState<UserRole | ''>('');
   const [filter, setFilter] = useState<UserFilter>({});
   const [loaded, setLoaded] = useState<UserPage | null>(null);
   const [failure, setFailure] = useState<'accessDenied' | 'genericError' | null>(null);
+  const denied = useCallback(() => setFailure('accessDenied'), []);
   const { pager, markTurn } = usePagerFocus(loaded);
 
   useEffect(() => {
@@ -62,7 +65,11 @@ export function UserList() {
   return (
     <main className="container page stack admin-users">
       <div><h1>{t('title')}</h1><p className="muted">{t('intro')}</p></div>
-      <section className="card">
+      <div className="pill-tabs" role="group" aria-label={t('tabs.label')}>
+        <button type="button" aria-pressed={mode === 'roles'} onClick={() => setMode('roles')}>{t('tabs.roles')}</button>
+        <button type="button" aria-pressed={mode === 'profiles'} onClick={() => setMode('profiles')}>{t('tabs.profiles')}</button>
+      </div>
+      {mode === 'profiles' ? <ProfileSearch onDenied={denied} /> : <section className="card">
         <form method="post" className="toolbar" onSubmit={submit}>
           <div className="field admin-search"><label htmlFor="admin-user-search">{t('searchLabel')}</label>
             <input id="admin-user-search" className="input" value={username} maxLength={50}
@@ -97,7 +104,7 @@ export function UserList() {
                   onClick={() => turn(loaded.page + 1)}>{t('next')}</button></div>
             </div>
           </>}
-      </section>
+      </section>}
     </main>
   );
 }

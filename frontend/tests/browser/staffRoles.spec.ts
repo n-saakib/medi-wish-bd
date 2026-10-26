@@ -730,7 +730,7 @@ test('E2E-08-55 a save whose response is lost after the commit is retried from t
   });
 
 test('E2E-08-45 usernames, contacts, passwords and searches stay out of every URL, storage, the console and the API log',
-  { tag: ['@t08', '@t08-T6'] }, async ({ page, request }) => {
+  { tag: ['@t08', '@t08-T6', '@cross-08-13'] }, async ({ page, request }) => {
     const prefix = uniquePrefix('privacy');
     const users = [await registerThroughApi(request, syntheticCustomer(`${prefix}.one`)),
       await registerThroughApi(request, syntheticCustomer(`${prefix}.two`))];
@@ -753,6 +753,9 @@ test('E2E-08-45 usernames, contacts, passwords and searches stay out of every UR
     const listText = await page.locator('body').innerText();
     await page.goForward();
     await expect(roleCard(page)).toBeVisible();
+    const profile = page.getByRole('region', { name: 'Profile', exact: true });
+    await expect(profile).toContainText(users[0].mobile);
+    await expect(profile).toContainText(users[0].email);
     const detailText = await page.locator('body').innerText();
     const storage = await page.evaluate(() => JSON.stringify({
       local: Object.entries(localStorage), session: Object.entries(sessionStorage), history: history.state,
@@ -778,7 +781,10 @@ test('E2E-08-45 usernames, contacts, passwords and searches stay out of every UR
       }
     }
     for (const [kind, value] of secrets.filter(([kind]) => !kind.endsWith('username'))) {
-      expect(`${listText}\n${detailText}`.includes(value), `the ${kind} in the page text`).toBe(false);
+      expect(listText.includes(value), `the ${kind} in the list text`).toBe(false);
+      if (value !== users[0].mobile && value !== users[0].email) {
+        expect(detailText.includes(value), `the ${kind} in the detail text`).toBe(false);
+      }
     }
   });
 
