@@ -22,21 +22,20 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class RoleAssignmentService {
     private final UserRepository users;
-    private final StaffMfaFactorRepository factors;
     private final StaffBootstrapRepository bootstrap;
     private final UserRoleChangeRepository changes;
     private final SessionService sessions;
     private final Clock clock;
 
-    RoleAssignmentService(UserRepository users, StaffMfaFactorRepository factors, StaffBootstrapRepository bootstrap,
+    RoleAssignmentService(UserRepository users, StaffBootstrapRepository bootstrap,
                           UserRoleChangeRepository changes, SessionService sessions, Clock clock) {
-        this.users = users; this.factors = factors; this.bootstrap = bootstrap;
+        this.users = users; this.bootstrap = bootstrap;
         this.changes = changes; this.sessions = sessions; this.clock = clock;
     }
 
-    public record UserSummary(UUID id, String username, UserRole role, String staffMfa, boolean superAdmin, Instant createdAt) {}
+    public record UserSummary(UUID id, String username, UserRole role, boolean superAdmin, Instant createdAt) {}
     public record RoleChange(Instant occurredAt, String actorUsername, UserRole oldRole, UserRole newRole) {}
-    public record UserRoles(UUID id, String username, UserRole role, String staffMfa, boolean superAdmin, Instant createdAt,
+    public record UserRoles(UUID id, String username, UserRole role, boolean superAdmin, Instant createdAt,
                             long rolesVersion, boolean self, List<UserRole> assignableRoles, List<RoleChange> roleChanges) {}
     public record UserPage(List<UserSummary> items, int page, int size, long totalItems) {}
 
@@ -48,8 +47,7 @@ public class RoleAssignmentService {
         }
         var result = users.search(prefix, role == null ? null : role.name(), PageRequest.of(page, size));
         UUID owner = bootstrap.superAdminUserId().orElse(null);
-        Set<UUID> enrolled = result.isEmpty() ? Set.of() : factors.findActiveUserIds(result.getContent().stream().map(User::id).toList());
-        return new UserPage(result.getContent().stream().map(user -> summary(user, owner, enrolled.contains(user.id()))).toList(),
+        return new UserPage(result.getContent().stream().map(user -> summary(user, owner)).toList(),
                 page, size, result.getTotalElements());
     }
 
@@ -64,11 +62,8 @@ public class RoleAssignmentService {
         User caller = locked.stream().filter(user -> user.id().equals(actor.userId())).findFirst()
                 .orElseThrow(AuthenticationRequiredException::new);
         User target = locked.stream().filter(user -> user.id().equals(targetId)).findFirst().orElseThrow(UserNotFoundException::new);
-        SessionService.MfaEvidence evidence;
-        try { evidence = sessions.requireActive(actor.sessionId(), caller.id(), clock.instant()); }
+        try { sessions.requireActive(actor.sessionId(), caller.id(), clock.instant()); }
         catch (AuthenticationRequiredException ignored) { throw new AccessDeniedException("Access is denied."); }
-        var access = StaffAccessPolicy.evaluate(caller.role(), factors.activeFactorIdOf(caller), evidence.factorId(), evidence.verifiedAt(), evidence.replacingFactorId());
-        if (caller.role() != UserRole.ADMIN || access.mfa() != MfaStatus.VERIFIED) throw new AccessDeniedException("Access is denied.");
         UUID owner = bootstrap.superAdminUserId().orElse(null);
         var outcome = RoleChangePolicy.decide(caller.role(), caller.id(), target.id(), target.role(), requested,
                 target.rolesVersion(), version, owner);
@@ -91,15 +86,15 @@ public class RoleAssignmentService {
     }
 
     private UserRoles detail(User target, UUID actorId, UUID owner) {
-        var summary = summary(target, owner, factors.findActiveId(target.id()).isPresent());
+        var summary = summary(target, owner);
         var history = changes.findLatestForTarget(target.id(), PageRequest.of(0, 20)).stream()
                 .map(change -> new RoleChange(change.getOccurredAt(), change.getActorUsername(), change.getOldRole(), change.getNewRole())).toList();
-        return new UserRoles(summary.id(), summary.username(), summary.role(), summary.staffMfa(), summary.superAdmin(), summary.createdAt(),
+        return new UserRoles(summary.id(), summary.username(), summary.role(), summary.superAdmin(), summary.createdAt(),
                 target.rolesVersion(), target.id().equals(actorId), RoleChangePolicy.assignableRoles(actorId, target.id(), target.role(), owner), history);
     }
 
-    private static UserSummary summary(User user, UUID owner, boolean hasFactor) {
-        return new UserSummary(user.id(), user.username(), user.role(), RoleChangePolicy.staffMfaState(user.role(), hasFactor),
+    private static UserSummary summary(User user, UUID owner) {
+        return new UserSummary(user.id(), user.username(), user.role(),
                 StaffAccessPolicy.isSuperAdmin(user.id(), user.role(), owner), user.createdAt());
     }
 }

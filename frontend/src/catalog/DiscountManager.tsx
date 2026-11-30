@@ -19,7 +19,7 @@ export function DiscountManager() {
   const session = useSession();
   useSessionRedirect('staff');
   const { authenticatedFetch } = session;
-  const ready = !!session.profile && session.mfa === 'VERIFIED';
+  const ready = !!session.profile && session.staff === true;
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [status, setStatus] = useState<DiscountStatus>('ACTIVE');
   const [page, setPage] = useState(0);

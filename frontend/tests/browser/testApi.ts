@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 /** The locked test environment: the API origin the frontend is built against, and the frontend origin. */
@@ -17,11 +16,6 @@ export const apiLogPath = path.join(import.meta.dirname, '../../test-api.log');
 export const testSchemaVariable = 'MEDI_WISH_TEST_SCHEMA';
 /** The run-owned namespace directory exposed only to Playwright workers, never to the API. */
 export const testStorageVariable = 'MEDI_WISH_TEST_STORAGE_DIR';
-/**
- * The run-owned mail capture directory, exposed only to Playwright workers, never to the API. The API writes each
- * message it would send there (Ticket 05 plan O4), so the recovery specs can read verification and reset codes.
- */
-export const testMailVariable = 'MEDI_WISH_TEST_MAIL_DIR';
 
 const database = 'medi_wish_test';
 const jarPath = path.join(import.meta.dirname, '../../../backend/target/medi-wish.jar');
@@ -134,17 +128,6 @@ export function sessionStates(username: string): string[] {
 }
 
 /**
- * The seeded verified-contact fixture (TESTING.md): marks a User's current mobile verified. Before Ticket 61 no route
- * verifies a mobile, so this is the only way a test gets a User who can sign in with their mobile.
- */
-export function markMobileVerified(username: string): void {
-  const schema = checkedTarget('markMobileVerified', username);
-  const set = psql(`UPDATE ${schema}.users SET mobile_verified = true WHERE username = '${username}'`
-    + ' RETURNING mobile_verified;');
-  if (set !== 't') throw new Error(`No User ${username} to verify`);
-}
-
-/**
  * The row count and content hash of every table in this run's schema except `excluded`, keyed by table name. Equal
  * fingerprints before and after a call prove that the call rewrote none of those tables.
  */
@@ -232,8 +215,8 @@ async function waitUntilReady(exited: () => boolean, started: () => boolean): Pr
 
 /**
  * Playwright global setup. Starts the built API jar on a run-owned PostgreSQL 18 role and schema of `medi_wish_test`,
- * with random JWT, MFA and recovery-code secrets, a run-owned mail capture directory and a 10-second access lifetime,
- * and returns the teardown that stops it, drops both and removes the run's directories.
+ * with a random JWT secret, a run-owned storage namespace and a 10-second access lifetime, and returns the teardown
+ * that stops it, drops both and removes the run's storage directory.
  */
 export default async function startTestApi(): Promise<() => Promise<void>> {
   const { host, port } = testDatabaseTarget();
@@ -254,21 +237,11 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
   const storageRoot = path.resolve(import.meta.dirname, '../../../backend/target/test-object-storage');
   const namespace = `test-browser-${role.slice('mw_browser_'.length)}`;
   const storageDirectory = path.join(storageRoot, namespace);
-  // Captured mail holds live codes, so it lives under the system temp directory and never outlives the run.
-  const mailDirectory = path.join(tmpdir(), `medi-wish-mail-${role.slice('mw_browser_'.length)}`);
-  // Each directory is removed even when removing the other throws.
-  const removeDirectories = () => {
-    try {
-      rmSync(storageDirectory, { recursive: true, force: true });
-    } finally {
-      rmSync(mailDirectory, { recursive: true, force: true });
-    }
-  };
+  const removeDirectories = () => rmSync(storageDirectory, { recursive: true, force: true });
   let log: number | undefined;
   let api: ReturnType<typeof spawn>;
   try {
     mkdirSync(storageDirectory, { recursive: true });
-    mkdirSync(mailDirectory, { recursive: true });
     log = openSync(apiLogPath, 'w');
     api = spawn('java', ['-jar', jarPath], {
       env: {
@@ -282,21 +255,12 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         DB_USERNAME: role,
         DB_PASSWORD: password,
         APP_AUTH_JWT_SECRET: randomBytes(32).toString('base64'),
-        // The API refuses to start without a Base64 key of exactly 32 bytes for authenticator seeds.
-        APP_AUTH_MFA_SECRET_KEY: randomBytes(32).toString('base64'),
-        // A separate 32-byte key for email-code HMACs (Ticket 05 plan O3); never the JWT or MFA key.
-        APP_AUTH_RECOVERY_CODE_KEY: randomBytes(32).toString('base64'),
-        // The test profile's capture transport (plan O4): each message becomes a JSON file in the run-owned directory.
-        APP_MAIL_TRANSPORT: 'directory',
-        APP_MAIL_CAPTURE_DIRECTORY: mailDirectory,
         APP_AUTH_COOKIE_SECURE: 'false',
         APP_AUTH_ACCESS_TOKEN_LIFETIME: `PT${accessTokenLifetimeMs / 1000}S`,
         APP_CORS_ALLOWED_ORIGINS: frontendUrl,
         APP_STORAGE_PROVIDER: 'local',
         APP_STORAGE_LOCAL_ROOT: storageRoot,
         APP_STORAGE_NAMESPACE: namespace,
-        // Ticket 09: replacement notices are recorded in memory, never sent; the API refuses it outside local/test.
-        APP_NOTIFICATION_SECURITY_ADAPTER: 'capture',
       },
       stdio: ['ignore', log, log],
     });
@@ -312,7 +276,6 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
   // Set after the spawn so the API never sees it; Playwright workers inherit it.
   process.env[testSchemaVariable] = role;
   process.env[testStorageVariable] = storageDirectory;
-  process.env[testMailVariable] = mailDirectory;
   let exited = false;
   // A failed spawn (for example, no jar) emits `error` instead of `exit`; both mean the API is not running.
   const exit = once(api, 'exit').catch(() => undefined).then(() => { exited = true; });
@@ -326,7 +289,6 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
     } finally {
       delete process.env[testSchemaVariable];
       delete process.env[testStorageVariable];
-      delete process.env[testMailVariable];
       try {
         if (log !== undefined) closeSync(log);
         dropDatabaseObjects();

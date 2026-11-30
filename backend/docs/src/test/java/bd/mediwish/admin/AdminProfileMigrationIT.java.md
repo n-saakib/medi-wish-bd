@@ -4,6 +4,6 @@ Source: [`src/test/java/bd/mediwish/admin/AdminProfileMigrationIT.java`](../../.
 
 ## Purpose
 
-Runs Liquibase on isolated PostgreSQL schemas. An upgrade stopped immediately before 020 retains complete users, roles, session, staged-mobile and saved-address rows unchanged; the additive audit table starts empty. A fresh installation records the changeset.
+Runs Liquibase on isolated PostgreSQL schemas. An upgrade stopped immediately before 020 retains complete users, roles, session, current-password attempt and saved-address rows unchanged; the additive audit table starts empty. A fresh installation records the changeset.
 
 Valid view/search rows establish fixtures. Copies with one invalid kind, data group, filter, subject or count fail SQLSTATE 23514 and the exact named CHECK constraint. Deleting the subject then actor retains both audit rows and sets their foreign keys to null. Applied history is untouched, with no destructive audit rollback. This fixture uses guarded TestDatabase ownership and closes each schema.

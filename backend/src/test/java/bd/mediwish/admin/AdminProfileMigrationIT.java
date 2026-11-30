@@ -17,9 +17,9 @@ class AdminProfileMigrationIT {
         try(var db=TestDatabase.create()) {
             migrate(db,true); UUID user=user(db,"01700000001"), session=UUID.randomUUID();
             db.update("INSERT INTO user_sessions(id,user_id,created_at,expires_at,last_used_at) VALUES(?,?,now(),now()+interval '30 days',now())",session,user);
-            db.update("INSERT INTO user_mobile_changes(id,user_id,new_mobile,requested_at) VALUES(?,?,'01700000002',now())",UUID.randomUUID(),user);
+            db.update("INSERT INTO current_password_attempt_limits(user_id,window_started_at,attempts) VALUES(?,now(),1)",user);
             db.update("INSERT INTO saved_addresses(user_id,id,recipient_name,mobile,address_line,city,is_default,created_at,updated_at) VALUES(?,?,'Synthetic Recipient','01700000000','Synthetic Road','Synthetic City',true,now(),now())",user,UUID.randomUUID());
-            var tables=List.of("users","user_roles","user_sessions","user_mobile_changes","saved_addresses"); var before=new HashMap<String,List<String>>();
+            var tables=List.of("users","user_roles","user_sessions","current_password_attempt_limits","saved_addresses"); var before=new HashMap<String,List<String>>();
             for(String table:tables)before.put(table,db.query("SELECT r::text FROM " + table + " r ORDER BY r::text",r -> r.getString(1)));
             migrate(db,false);
             for(String table:tables)assertThat(db.query("SELECT r::text FROM " + table + " r ORDER BY r::text",r -> r.getString(1))).isEqualTo(before.get(table));
@@ -61,7 +61,7 @@ class AdminProfileMigrationIT {
         });
     }
     private static UUID user(TestDatabase db,String mobile) throws Exception {
-        UUID id=UUID.randomUUID(); db.update("WITH u AS (INSERT INTO users(id,username,mobile,password_hash,mobile_verified,created_at) VALUES(?,?,?,'synthetic-verifier',false,now()) RETURNING id) INSERT INTO user_roles(user_id,role) SELECT id,'CUSTOMER' FROM u",id,"migration_"+id,mobile); return id;
+        UUID id=UUID.randomUUID(); db.update("WITH u AS (INSERT INTO users(id,username,mobile,password_hash,created_at) VALUES(?,?,?,'synthetic-verifier',now()) RETURNING id) INSERT INTO user_roles(user_id,role) SELECT id,'CUSTOMER' FROM u",id,"migration_"+id,mobile); return id;
     }
     private static void migrate(TestDatabase db,boolean stop) throws Exception {
         try(var resources=new ClassLoaderResourceAccessor(); var connection=db.connect()) {

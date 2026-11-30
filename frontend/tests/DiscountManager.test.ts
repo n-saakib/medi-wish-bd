@@ -23,7 +23,7 @@ function source(role = 'ADMIN', fail = false) {
     if (path.startsWith('/api/staff/categories?')) return read(Response.json({ items: [], page: 0, size: 50, totalItems: 0 }));
     throw Error('unexpected');
   };
-  return { seen, session: createSessionSource({ restoreSession: async () => restoredStaff('VERIFIED'), authenticatedFetch }) };
+  return { seen, session: createSessionSource({ restoreSession: async () => restoredStaff, authenticatedFetch }) };
 }
 describe('Discount manager', () => {
   it('shows counts and switches to each tab with its own empty state', async () => {
@@ -174,7 +174,7 @@ function replies(reply: (path: string, init: RequestInit) => Response | Promise<
     if (init.method !== 'GET') writes.push({ path, body: JSON.parse(String(init.body)) });
     return read(await reply(path, init));
   };
-  return { writes, session: createSessionSource({ restoreSession: async () => restoredStaff('VERIFIED'), authenticatedFetch }) };
+  return { writes, session: createSessionSource({ restoreSession: async () => restoredStaff, authenticatedFetch }) };
 }
 function baseReply(path: string) {
   if (path === '/api/staff/me') return Response.json({ username: 'admin.demo', roles: ['ADMIN'], superAdmin: false });

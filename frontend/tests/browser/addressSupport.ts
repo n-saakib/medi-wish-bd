@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import {
-  expectNoStore, ProfileApi, syntheticFullName, syntheticMobile, type MfaStatus,
+  expectNoStore, ProfileApi, syntheticFullName, syntheticMobile,
 } from './profileSupport';
 import { signIn, type Customer } from './support';
 import { apiUrl, checkedTarget, psql } from './testApi';
@@ -33,7 +33,6 @@ export type AddressBook = {
 export const addressCopy = {
   INVALID_REQUEST: 'The request is invalid.',
   AUTHENTICATION_REQUIRED: 'Authentication is required.',
-  MFA_REQUIRED: 'Authenticator verification is required.',
   NOT_FOUND: 'The requested resource was not found.',
   STALE_UPDATE: 'This record changed after you opened it. Reload and try again.',
   ID_CONFLICT: 'This id is already used by a different record.',
@@ -57,7 +56,7 @@ export function addressEdit(address: SavedAddress, overrides: Partial<Omit<Saved
   return { label, recipientName, mobile, addressLine, city, isDefault, version, ...overrides };
 }
 
-/** Reuses the existing serialized token/MFA renewal behavior instead of a second auth implementation. */
+/** Reuses the existing serialized token renewal behavior instead of a second auth implementation. */
 export class AddressApi {
   private constructor(private readonly auth: ProfileApi) {}
 
@@ -70,7 +69,7 @@ export class AddressApi {
   }
 
   static onSession(api: APIRequestContext, customer: Customer,
-    session: { accessToken: string; mfa: MfaStatus }): AddressApi {
+    session: { accessToken: string }): AddressApi {
     return new AddressApi(ProfileApi.onSession(api, customer, session));
   }
 

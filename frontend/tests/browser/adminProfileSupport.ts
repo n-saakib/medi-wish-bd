@@ -2,7 +2,7 @@ import { checkedTarget, psql } from './testApi';
 
 export const profileSummaryFields = ['accountState', 'createdAt', 'fullName', 'id', 'role', 'username'];
 export const profileDetailFields = [...profileSummaryFields, 'addresses', 'dateOfBirth', 'email', 'mobile',
-  'mobileVerified', 'pendingMobile', 'profileVersion'].sort();
+  'profileVersion'].sort();
 export const profileAddressFields = ['addressLine', 'city', 'id', 'isDefault', 'label', 'mobile', 'recipientName'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function checkedId(id: string): string {

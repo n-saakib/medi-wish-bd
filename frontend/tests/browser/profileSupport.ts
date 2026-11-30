@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { signIn, syntheticCustomer, type Customer } from './support';
 import { accessTokenLifetimeMs, apiUrl, checkedTarget, psql } from './testApi';
 
@@ -15,37 +15,34 @@ export const copy = {
   fullNameInvalid: 'Enter a name of up to 100 characters.',
   emailInvalid: 'Enter a valid email address, or leave it empty.',
   dateOfBirthInvalid: 'Enter a date from 1 January 1900 to today.',
-  mobileExplanation: 'Your current number stays active until the new one is verified. '
-    + 'Verification by text message is coming soon.',
-  pendingNote: (mobile: string) => `New number ${mobile} is waiting for verification.`,
+  currentPasswordRequired: 'Enter your current password to change your email or mobile.',
+  currentPasswordApi: 'Enter your current password to change your email or mobile number.',
+  tooManyAttempts: 'Too many attempts. Try again later.',
 } as const;
 
-/** The routes of the profile resource; none carries a User id. */
+/** The profile resource's route; it carries no User id. */
 export const profilePath = '/api/user/me/profile';
-export const mobileChangePath = '/api/user/me/mobile-change';
 
 /** The `Profile` body of plan §4.2. */
 export type Profile = {
   username: string;
   fullName: string | null;
   mobile: string;
-  mobileVerified: boolean;
-  pendingMobile: string | null;
   email: string | null;
-  emailVerified: boolean;
   dateOfBirth: string | null;
   accountState: 'ACTIVE' | 'CLOSURE_REQUESTED';
   version: number;
 };
 
 /** Exactly these keys, sorted: nothing else may leak through the profile resource. */
-export const profileKeys = ['accountState', 'dateOfBirth', 'email', 'emailVerified', 'fullName', 'mobile', 'mobileVerified',
-  'pendingMobile', 'username', 'version'];
+export const profileKeys = ['accountState', 'dateOfBirth', 'email', 'fullName', 'mobile', 'username', 'version'];
 
-/** The tables a profile or mobile edit may write (plan T6 R1); every other table must keep its fingerprint. */
-export const profileWritableTables = ['users', 'user_mobile_changes', 'user_sessions', 'user_session_refresh_tokens',
-  'account_codes', 'account_code_limits', 'security_audit_events',
-  'databasechangelog', 'databasechangeloglock'] as const;
+/**
+ * The tables a profile edit may write (plan T6 R1): the User, the other sessions a contact change ends, the current-
+ * password attempt limit and the security audit; every other table must keep its fingerprint.
+ */
+export const profileWritableTables = ['users', 'user_sessions', 'user_session_refresh_tokens',
+  'current_password_attempt_limits', 'security_audit_events', 'databasechangelog', 'databasechangeloglock'] as const;
 
 /** A synthetic mobile in the registration format (exactly 11 digits, P12), unique to one test run. */
 export function syntheticMobile(): string {
@@ -87,15 +84,11 @@ export function signInByApi(api: APIRequestContext, identifier: string, password
   return api.post(`${apiUrl}/api/auth/login`, { data: { identifier, password } });
 }
 
-/** The MFA status a session response reports (plan T1 actor table; Ticket 06). */
-export type MfaStatus = 'NOT_REQUIRED' | 'ENROLLMENT_REQUIRED' | 'VERIFICATION_REQUIRED' | 'REPLACEMENT_REQUIRED' | 'VERIFIED';
-
 /**
- * The profile routes for one User over the API, with a Bearer token renewed once the 10-second test access token is
- * more than half spent. A password User signs in again. A session client (an MFA-verified staff session) renews
- * through `POST /api/auth/refresh`, which rotates the refresh token of the same session and so keeps its MFA
- * verification; each renewal checks that the status is unchanged. Concurrent calls share one renewal, because a
- * replayed refresh cookie revokes the session.
+ * The profile route for one User over the API, with a Bearer token renewed once the 10-second test access token is
+ * more than half spent. A password User signs in again. A session client renews through `POST /api/auth/refresh`,
+ * which rotates the refresh token of the same session, so the session is never replaced. Concurrent calls share one
+ * renewal, because a replayed refresh cookie revokes the session.
  */
 export class ProfileApi {
   private token: string | null = null;
@@ -105,26 +98,25 @@ export class ProfileApi {
   private constructor(
     readonly api: APIRequestContext,
     readonly user: Customer,
-    private readonly sessionMfa: MfaStatus | null,
+    private readonly refreshes: boolean,
   ) {}
 
   /** Registers a new synthetic Customer (or `customer`) and returns their client. */
   static async register(api: APIRequestContext, customer?: Customer): Promise<ProfileApi> {
-    return new ProfileApi(api, await registerByApi(api, customer), null);
+    return new ProfileApi(api, await registerByApi(api, customer), false);
   }
 
   /** A client for an existing password User. */
   static forUser(api: APIRequestContext, customer: Customer): ProfileApi {
-    return new ProfileApi(api, customer, null);
+    return new ProfileApi(api, customer, false);
   }
 
   /**
-   * A client on an existing session, such as an MFA-verified staff session. `api` must be this User's own request
-   * context, holding the session's refresh cookie (the cookie is per context), and `session` its latest answer.
+   * A client on an existing session. `api` must be this User's own request context, holding the session's refresh
+   * cookie (the cookie is per context), and `session` its latest answer.
    */
-  static onSession(api: APIRequestContext, customer: Customer,
-    session: { accessToken: string; mfa: MfaStatus }): ProfileApi {
-    const client = new ProfileApi(api, customer, session.mfa);
+  static onSession(api: APIRequestContext, customer: Customer, session: { accessToken: string }): ProfileApi {
+    const client = new ProfileApi(api, customer, true);
     client.remember(session.accessToken, Date.now());
     return client;
   }
@@ -136,7 +128,7 @@ export class ProfileApi {
 
   private async renew(): Promise<void> {
     const started = Date.now();
-    if (this.sessionMfa === null) {
+    if (!this.refreshes) {
       const response = await signInByApi(this.api, this.user.username, this.user.password);
       expect(response.status()).toBe(200);
       this.remember(((await response.json()) as { accessToken: string }).accessToken, started);
@@ -147,9 +139,8 @@ export class ProfileApi {
     const { csrfToken } = await csrf.json() as { csrfToken: string };
     const refreshed = await this.api.post(`${apiUrl}/api/auth/refresh`, { headers: { 'X-XSRF-TOKEN': csrfToken } });
     expect(refreshed.status(), 'the session refresh').toBe(200);
-    const session = await refreshed.json() as { accessToken: string; mfa: MfaStatus; user: { username: string } };
+    const session = await refreshed.json() as { accessToken: string; user: { username: string } };
     expect(session.user.username).toBe(this.user.username);
-    expect(session.mfa, 'a refresh keeps the MFA status').toBe(this.sessionMfa);
     this.remember(session.accessToken, started);
   }
 
@@ -177,34 +168,32 @@ export class ProfileApi {
     });
   }
 
-  /** `POST /api/user/me/mobile-change`; an object is sent as JSON, a string as the raw body. */
-  async stage(body: unknown, contentType = 'application/json'): Promise<APIResponse> {
-    return this.api.post(`${apiUrl}${mobileChangePath}`, {
-      headers: await this.headers({ 'Content-Type': contentType }),
-      data: typeof body === 'string' ? body : JSON.stringify(body),
-    });
-  }
-
-  async cancel(): Promise<APIResponse> {
-    return this.api.delete(`${apiUrl}${mobileChangePath}`, { headers: await this.headers() });
-  }
-
   /** The current profile, checked to be a complete `Profile` answered `200` with `no-store`. */
   async profile(): Promise<Profile> {
     return expectProfile(await this.get(), 200);
   }
 
-  /** Saves the four editable fields at the current version and returns the saved profile. */
-  async save(edit: Partial<Pick<Profile, 'fullName' | 'email' | 'dateOfBirth'>> & { currentPassword?: string | null }): Promise<Profile> {
+  /**
+   * Saves the editable fields at the current version and returns the saved profile. An email or mobile change sends
+   * the User's password as `currentPassword` unless `edit` sets it.
+   */
+  async save(edit: Partial<Pick<Profile, 'fullName' | 'email' | 'mobile' | 'dateOfBirth'>> & { currentPassword?: string }):
+    Promise<Profile> {
     const current = await this.profile();
-    const body = { fullName: current.fullName, email: current.email, dateOfBirth: current.dateOfBirth,
+    const body = { fullName: current.fullName, email: current.email, mobile: current.mobile, dateOfBirth: current.dateOfBirth,
       version: current.version, ...edit };
-    const normalized = body.email?.trim().toLowerCase() || null;
-    if (!Object.hasOwn(edit, 'currentPassword') && normalized !== current.email) {
+    if (!Object.hasOwn(edit, 'currentPassword') && contactChanged(body, current)) {
       Object.assign(body, { currentPassword: this.user.password });
     }
     return expectProfile(await this.put(body), 200);
   }
+}
+
+/** Whether an edit body changes the saved email or mobile, as the API compares them (trimmed, email lower-cased). */
+export function contactChanged(body: { email?: string | null; mobile?: string | null },
+  saved: Pick<Profile, 'email' | 'mobile'>): boolean {
+  const email = body.email?.trim().toLowerCase() || null;
+  return email !== saved.email || (typeof body.mobile === 'string' && body.mobile.trim() !== saved.mobile);
 }
 
 /** Asserts `no-store` on a profile-route response (Spring may add other directives). */
@@ -213,7 +202,7 @@ export function expectNoStore(response: APIResponse): void {
 }
 
 /** Asserts a `Profile` body with exactly the contract keys, the status and `no-store`, and returns it. */
-export async function expectProfile(response: APIResponse, status: 200 | 202): Promise<Profile> {
+export async function expectProfile(response: APIResponse, status: 200): Promise<Profile> {
   expect(response.status(), await response.text()).toBe(status);
   expectNoStore(response);
   const body = await response.json() as Profile;
@@ -254,7 +243,7 @@ export async function openProfile(page: Page, customer: Customer): Promise<void>
   await expect(page.getByLabel('Full name')).toBeVisible();
 }
 
-/** One call a page made to a profile route, as the API answered it. */
+/** One call a page made to the profile route, as the API answered it. */
 export type ProfileCall = { method: string; path: string; status: number; body: string | null };
 
 /**
@@ -267,7 +256,7 @@ export function recordProfileCalls(page: Page): ProfileCall[] {
     const request = response.request();
     const { pathname } = new URL(response.url());
     if (request.method() === 'OPTIONS' || response.status() === 401) return;
-    if (!response.url().startsWith(apiUrl) || ![profilePath, mobileChangePath].includes(pathname)) return;
+    if (!response.url().startsWith(apiUrl) || pathname !== profilePath) return;
     calls.push({ method: request.method(), path: pathname, status: response.status(), body: request.postData() });
   });
   return calls;
@@ -282,7 +271,7 @@ export function recordProfileRequests(page: Page): string[] {
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
     if (request.method() === 'OPTIONS') return;
-    if (!request.url().startsWith(apiUrl) || ![profilePath, mobileChangePath].includes(pathname)) return;
+    if (!request.url().startsWith(apiUrl) || pathname !== profilePath) return;
     requests.push(`${request.method()} ${pathname}`);
   });
   return requests;
@@ -327,7 +316,7 @@ export function setAccountState(username: string, state: AccountState): void {
   if (set !== state) throw new Error(`No User ${username} to set ${state} on`);
 }
 
-/** A User's profile columns and pending mobile changes, as the database holds them. */
+/** A User's profile columns, as the database holds them. */
 export type StoredProfile = {
   id: string;
   username: string;
@@ -335,21 +324,88 @@ export type StoredProfile = {
   email: string | null;
   dateOfBirth: string | null;
   mobile: string;
-  mobileVerified: boolean;
   profileVersion: number;
   accountState: AccountState;
-  pendingChanges: { id: string; newMobile: string }[];
 };
 
-/** Reads a synthetic User's stored profile and every `user_mobile_changes` row they own, straight from the database. */
+/** Reads a synthetic User's stored profile straight from the database. */
 export function storedProfile(username: string): StoredProfile {
   const schema = checkedTarget('storedProfile', username);
   const row = psql(`SELECT json_build_object('id', u.id, 'username', u.username, 'fullName', u.full_name,`
-    + ` 'email', u.email, 'dateOfBirth', u.date_of_birth::text, 'mobile', u.mobile, 'mobileVerified', u.mobile_verified,`
-    + ` 'profileVersion', u.profile_version, 'accountState', u.account_state, 'pendingChanges', coalesce((SELECT`
-    + ` json_agg(json_build_object('id', c.id, 'newMobile', c.new_mobile) ORDER BY c.requested_at, c.id)`
-    + ` FROM ${schema}.user_mobile_changes c WHERE c.user_id = u.id), '[]'::json))`
+    + ` 'email', u.email, 'dateOfBirth', u.date_of_birth::text, 'mobile', u.mobile,`
+    + ` 'profileVersion', u.profile_version, 'accountState', u.account_state)`
     + ` FROM ${schema}.users u WHERE u.username = '${username}';`);
   if (!row) throw new Error(`No User ${username} to read`);
   return JSON.parse(row) as StoredProfile;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Layout and keyboard checks for the profile page (moved here from the removed Ticket 05 recovery helpers).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** No horizontal scroll, a label on every input, and targets of at least 44 px in the page and the open dialog. */
+export async function expectLayout(page: Page, scope: Locator): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  const dialogHorizontal = await scope.evaluate((element) => {
+    if (element.tagName !== 'DIALOG') return null;
+    const bounds = element.getBoundingClientRect();
+    return { overflow: element.scrollWidth - element.clientWidth, left: bounds.left, right: bounds.right,
+      viewportWidth: window.innerWidth };
+  });
+  if (dialogHorizontal) {
+    expect(dialogHorizontal.overflow, 'dialog content fits without sideways scrolling').toBe(0);
+    expect(dialogHorizontal.left, 'dialog starts inside the viewport').toBeGreaterThanOrEqual(0);
+    expect(dialogHorizontal.right, 'dialog ends inside the viewport').toBeLessThanOrEqual(dialogHorizontal.viewportWidth);
+  }
+  expect(await scope.locator('input').evaluateAll((inputs) =>
+    inputs.filter((input) => (input as HTMLInputElement).labels?.length === 0).length)).toBe(0);
+  const small = await scope.locator('button, input, a[href]').evaluateAll((elements) => elements
+    .map((element, index) => ({ element, position: index + 1 }))
+    .filter(({ element }) => element.getClientRects().length > 0)
+    .filter(({ element }) => {
+      const { width, height } = element.getBoundingClientRect();
+      return height < 44 || width < 44;
+    })
+    .map(({ element, position }) => ({ tag: element.tagName.toLowerCase(), position })));
+  expect(small).toEqual([]);
+}
+
+/** The amber `--accent` colour as the browser computes it. */
+export function accentColour(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--accent)';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+}
+
+/**
+ * From a freshly loaded page, Tab visits every visible, enabled control in page order (a date input's segments count
+ * once), and each shows the amber focus ring.
+ */
+export async function expectKeyboardOrder(page: Page): Promise<void> {
+  const accent = await accentColour(page);
+  const selector = 'a[href], button:not([disabled]), input:not([disabled])';
+  const expected = await page.locator(selector).evaluateAll((elements) =>
+    elements.filter((element) => element.getClientRects().length > 0).length);
+  const visited: { position: number; ring: boolean }[] = [];
+  for (let press = 0; press < expected * 4 + 5 && visited.length < expected; press += 1) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(({ colour, selector }) => {
+      const element = document.activeElement as HTMLElement | null;
+      if (!element || element === document.body) return null;
+      const controls = Array.from(document.querySelectorAll(selector))
+        .filter((control) => control.getClientRects().length > 0);
+      const style = getComputedStyle(element);
+      return {
+        position: controls.indexOf(element) + 1,
+        ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 && style.outlineColor === colour,
+      };
+    }, { colour: accent, selector });
+    if (focused && visited.at(-1)?.position !== focused.position) visited.push(focused);
+  }
+  expect(visited).toEqual(Array.from({ length: expected }, (_, index) => ({ position: index + 1, ring: true })));
 }

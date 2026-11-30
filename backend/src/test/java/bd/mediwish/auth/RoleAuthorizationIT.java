@@ -26,8 +26,8 @@ class RoleAuthorizationIT {
 
         assertError(api.staffMe(accessToken), 403, "ACCESS_DENIED");
         api.grantRole(user, "ADMIN");
-        assertError(api.staffMe(accessToken), 403, "MFA_REQUIRED");
-        assertError(api.profile(accessToken), 403, "MFA_REQUIRED");
+        assertThat(api.staffMe(accessToken).statusCode()).isEqualTo(200);
+        assertThat(api.profile(accessToken).statusCode()).isEqualTo(200);
         api.removeRole(user, "ADMIN");
         assertThat(api.profile(accessToken).statusCode()).isEqualTo(200);
         assertError(api.staffMe(accessToken), 403, "ACCESS_DENIED");

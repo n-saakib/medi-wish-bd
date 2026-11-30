@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdminUserListIT {
     private final AuthApi api = AuthApi.start();
-    private final AuthApi.VerifiedStaff admin;
-    AdminUserListIT() throws Exception { admin = api.verifiedSuperAdmin(); }
+    private final AuthApi.StaffSession admin;
+    AdminUserListIT() throws Exception { admin = api.signedInSuperAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
 
     @Test
@@ -39,7 +39,7 @@ class AdminUserListIT {
                 .containsEntry("page", 0).containsEntry("size", 2);
         assertThat(((Number) body.get("totalItems")).longValue()).isEqualTo(4);
         assertThat(items(body)).extracting(item -> item.get("username")).containsExactly(prefix + ".a.b", prefix + ".a0");
-        for (var item : items(body)) assertThat(item).containsOnlyKeys("id", "username", "role", "staffMfa", "superAdmin", "createdAt");
+        for (var item : items(body)) assertThat(item).containsOnlyKeys("id", "username", "role", "superAdmin", "createdAt");
         assertThat(items(json(api.adminUsers(admin.token(), Map.of("username", prefix, "size", 2, "page", 1)))))
                 .extracting(item -> item.get("username")).containsExactly(prefix + ".a_", prefix + ".ab");
         assertThat(items(json(api.adminUsers(admin.token(), Map.of("username", prefix + ".a_")))))
@@ -50,23 +50,22 @@ class AdminUserListIT {
     }
 
     @Test
-    void mfaAndSuperAdminFlagsReflectTheExactRoleAndActiveFactor(CapturedOutput output) throws Exception {
+    void rolesAndSuperAdminFlagsReflectTheExactRole(CapturedOutput output) throws Exception {
         String prefix = prefix();
         var customer = named(prefix + "_c");
         var delivery = named(prefix + "_d");
         var moderator = named(prefix + "_m");
-        var enrolled = named(prefix + "_a");
+        var admin = named(prefix + "_a");
         api.grantRole(delivery, "DELIVERY_PERSON");
         api.grantRole(moderator, "MODERATOR");
-        api.grantRole(enrolled, "ADMIN");
-        api.enroll(enrolled);
-        var records = items(json(api.adminUsers(admin.token(), Map.of("username", prefix))));
-        assertThat(records).extracting(item -> item.get("staffMfa"))
-                .containsExactly("ENROLLED", "NOT_REQUIRED", "NOT_REQUIRED", "SETUP_REQUIRED");
+        api.grantRole(admin, "ADMIN");
+        var records = items(json(api.adminUsers(this.admin.token(), Map.of("username", prefix))));
+        assertThat(records).extracting(item -> item.get("role"))
+                .containsExactly("ADMIN", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR");
         assertThat(records).allSatisfy(item -> assertThat(item.get("superAdmin")).isEqualTo(false));
-        assertThat(items(json(api.adminUsers(admin.token(), Map.of("username", prefix, "role", "CUSTOMER")))))
+        assertThat(items(json(api.adminUsers(this.admin.token(), Map.of("username", prefix, "role", "CUSTOMER")))))
                 .extracting(item -> item.get("username")).containsExactly(customer.username());
-        assertThat(json(api.adminUser(admin.token(), api.userId(admin.user()))))
+        assertThat(json(api.adminUser(this.admin.token(), api.userId(this.admin.user()))))
                 .containsEntry("superAdmin", true).containsEntry("self", true).containsEntry("assignableRoles", List.of());
         api.assertLogsOmitSecrets(output);
     }
@@ -84,7 +83,7 @@ class AdminUserListIT {
             statistics.clear();
             assertThat(items(json(api.adminUsers(admin.token(), Map.of("username", prefix, "size", 20))))).hasSize(20);
             long twenty = statistics.getPrepareStatementCount();
-            assertThat(twenty).as("a page hydrates roles and MFA in batches, without per-User queries").isLessThanOrEqualTo(one + 1);
+            assertThat(twenty).as("a page hydrates roles in batches, without per-User queries").isLessThanOrEqualTo(one + 1);
             assertThat(twenty).isLessThanOrEqualTo(12);
             var target = named(prefix + "_target");
             statistics.clear();

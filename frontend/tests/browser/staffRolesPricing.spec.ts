@@ -38,7 +38,7 @@ function putPricing(staff: ApiActor, product: Product, version = product.version
     { data: { sellingPrice: '11.50', mrp: '12.00', version } });
 }
 
-test('E2E-X-01 a verified Moderator’s pricing change is refused with 403 ACCESS_DENIED and changes nothing',
+test('E2E-X-01 a signed-in Moderator’s pricing change is refused with 403 ACCESS_DENIED and changes nothing',
   { tag: ['@cross-08-14'] }, async ({ request }) => {
     const moderator = await apiStaff(request, 'MODERATOR');
     const admin = await apiStaff(request, 'ADMIN');
@@ -52,9 +52,9 @@ test('E2E-X-01 a verified Moderator’s pricing change is refused with 403 ACCES
     for (const actor of [moderator, admin]) await actor.session.dispose();
   });
 
-for (const [id, lowerRole, signedInAgain] of [
-  ['E2E-X-02', 'CUSTOMER', 'NOT_REQUIRED'],
-  ['E2E-X-03', 'MODERATOR', 'VERIFICATION_REQUIRED'],
+for (const [id, lowerRole] of [
+  ['E2E-X-02', 'CUSTOMER'],
+  ['E2E-X-03', 'MODERATOR'],
 ] as const) {
   test(`${id} the Super Admin demotes Admin B to ${lowerRole} through the role API: B’s next pricing call is 401, then 403`,
     { tag: ['@cross-08-14'] }, async ({ request }) => {
@@ -73,9 +73,8 @@ for (const [id, lowerRole, signedInAgain] of [
         { token, data: { sellingPrice: '11.50', mrp: '12.00', version: product.version } }), 401, 'AUTHENTICATION_REQUIRED');
       await expectRevoked(adminB.session);
 
-      // 3. B signs in again (a Moderator keeps the authenticator and enters a fresh code) → pricing → 403.
-      expect(await signInAgain(adminB)).toBe(signedInAgain);
-      if (signedInAgain === 'VERIFICATION_REQUIRED') await adminB.session.verify(adminB.authenticator!);
+      // 3. B signs in again with the password → pricing → 403.
+      await signInAgain(adminB);
       await expectError(await putPricing(adminB, product), 403, 'ACCESS_DENIED');
       // A Customer loses the whole staff catalog; a Moderator still reads it.
       const catalog = await adminB.session.call('GET', '/api/staff/products');

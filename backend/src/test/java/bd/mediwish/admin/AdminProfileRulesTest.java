@@ -98,21 +98,20 @@ class AdminProfileRulesTest {
     }
 
     @Test
-    void detailProjectsOnlyAllowedFieldsAndPreservesAddressOrderAndVerification() {
+    void detailProjectsOnlyAllowedFieldsAndPreservesAddressOrder() {
         UUID user = UUID.randomUUID();
         var row = new ProfileRow(user, "synthetic.user", UserRole.MODERATOR, NOW, "Synthetic Name",
-                "01712345678", false, "01812345678", null, LocalDate.of(1985, 1, 2), AccountState.ACTIVE, 3);
+                "01712345678", null, LocalDate.of(1985, 1, 2), AccountState.ACTIVE, 3);
         var first = new SavedAddress(user, UUID.randomUUID(),
                 new AddressFields(null, "Synthetic Recipient", "01712345678", "Synthetic Road", "Synthetic City"), false, NOW);
         var second = new SavedAddress(user, UUID.randomUUID(),
                 new AddressFields("Synthetic label", "Synthetic Recipient", "01812345678", "Synthetic Road", "Synthetic City"), true, NOW);
         var detail = AdminProfileRules.detail(row, List.of(first, second));
-        assertThat(detail.pendingMobile()).isEqualTo("01812345678");
-        assertThat(detail.mobileVerified()).isFalse();
+        assertThat(detail.mobile()).isEqualTo("01712345678");
         assertThat(detail.addresses()).extracting(ProfileAddress::id).containsExactly(first.id(), second.id());
         var body = json.readTree(json.writeValueAsString(detail));
         assertThat(body.propertyNames()).containsExactlyInAnyOrder("id", "username", "role", "createdAt",
-                "fullName", "mobile", "mobileVerified", "pendingMobile", "email", "dateOfBirth",
+                "fullName", "mobile", "email", "dateOfBirth",
                 "accountState", "profileVersion", "addresses");
         for (var address : body.get("addresses")) {
             assertThat(address.propertyNames()).containsExactlyInAnyOrder("id", "label", "recipientName", "mobile",

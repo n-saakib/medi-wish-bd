@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/testApi.ts`](../../../tests/browser/testApi.ts)
 
 ## Purpose
 
-This is the Playwright global setup, and the documented way to start the test API in the locked test environment. It also exports `apiEnvironment`, the shared SQL helpers below, `testSchemaVariable` and the shared constants: `apiUrl` (`http://127.0.0.1:18115`), `frontendUrl` (`http://127.0.0.1:3115`), `accessTokenLifetimeMs` (10 000), `testStorageVariable` (`MEDI_WISH_TEST_STORAGE_DIR`), `testMailVariable` (`MEDI_WISH_TEST_MAIL_DIR`) and `apiLogPath` (`frontend/test-api.log`).
+This is the Playwright global setup, and the documented way to start the test API in the locked test environment. It also exports `apiEnvironment`, the shared SQL helpers below, `testSchemaVariable` and the shared constants: `apiUrl` (`http://127.0.0.1:18115`), `frontendUrl` (`http://127.0.0.1:3115`), `accessTokenLifetimeMs` (10 000), `testStorageVariable` (`MEDI_WISH_TEST_STORAGE_DIR`) and `apiLogPath` (`frontend/test-api.log`).
 
 ## Behavior
 
@@ -14,18 +14,14 @@ This is the Playwright global setup, and the documented way to start the test AP
    - the `test` profile, on `127.0.0.1:18115`;
    - that role's credentials;
    - a random 32-byte JWT secret;
-   - a separate random 32-byte `APP_AUTH_MFA_SECRET_KEY` (Base64), set after the `APP_*` filtering so an inherited key never reaches the API; the API refuses to start without one;
-   - a third random 32-byte `APP_AUTH_RECOVERY_CODE_KEY` (Base64) for the Ticket 05 email-code HMACs (plan O3), never equal to the JWT or MFA key;
-   - `APP_MAIL_TRANSPORT=directory` and `APP_MAIL_CAPTURE_DIRECTORY`, an absolute run-owned `medi-wish-mail-<12 hex>` directory under the system temp directory (Ticket 05 plan O4). The API writes each message it would send there as a JSON file, so the recovery specs can read codes. It is created before the API starts. Before Ticket 05's backend lands, the API ignores these three variables;
    - non-Secure cookies, which the `test` profile allows;
    - `APP_AUTH_ACCESS_TOKEN_LIFETIME=PT10S`;
-   - `APP_NOTIFICATION_SECURITY_ADAPTER=capture` (Ticket 09): staff-MFA replacement notices are recorded in memory and never sent, so a replacement with a verified mobile reports `contactNotice` `SENT`; the API refuses this adapter outside the `local` and `test` profiles;
    - CORS allowed only for `http://127.0.0.1:3115`;
    - `APP_STORAGE_PROVIDER=local`, an absolute `backend/target/test-object-storage` root, and a unique `test-browser-<12 hex>` namespace tied to the run role. It creates only that namespace, which is available to worker-side image assertions through `MEDI_WISH_TEST_STORAGE_DIR`. Inherited storage settings are filtered out.
 
    It writes the API's ECS log to `test-api.log` (ignored by the frontend `/*.log` rule), then waits up to 120 seconds for `/actuator/health/readiness`. Each HTTP attempt has a timer-backed abort signal capped at five seconds or the remaining startup deadline, whichever is shorter; the timer is cleared after the attempt, and retry pauses are bounded by the remaining deadline. A listener that withholds readiness headers therefore cannot prevent startup failure and owned-resource cleanup; a child exit during a stalled attempt is noticed after that request aborts. HTTP readiness is probed only after the fresh, run-owned Java log contains `Started MediWishApplication in `; a ready response is accepted only while that child has not exited. This prevents a foreign API taking the port after preflight from satisfying startup. It then requires Liquibase's `databasechangelog` table in the run's own schema, which, together with the owned startup log and live child, confirms this run's startup and migration. A failed startup or check, including a missing jar, stops the API and drops the role before rethrowing.
-4. After starting the API it sets `MEDI_WISH_TEST_SCHEMA` (`testSchemaVariable`) to the run's schema and `MEDI_WISH_TEST_MAIL_DIR` (`testMailVariable`) to the capture directory in its own environment; Playwright workers inherit them, the API does not.
-5. The returned teardown clears the worker variables, stops the API, then drops the role, its schema and its grant (`DROP OWNED BY … CASCADE`, `REVOKE ALL ON DATABASE …`, `DROP ROLE …`). A `finally` removes only the run namespace and then the mail capture directory (the second even when the first removal throws), including when startup, log allocation, spawn or database teardown fails. Captured mail holds live codes, so it never outlives the run. The shared storage root and other namespaces remain intact.
+4. After starting the API it sets `MEDI_WISH_TEST_SCHEMA` (`testSchemaVariable`) to the run's schema in its own environment (with `MEDI_WISH_TEST_STORAGE_DIR` set to the storage namespace); Playwright workers inherit them, the API does not.
+5. The returned teardown clears the worker variables, stops the API, then drops the role, its schema and its grant (`DROP OWNED BY … CASCADE`, `REVOKE ALL ON DATABASE …`, `DROP ROLE …`). A `finally` removes only the run namespace, including when startup, log allocation, spawn or database teardown fails. The shared storage root and other namespaces remain intact.
 
 The SQL, including the password, reaches `psql` on standard input, not on its command line.
 
@@ -41,8 +37,7 @@ These SQL helpers are shared by Tickets 08, 11 and 14 and retain their existing 
 - **`checkedTarget(helper, username?)`** returns this run's schema after checking it is `mw_browser_<12 hex>`, and that `username` (when given) is synthetic (`[a-z0-9._]{3,50}`). `helper` names the caller in the error, so `grantRole`'s messages are unchanged.
 - **`removeRole(username, role)`** replaces the staff role `role` with `CUSTOMER` in `<schema>.user_roles` and throws if the User does not hold it. Sessions stay active, so the next API call shows whether the role is re-read on every request.
 - **`makeSuperAdmin(username)`** makes ADMIN the User's only role and points the singleton `staff_bootstrap` row at the User, creating the row if needed, in one transaction. The browser run shares one schema in which earlier specs already granted ADMIN, so the real first-Admin provisioning command would refuse; the backend integration tests cover that command. Each call moves the Super Admin, so a spec that needs one makes its own.
-- **`sessionStates(username)`** returns each of the User's sessions, oldest first, as its `revoked_reason` (for example `role-changed` or `mfa-verified`), or `active` when not revoked.
-- **`markMobileVerified(username)`** is the seeded verified-contact fixture (TESTING.md): it marks the current mobile verified, which no route can do before Ticket 61.
+- **`sessionStates(username)`** returns each of the User's sessions, oldest first, as its `revoked_reason` (for example `role-changed` or `mobile-changed`), or `active` when not revoked.
 - **`tableFingerprints(excluded)`** returns the row count and content hash of every base table in the run's schema except `excluded`, keyed by table name. Equal results before and after a call prove the call rewrote none of those tables.
 - **`rolledBackSql(sql)`** runs SQL inside `BEGIN; SET LOCAL search_path TO <schema>; … ROLLBACK;` and returns `{ output, error }`: `error` is `psql`'s standard error when a statement fails (for example a constraint violation) and empty otherwise. Nothing it writes survives.
 

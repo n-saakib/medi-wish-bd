@@ -18,7 +18,7 @@ class AdminProfileUnicodeIT {
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void privacy(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
     @Test void bengaliProfileAndAddressValuesRoundTripAndCanBeSearched() throws Exception {
-        var admin=api.verifiedAdmin(); var owner=api.registered(); String token=api.signIn(owner).accessToken();
+        var admin=api.signedInAdmin(); var owner=api.registered(); String token=api.signIn(owner).accessToken();
         String name=api.track("বাংলাদেশের গ্রাহক"), recipient=api.track("বাংলাদেশের প্রাপক"), road=api.track("বাড়ি দশ সড়ক বিশ");
         var seed=api.newAddress(); var address=new AuthApi.Address(seed.label(),recipient,seed.mobile(),road,api.track("ঢাকা শহর বাংলাদেশ"));
         assertThat(api.putProfile(token,api.profileEdit(owner,0,name,api.track("1988-03-14"))).statusCode()).isEqualTo(200);

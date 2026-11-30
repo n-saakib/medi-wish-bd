@@ -92,24 +92,28 @@ class SecurityConfigurationTest {
 
     @Test
     void everyProfileReadAndCommandRunsBearerAuthentication() {
-        for (String[] route : new String[][]{
-                {"GET", "/api/user/me/profile"}, {"PUT", "/api/user/me/profile"},
-                {"POST", "/api/user/me/mobile-change"}, {"DELETE", "/api/user/me/mobile-change"}}) {
+        for (String[] route : new String[][]{{"GET", "/api/user/me/profile"}, {"PUT", "/api/user/me/profile"}}) {
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(new MockHttpServletRequest(route[0], route[1])))
                     .as(route[0] + " " + route[1]).isTrue();
+        }
+        for (String[] removed : new String[][]{{"POST", "/api/user/me/mobile-change"},
+                {"DELETE", "/api/user/me/mobile-change"}, {"POST", "/api/user/me/email-verification"},
+                {"POST", "/api/auth/password-reset/request"}, {"POST", "/api/auth/mfa/verify"}}) {
+            var request = new MockHttpServletRequest(removed[0], removed[1]);
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(request)).as(removed[1]).isFalse();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(request)).as(removed[1]).isFalse();
+            assertThat(SecurityConfiguration.CREDENTIAL_ROUTES.matches(request)).as(removed[1]).isFalse();
         }
     }
 
     @Test
-    void anAdminAuthorityIncludesEveryLowerRoleButRestrictedAuthoritiesIncludeNone() {
+    void anAdminAuthorityIncludesEveryLowerRoleAndACustomerOnlyItself() {
         var hierarchy = SecurityConfiguration.roleHierarchy();
         assertThat(hierarchy.getReachableGrantedAuthorities(java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))))
                 .extracting(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_MODERATOR", "ROLE_DELIVERY_PERSON", "ROLE_CUSTOMER");
-        for (String authority : new String[]{"MFA_ENROLLMENT", "MFA_CHALLENGE", "MFA_REPLACEMENT"}) {
-            assertThat(hierarchy.getReachableGrantedAuthorities(java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority(authority))))
-                    .extracting(org.springframework.security.core.GrantedAuthority::getAuthority).containsExactly(authority);
-        }
+        assertThat(hierarchy.getReachableGrantedAuthorities(java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .extracting(org.springframework.security.core.GrantedAuthority::getAuthority).containsExactly("ROLE_CUSTOMER");
     }
 
     @Test
@@ -164,16 +168,6 @@ class SecurityConfigurationTest {
             assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(request)).isEqualTo(!route[0].equals("GET"));
         }
         assertThat(SecurityConfiguration.USER_ADDRESS_COMMANDS.matches(new MockHttpServletRequest("PUT", "/api/user/me/addresses/id/extra"))).isFalse();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"/api/auth/mfa/recovery", "/api/auth/mfa/backup-codes"})
-    void recoveryAndRegenerationAreExplicitBearerMfaCommands(String path) {
-        var command = new MockHttpServletRequest("POST", path);
-        assertThat(SecurityConfiguration.MFA_ROUTES.matches(command)).isTrue();
-        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(command)).isTrue();
-        assertThat(SecurityConfiguration.MFA_ROUTES.matches(new MockHttpServletRequest("GET", path))).isFalse();
-        assertThat(SecurityConfiguration.MFA_ROUTES.matches(new MockHttpServletRequest("POST", path + "/extra"))).isFalse();
     }
 
     private static CorsConfiguration cors(SecurityConfiguration configuration, String allowedOrigins) {

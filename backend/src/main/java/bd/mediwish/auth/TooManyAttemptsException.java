@@ -1,4 +1,4 @@
 package bd.mediwish.auth;
 
-/** MFA verification is locked after too many wrong codes (D3). */
+/** Too many wrong current-password attempts in the configured window. */
 public class TooManyAttemptsException extends RuntimeException {}

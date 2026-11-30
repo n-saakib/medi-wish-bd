@@ -3,8 +3,8 @@
 `tests/browser/productImagesApi.spec.ts` covers the accepted Ticket 15 plan using the real API, PostgreSQL schema migrated by its jar and the harness's isolated local object storage. Every test uses synthetic sessions and Products. Successful and rejected requests verify observable persisted state and storage effects; there are no feature response mocks or skips.
 
 - E2E-15-01 proves the stored object key names its Product and `ck_product_images_key_owner` rejects moving the row to another Product.
-- E2E-15-02 covers R1–R5 for anonymous, Customer, Delivery Person and restricted staff, malformed credentials, non-disclosing unauthorized input and readable 2.7 MB pre-authorization refusals.
-- E2E-15-03 covers verified Admin/Moderator PNG/JPEG upload, strict response projection, trim/null alt handling, replay, changed-content/alt/cross-product id conflicts, dimension/alt boundaries and Product version/history independence.
+- E2E-15-02 covers R1–R5 for anonymous, Customer and Delivery Person callers, malformed credentials, non-disclosing unauthorized input and readable 2.7 MB pre-authorization refusals.
+- E2E-15-03 covers signed-in Admin/Moderator PNG/JPEG upload, strict response projection, trim/null alt handling, replay, changed-content/alt/cross-product id conflicts, dimension/alt boundaries and Product version/history independence.
 - E2E-15-04 refuses invalid bytes, type/extension/size/dimension violations, disallowed formats, duplicate/missing/file-valued multipart fields, filename-less files, unknown parts, non-multipart bodies and strict alt/order JSON. It checks unchanged rows, lists and files after each rejection.
 - E2E-15-05 runs a controlled HTTP listener to prove refused URL/key fields trigger zero outbound connections.
 - E2E-15-06 tests the eighth/ninth boundary and permits replay/replacement at capacity.
@@ -17,7 +17,7 @@
 
 Tags are `@t15` and the accepted owning task `@t15-T5`; E2E-15-13 carries `@t15-T6`. Optimizer, races and recovery are in `productImagesRecovery.spec.ts`; browser journeys are in `productImagesUi.spec.ts`. Run via the documented native Windows ticket harness; absent Ticket 15 implementation is a failing contract or execution block, never a passing mock.
 
-Additional named cases prove exactly 3 MiB accepted input, PNG text/trailing-polyglot and JPEG EXIF removal, metadata-only database columns, successful/replayed/error response and log privacy, restricted Moderator MFA, cookie-only refusal and real logout revocation on every staff image route while the access token is still valid. The revocation case also sends the real large RGB image.
+Additional named cases prove exactly 3 MiB accepted input, PNG text/trailing-polyglot and JPEG EXIF removal, metadata-only database columns, successful/replayed/error response and log privacy, cookie-only refusal and real logout revocation on every staff image route while the access token is still valid. The revocation case also sends the real large RGB image.
 
 E2E-15-06 measures the real eight-image response body, asserts its 16 KiB client bound and records the byte count in a resource annotation. This does not invent a latency SLA.
 
@@ -26,7 +26,7 @@ The malformed-input tables also cover duplicate optional multipart `altText`/`re
 
 Named API cases protect replay after PNG text or JPEG EXIF metadata changes (identity compares the sanitized stored image), replacement replay after the original target is retired, and an empty, uncached public HEAD failure when metadata exists but the stored object is missing. The missing-object fixture is restored in `finally`, then the original public bytes are checked again.
 
-Additional API cases reject a valid below-limit input whose sanitized PNG exceeds 3 MiB, with unchanged rows, objects and Product. A verified Moderator token is captured, its database role removed, and the same bearer reused directly for R1–R5: every route must return 403 ACCESS_DENIED within its original access lifetime, leaving all state unchanged.
+Additional API cases reject a valid below-limit input whose sanitized PNG exceeds 3 MiB, with unchanged rows, objects and Product. A signed-in Moderator token is captured, its database role removed, and the same bearer reused directly for R1–R5: every route must return 403 ACCESS_DENIED within its original access lifetime, leaving all state unchanged.
 
 A seeded two-image replacement-refusal matrix now submits all invalid byte fixtures, invalid alt text and malformed replacement multipart. Each refusal preserves exact list/order/versions, both stored/public byte bodies, Product state and product-local object names, and leaves original, kept and attempted ids unretired. Admin and Moderator accept both 4096 × 1 and 1 × 4096 boundaries. Logout revocation first proves the captured bearer can list images and then proves every refusal finishes before its actual JWT `exp`.
 

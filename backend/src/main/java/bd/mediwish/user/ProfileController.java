@@ -2,12 +2,12 @@ package bd.mediwish.user;
 
 import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
@@ -15,12 +15,13 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/user/me")
 public class ProfileController {
-    private final ProfileService profiles;
-    private final MobileChangeService mobileChanges;
+    private static final Set<String> PROFILE_KEYS = Set.of("fullName", "email", "mobile", "dateOfBirth", "version");
+    private static final int MAX_CURRENT_PASSWORD_LENGTH = 128;
 
-    public ProfileController(ProfileService profiles, MobileChangeService mobileChanges) {
+    private final ProfileService profiles;
+
+    public ProfileController(ProfileService profiles) {
         this.profiles = profiles;
-        this.mobileChanges = mobileChanges;
     }
 
     @GetMapping("/profile")
@@ -28,33 +29,29 @@ public class ProfileController {
         return profiles.profile(userId);
     }
 
+    /** {@code currentPassword} is optional here; the service requires it when the email or mobile changes. */
     @PutMapping("/profile")
     ProfileView update(@AuthenticationPrincipal CurrentUser current, @RequestBody JsonNode body) {
-        requireKeys(body, body != null && body.has("currentPassword")
-                ? Set.of("fullName", "email", "dateOfBirth", "version", "currentPassword")
-                : Set.of("fullName", "email", "dateOfBirth", "version"));
-        String currentPassword = body.has("currentPassword") ? text(body.get("currentPassword")) : null;
-        if (currentPassword != null && currentPassword.length() > 128) throw new InvalidRequestException();
+        boolean withPassword = body != null && body.isObject() && body.has("currentPassword");
+        Set<String> keys = new HashSet<>(PROFILE_KEYS);
+        if (withPassword) keys.add("currentPassword");
+        requireKeys(body, keys);
+        String currentPassword = null;
+        if (withPassword) {
+            JsonNode password = body.get("currentPassword");
+            if (!password.isString() || password.stringValue().length() > MAX_CURRENT_PASSWORD_LENGTH) {
+                throw new InvalidRequestException();
+            }
+            currentPassword = password.stringValue();
+        }
+        if (!body.get("mobile").isString()) throw new InvalidRequestException();
         var version = body.get("version");
         if (!version.isIntegralNumber() || !version.canConvertToLong() || version.longValue() < 0) {
             throw new InvalidRequestException();
         }
-        return profiles.update(current.userId(), current.sessionId(), new ProfileEdit(text(body.get("fullName")), text(body.get("email")),
-                date(body.get("dateOfBirth")), version.longValue(), currentPassword));
-    }
-
-    @PostMapping("/mobile-change")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    ProfileView stage(@AuthenticationPrincipal(expression = "userId") UUID userId, @RequestBody JsonNode body) {
-        requireKeys(body, Set.of("mobile"));
-        if (!body.get("mobile").isString()) throw new InvalidRequestException();
-        return mobileChanges.stage(userId, body.get("mobile").stringValue());
-    }
-
-    @DeleteMapping("/mobile-change")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void cancel(@AuthenticationPrincipal(expression = "userId") UUID userId) {
-        mobileChanges.cancel(userId);
+        return profiles.update(current.userId(), current.sessionId(), new ProfileEdit(text(body.get("fullName")),
+                text(body.get("email")), body.get("mobile").stringValue(), date(body.get("dateOfBirth")),
+                version.longValue(), currentPassword));
     }
 
     private static void requireKeys(JsonNode body, Set<String> keys) {

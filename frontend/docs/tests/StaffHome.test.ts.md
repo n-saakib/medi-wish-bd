@@ -4,7 +4,7 @@ Source: [source](<../../tests/StaffHome.test.ts>).
 
 ## Purpose
 
-Units through real session/translation providers for loading verified staff access, one-role summaries, Super Admin labels, Admin-only Users and roles navigation, guards, focused errors, Bearer authentication and sign-out. The staff projection rejects multiple/unknown roles, malformed fields and Super Admin without ADMIN while discarding extra profile fields.
+Units through real session/translation providers and a real session client whose restore returns an `ADMIN` session, then `GET /api/staff/me` for loading staff access (`Staff access verified` heading), one-role summaries, Super Admin labels, Admin-only Users and roles navigation, Customer and Delivery person sessions sent to `/account` without any `GET /api/staff/me` request, focused errors, Bearer authentication and sign-out. The staff projection rejects multiple/unknown roles, malformed fields and Super Admin without ADMIN while discarding extra profile fields.
 
 The link group is asserted as a navigation landmark named `Staff pages`.
 
@@ -12,6 +12,4 @@ Closing-pass regression (2026-10-08): when access loads with nothing focused, th
 
 ## Ticket 16
 
-Ticket 16 asserts the Discounts link is present for Admin and absent for Moderator.
-
-Ticket 09 checks the regeneration link for both ADMIN and MODERATOR and confirms replacement assurance redirects to setup without requesting staff access.
+Ticket 16 asserts the Discounts link is present for Admin and absent for Moderator. Admin and Moderator both get the Products and Categories links.

@@ -48,8 +48,8 @@ class ConcurrentRoleChangeIT {
     private final AuthApi api = AuthApi.start(GatedWrites.class);
     private final Gates gates = api.app().bean(Gates.class);
 
-    private AuthApi.VerifiedStaff owner;
-    @BeforeAll void provisionOwner() throws Exception { owner = api.verifiedSuperAdmin(); }
+    private AuthApi.StaffSession owner;
+    @BeforeAll void provisionOwner() throws Exception { owner = api.signedInSuperAdmin(); }
 
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void resetAndCheckLogs(CapturedOutput output) {
@@ -60,8 +60,8 @@ class ConcurrentRoleChangeIT {
     @ParameterizedTest
     @CsvSource({"MODERATOR, DELIVERY_PERSON", "DELIVERY_PERSON, MODERATOR"})
     void differentRoleCommandsWaitThenOnlyTheFirstVersionWins(String firstRole, String secondRole) throws Exception {
-        var actor = api.verifiedAdmin();
-        var otherActor = api.verifiedAdmin();
+        var actor = api.signedInAdmin();
+        var otherActor = api.signedInAdmin();
         var target = api.registered();
         UUID targetId = api.userId(target);
         var before = api.signIn(target);
@@ -82,8 +82,8 @@ class ConcurrentRoleChangeIT {
 
     @Test
     void identicalCommandsFromTwoAdminsWaitThenTheRetryWritesNothing() throws Exception {
-        var actor = api.verifiedAdmin();
-        var otherActor = api.verifiedAdmin();
+        var actor = api.signedInAdmin();
+        var otherActor = api.signedInAdmin();
         var target = api.registered();
         UUID targetId = api.userId(target);
         var before = api.signIn(target);
@@ -108,7 +108,7 @@ class ConcurrentRoleChangeIT {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void actorDemotionAndCommandRecheckTheActorInBothOrders(boolean demotionFirst) throws Exception {
-        var actor = api.verifiedAdmin();
+        var actor = api.signedInAdmin();
         UUID actorId = api.userId(actor.user());
         var target = api.registered();
         UUID targetId = api.userId(target);
@@ -144,7 +144,7 @@ class ConcurrentRoleChangeIT {
     }
     @Test
     void aCommandAuthenticatedBeforeActorDemotionRechecksBeforeChangingAnotherUser() throws Exception {
-        var actor = api.verifiedAdmin();
+        var actor = api.signedInAdmin();
         UUID actorId = api.userId(actor.user());
         var target = api.registered();
         UUID targetId = api.userId(target);
@@ -170,7 +170,7 @@ class ConcurrentRoleChangeIT {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void refreshAndRevocationLeaveNoUsableTargetSessionInBothOrders(boolean refreshFirst) throws Exception {
-        var actor = api.verifiedAdmin();
+        var actor = api.signedInAdmin();
         var target = api.registered();
         UUID targetId = api.userId(target);
         var before = api.signIn(target);
@@ -218,10 +218,10 @@ class ConcurrentRoleChangeIT {
             var changed = roleFirst ? first.get(15, TimeUnit.SECONDS) : second.get(15, TimeUnit.SECONDS);
             var signedIn = roleFirst ? second.get(15, TimeUnit.SECONDS) : first.get(15, TimeUnit.SECONDS);
             assertThat(changed.statusCode()).isEqualTo(200);
-            var session = api.session(signedIn, roleFirst ? "ENROLLMENT_REQUIRED" : "NOT_REQUIRED");
+            var session = api.session(signedIn);
             if (roleFirst) {
-                assertError(api.profile(session.accessToken()), 403, "MFA_REQUIRED");
-                api.session(api.refresh(session.refreshToken()), "ENROLLMENT_REQUIRED");
+                assertThat(json(api.staffMe(session.accessToken()))).containsEntry("roles", java.util.List.of("MODERATOR"));
+                api.session(api.refresh(session.refreshToken()));
                 assertThat(api.database().single("SELECT count(*) FROM user_sessions WHERE user_id = ? "
                         + "AND revoked_at IS NULL AND expires_at > now()", Long.class, targetId)).isOne();
             } else {
@@ -235,53 +235,13 @@ class ConcurrentRoleChangeIT {
         assertError(api.profile(before.accessToken()), 401, "AUTHENTICATION_REQUIRED");
     }
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void mfaVerificationIsRefusedOrItsUpgradedSessionIsRevokedInBothOrders(boolean roleFirst) throws Exception {
-        var target = api.registered();
-        api.grantRole(target, "MODERATOR");
-        UUID targetId = api.userId(target);
-        var enrolled = api.enroll(target);
-        var restricted = api.session(api.login(target.username(), target.password()), "VERIFICATION_REQUIRED");
-        String code = AuthApi.totp(enrolled.secret(), 1);
-        api.csrf();
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
-             var gate = roleFirst ? gates.role(targetId, true)
-                     : gates.token(token -> token.generation() == 0 && token.session().user().id().equals(targetId))) {
-            var first = executor.submit(() -> roleFirst
-                    ? api.putRole(owner.token(), targetId, "CUSTOMER", 0)
-                    : api.verifyMfa(restricted.accessToken(), code));
-            gate.awaitEntered();
-            var second = executor.submit(() -> roleFirst
-                    ? api.verifyMfa(restricted.accessToken(), code)
-                    : api.putRole(owner.token(), targetId, "CUSTOMER", 0));
-            awaitWaiting("users", "user_sessions");
-            gate.release();
-            var changed = roleFirst ? first.get(15, TimeUnit.SECONDS) : second.get(15, TimeUnit.SECONDS);
-            var verification = roleFirst ? second.get(15, TimeUnit.SECONDS) : first.get(15, TimeUnit.SECONDS);
-            assertThat(changed.statusCode()).isEqualTo(200);
-            if (roleFirst) assertError(verification, 401, "AUTHENTICATION_REQUIRED");
-            else {
-                var upgraded = api.session(verification, "VERIFIED");
-                assertError(api.staffMe(upgraded.accessToken()), 401, "AUTHENTICATION_REQUIRED");
-                assertError(api.refresh(upgraded.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
-            }
-        }
-        assertChangedOnce(targetId, "CUSTOMER");
-        assertNoActiveSession(targetId);
-        assertThat(api.database().single("SELECT count(*) FROM staff_mfa_factors WHERE user_id = ? "
-                + "AND activated_at IS NOT NULL AND revoked_at IS NULL", Long.class, targetId)).isOne();
-        assertError(api.staffMe(enrolled.session().accessToken()), 401, "AUTHENTICATION_REQUIRED");
-        assertError(api.verifyMfa(restricted.accessToken(), code), 401, "AUTHENTICATION_REQUIRED");
-    }
-    @ParameterizedTest
     @CsvSource({"false, false", "false, true", "true, false", "true, true"})
     void promotionAndAuthenticationNeverGrantAdminReadsToAnOldModeratorToken(boolean promotionFirst,
                                                                             boolean detail) throws Exception {
         var target = api.registered();
         api.grantRole(target, "MODERATOR");
         UUID targetId = api.userId(target);
-        var enrolled = api.enroll(target);
-        String oldToken = enrolled.session().accessToken();
+        String oldToken = api.signIn(target).accessToken();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor();
              var gate = promotionFirst ? gates.role(targetId) : gates.authentication(targetId)) {
             var first = executor.submit(() -> promotionFirst
@@ -399,11 +359,11 @@ class ConcurrentRoleChangeIT {
                             return null;
                         }).when(wrapped).revokeAllForUser(any(UUID.class), any(RevocationReason.class));
                         doAnswer(invocation -> {
-                            Object evidence = service.requireActive(invocation.getArgument(0), invocation.getArgument(1),
+                            service.requireActive(invocation.getArgument(0), invocation.getArgument(1),
                                     invocation.getArgument(2));
                             Gate gate = gates.authenticationGate;
                             if (gate != null && invocation.getArgument(1).equals(gates.authenticationUser)) gate.stopOnce();
-                            return evidence;
+                            return null;
                         }).when(wrapped).requireActive(any(UUID.class), any(UUID.class), any(Instant.class));
                         return wrapped;
                     }

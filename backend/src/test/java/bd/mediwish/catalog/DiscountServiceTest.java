@@ -1,7 +1,6 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRepository;
 import bd.mediwish.user.UserRole;
@@ -34,9 +33,9 @@ class DiscountServiceTest {
     private final UUID id = UUID.randomUUID();
     private final DiscountService service = new DiscountService(discounts, changes, products, categories,
             users, calendar, Clock.fixed(now, ZoneOffset.UTC));
-    private CurrentUser actor(UserRole role, MfaStatus mfa) {
+    private CurrentUser actor(UserRole role) {
         return new CurrentUser(UUID.randomUUID(), UUID.randomUUID(),
-                new UserProfile("synthetic.staff", "01700000000", null, false), Set.of(role), mfa, Set.of());
+                new UserProfile("synthetic.staff", "01700000000", null, role), Set.of(role), Set.of());
     }
     private Discount stored() {
         return new Discount(id, DiscountTargetType.CATEGORY, categoryId, DiscountKind.PERCENTAGE,
@@ -46,10 +45,8 @@ class DiscountServiceTest {
         return new DiscountRequests.DiscountCreate(id, DiscountTargetType.CATEGORY, categoryId,
                 DiscountKind.PERCENTAGE, BigDecimal.TEN, today, null);
     }
-    @Test void onlyAVerifiedAdminCanInvokeCommandsBeforeAnyPersistenceAccess() {
-        assertThatThrownBy(() -> service.create(create(), actor(UserRole.MODERATOR, MfaStatus.VERIFIED)))
-                .isInstanceOf(CatalogAccessDeniedException.class);
-        assertThatThrownBy(() -> service.create(create(), actor(UserRole.ADMIN, MfaStatus.VERIFICATION_REQUIRED)))
+    @Test void onlyAnAdminCanInvokeCommandsBeforeAnyPersistenceAccess() {
+        assertThatThrownBy(() -> service.create(create(), actor(UserRole.MODERATOR)))
                 .isInstanceOf(CatalogAccessDeniedException.class);
         verifyNoInteractions(discounts, changes, products, categories, users, calendar);
     }
@@ -61,7 +58,7 @@ class DiscountServiceTest {
         when(discounts.findById(id)).thenReturn(Optional.empty(), Optional.of(stored()));
         when(discounts.insertIfAbsent(eq(id), anyString(), isNull(), eq(categoryId), anyString(),
                 any(), isNull(), eq(today), isNull(), any(), any())).thenReturn(1);
-        assertThat(service.create(create(), actor(UserRole.ADMIN, MfaStatus.VERIFIED)).created()).isTrue();
+        assertThat(service.create(create(), actor(UserRole.ADMIN)).created()).isTrue();
         var capture = org.mockito.ArgumentCaptor.forClass(DiscountChange.class);
         verify(changes).save(capture.capture());
         assertThat(capture.getValue().changeType()).isEqualTo(DiscountChangeType.CREATED);
@@ -70,7 +67,7 @@ class DiscountServiceTest {
     @Test void createReplayPrecedesCalendarAndTargetStateRules() {
         when(calendar.today()).thenReturn(today.plusDays(4));
         when(discounts.findById(id)).thenReturn(Optional.of(stored()));
-        assertThat(service.create(create(), actor(UserRole.ADMIN, MfaStatus.VERIFIED)).created()).isFalse();
+        assertThat(service.create(create(), actor(UserRole.ADMIN)).created()).isFalse();
         verify(categories, never()).findById(any());
         verify(discounts, never()).insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verifyNoInteractions(changes);
@@ -80,14 +77,14 @@ class DiscountServiceTest {
         when(discounts.findById(id)).thenReturn(Optional.of(stored()));
         var request = new DiscountRequests.DiscountCreate(id, DiscountTargetType.CATEGORY, categoryId,
                 DiscountKind.PERCENTAGE, new BigDecimal("11"), today, null);
-        assertThatThrownBy(() -> service.create(request, actor(UserRole.ADMIN, MfaStatus.VERIFIED)))
+        assertThatThrownBy(() -> service.create(request, actor(UserRole.ADMIN)))
                 .isInstanceOf(IdConflictException.class);
         verifyNoInteractions(changes);
     }
     @Test void identicalUpdatePrecedesVersionAndChangedIntentIsStale() {
         when(calendar.today()).thenReturn(today);
         when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(stored()));
-        var admin = actor(UserRole.ADMIN, MfaStatus.VERIFIED);
+        var admin = actor(UserRole.ADMIN);
         assertThat(service.update(id, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE,
                 BigDecimal.TEN, today, null, 99), admin).version()).isZero();
         assertThatThrownBy(() -> service.update(id, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE,
@@ -100,7 +97,7 @@ class DiscountServiceTest {
         discount.end(null, now);
         when(calendar.today()).thenReturn(today);
         when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(discount));
-        assertThat(service.end(id, 99, actor(UserRole.ADMIN, MfaStatus.VERIFIED)).status()).isEqualTo(DiscountStatus.ENDED);
+        assertThat(service.end(id, 99, actor(UserRole.ADMIN)).status()).isEqualTo(DiscountStatus.ENDED);
         verifyNoInteractions(changes);
         verify(discounts, never()).flush();
     }
@@ -126,7 +123,7 @@ class DiscountServiceTest {
         when(counts.getScheduled()).thenReturn(0L);
         when(discounts.countActiveAndScheduled(today)).thenReturn(counts);
 
-        var page = service.list(DiscountStatus.ACTIVE, 0, 20, actor(UserRole.ADMIN, MfaStatus.VERIFIED));
+        var page = service.list(DiscountStatus.ACTIVE, 0, 20, actor(UserRole.ADMIN));
 
         assertThat(page.items()).extracting(DiscountView::id).containsExactly(productDiscount.id(), categoryDiscount.id());
         assertThat(page.items()).extracting(DiscountView::targetId).containsExactly(categoryId, categoryId);
@@ -153,7 +150,7 @@ class DiscountServiceTest {
         when(discounts.findScheduled(eq(today), any())).thenReturn(new PageImpl<>(List.of()));
         when(discounts.findEnded(eq(today), any())).thenReturn(new PageImpl<>(List.of()));
         for (DiscountStatus status : DiscountStatus.values()) {
-            assertThat(service.list(status, 0, 20, actor(UserRole.ADMIN, MfaStatus.VERIFIED)).counts())
+            assertThat(service.list(status, 0, 20, actor(UserRole.ADMIN)).counts())
                     .isEqualTo(new DiscountCounts(3, 5));
         }
         verify(discounts, times(3)).countActiveAndScheduled(today);

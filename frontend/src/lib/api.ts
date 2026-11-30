@@ -26,18 +26,15 @@ const operationTimeoutMs = 10_000;
 const maxJsonResponseBytes = 16 * 1024;
 const maxErrorCodeLength = 64;
 
-export type ErrorMessageKey = 'authenticationFailed' | 'duplicateUser' | 'mfaRequired' | 'mfaCodeInvalid'
-  | 'mfaEnrollmentStale' | 'tooManyAttempts' | 'invalidResponse' | 'genericError'
+export type ErrorMessageKey = 'authenticationFailed' | 'duplicateUser' | 'tooManyAttempts' | 'invalidResponse' | 'genericError'
   | 'staleUpdate' | 'roleChangeRefused' | 'accessDenied' | 'notFound' | 'accountClosing' | 'checkDetails'
   | 'priceRequired' | 'categoryNameTaken' | 'imageInvalid' | 'imageLimitReached' | 'storageUnavailable'
-  | 'discountEnded' | 'discountExceedsPrice' | 'addressBookFull' | 'addressChangeLimit' | 'codeInvalid' | 'currentPasswordInvalid' | 'emailRequired';
+  | 'discountEnded' | 'discountExceedsPrice' | 'addressBookFull' | 'addressChangeLimit' | 'currentPasswordInvalid';
 
 /** The `errors` message key for a failure. Codes the UI does not tell apart share the generic message. */
 export function errorMessageKey(reason: unknown): ErrorMessageKey {
   switch (reason instanceof ApiError ? reason.code : undefined) {
-    case 'CODE_INVALID': return 'codeInvalid';
     case 'CURRENT_PASSWORD_INVALID': return 'currentPasswordInvalid';
-    case 'EMAIL_REQUIRED': return 'emailRequired';
     case 'IMAGE_INVALID':
       return 'imageInvalid';
     case 'IMAGE_LIMIT_REACHED':
@@ -60,12 +57,6 @@ export function errorMessageKey(reason: unknown): ErrorMessageKey {
       return 'accountClosing';
     case 'INVALID_REQUEST':
       return 'checkDetails';
-    case 'MFA_REQUIRED':
-      return 'mfaRequired';
-    case 'MFA_CODE_INVALID':
-      return 'mfaCodeInvalid';
-    case 'MFA_ENROLLMENT_STALE':
-      return 'mfaEnrollmentStale';
     case 'TOO_MANY_ATTEMPTS':
       return 'tooManyAttempts';
     case 'INVALID_RESPONSE':

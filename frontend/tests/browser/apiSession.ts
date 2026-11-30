@@ -1,11 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { expect, request, type APIRequestContext, type APIResponse } from '@playwright/test';
-import { freshCode, registerThroughApi, syntheticCustomer, type Authenticator, type Customer } from './support';
+import { registerThroughApi, syntheticCustomer, type Customer } from './support';
 import { accessTokenLifetimeMs, apiUrl, checkedTarget, grantRole, makeSuperAdmin, psql, rolledBackSql } from './testApi';
-import { totpCode, totpStep } from './totp';
-
-/** The staff-MFA status a sign-in, refresh, verification or backup-code recovery (Ticket 09) reports. */
-export type MfaStatus = 'NOT_REQUIRED' | 'ENROLLMENT_REQUIRED' | 'VERIFICATION_REQUIRED' | 'REPLACEMENT_REQUIRED' | 'VERIFIED';
 
 /** The four roles, lowest to highest; a User holds exactly one, with every permission of the roles below it (S6). */
 export const roleOrder = ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR', 'ADMIN'] as const;
@@ -19,7 +15,6 @@ export type UserSummary = {
   id: string;
   username: string;
   role: Role;
-  staffMfa: 'NOT_REQUIRED' | 'ENROLLED' | 'SETUP_REQUIRED';
   superAdmin: boolean;
   createdAt: string;
 };
@@ -39,18 +34,15 @@ export type UserRoles = UserSummary & {
 export type UserPage = { items: UserSummary[]; page: number; size: number; totalItems: number };
 
 /** The exact field sets of the role API's bodies; anything else (such as a mobile or email) is a contract break. */
-export const userSummaryFields = ['createdAt', 'id', 'role', 'staffMfa', 'superAdmin', 'username'];
+export const userSummaryFields = ['createdAt', 'id', 'role', 'superAdmin', 'username'];
 export const userRolesFields = [...userSummaryFields, 'assignableRoles', 'roleChanges', 'rolesVersion', 'self'].sort();
 export const roleChangeFields = ['actorUsername', 'newRole', 'occurredAt', 'oldRole'];
 
-/** The backend's `messages.properties` text for each error code the role and staff-MFA APIs answer with. */
+/** The backend's `messages.properties` text for each error code the role APIs answer with. */
 export const errorMessages = {
   INVALID_REQUEST: 'The request is invalid.',
   AUTHENTICATION_REQUIRED: 'Authentication is required.',
   ACCESS_DENIED: 'Access is denied.',
-  MFA_REQUIRED: 'Authenticator verification is required.',
-  MFA_CODE_INVALID: 'The code is invalid or has already been used.',
-  MFA_ENROLLMENT_STALE: 'This setup has expired. Start again.',
   TOO_MANY_ATTEMPTS: 'Too many attempts. Try again later.',
   NOT_FOUND: 'The requested resource was not found.',
   STALE_UPDATE: 'This record changed after you opened it. Reload and try again.',
@@ -62,7 +54,7 @@ export type ErrorCode = keyof typeof errorMessages;
 /** Leaves some margin before the test API's 10-second access lifetime, so a token is never used as it expires. */
 const refreshAfterMs = accessTokenLifetimeMs - 4_000;
 
-type SessionBody = { accessToken: string; mfa: MfaStatus };
+type SessionBody = { accessToken: string };
 
 type CallOptions = {
   /** The JSON body, or a raw string body sent with `headers`. */
@@ -81,7 +73,6 @@ export class ApiSession {
     private readonly context: APIRequestContext,
     readonly user: Customer,
     public accessToken: string,
-    public mfa: MfaStatus,
     public issuedAt: number,
   ) {}
 
@@ -91,7 +82,7 @@ export class ApiSession {
     const response = await context.post('/api/auth/login', { data: { identifier: user.username, password: user.password } });
     expect(response.status(), 'sign-in status').toBe(200);
     const body = await response.json() as SessionBody;
-    return new ApiSession(context, user, body.accessToken, body.mfa, Date.now());
+    return new ApiSession(context, user, body.accessToken, Date.now());
   }
 
   /** How long ago the current access token was issued. */
@@ -118,75 +109,43 @@ export class ApiSession {
     return this.context.fetch(path, { method, headers, data: options.data });
   }
 
-  /** Enrolls an authenticator through the API from a session that must set one up; the session becomes VERIFIED. */
-  async enroll(): Promise<Authenticator> {
-    expect(this.mfa).toBe('ENROLLMENT_REQUIRED');
-    const started = await this.call('POST', '/api/auth/mfa/enrollment');
-    expect(started.status(), 'enrollment start').toBe(201);
-    expect(started.headers()['cache-control'], 'enrollment start caching').toBe('no-store');
-    const { enrollmentId, secret } = await started.json() as { enrollmentId: string; secret: string };
-    const step = totpStep();
-    const verified = await this.call('POST', '/api/auth/mfa/enrollment/verify',
-      { data: { enrollmentId, code: totpCode(secret, step) } });
-    expect(verified.status(), 'enrollment verification').toBe(200);
-    expect(verified.headers()['cache-control'], 'enrollment verification caching').toBe('no-store');
-    this.accept(await verified.json() as SessionBody);
-    expect(this.mfa).toBe('VERIFIED');
-    return { key: secret, step };
-  }
-
-  /** Enters a fresh code from a session that must verify; the session becomes VERIFIED. */
-  async verify(authenticator: Authenticator): Promise<void> {
-    expect(this.mfa).toBe('VERIFICATION_REQUIRED');
-    const response = await this.call('POST', '/api/auth/mfa/verify',
-      { data: { code: await freshCode(authenticator) } });
-    expect(response.status(), 'code verification').toBe(200);
-    this.accept(await response.json() as SessionBody);
-    expect(this.mfa).toBe('VERIFIED');
-  }
-
   async dispose(): Promise<void> {
     await this.context.dispose();
   }
 
   private accept(body: SessionBody): void {
     this.accessToken = body.accessToken;
-    this.mfa = body.mfa;
     this.issuedAt = Date.now();
   }
 }
 
-/** A User and a signed-in API session; `authenticator` is set once the User has enrolled. */
-export type ApiActor = { user: Customer; session: ApiSession; authenticator?: Authenticator };
+/** A User and a signed-in API session. */
+export type ApiActor = { user: Customer; session: ApiSession };
 
-/** A new registered Customer, signed in through the API (`NOT_REQUIRED`). */
+/** A new registered Customer, signed in through the API. */
 export async function apiCustomer(api: APIRequestContext, username?: string): Promise<ApiActor> {
   const user = await registerThroughApi(api, syntheticCustomer(username));
   return { user, session: await ApiSession.signIn(user) };
 }
 
-/** A registered User whose only role becomes `role` in SQL, then signed in; Admins and Moderators enroll (VERIFIED). */
+/** A registered User whose only role becomes `role` in SQL, then signed in with the password; the role applies at once. */
 export async function apiStaff(api: APIRequestContext, role: StaffRole): Promise<ApiActor> {
   const user = await registerThroughApi(api);
   grantRole(user.username, role);
-  const session = await ApiSession.signIn(user);
-  if (role === 'DELIVERY_PERSON') return { user, session };
-  return { user, session, authenticator: await session.enroll() };
+  return { user, session: await ApiSession.signIn(user) };
 }
 
-/** A new Super Admin (see `makeSuperAdmin`), signed in and enrolled through the API. */
+/** A new Super Admin (see `makeSuperAdmin`), signed in with the password through the API. */
 export async function apiSuperAdmin(api: APIRequestContext): Promise<ApiActor> {
   const user = await registerThroughApi(api);
   makeSuperAdmin(user.username);
-  const session = await ApiSession.signIn(user);
-  return { user, session, authenticator: await session.enroll() };
+  return { user, session: await ApiSession.signIn(user) };
 }
 
-/** Signs `actor` in again with the password (their old session was revoked); returns the new session's MFA status. */
-export async function signInAgain(actor: ApiActor): Promise<MfaStatus> {
+/** Signs `actor` in again with the password (their old session was revoked). */
+export async function signInAgain(actor: ApiActor): Promise<void> {
   await actor.session.dispose();
   actor.session = await ApiSession.signIn(actor.user);
-  return actor.session.mfa;
 }
 
 /**

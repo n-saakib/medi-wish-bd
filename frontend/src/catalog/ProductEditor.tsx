@@ -44,7 +44,7 @@ export function ProductEditor({ productId }: { productId?: string }) {
   const router = useRouter();
   const session = useSession();
   useSessionRedirect('staff');
-  const ready = !!session.profile && session.mfa === 'VERIFIED';
+  const ready = !!session.profile && session.staff === true;
   const { authenticatedFetch } = session;
   const [product, setProduct] = useState<Product | null>(null);
   const [draft, setDraft] = useState<Draft>(empty);

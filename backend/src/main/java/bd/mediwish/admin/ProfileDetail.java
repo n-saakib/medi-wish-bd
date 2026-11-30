@@ -9,6 +9,6 @@ import java.util.UUID;
 
 /** The exact read-only Admin profile and saved-address projection. */
 public record ProfileDetail(UUID id, String username, UserRole role, Instant createdAt, String fullName,
-                            String mobile, boolean mobileVerified, String pendingMobile, String email,
+                            String mobile, String email,
                             LocalDate dateOfBirth, AccountState accountState, long profileVersion,
                             List<ProfileAddress> addresses) {}

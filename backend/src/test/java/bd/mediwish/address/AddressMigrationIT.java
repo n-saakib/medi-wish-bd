@@ -15,13 +15,11 @@ class AddressMigrationIT {
         try(var database=TestDatabase.create()) {
             migrate(database,true); UUID user=user(database,"01700000001"); UUID session=UUID.randomUUID();
             database.update("INSERT INTO user_sessions(id,user_id,created_at,expires_at,last_used_at) VALUES(?,?,now(),now()+interval '30 days',now())",session,user);
-            String beforeUser=database.single("SELECT (to_jsonb(u) - 'email_verified_at')::text FROM users u WHERE id=?",String.class,user);
-            String beforeSession=database.single("SELECT (to_jsonb(s) - 'mfa_replacing_factor_id')::text FROM user_sessions s WHERE id=?",String.class,session);
+            String beforeUser=database.single("SELECT to_jsonb(u)::text FROM users u WHERE id=?",String.class,user);
+            String beforeSession=database.single("SELECT to_jsonb(s)::text FROM user_sessions s WHERE id=?",String.class,session);
             migrate(database,false);
-            assertThat(database.single("SELECT (to_jsonb(u) - 'email_verified_at')::text FROM users u WHERE id=?",String.class,user)).isEqualTo(beforeUser);
-            assertThat(database.single("SELECT (to_jsonb(s) - 'mfa_replacing_factor_id')::text FROM user_sessions s WHERE id=?",String.class,session)).isEqualTo(beforeSession);
-            assertThat(database.single("SELECT email_verified_at IS NULL FROM users WHERE id=?",Boolean.class,user)).isTrue();
-            assertThat(database.single("SELECT mfa_replacing_factor_id IS NULL FROM user_sessions WHERE id=?",Boolean.class,session)).isTrue();
+            assertThat(database.single("SELECT to_jsonb(u)::text FROM users u WHERE id=?",String.class,user)).isEqualTo(beforeUser);
+            assertThat(database.single("SELECT to_jsonb(s)::text FROM user_sessions s WHERE id=?",String.class,session)).isEqualTo(beforeSession);
             assertThat(database.single("SELECT count(*) FROM saved_addresses",Long.class)).isZero();
             assertThat(database.single("SELECT count(*) FROM saved_address_changes",Long.class)).isZero();
         }
@@ -55,7 +53,7 @@ class AddressMigrationIT {
     }
     private static UUID user(TestDatabase database,String mobile) throws Exception {
         UUID id=UUID.randomUUID();
-        database.update("WITH u AS (INSERT INTO users(id,username,mobile,password_hash,mobile_verified,created_at) VALUES(?,?,?,'synthetic-verifier',false,now()) RETURNING id) INSERT INTO user_roles(user_id,role) SELECT id,'CUSTOMER' FROM u",id,"migration_"+id,mobile); return id;
+        database.update("WITH u AS (INSERT INTO users(id,username,mobile,password_hash,created_at) VALUES(?,?,?,'synthetic-verifier',now()) RETURNING id) INSERT INTO user_roles(user_id,role) SELECT id,'CUSTOMER' FROM u",id,"migration_"+id,mobile); return id;
     }
     private static void insert(TestDatabase db,UUID user,UUID id,boolean isDefault) throws SQLException {
         db.update("INSERT INTO saved_addresses(user_id,id,recipient_name,mobile,address_line,city,is_default,created_at,updated_at) VALUES(?,?,'Synthetic Recipient','01700000000','Synthetic Road','Synthetic City',?,now(),now())",user,id,isDefault);

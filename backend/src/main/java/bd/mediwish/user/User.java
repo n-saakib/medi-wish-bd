@@ -30,8 +30,6 @@ public class User {
     private String mobile;
     @Column(length = 320)
     private String email;
-    @Column(name = "email_verified_at")
-    private Instant emailVerifiedAt;
     @Column(name = "full_name", length = 100)
     private String fullName;
     @Column(name = "date_of_birth")
@@ -43,8 +41,6 @@ public class User {
     private AccountState accountState;
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
-    @Column(name = "mobile_verified", nullable = false)
-    private boolean mobileVerified;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
     @Column(name = "roles_version", nullable = false)
@@ -74,33 +70,28 @@ public class User {
     public String username() { return username; }
     public String mobile() { return mobile; }
     public String email() { return email; }
-    public boolean emailVerified() { return emailVerifiedAt != null; }
-    public void markEmailVerified(Instant at) { emailVerifiedAt = at; }
-    public void changePasswordHash(String hash) { passwordHash = hash; }
     public String fullName() { return fullName; }
     public LocalDate dateOfBirth() { return dateOfBirth; }
     public long profileVersion() { return profileVersion; }
     public AccountState accountState() { return accountState; }
     public String passwordHash() { return passwordHash; }
-    public boolean mobileVerified() { return mobileVerified; }
     public Set<UserRole> roles() { return Collections.unmodifiableSet(roles); }
 
     public Instant createdAt() { return createdAt; }
-    public UserRole role() { return roles.iterator().next(); }
+    /** The User's one role (spec S6); any other number of assignments is a data fault, never guessed around. */
+    public UserRole role() {
+        if (roles.size() != 1) throw new IllegalStateException("A User must have exactly one role");
+        return roles.iterator().next();
+    }
     public long rolesVersion() { return rolesVersion; }
     public void bumpRolesVersion() { rolesVersion++; }
-    public boolean hasStaffRole() { return role().isStaff(); }
-    public void updateProfile(String fullName, String email, LocalDate dateOfBirth) {
+    public void updateProfile(String fullName, String mobile, String email, LocalDate dateOfBirth) {
         this.fullName = fullName;
-        if (!java.util.Objects.equals(this.email, email)) emailVerifiedAt = null;
+        this.mobile = mobile;
         this.email = email;
         this.dateOfBirth = dateOfBirth;
     }
     public void bumpProfileVersion() { profileVersion += 1; }
-    public void activateMobile(String mobile) {
-        this.mobile = mobile;
-        this.mobileVerified = true;
-    }
 
     /** Replaces the one assignment; a repeated assignment does not dirty the collection. */
     public void replaceRole(UserRole role) {

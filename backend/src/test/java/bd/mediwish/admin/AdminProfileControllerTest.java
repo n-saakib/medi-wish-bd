@@ -2,7 +2,6 @@ package bd.mediwish.admin;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
 import bd.mediwish.auth.InvalidRequestException;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
 import org.junit.jupiter.api.Test;
@@ -24,8 +23,8 @@ class AdminProfileControllerTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private static final UUID ID = UUID.fromString("3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f");
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID(), UUID.randomUUID(),
-            new UserProfile("profile.admin", "01700000000", null, false),
-            Set.of(UserRole.ADMIN), MfaStatus.VERIFIED, Set.of("ROLE_ADMIN"));
+            new UserProfile("profile.admin", "01700000000", null, UserRole.ADMIN),
+            Set.of(UserRole.ADMIN), Set.of("ROLE_ADMIN"));
 
     @Test
     void invalidBodyIsRefusedBeforeTheService() {

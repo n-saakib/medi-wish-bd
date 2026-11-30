@@ -4,7 +4,7 @@ Source: [`src/test/java/bd/mediwish/catalog/CatalogRegressionIT.java`](../../../
 
 ## Purpose
 
-Sends unwanted catalog fields, create activation, an array body and an otherwise-valid JSON body over 16 KiB; rejected requests leave the stored record and history unchanged. Compares complete earlier audit rows, including their event timestamps, after deactivation, proves the RESTRICT foreign keys, checks the absence of stock-like columns, and probes PostgreSQL price and activation constraints. Exercises every staff route with Customer, DeliveryPerson and MFA-restricted Admin sessions; it also verifies role rereading after demotion and checks captured output for product names and prices.
+Sends unwanted catalog fields, create activation, an array body and an otherwise-valid JSON body over 16 KiB; rejected requests leave the stored record and history unchanged. Compares complete earlier audit rows, including their event timestamps, after deactivation, proves the RESTRICT foreign keys, checks the absence of stock-like columns, and probes PostgreSQL price and activation constraints. Exercises every staff route with Customer and DeliveryPerson sessions (`ACCESS_DENIED`); it also verifies role rereading after demotion and checks captured output for product names and prices.
 
 ## Verification
 

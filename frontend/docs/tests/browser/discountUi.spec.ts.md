@@ -4,11 +4,11 @@ The stale-edit recovery case asserts the exact stale warning in a focused polite
 
 The overlapping-winner helper and confirmed-End journey wait for the searched Product row and exact Discount column header before collecting column names. Apply temporarily removes the table while fetching; an immediate collection read can otherwise observe no headers. Existing dynamic-column, winner, fallback, ended-price and history assertions remain unchanged, with no timing sleeps.
 
-`tests/browser/discountUi.spec.ts` defines the real browser/API targets for accepted Ticket 16 plan T3, T5 and T7 against the implemented Discounts routes, manager, dialog and catalog projections. There are no expected-failure annotations or feature skips. Each test uses synthetic uniquely named data, the existing verified-staff/actor fixtures, the actual built API and PostgreSQL, and runs in both configured Chrome and Edge projects.
+`tests/browser/discountUi.spec.ts` defines the real browser/API targets for accepted Ticket 16 plan T3, T5 and T7 against the implemented Discounts routes, manager, dialog and catalog projections. There are no expected-failure annotations or feature skips. Each test uses synthetic uniquely named data, the existing signed-in staff/actor fixtures, the actual built API and PostgreSQL, and runs in both configured Chrome and Edge projects.
 
 | Acceptance IDs | Observable coverage |
 | --- | --- |
-| E2E-16-09, `@t16-T3` | Admin-only navigation; bounded Moderator direct access; signed-out and MFA-pending redirects before discount reads. |
+| E2E-16-09, `@t16-T3` | Admin-only navigation; bounded Moderator direct access; signed-out and Customer redirects before discount reads. |
 | E2E-16-10, `@t16-T5`, smoke | Keyboard Category creation, counts and reload persistence, greatest-saving chip/editor/history; unconditional mixed flat/percentage overlap, nonstacking and winner fallback after edit/end; Product flat formatting; scheduled dates and editing into today; all pages of the real 20-row list; viewport/accessibility checks. |
 | E2E-16-11, `@t16-T5` | Value edit, End confirmation and cancellation, immediate removal and Ended history, count refresh and persistence; ending a Scheduled discount leaves effective price and Product history unchanged. |
 | E2E-16-12, `@t16-T5` | Required and malformed fields, linked errors and first-invalid focus without mutation; stale reload and reapplication; bounded flat-price, date-ended and permission errors; retry, stable-id lost create, lost update/end replay, in-flight duplicate create/update/End submission; overlapping list and product-search responses; Product-to-Category scope changes with a delayed Product search. |

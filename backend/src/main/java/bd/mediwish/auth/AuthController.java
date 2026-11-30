@@ -41,13 +41,13 @@ class AuthController {
 
     record Registration(String username, String mobile, String email, String password) {}
 
-    record Registered(String username, String mobile, String email, boolean mobileVerificationDeferred) {}
+    record Registered(String username, String mobile, String email) {}
 
     record LoginRequest(String identifier, String password) {}
 
-    record SessionResponse(String accessToken, String tokenType, long expiresIn, UserProfile user, MfaStatus mfa) {
+    record SessionResponse(String accessToken, String tokenType, long expiresIn, UserProfile user) {
         static SessionResponse from(AuthenticationService.AuthenticatedSession session) {
-            return new SessionResponse(session.accessToken(), "Bearer", session.expiresIn(), session.user(), session.mfa());
+            return new SessionResponse(session.accessToken(), "Bearer", session.expiresIn(), session.user());
         }
     }
 
@@ -57,7 +57,7 @@ class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     Registered register(@RequestBody Registration request) {
         User user = users.register(request.username(), request.mobile(), request.email(), request.password());
-        return new Registered(user.username(), user.mobile(), user.email(), true);
+        return new Registered(user.username(), user.mobile(), user.email());
     }
 
     @PostMapping("/login")

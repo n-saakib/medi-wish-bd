@@ -8,9 +8,8 @@ Shared fakes for the unit and mounted tests, so each suite describes only the AP
 
 ## Exports
 
-- `signedInUser` and `sessionBody(accessToken?, mfa = 'NOT_REQUIRED')` — the synthetic user and the body the API returns for a sign-in, refresh or MFA verification.
-- `restoredCustomer` and `restoredStaff(mfa)` — restore results for a Customer and for a staff member with the given MFA status.
-- `enrollmentBody(secret?, enrollmentId?)` and `syntheticBackupCodes` — a synthetic enrollment start body and ten synthetic backup codes; none is a real secret.
+- `signedInUser`, `adminUser` and `sessionBody(accessToken?, user?)` — the synthetic Customer (username, mobile, `null` email, role `CUSTOMER`), the same user with role `ADMIN`, and the body the API returns for a sign-in or refresh (token, `Bearer` type, lifetime and user, `signedInUser` by default). A session body with `adminUser` is a staff session.
+- `restoredCustomer` and `restoredStaff` — the constant restore results `{ user: signedInUser, staff: false }` and `{ user: adminUser, staff: true }`.
 - `apiRoutes(routes)` — a fake `fetch` that answers each API path from its route, builds a real `Request` for every call and records it (`requests`, and `paths()` for their pathnames). `GET /api/auth/csrf` answers `{ csrfToken: 'csrf' }` unless overridden; an unrouted path fails the request.
 - `stalledRoute` — a route that never answers and rejects once the request is aborted, for the operation-timeout tests.
 - `deferred()` — a promise with external `resolve`/`reject`, used to hold a request or response open mid-test.
@@ -19,7 +18,7 @@ Shared fakes for the unit and mounted tests, so each suite describes only the AP
 
 ## Use cases
 
-Used by `session.test.ts`, `user.test.ts`, `SessionProvider.test.ts`, `SignInForm.test.ts`, `RegistrationForm.test.ts`, `SiteHeader.test.ts`, `AccountSummary.test.ts`, `MfaEnrollment.test.ts`, `MfaChallenge.test.ts`, `BackupCodesPanel.test.ts`, `StaffHome.test.ts` and [`renderWithSession`](renderWithSession.ts.md). Mounted tests pass `apiRoutes(...).fetch` to a real `createSessionClient`, so their sessions expire and restore through the same code as the browser.
+Used by `session.test.ts`, `user.test.ts`, `testApi.test.ts`, `SessionProvider.test.ts`, `SignInForm.test.ts`, `RegistrationForm.test.ts`, `SiteHeader.test.ts`, `AccountSummary.test.ts`, `ProfileForm.test.tsx`, `AddressBook.test.tsx`, `StaffHome.test.ts`, `UserList.test.ts`, `UserRoleForm.test.ts`, `UserProfileCards.test.ts`, `ProfileSearch.test.ts`, `DiscountManager.test.ts`, `ProductImages.test.tsx`, `catalogPages.test.ts` and [`renderWithSession`](renderWithSession.ts.md). Mounted tests pass `apiRoutes(...).fetch` to a real `createSessionClient`, so their sessions expire and restore through the same code as the browser.
 
 ## Verification
 

@@ -23,7 +23,7 @@ class RoleChangeRecoveryIT {
     }
     private void rollbackAt(String table, String event, String condition, CapturedOutput output) throws Exception {
         try (var api = AuthApi.start()) {
-            var admin = api.verifiedAdmin();
+            var admin = api.signedInAdmin();
             var target = api.registered();
             var id = api.userId(target);
             var first = api.signIn(target);
@@ -56,23 +56,22 @@ class RoleChangeRecoveryIT {
     }
     @Test void afterRestartTheLostResponseRetryIsANoopAndANewerSessionSurvives(CapturedOutput output) throws Exception {
         try (var api = AuthApi.start()) {
-            var admin = api.verifiedAdmin();
+            var admin = api.signedInAdmin();
             var target = api.registered();
             var id = api.userId(target);
             var before = api.signIn(target);
             assertThat(api.putRole(admin.token(), id, "DELIVERY_PERSON", 0).statusCode()).isEqualTo(200);
             var after = api.signIn(target);
             api.app().restart();
-            var restricted = api.session(api.login(admin.user().username(), admin.user().password()), "VERIFICATION_REQUIRED");
-            var verified = api.session(api.verifyMfa(restricted.accessToken(), AuthApi.totp(admin.enrolled().secret(), 1)), "VERIFIED");
-            var retry = api.putRole(verified.accessToken(), id, "DELIVERY_PERSON", 0);
+            var fresh = api.signIn(admin.user());
+            var retry = api.putRole(fresh.accessToken(), id, "DELIVERY_PERSON", 0);
             assertThat(retry.statusCode()).isEqualTo(200);
             assertThat(((Number) json(retry).get("rolesVersion")).longValue()).isEqualTo(1);
             assertThat(api.database().single("SELECT count(*) FROM user_role_changes WHERE target_user_id = ?", Long.class, id)).isOne();
             assertThat(api.profile(after.accessToken()).statusCode()).isEqualTo(200);
             assertError(api.profile(before.accessToken()), 401, "AUTHENTICATION_REQUIRED");
             assertError(api.refresh(before.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
-            assertError(api.putRole(verified.accessToken(), id, "MODERATOR", 0), 409, "STALE_UPDATE");
+            assertError(api.putRole(fresh.accessToken(), id, "MODERATOR", 0), 409, "STALE_UPDATE");
             assertThat(api.profile(after.accessToken()).statusCode()).isEqualTo(200);
             api.assertLogsOmitSecrets(output);
         }

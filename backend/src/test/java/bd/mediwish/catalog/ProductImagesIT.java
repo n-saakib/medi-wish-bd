@@ -111,8 +111,8 @@ class ProductImagesIT {
             assertError(api.send("PUT",images.path(product)+"/"+imageId,(CatalogTestApi.Actor)null,"PRIVATE_INVALID_BODY"),401,"AUTHENTICATION_REQUIRED");
             assertError(api.send("PUT","/api/staff/products/"+product+"/image-order",(CatalogTestApi.Actor)null,"PRIVATE_INVALID_BODY"),401,"AUTHENTICATION_REQUIRED");
             assertError(api.send("DELETE",images.path(product)+"/"+imageId,(CatalogTestApi.Actor)null,null),401,"AUTHENTICATION_REQUIRED");
-            for (String role : new String[]{"CUSTOMER","DELIVERY_PERSON","RESTRICTED_ADMIN"}) {
-                var actor=api.actor(role); String code=role.equals("RESTRICTED_ADMIN")?"MFA_REQUIRED":"ACCESS_DENIED";
+            for (String role : new String[]{"CUSTOMER","DELIVERY_PERSON"}) {
+                var actor=api.actor(role); String code="ACCESS_DENIED";
                 assertError(images.upload(actor,product,imageId,large,"image/png","synthetic.png",Map.of()),403,code);
                 assertError(api.send("GET",images.path(product),actor,null),403,code);
                 assertError(api.send("PUT",images.path(product)+"/"+imageId,actor,"PRIVATE_INVALID_BODY"),403,code);

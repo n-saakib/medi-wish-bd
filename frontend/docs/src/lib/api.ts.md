@@ -12,7 +12,7 @@ The shared HTTP boundary supports session, user, staff, Admin user, editable-pro
 
 ## Error copy
 
-`errorMessageKey` selects externalized English copy for authentication, duplicate identifiers, MFA, rate limits and invalid responses. The shared keys are `STALE_UPDATE → staleUpdate`, `ROLE_CHANGE_REFUSED → roleChangeRefused`, `ACCESS_DENIED → accessDenied` and `NOT_FOUND → notFound` (Ticket 08); Ticket 11 adds `ACCOUNT_CLOSING → accountClosing` and `INVALID_REQUEST → checkDetails`; Ticket 14 adds `PRICE_REQUIRED → priceRequired` and `CATEGORY_NAME_TAKEN → categoryNameTaken`. Unknown codes and non-API failures use `genericError`. Registration uses the same `checkDetails` copy for INVALID_REQUEST and names refused fields itself before sending.
+`errorMessageKey` selects externalized English copy for authentication, the current-password check, duplicate identifiers, rate limits and invalid responses. The shared keys are `STALE_UPDATE → staleUpdate`, `ROLE_CHANGE_REFUSED → roleChangeRefused`, `ACCESS_DENIED → accessDenied` and `NOT_FOUND → notFound` (Ticket 08); Ticket 11 adds `ACCOUNT_CLOSING → accountClosing` and `INVALID_REQUEST → checkDetails`; Ticket 14 adds `PRICE_REQUIRED → priceRequired` and `CATEGORY_NAME_TAKEN → categoryNameTaken`. Unknown codes and non-API failures use `genericError`. Registration uses the same `checkDetails` copy for INVALID_REQUEST and names refused fields itself before sending.
 
 ## Verification
 
@@ -27,6 +27,4 @@ Ticket 16 maps DISCOUNT_ENDED and DISCOUNT_EXCEEDS_PRICE to externalized bounded
 
 Ticket 12 maps ADDRESS_BOOK_FULL to addressBookFull and ADDRESS_CHANGE_LIMIT_REACHED to addressChangeLimit; shared bounded-error handling is unchanged.
 
-## Ticket 05 email recovery
-
-Ticket 05 adds CODE_INVALID → codeInvalid, CURRENT_PASSWORD_INVALID → currentPasswordInvalid and EMAIL_REQUIRED → emailRequired to the bounded translation mapping. No response message enters UI state.
+`CURRENT_PASSWORD_INVALID → currentPasswordInvalid` covers the profile's email or mobile change and `TOO_MANY_ATTEMPTS → tooManyAttempts` its rate limit. No response message enters UI state.

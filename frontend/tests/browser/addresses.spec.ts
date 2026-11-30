@@ -9,7 +9,7 @@ import {
   encodedForms, registerByApi, setAccountState, storedProfile, syntheticFullName, syntheticMobile,
   urlScanText,
 } from './profileSupport';
-import { register, signIn, syntheticCustomer, verifiedAdmin, verifiedModerator, type Customer } from './support';
+import { register, signIn, syntheticCustomer, signedInAdmin, signedInModerator, type Customer } from './support';
 import { apiLogPath, apiUrl, grantRole, tableFingerprints } from './testApi';
 
 /** Real browser/API journeys; bounded route hooks also isolate client error and read-model projection states. */
@@ -817,7 +817,7 @@ test('E2E-12-72 accepted maximum-length unbroken and Bengali text fits cards and
     expect(storedAddressChanges(api.user.username)).toHaveLength(1);
   });
 
-test('E2E-12-18 profile edits and staged mobile changes leave the saved delivery address untouched', {
+test('E2E-12-18 profile edits and a mobile change leave the saved delivery address untouched', {
   tag: ['@t12', '@t12-T5', '@cross-11-12'],
 }, async ({ page, request }) => {
   const api = await AddressApi.register(request);
@@ -827,24 +827,24 @@ test('E2E-12-18 profile edits and staged mobile changes leave the saved delivery
   await openAddresses(page, api.user);
   await page.goto('/account/profile');
   const fullName = syntheticFullName();
-  const pending = syntheticMobile();
+  const newMobile = syntheticMobile();
   await page.getByLabel('Full name').fill(fullName);
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Profile saved.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Change', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Change mobile' }).getByLabel('New mobile').fill(pending);
-  await page.getByRole('button', { name: 'Save for verification', exact: true }).click();
-  await expect(page.getByText(`New number ${pending} is waiting for verification.`, { exact: true })).toBeVisible();
+  await page.getByLabel('Mobile', { exact: true }).fill(newMobile);
+  await page.getByLabel('Current password').fill(api.user.password);
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Profile saved.' })).toBeVisible();
   await page.goto('/account/addresses');
+  // The address keeps its own recipient mobile; the profile's new number is not copied into it.
   await expect(card(page, 'Home')).toContainText(api.user.mobile);
-  await expect(ui(page).main.getByText(pending, { exact: false })).toHaveCount(0);
+  await expect(ui(page).main.getByText(newMobile, { exact: false })).toHaveCount(0);
   expect(storedAddresses(api.user.username)).toEqual(before);
   expect(storedAddressChanges(api.user.username)).toEqual(changes);
-  expect(storedProfile(api.user.username)).toMatchObject({ fullName, mobile: api.user.mobile,
-    pendingChanges: [{ newMobile: pending }] });
+  expect(storedProfile(api.user.username)).toMatchObject({ fullName, mobile: newMobile });
   await page.goto('/account/profile');
   await expect(page.getByLabel('Full name')).toHaveValue(fullName);
-  await expect(page.getByText(`New number ${pending} is waiting for verification.`, { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Mobile', { exact: true })).toHaveValue(newMobile);
 });
 
 test('E2E-12-20 exhausted changes close the edit with one warning; removing is still allowed', t5, async ({ page, request }) => {
@@ -1426,7 +1426,7 @@ for (const failure of ['network', '500', '403', 'non-JSON'] as const) {
         if (failure === 'network') return route.abort('failed');
         if (failure === 'non-JSON') return route.fulfill({ status: 500, contentType: 'text/html', body: `<html>${diagnostic}</html>` });
         await route.fulfill({ status: failure === '403' ? 403 : 500, contentType: 'application/json',
-          json: { code: failure === '403' ? 'MFA_REQUIRED' : 'INTERNAL_ERROR', message: diagnostic, requestId: 'synthetic-load-error' } });
+          json: { code: failure === '403' ? 'ACCESS_DENIED' : 'INTERNAL_ERROR', message: diagnostic, requestId: 'synthetic-load-error' } });
       });
       try {
         await page.goto('/account/addresses');
@@ -1434,7 +1434,7 @@ for (const failure of ['network', '500', '403', 'non-JSON'] as const) {
         await expect(ui(page).cards).toHaveCount(0);
         await expect(ui(page).add).toHaveCount(0);
         release();
-        const message = failure === '403' ? 'Authenticator verification is required.' : text.generic;
+        const message = failure === '403' ? 'You don’t have permission to do that.' : text.generic;
         const alert = ui(page).main.getByRole('alert');
         await expect(alert).toHaveCount(1);
         await expect(alert).toContainText(message); // The Alert may also contain its Reload action.
@@ -1479,12 +1479,12 @@ for (const failure of ['network', '500', '403', 'non-JSON'] as const) {
         if (failure === 'network') return route.abort('failed');
         if (failure === 'non-JSON') return route.fulfill({ status: 500, contentType: 'text/html', body: `<html>${diagnostic}</html>` });
         await route.fulfill({ status: failure === '403' ? 403 : 500, contentType: 'application/json',
-          json: { code: failure === '403' ? 'MFA_REQUIRED' : 'INTERNAL_ERROR', message: diagnostic, requestId: 'synthetic-edit-error' } });
+          json: { code: failure === '403' ? 'ACCESS_DENIED' : 'INTERNAL_ERROR', message: diagnostic, requestId: 'synthetic-edit-error' } });
       });
       await edit(page, 'Office');
       await fill(page, draft);
       await ui(page).save.click();
-      const message = failure === '403' ? 'Authenticator verification is required.' : text.generic;
+      const message = failure === '403' ? 'You don’t have permission to do that.' : text.generic;
       await expect(ui(page).dialog.getByRole('alert')).toHaveCount(1);
       await expect(ui(page).dialog.getByRole('alert')).toHaveText(message);
       await expect(ui(page).dialog.getByRole('alert')).toBeVisible();
@@ -1872,8 +1872,8 @@ for (const role of ['DELIVERY_PERSON', 'MODERATOR', 'ADMIN'] as const) {
     tag: ['@t12', '@t12-T5', '@cross-08-12', '@cross-06-12'],
   }, async ({ page }) => {
     let member: Customer;
-    if (role === 'ADMIN') member = await verifiedAdmin(page);
-    else if (role === 'MODERATOR') member = await verifiedModerator(page);
+    if (role === 'ADMIN') member = await signedInAdmin(page);
+    else if (role === 'MODERATOR') member = await signedInModerator(page);
     else {
       member = await registerByApi(page.request);
       grantRole(member.username, role);

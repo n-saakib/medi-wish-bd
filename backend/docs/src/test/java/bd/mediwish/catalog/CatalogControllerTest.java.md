@@ -4,7 +4,7 @@ Source: [`src/test/java/bd/mediwish/catalog/CatalogControllerTest.java`](../../.
 
 ## Purpose and boundary
 
-Exercises the real catalog controller, JSON deserialization, production exception advice and request correlation through standalone MockMvc. Catalog services are the accepted HTTP seam's mocked boundary; no database or server is started. The synthetic verified principal is supplied through Spring Security's principal resolver. Authorization matchers and filter policy have separate web tests.
+Exercises the real catalog controller, JSON deserialization, production exception advice and request correlation through standalone MockMvc. Catalog services are the accepted HTTP seam's mocked boundary; no database or server is started. The synthetic principal is supplied through Spring Security's principal resolver. Authorization matchers and filter policy have separate web tests.
 
 ## Behavior
 
@@ -30,7 +30,7 @@ On 2026-10-06 at `8b6924c` plus Ticket 14 WIP, the adapter collaborator ran `.\m
 
 Each missing-handler tracer first failed with 404 or 405, then passed after its adapter was added. Query expansion exposed Spring coercion and ignored filters before strict catalog parsing was added. Focused green totals were 19 category-list, 33 product-list, 8 detail, 46 category-update, 95 catalog-update and 96 final pricing/update-error cases; the 130 existing create cases remained green in the full package.
 
-These are HTTP adapter and unit results. This test-writing agent ran no Maven, database or server; real PostgreSQL, current-role/MFA enforcement, browser and cumulative integration gates belong to the owning root agent. No Ticket 14 completion is inferred from this suite.
+These are HTTP adapter and unit results. This test-writing agent ran no Maven, database or server; real PostgreSQL, current-role enforcement, browser and cumulative integration gates belong to the owning root agent. No Ticket 14 completion is inferred from this suite.
 
 Stale changed edits use the shared bd.mediwish.web.StaleUpdateException contract; the bounded HTTP outcome remains 409 STALE_UPDATE.
 

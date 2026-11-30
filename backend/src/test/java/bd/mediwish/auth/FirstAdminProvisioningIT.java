@@ -49,8 +49,8 @@ class FirstAdminProvisioningIT {
             assertThat(api.database().single("SELECT roles_version FROM users WHERE id = ?",
                     Long.class, api.userId(owner))).isZero();
             assertThat(api.database().single("SELECT count(*) FROM user_role_changes", Long.class)).isZero();
-            var enrolled = api.enroll(owner);
-            assertThat(json(api.staffMe(enrolled.session().accessToken())))
+            var signedIn = api.signIn(owner);
+            assertThat(json(api.staffMe(signedIn.accessToken())))
                     .isEqualTo(Map.of("username", owner.username(), "roles", List.of("ADMIN"),
                             "superAdmin", true));
             assertThat(api.database().single("SELECT super_admin_user_id FROM staff_bootstrap WHERE id = 1",
@@ -61,7 +61,7 @@ class FirstAdminProvisioningIT {
             User other = api.registered();
             assertThat(provision(api, other.username())).isOne();
             api.removeRole(owner, "ADMIN");
-            assertError(api.staffMe(enrolled.session().accessToken()), 403, "ACCESS_DENIED");
+            assertError(api.staffMe(signedIn.accessToken()), 403, "ACCESS_DENIED");
             assertThat(provision(api, other.username())).as("even with no Admin left").isOne();
             assertThat(api.database().single("SELECT super_admin_user_id FROM staff_bootstrap WHERE id = 1",
                     UUID.class)).as("the Super Admin never transfers").isEqualTo(api.userId(owner));

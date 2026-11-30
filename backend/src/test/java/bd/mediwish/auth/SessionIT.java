@@ -56,7 +56,7 @@ class SessionIT {
 
         assertThat(rotated.accessToken()).isNotEqualTo(initial.accessToken());
         assertThat(rotated.refreshToken()).isNotEqualTo(initial.refreshToken());
-        assertThat(rotated.user()).isEqualTo(user.profile(false));
+        assertThat(rotated.user()).isEqualTo(user.profile("CUSTOMER"));
         assertThat(api.generations(user)).containsExactly(new Generation(0, true), new Generation(1, false));
         assertThat(api.profile(rotated.accessToken()).statusCode()).isEqualTo(200);
     }

@@ -50,7 +50,7 @@ class ProductImageMigrationIT {
             UUID actor=UUID.randomUUID();
             try(var connection=database.connect()) {
                 connection.setAutoCommit(false);
-                try(var user=connection.prepareStatement("insert into users(id,username,mobile,password_hash,mobile_verified,created_at) values(?,'image_migration_user','01700004441','synthetic',false,now())");var role=connection.prepareStatement("insert into user_roles(user_id,role) values(?,'CUSTOMER')")) {
+                try(var user=connection.prepareStatement("insert into users(id,username,mobile,password_hash,created_at) values(?,'image_migration_user','01700004441','synthetic',now())");var role=connection.prepareStatement("insert into user_roles(user_id,role) values(?,'CUSTOMER')")) {
                     user.setObject(1,actor); user.executeUpdate(); role.setObject(1,actor); role.executeUpdate(); connection.commit();
                 }
             }

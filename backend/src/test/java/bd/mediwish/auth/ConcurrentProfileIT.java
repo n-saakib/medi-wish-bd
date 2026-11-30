@@ -1,6 +1,5 @@
 package bd.mediwish.auth;
 
-import bd.mediwish.user.*;
 import org.junit.jupiter.api.*;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
@@ -23,9 +22,11 @@ class ConcurrentProfileIT {
     void differentEditsFromOneVersionSerializeToOneSaveAndOneStaleResponse() throws Exception {
         var user = api.registered();
         String token = api.signIn(user).accessToken();
+        String firstBody = api.profileEdit(user, 0, "First Edit", null);
+        String secondBody = api.profileEdit(user, 0, "Second Edit", null);
         try (var gate = lock(api.userId(user)); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = workers.submit(() -> api.putProfile(token, AuthApi.profileEdit(0, "First Edit", user.email(), null)));
-            var second = workers.submit(() -> api.putProfile(token, AuthApi.profileEdit(0, "Second Edit", user.email(), null)));
+            var first = workers.submit(() -> api.putProfile(token, firstBody));
+            var second = workers.submit(() -> api.putProfile(token, secondBody));
             awaitBlocked(gate, 2);
             gate.commit();
             var responses = java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
@@ -39,7 +40,7 @@ class ConcurrentProfileIT {
     void identicalBlockedEditsBothSucceedAndBumpOnlyOnce() throws Exception {
         var user = api.registered();
         String token = api.signIn(user).accessToken();
-        String body = AuthApi.profileEdit(0, "Same Edit", user.email(), null);
+        String body = api.profileEdit(user, 0, "Same Edit", null);
         try (var gate = lock(api.userId(user)); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = workers.submit(() -> api.putProfile(token, body));
             var second = workers.submit(() -> api.putProfile(token, body));
@@ -52,20 +53,23 @@ class ConcurrentProfileIT {
     }
 
     @Test
-    void twoBlockedStagesReplaceThePendingRowWithoutChangingTheCurrentContact() throws Exception {
+    void twoBlockedMobileChangesFromOneVersionApplyOnlyOne() throws Exception {
         var user = api.registered();
         String token = api.signIn(user).accessToken();
         String firstNumber = api.newUser().mobile(), secondNumber = api.newUser().mobile();
         try (var gate = lock(api.userId(user)); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = workers.submit(() -> api.stageMobile(token, firstNumber));
-            var second = workers.submit(() -> api.stageMobile(token, secondNumber));
+            var first = workers.submit(() -> api.putProfileWithPassword(token, 0, null, user.email(), firstNumber, null,
+                    user.password()));
+            var second = workers.submit(() -> api.putProfileWithPassword(token, 0, null, user.email(), secondNumber, null,
+                    user.password()));
             awaitBlocked(gate, 2);
             gate.commit();
-            assertThat(first.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
-            assertThat(second.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
-            assertThat(api.database().single("SELECT count(*) FROM user_mobile_changes WHERE user_id = ?",
-                    Long.class, api.userId(user))).isOne();
-            assertThat(json(api.profileOf(token))).containsEntry("mobile", user.mobile()).containsEntry("version", 0);
+            var responses = java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+            assertError(responses.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow(), 409, "STALE_UPDATE");
+            var profile = json(api.profileOf(token));
+            assertThat(profile).containsEntry("version", 1);
+            assertThat(profile.get("mobile")).isIn(firstNumber, secondNumber);
         }
     }
 
@@ -90,50 +94,40 @@ class ConcurrentProfileIT {
     }
 
     @Test
-    void activationUniqueFailureKeepsThePendingChangeAndTheOriginalMobile() throws Exception {
+    void anUncommittedMobileCollisionHitsTheDatabaseFallbackAndRollsBackTheWholeEdit() throws Exception {
         var user = api.registered();
         var other = api.registered();
         String token = api.signIn(user).accessToken();
         String mobile = api.newUser().mobile();
-        assertThat(api.stageMobile(token, mobile).statusCode()).isEqualTo(202);
-        UUID id = api.userId(user), pending = pendingId(id);
         try (var claimant = api.database().connect(); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             claimant.setAutoCommit(false);
             try (var statement = claimant.prepareStatement("UPDATE users SET mobile = ? WHERE id = ?")) {
                 statement.setString(1, mobile); statement.setObject(2, api.userId(other)); statement.executeUpdate();
             }
-            var activation = workers.submit(() -> api.app().bean(MobileChangeService.class).activate(id, pending));
+            var save = workers.submit(() -> api.putProfileWithPassword(token, 0, "Must Roll Back", user.email(), mobile,
+                    null, user.password()));
             awaitBlocked(claimant, 1);
             claimant.commit();
-            assertThatThrownBy(() -> activation.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
-                    .hasCauseInstanceOf(UserService.DuplicateUserException.class);
-            assertThat(json(api.profileOf(token))).containsEntry("mobile", user.mobile())
-                    .containsEntry("mobileVerified", false).containsEntry("pendingMobile", mobile);
-            assertThat(pendingId(id)).isEqualTo(pending);
+            assertError(save.get(10, TimeUnit.SECONDS), 409, "DUPLICATE_USER");
+            assertThat(json(api.profileOf(token))).containsEntry("fullName", null).containsEntry("mobile", user.mobile())
+                    .containsEntry("version", 0);
+            assertThat(api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ? "
+                    + "AND event_type = 'MOBILE_CHANGED'", Long.class, api.userId(user))).isZero();
         }
     }
 
     @Test
-    void aReplacedChangeCannotActivateAndOnlyOneUserCanActivateASharedPendingNumber() throws Exception {
+    void onlyOneOfTwoUsersRacingForTheSameMobileGetsIt() throws Exception {
         var first = api.registered(); var second = api.registered();
         String firstToken = api.signIn(first).accessToken(), secondToken = api.signIn(second).accessToken();
-        UUID firstId = api.userId(first), secondId = api.userId(second);
-        api.stageMobile(firstToken, api.newUser().mobile());
-        UUID obsolete = pendingId(firstId);
         String shared = api.newUser().mobile();
-        api.stageMobile(firstToken, shared); api.stageMobile(secondToken, shared);
-        var service = api.app().bean(MobileChangeService.class);
-        assertThatThrownBy(() -> service.activate(firstId, obsolete)).isInstanceOf(MobileChangeNotPendingException.class);
-        UUID firstPending = pendingId(firstId), secondPending = pendingId(secondId);
-        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var one = workers.submit(() -> activate(service, firstId, firstPending));
-            var two = workers.submit(() -> activate(service, secondId, secondPending));
-            assertThat(java.util.List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder("activated", "duplicate");
-        }
+        var responses = AuthApi.race(
+                () -> api.putProfileWithPassword(firstToken, 0, null, first.email(), shared, null, first.password()),
+                () -> api.putProfileWithPassword(secondToken, 0, null, second.email(), shared, null, second.password()));
+        assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+        assertError(responses.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow(), 409, "DUPLICATE_USER");
         var profiles = java.util.List.of(json(api.profileOf(firstToken)), json(api.profileOf(secondToken)));
         assertThat(profiles.stream().filter(p -> shared.equals(p.get("mobile"))).count()).isOne();
-        assertThat(profiles.stream().filter(p -> shared.equals(p.get("pendingMobile"))).count()).isOne();
     }
 
     @Test
@@ -144,7 +138,8 @@ class ConcurrentProfileIT {
             try (var statement = gate.prepareStatement("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?")) {
                 statement.setObject(1, api.userId(user)); statement.executeUpdate();
             }
-            var save = workers.submit(() -> api.putProfile(token, AuthApi.profileEdit(0, "Blocked Edit", user.email(), null)));
+            String body = api.profileEdit(user, 0, "Blocked Edit", null);
+            var save = workers.submit(() -> api.putProfile(token, body));
             awaitBlocked(gate, 1);
             gate.commit();
             assertError(save.get(10, TimeUnit.SECONDS), 409, "ACCOUNT_CLOSING");
@@ -167,8 +162,8 @@ class ConcurrentProfileIT {
                 statement.execute();
             }
             long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-            var save = workers.submit(() -> api.putProfile(token,
-                    AuthApi.profileEdit(0, "Saved Before Closure", user.email(), null)));
+            String body = api.profileEdit(user, 0, "Saved Before Closure", null);
+            var save = workers.submit(() -> api.putProfile(token, body));
             awaitBlocked(gate, 1, deadline);
             var closure = workers.submit(() -> api.database().update(
                     "UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?", id));
@@ -194,15 +189,6 @@ class ConcurrentProfileIT {
             api.database().update("DROP TRIGGER hold_profile_commit ON users");
             api.database().update("DROP FUNCTION hold_profile_commit()");
         };
-    }
-
-    private static String activate(MobileChangeService service, UUID user, UUID change) {
-        try { service.activate(user, change); return "activated"; }
-        catch (UserService.DuplicateUserException expected) { return "duplicate"; }
-    }
-
-    private UUID pendingId(UUID id) throws Exception {
-        return api.database().single("SELECT id FROM user_mobile_changes WHERE user_id = ?", UUID.class, id);
     }
 
     private Connection lock(UUID id) throws Exception {

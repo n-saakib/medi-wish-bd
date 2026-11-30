@@ -8,5 +8,5 @@ import java.util.UUID;
 
 /** Scalar profile query result; no User entity or credential is loaded. */
 public record ProfileRow(UUID id, String username, UserRole role, Instant createdAt, String fullName,
-                         String mobile, boolean mobileVerified, String pendingMobile, String email,
+                         String mobile, String email,
                          LocalDate dateOfBirth, AccountState accountState, long profileVersion) {}

@@ -4,7 +4,7 @@
 
 Planned acceptance IDs cover:
 
-- E2E-16-01: anonymous, Customer, DeliveryPerson, Moderator and MFA-pending staff are denied all four Discount operations; a Moderator can still read applied Product prices.
+- E2E-16-01: anonymous, Customer, DeliveryPerson and Moderator callers are denied all four Discount operations; a Moderator can still read applied Product prices.
 - E2E-16-02…04: Admin create/replay/conflict; list/detail agreement; greatest single saving without stacking; flat-versus-percentage and Product-versus-Category ties.
 - E2E-16-05…07: whole-percent, money, target, body and date validation; bounded oversized-body errors; flat save-time guard; optimistic versions, unchanged stale retries and end replay; scheduled exclusion, rescheduling, inclusive end-today and ending before start.
 - E2E-16-08: anonymous active-Product prices with only permitted public fields, ignored bearer headers, no-store and indistinguishable unknown/inactive/unpriced/malformed-ID 404 envelopes.
@@ -16,7 +16,7 @@ Calculator journeys explicitly include selling `150.00` with Product flat `20.00
 
 Security cases observe a genuine signed bearer expiring, revoke a synthetic session, demote a currently signed-in Admin, and scan the API log for distinctive target names, money, passwords and bearer credentials. Exact error keys and request correlation remain bounded.
 
-Additional security cases exercise anonymous CORS OPTIONS for the collection POST, item PUT and end POST with the accepted frontend origin, Authorization/Content-Type request headers and allowed-method/header responses. Oversized bodies receive the bounded 400 only for a verified Admin; anonymous, Moderator and MFA-pending callers are rejected before body parsing on all three commands. A valid staff refresh cookie without bearer authorization still receives 401, while an enrolled Moderator's password-only `VERIFICATION_REQUIRED` bearer receives `MFA_REQUIRED` on every Discount route. Refused revoked/expired calls leave database fingerprints unchanged, and even a genuinely revoked bearer is ignored on the public price route.
+Additional security cases exercise anonymous CORS OPTIONS for the collection POST, item PUT and end POST with the accepted frontend origin, Authorization/Content-Type request headers and allowed-method/header responses. Oversized bodies receive the bounded 400 only for a signed-in Admin; anonymous and Moderator callers are rejected before body parsing on all three commands. A valid staff refresh cookie without bearer authorization still receives 401, while a fresh Moderator password session's bearer receives `403 ACCESS_DENIED` on every Discount route, leaving session tables unchanged. Refused revoked/expired calls leave database fingerprints unchanged, and even a genuinely revoked bearer is ignored on the public price route.
 
 Run through the plan's browser harness with `--grep "@t16"` or a particular acceptance ID. No tests are skipped or marked as expected failures: missing implementation is a real red result. Fixtures require the UTF8 test cluster, the current built jar, and the Dhaka-midnight guard.
 

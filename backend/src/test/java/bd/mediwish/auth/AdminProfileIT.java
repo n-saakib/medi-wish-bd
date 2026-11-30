@@ -12,18 +12,18 @@ import static org.assertj.core.api.Assertions.*;
 @ExtendWith(OutputCaptureExtension.class)
 class AdminProfileIT {
     static final String[] SUMMARY = {"id", "username", "fullName", "role", "accountState", "createdAt"};
-    static final String[] DETAIL = {"id", "username", "role", "createdAt", "fullName", "mobile", "mobileVerified",
-            "pendingMobile", "email", "dateOfBirth", "accountState", "profileVersion", "addresses"};
+    static final String[] DETAIL = {"id", "username", "role", "createdAt", "fullName", "mobile", "email",
+            "dateOfBirth", "accountState", "profileVersion", "addresses"};
     static final String[] ADDRESS = {"id", "label", "recipientName", "mobile", "addressLine", "city", "isDefault"};
     private final AuthApi api = AuthApi.start();
-    private final AuthApi.VerifiedStaff admin;
-    AdminProfileIT() throws Exception { admin = api.verifiedSuperAdmin(); }
+    private final AuthApi.StaffSession admin;
+    AdminProfileIT() throws Exception { admin = api.signedInSuperAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void privacy(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
     @Test void mappingsStayDistinctAndEveryFilterFindsOnlyItsTarget() throws Exception {
         var owner = api.registered(); UUID id = api.userId(owner);
-        assertThat(json(api.adminUser(admin.token(), id))).containsOnlyKeys("id", "username", "role", "staffMfa",
+        assertThat(json(api.adminUser(admin.token(), id))).containsOnlyKeys("id", "username", "role",
                 "superAdmin", "createdAt", "rolesVersion", "self", "assignableRoles", "roleChanges");
         assertThat(json(api.adminProfile(admin.token(), id))).containsOnlyKeys(DETAIL);
         for (var filter : List.of(Map.of("username", api.track(owner.username().toUpperCase())),
@@ -65,15 +65,14 @@ class AdminProfileIT {
                 overflow.headers().firstValue("X-Request-ID").orElseThrow())).isZero();
     }
 
-    @Test void detailIncludesOwnerProfilePendingMobileAndZeroOneOrThreeOrderedAddresses() throws Exception {
+    @Test void detailIncludesOwnerProfileAndZeroOneOrThreeOrderedAddresses() throws Exception {
         var owner=api.registered(); var token=api.signIn(owner).accessToken(); UUID id=api.userId(owner);
         String name=api.track("Synthetic Profile " + UUID.randomUUID()), dob=api.track("1988-03-14");
         assertThat(api.putProfile(token,api.profileEdit(owner,0,name,dob)).statusCode()).isEqualTo(200);
-        String pending=api.newUser().mobile(); assertThat(api.stageMobile(token,pending).statusCode()).isEqualTo(202);
         var detail=json(api.adminProfile(admin.token(),id));
         assertThat(detail).containsOnlyKeys(DETAIL).containsEntry("id",id.toString()).containsEntry("username",owner.username())
-                .containsEntry("fullName",name).containsEntry("mobile",owner.mobile()).containsEntry("mobileVerified",false)
-                .containsEntry("pendingMobile",pending).containsEntry("email",owner.email()).containsEntry("dateOfBirth",dob)
+                .containsEntry("fullName",name).containsEntry("mobile",owner.mobile())
+                .containsEntry("email",owner.email()).containsEntry("dateOfBirth",dob)
                 .containsEntry("profileVersion",1).containsEntry("accountState","ACTIVE").containsEntry("role","CUSTOMER");
         assertThat(detail.get("createdAt")).isInstanceOf(String.class); assertThat(addresses(detail)).isEmpty();
         var ids=new ArrayList<String>(); var fields=new ArrayList<AuthApi.Address>();
@@ -94,7 +93,6 @@ class AdminProfileIT {
         assertThat(json(api.adminProfile(admin.token(),id))).containsEntry("accountState","CLOSURE_REQUESTED");
         assertThat(items(json(api.profileSearch(admin.token(),Map.of("username",owner.username()))))).hasSize(1)
                 .allSatisfy(item -> assertThat(item).containsEntry("accountState","CLOSURE_REQUESTED"));
-        assertThat(items(json(api.profileSearch(admin.token(),Map.of("mobile",pending))))).isEmpty();
     }
 
     @Test void everyRegisteredRoleAndTheSuperAdminsOwnProfileAreReadable() throws Exception {

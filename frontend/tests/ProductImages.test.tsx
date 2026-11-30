@@ -18,7 +18,7 @@ afterEach(unmountAll);
 function source(answer:(path:string,init:RequestInit)=>Response|Promise<Response>){
  const calls:{path:string;init:RequestInit}[]=[];
  const authenticatedFetch:SessionClient['authenticatedFetch']=async(path,init,read)=>{calls.push({path,init});return read(await answer(path,init));};
- return {calls,session:createSessionSource({restoreSession:async()=>restoredStaff('VERIFIED'),authenticatedFetch})};
+ return {calls,session:createSessionSource({restoreSession:async()=>restoredStaff,authenticatedFetch})};
 }
 function button(view:ParentNode,text:string){const found=[...view.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent===text);if(!found)throw Error(`Missing ${text}`);return found;}
 async function click(view:ParentNode,text:string){await act(async()=>button(view,text).click());await settle();}

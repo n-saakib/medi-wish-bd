@@ -3,11 +3,11 @@
 import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSessionClient } from '../src/lib/session';
-import type { MfaStatus } from '../src/lib/session';
 import { projectStaffAccess } from '../src/lib/staff';
 import { StaffHeader } from '../src/shell/StaffHeader';
 import { StaffHome } from '../src/staff/StaffHome';
-import { apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
+import { adminUser, apiRoutes, deferred, installFakeLocks, sessionBody, signedInUser } from './fakeApi';
+import type { SessionUser } from '../src/lib/session';
 import { renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 // jsdom has no Web Locks; the fake gives the real session client the cross-tab lock a secure context has.
@@ -21,13 +21,18 @@ afterEach(unmountAll);
 
 const adminAccess = { username: 'owner.admin', roles: ['ADMIN'], superAdmin: true };
 
-/** Mounts the staff page with a real session client whose refresh cookie restores a session with `mfa`. */
-async function renderStaffHome(routes: Parameters<typeof apiRoutes>[0], mfa: MfaStatus = 'VERIFIED') {
+type Route = Parameters<typeof apiRoutes>[0][string];
+
+/**
+ * Mounts the staff page with a real session client whose refresh cookie restores a session for `user` (an Admin by
+ * default); the page's own `GET /api/staff/me` answers `page`.
+ */
+async function renderStaffHome({ page: pageRoute = () => Response.json(adminAccess), user = adminUser }:
+  { page?: Route; user?: SessionUser } = {}) {
   const api = apiRoutes({
-    '/api/auth/refresh': () => Response.json(sessionBody('access-verified', mfa)),
-    '/api/staff/me': () => Response.json(adminAccess),
+    '/api/auth/refresh': () => Response.json(sessionBody('access-staff', user)),
+    '/api/staff/me': pageRoute,
     '/api/auth/logout': () => new Response(null, { status: 204 }),
-    ...routes,
   });
   const page = await renderWithSession(createElement(Fragment, null, createElement(StaffHeader), createElement(StaffHome)),
     createSessionClient({ fetch: api.fetch }));
@@ -38,7 +43,7 @@ async function renderStaffHome(routes: Parameters<typeof apiRoutes>[0], mfa: Mfa
 describe('StaffHome', () => {
   it('shows a checking status until staff access loads, then the verified access', async () => {
     const access = deferred<Response>();
-    const { api, page } = await renderStaffHome({ '/api/staff/me': () => access.promise });
+    const { api, page } = await renderStaffHome({ page: () => access.promise });
 
     expect(requiredElement(page, '[role="status"]').textContent).toBe('Checking your staff access…');
     expect(page.querySelector('h1')).toBeNull();
@@ -50,7 +55,7 @@ describe('StaffHome', () => {
     expect([...page.querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['Username', 'Roles']);
     expect([...page.querySelectorAll('dd')].map((value) => value.textContent)).toEqual(['owner.admin', 'Admin']);
     expect(requiredElement(page, '.chip').textContent).toBe('Super Admin');
-    expect(api.requests.at(-1)?.headers.get('Authorization')).toBe('Bearer access-verified');
+    expect(api.requests.at(-1)?.headers.get('Authorization')).toBe('Bearer access-staff');
     expect(router.replace).not.toHaveBeenCalled();
     expect(requiredElement(page, 'a[href="/staff/discounts"]').textContent).toBe('Discounts');
     expect(requiredElement(page, 'a[href="/admin/users"]').textContent).toBe('Users and roles');
@@ -59,7 +64,7 @@ describe('StaffHome', () => {
 
   it('focuses the heading when the page arrives with nothing focused, and leaves a focused control alone', async () => {
     const access = deferred<Response>();
-    const { page } = await renderStaffHome({ '/api/staff/me': () => access.promise });
+    const { page } = await renderStaffHome({ page: () => access.promise });
     (document.activeElement as HTMLElement | null)?.blur();
     await act(async () => access.resolve(Response.json(adminAccess)));
     await settle();
@@ -67,7 +72,7 @@ describe('StaffHome', () => {
 
     await unmountAll();
     const later = deferred<Response>();
-    const { page: second } = await renderStaffHome({ '/api/staff/me': () => later.promise });
+    const { page: second } = await renderStaffHome({ page: () => later.promise });
     const signOut = requiredElement<HTMLButtonElement>(second, 'header button');
     signOut.focus();
     await act(async () => later.resolve(Response.json(adminAccess)));
@@ -77,7 +82,7 @@ describe('StaffHome', () => {
 
   it('shows no Super Admin label for another staff member', async () => {
     const { page } = await renderStaffHome({
-      '/api/staff/me': () => Response.json({ username: 'mod.one', roles: ['MODERATOR'], superAdmin: false }),
+      page: () => Response.json({ username: 'mod.one', roles: ['MODERATOR'], superAdmin: false }),
     });
 
     expect(requiredElement(page, 'dd:last-of-type').textContent).toBe('Moderator');
@@ -86,11 +91,10 @@ describe('StaffHome', () => {
   });
 
   it.each([
-    ['a restricted session', { code: 'MFA_REQUIRED' }, 403, 'Authenticator verification is required.'],
     ['a server failure', { code: 'INTERNAL_ERROR', message: 'server text' }, 500, 'The request could not be completed.'],
     ['a malformed body', { username: 'owner.admin', roles: 'ADMIN', superAdmin: true }, 200, 'The service returned an invalid response.'],
   ])('shows one focused alert for %s', async (_, body, status, copy) => {
-    const { page } = await renderStaffHome({ '/api/staff/me': () => Response.json(body, { status }) });
+    const { page } = await renderStaffHome({ page: () => Response.json(body, { status }) });
 
     const alert = requiredElement(page, '[role="alert"]');
     expect(alert.textContent).toBe(copy);
@@ -98,20 +102,16 @@ describe('StaffHome', () => {
     expect(page.querySelector('h1')).toBeNull();
   });
 
-  it.each([
-    ['ENROLLMENT_REQUIRED', '/staff/mfa/enroll'],
-    ['REPLACEMENT_REQUIRED', '/staff/mfa/enroll'],
-    ['VERIFICATION_REQUIRED', '/staff/mfa'],
-    ['NOT_REQUIRED', '/account'],
-  ] as const)('sends a %s session to %s without asking for staff access', async (mfa, target) => {
-    const { api } = await renderStaffHome({}, mfa);
+  it.each([['CUSTOMER'], ['DELIVERY_PERSON']] as const)('sends a %s session to /account without asking for staff access',
+    async (role) => {
+      const { api } = await renderStaffHome({ user: { ...signedInUser, role } });
 
-    expect(router.replace).toHaveBeenCalledWith(target);
-    expect(api.paths()).not.toContain('/api/staff/me');
-  });
+      expect(router.replace).toHaveBeenCalledWith('/account');
+      expect(api.paths()).not.toContain('/api/staff/me');
+    });
 
   it('signs out from the staff header and returns to sign-in', async () => {
-    const { api, page } = await renderStaffHome({});
+    const { api, page } = await renderStaffHome();
     const signOut = requiredElement<HTMLButtonElement>(page, 'header button');
     expect(signOut.getAttribute('aria-label')).toBe('Sign out');
 
@@ -144,9 +144,10 @@ describe('projectStaffAccess', () => {
 });
 
 
-it.each(['ADMIN', 'MODERATOR'])('links backup-code regeneration for %s', async (role) => {
+it.each(['ADMIN', 'MODERATOR'])('links the catalog pages for %s', async (role) => {
   const { page } = await renderStaffHome({
-    '/api/staff/me': () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
+    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
   });
-  expect(requiredElement(page, 'nav a[href="/staff/backup-codes"]').textContent).toBe('Get new backup codes');
+  expect([...page.querySelectorAll('nav a')].map((link) => link.getAttribute('href')))
+    .toEqual(expect.arrayContaining(['/staff/products', '/staff/categories']));
 });

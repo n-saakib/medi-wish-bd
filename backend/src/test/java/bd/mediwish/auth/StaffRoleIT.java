@@ -14,7 +14,7 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The real role command joins registration, sessions, staff MFA and the customer/staff hierarchy. */
+/** The real role command joins registration, sessions and the customer/staff hierarchy. */
 @Tag("integration")
 @Tag("security")
 @ExtendWith({OutputCaptureExtension.class, AuthApi.Shared.class})
@@ -23,9 +23,25 @@ class StaffRoleIT {
     StaffRoleIT(AuthApi api) { this.api = api; }
 
     @Test
-    void promotionRevokesBothDevicesAndDemotionKeepsTheAuthenticatorForFreshVerification(CapturedOutput output)
+    void theSessionUserReportsTheRoleLoadedOnEveryRequestAndRefresh() throws Exception {
+        var user = api.registered();
+        var session = api.signIn(user);
+        assertThat(session.user()).isEqualTo(user.profile("CUSTOMER"));
+        String refreshToken = session.refreshToken();
+        // A direct assignment revokes nothing, so the same access token shows that the role is read per request.
+        for (String role : List.of("DELIVERY_PERSON", "MODERATOR", "ADMIN", "CUSTOMER")) {
+            api.grantRole(user, role);
+            assertThat(json(api.profile(session.accessToken()))).isEqualTo(user.profile(role));
+            var refreshed = api.session(api.refresh(refreshToken));
+            assertThat(refreshed.user()).isEqualTo(user.profile(role));
+            refreshToken = refreshed.refreshToken();
+        }
+    }
+
+    @Test
+    void promotionRevokesBothDevicesAndAFreshPasswordSignInCarriesTheNewRole(CapturedOutput output)
             throws Exception {
-        var admin = api.verifiedAdmin();
+        var admin = api.signedInAdmin();
         var customer = api.registered();
         UUID id = api.userId(customer);
         var first = api.signIn(customer);
@@ -33,7 +49,7 @@ class StaffRoleIT {
 
         var changed = api.putRole(admin.token(), id, "MODERATOR", 0);
         assertThat(changed.statusCode()).isEqualTo(200);
-        assertDetail(json(changed), id, customer.username(), "MODERATOR", 1L, "SETUP_REQUIRED");
+        assertDetail(json(changed), id, customer.username(), "MODERATOR", 1L);
         assertThat(api.database().query("SELECT role FROM user_roles WHERE user_id = ?",
                 row -> row.getString(1), id)).containsExactly("MODERATOR");
         for (var old : List.of(first, second)) {
@@ -41,25 +57,25 @@ class StaffRoleIT {
             assertError(api.refresh(old.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
         }
         assertThat(api.revoked(customer, RevocationReason.ROLE_CHANGED)).isEqualTo(2);
-        var restricted = api.session(api.login(customer.username(), customer.password()), "ENROLLMENT_REQUIRED");
-        assertError(api.profile(restricted.accessToken()), 403, "MFA_REQUIRED");
-        assertError(api.staffMe(restricted.accessToken()), 403, "MFA_REQUIRED");
-        var enrollment = api.startEnrollment(restricted.accessToken());
-        String secret = (String) enrollment.get("secret");
-        var verified = api.session(api.verifyEnrollment(restricted.accessToken(), enrollment.get("enrollmentId"),
-                AuthApi.totp(secret, 0)), "VERIFIED");
-        assertThat(json(api.staffMe(verified.accessToken())))
+        var moderator = api.signIn(customer);
+        assertThat(moderator.user()).isEqualTo(customer.profile("MODERATOR"));
+        assertThat(json(api.profile(moderator.accessToken()))).isEqualTo(customer.profile("MODERATOR"));
+        assertThat(json(api.staffMe(moderator.accessToken())))
                 .isEqualTo(Map.of("username", customer.username(), "roles", List.of("MODERATOR"), "superAdmin", false));
-        assertThat(api.profile(verified.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(api.profile(moderator.accessToken()).statusCode()).isEqualTo(200);
 
         assertThat(api.putRole(admin.token(), id, "CUSTOMER", 1).statusCode()).isEqualTo(200);
-        assertError(api.profile(verified.accessToken()), 401, "AUTHENTICATION_REQUIRED");
+        assertError(api.profile(moderator.accessToken()), 401, "AUTHENTICATION_REQUIRED");
         var demoted = api.signIn(customer);
+        assertThat(demoted.user()).containsEntry("role", "CUSTOMER");
+        assertThat(json(api.profile(demoted.accessToken()))).containsEntry("role", "CUSTOMER");
         assertError(api.staffMe(demoted.accessToken()), 403, "ACCESS_DENIED");
         assertThat(api.putRole(admin.token(), id, "MODERATOR", 2).statusCode()).isEqualTo(200);
-        var challenge = api.session(api.login(customer.username(), customer.password()), "VERIFICATION_REQUIRED");
-        assertError(api.staffMe(challenge.accessToken()), 403, "MFA_REQUIRED");
-        api.session(api.verifyMfa(challenge.accessToken(), AuthApi.totp(secret, 1)), "VERIFIED");
+        assertError(api.staffMe(demoted.accessToken()), 401, "AUTHENTICATION_REQUIRED");
+        var repromoted = api.signIn(customer);
+        assertThat(api.session(api.refresh(repromoted.refreshToken())).user()).containsEntry("role", "MODERATOR");
+        assertThat(json(api.staffMe(repromoted.accessToken())))
+                .isEqualTo(Map.of("username", customer.username(), "roles", List.of("MODERATOR"), "superAdmin", false));
         assertThat(api.database().query("SELECT old_role || '->' || new_role FROM user_role_changes "
                 + "WHERE target_user_id = ? ORDER BY occurred_at", row -> row.getString(1), id))
                 .containsExactly("CUSTOMER->MODERATOR", "MODERATOR->CUSTOMER", "CUSTOMER->MODERATOR");
@@ -71,8 +87,8 @@ class StaffRoleIT {
     }
 
     @Test
-    void aDeliveryPersonShopsWithoutMfaAndCannotManageUsers(CapturedOutput output) throws Exception {
-        var admin = api.verifiedAdmin();
+    void aDeliveryPersonShopsAndCannotManageUsers(CapturedOutput output) throws Exception {
+        var admin = api.signedInAdmin();
         var customer = api.registered();
         UUID id = api.userId(customer);
         var before = api.signIn(customer);
@@ -85,12 +101,11 @@ class StaffRoleIT {
         api.assertLogsOmitSecrets(output);
     }
 
-    static void assertDetail(Map<String, Object> body, UUID id, String username, String role, long version,
-                             String staffMfa) {
-        assertThat(body).containsOnlyKeys("id", "username", "role", "staffMfa", "superAdmin", "createdAt",
+    static void assertDetail(Map<String, Object> body, UUID id, String username, String role, long version) {
+        assertThat(body).containsOnlyKeys("id", "username", "role", "superAdmin", "createdAt",
                 "rolesVersion", "self", "assignableRoles", "roleChanges")
                 .containsEntry("id", id.toString()).containsEntry("username", username)
-                .containsEntry("role", role).containsEntry("staffMfa", staffMfa)
+                .containsEntry("role", role)
                 .containsEntry("self", false).containsEntry("superAdmin", false)
                 .containsEntry("assignableRoles", List.of("CUSTOMER", "DELIVERY_PERSON", "MODERATOR"));
         assertThat(((Number) body.get("rolesVersion")).longValue()).isEqualTo(version);

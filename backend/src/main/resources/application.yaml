@@ -52,10 +52,6 @@ server:
   max-http-request-header-size: 16KB
 
 app:
-  notification:
-    security:
-      adapter: ${APP_NOTIFICATION_SECURITY_ADAPTER:disabled}
-      timeout: ${APP_NOTIFICATION_SECURITY_TIMEOUT:PT5S}
   storage:
     provider: ${APP_STORAGE_PROVIDER:}
     local-root: ${APP_STORAGE_LOCAL_ROOT:}
@@ -74,28 +70,9 @@ app:
     issuer: medi-wish
     audience: medi-wish-api
     jwt-secret: ${APP_AUTH_JWT_SECRET:}
-    mfa:
-      issuer: Medi Wish
-      secret-key: ${APP_AUTH_MFA_SECRET_KEY:}
-      restricted-session-lifetime: PT10M
-      enrollment-lifetime: PT10M
-      max-failed-attempts: 5
-      attempt-window: PT15M
-      lockout: PT15M
-    recovery:
-      code-key: ${APP_AUTH_RECOVERY_CODE_KEY:}
-      code-lifetime: PT15M
-      max-wrong-tries: 5
-      issues-per-window: 5
-      issue-window: PT1H
-      issue-gap: PT60S
-      address-requests-per-window: 10
-      address-window: PT1H
-      password-attempts-per-window: 5
-      password-window: PT1H
-  mail:
-    transport: ${APP_MAIL_TRANSPORT:disabled}
-    capture-directory: ${APP_MAIL_CAPTURE_DIRECTORY:}
+    current-password:
+      attempts-per-window: 5
+      window: PT1H
   provisioning:
     # Set only on the one-off operator command (web-application-type=none); never on a serving process.
     first-admin-username:

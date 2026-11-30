@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, request as apiRequest, test, type APIRequestContext, type APIResponse } from '@playwright/test';
-import { apiStaff, ApiSession, type Role } from './apiSession';
+import { apiStaff, type Role } from './apiSession';
 import {
   AddressApi, addressCopy, addressEdit, addressesPath, assertAwayFromDhakaPeriodStart,
   expectAddressBook, storedAddressChanges, storedAddresses, storedAddressState, syntheticAddress, type AddressBook,
@@ -803,28 +803,15 @@ test.describe('Ticket 12 real address API', () => {
     });
 
   for (const role of ['ADMIN', 'MODERATOR'] as const) {
-    test(`E2E-12-34 ${role} enrollment and verification restrictions apply to every address route`, security,
+    test(`E2E-12-34 an ${role} signed in with only the password uses their own address book at once`, security,
       async ({ request }) => {
         const user = await registerByApi(request);
         grantRole(user.username, role);
-        const session = await ApiSession.signIn(user);
-        try {
-          const item = { ...syntheticAddress(), version: 0 };
-          expect(session.mfa).toBe('ENROLLMENT_REQUIRED');
-          for (const answer of await Promise.all(everyRoute(request, { Authorization: `Bearer ${session.accessToken}` }, item))) {
-            await error(answer, 403, 'MFA_REQUIRED');
-          }
-          await session.enroll();
-          const restricted = await ApiSession.signIn(user);
-          try {
-            expect(restricted.mfa).toBe('VERIFICATION_REQUIRED');
-            for (const answer of await Promise.all(everyRoute(request, { Authorization: `Bearer ${restricted.accessToken}` }, item))) {
-              await error(answer, 403, 'MFA_REQUIRED');
-            }
-          } finally { await restricted.dispose(); }
-        } finally { await session.dispose(); }
-        expect(storedAddresses(user.username)).toEqual([]);
-        expect(storedAddressChanges(user.username)).toEqual([]);
+        const staff = AddressApi.forUser(request, user);
+        expect((await staff.book()).items).toEqual([]);
+        const saved = await add(staff);
+        expect((await staff.book()).items).toEqual([saved]);
+        expect(storedAddressChanges(user.username)).toHaveLength(1);
       });
   }
 
@@ -1070,7 +1057,7 @@ test.describe('Ticket 12 real address API', () => {
       expect(await user.book()).toEqual(final);
     });
 
-  test('E2E-12-40 address recipient/mobile remain independent from profile edits and staged account mobile changes',
+  test('E2E-12-40 address recipient/mobile remain independent from profile edits and account mobile changes',
     { tag: [...regression.tag, '@cross-11-12'] }, async ({ request }) => {
       const user = await AddressApi.register(request);
       await add(user, syntheticAddress({ mobile: user.user.mobile }));
@@ -1078,10 +1065,14 @@ test.describe('Ticket 12 real address API', () => {
       const changes = storedAddressChanges(user.user.username);
       const profile = ProfileApi.forUser(request, user.user);
       await profile.save({ fullName: 'Independent Profile Name' });
-      expect((await profile.stage({ mobile: syntheticAddress().mobile })).status()).toBe(202);
+      const newMobile = syntheticAddress().mobile;
+      expect((await profile.save({ mobile: newMobile })).mobile).toBe(newMobile);
       expect(storedAddresses(user.user.username)).toEqual(before);
       expect(storedAddressChanges(user.user.username)).toEqual(changes);
-      expect((await user.book()).items).toEqual(before);
+      // The mobile change revokes the User's other sessions, including the one that added the address.
+      expect((await user.get()).status()).toBe(401);
+      const renewed = AddressApi.forUser(request, { ...user.user, mobile: newMobile });
+      expect((await renewed.book()).items).toEqual(before);
     });
 
   test('E2E-12-41 parallel moves of two non-defaults preserve exactly one default and bump each changed row once', concurrent,

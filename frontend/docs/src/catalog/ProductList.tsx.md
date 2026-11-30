@@ -2,7 +2,7 @@
 
 Source: [`src/catalog/ProductList.tsx`](../../../src/catalog/ProductList.tsx)
 
-The verified staff Products page. It loads a bounded product page and all active category options, applies search/category/status/review filters only when the user submits Apply, and resets paging on filter changes. Rows show names, generic/strength/manufacturer context, category, Sale Unit, MRP, price, Review flag, status and Edit. BDT strings are formatted without numeric conversion. Empty catalog, no matches, loading and failed request states are explicit; stale async results cannot overwrite a later request.
+The staff Products page. It loads a bounded product page and all active category options, applies search/category/status/review filters only when the user submits Apply, and resets paging on filter changes. Rows show names, generic/strength/manufacturer context, category, Sale Unit, MRP, price, Review flag, status and Edit. BDT strings are formatted without numeric conversion. Empty catalog, no matches, loading and failed request states are explicit; stale async results cannot overwrite a later request.
 
 The table scrolls within its card at narrow widths. Buttons and links use the shared 44 px styles. `tests/catalogPages.test.ts` covers a real mounted page with synthetic API responses.
 

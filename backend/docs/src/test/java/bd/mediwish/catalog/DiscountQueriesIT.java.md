@@ -2,7 +2,7 @@
 
 Representative real HTTP query/payload measurements using Hibernate statistics. A page of 20 priced Products executes one candidate query with either zero or five Discounts and equal prepared-statement counts. Detail history with many Promotions/ending actors adds at most two statements and stays capped at 20 entries.
 
-Discount listing grows from two mixed Product/Category targets to 50 distinct targets with maximum-length names (Products 160, Categories 80 characters) and five distinct verified Admin actors; detail history also uses five ending actors. These distinct identities prevent an ORM identity cache from hiding lookup N+1 queries. Names, Product counts and actors must stay batched; at most one extra total-count query is permitted when the full page prevents partial-page inference. The 50-row payload stays below 64 KiB. Output records only absolute statement counts and payload bytes, never request data or money.
+Discount listing grows from two mixed Product/Category targets to 50 distinct targets with maximum-length names (Products 160, Categories 80 characters) and five distinct Admin actors; detail history also uses five ending actors. These distinct identities prevent an ORM identity cache from hiding lookup N+1 queries. Names, Product counts and actors must stay batched; at most one extra total-count query is permitted when the full page prevents partial-page inference. The 50-row payload stays below 64 KiB. Output records only absolute statement counts and payload bytes, never request data or money.
 
 Requires the planned `DiscountRepository.CANDIDATES` constant and production queries. Measurements do not establish a latency or production load SLA. Earlier `CatalogQueriesIT` bounds still require cumulative validation.
 

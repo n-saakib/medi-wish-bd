@@ -5,16 +5,14 @@ export type Profile = {
   username: string;
   fullName: string | null;
   mobile: string;
-  mobileVerified: boolean;
-  pendingMobile: string | null;
   email: string | null;
-  emailVerified: boolean;
   dateOfBirth: string | null;
   accountState: 'ACTIVE' | 'CLOSURE_REQUESTED';
   version: number;
 };
 
-export type ProfileEdit = Pick<Profile, 'fullName' | 'email' | 'dateOfBirth' | 'version'> & { currentPassword?: string };
+/** `currentPassword` is required by the API when `email` or `mobile` differs from the saved value. */
+export type ProfileEdit = Pick<Profile, 'fullName' | 'email' | 'mobile' | 'dateOfBirth' | 'version'> & { currentPassword?: string };
 type AuthenticatedSession = Pick<SessionClient, 'authenticatedFetch'>;
 const datePattern = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
@@ -35,18 +33,13 @@ export function projectProfile(body: unknown): Profile | undefined {
     || !boundedText(body.username, 50)
     || !optionalText(body.fullName, 100)
     || !boundedText(body.mobile, 30)
-    || typeof body.mobileVerified !== 'boolean'
-    || !optionalText(body.pendingMobile, 30)
     || !optionalText(body.email, 320)
-    || typeof body.emailVerified !== 'boolean'
-    || (body.emailVerified && body.email === null)
     || !(body.dateOfBirth === null || isCalendarDate(body.dateOfBirth))
     || (body.accountState !== 'ACTIVE' && body.accountState !== 'CLOSURE_REQUESTED')
     || typeof body.version !== 'number' || !Number.isSafeInteger(body.version) || body.version < 0) return undefined;
   return {
     username: body.username, fullName: body.fullName, mobile: body.mobile,
-    mobileVerified: body.mobileVerified, pendingMobile: body.pendingMobile,
-    email: body.email, emailVerified: body.emailVerified, dateOfBirth: body.dateOfBirth, accountState: body.accountState,
+    email: body.email, dateOfBirth: body.dateOfBirth, accountState: body.accountState,
     version: body.version,
   };
 }
@@ -65,30 +58,5 @@ export function loadProfile(session: AuthenticatedSession): Promise<Profile> {
 export function saveProfile(session: AuthenticatedSession, edit: ProfileEdit): Promise<Profile> {
   return session.authenticatedFetch('/api/user/me/profile', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edit),
-  }, (response) => readProfile(response, 200));
-}
-
-export function stageMobileChange(session: AuthenticatedSession, mobile: string): Promise<Profile> {
-  return session.authenticatedFetch('/api/user/me/mobile-change', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mobile }),
-  }, (response) => readProfile(response, 202));
-}
-
-export function cancelMobileChange(session: AuthenticatedSession): Promise<void> {
-  return session.authenticatedFetch('/api/user/me/mobile-change', { method: 'DELETE' }, async (response) => {
-    if (response.status !== 204) throw await boundedError(response);
-  });
-}
-
-/** Issues a code for the saved email without sending any request body. */
-export function requestEmailVerification(session: AuthenticatedSession): Promise<void> {
-  return session.authenticatedFetch('/api/user/me/email-verification', { method: 'POST' }, async (response) => {
-    if (response.status !== 204) throw await boundedError(response);
-  });
-}
-
-export function confirmEmailVerification(session: AuthenticatedSession, code: string): Promise<Profile> {
-  return session.authenticatedFetch('/api/user/me/email-verification/confirm', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
   }, (response) => readProfile(response, 200));
 }

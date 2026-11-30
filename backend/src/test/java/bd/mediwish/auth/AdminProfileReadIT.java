@@ -39,8 +39,6 @@ class AdminProfileReadIT {
         String token = api.signIn(owner).accessToken();
         String name = api.track("Synthetic-" + UUID.randomUUID());
         assertThat(api.putProfile(token, api.profileEdit(owner, 0, name, "1985-01-02")).statusCode()).isEqualTo(200);
-        String pending = api.newUser().mobile();
-        assertThat(api.stageMobile(token, pending).statusCode()).isEqualTo(202);
         var ids = new ArrayList<UUID>();
         var fields = new ArrayList<AuthApi.Address>();
         for (int index = 0; index < 3; index++) {
@@ -55,8 +53,6 @@ class AdminProfileReadIT {
         assertThat(detail.role()).isEqualTo(UserRole.CUSTOMER);
         assertThat(detail.fullName()).isEqualTo(name);
         assertThat(detail.mobile()).isEqualTo(owner.mobile());
-        assertThat(detail.mobileVerified()).isFalse();
-        assertThat(detail.pendingMobile()).isEqualTo(pending);
         assertThat(detail.email()).isEqualTo(owner.email());
         assertThat(detail.dateOfBirth()).hasToString("1985-01-02");
         assertThat(detail.accountState()).isEqualTo(AccountState.ACTIVE);

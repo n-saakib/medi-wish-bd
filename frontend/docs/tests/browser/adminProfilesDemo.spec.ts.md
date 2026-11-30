@@ -9,10 +9,10 @@ E2E-13-DEMO (`@t13`, `@t13-demo`) is an opt-in seven-step reviewer journey. It s
 1. Owner-created Customer fixture; Super Admin prefix search with contact-free summaries.
 2. Complete Profile and three ordered Addresses, reload and exactly two subject PROFILE_VIEW rows.
 3. Moderator, DeliveryPerson and Customer refuse both routes independently of target existence; anonymous requests require authentication.
-4. Second Admin uses an independent cookie context; demotion removes its open profile, then fresh Moderator MFA sign-in receives the existing role-detail denial.
+4. Second Admin uses an independent cookie context; demotion removes its open profile, then a fresh Moderator password sign-in receives the existing role-detail denial.
 5. Closure-requested profile remains readable; deleting the live User yields not-found/empty search and preserves captured audit ids/actors with null subject ids.
 6. Exact summary/detail/address key sets exclude unrelated or secret fields.
-7. Whole-run API log contains no fixture values, searches, credentials, captured tokens or authenticator keys. Scans report only kind/surface on failure.
+7. Whole-run API log contains no fixture values, searches, credentials, captured tokens. Scans report only kind/surface on failure.
 
 Authored in T5 and executed successfully in T8 on 2026-10-26 at 505299c plus working changes: Chrome and Edge both passed, exit 0, with seven PASS steps and seven synthetic screenshots each. Browser/API sessions and the extra context close in finally. Traces, videos and automatic screenshots stay disabled by the common configuration; only this explicit synthetic demo writes screenshots.
 

@@ -18,6 +18,6 @@ Unit coverage of the bounded public error contract, without an application conte
 
 ## Verification
 
-Run with the Maven unit suite (`test`). The every-code check includes the four MFA codes. This simulates the servlet `ERROR` dispatch. Over HTTP, `SignInIT` covers framework `400` and `415` answers; the embedded server's `/error` routing for `404` and `500` is not exercised over HTTP.
+Run with the Maven unit suite (`test`). This simulates the servlet `ERROR` dispatch. Over HTTP, `SignInIT` covers framework `400` and `415` answers; the embedded server's `/error` routing for `404` and `500` is not exercised over HTTP.
 
 Verified 2026-09-27 on branch `fix-log-capture-flake` over `bef3b76`: the stream-closing test failed before the fix and passes after it. `./mvnw.cmd -o verify` passed 3 of 3 runs, `-Pcompatibility verify` passed 2 of 2, and `ProfileIT` with `SignInIT` passed 10 of 10 repeated runs. After `dev` (`9f6399c`, Ticket 06) was merged in, `./mvnw.cmd -o verify` passed 239 unit and 142 integration tests (1 skipped).

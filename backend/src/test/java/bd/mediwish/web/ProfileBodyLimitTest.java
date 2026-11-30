@@ -7,12 +7,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Profile commands share the 16 KiB JSON guard, while bodyless cancellation is allowed. */
+/** The profile command shares the 16 KiB JSON guard, while a bodyless Bearer command is allowed. */
 class ProfileBodyLimitTest {
     @Test
-    void exactlyTheLimitPassesAndOneByteOverIsRejectedForBothJsonCommands() throws Exception {
+    void exactlyTheLimitPassesAndOneByteOverIsRejectedForTheProfileCommand() throws Exception {
         var filter = new AuthRequestBodyLimitFilter(SecurityConfiguration.BEARER_COMMAND_ROUTES, WebTestFixtures.apiErrors());
-        for (String[] route : new String[][]{{"PUT", "/api/user/me/profile"}, {"POST", "/api/user/me/mobile-change"}}) {
+        for (String[] route : new String[][]{{"PUT", "/api/user/me/profile"}}) {
             for (int size : new int[]{16 * 1024, 16 * 1024 + 1}) {
                 var request = new MockHttpServletRequest(route[0], route[1]);
                 request.setContentType("application/json");
@@ -33,7 +33,7 @@ class ProfileBodyLimitTest {
 
     @Test
     void bodylessDeletePassesWithoutAContentType() throws Exception {
-        var request = new MockHttpServletRequest("DELETE", "/api/user/me/mobile-change");
+        var request = new MockHttpServletRequest("DELETE", "/api/user/me/addresses/4c1f6f1e-6f3c-4a9e-9d62-0b8f7f3b2a11");
         var chain = new MockFilterChain();
         new AuthRequestBodyLimitFilter(SecurityConfiguration.BEARER_COMMAND_ROUTES, WebTestFixtures.apiErrors())
                 .doFilter(request, new MockHttpServletResponse(), chain);

@@ -28,7 +28,7 @@ export function projectStaffAccess(body: unknown): StaffAccess | undefined {
   return { username: body.username, roles: roles.filter(isRole), superAdmin: body.superAdmin };
 }
 
-/** Loads the staff member's access with the session's Bearer token; only an MFA-verified session is answered. */
+/** Loads the staff member's access with the session's Bearer token; only a staff session is answered. */
 export function fetchStaffAccess(session: Pick<SessionClient, 'authenticatedFetch'>): Promise<StaffAccess> {
   return session.authenticatedFetch('/api/staff/me', { method: 'GET' }, async (response) => {
     if (!response.ok) throw await boundedError(response);

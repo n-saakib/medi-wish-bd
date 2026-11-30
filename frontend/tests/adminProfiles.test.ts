@@ -60,14 +60,14 @@ describe('profile summary and page projections', () => {
 
 const address = { id: '10203040-5060-4070-8090-102030405060', label: 'Home', recipientName: 'Demo Recipient',
   mobile: '01700000002', addressLine: 'House 2, Road 3', city: 'Dhaka', isDefault: true };
-const detail = { ...summary, mobile: '01700000001', mobileVerified: true, pendingMobile: '01700000003',
+const detail = { ...summary, mobile: '01700000001',
   email: 'demo@example.test', dateOfBirth: '1995-02-28', profileVersion: 0, addresses: [address] };
 
 describe('full profile projection', () => {
   it('copies the read-only profile and address fields, omitting owner-only and secret extras', async () => {
     const { projectProfileDetail, projectProfileAddress } = await import('../src/lib/adminProfiles');
     expect(projectProfileAddress({ ...address, version: 7 })).toEqual(address);
-    expect(projectProfileDetail({ ...detail, emailVerified: true, passwordHash: 'private',
+    expect(projectProfileDetail({ ...detail, mobileVerified: true, pendingMobile: '01700000003', emailVerified: true, passwordHash: 'private',
       addresses: [{ ...address, version: 7 }] })).toEqual(detail);
   });
 });
@@ -78,7 +78,7 @@ describe('full profile validation boundaries', () => {
     expect(projectProfileDetail({ ...detail, [key]: undefined })).toBeUndefined();
   });
   it.each([
-    ['mobile', ''], ['mobile', 'a'.repeat(31)], ['mobileVerified', 1], ['pendingMobile', 'a'.repeat(31)],
+    ['mobile', ''], ['mobile', 'a'.repeat(31)],
     ['email', 'a'.repeat(321)], ['email', false], ['dateOfBirth', '1995-02-29'], ['dateOfBirth', '2024-13-01'],
     ['dateOfBirth', 'yesterday'], ['profileVersion', -1], ['profileVersion', 0.5],
     ['profileVersion', Number.MAX_SAFE_INTEGER + 1], ['addresses', null], ['addresses', [{}]],
@@ -104,11 +104,11 @@ describe('full profile validation boundaries', () => {
   it('accepts legacy widths, nullable data, zero defaults and up to three ordered addresses', async () => {
     const { projectProfileDetail } = await import('../src/lib/adminProfiles');
     const body = { ...detail, username: 'a'.repeat(50), fullName: 'a'.repeat(100), mobile: 'm'.repeat(30),
-      pendingMobile: 'p'.repeat(30), email: 'e'.repeat(320), accountState: 'CLOSURE_REQUESTED', dateOfBirth: '2000-02-29',
+      email: 'e'.repeat(320), accountState: 'CLOSURE_REQUESTED', dateOfBirth: '2000-02-29',
       addresses: [address, { ...address, id: summary.id, isDefault: false },
         { ...address, id: '20304050-6070-4080-9010-203040506070', label: null, isDefault: false }] };
     expect(projectProfileDetail(body)).toEqual(body);
-    const nullable = { ...detail, fullName: null, pendingMobile: null, email: null, dateOfBirth: null, addresses: [] };
+    const nullable = { ...detail, fullName: null, email: null, dateOfBirth: null, addresses: [] };
     expect(projectProfileDetail(nullable)).toEqual(nullable);
     expect(projectProfileDetail({ ...detail, addresses: [{ ...address, isDefault: false }] })?.addresses[0]?.isDefault).toBe(false);
   });

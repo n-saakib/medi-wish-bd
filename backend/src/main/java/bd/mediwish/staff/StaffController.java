@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** The staff route that only an MFA-verified Admin or Moderator session reaches (Ticket 06). */
+/** The staff route that only an Admin or Moderator session reaches (Ticket 06). */
 @RestController
 @RequestMapping("/api/staff")
 class StaffController {

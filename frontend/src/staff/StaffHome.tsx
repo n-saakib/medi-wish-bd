@@ -10,7 +10,7 @@ import { fetchStaffAccess, type StaffAccess } from '../lib/staff';
 import { Alert } from '../shell/Alert';
 
 /**
- * The staff landing page, reachable only with an MFA-verified session. It proves staff access by loading
+ * The staff landing page, reachable only with a staff session. It proves staff access by loading
  * `GET /api/staff/me` and shows the username, roles and, as text, whether this Admin is the Super Admin.
  */
 export function StaffHome() {
@@ -19,13 +19,13 @@ export function StaffHome() {
   const session = useSession();
   useSessionRedirect('staff');
   const { authenticatedFetch } = session;
-  const verified = session.profile !== null && session.mfa === 'VERIFIED';
+  const staffSession = session.profile !== null && session.staff === true;
   const [access, setAccess] = useState<StaffAccess | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (!verified) return;
+    if (!staffSession) return;
     let current = true;
     fetchStaffAccess({ authenticatedFetch }).then(
       (loaded) => {
@@ -38,15 +38,15 @@ export function StaffHome() {
     return () => {
       current = false;
     };
-  }, [verified, authenticatedFetch]);
+  }, [staffSession, authenticatedFetch]);
 
-  // Arriving from MFA sign-in or enrollment replaces the page and leaves nothing focused; the heading takes focus then.
+  // Arriving from sign-in replaces the page and leaves nothing focused; the heading takes focus then.
   useEffect(() => {
     if (access && (document.activeElement === null || document.activeElement === document.body)) headingRef.current?.focus();
   }, [access]);
 
-  if (!verified || (!access && !failure)) {
-    return verified || session.restoring || session.profile
+  if (!staffSession || (!access && !failure)) {
+    return staffSession || session.restoring || session.profile
       ? <p className="muted" role="status">{t('checking')}</p>
       : null;
   }
@@ -69,7 +69,6 @@ export function StaffHome() {
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/staff/discounts">{t('discounts')}</Link>}
           <Link className="btn btn-secondary" href="/staff/products">{t('products')}</Link>
           <Link className="btn btn-secondary" href="/staff/categories">{t('categories')}</Link>
-          <Link className="btn btn-secondary" href="/staff/backup-codes">{t('backupCodes')}</Link>
         </nav>}
     </section>
   );

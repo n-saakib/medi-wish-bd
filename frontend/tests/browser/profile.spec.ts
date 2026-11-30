@@ -2,15 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  awayFromDhakaMidnight, copy, dhakaDate, encodedForms, mobileChangePath, openProfile, profilePath, ProfileApi,
-  recordProfileCalls,
-  recordProfileRequests, registerByApi, setAccountState, signInByApi, storedProfile, syntheticFullName, syntheticMobile,
-  type ProfileCall, urlScanText,
+  awayFromDhakaMidnight, copy, dhakaDate, encodedForms, expectKeyboardOrder, expectLayout, openProfile, profilePath,
+  ProfileApi, recordProfileCalls, recordProfileRequests, registerByApi, setAccountState, signInByApi, storedProfile,
+  syntheticFullName, syntheticMobile, type ProfileCall, urlScanText,
 } from './profileSupport';
-import { expectKeyboardOrder, expectLayout } from './recoverySupport';
 import { register, signIn, syntheticCustomer } from './support';
-import { apiLogPath, apiUrl, grantRole, markMobileVerified } from './testApi';
-import { totpCode, totpStep } from './totp';
+import { apiLogPath, apiUrl, grantRole, sessionStates } from './testApi';
 
 /**
  * Ticket 11 browser acceptance tests: the real frontend build against the real test API. They pass once the page (T3)
@@ -23,24 +20,15 @@ const hex = () => randomBytes(3).toString('hex');
 /** The page's controls, named exactly as plan §4.6 and §10 fix them. */
 function profilePage(page: Page) {
   const main = page.getByRole('main');
-  const dialog = page.getByRole('dialog', { name: 'Change mobile' });
   return {
     main,
     fullName: page.getByLabel('Full name'),
     email: page.getByRole('textbox', { name: 'Email' }),
-    mobileField: page.getByRole('group', { name: 'Mobile', exact: true }),
-    emailField: page.getByRole('group', { name: 'Email' }),
+    mobile: page.getByRole('textbox', { name: 'Mobile', exact: true }),
     currentPassword: page.getByLabel('Current password', { exact: true }),
-    verify: page.getByRole('button', { name: 'Verify', exact: true }),
     dateOfBirth: page.getByLabel('Date of birth'),
     save: page.getByRole('button', { name: 'Save changes', exact: true }),
-    change: page.getByRole('button', { name: 'Change', exact: true }),
-    cancelChange: page.getByRole('button', { name: 'Cancel change', exact: true }),
     saved: page.getByRole('status').filter({ hasText: copy.profileSaved }),
-    dialog,
-    newMobile: dialog.getByLabel('New mobile'),
-    saveForVerification: dialog.getByRole('button', { name: 'Save for verification', exact: true }),
-    dialogCancel: dialog.getByRole('button', { name: 'Cancel', exact: true }),
   };
 }
 
@@ -85,16 +73,14 @@ async function expectFieldError(input: Locator, message: string): Promise<void> 
   await expect(input).toHaveAccessibleDescription(message);
 }
 
-/** Every input on the page is disabled or read-only, and no edit button is enabled. */
+/** Every input on the page is disabled or read-only, and Save changes is not enabled. */
 async function expectReadOnly(page: Page): Promise<void> {
   expect(await page.getByRole('main').locator('input').evaluateAll((inputs) =>
     inputs.filter((input) => !(input as HTMLInputElement).disabled && !(input as HTMLInputElement).readOnly).length)).toBe(0);
-  for (const name of ['Save changes', 'Change', 'Cancel change']) {
-    await expect(page.getByRole('button', { name, exact: true, disabled: false })).toHaveCount(0);
-  }
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true, disabled: false })).toHaveCount(0);
 }
 
-test('E2E-11-33 a Customer edits the profile, stages a mobile change and cancels it through the browser', t5, async ({ page }) => {
+test('E2E-11-33 a Customer edits the profile and changes the mobile with the current password through the browser', t5, async ({ page }) => {
   const customer = syntheticCustomer();
   const calls = recordProfileCalls(page);
   const ui = profilePage(page);
@@ -110,14 +96,19 @@ test('E2E-11-33 a Customer edits the profile, stages a mobile change and cancels
     await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
   });
 
-  await test.step('the page shows the registered values; the username is text, not a field', async () => {
+  await test.step('the page shows the registered values; the username is text, not a field; no status chips', async () => {
     await expect(ui.main.getByText(customer.username, { exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Username' })).toHaveCount(0);
-    await expect(ui.main.getByText(customer.mobile)).toBeVisible();
-    await expect(ui.mobileField.getByText('Not verified', { exact: true })).toBeVisible();
+    await expect(ui.mobile).toHaveValue(customer.mobile);
+    await expect(ui.mobile).toHaveAttribute('type', 'tel');
+    for (const text of ['Verified', 'Not verified']) await expect(ui.main.getByText(text, { exact: true })).toHaveCount(0);
+    for (const name of ['Change', 'Verify', 'Cancel change']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
     await expect(ui.fullName).toHaveValue('');
     await expect(ui.email).toHaveValue(customer.email);
     await expect(ui.dateOfBirth).toHaveValue('');
+    await expect(ui.currentPassword).toHaveCount(0);
     await expect(ui.save).toBeDisabled();
   });
 
@@ -139,9 +130,8 @@ test('E2E-11-33 a Customer edits the profile, stages a mobile change and cancels
     const puts = only(calls, 'PUT');
     expect(puts.map(({ status }) => status)).toEqual([200]);
     const sent = JSON.parse(puts[0].body ?? '{}') as Record<string, unknown>;
-    expect(Object.keys(sent).sort()).toEqual(['currentPassword', 'dateOfBirth', 'email', 'fullName', 'version']);
-    expect(sent.currentPassword).toBe(customer.password);
-    expect(sent.version).toBe(0);
+    expect(Object.keys(sent).sort()).toEqual(['currentPassword', 'dateOfBirth', 'email', 'fullName', 'mobile', 'version']);
+    expect(sent).toMatchObject({ currentPassword: customer.password, mobile: customer.mobile, version: 0 });
   });
 
   await test.step('a reload shows the persisted values', async () => {
@@ -155,50 +145,33 @@ test('E2E-11-33 a Customer edits the profile, stages a mobile change and cancels
     });
   });
 
-  await test.step('Change → Save for verification stages the number; the current number stays', async () => {
-    await ui.change.click();
-    await expect(ui.dialog).toBeVisible();
-    await expect(ui.dialog.getByText(copy.mobileExplanation)).toBeVisible();
-    await ui.newMobile.fill(newMobile);
-    await ui.saveForVerification.click();
-    await expect(ui.dialog).toBeHidden();
-    await expect(ui.main.getByText(copy.pendingNote(newMobile))).toBeVisible();
-    await expect(ui.main.getByText(customer.mobile)).toBeVisible();
-    await expect(ui.mobileField.getByText('Not verified', { exact: true })).toBeVisible();
-    await expect(ui.cancelChange).toBeVisible();
+  await test.step('a new mobile asks for the current password and is saved at once', async () => {
+    await ui.mobile.fill(newMobile);
+    await expect(ui.currentPassword).toBeVisible();
+    await ui.currentPassword.fill(customer.password);
+    await ui.save.click();
+    await expect(ui.saved).toBeFocused();
+    await expect(ui.mobile).toHaveValue(newMobile);
+    await expect(ui.currentPassword).toHaveCount(0);
 
-    const posts = only(calls, 'POST');
-    expect(posts.map(({ status }) => status)).toEqual([202]);
-    expect(JSON.parse(posts[0].body ?? '{}')).toEqual({ mobile: newMobile });
-  });
-
-  await test.step('a reload still shows the pending number', async () => {
+    const puts = only(calls, 'PUT');
+    expect(puts.map(({ status }) => status)).toEqual([200, 200]);
+    const sent = JSON.parse(puts[1].body ?? '{}') as Record<string, unknown>;
+    expect(sent).toMatchObject({ mobile: newMobile, currentPassword: customer.password, version: 1 });
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: newMobile, profileVersion: 2 });
     await page.reload();
-    await expect(ui.main.getByText(copy.pendingNote(newMobile))).toBeVisible();
-    await expect(ui.main.getByText(customer.mobile)).toBeVisible();
+    await expect(ui.mobile).toHaveValue(newMobile);
   });
 
-  await test.step('Cancel change removes it, and it stays gone after a reload', async () => {
-    await ui.cancelChange.click();
-    await expect(ui.main.getByText(copy.pendingNote(newMobile))).toHaveCount(0);
-    await expect(ui.cancelChange).toHaveCount(0);
-    await expect(page.getByRole('status').filter({ hasText: 'Mobile change cancelled.' })).toBeFocused();
-    const deletes = only(calls, 'DELETE');
-    expect(deletes.map(({ status, body }) => [status, body])).toEqual([[204, null]]);
-    await page.reload();
-    await expect(ui.fullName).toHaveValue('Demo Profile');
-    await expect(ui.main.getByText(copy.pendingNote(newMobile))).toHaveCount(0);
-    expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, pendingChanges: [] });
-  });
-
-  await test.step('/account shows the new email, and the new email signs in (Ticket 03)', async () => {
+  await test.step('/account shows the new email and mobile, and the new email signs in (Ticket 03)', async () => {
     await page.goto('/account');
     await expect(page.getByText(savedEmail, { exact: true })).toBeVisible();
+    await expect(page.getByText(newMobile, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL('/');
     await signIn(page, typedEmail, customer.password);
     await expect(page).toHaveURL('/account');
-    await expect(page.getByText(customer.mobile, { exact: true })).toBeVisible();
+    await expect(page.getByText(newMobile, { exact: true })).toBeVisible();
   });
 });
 
@@ -233,16 +206,11 @@ test('E2E-11-34 a save from an outdated tab shows the stale message, and Reload 
   expect(storedProfile(customer.username)).toMatchObject({ fullName: 'Beta Tab', profileVersion: 2 });
 });
 
-test('E2E-11-35 a profile left open when the account starts closing turns read-only on save', t5, async ({ page, request }) => {
+test('E2E-11-35 a profile left open when the account starts closing turns read-only on save', t5, async ({ page }) => {
   const customer = await registerByApi(page.request);
-  const pendingMobile = syntheticMobile();
-  // Staged through the separate `request` context: signing in through `page.request` would give the browser a session,
-  // and the sign-in page would then skip straight to /account.
-  await ProfileApi.forUser(request, customer).stage({ mobile: pendingMobile });
   const calls = recordProfileCalls(page);
   const ui = profilePage(page);
   await openProfile(page, customer);
-  await expect(ui.cancelChange).toBeVisible();
   const before = storedProfile(customer.username);
 
   setAccountState(customer.username, 'CLOSURE_REQUESTED');
@@ -257,7 +225,7 @@ test('E2E-11-35 a profile left open when the account starts closing turns read-o
   await page.reload();
   await expect(ui.main.getByText(copy.accountClosing, { exact: true })).toBeVisible();
   await expect(ui.fullName).toHaveValue('');
-  await expect(ui.main.getByText(copy.pendingNote(pendingMobile))).toBeVisible();
+  await expect(ui.mobile).toHaveValue(customer.mobile);
   await expectReadOnly(page);
 });
 
@@ -329,7 +297,7 @@ test.describe('in a browser far west of Dhaka', () => {
   });
 });
 
-test('E2E-11-39 an email another User holds shows the duplicate message and saves nothing', t5, async ({ page }) => {
+test('E2E-11-39 an email or mobile another User holds shows the duplicate message and saves nothing', t5, async ({ page }) => {
   const other = await registerByApi(page.request);
   const customer = await registerByApi(page.request);
   const calls = recordProfileCalls(page);
@@ -339,10 +307,16 @@ test('E2E-11-39 an email another User holds shows the duplicate message and save
   await ui.email.fill(other.email.toUpperCase());
   await ui.currentPassword.fill(customer.password);
   await ui.save.click();
-
   await expect(page.getByRole('alert').filter({ hasText: copy.duplicateUser })).toBeVisible();
-  expect(only(calls, 'PUT').map(({ status }) => status)).toEqual([409]);
-  expect(storedProfile(customer.username)).toMatchObject({ email: customer.email, profileVersion: 0 });
+
+  await ui.email.fill(customer.email);
+  await ui.mobile.fill(other.mobile);
+  await ui.currentPassword.fill(customer.password);
+  await ui.save.click();
+  await expect(page.getByRole('alert').filter({ hasText: copy.duplicateUser })).toBeVisible();
+
+  expect(only(calls, 'PUT').map(({ status }) => status)).toEqual([409, 409]);
+  expect(storedProfile(customer.username)).toMatchObject({ email: customer.email, mobile: customer.mobile, profileVersion: 0 });
 });
 
 test('E2E-11-40 a value the API refuses shows the check-your-details message', t5, async ({ page }) => {
@@ -366,75 +340,46 @@ test('E2E-11-40 a value the API refuses shows the check-your-details message', t
   expect(storedProfile(customer.username)).toMatchObject({ fullName: null, dateOfBirth: null, profileVersion: 0 });
 });
 
-test('E2E-11-41 the Change mobile dialog: keyboard, focus return, errors inside it, and replacing a pending number', t5, async ({ page }) => {
-  const other = await registerByApi(page.request);
+test('E2E-11-41 a mobile change needs the current password: a missing or wrong one is refused under the field', t5, async ({ page }) => {
   const customer = await registerByApi(page.request);
   const calls = recordProfileCalls(page);
   const ui = profilePage(page);
   await openProfile(page, customer);
-  const focusIsInDialog = () => page.evaluate(() => document.activeElement?.closest('dialog') !== null);
+  const newMobile = syntheticMobile();
 
-  await test.step('Enter opens it; it asks only for the new number and never for a code', async () => {
-    await ui.change.focus();
-    await page.keyboard.press('Enter');
-    await expect(ui.dialog).toBeVisible();
-    await expect.poll(focusIsInDialog).toBe(true);
-    await expect(ui.dialog.getByText(copy.mobileExplanation)).toBeVisible();
-    await expect(ui.dialog.getByRole('textbox')).toHaveCount(1);
-    await expect(ui.newMobile).toBeVisible();
-    await expect(page.getByRole('button', { name: /send code/i })).toHaveCount(0);
+  await test.step('the Current password field appears only while the mobile differs from the saved one', async () => {
+    await expect(ui.currentPassword).toHaveCount(0);
+    await ui.mobile.fill(newMobile);
+    await expect(ui.currentPassword).toBeVisible();
+    await ui.mobile.fill(customer.mobile);
+    await expect(ui.currentPassword).toHaveCount(0);
+    await ui.mobile.fill(newMobile);
+    await expect(ui.currentPassword).toBeVisible();
   });
 
-  await test.step('Escape closes it without a request and returns focus to Change', async () => {
-    await ui.newMobile.fill(syntheticMobile());
-    await page.keyboard.press('Escape');
-    await expect(ui.dialog).toBeHidden();
-    await expect(ui.change).toBeFocused();
+  await test.step('no password: the field error is shown, focus moves to it and nothing is sent', async () => {
+    await ui.save.click();
+    await expectFieldError(ui.currentPassword, copy.currentPasswordRequired);
+    await expect(ui.currentPassword).toBeFocused();
+    expect(only(calls, 'PUT')).toEqual([]);
   });
 
-  await test.step('Cancel closes it without a request and returns focus to Change', async () => {
-    await page.keyboard.press('Enter');
-    await expect(ui.dialog).toBeVisible();
-    await ui.newMobile.fill(syntheticMobile());
-    await ui.dialogCancel.click();
-    await expect(ui.dialog).toBeHidden();
-    await expect(ui.change).toBeFocused();
-    expect(only(calls, 'POST')).toEqual([]);
+  await test.step('a wrong password: the API refuses it and the same message is shown under the field', async () => {
+    await ui.currentPassword.fill(`${customer.password}x`);
+    await ui.save.click();
+    await expectFieldError(ui.currentPassword, copy.currentPasswordRequired);
+    await expect(ui.currentPassword).toBeFocused();
+    expect(only(calls, 'PUT').map(({ status }) => status)).toEqual([400]);
+    await expect(ui.mobile).toHaveValue(newMobile);
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, profileVersion: 0 });
   });
 
-  await test.step('a number another User holds is refused inside the dialog', async () => {
-    await ui.change.click();
-    await ui.newMobile.fill(other.mobile);
-    await ui.saveForVerification.click();
-    await expect(ui.dialog.getByRole('alert').filter({ hasText: copy.duplicateUser })).toBeVisible();
-    await expect(ui.dialog).toBeVisible();
-    await expect(ui.newMobile).toBeFocused();
-  });
-
-  await test.step('the current number is refused inside the dialog; the API alone decides (P7)', async () => {
-    await ui.newMobile.fill(customer.mobile);
-    await ui.saveForVerification.click();
-    await expect(ui.dialog.getByRole('alert').filter({ hasText: copy.checkDetails })).toBeVisible();
-    expect(only(calls, 'POST').map(({ status }) => status)).toEqual([409, 400]);
-    expect(storedProfile(customer.username).pendingChanges).toEqual([]);
-  });
-
-  await test.step('a new number is staged, and a newer one replaces it', async () => {
-    const [second, third] = [syntheticMobile(), syntheticMobile()];
-    await ui.newMobile.fill(second);
-    await ui.saveForVerification.click();
-    await expect(ui.dialog).toBeHidden();
-    await expect(ui.main.getByText(copy.pendingNote(second))).toBeVisible();
-    await expect(ui.change).toBeFocused();
-
-    await ui.change.click();
-    await ui.newMobile.fill(third);
-    await ui.saveForVerification.click();
-    await expect(ui.dialog).toBeHidden();
-    await expect(ui.main.getByText(copy.pendingNote(third))).toBeVisible();
-    await expect(ui.change).toBeFocused();
-    await expect(ui.main.getByText(copy.pendingNote(second))).toHaveCount(0);
-    expect(storedProfile(customer.username).pendingChanges.map(({ newMobile }) => newMobile)).toEqual([third]);
+  await test.step('the right password saves the new number', async () => {
+    await ui.currentPassword.fill(customer.password);
+    await ui.save.click();
+    await expect(ui.saved).toBeVisible();
+    expect(only(calls, 'PUT').map(({ status }) => status)).toEqual([400, 200]);
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: newMobile, profileVersion: 1 });
   });
 });
 
@@ -443,10 +388,9 @@ test('E2E-11-42 Save changes waits for a change, shows Saving… and double subm
   const ui = profilePage(page);
   await openProfile(page, customer);
   await expect(ui.save).toBeDisabled();
-  // Each PUT and POST is recorded when the page dispatches it and held, so both clicks of a double click are made while
-  // the first request is still open, and a second request counts however late it would be answered.
+  // Each PUT is recorded when the page dispatches it and held, so both clicks of a double click are made while the
+  // first request is still open, and a second request counts however late it would be answered.
   const puts = await holdRequests(page, 'PUT', profilePath);
-  const posts = await holdRequests(page, 'POST', mobileChangePath);
 
   await ui.fullName.fill('Double Saver');
   await ui.save.dblclick();
@@ -457,71 +401,69 @@ test('E2E-11-42 Save changes waits for a change, shows Saving… and double subm
   await expect(ui.fullName).toHaveValue('Double Saver');
 
   const newMobile = syntheticMobile();
-  await ui.change.click();
-  await ui.newMobile.fill(newMobile);
-  await ui.saveForVerification.dblclick();
-  await expect.poll(posts.statuses).toEqual([undefined]);
-  posts.release();
-  await expect(ui.dialog).toBeHidden();
-  await expect(ui.main.getByText(copy.pendingNote(newMobile))).toBeVisible();
+  await ui.mobile.fill(newMobile);
+  await ui.currentPassword.fill(customer.password);
+  await ui.save.dblclick();
+  await expect(ui.saved).toBeVisible();
+  await expect(ui.mobile).toHaveValue(newMobile);
 
-  // Everything the page ever dispatched is counted, answered or not: one save and one stage.
-  expect(puts.statuses()).toEqual([200]);
-  expect(posts.statuses()).toEqual([202]);
-  expect(storedProfile(customer.username)).toMatchObject({ fullName: 'Double Saver', profileVersion: 1 });
-  expect(storedProfile(customer.username).pendingChanges.map(({ newMobile: staged }) => staged)).toEqual([newMobile]);
+  // Everything the page ever dispatched is counted, answered or not: one save each time.
+  expect(puts.statuses()).toEqual([200, 200]);
+  expect(storedProfile(customer.username)).toMatchObject({ fullName: 'Double Saver', mobile: newMobile, profileVersion: 2 });
 });
 
-test('E2E-11-43 the verification state is a text chip, and a pending change leaves the current number verified', t5, async ({ page }) => {
+test('E2E-11-43 a mobile change signs the account out of its other sessions and keeps this page signed in', t5, async ({ page, request }) => {
   const customer = await registerByApi(page.request);
-  markMobileVerified(customer.username);
   const ui = profilePage(page);
   await openProfile(page, customer);
-
-  await expect(ui.mobileField.getByText('Verified', { exact: true })).toBeVisible();
-  await expect(ui.mobileField.getByText('Not verified', { exact: true })).toHaveCount(0);
+  // Another device: a session of its own in a separate request context.
+  const elsewhere = await signInByApi(request, customer.username, customer.password);
+  expect(elsewhere.status()).toBe(200);
+  expect(sessionStates(customer.username).at(-1)).toBe('active');
 
   const newMobile = syntheticMobile();
-  await ui.change.click();
-  await ui.newMobile.fill(newMobile);
-  await ui.saveForVerification.click();
-  await expect(ui.main.getByText(copy.pendingNote(newMobile))).toBeVisible();
-  await expect(ui.main.getByText(customer.mobile)).toBeVisible();
-  await expect(ui.mobileField.getByText('Verified', { exact: true })).toBeVisible();
-  expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, mobileVerified: true });
+  await ui.mobile.fill(newMobile);
+  await ui.currentPassword.fill(customer.password);
+  await ui.save.click();
+  await expect(ui.saved).toBeVisible();
+
+  // Only the page's own session stays active; the newest one, on the other device, is revoked for the mobile change.
+  const states = sessionStates(customer.username);
+  expect(states.filter((state) => state === 'active')).toHaveLength(1);
+  expect(states.at(-1)).toBe('mobile-changed');
+  expect(states.every((state) => state === 'active' || state === 'mobile-changed')).toBe(true);
+  await page.reload();
+  await expect(page).toHaveURL('/account/profile');
+  await expect(ui.mobile).toHaveValue(newMobile);
 });
 
 for (const [id, width] of [['E2E-11-44', 375], ['E2E-11-45', 1280]] as const) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
-    test(`${id} the profile page and mobile dialog fit ${width} px and work by keyboard with labels and focus rings`, t5, async ({ page, request }) => {
+    test(`${id} the profile page fits ${width} px and works by keyboard with labels and focus rings`, t5, async ({ page }) => {
       const customer = await registerByApi(page.request);
-      // A separate context, so the browser has no session before `openProfile` signs in (see E2E-11-35).
-      await ProfileApi.forUser(request, customer).stage({ mobile: syntheticMobile() });
       const ui = profilePage(page);
       await openProfile(page, customer);
-      await expect(ui.cancelChange).toBeVisible();
       await page.reload();
-      await expect(ui.cancelChange).toBeVisible();
+      await expect(ui.fullName).toBeVisible();
 
       await expectLayout(page, ui.main);
-      await expect(ui.mobileField.getByText('Not verified', { exact: true })).toBeVisible();
       await expectKeyboardOrder(page);
 
-      await ui.change.focus();
-      await page.keyboard.press('Enter');
-      await expect(ui.dialog).toBeVisible();
-      await expectLayout(page, ui.dialog);
-      for (let press = 0; press < 6; press += 1) {
-        await page.keyboard.press('Tab');
-        // Chrome and Edge can move focus to browser chrome after the last dialog control.
-        expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null
-          || (document.activeElement === document.body && !document.hasFocus()))).toBe(true);
-      }
-      await page.keyboard.press('Escape');
-      await expect(ui.dialog).toBeHidden();
-      await expect(ui.change).toBeFocused();
+      // With a mobile edit the Current password field joins the form; the layout and the keyboard order still hold.
+      await page.reload();
+      await ui.mobile.fill(syntheticMobile());
+      await expect(ui.currentPassword).toBeVisible();
+      await expectLayout(page, ui.main);
+      // Blurring alone would leave the browser's sequential-focus starting point on the mobile field, so focus the
+      // document body to restart Tab from the top of the page.
+      await page.evaluate(() => {
+        document.body.tabIndex = -1;
+        document.body.focus();
+        document.body.removeAttribute('tabindex');
+      });
+      await expectKeyboardOrder(page);
     });
   });
 }
@@ -544,7 +486,7 @@ test('E2E-11-46 profile values and mobiles stay out of the log, console, storage
   const fullName = syntheticFullName();
   const email = `private.${hex()}@example.test`;
   const dateOfBirth = '1987-03-14';
-  const pendingMobile = syntheticMobile();
+  const newMobile = syntheticMobile();
 
   await openProfile(page, customer);
   await ui.fullName.fill(fullName);
@@ -556,23 +498,22 @@ test('E2E-11-46 profile values and mobiles stay out of the log, console, storage
   await ui.save.click();
   await expect(ui.saved).toBeVisible();
   await snapshotStorage();
-  await ui.change.click();
-  await ui.newMobile.fill(other.mobile);
+  await ui.mobile.fill(other.mobile);
+  await ui.currentPassword.fill(customer.password);
   await snapshotStorage();
-  await ui.saveForVerification.click();
-  await expect(ui.dialog.getByRole('alert')).toBeVisible();
-  await ui.newMobile.fill(pendingMobile);
+  await ui.save.click();
+  await expect(page.getByRole('alert').filter({ hasText: copy.duplicateUser })).toBeVisible();
+  await ui.mobile.fill(newMobile);
+  await ui.currentPassword.fill(customer.password);
   await snapshotStorage();
-  await ui.saveForVerification.click();
-  await expect(ui.main.getByText(copy.pendingNote(pendingMobile))).toBeVisible();
+  await ui.save.click();
+  await expect(ui.saved).toBeVisible();
   await page.reload();
   await expect(ui.fullName).toHaveValue(fullName);
-  await snapshotStorage();
-  await ui.cancelChange.click();
-  await expect(ui.cancelChange).toHaveCount(0);
+  await expect(ui.mobile).toHaveValue(newMobile);
   await snapshotStorage();
 
-  const tracked = [fullName, email, dateOfBirth, customer.mobile, pendingMobile, other.mobile, customer.email,
+  const tracked = [fullName, email, dateOfBirth, customer.mobile, newMobile, other.mobile, customer.email,
     customer.password];
   const apiLog = readFileSync(apiLogPath, 'utf8');
   // Response-status events prove the scan read the request log, not an empty file.
@@ -608,20 +549,11 @@ test('E2E-11-47 smoke: a Customer saves a full name, and a future date of birth 
   await expectFieldError(ui.dateOfBirth, copy.dateOfBirthInvalid);
 });
 
-test('E2E-11-48 an MFA-verified Admin edits their own profile on /account/profile', t5, async ({ page }) => {
+test('E2E-11-48 an Admin signed in with the password edits their own profile on /account/profile', t5, async ({ page }) => {
   const admin = await registerByApi(page.request);
   grantRole(admin.username, 'ADMIN');
-  // Signing in and enrolling through the page's request context leaves the verified refresh cookie in the browser.
-  const signedIn = await signInByApi(page.request, admin.username, admin.password);
-  const restricted = { Authorization: `Bearer ${(await signedIn.json() as { accessToken: string }).accessToken}` };
-  const enrollment = await page.request.post(`${apiUrl}/api/auth/mfa/enrollment`, { headers: restricted });
-  expect(enrollment.status()).toBe(201);
-  const { enrollmentId, secret } = await enrollment.json() as { enrollmentId: string; secret: string };
-  const verified = await page.request.post(`${apiUrl}/api/auth/mfa/enrollment/verify`, {
-    headers: { ...restricted, 'Content-Type': 'application/json' },
-    data: JSON.stringify({ enrollmentId, code: totpCode(secret, totpStep()) }),
-  });
-  expect((await verified.json() as { mfa: string }).mfa).toBe('VERIFIED');
+  // Signing in through the page's request context leaves the session's refresh cookie in the browser.
+  expect((await signInByApi(page.request, admin.username, admin.password)).status()).toBe(200);
   const ui = profilePage(page);
 
   await page.goto('/account/profile');
@@ -633,60 +565,22 @@ test('E2E-11-48 an MFA-verified Admin edits their own profile on /account/profil
   expect(storedProfile(admin.username)).toMatchObject({ fullName: 'Admin Profile', profileVersion: 1 });
 });
 
-test('E2E-11-52 one profile request at a time: nothing else starts while a save, stage or cancel is open, and the page keeps the latest answer', t5, async ({ page, request }) => {
+test('E2E-11-52 one profile request at a time: nothing else starts while a save is open, and the page keeps the latest answer', t5, async ({ page }) => {
   const customer = await registerByApi(page.request);
-  const firstPending = syntheticMobile();
-  // A separate context, so the browser has no session before `openProfile` signs in (see E2E-11-35).
-  await ProfileApi.forUser(request, customer).stage({ mobile: firstPending });
   const ui = profilePage(page);
   await openProfile(page, customer);
-  await expect(ui.main.getByText(copy.pendingNote(firstPending))).toBeVisible();
   const puts = await holdRequests(page, 'PUT', profilePath);
-  const posts = await holdRequests(page, 'POST', mobileChangePath);
-  const deletes = await holdRequests(page, 'DELETE', mobileChangePath);
 
-  await test.step('while a save is open, no stage or cancel can start and the fields cannot change under it', async () => {
+  await test.step('while a save is open, the fields cannot change under it and Enter starts no second save', async () => {
     await ui.fullName.fill('First Save');
     await ui.save.click();
     await expect(page.getByRole('button', { name: 'Saving…', exact: true })).toBeDisabled();
-    await expect(ui.change).toBeDisabled();
-    await expect(ui.cancelChange).toBeDisabled();
-    for (const field of [ui.fullName, ui.email, ui.dateOfBirth]) await expect(field).not.toBeEditable();
+    for (const field of [ui.fullName, ui.email, ui.mobile, ui.dateOfBirth]) await expect(field).not.toBeEditable();
+    await ui.fullName.press('Enter');
+    await expect.poll(puts.statuses).toEqual([undefined]);
     puts.release();
     await expect(ui.saved).toBeVisible();
     await expect(ui.fullName).toHaveValue('First Save');
-    await expect(ui.main.getByText(copy.pendingNote(firstPending))).toBeVisible();
-  });
-
-  const secondPending = syntheticMobile();
-  await test.step('while a stage is open, it cannot be sent again; its answer keeps the saved values', async () => {
-    await ui.change.click();
-    await ui.newMobile.fill(secondPending);
-    await ui.saveForVerification.click();
-    await expect(ui.saveForVerification).toBeDisabled();
-    await expect.poll(posts.statuses).toEqual([undefined]);
-    posts.release();
-    await expect(ui.dialog).toBeHidden();
-    await expect(ui.main.getByText(copy.pendingNote(secondPending))).toBeVisible();
-    await expect(ui.fullName).toHaveValue('First Save');
-  });
-
-  await test.step('while a cancel is open, no stage, second cancel or save of an unsaved edit can start', async () => {
-    await ui.fullName.fill('Unsaved Draft');
-    await expect(ui.save).toBeEnabled();
-    await ui.cancelChange.click();
-    await expect(ui.change).toBeDisabled();
-    await expect(ui.cancelChange).toBeDisabled();
-    await expect(ui.save).toBeDisabled();
-    // Nor can implicit submission (Enter in a field) start one.
-    await ui.fullName.press('Enter');
-    await expect.poll(deletes.statuses).toEqual([undefined]);
-    deletes.release();
-    await expect(ui.cancelChange).toHaveCount(0);
-    // The cancel answer touches only the mobile part (§4.6): the unsaved edit stays and can be saved again.
-    await expect(ui.fullName).toHaveValue('Unsaved Draft');
-    await expect(ui.save).toBeEnabled();
-    expect(puts.statuses()).toEqual([200]);
   });
 
   await test.step('the page holds the latest version: the next save is current, not stale', async () => {
@@ -697,42 +591,25 @@ test('E2E-11-52 one profile request at a time: nothing else starts while a save,
     await expect(page.getByText(copy.staleUpdate)).toHaveCount(0);
   });
 
-  expect(posts.statuses()).toEqual([202]);
-  expect(deletes.statuses()).toEqual([204]);
   expect(storedProfile(customer.username)).toMatchObject({
-    fullName: 'Second Save', mobile: customer.mobile, profileVersion: 2, pendingChanges: [],
+    fullName: 'Second Save', mobile: customer.mobile, profileVersion: 2,
   });
 });
 
-test('E2E-11-53 a stage or cancel keeps an unsaved edit and the version it was made from, so a newer save elsewhere still makes it stale', t5, async ({ page, request }) => {
+test('E2E-11-53 a mobile change from a page that a newer save elsewhere made outdated is stale and changes nothing', t5, async ({ page, request }) => {
   const customer = await registerByApi(page.request);
   const calls = recordProfileCalls(page);
   const ui = profilePage(page);
   await openProfile(page, customer);
   // Another tab saves after this page loaded version 0. A separate context, so the browser keeps its own session.
   await ProfileApi.forUser(request, customer).save({ fullName: 'Other Tab' });
-  await ui.fullName.fill('Unsaved Draft');
 
-  const pending = syntheticMobile();
-  await ui.change.click();
-  await ui.newMobile.fill(pending);
-  await ui.saveForVerification.click();
-  await expect(ui.dialog).toBeHidden();
-  await expect(ui.main.getByText(copy.pendingNote(pending))).toBeVisible();
-  // The stage answer carries the newer saved profile, but the page applies only its mobile part (§4.6).
-  await expect(ui.fullName).toHaveValue('Unsaved Draft');
-  await expect(ui.save).toBeEnabled();
-
-  await ui.cancelChange.click();
-  await expect(ui.cancelChange).toHaveCount(0);
-  await expect(ui.fullName).toHaveValue('Unsaved Draft');
-
+  await ui.mobile.fill(syntheticMobile());
+  await ui.currentPassword.fill(customer.password);
   await ui.save.click();
   await expect(page.getByRole('alert').filter({ hasText: copy.staleUpdate })).toBeVisible();
   const puts = only(calls, 'PUT');
   expect(puts.map(({ status }) => status)).toEqual([409]);
-  expect(JSON.parse(puts[0].body ?? '{}')).toMatchObject({ fullName: 'Unsaved Draft', version: 0 });
-  expect(only(calls, 'POST').map(({ status }) => status)).toEqual([202]);
-  expect(only(calls, 'DELETE').map(({ status }) => status)).toEqual([204]);
-  expect(storedProfile(customer.username)).toMatchObject({ fullName: 'Other Tab', profileVersion: 1, pendingChanges: [] });
+  expect(JSON.parse(puts[0].body ?? '{}')).toMatchObject({ version: 0 });
+  expect(storedProfile(customer.username)).toMatchObject({ fullName: 'Other Tab', mobile: customer.mobile, profileVersion: 1 });
 });

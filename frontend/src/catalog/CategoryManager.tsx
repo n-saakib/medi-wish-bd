@@ -14,7 +14,7 @@ export function CategoryManager() {
   const errors = useTranslations('errors');
   const session = useSession();
   useSessionRedirect('staff');
-  const ready = !!session.profile && session.mfa === 'VERIFIED';
+  const ready = !!session.profile && session.staff === true;
   const { authenticatedFetch } = session;
   const [page, setPage] = useState(0);
   const [result, setResult] = useState<Page<Category> | null>(null);

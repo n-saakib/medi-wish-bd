@@ -12,7 +12,7 @@ import java.util.UUID;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Measures real HTTP query costs, including current-role/MFA authentication, on an isolated synthetic catalog. */
+/** Measures real HTTP query costs, including current-role authentication, on an isolated synthetic catalog. */
 @Tag("integration")
 class CatalogQueriesIT {
     @Test
@@ -58,9 +58,9 @@ class CatalogQueriesIT {
             // Distinct actors prevent a first-level User cache from hiding history-username N+1 queries.
             api.database().update("""
                     WITH actors AS (
-                        INSERT INTO users (id, username, mobile, email, password_hash, mobile_verified, created_at)
+                        INSERT INTO users (id, username, mobile, email, password_hash, created_at)
                         SELECT gen_random_uuid(), 'query_actor_' || n, '019' || lpad(n::text, 8, '0'), NULL,
-                            u.password_hash, false, now() FROM users u CROSS JOIN generate_series(1,20) n
+                            u.password_hash, now() FROM users u CROSS JOIN generate_series(1,20) n
                             WHERE u.id = ? RETURNING id)
                     INSERT INTO user_roles (user_id, role) SELECT id, 'MODERATOR' FROM actors
                     """, admin.userId());

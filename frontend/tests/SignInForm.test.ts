@@ -41,7 +41,7 @@ describe('SignInForm', () => {
     expect(requiredElement(form, 'label[for="sign-in-password"]').textContent).toBe('Password');
     expect(form.querySelector('[role="alert"], [role="status"]')).toBeNull();
     expect(requiredElement(form, 'a[href="/register"]').textContent).toBe('Create an account');
-    expect(requiredElement(form, 'a[href="/forgot-password"]').textContent).toBe('Forgot password?');
+    expect(form.querySelectorAll('a')).toHaveLength(1);
   });
 
   it('signs in, disables the button while busy, clears the password and opens the account page', async () => {
@@ -63,20 +63,15 @@ describe('SignInForm', () => {
     expect(router.replace).toHaveBeenCalledWith('/account');
   });
 
-  it.each([
-    ['ENROLLMENT_REQUIRED', '/staff/mfa/enroll'],
-    ['REPLACEMENT_REQUIRED', '/staff/mfa/enroll'],
-    ['VERIFICATION_REQUIRED', '/staff/mfa'],
-    ['VERIFIED', '/staff'],
-  ] as const)('sends a staff sign-in with MFA status %s to %s instead of the account page', async (mfa, target) => {
+  it('sends a staff sign-in straight to the staff page instead of the account page', async () => {
     const form = await renderWithSession(createElement(SignInForm), createSessionSource({
-      signIn: vi.fn().mockResolvedValue({ ...signedInResponse, mfa }),
+      signIn: vi.fn().mockResolvedValue({ ...signedInResponse, staff: true }),
     }));
 
     await fillAndSubmit(form);
     await settle();
 
-    expect(router.replace.mock.calls).toEqual([[target]]);
+    expect(router.replace.mock.calls).toEqual([['/staff']]);
   });
 
   it('shows one bounded alert, clears the password and refocuses the identifier on failure', async () => {
@@ -144,18 +139,6 @@ describe('SignInForm', () => {
     const notice = requiredElement(form, '[role="status"]');
 
     expect(notice.textContent).toBe('Your account was created. Please sign in.');
-    expect(document.activeElement).toBe(notice);
-  });
-
-  it('announces the completed reset without signing in', async () => {
-    function ResetNotice() {
-      const { showNotice } = useSession();
-      useEffect(() => showNotice('passwordReset'), [showNotice]);
-      return null;
-    }
-    const form = await renderWithSession(createElement(Fragment, null, createElement(ResetNotice), createElement(SignInForm)));
-    const notice = requiredElement(form, '[role="status"]');
-    expect(notice.textContent).toBe('Your password was changed. Please sign in.');
     expect(document.activeElement).toBe(notice);
   });
 

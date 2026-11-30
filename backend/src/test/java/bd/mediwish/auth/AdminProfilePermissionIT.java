@@ -18,9 +18,7 @@ class AdminProfilePermissionIT {
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void privacy(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
-    @ParameterizedTest @ValueSource(strings={"CUSTOMER_SELF","CUSTOMER_OTHER","DELIVERY_PERSON","MODERATOR_VERIFIED",
-            "ADMIN_ENROLLMENT_REQUIRED","MODERATOR_ENROLLMENT_REQUIRED","ADMIN_VERIFICATION_REQUIRED",
-            "MODERATOR_VERIFICATION_REQUIRED","ADMIN_REPLACEMENT_REQUIRED","MODERATOR_REPLACEMENT_REQUIRED",
+    @ParameterizedTest @ValueSource(strings={"CUSTOMER_SELF","CUSTOMER_OTHER","DELIVERY_PERSON","MODERATOR",
             "ANONYMOUS","MALFORMED","REVOKED"})
     void deniedActorsCannotDistinguishRealAndGuessedIds(String actor) throws Exception {
         var user = api.registered();
@@ -32,23 +30,8 @@ class AdminProfilePermissionIT {
             var session = api.signIn(user); token = session.accessToken();
             assertThat(api.logout(session.refreshToken()).statusCode()).isEqualTo(204);
             status = 401; code = "AUTHENTICATION_REQUIRED";
-        } else if (actor.startsWith("ADMIN_") || actor.startsWith("MODERATOR_")) {
-            api.grantRole(user, actor.startsWith("ADMIN_") ? "ADMIN" : "MODERATOR");
-            String state = actor.substring(actor.indexOf('_') + 1);
-            if (state.equals("ENROLLMENT_REQUIRED")) token = api.session(api.login(user.username(),user.password()),state).accessToken();
-            else {
-                var enrolled = api.enroll(user);
-                if (state.equals("VERIFIED")) token = enrolled.session().accessToken();
-                else {
-                    var challenge = api.session(api.login(user.username(),user.password()),"VERIFICATION_REQUIRED");
-                    token = state.equals("REPLACEMENT_REQUIRED")
-                            ? api.session(api.useBackupCode(challenge.accessToken(),enrolled.backupCodes().getFirst()),state).accessToken()
-                            : challenge.accessToken();
-                }
-            }
-            if (!state.equals("VERIFIED")) code = "MFA_REQUIRED";
         } else {
-            if (actor.equals("DELIVERY_PERSON")) api.grantRole(user, "DELIVERY_PERSON");
+            if (actor.equals("DELIVERY_PERSON") || actor.equals("MODERATOR")) api.grantRole(user, actor);
             token = api.signIn(user).accessToken();
         }
         var headers = new HashMap<String,String>(); headers.put("Content-Type","application/json");
@@ -69,8 +52,8 @@ class AdminProfilePermissionIT {
         }
     }
 
-    @Test void aVerifiedAdminWithClosureRequestedKeepsBothRoutes() throws Exception {
-        var admin = api.verifiedAdmin(); api.accountState(admin.user(), "CLOSURE_REQUESTED");
+    @Test void anAdminWithClosureRequestedKeepsBothRoutes() throws Exception {
+        var admin = api.signedInAdmin(); api.accountState(admin.user(), "CLOSURE_REQUESTED");
         var detail = api.adminProfile(admin.token(), api.userId(admin.user()));
         assertThat(detail.statusCode()).isEqualTo(200);
         assertThat(json(detail)).containsEntry("accountState", "CLOSURE_REQUESTED");

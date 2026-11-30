@@ -64,7 +64,7 @@ class FirstAdminProvisioningService {
             User locked = users.findByIdForUpdate(userId).orElseThrow();
             locked.replaceRole(UserRole.ADMIN);
             users.save(locked);
-            // A session from before the promotion is revoked; the new Admin signs in again and must enroll MFA.
+            // A session from before the promotion is revoked; the new Admin signs in again to receive the Admin role.
             sessions.revokeAllForUser(userId, RevocationReason.STAFF_PROVISIONED);
             audit.record(SecurityAuditEvent.Type.FIRST_ADMIN_PROVISIONED, userId, null);
             return Outcome.PROVISIONED;

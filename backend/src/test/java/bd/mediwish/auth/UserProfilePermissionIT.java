@@ -53,63 +53,40 @@ class UserProfilePermissionIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ADMIN", "MODERATOR"})
-    void soleStaffRolesCannotUseAnyProfileRouteUntilMfaIsVerified(String role) throws Exception {
-        User staff = seededProfile();
-        User other = seededProfile();
-        soleRole(staff, role);
-        String enrollmentRequired = api.session(api.login(staff.username(), staff.password()),
-                "ENROLLMENT_REQUIRED").accessToken();
-
-        assertAllRoutesDenied(Map.of("Authorization", "Bearer " + enrollmentRequired),
-                403, "MFA_REQUIRED", staff, other);
-
-        api.enroll(staff);
-        String challengeRequired = api.session(api.login(staff.username(), staff.password()),
-                "VERIFICATION_REQUIRED").accessToken();
-        assertAllRoutesDenied(Map.of("Authorization", "Bearer " + challengeRequired),
-                403, "MFA_REQUIRED", staff, other);
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = {"CUSTOMER", "DELIVERY_PERSON", "ADMIN", "MODERATOR"})
-    void eachSoleRoleCanReadEditStageAndCancelOnlyItsOwnProfile(String role) throws Exception {
+    void eachSoleRoleCanReadAndEditOnlyItsOwnProfile(String role) throws Exception {
         User owner = api.registered();
         User other = seededProfile();
         soleRole(owner, role);
-        api.verifyMobile(owner);
-        String token = role.equals("ADMIN") || role.equals("MODERATOR")
-                ? api.enroll(owner).session().accessToken() : api.signIn(owner).accessToken();
+        String token = api.signIn(owner).accessToken();
         String otherBefore = fingerprint(other);
 
         var read = api.profileOf(token);
         assertThat(read.statusCode()).isEqualTo(200);
-        assertThat(json(read)).containsEntry("username", owner.username()).containsEntry("version", 0)
-                .containsEntry("mobile", owner.mobile()).containsEntry("mobileVerified", true)
-                .containsEntry("pendingMobile", null);
+        assertThat(json(read)).containsOnlyKeys("username", "fullName", "mobile", "email", "dateOfBirth",
+                        "accountState", "version")
+                .containsEntry("username", owner.username()).containsEntry("version", 0)
+                .containsEntry("mobile", owner.mobile());
         assertThat(fingerprint(other)).isEqualTo(otherBefore);
 
         String name = api.track("Sole Role Profile " + role);
         String dateOfBirth = api.track("1991-02-03");
-        var saved = api.putProfile(token, AuthApi.profileEdit(0, name, owner.email(), dateOfBirth));
+        var saved = api.putProfile(token, api.profileEdit(owner, 0, name, dateOfBirth));
         assertThat(saved.statusCode()).isEqualTo(200);
         var expected = json(saved);
         assertThat(expected).containsEntry("username", owner.username()).containsEntry("fullName", name)
                 .containsEntry("email", owner.email()).containsEntry("dateOfBirth", dateOfBirth)
-                .containsEntry("mobile", owner.mobile()).containsEntry("mobileVerified", true)
-                .containsEntry("pendingMobile", null).containsEntry("accountState", "ACTIVE")
+                .containsEntry("mobile", owner.mobile()).containsEntry("accountState", "ACTIVE")
                 .containsEntry("version", 1);
         assertThat(json(api.profileOf(token))).isEqualTo(expected);
         assertThat(fingerprint(other)).isEqualTo(otherBefore);
 
-        String pending = api.newUser().mobile();
-        assertThat(api.stageMobile(token, pending).statusCode()).isEqualTo(202);
-        expected.put("pendingMobile", pending);
-        assertThat(json(api.profileOf(token))).isEqualTo(expected);
-        assertThat(fingerprint(other)).isEqualTo(otherBefore);
-
-        assertThat(api.cancelMobile(token).statusCode()).isEqualTo(204);
-        expected.put("pendingMobile", null);
+        String mobile = api.newUser().mobile();
+        var moved = api.putProfileWithPassword(token, 1, name, owner.email(), mobile, dateOfBirth, owner.password());
+        assertThat(moved.statusCode()).isEqualTo(200);
+        expected.put("mobile", mobile);
+        expected.put("version", 2);
+        assertThat(json(moved)).isEqualTo(expected);
         assertThat(json(api.profileOf(token))).isEqualTo(expected);
         assertThat(fingerprint(other)).isEqualTo(otherBefore);
         assertSoleRole(owner, role);
@@ -118,12 +95,10 @@ class UserProfilePermissionIT {
     private User seededProfile() throws Exception {
         User user = api.registered();
         String token = api.signIn(user).accessToken();
-        api.verifyMobile(user);
         String name = api.track("Private Profile " + user.username());
         String dateOfBirth = api.track("1988-04-05");
-        assertThat(api.putProfile(token, AuthApi.profileEdit(0, name, user.email(), dateOfBirth)).statusCode())
+        assertThat(api.putProfile(token, api.profileEdit(user, 0, name, dateOfBirth)).statusCode())
                 .isEqualTo(200);
-        assertThat(api.stageMobile(token, api.newUser().mobile()).statusCode()).isEqualTo(202);
         return user;
     }
 
@@ -148,17 +123,13 @@ class UserProfilePermissionIT {
         String dateOfBirth = api.track("1991-02-03");
         var jsonHeaders = new HashMap<>(authentication);
         jsonHeaders.put("Content-Type", "application/json");
-        for (String method : List.of("GET", "PUT", "POST", "DELETE")) {
-            boolean profile = method.equals("GET") || method.equals("PUT");
-            String path = profile ? "/api/user/me/profile" : "/api/user/me/mobile-change";
-            String body = switch (method) {
-                case "PUT" -> AuthApi.profileEdit(1, name, owner.email(), dateOfBirth);
-                case "POST" -> "{\"mobile\":\"" + replacement + "\"}";
-                default -> null;
-            };
-            assertError(api.send(method, path, body == null ? authentication : jsonHeaders, body), status, code);
+        String body = AuthApi.profileBody(1, name, owner.email(), replacement, dateOfBirth, owner.password());
+        for (String method : List.of("GET", "PUT")) {
+            String path = "/api/user/me/profile";
+            boolean put = method.equals("PUT");
+            assertError(api.send(method, path, put ? jsonHeaders : authentication, put ? body : null), status, code);
             assertThat(List.of(fingerprint(owner), fingerprint(other)))
-                    .as("%s %s leaves both users and their pending mobiles unchanged", method, path).isEqualTo(before);
+                    .as("%s %s leaves both users unchanged", method, path).isEqualTo(before);
         }
     }
 
@@ -166,8 +137,6 @@ class UserProfilePermissionIT {
     private String fingerprint(User user) throws Exception {
         return api.database().single("""
                 SELECT md5(u::text) || ':' ||
-                  coalesce((SELECT md5(string_agg(m::text, '|' ORDER BY m::text))
-                            FROM user_mobile_changes m WHERE m.user_id = u.id), '') || ':' ||
                   coalesce((SELECT md5(string_agg(r::text, '|' ORDER BY r::text))
                             FROM user_roles r WHERE r.user_id = u.id), '')
                 FROM users u WHERE u.id = ?

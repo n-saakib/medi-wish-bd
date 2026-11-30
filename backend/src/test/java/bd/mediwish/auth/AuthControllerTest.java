@@ -3,6 +3,7 @@ package bd.mediwish.auth;
 import bd.mediwish.testsupport.TestAuthSettings;
 import bd.mediwish.user.User;
 import bd.mediwish.user.UserProfile;
+import bd.mediwish.user.UserRole;
 import bd.mediwish.user.UserService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class AuthControllerTest {
     private static final Instant NOW = Instant.parse("2026-09-23T09:00:00Z");
-    private static final UserProfile PROFILE = new UserProfile("alice_1", "01700000000", null, true);
+    private static final UserProfile PROFILE = new UserProfile("alice_1", "01700000000", null, UserRole.CUSTOMER);
 
     @Mock UserService users;
     @Mock AuthenticationService authentication;
@@ -51,7 +52,7 @@ class AuthControllerTest {
     @BeforeEach
     void setUp() {
         var properties = new AuthProperties(Duration.ofMinutes(15), Duration.ofDays(30), "medi-wish",
-                "medi-wish-api", "unused", new AuthProperties.Cookie(true), TestAuthSettings.mfa(), TestAuthSettings.recovery());
+                "medi-wish-api", "unused", new AuthProperties.Cookie(true), TestAuthSettings.currentPassword());
         controller = new AuthController(users, authentication,
                 new RefreshCookieAdapter(properties, Clock.fixed(NOW, ZoneOffset.UTC)));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
@@ -67,7 +68,7 @@ class AuthControllerTest {
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(content().json("""
-                        {"username":"alice_1","mobile":"01700000000","email":"alice@example.com","mobileVerificationDeferred":true}
+                        {"username":"alice_1","mobile":"01700000000","email":"alice@example.com"}
                         """, STRICT));
     }
 
@@ -80,8 +81,7 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {"accessToken":"signed-access-token","tokenType":"Bearer","expiresIn":900,
-                         "user":{"username":"alice_1","mobile":"01700000000","email":null,"mobileVerified":true},
-                         "mfa":"NOT_REQUIRED"}
+                         "user":{"username":"alice_1","mobile":"01700000000","email":null,"role":"CUSTOMER"}}
                         """, STRICT))
                 .andExpect(header().string("Set-Cookie", allOf(
                         startsWith("MW_REFRESH=rotated-refresh; Path=/api/auth; Max-Age=2592000;"),
@@ -191,7 +191,7 @@ class AuthControllerTest {
 
     private static AuthenticationService.AuthenticatedSession session(Duration remaining) {
         return new AuthenticationService.AuthenticatedSession("signed-access-token", 900, "rotated-refresh",
-                NOW.plus(remaining), PROFILE, MfaStatus.NOT_REQUIRED);
+                NOW.plus(remaining), PROFILE);
     }
 
     private static MockHttpServletRequest requestWith(Cookie... cookies) {

@@ -1,6 +1,6 @@
 # Ticket 12 browser support
 
-Maps the accepted saved-address contract to synthetic real-API fixtures. `AddressApi` composes the existing `ProfileApi` token and MFA refresh behavior. It exposes create, read, edit, delete, Bearer headers and checked book reads; raw bodies remain available for malformed-input cases.
+Maps the accepted saved-address contract to synthetic real-API fixtures. `AddressApi` composes the existing `ProfileApi` token and refresh behavior. It exposes create, read, edit, delete, Bearer headers and checked book reads; raw bodies remain available for malformed-input cases.
 
 `syntheticAddress` produces unique canonical ids, synthetic names, address lines and 11-digit mobiles. `addressEdit` strips the read-only id. `expectAddressBook` verifies exact projection keys, at most three rows, one default when nonempty, valid versions, bounded allowance values, normalized safe free text, no-store and request correlation. Text must contain no controls or line/paragraph separators and already have Java `String.trim()` padding removed and ASCII-space runs collapsed; optional labels are null or nonempty. NBSP/FEFF-only values remain accepted. This oracle checks the backend's stored response contract. Contract copy is centralized in `addressCopy`.
 

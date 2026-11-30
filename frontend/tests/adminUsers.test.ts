@@ -5,7 +5,7 @@ import type { SessionClient } from '../src/lib/session';
 
 const summary = {
   id: '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f', username: 'demo.mod', role: 'CUSTOMER',
-  staffMfa: 'NOT_REQUIRED', superAdmin: false, createdAt: '2026-09-27T08:15:00Z',
+  superAdmin: false, createdAt: '2026-09-27T08:15:00Z',
 };
 
 function sessionFor(body: unknown, status = 200) {
@@ -44,7 +44,6 @@ describe('admin user projections', () => {
   it.each([
     ['invalid id', { ...detail, id: 'demo.mod' }],
     ['unknown role', { ...detail, role: 'SUPER_ADMIN' }],
-    ['unknown MFA state', { ...detail, staffMfa: 'VERIFIED' }],
     ['Super Admin without Admin', { ...detail, superAdmin: true }],
     ['invalid creation time', { ...detail, createdAt: 'yesterday' }],
     ['fractional version', { ...detail, rolesVersion: 0.5 }],

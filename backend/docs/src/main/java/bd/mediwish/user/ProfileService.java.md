@@ -1,9 +1,18 @@
-# ProfileService
+# `ProfileService.java`
 
-`profile(userId)` reads the caller's profile and pending mobile in one projected query. `update(userId, sessionId, edit)` locks the User and checks account state, normalized field validity, identical-save no-op, version and then email-change reauthentication before uniqueness. A missing User requires authentication. Name and DOB saves need no password. No-op, stale and closing requests do not invoke email security.
+Source: [`src/main/java/bd/mediwish/user/ProfileService.java`](../../../../../../../src/main/java/bd/mediwish/user/ProfileService.java)
 
-For an email set/change/clear, `AccountEmailSecurity.confirmCurrentPassword` enforces the shared authenticated failure limit. `noRollbackFor=CurrentPasswordInvalidException` preserves wrong-attempt counting. Current-password Argon2 runs inside this transaction only for this authenticated, limited operation.
+`profile(userId)` reads the caller's profile in one projected query (`UserRepository.findProfileById`). A missing User requires authentication.
 
-The service captures the old address/verification, updates fields and profile version, and flushes before the facade's bulk code deletion can clear the persistence context. SQL state 23505 remains the bounded duplicate result. The facade cancels codes, audits, notifies the old verified address and revokes other sessions while retaining the submitting session. Mutation responses read the saved scalar values after clearing; credentials remain outside the profile response.
+`update(userId, sessionId, edit)` runs in one transaction:
 
-User clarification (2026-10-19): a rejected profile save, including duplicate-email rejection after a correct password, leaves earlier wrong-password attempts unchanged. The counter reset commits with a successful email change; wrong-password failures still commit their counter through the explicit no-rollback rule.
+1. locks the User (`findByIdForUpdate`) and rejects a non-`ACTIVE` account;
+2. validates and normalizes the edit with `ProfileRules`;
+3. returns the current profile unchanged when nothing differs (identical-save no-op);
+4. rejects a stale `version` with `STALE_UPDATE`;
+5. when the email or mobile changes, calls `CurrentPasswordConfirmation.confirm`, which throws `CurrentPasswordInvalidException` (`400 CURRENT_PASSWORD_INVALID`) for a missing or wrong password and `TooManyAttemptsException` (`429`) over the limit;
+6. rejects an email or mobile held by another User with `DUPLICATE_USER`;
+7. applies the fields, bumps the profile version and flushes; SQL state 23505 becomes `DUPLICATE_USER`;
+8. calls `ContactChangeSecurity.changed`, which audits `EMAIL_CHANGED` and/or `MOBILE_CHANGED` and revokes the User's other sessions.
+
+Name and date-of-birth saves need no password. `noRollbackFor = CurrentPasswordInvalidException` keeps the counted wrong attempt. A rejected save after a correct password, such as a duplicate, leaves earlier wrong attempts unchanged; the counter is cleared only with a successful change. Argon2 runs inside this transaction only for this authenticated, limited operation. The change applies immediately and no message is sent. Covered by `ProfileServiceTest` and `ProfileIT`.

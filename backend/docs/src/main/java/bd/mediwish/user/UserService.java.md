@@ -19,6 +19,6 @@ Invalid input throws `InvalidRegistrationException` before any lookup or hashing
 
 `UserServiceTest` covers the current identifier boundaries, whitespace-preserving passwords, duplicate checks and the uniqueness race. `RegistrationIT` covers rejected P12 inputs, duplicate registration and concurrent username/mobile races against PostgreSQL.
 
-## Ticket 05 integration
+## Password rule
 
-The public static isAcceptablePassword helper is shared by registration and recovery HTTP validation. It preserves the accepted nonblank six-through-thirty exact-character rule without trimming.
+The public static `isAcceptablePassword` helper holds the registration rule: nonblank, six through thirty exact characters, never trimmed. Registration is its only caller.

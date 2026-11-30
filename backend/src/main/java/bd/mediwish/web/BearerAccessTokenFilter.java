@@ -65,7 +65,7 @@ final class BearerAccessTokenFilter extends OncePerRequestFilter {
             return;
         }
 
-        // StaffAccessPolicy decided these: role authorities, or only an MFA authority for a restricted staff session.
+        // StaffAccessPolicy decided these: the current role's authority.
         var authorities = current.authorities().stream().map(SimpleGrantedAuthority::new).toList();
         var authentication = new UsernamePasswordAuthenticationToken(current, null, authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);

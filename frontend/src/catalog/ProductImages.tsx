@@ -12,8 +12,8 @@ import { ProductImage } from './ProductImage';
 export function ProductImages({ productId, productName }: { productId: string; productName: string }) {
   const t = useTranslations('productImages');
   const errors = useTranslations('errors');
-  const { authenticatedFetch, profile, mfa } = useSession();
-  const ready = !!profile && mfa === 'VERIFIED';
+  const { authenticatedFetch, profile, staff } = useSession();
+  const ready = !!profile && staff === true;
   const client = useMemo(() => createProductImageClient({ authenticatedFetch }), [authenticatedFetch]);
   const [images, setImages] = useState<ImageMetadata[]>([]);
   const [loading, setLoading] = useState(true);

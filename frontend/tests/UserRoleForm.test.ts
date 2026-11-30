@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserRolePage } from '../src/admin/UserRolePage';
 import { UserRoleForm } from '../src/admin/UserRoleForm';
 import { createSessionClient } from '../src/lib/session';
-import { apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
+import { apiRoutes, deferred, installFakeLocks, adminUser, sessionBody } from './fakeApi';
 import { renderWithSession, requiredElement, settle, submitForm, unmountAll } from './renderWithSession';
 
 installFakeLocks();
@@ -13,12 +13,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => router, useParams: () => ({
 beforeEach(() => { router.replace.mockClear(); router.userId = '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f'; });
 afterEach(unmountAll);
 const detail = { id: '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f', username: 'demo.mod', role: 'CUSTOMER',
-  staffMfa: 'NOT_REQUIRED', superAdmin: false, createdAt: '2026-09-27T08:15:00Z', rolesVersion: 0, self: false,
+  superAdmin: false, createdAt: '2026-09-27T08:15:00Z', rolesVersion: 0, self: false,
   assignableRoles: ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR'], roleChanges: [] };
-const saved = { ...detail, role: 'MODERATOR', staffMfa: 'SETUP_REQUIRED', rolesVersion: 1,
+const saved = { ...detail, role: 'MODERATOR', rolesVersion: 1,
   roleChanges: [{ occurredAt: '2026-09-27T09:02:11Z', actorUsername: 'owner.admin', oldRole: 'CUSTOMER', newRole: 'MODERATOR' }] };
 function roleApi(routes: Parameters<typeof apiRoutes>[0] = {}) {
-  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
     [`/api/admin/users/${detail.id}`]: () => Response.json(detail),
     [`/api/admin/users/${detail.id}/roles`]: () => Response.json(saved), ...routes });
 }
@@ -69,7 +69,7 @@ describe('UserRoleForm permissions and failures', () => {
     ['another Admin', false, false, 'Only the Super Admin can change the Admin role.'],
   ])('locks the %s record and shows the appropriate reason', async (_, self, superAdmin, note) => {
     const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ ...detail,
-      role: 'ADMIN', staffMfa: 'ENROLLED', self, superAdmin, assignableRoles: [] }) });
+      role: 'ADMIN', self, superAdmin, assignableRoles: [] }) });
     const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: api.fetch }));
     await settle();
     expect([...page.querySelectorAll<HTMLInputElement>('input[type="radio"]')].every((radio) => radio.disabled)).toBe(true);
@@ -167,7 +167,6 @@ describe('UserRoleForm permissions and failures', () => {
     ['NOT_FOUND', 404, 'This user could not be found.'],
     ['ACCESS_DENIED', 403, 'Only Admins can manage users.'],
     ['INTERNAL_ERROR', 500, 'The request could not be completed.'],
-    ['MFA_REQUIRED', 403, 'The request could not be completed.'],
   ])('shows a focused %s detail error without a role form', async (code, status, copy) => {
     const api = roleApi({ [`/api/admin/users/${detail.id}`]: () => Response.json({ code, message: 'private' }, { status }) });
     const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: api.fetch }));
@@ -184,13 +183,10 @@ describe('UserRoleForm permissions and failures', () => {
     expect(requiredElement(page, '[role="alert"]').textContent).toBe('This user could not be found.');
     expect(api.paths().filter((path) => path.startsWith('/api/admin/'))).toEqual([]);
   });
-  it.each([
-    ['NOT_REQUIRED', '/account'], ['ENROLLMENT_REQUIRED', '/staff/mfa/enroll'], ['VERIFICATION_REQUIRED', '/staff/mfa'],
-    ['REPLACEMENT_REQUIRED', '/staff/mfa/enroll'],
-  ] as const)('redirects a %s session to %s before loading detail', async (mfa, target) => {
-    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('restricted', mfa)) });
+  it('redirects a Customer session to /account before loading detail', async () => {
+    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('customer')) });
     const page = await renderWithSession(createElement(UserRoleForm, { userId: detail.id }), createSessionClient({ fetch: api.fetch }));
-    expect(router.replace).toHaveBeenCalledWith(target);
+    expect(router.replace).toHaveBeenCalledWith('/account');
     expect(page.querySelector('form')).toBeNull();
     expect(api.paths().filter((path) => path.startsWith('/api/admin/'))).toEqual([]);
   });

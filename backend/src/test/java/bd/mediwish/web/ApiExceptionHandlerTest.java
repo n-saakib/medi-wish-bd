@@ -4,11 +4,7 @@ import bd.mediwish.address.*;
 import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
-import bd.mediwish.auth.CodeInvalidException;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
-import bd.mediwish.user.EmailRequiredException;
-import bd.mediwish.auth.MfaCodeInvalidException;
-import bd.mediwish.auth.MfaEnrollmentStaleException;
 import bd.mediwish.auth.TooManyAttemptsException;
 import bd.mediwish.auth.RoleChangeRefusedException;
 import bd.mediwish.auth.UserNotFoundException;
@@ -64,13 +60,9 @@ class ApiExceptionHandlerTest {
             Map.entry("category-unique", () -> unique("uk_product_categories_name", "23505")),
             Map.entry("other-unique", () -> unique("other_constraint", "23505")),
             Map.entry("other-category-failure", () -> unique("uk_product_categories_name", "23514")),
-            Map.entry("mfa-code-invalid", MfaCodeInvalidException::new),
-            Map.entry("mfa-enrollment-stale", MfaEnrollmentStaleException::new),
             Map.entry("too-many-attempts", TooManyAttemptsException::new),
             Map.entry("invalid-request", InvalidRequestException::new),
-            Map.entry("code-invalid", CodeInvalidException::new),
             Map.entry("current-password-invalid", CurrentPasswordInvalidException::new),
-            Map.entry("email-required", EmailRequiredException::new),
             Map.entry("role-refused", RoleChangeRefusedException::new),
             Map.entry("user-not-found", UserNotFoundException::new),
             Map.entry("invalid-registration", UserService.InvalidRegistrationException::new),
@@ -88,13 +80,12 @@ class ApiExceptionHandlerTest {
             .build();
 
     @ParameterizedTest
-    @CsvSource({"code-invalid,400,CODE_INVALID", "current-password-invalid,400,CURRENT_PASSWORD_INVALID",
-            "email-required,409,EMAIL_REQUIRED", "invalid-request,400,INVALID_REQUEST", "invalid-registration,400,INVALID_REQUEST",
+    @CsvSource({"current-password-invalid,400,CURRENT_PASSWORD_INVALID",
+            "invalid-request,400,INVALID_REQUEST", "invalid-registration,400,INVALID_REQUEST",
             "duplicate-user,409,DUPLICATE_USER", "invalid-profile,400,INVALID_REQUEST",
             "account-closing,409,ACCOUNT_CLOSING", "authentication-failed,401,AUTHENTICATION_FAILED",
             "authentication-required,401,AUTHENTICATION_REQUIRED", "data-access,500,INTERNAL_ERROR",
-            "transaction,500,INTERNAL_ERROR", "mfa-code-invalid,400,MFA_CODE_INVALID",
-            "mfa-enrollment-stale,409,MFA_ENROLLMENT_STALE", "too-many-attempts,429,TOO_MANY_ATTEMPTS",
+            "transaction,500,INTERNAL_ERROR", "too-many-attempts,429,TOO_MANY_ATTEMPTS",
             "invalid-catalog,400,INVALID_REQUEST", "invalid-money,400,INVALID_REQUEST",
             "catalog-access,403,ACCESS_DENIED", "catalog-not-found,404,NOT_FOUND",
             "stale-update,409,STALE_UPDATE", "price-required,409,PRICE_REQUIRED",

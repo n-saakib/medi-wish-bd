@@ -27,11 +27,11 @@ Catalog checks cover control characters before trimming, stable persisted timest
 | HTTP security adapters and complete own-profile route permissions | [`src/main/java/bd/mediwish/web/SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md), [`BearerAccessTokenFilter.java.md`](src/main/java/bd/mediwish/web/BearerAccessTokenFilter.java.md), [`BoundedCorsFilter.java.md`](src/main/java/bd/mediwish/web/BoundedCorsFilter.java.md), [`AuthRequestBodyLimitFilter.java.md`](src/main/java/bd/mediwish/web/AuthRequestBodyLimitFilter.java.md) |
 | Shared User roles and profile | [`src/main/java/bd/mediwish/user/User.java.md`](src/main/java/bd/mediwish/user/User.java.md), [`UserRole.java.md`](src/main/java/bd/mediwish/user/UserRole.java.md), [`UserService.java.md`](src/main/java/bd/mediwish/user/UserService.java.md), [`UserProfile.java.md`](src/main/java/bd/mediwish/user/UserProfile.java.md), [`UserRepository.java.md`](src/main/java/bd/mediwish/user/UserRepository.java.md), [`UserIdentifierNormalizer.java.md`](src/main/java/bd/mediwish/user/UserIdentifierNormalizer.java.md), [`UserController.java.md`](src/main/java/bd/mediwish/user/UserController.java.md) |
 | Ticket 03 auth core and HTTP contract | [`src/main/java/bd/mediwish/auth/AuthController.java.md`](src/main/java/bd/mediwish/auth/AuthController.java.md), [`AccessTokenCodec.java.md`](src/main/java/bd/mediwish/auth/AccessTokenCodec.java.md), [`AuthCoreConfiguration.java.md`](src/main/java/bd/mediwish/auth/AuthCoreConfiguration.java.md), [`AuthProperties.java.md`](src/main/java/bd/mediwish/auth/AuthProperties.java.md), [`AuthenticationFailedException.java.md`](src/main/java/bd/mediwish/auth/AuthenticationFailedException.java.md), [`AuthenticationRequiredException.java.md`](src/main/java/bd/mediwish/auth/AuthenticationRequiredException.java.md), [`AuthenticationService.java.md`](src/main/java/bd/mediwish/auth/AuthenticationService.java.md), [`CurrentUserAuthentication.java.md`](src/main/java/bd/mediwish/auth/CurrentUserAuthentication.java.md), [`InvalidRequestException.java.md`](src/main/java/bd/mediwish/auth/InvalidRequestException.java.md), [`JwtAccessTokenCodec.java.md`](src/main/java/bd/mediwish/auth/JwtAccessTokenCodec.java.md), [`PasswordVerifierPolicy.java.md`](src/main/java/bd/mediwish/auth/PasswordVerifierPolicy.java.md), [`RefreshCookieAdapter.java.md`](src/main/java/bd/mediwish/auth/RefreshCookieAdapter.java.md), [`RefreshTokenHasher.java.md`](src/main/java/bd/mediwish/auth/RefreshTokenHasher.java.md), [`RevocationReason.java.md`](src/main/java/bd/mediwish/auth/RevocationReason.java.md), [`SessionReplayException.java.md`](src/main/java/bd/mediwish/auth/SessionReplayException.java.md), [`SessionService.java.md`](src/main/java/bd/mediwish/auth/SessionService.java.md), [`UserSession.java.md`](src/main/java/bd/mediwish/auth/UserSession.java.md), [`UserSessionRefreshToken.java.md`](src/main/java/bd/mediwish/auth/UserSessionRefreshToken.java.md), [`UserSessionRefreshTokenRepository.java.md`](src/main/java/bd/mediwish/auth/UserSessionRefreshTokenRepository.java.md), [`UserSessionRepository.java.md`](src/main/java/bd/mediwish/auth/UserSessionRepository.java.md) |
-| Ticket 06 first Admin, staff MFA, security audit and staff route | [`src/main/java/bd/mediwish/auth/FirstAdminProvisioning.java.md`](src/main/java/bd/mediwish/auth/FirstAdminProvisioning.java.md), [`FirstAdminProvisioningService.java.md`](src/main/java/bd/mediwish/auth/FirstAdminProvisioningService.java.md), [`StaffBootstrap.java.md`](src/main/java/bd/mediwish/auth/StaffBootstrap.java.md), [`StaffBootstrapRepository.java.md`](src/main/java/bd/mediwish/auth/StaffBootstrapRepository.java.md), [`StaffAccessPolicy.java.md`](src/main/java/bd/mediwish/auth/StaffAccessPolicy.java.md), [`MfaStatus.java.md`](src/main/java/bd/mediwish/auth/MfaStatus.java.md), [`StaffMfaController.java.md`](src/main/java/bd/mediwish/auth/StaffMfaController.java.md), [`StaffMfaAttempts.java.md`](src/main/java/bd/mediwish/auth/StaffMfaAttempts.java.md), [`StaffMfaService.java.md`](src/main/java/bd/mediwish/auth/StaffMfaService.java.md), [`Totp.java.md`](src/main/java/bd/mediwish/auth/Totp.java.md), [`MfaSecretCipher.java.md`](src/main/java/bd/mediwish/auth/MfaSecretCipher.java.md), [`BackupCodes.java.md`](src/main/java/bd/mediwish/auth/BackupCodes.java.md), [`StaffMfaThrottle.java.md`](src/main/java/bd/mediwish/auth/StaffMfaThrottle.java.md), [`StaffMfaThrottleRepository.java.md`](src/main/java/bd/mediwish/auth/StaffMfaThrottleRepository.java.md), [`StaffMfaFactor.java.md`](src/main/java/bd/mediwish/auth/StaffMfaFactor.java.md), [`StaffMfaFactorRepository.java.md`](src/main/java/bd/mediwish/auth/StaffMfaFactorRepository.java.md), [`StaffMfaBackupCode.java.md`](src/main/java/bd/mediwish/auth/StaffMfaBackupCode.java.md), [`StaffMfaBackupCodeRepository.java.md`](src/main/java/bd/mediwish/auth/StaffMfaBackupCodeRepository.java.md), [`SecurityAuditEvent.java.md`](src/main/java/bd/mediwish/auth/SecurityAuditEvent.java.md), [`SecurityAuditEventRepository.java.md`](src/main/java/bd/mediwish/auth/SecurityAuditEventRepository.java.md), [`SecurityAuditLog.java.md`](src/main/java/bd/mediwish/auth/SecurityAuditLog.java.md), [`MfaCodeInvalidException.java.md`](src/main/java/bd/mediwish/auth/MfaCodeInvalidException.java.md), [`MfaEnrollmentStaleException.java.md`](src/main/java/bd/mediwish/auth/MfaEnrollmentStaleException.java.md), [`TooManyAttemptsException.java.md`](src/main/java/bd/mediwish/auth/TooManyAttemptsException.java.md), [`src/main/java/bd/mediwish/staff/StaffController.java.md`](src/main/java/bd/mediwish/staff/StaffController.java.md) |
-| Ticket 09 recovery core and notification adapters | [`StaffMfaRecoveryService.java.md`](src/main/java/bd/mediwish/auth/StaffMfaRecoveryService.java.md), [`StaffReplacementNotices.java.md`](src/main/java/bd/mediwish/auth/StaffReplacementNotices.java.md), [`SecurityNotice.java.md`](src/main/java/bd/mediwish/notification/SecurityNotice.java.md), [`NoticeOutcome.java.md`](src/main/java/bd/mediwish/notification/NoticeOutcome.java.md), [`SecurityNotifier.java.md`](src/main/java/bd/mediwish/notification/SecurityNotifier.java.md), [`DisabledSecurityNotifier.java.md`](src/main/java/bd/mediwish/notification/DisabledSecurityNotifier.java.md), [`CaptureSecurityNotifier.java.md`](src/main/java/bd/mediwish/notification/CaptureSecurityNotifier.java.md), [`NotificationProperties.java.md`](src/main/java/bd/mediwish/notification/NotificationProperties.java.md), [`NotificationConfiguration.java.md`](src/main/java/bd/mediwish/notification/NotificationConfiguration.java.md) |
+| Ticket 06 first Admin, security audit and staff route | [`src/main/java/bd/mediwish/auth/FirstAdminProvisioning.java.md`](src/main/java/bd/mediwish/auth/FirstAdminProvisioning.java.md), [`FirstAdminProvisioningService.java.md`](src/main/java/bd/mediwish/auth/FirstAdminProvisioningService.java.md), [`StaffBootstrap.java.md`](src/main/java/bd/mediwish/auth/StaffBootstrap.java.md), [`StaffBootstrapRepository.java.md`](src/main/java/bd/mediwish/auth/StaffBootstrapRepository.java.md), [`StaffAccessPolicy.java.md`](src/main/java/bd/mediwish/auth/StaffAccessPolicy.java.md), [`SecurityAuditEvent.java.md`](src/main/java/bd/mediwish/auth/SecurityAuditEvent.java.md), [`SecurityAuditEventRepository.java.md`](src/main/java/bd/mediwish/auth/SecurityAuditEventRepository.java.md), [`SecurityAuditLog.java.md`](src/main/java/bd/mediwish/auth/SecurityAuditLog.java.md), [`src/main/java/bd/mediwish/staff/StaffController.java.md`](src/main/java/bd/mediwish/staff/StaffController.java.md) |
+| Password-confirmed email and mobile changes | [`CurrentPasswordConfirmation.java.md`](src/main/java/bd/mediwish/auth/CurrentPasswordConfirmation.java.md), [`CurrentPasswordAttemptLimit.java.md`](src/main/java/bd/mediwish/auth/CurrentPasswordAttemptLimit.java.md), [`CurrentPasswordAttemptLimitRepository.java.md`](src/main/java/bd/mediwish/auth/CurrentPasswordAttemptLimitRepository.java.md), [`CurrentPasswordInvalidException.java.md`](src/main/java/bd/mediwish/auth/CurrentPasswordInvalidException.java.md), [`TooManyAttemptsException.java.md`](src/main/java/bd/mediwish/auth/TooManyAttemptsException.java.md), [`ContactChangeSecurity.java.md`](src/main/java/bd/mediwish/auth/ContactChangeSecurity.java.md) |
 | Runtime configuration | [`src/main/resources/application.yaml.md`](src/main/resources/application.yaml.md) |
 | Local backend environment template | [`.env.example.md`](.env.example.md) |
-| Database migrations: shared User, sessions, unique case-insensitive email index, staff MFA (`010`), one role per User (`011`, search path pinned by `014`), profile (`012`), catalog (`013`) and email recovery (`019`) | [`src/main/resources/db/changelog/db.changelog-master.yaml.md`](src/main/resources/db/changelog/db.changelog-master.yaml.md) |
+| Database migrations: shared User, sessions, unique case-insensitive email index, first-Admin bootstrap and security audit (`010`), one role per User (`011`, search path pinned by `014`), profile (`012`), catalog (`013`) and current-password attempt limits (`019`) | [`src/main/resources/db/changelog/db.changelog-master.yaml.md`](src/main/resources/db/changelog/db.changelog-master.yaml.md) |
 | Public error messages | [`src/main/resources/messages.properties.md`](src/main/resources/messages.properties.md) |
 
 ## Test map
@@ -45,25 +45,22 @@ Catalog checks cover control characters before trimming, stable persisted timest
 | Optional dependency compatibility | [`DependencyCompatibilityIT.java.md`](src/test/java/bd/mediwish/compatibility/DependencyCompatibilityIT.java.md) |
 | Error contract | [`ApiErrorsTest.java.md`](src/test/java/bd/mediwish/web/ApiErrorsTest.java.md) — bounded API errors, a response left open for the status log, plus simulated 404/500 `DispatcherType.ERROR` requests through standalone MockMvc; [`ApiExceptionHandlerTest.java.md`](src/test/java/bd/mediwish/web/ApiExceptionHandlerTest.java.md) — domain failures and unreadable JSON |
 | Shared User registration rules | [`UserServiceTest.java.md`](src/test/java/bd/mediwish/user/UserServiceTest.java.md) — isolated username, password (including preservation of meaningful whitespace), mobile and optional-email boundaries; [`UserIdentifierNormalizerTest.java.md`](src/test/java/bd/mediwish/user/UserIdentifierNormalizerTest.java.md); [`UserProfileTest.java.md`](src/test/java/bd/mediwish/user/UserProfileTest.java.md) — the profile record's fields |
-| Ticket 03 auth-core unit seams | [`AuthenticationServiceTest.java.md`](src/test/java/bd/mediwish/auth/AuthenticationServiceTest.java.md), [`CurrentUserAuthenticationTest.java.md`](src/test/java/bd/mediwish/auth/CurrentUserAuthenticationTest.java.md), [`JwtAccessTokenCodecTest.java.md`](src/test/java/bd/mediwish/auth/JwtAccessTokenCodecTest.java.md), [`PasswordVerifierPolicyTest.java.md`](src/test/java/bd/mediwish/auth/PasswordVerifierPolicyTest.java.md), [`RefreshTokenHasherTest.java.md`](src/test/java/bd/mediwish/auth/RefreshTokenHasherTest.java.md), [`SessionServiceTest.java.md`](src/test/java/bd/mediwish/auth/SessionServiceTest.java.md), [`AuthPropertiesTest.java.md`](src/test/java/bd/mediwish/auth/AuthPropertiesTest.java.md) — identifier resolution, restricted staff sessions and the MFA upgrade, MFA settings including cross-field collisions, JWT algorithm/key/claim/time rejection, coherent current-role/session status, credential-state validation and multi-family revocation |
+| Ticket 03 auth-core unit seams | [`AuthenticationServiceTest.java.md`](src/test/java/bd/mediwish/auth/AuthenticationServiceTest.java.md), [`CurrentUserAuthenticationTest.java.md`](src/test/java/bd/mediwish/auth/CurrentUserAuthenticationTest.java.md), [`JwtAccessTokenCodecTest.java.md`](src/test/java/bd/mediwish/auth/JwtAccessTokenCodecTest.java.md), [`PasswordVerifierPolicyTest.java.md`](src/test/java/bd/mediwish/auth/PasswordVerifierPolicyTest.java.md), [`RefreshTokenHasherTest.java.md`](src/test/java/bd/mediwish/auth/RefreshTokenHasherTest.java.md), [`SessionServiceTest.java.md`](src/test/java/bd/mediwish/auth/SessionServiceTest.java.md), [`AuthPropertiesTest.java.md`](src/test/java/bd/mediwish/auth/AuthPropertiesTest.java.md) — identifier resolution, full-length staff password sessions, current-password settings, JWT algorithm/key/claim/time rejection, coherent current-role/session status, credential-state validation and multi-family revocation |
 | Auth HTTP contracts | [`AuthControllerTest.java.md`](src/test/java/bd/mediwish/auth/AuthControllerTest.java.md) — bounded invalid-registration error, login length boundaries, cookie expiry and auth/session contracts |
 | Populated legacy Customer migration | [`LegacyUserMigrationIT.java.md`](src/test/java/bd/mediwish/user/LegacyUserMigrationIT.java.md) — applies the real changelog through `003`, upgrades with `004+`, preserves mixed-case email values and historical Argon2 verifiers, verifies the unique case-insensitive email index, Customer-role backfill, email login and profile access, and that duplicate legacy emails halt `009` with the rows unchanged |
 | Ticket 03 auth PostgreSQL journeys on one shared context (with the Ticket 06 staff helpers) | [`AuthApi.java.md`](src/test/java/bd/mediwish/auth/AuthApi.java.md), [`RegistrationIT.java.md`](src/test/java/bd/mediwish/auth/RegistrationIT.java.md), [`SignInIT.java.md`](src/test/java/bd/mediwish/auth/SignInIT.java.md), [`SessionIT.java.md`](src/test/java/bd/mediwish/auth/SessionIT.java.md), [`ConcurrentSessionIT.java.md`](src/test/java/bd/mediwish/auth/ConcurrentSessionIT.java.md), [`ProfileIT.java.md`](src/test/java/bd/mediwish/auth/ProfileIT.java.md) — registration, sign-in and identifier collisions, refresh rotation, replay, response loss, commit-failure recovery, logout, CSRF/origin rejection, lock-ordered concurrent refresh, Bearer placement and current identity, with captured-log privacy |
-| Persisted-role authorization | [`RoleAuthorizationIT.java.md`](src/test/java/bd/mediwish/auth/RoleAuthorizationIT.java.md) — current roles decide `/api/staff/me`: `ACCESS_DENIED` for a Customer, `MFA_REQUIRED` for an unenrolled Admin, on the shared context |
-| Ticket 06 staff MFA and first-Admin unit seams | [`StaffAccessPolicyTest.java.md`](src/test/java/bd/mediwish/auth/StaffAccessPolicyTest.java.md), [`StaffMfaServiceTest.java.md`](src/test/java/bd/mediwish/auth/StaffMfaServiceTest.java.md), [`StaffMfaControllerTest.java.md`](src/test/java/bd/mediwish/auth/StaffMfaControllerTest.java.md), [`StaffMfaThrottleTest.java.md`](src/test/java/bd/mediwish/auth/StaffMfaThrottleTest.java.md), [`TotpTest.java.md`](src/test/java/bd/mediwish/auth/TotpTest.java.md), [`MfaSecretCipherTest.java.md`](src/test/java/bd/mediwish/auth/MfaSecretCipherTest.java.md), [`FirstAdminProvisioningTest.java.md`](src/test/java/bd/mediwish/auth/FirstAdminProvisioningTest.java.md), [`TestAuthSettings.java.md`](src/test/java/bd/mediwish/testsupport/TestAuthSettings.java.md) — access policy, enrollment and verification, throttle and backup codes, RFC 6238 vectors, seed sealing, provisioning refusals and exit codes, synthetic MFA settings |
-| Ticket 09 recovery and notification unit seams | [`BackupCodesTest.java.md`](src/test/java/bd/mediwish/auth/BackupCodesTest.java.md), [`StaffMfaRecoveryServiceTest.java.md`](src/test/java/bd/mediwish/auth/StaffMfaRecoveryServiceTest.java.md), [`StaffReplacementNoticesTest.java.md`](src/test/java/bd/mediwish/auth/StaffReplacementNoticesTest.java.md), [`StaffMfaFactorWriteScanTest.java.md`](src/test/java/bd/mediwish/auth/StaffMfaFactorWriteScanTest.java.md), [`NotificationConfigurationTest.java.md`](src/test/java/bd/mediwish/notification/NotificationConfigurationTest.java.md), [`CaptureSecurityNotifierTest.java.md`](src/test/java/bd/mediwish/notification/CaptureSecurityNotifierTest.java.md) |
-| Ticket 06 staff MFA and first-Admin PostgreSQL journeys | [`StaffMfaIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaIT.java.md), [`StaffMfaRegressionIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaRegressionIT.java.md), [`ConcurrentMfaIT.java.md`](src/test/java/bd/mediwish/auth/ConcurrentMfaIT.java.md), [`FirstAdminProvisioningIT.java.md`](src/test/java/bd/mediwish/auth/FirstAdminProvisioningIT.java.md), [`StaffMfaMigrationIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaMigrationIT.java.md) — restricted sessions, enrollment, verification, replay of the persisted accepted step, lockout, bypass regressions, races, restart durability, query cost, the operator command and changeset `010` on a populated database |
-| Ticket 09 recovery PostgreSQL integration and populated upgrade | [`StaffMfaRecoveryIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaRecoveryIT.java.md), [`StaffMfaRecoveryMigrationIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaRecoveryMigrationIT.java.md) — recovery/replacement contracts, forced locking overlap, controlled-clock revocation and pre-018 staff data compatibility |
-| Ticket 09 recovery regression and sanity | [`StaffMfaRecoveryRegressionIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaRecoveryRegressionIT.java.md), [`StaffMfaRecoverySanityIT.java.md`](src/test/java/bd/mediwish/auth/StaffMfaRecoverySanityIT.java.md) — R1 (no factor revocation outside replacement; failed or hung notices), role changes during recovery, the Ticket 10 stale contract, shared lockout, input abuse, privacy, the timed smoke journey and recorded cost figures |
+| Persisted-role authorization | [`RoleAuthorizationIT.java.md`](src/test/java/bd/mediwish/auth/RoleAuthorizationIT.java.md) — current roles decide `/api/staff/me`: `ACCESS_DENIED` for a Customer, `200` once `ADMIN` is granted, on the shared context |
+| Staff access and first-Admin unit seams | [`StaffAccessPolicyTest.java.md`](src/test/java/bd/mediwish/auth/StaffAccessPolicyTest.java.md), [`FirstAdminProvisioningTest.java.md`](src/test/java/bd/mediwish/auth/FirstAdminProvisioningTest.java.md), [`TestAuthSettings.java.md`](src/test/java/bd/mediwish/testsupport/TestAuthSettings.java.md) — role authorities, provisioning refusals and exit codes, synthetic auth settings |
+| First-Admin PostgreSQL journeys and the 010 upgrade | [`FirstAdminProvisioningIT.java.md`](src/test/java/bd/mediwish/auth/FirstAdminProvisioningIT.java.md), [`StaffBootstrapMigrationIT.java.md`](src/test/java/bd/mediwish/auth/StaffBootstrapMigrationIT.java.md) — the operator command, one-time bootstrap and changeset `010-staff-bootstrap-and-audit` on a populated database |
 | Ticket 03 session restart durability | [`SessionRestartIT.java.md`](src/test/java/bd/mediwish/auth/SessionRestartIT.java.md) |
-| Secure-cookie profile rule, CSRF cookie, CORS, bearer policy and authentication request bounds | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`StaffMfaSecurityTest.java.md`](src/test/java/bd/mediwish/web/StaffMfaSecurityTest.java.md), [`BearerAccessTokenFilterTest.java.md`](src/test/java/bd/mediwish/web/BearerAccessTokenFilterTest.java.md), [`BoundedCorsFilterTest.java.md`](src/test/java/bd/mediwish/web/BoundedCorsFilterTest.java.md), [`AuthRequestBodyLimitFilterTest.java.md`](src/test/java/bd/mediwish/web/AuthRequestBodyLimitFilterTest.java.md), [`WebTestFixtures.java.md`](src/test/java/bd/mediwish/web/WebTestFixtures.java.md) |
+| Secure-cookie profile rule, CSRF cookie, CORS, bearer policy and authentication request bounds | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`BearerAccessTokenFilterTest.java.md`](src/test/java/bd/mediwish/web/BearerAccessTokenFilterTest.java.md), [`BoundedCorsFilterTest.java.md`](src/test/java/bd/mediwish/web/BoundedCorsFilterTest.java.md), [`AuthRequestBodyLimitFilterTest.java.md`](src/test/java/bd/mediwish/web/AuthRequestBodyLimitFilterTest.java.md), [`WebTestFixtures.java.md`](src/test/java/bd/mediwish/web/WebTestFixtures.java.md) |
 | Request correlation | [`RequestCorrelationFilterTest.java.md`](src/test/java/bd/mediwish/web/RequestCorrelationFilterTest.java.md) — one server-generated UUID across normal and ERROR dispatches; one final status event, no premature 200, and no caller-supplied ID reflection |
 
 Local commands, environment rules and dependency research are maintained in the repository's agent runbooks when those local-only files are present; the mirrored pages above document the behavior that the source tree itself guarantees.
 
 ## Catalog
 
-Staff catalog routes use strict local request binding, typed public projections, current-role MFA authorization and bounded errors. The controller and security pages below document adapter checks; PostgreSQL journeys document transactions and durable behavior.
+Staff catalog routes use strict local request binding, typed public projections, current-role authorization and bounded errors. The controller and security pages below document adapter checks; PostgreSQL journeys document transactions and durable behavior.
 
 | Source | Documentation |
 | --- | --- |
@@ -128,31 +125,26 @@ Shared-contract correction verification on 2026-10-08, revision b357d50 plus Tic
 
 | Documentation | Responsibility |
 | --- | --- |
-| [AccountClosingException.java.md](src/main/java/bd/mediwish/user/AccountClosingException.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [AccountState.java.md](src/main/java/bd/mediwish/user/AccountState.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [IdentifierFormats.java.md](src/main/java/bd/mediwish/user/IdentifierFormats.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [InvalidProfileException.java.md](src/main/java/bd/mediwish/user/InvalidProfileException.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [MobileChange.java.md](src/main/java/bd/mediwish/user/MobileChange.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [MobileChangeNotPendingException.java.md](src/main/java/bd/mediwish/user/MobileChangeNotPendingException.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [MobileChangeRepository.java.md](src/main/java/bd/mediwish/user/MobileChangeRepository.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [MobileChangeService.java.md](src/main/java/bd/mediwish/user/MobileChangeService.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileController.java.md](src/main/java/bd/mediwish/user/ProfileController.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileEdit.java.md](src/main/java/bd/mediwish/user/ProfileEdit.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
+| [AccountClosingException.java.md](src/main/java/bd/mediwish/user/AccountClosingException.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [AccountState.java.md](src/main/java/bd/mediwish/user/AccountState.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [IdentifierFormats.java.md](src/main/java/bd/mediwish/user/IdentifierFormats.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [InvalidProfileException.java.md](src/main/java/bd/mediwish/user/InvalidProfileException.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileController.java.md](src/main/java/bd/mediwish/user/ProfileController.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileEdit.java.md](src/main/java/bd/mediwish/user/ProfileEdit.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
 | [ProfileRules.java.md](src/main/java/bd/mediwish/user/ProfileRules.java.md) | Profile validation, with trimmed-name length checked before space collapse |
-| [ProfileService.java.md](src/main/java/bd/mediwish/user/ProfileService.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileView.java.md](src/main/java/bd/mediwish/user/ProfileView.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileRequestAdvice.java.md](src/main/java/bd/mediwish/web/ProfileRequestAdvice.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [IdentifierFormatsTest.java.md](src/test/java/bd/mediwish/user/IdentifierFormatsTest.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [MobileChangeServiceTest.java.md](src/test/java/bd/mediwish/user/MobileChangeServiceTest.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileMigrationIT.java.md](src/test/java/bd/mediwish/user/ProfileMigrationIT.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
+| [ProfileService.java.md](src/main/java/bd/mediwish/user/ProfileService.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileView.java.md](src/main/java/bd/mediwish/user/ProfileView.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileRequestAdvice.java.md](src/main/java/bd/mediwish/web/ProfileRequestAdvice.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [IdentifierFormatsTest.java.md](src/test/java/bd/mediwish/user/IdentifierFormatsTest.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileMigrationIT.java.md](src/test/java/bd/mediwish/user/ProfileMigrationIT.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
 | [ProfileRulesTest.java.md](src/test/java/bd/mediwish/user/ProfileRulesTest.java.md) | Profile validation and space-heavy trimmed-name boundary regressions |
-| [ProfileServiceTest.java.md](src/test/java/bd/mediwish/user/ProfileServiceTest.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ConcurrentProfileIT.java.md](src/test/java/bd/mediwish/auth/ConcurrentProfileIT.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [UserProfileIT.java.md](src/test/java/bd/mediwish/auth/UserProfileIT.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileBodyLimitTest.java.md](src/test/java/bd/mediwish/web/ProfileBodyLimitTest.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
-| [ProfileControllerTest.java.md](src/test/java/bd/mediwish/web/ProfileControllerTest.java.md) | Ticket 11 profile/mobile staging contract, legacy session preservation across additive018, and accepted owner-route/absence-of-OTP guard |
+| [ProfileServiceTest.java.md](src/test/java/bd/mediwish/user/ProfileServiceTest.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ConcurrentProfileIT.java.md](src/test/java/bd/mediwish/auth/ConcurrentProfileIT.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [UserProfileIT.java.md](src/test/java/bd/mediwish/auth/UserProfileIT.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileBodyLimitTest.java.md](src/test/java/bd/mediwish/web/ProfileBodyLimitTest.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
+| [ProfileControllerTest.java.md](src/test/java/bd/mediwish/web/ProfileControllerTest.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
 | [UserProfileRegressionIT.java.md](src/test/java/bd/mediwish/auth/UserProfileRegressionIT.java.md) | Ticket 11 all-table fingerprints and immutable username across profile save, mobile stage/cancel and activation |
-| [UserProfilePermissionIT.java.md](src/test/java/bd/mediwish/auth/UserProfilePermissionIT.java.md) | Ticket 11 real HTTP permission matrix: missing/malformed/revoked tokens, sole staff MFA restrictions, all four sole roles, ownership and denial persistence |
+| [UserProfilePermissionIT.java.md](src/test/java/bd/mediwish/auth/UserProfilePermissionIT.java.md) | Ticket 11 real HTTP permission matrix: missing/malformed/revoked tokens, all four sole roles, ownership and denial persistence |
 ## Ticket 08 staff roles
 
 | Source | Documentation |
@@ -180,7 +172,7 @@ Shared-contract correction verification on 2026-10-08, revision b357d50 plus Tic
 
 Refresh revocation freshness: [`UserSessionRefreshToken`](src/main/java/bd/mediwish/auth/UserSessionRefreshToken.java.md) exposes its foreign-key ID without loading the family before [`SessionService`](src/main/java/bd/mediwish/auth/SessionService.java.md) locks and checks current state.
 
-Authentication and role boundaries: [UserRepository](src/main/java/bd/mediwish/user/UserRepository.java.md), [SessionService](src/main/java/bd/mediwish/auth/SessionService.java.md) and [database locking](db-architecture.md) explain coherent bearer reads under User FOR SHARE. [AuthenticationService](src/main/java/bd/mediwish/auth/AuthenticationService.java.md), [BearerAccessTokenFilter](src/main/java/bd/mediwish/web/BearerAccessTokenFilter.java.md), [MfaStatus](src/main/java/bd/mediwish/auth/MfaStatus.java.md) and [RoleAuthorizationIT](src/test/java/bd/mediwish/auth/RoleAuthorizationIT.java.md) distinguish the single role, production revocation and direct policy fixtures.
+Authentication and role boundaries: [UserRepository](src/main/java/bd/mediwish/user/UserRepository.java.md), [SessionService](src/main/java/bd/mediwish/auth/SessionService.java.md) and [database locking](db-architecture.md) explain coherent bearer reads under User FOR SHARE. [AuthenticationService](src/main/java/bd/mediwish/auth/AuthenticationService.java.md), [BearerAccessTokenFilter](src/main/java/bd/mediwish/web/BearerAccessTokenFilter.java.md) and [RoleAuthorizationIT](src/test/java/bd/mediwish/auth/RoleAuthorizationIT.java.md) distinguish the single role, production revocation and direct policy fixtures.
 
 ## Ticket 15 source mirrors
 
@@ -302,91 +294,24 @@ Ticket 12 saved delivery addresses:
 - [src/test/java/bd/mediwish/auth/AddressBookUnicodeIT.java](src/test/java/bd/mediwish/auth/AddressBookUnicodeIT.java.md)
 - [src/test/java/bd/mediwish/auth/AddressChangeLimitIT.java](src/test/java/bd/mediwish/auth/AddressChangeLimitIT.java.md)
 - [src/test/java/bd/mediwish/auth/ConcurrentAddressBookIT.java](src/test/java/bd/mediwish/auth/ConcurrentAddressBookIT.java.md)
-- [src/test/java/bd/mediwish/address/AddressMigrationIT.java](src/test/java/bd/mediwish/address/AddressMigrationIT.java.md) — compares all pre-existing session fields across additive recovery migration018 and separately checks the new binding remains null.
+- [src/test/java/bd/mediwish/address/AddressMigrationIT.java](src/test/java/bd/mediwish/address/AddressMigrationIT.java.md) — compares all pre-existing User and session fields across the address upgrade.
 - [src/test/java/bd/mediwish/address/MovableAddressChangeCalendar.java](src/test/java/bd/mediwish/address/MovableAddressChangeCalendar.java.md)
 
 ## Tickets 12, 15 and 16 integration
 
 [Integrated backend evidence](integration-12-15-16.md) records the tested combined revisions, preserved shared contracts, fresh normal/compatibility results, five concurrency repetitions, the earlier interrupted run and completed frontend/runtime cleanup gates.
 
-## Ticket 05 recovery and mail additions
+## Current-password confirmation and contact changes
 
-| File | Documentation |
+| Source | Documentation |
 | --- | --- |
-| `AccountCode.java` | [AccountCode](src/main/java/bd/mediwish/auth/AccountCode.java.md) |
-| `AccountCodeHasher.java` | [AccountCodeHasher](src/main/java/bd/mediwish/auth/AccountCodeHasher.java.md) |
-| `AccountCodeIssuer.java` | [AccountCodeIssuer](src/main/java/bd/mediwish/auth/AccountCodeIssuer.java.md) |
-| `AccountCodeLimit.java` | [AccountCodeLimit](src/main/java/bd/mediwish/auth/AccountCodeLimit.java.md) |
-| `AccountCodeLimitRepository.java` | [AccountCodeLimitRepository](src/main/java/bd/mediwish/auth/AccountCodeLimitRepository.java.md) |
-| `AccountCodePurpose.java` | [AccountCodePurpose](src/main/java/bd/mediwish/auth/AccountCodePurpose.java.md) |
-| `AccountCodeRepository.java` | [AccountCodeRepository](src/main/java/bd/mediwish/auth/AccountCodeRepository.java.md) |
-| `AccountCodeRules.java` | [AccountCodeRules](src/main/java/bd/mediwish/auth/AccountCodeRules.java.md) |
-| `AccountEmailSecurity.java` | [AccountEmailSecurity](src/main/java/bd/mediwish/auth/AccountEmailSecurity.java.md) |
-| `AccountMail.java` | [AccountMail](src/main/java/bd/mediwish/auth/AccountMail.java.md) |
-| `CodeInvalidException.java` | [CodeInvalidException](src/main/java/bd/mediwish/auth/CodeInvalidException.java.md) |
-| `CurrentPasswordInvalidException.java` | [CurrentPasswordInvalidException](src/main/java/bd/mediwish/auth/CurrentPasswordInvalidException.java.md) |
-| `EmailVerificationService.java` | [EmailVerificationService](src/main/java/bd/mediwish/auth/EmailVerificationService.java.md) |
-| `PasswordResetService.java` | [PasswordResetService](src/main/java/bd/mediwish/auth/PasswordResetService.java.md) |
-| `PasswordResetTransaction.java` | [PasswordResetTransaction](src/main/java/bd/mediwish/auth/PasswordResetTransaction.java.md) |
-| `AfterCommitMailer.java` | [AfterCommitMailer](src/main/java/bd/mediwish/mail/AfterCommitMailer.java.md) |
-| `DirectoryEmailTransport.java` | [DirectoryEmailTransport](src/main/java/bd/mediwish/mail/DirectoryEmailTransport.java.md) |
-| `DisabledEmailTransport.java` | [DisabledEmailTransport](src/main/java/bd/mediwish/mail/DisabledEmailTransport.java.md) |
-| `EmailDeliveryException.java` | [EmailDeliveryException](src/main/java/bd/mediwish/mail/EmailDeliveryException.java.md) |
-| `EmailKind.java` | [EmailKind](src/main/java/bd/mediwish/mail/EmailKind.java.md) |
-| `EmailMessage.java` | [EmailMessage](src/main/java/bd/mediwish/mail/EmailMessage.java.md) |
-| `EmailTransport.java` | [EmailTransport](src/main/java/bd/mediwish/mail/EmailTransport.java.md) |
-| `InMemoryEmailTransport.java` | [InMemoryEmailTransport](src/main/java/bd/mediwish/mail/InMemoryEmailTransport.java.md) |
-| `MailConfiguration.java` | [MailConfiguration](src/main/java/bd/mediwish/mail/MailConfiguration.java.md) |
-| `MailProperties.java` | [MailProperties](src/main/java/bd/mediwish/mail/MailProperties.java.md) |
-| `AccountCodeHasherTest.java` | [AccountCodeHasherTest](src/test/java/bd/mediwish/auth/AccountCodeHasherTest.java.md) |
-| `AccountCodeIssuerTest.java` | [AccountCodeIssuerTest](src/test/java/bd/mediwish/auth/AccountCodeIssuerTest.java.md) |
-| `AccountCodeRulesTest.java` | [AccountCodeRulesTest](src/test/java/bd/mediwish/auth/AccountCodeRulesTest.java.md) |
-| `AccountEmailSecurityTest.java` | [AccountEmailSecurityTest](src/test/java/bd/mediwish/auth/AccountEmailSecurityTest.java.md) |
-| `EmailVerificationServiceTest.java` | [EmailVerificationServiceTest](src/test/java/bd/mediwish/auth/EmailVerificationServiceTest.java.md) |
-| `PasswordResetLoginRaceTest.java` | [PasswordResetLoginRaceTest](src/test/java/bd/mediwish/auth/PasswordResetLoginRaceTest.java.md) |
-| `PasswordResetServiceTest.java` | [PasswordResetServiceTest](src/test/java/bd/mediwish/auth/PasswordResetServiceTest.java.md) |
-| `PasswordResetTransactionTest.java` | [PasswordResetTransactionTest](src/test/java/bd/mediwish/auth/PasswordResetTransactionTest.java.md) |
-| `AfterCommitMailerTest.java` | [AfterCommitMailerTest](src/test/java/bd/mediwish/mail/AfterCommitMailerTest.java.md) |
-| `DirectoryEmailTransportTest.java` | [DirectoryEmailTransportTest](src/test/java/bd/mediwish/mail/DirectoryEmailTransportTest.java.md) |
-| `InMemoryEmailTransportTest.java` | [InMemoryEmailTransportTest](src/test/java/bd/mediwish/mail/InMemoryEmailTransportTest.java.md) |
-| `MailConfigurationTest.java` | [MailConfigurationTest](src/test/java/bd/mediwish/mail/MailConfigurationTest.java.md) |
+| `CurrentPasswordConfirmationTest.java` | [CurrentPasswordConfirmationTest](src/test/java/bd/mediwish/auth/CurrentPasswordConfirmationTest.java.md) |
+| `CurrentPasswordAttemptLimitTest.java` | [CurrentPasswordAttemptLimitTest](src/test/java/bd/mediwish/auth/CurrentPasswordAttemptLimitTest.java.md) |
+| `ContactChangeSecurityTest.java` | [ContactChangeSecurityTest](src/test/java/bd/mediwish/auth/ContactChangeSecurityTest.java.md) |
+| `ContactChangeIT.java` | [ContactChangeIT](src/test/java/bd/mediwish/auth/ContactChangeIT.java.md) |
+| `ContactChangeRegressionIT.java` | [ContactChangeRegressionIT](src/test/java/bd/mediwish/auth/ContactChangeRegressionIT.java.md) |
+| `ConcurrentContactChangeIT.java` | [ConcurrentContactChangeIT](src/test/java/bd/mediwish/auth/ConcurrentContactChangeIT.java.md) |
 | `PasswordPolicyTest.java` | [PasswordPolicyTest](src/test/java/bd/mediwish/user/PasswordPolicyTest.java.md) |
-
-| `EmailRequiredException.java` | [EmailRequiredException](src/main/java/bd/mediwish/user/EmailRequiredException.java.md) |
-
-Ticket 05 also extends the existing ProfileController/ProfileControllerTest current-session and optional-current-password adapters, WebTestFixtures recovery settings, recovery error/security mappings, and the test harness memory-mail default. The matching mirrors describe each boundary.
-
-
-## Ticket 05 recovery HTTP boundaries
-
-| Source | Documentation |
-| --- | --- |
-| PasswordResetController.java | [PasswordResetController.java.md](src/main/java/bd/mediwish/auth/PasswordResetController.java.md) |
-| EmailVerificationController.java | [EmailVerificationController.java.md](src/main/java/bd/mediwish/auth/EmailVerificationController.java.md) |
-| PasswordResetControllerTest.java | [PasswordResetControllerTest.java.md](src/test/java/bd/mediwish/web/PasswordResetControllerTest.java.md) |
-| EmailVerificationControllerTest.java | [EmailVerificationControllerTest.java.md](src/test/java/bd/mediwish/web/EmailVerificationControllerTest.java.md) |
-| RecoverySecurityTest.java | [RecoverySecurityTest.java.md](src/test/java/bd/mediwish/web/RecoverySecurityTest.java.md) |
-
-The shared HTTP security/error pages also describe the four recovery routes, bounded payloads and externalized errors.
-
-
-## Ticket 05 integration and contract evidence
-
-| Source | Documentation |
-| --- | --- |
-| `AuthApiRecoverySupportTest.java` | [AuthApiRecoverySupportTest](src/test/java/bd/mediwish/auth/AuthApiRecoverySupportTest.java.md) |
-| `PasswordResetIT.java` | [PasswordResetIT](src/test/java/bd/mediwish/auth/PasswordResetIT.java.md) |
-| `EmailVerificationIT.java` | [EmailVerificationIT](src/test/java/bd/mediwish/auth/EmailVerificationIT.java.md) |
-| `EmailChangeIT.java` | [EmailChangeIT](src/test/java/bd/mediwish/auth/EmailChangeIT.java.md) |
-| `RecoveryContractIT.java` | [RecoveryContractIT](src/test/java/bd/mediwish/auth/RecoveryContractIT.java.md) |
-| `ResetUniformityIT.java` | [ResetUniformityIT](src/test/java/bd/mediwish/auth/ResetUniformityIT.java.md) |
-| `RecoveryRegressionIT.java` | [RecoveryRegressionIT](src/test/java/bd/mediwish/auth/RecoveryRegressionIT.java.md) |
-| `ConcurrentRecoveryIT.java` | [ConcurrentRecoveryIT](src/test/java/bd/mediwish/auth/ConcurrentRecoveryIT.java.md) |
-| `AccountRecoveryMigrationIT.java` | [AccountRecoveryMigrationIT](src/test/java/bd/mediwish/auth/AccountRecoveryMigrationIT.java.md) |
-
-AuthApi recovery helpers and the existing profile fixture adapters retain their matching mirror pages. Test results and outstanding cumulative gates are recorded in the Ticket 05 evidence.
-
-Ticket 05 mail settings bind only transport and capture directory; sender configuration is deferred with the SES adapter.
 
 ## Ticket 17 public catalog reads and acceptance tests
 
@@ -409,15 +334,7 @@ Ticket 17 additional review: [backend rounds 6-8 and compilation boundary](ticke
 
 Ticket 17 final local verification (2026-10-21): [current acceptance report](ticket-17-e2e.md) records the clean cumulative candidate and completed child tasks; parent closure still requires Tickets 15 and 16 to be done.
 
-Tickets 05 and 09 integrate authenticator replacement notices with the verified-email transport and the verified-mobile notifier after commit. Both eligible channels share one timeout; `SENT` means at least one delivery succeeded. The coordinator unit regression also checks that interruption after consuming success preserves that outcome and its audit event. Missing verified contacts, absent configuration and failures retain bounded outcomes and cannot hide new backup codes. See [StaffReplacementNotices](src/main/java/bd/mediwish/auth/StaffReplacementNotices.java.md) and the [message bundle](src/main/resources/messages.properties.md).
-
-Combined recovery regression coverage:
-
-- [StaffReplacementNoticesIT](src/test/java/bd/mediwish/auth/StaffReplacementNoticesIT.java.md): verified-contact delivery matrix through HTTP and PostgreSQL.
-- [IntegratedRecoveryIT](src/test/java/bd/mediwish/auth/IntegratedRecoveryIT.java.md): reset, email-change, replacement-session and public-route boundaries.
-- [CombinedRecoveryMigrationIT](src/test/java/bd/mediwish/auth/CombinedRecoveryMigrationIT.java.md): standalone-05 schema upgrade through the missing 018, with retained checksum/data across restart.
-
-[Tickets 05, 09 and 17 integration evidence](integration-05-09-17.md) records completed backend, live-client, cumulative browser, smoke, demonstrations and 12 subsequent in-app browser checks, verified-contact notices and preserved migration history. Final cleanup and evidence inspection passed; the guarded local promotion manifest records the resulting dev revision.
+[Tickets 05, 09 and 17 integration evidence](integration-05-09-17.md) (historical; its MFA and email-code parts were later removed) records completed backend, live-client, cumulative browser, smoke, demonstrations and 12 subsequent in-app browser checks, verified-contact notices and preserved migration history. Final cleanup and evidence inspection passed; the guarded local promotion manifest records the resulting dev revision.
 
 ## Ticket 13 Admin profile core
 
@@ -451,7 +368,7 @@ The existing SecurityConfiguration mirror records the explicit matchers and post
 | Boundary | Documentation |
 | --- | --- |
 | Real route mappings, filters, projections and failed commit | [`AdminProfileIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileIT.java.md) |
-| Actor/MFA and guessed-identifier denials | [`AdminProfilePermissionIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfilePermissionIT.java.md) |
+| Actor and guessed-identifier denials | [`AdminProfilePermissionIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfilePermissionIT.java.md) |
 | Exact access metadata | [`AdminProfileAuditIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileAuditIT.java.md) |
 | UTF8 round-trip | [`AdminProfileUnicodeIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileUnicodeIT.java.md) |
 | Actual SQL data/writes allow-list | [`AdminProfileSchemaGuardIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileSchemaGuardIT.java.md) |

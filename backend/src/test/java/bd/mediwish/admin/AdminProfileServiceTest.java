@@ -155,6 +155,6 @@ class AdminProfileServiceTest {
 
     private ProfileRow row() {
         return new ProfileRow(target, "synthetic.user", UserRole.CUSTOMER, NOW, null,
-                "01712345678", false, null, null, null, AccountState.ACTIVE, 0);
+                "01712345678", null, null, AccountState.ACTIVE, 0);
     }
 }

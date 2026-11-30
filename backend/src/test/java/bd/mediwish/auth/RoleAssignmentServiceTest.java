@@ -27,9 +27,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class RoleAssignmentServiceTest {
     private static final Instant NOW = Instant.parse("2026-10-05T00:00:00Z");
-    private static final UUID FACTOR = UUID.randomUUID();
     @Mock UserRepository users;
-    @Mock StaffMfaFactorRepository factors;
     @Mock StaffBootstrapRepository bootstrap;
     @Mock UserRoleChangeRepository changes;
     @Mock SessionService sessions;
@@ -42,8 +40,8 @@ class RoleAssignmentServiceTest {
     void setUp() {
         admin.replaceRole(UserRole.ADMIN);
         principal = new CurrentUser(admin.id(), UUID.randomUUID(), UserProfile.from(admin), Set.of(UserRole.ADMIN),
-                MfaStatus.VERIFIED, Set.of("ROLE_ADMIN"));
-        roles = new RoleAssignmentService(users, factors, bootstrap, changes, sessions, Clock.fixed(NOW, ZoneOffset.UTC));
+                Set.of("ROLE_ADMIN"));
+        roles = new RoleAssignmentService(users, bootstrap, changes, sessions, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -58,16 +56,15 @@ class RoleAssignmentServiceTest {
         assertThat(page.page()).isEqualTo(Integer.MAX_VALUE);
         assertThat(page.size()).isEqualTo(50);
         assertThat(page.totalItems()).isEqualTo(17);
-        verifyNoInteractions(factors, changes, sessions);
+        verifyNoInteractions(changes, sessions);
     }
 
     @Test
     void anAppliedRoleIsReplacedAndVersionedAndTheTargetSessionsAreRevoked() {
-        verifiedActor();
+        lockedActorAndTarget();
         var result = roles.changeRole(principal, target.id(), UserRole.MODERATOR, 0);
         assertThat(result.role()).isEqualTo(UserRole.MODERATOR);
         assertThat(result.rolesVersion()).isEqualTo(1);
-        assertThat(result.staffMfa()).isEqualTo("SETUP_REQUIRED");
         assertThat(result.assignableRoles()).containsExactly(UserRole.CUSTOMER, UserRole.DELIVERY_PERSON, UserRole.MODERATOR);
         assertThat(target.roles()).containsExactly(UserRole.MODERATOR);
         var ordering = inOrder(users, sessions, changes);
@@ -80,7 +77,7 @@ class RoleAssignmentServiceTest {
 
     @Test
     void aSameRoleRetryIgnoresTheOldVersionAndWritesNothing() {
-        verifiedActor();
+        lockedActorAndTarget();
         var result = roles.changeRole(principal, target.id(), UserRole.CUSTOMER, 99);
         assertThat(result.role()).isEqualTo(UserRole.CUSTOMER);
         assertThat(result.rolesVersion()).isZero();
@@ -91,7 +88,7 @@ class RoleAssignmentServiceTest {
 
     @Test
     void aDifferentStaleRoleWritesNothing() {
-        verifiedActor();
+        lockedActorAndTarget();
         assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.MODERATOR, 99))
                 .isInstanceOf(StaleUpdateException.class);
         assertUnchanged();
@@ -99,7 +96,7 @@ class RoleAssignmentServiceTest {
 
     @Test
     void anOrdinaryAdminCannotMakeAnotherAdminEvenWithAStaleVersion() {
-        verifiedActor();
+        lockedActorAndTarget();
         assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.ADMIN, 99))
                 .isInstanceOf(RoleChangeRefusedException.class);
         assertUnchanged();
@@ -109,8 +106,6 @@ class RoleAssignmentServiceTest {
     void theActorIsRecheckedFromTheLockedUserInsteadOfTheRequestPrincipal() {
         admin.replaceRole(UserRole.CUSTOMER);
         when(users.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(admin, target));
-        when(sessions.requireActive(principal.sessionId(), admin.id(), NOW))
-                .thenReturn(new SessionService.MfaEvidence(FACTOR, NOW, null));
         assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.MODERATOR, 0))
                 .isInstanceOf(AccessDeniedException.class);
         assertUnchanged();
@@ -119,7 +114,7 @@ class RoleAssignmentServiceTest {
     @Test
     void anActorSessionRevokedWhileWaitingForTheUserLockCannotSave() {
         when(users.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(admin, target));
-        when(sessions.requireActive(principal.sessionId(), admin.id(), NOW)).thenThrow(AuthenticationRequiredException.class);
+        doThrow(AuthenticationRequiredException.class).when(sessions).requireActive(principal.sessionId(), admin.id(), NOW);
         assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.MODERATOR, 0))
                 .isInstanceOf(AccessDeniedException.class);
         assertUnchanged();
@@ -128,8 +123,6 @@ class RoleAssignmentServiceTest {
     @Test
     void aSelfNoopUsesOneLockIdAndKeepsTheSession() {
         when(users.findAllByIdForUpdate(Set.of(admin.id()))).thenReturn(List.of(admin));
-        when(sessions.requireActive(principal.sessionId(), admin.id(), NOW)).thenReturn(new SessionService.MfaEvidence(FACTOR, NOW, null));
-        when(factors.activeFactorIdOf(admin)).thenReturn(FACTOR);
         var result = roles.changeRole(principal, admin.id(), UserRole.ADMIN, 99);
         assertThat(result.self()).isTrue();
         assertThat(result.assignableRoles()).isEmpty();
@@ -138,18 +131,8 @@ class RoleAssignmentServiceTest {
         verify(changes, never()).save(any());
     }
 
-    @Test
-    void replacedFactorEvidenceCannotAuthorizeEvenASameRoleNoop() {
-        verifiedActor();
-        when(factors.activeFactorIdOf(admin)).thenReturn(UUID.randomUUID());
-        assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.CUSTOMER, 0))
-                .isInstanceOf(AccessDeniedException.class);
-        assertUnchanged();
-    }
-    private void verifiedActor() {
+    private void lockedActorAndTarget() {
         when(users.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(admin, target));
-        when(sessions.requireActive(principal.sessionId(), admin.id(), NOW)).thenReturn(new SessionService.MfaEvidence(FACTOR, NOW, null));
-        when(factors.activeFactorIdOf(admin)).thenReturn(FACTOR);
     }
 
     private void assertUnchanged() {

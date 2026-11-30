@@ -1,12 +1,7 @@
 package bd.mediwish.auth;
 
-import bd.mediwish.notification.CaptureSecurityNotifier;
 import bd.mediwish.testsupport.TestApplication;
-import bd.mediwish.mail.EmailKind;
-import bd.mediwish.mail.EmailMessage;
-import bd.mediwish.mail.InMemoryEmailTransport;
 import bd.mediwish.testsupport.TestDatabase;
-import org.bouncycastle.util.encoders.Base32;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolver;
@@ -18,9 +13,6 @@ import java.net.http.HttpResponse;
 import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.Duration;
-import java.time.Clock;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -54,15 +46,12 @@ final class AuthApi implements AutoCloseable {
     private static final Pattern REFRESH_COOKIE = Pattern.compile(
             "MW_REFRESH=([A-Za-z0-9_-]{43}); Path=/api/auth; Max-Age=(\\d+); Expires=[^;]+; HttpOnly; SameSite=Lax");
     static final long REFRESH_LIFETIME_SECONDS = 30L * 24 * 60 * 60;
-    private static final long RESTRICTED_LIFETIME_SECONDS = 10L * 60;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final TestDatabase database;
     private final TestApplication app;
     private final Set<String> secrets = ConcurrentHashMap.newKeySet();
-    private final Set<String> recoveryCodes = ConcurrentHashMap.newKeySet();
-    private final Set<String> totpCodes = ConcurrentHashMap.newKeySet();
     private String csrf;
 
     private AuthApi(TestDatabase database, TestApplication app) {
@@ -105,12 +94,19 @@ final class AuthApi implements AutoCloseable {
     }
 
     record User(String username, String mobile, String email, String password) {
-        Map<String, Object> profile(boolean mobileVerified) {
+        /** The registration response: the identifiers only. */
+        Map<String, Object> profile() {
             var profile = new HashMap<String, Object>();
             profile.put("username", username);
             profile.put("mobile", mobile);
             profile.put("email", email);
-            profile.put("mobileVerified", mobileVerified);
+            return profile;
+        }
+
+        /** The session and {@code /api/user/me} projection: the identifiers plus the one current role. */
+        Map<String, Object> profile(String role) {
+            var profile = profile();
+            profile.put("role", role);
             return profile;
         }
     }
@@ -138,10 +134,7 @@ final class AuthApi implements AutoCloseable {
     User register(User user) throws Exception {
         var response = post("/api/auth/register", JSON_CONTENT, registration(user));
         assertThat(response.statusCode()).isEqualTo(201);
-        var expected = new HashMap<String, Object>(user.profile(false));
-        expected.remove("mobileVerified");
-        expected.put("mobileVerificationDeferred", true);
-        assertThat(json(response)).isEqualTo(expected);
+        assertThat(json(response)).isEqualTo(user.profile());
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         return user;
     }
@@ -166,40 +159,23 @@ final class AuthApi implements AutoCloseable {
 
     /** The 200 session contract: a 15-minute Bearer token, the profile, and a 30-day HttpOnly refresh cookie. */
     Session session(HttpResponse<String> response) {
-        return session(response, "NOT_REQUIRED");
-    }
-
-    /**
-     * The session contract for the expected assurance. A staff password sign-in lasts 10 minutes, so its access
-     * token and refresh cookie end with it; every other new session has the 15-minute token and the 30-day cookie.
-     */
-    Session session(HttpResponse<String> response, String mfa) {
-        boolean restricted = mfa.equals("ENROLLMENT_REQUIRED") || mfa.equals("VERIFICATION_REQUIRED")
-                || mfa.equals("REPLACEMENT_REQUIRED");
-        return session(response, mfa, restricted ? RESTRICTED_LIFETIME_SECONDS : REFRESH_LIFETIME_SECONDS);
+        return session(response, REFRESH_LIFETIME_SECONDS);
     }
 
     /** The session contract for a session with about {@code lifetime} seconds left. */
-    Session session(HttpResponse<String> response, String mfa, long lifetime) {
+    Session session(HttpResponse<String> response, long lifetime) {
         assertThat(response.statusCode()).isEqualTo(200);
         Map<String, Object> body = json(response);
-        var fields = new ArrayList<>(List.of("accessToken", "tokenType", "expiresIn", "user", "mfa"));
-        if (mfa.equals("VERIFIED") && body.containsKey("backupCodes")) {
-            fields.add("backupCodes");
-            if (body.containsKey("contactNotice")) {
-                fields.add("contactNotice");
-                assertThat(body.get("contactNotice")).isIn("SENT", "FAILED", "NO_VERIFIED_CONTACT", "NOT_CONFIGURED");
-            }
-        }
-        assertThat(body).containsOnlyKeys(fields.toArray(String[]::new))
-                .containsEntry("tokenType", "Bearer").containsEntry("mfa", mfa);
+        assertThat(body).containsOnlyKeys("accessToken", "tokenType", "expiresIn", "user")
+                .containsEntry("tokenType", "Bearer");
         if (lifetime < 900) {
             assertThat(((Number) body.get("expiresIn")).longValue()).isBetween(lifetime - 60, lifetime);
         } else {
             assertThat(body).containsEntry("expiresIn", 900);
         }
         @SuppressWarnings("unchecked") var user = (Map<String, Object>) body.get("user");
-        assertThat(user).containsOnlyKeys("username", "mobile", "email", "mobileVerified");
+        assertThat(user).containsOnlyKeys("username", "mobile", "email", "role");
+        assertThat(user.get("role")).isIn("CUSTOMER", "DELIVERY_PERSON", "MODERATOR", "ADMIN");
         var cookies = response.headers().allValues("Set-Cookie").stream()
                 .filter(cookie -> cookie.startsWith("MW_REFRESH=")).toList();
         assertThat(cookies).hasSize(1);
@@ -259,163 +235,72 @@ final class AuthApi implements AutoCloseable {
         return send("PUT", "/api/user/me/profile", bearerJson(accessToken), body);
     }
 
-    /** Raw four-key profile body, including nulls that clear optional fields; deliberately omits currentPassword. */
-    static String profileEdit(long version, String fullName, String email, String dateOfBirth) {
+    /** Raw five-key profile body, including nulls that clear optional fields; deliberately omits currentPassword. */
+    static String profileBody(long version, String fullName, String email, String mobile, String dateOfBirth) {
         var fields = new LinkedHashMap<String, Object>();
         fields.put("fullName", fullName);
         fields.put("email", email);
+        fields.put("mobile", mobile);
         fields.put("dateOfBirth", dateOfBirth);
         fields.put("version", version);
         return JSON.writeValueAsString(fields);
     }
 
-    /** Owner-aware profile edit: preserve stored email by default and supply the password only for a change. */
+    /** The five profile keys plus an explicit, possibly null or wrong, currentPassword. */
+    static String profileBody(long version, String fullName, String email, String mobile, String dateOfBirth,
+                              String currentPassword) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("fullName", fullName); fields.put("email", email); fields.put("mobile", mobile);
+        fields.put("dateOfBirth", dateOfBirth); fields.put("version", version);
+        fields.put("currentPassword", currentPassword);
+        return JSON.writeValueAsString(fields);
+    }
+
+    /** Owner-aware profile edit that keeps the stored email and mobile, so no current password is needed. */
     String profileEdit(User owner, long version, String fullName, String dateOfBirth) throws SQLException {
         return profileEdit(owner, version, fullName, storedEmail(owner), dateOfBirth);
     }
 
+    /** Keeps the stored mobile; supplies the owner's password only when the email changes. */
     String profileEdit(User owner, long version, String fullName, String email, String dateOfBirth) throws SQLException {
         String normalized = new bd.mediwish.user.UserIdentifierNormalizer().email(email);
+        String mobile = storedMobile(owner);
         return java.util.Objects.equals(normalized, storedEmail(owner))
-                ? profileEdit(version, fullName, email, dateOfBirth)
-                : profileEdit(version, fullName, email, dateOfBirth, owner.password());
+                ? profileBody(version, fullName, email, mobile, dateOfBirth)
+                : profileBody(version, fullName, email, mobile, dateOfBirth, owner.password());
     }
 
-    /** Explicit nullable password for wrong/null-password contract cases; the four-argument builder omits it. */
-    static String profileEdit(long version, String fullName, String email, String dateOfBirth, String currentPassword) {
-        var fields = new LinkedHashMap<String, Object>();
-        fields.put("fullName", fullName); fields.put("email", email); fields.put("dateOfBirth", dateOfBirth);
-        fields.put("version", version); fields.put("currentPassword", currentPassword);
-        return JSON.writeValueAsString(fields);
+    String storedMobile(User owner) throws SQLException {
+        return database.single("SELECT mobile FROM users WHERE id = ?", String.class, userId(owner));
     }
 
     private String storedEmail(User owner) throws SQLException {
         return database.single("SELECT email FROM users WHERE id = ?", String.class, userId(owner));
     }
 
-    /** Isolated fixture setup; email verification itself is tested through the HTTP/code flow. */
-    void markEmailVerified(User user) throws SQLException {
-        assertThat(database.update("UPDATE users SET email_verified_at = now() WHERE id = ?", userId(user))).isOne();
-    }
-
-    InMemoryEmailTransport capturedMail() { return app.bean(InMemoryEmailTransport.class); }
-
-    /** Waits for this recipient/kind and tracks the transient code before any privacy assertion. */
-    EmailMessage awaitMail(EmailKind kind, String address) throws InterruptedException {
-        var message = capturedMail().awaitMessage(mail -> mail.kind() == kind && mail.to().equalsIgnoreCase(address),
-                Duration.ofSeconds(2));
-        track(message.to());
-        if (kind == EmailKind.PASSWORD_RESET_CODE || kind == EmailKind.EMAIL_VERIFICATION_CODE) {
-            recoveryCodes.add(codeFrom(message));
-        }
-        return message;
-    }
-
-    /** Exactly one complete six-digit ASCII token, excluding expiry text and partial longer numbers. */
-    static String codeFrom(EmailMessage mail) {
-        var matcher = Pattern.compile("(?<![0-9])[0-9]{6}(?![0-9])").matcher(mail.body());
-        if (!matcher.find()) throw new IllegalStateException("Mail did not contain exactly one recovery code");
-        String code = matcher.group();
-        if (matcher.find()) throw new IllegalStateException("Mail did not contain exactly one recovery code");
-        return code;
-    }
-
-    /** The single worker executes this after all mail enqueued by a completed HTTP request. */
-    void drainMail() throws Exception {
-        app.bean(org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor.class)
-                .submit(() -> {}).get(2, TimeUnit.SECONDS);
-    }
-
-    HttpResponse<String> requestReset(String email) throws Exception {
-        track(email);
-        return post("/api/auth/password-reset/request", JSON_CONTENT, JSON.writeValueAsString(Map.of("email", email)));
-    }
-
-    HttpResponse<String> confirmReset(String email, String code, String password) throws Exception {
-        track(email);
-        recoveryCodes.add(code);
-        secrets.add(password);
-        return post("/api/auth/password-reset/confirm", JSON_CONTENT,
-                JSON.writeValueAsString(Map.of("email", email, "code", code, "newPassword", password)));
-    }
-
-    HttpResponse<String> requestVerification(String token) throws Exception {
-        return post("/api/user/me/email-verification", bearer(token), null);
-    }
-
-    HttpResponse<String> confirmVerification(String token, String code) throws Exception {
-        recoveryCodes.add(code);
-        return post("/api/user/me/email-verification/confirm", bearerJson(token),
-                JSON.writeValueAsString(Map.of("code", code)));
-    }
-
-    HttpResponse<String> putProfileWithPassword(String token, long version, String name, String email,
-                                               String dateOfBirth, String password) throws Exception {
+    HttpResponse<String> putProfileWithPassword(String token, long version, String name, String email, String mobile,
+                                                String dateOfBirth, String password) throws Exception {
         if (password != null && !password.isEmpty()) secrets.add(password);
-        return putProfile(token, profileEdit(version, name, email, dateOfBirth, password));
+        return putProfile(token, profileBody(version, name, email, mobile, dateOfBirth, password));
     }
 
-    record AccountCodeRow(UUID id, AccountCodePurpose purpose, String hash, String sentTo,
-                          Instant createdAt, Instant expiresAt, int failedAttempts) {
-        @Override public String toString() { return "AccountCodeRow[purpose=" + purpose + "]"; }
+    record AttemptLimit(Instant windowStartedAt, int attempts) {}
+
+    /** The User's current-password attempt counter; empty after a correct password or before any wrong one. */
+    List<AttemptLimit> attemptLimits(User user) throws SQLException {
+        return database.query("SELECT window_started_at, attempts FROM current_password_attempt_limits WHERE user_id = ?",
+                row -> new AttemptLimit(row.getTimestamp(1).toInstant(), row.getInt(2)), userId(user));
     }
 
-    List<AccountCodeRow> accountCodes(User user) throws SQLException {
-        return database.query("SELECT id,purpose,code_hash,sent_to,created_at,expires_at,failed_attempts "
-                        + "FROM account_codes WHERE user_id = ? ORDER BY purpose", row -> {
-                    String hash = track(row.getString(3));
-                    return new AccountCodeRow(row.getObject(1, UUID.class), AccountCodePurpose.valueOf(row.getString(2)),
-                            hash, row.getString(4), row.getTimestamp(5).toInstant(), row.getTimestamp(6).toInstant(),
-                            row.getInt(7));
-                }, userId(user));
-    }
-
-    record LimitRow(String key, Instant windowStartedAt, int attempts, Instant lastAt) {}
-
-    List<LimitRow> limitRows() throws SQLException {
-        return database.query("SELECT limit_key,window_started_at,attempts,last_at FROM account_code_limits ORDER BY limit_key",
-                row -> new LimitRow(row.getString(1), row.getTimestamp(2).toInstant(), row.getInt(3),
-                        row.getTimestamp(4).toInstant()));
-    }
-
-    void expireCode(User user, AccountCodePurpose purpose) throws SQLException {
-        assertThat(database.update("UPDATE account_codes SET created_at = now() - interval '16 minutes', "
-                        + "expires_at = now() - interval '1 second' WHERE user_id = ? AND purpose = ?",
-                userId(user), purpose.name())).isOne();
-    }
-
-    void ageLimits(Duration age) throws SQLException {
-        database.update("UPDATE account_code_limits SET window_started_at = window_started_at - (? * interval '1 second'), "
-                + "last_at = last_at - (? * interval '1 second')", age.toSeconds(), age.toSeconds());
-    }
-
-    private void assertRecoveryCodesOmitted(String where, String text) {
-        for (String code : recoveryCodes) {
-            boolean present = Pattern.compile("(?<![0-9])" + Pattern.quote(code) + "(?![0-9])").matcher(text).find();
-            assertThat(present).as("a recovery code appeared in %s", where).isFalse();
-        }
-    }
-
-    HttpResponse<String> stageMobile(String accessToken, String mobile) throws Exception {
-        track(mobile);
-        return post("/api/user/me/mobile-change", bearerJson(accessToken),
-                JSON.writeValueAsString(Map.of("mobile", mobile)));
-    }
-
-    HttpResponse<String> cancelMobile(String accessToken) throws Exception {
-        return send("DELETE", "/api/user/me/mobile-change", bearer(accessToken), null);
+    /** Moves every attempt window back, as the passing of time would. */
+    void ageAttemptLimits(java.time.Duration age) throws SQLException {
+        database.update("UPDATE current_password_attempt_limits SET window_started_at = window_started_at "
+                + "- (? * interval '1 second')", age.toSeconds());
     }
 
     void accountState(User user, String state) throws SQLException {
         assertThat(database.update("UPDATE users SET account_state = ? WHERE username = ?", state, user.username()))
                 .isOne();
-    }
-
-    /** The deterministic verifier seam; deliberately no HTTP route or production OTP adapter. */
-    void activatePendingMobile(User user) throws SQLException {
-        UUID id = database.single("SELECT id FROM users WHERE username = ?", UUID.class, user.username());
-        UUID change = database.single("SELECT id FROM user_mobile_changes WHERE user_id = ?", UUID.class, id);
-        app.bean(bd.mediwish.user.MobileChangeService.class).activate(id, change);
     }
 
     record Address(String label, String recipientName, String mobile, String addressLine, String city) {}
@@ -475,111 +360,6 @@ final class AuthApi implements AutoCloseable {
         return send("GET", "/api/staff/me", bearer(accessToken), null);
     }
 
-    /** Starts authenticator enrollment and returns its 201 body; the seed is tracked as a secret. */
-    Map<String, Object> startEnrollment(String accessToken) throws Exception {
-        var response = post("/api/auth/mfa/enrollment", bearer(accessToken), null);
-        assertThat(response.statusCode()).isEqualTo(201);
-        Map<String, Object> body = json(response);
-        assertThat(body).containsOnlyKeys("enrollmentId", "secret", "otpauthUri", "expiresIn")
-                .containsEntry("expiresIn", 600);
-        assertThat((String) body.get("enrollmentId")).matches(TestApplication.UUID_PATTERN);
-        assertThat((String) body.get("secret")).matches("[A-Z2-7]{32}");
-        track((String) body.get("secret"));
-        return body;
-    }
-
-    HttpResponse<String> verifyEnrollment(String accessToken, Object enrollmentId, String code) throws Exception {
-        rememberTotp(code);
-        var fields = new HashMap<String, Object>();
-        fields.put("enrollmentId", enrollmentId);
-        fields.put("code", code);
-        return post("/api/auth/mfa/enrollment/verify", bearerJson(accessToken), JSON.writeValueAsString(fields));
-    }
-
-    HttpResponse<String> verifyMfa(String accessToken, String code) throws Exception {
-        rememberTotp(code);
-        var fields = new HashMap<String, Object>();
-        fields.put("code", code);
-        return post("/api/auth/mfa/verify", bearerJson(accessToken), JSON.writeValueAsString(fields));
-    }
-
-    /**
-     * Signs a staff User in and enrolls their authenticator; returns the verified session, the Base32 seed and the
-     * backup codes, all tracked as secrets.
-     */
-    Enrolled enroll(User user) throws Exception {
-        String restricted = session(login(user.username(), user.password()), "ENROLLMENT_REQUIRED").accessToken();
-        var enrollment = startEnrollment(restricted);
-        String secret = (String) enrollment.get("secret");
-        var response = verifyEnrollment(restricted, enrollment.get("enrollmentId"), authenticatorCode(secret, 0));
-        Session session = session(response, "VERIFIED");
-        return new Enrolled(session, secret, backupCodes(response));
-    }
-
-    record Enrolled(Session session, String secret, List<String> backupCodes) {}
-
-    HttpResponse<String> useBackupCode(String accessToken, String backupCode) throws Exception {
-        track(backupCode);
-        track(BackupCodes.normalize(backupCode));
-        return post("/api/auth/mfa/recovery", bearerJson(accessToken),
-                JSON.writeValueAsString(Map.of("backupCode", backupCode)));
-    }
-
-    HttpResponse<String> regenerateBackupCodes(String accessToken, String code) throws Exception {
-        rememberTotp(code);
-        var response = post("/api/auth/mfa/backup-codes", bearerJson(accessToken),
-                JSON.writeValueAsString(Map.of("code", code)));
-        if (response.statusCode() == 200) backupCodes(response);
-        return response;
-    }
-
-    @SuppressWarnings("unchecked")
-    List<String> backupCodes(HttpResponse<String> response) {
-        var codes = (List<String>) json(response).get("backupCodes");
-        assertThat(codes).hasSize(10).doesNotHaveDuplicates()
-                .allMatch(code -> code.matches("[ABCDEFGHJKMNPQRSTVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTVWXYZ23456789]{4}"));
-        codes.forEach(code -> { track(code); track(BackupCodes.normalize(code)); });
-        return codes;
-    }
-
-    CaptureSecurityNotifier notifier() { return app.bean(CaptureSecurityNotifier.class); }
-
-    Replaced replace(User user, Enrolled enrolled) throws Exception {
-        var challenge = session(login(user.username(), user.password()), "VERIFICATION_REQUIRED");
-        var replacing = session(useBackupCode(challenge.accessToken(), enrolled.backupCodes().getFirst()),
-                "REPLACEMENT_REQUIRED");
-        var pending = startEnrollment(replacing.accessToken());
-        String secret = (String) pending.get("secret");
-        var response = verifyEnrollment(replacing.accessToken(), pending.get("enrollmentId"), authenticatorCode(secret, 0));
-        return new Replaced(session(response, "VERIFIED"), secret, backupCodes(response),
-                (String) json(response).get("contactNotice"));
-    }
-
-    record Replaced(Session session, String secret, List<String> backupCodes, String contactNotice) {
-        @Override public String toString() { return "Replaced[redacted]"; }
-    }
-
-    /** Uses the application's clock, including an explicitly controlled integration-test clock. */
-    String authenticatorCode(String secret, int offset) {
-        return Totp.code(Base32.decode(secret), Totp.step(app.bean(Clock.class).instant()) + offset);
-    }
-
-    private void rememberTotp(String code) {
-        if (code != null && code.matches("[0-9]{6}")) totpCodes.add(code);
-    }
-
-    private void assertOmitsTotp(String where, String text) {
-        for (String code : totpCodes) {
-            assertThat(Pattern.compile("(?<![A-Za-z0-9])" + code + "(?![A-Za-z0-9])").matcher(text).find())
-                    .as("a submitted TOTP appeared in %s", where).isFalse();
-        }
-    }
-
-    /** The authenticator code for the current 30-second step plus {@code stepOffset}. */
-    static String totp(String base32Secret, int stepOffset) {
-        return Totp.code(Base32.decode(base32Secret), Totp.step(Instant.now()) + stepOffset);
-    }
-
     void grantRole(User user, String role) throws SQLException {
         assertThat(database.update("UPDATE user_roles SET role = ? WHERE user_id = ?", role, userId(user))).isOne();
     }
@@ -614,26 +394,27 @@ final class AuthApi implements AutoCloseable {
                 JSON.writeValueAsString(Map.of("role", role, "rolesVersion", version)));
     }
 
-    record VerifiedStaff(User user, Enrolled enrolled) {
-        String token() { return enrolled.session().accessToken(); }
+    record StaffSession(User user, Session session) {
+        String token() { return session.accessToken(); }
     }
 
-    VerifiedStaff verifiedAdmin() throws Exception {
+    /** A registered User given ADMIN directly in the database, then signed in with their password. */
+    StaffSession signedInAdmin() throws Exception {
         User user = registered();
         grantRole(user, "ADMIN");
-        return new VerifiedStaff(user, enroll(user));
+        var session = signIn(user);
+        assertThat(session.user()).containsEntry("role", "ADMIN");
+        return new StaffSession(user, session);
     }
 
-    /** Uses the real provisioning transaction, once per owned schema, then the real MFA enrollment. */
-    VerifiedStaff verifiedSuperAdmin() throws Exception {
+    /** Uses the real provisioning transaction, once per owned schema, then a password sign-in. */
+    StaffSession signedInSuperAdmin() throws Exception {
         User user = registered();
         assertThat(app.bean(FirstAdminProvisioningService.class).provision(user.username()))
                 .isEqualTo(FirstAdminProvisioningService.Outcome.PROVISIONED);
-        return new VerifiedStaff(user, enroll(user));
-    }
-    /** Clears the User's wrong-code count and lock, as the lockout expiring would. */
-    void clearMfaThrottle(User user) throws SQLException {
-        database.update("DELETE FROM staff_mfa_throttle WHERE user_id = ?", userId(user));
+        var session = signIn(user);
+        assertThat(session.user()).containsEntry("role", "ADMIN");
+        return new StaffSession(user, session);
     }
 
     private static Map<String, String> bearer(String accessToken) {
@@ -653,8 +434,6 @@ final class AuthApi implements AutoCloseable {
         var response = app.send(method, path, headers, body);
         if (response.statusCode() == 204 || response.statusCode() >= 400) {
             assertOmits(response, secrets);
-            assertRecoveryCodesOmitted("response", response.body() + response.headers().map());
-            assertOmitsTotp("error response", response.body());
         }
         return response;
     }
@@ -663,19 +442,12 @@ final class AuthApi implements AutoCloseable {
     void assertLogsOmitSecrets(CapturedOutput output) {
         assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
         assertOmits("captured output", output.getAll(), secrets);
-        assertRecoveryCodesOmitted("captured output", output.getAll());
-        assertOmitsTotp("captured output", output.getAll());
     }
 
     String track(String secret) {
         assertThat(secret).hasSizeGreaterThanOrEqualTo(8);
         secrets.add(secret);
         return secret;
-    }
-
-    void verifyMobile(User user) throws SQLException {
-        assertThat(database.update("UPDATE users SET mobile_verified = TRUE WHERE mobile = ?", user.mobile()))
-                .isOne();
     }
 
     UUID userId(User user) throws SQLException {

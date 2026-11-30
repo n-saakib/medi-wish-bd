@@ -30,7 +30,7 @@ class AdminProfilePerformanceIT {
 
     @Test
     void fullPagesAndAddressBooksHaveConstantBoundedStatementCounts() throws Exception {
-        var admin = api.verifiedAdmin();
+        var admin = api.signedInAdmin();
         var owner = api.registered();
         String ownerToken = api.signIn(owner).accessToken();
         UUID ownerId = api.userId(owner);
@@ -39,9 +39,9 @@ class AdminProfilePerformanceIT {
         String verifier = api.track("synthetic-performance-verifier-" + UUID.randomUUID());
         assertThat(api.database().update("""
                 WITH seeded AS (
-                  INSERT INTO users(id,username,mobile,email,password_hash,mobile_verified,created_at)
+                  INSERT INTO users(id,username,mobile,email,password_hash,created_at)
                   SELECT gen_random_uuid(), ? || lpad(n::text,3,'0'), ? || lpad(n::text,3,'0'),
-                         ? || n::text || '@example.test', ?, false, now()
+                         ? || n::text || '@example.test', ?, now()
                   FROM generate_series(1,60) AS series(n)
                   RETURNING id
                 )

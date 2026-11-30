@@ -40,12 +40,6 @@ databaseChangeLog:
                   constraints:
                     nullable: false
               - column:
-                  name: mobile_verified
-                  type: BOOLEAN
-                  defaultValueBoolean: false
-                  constraints:
-                    nullable: false
-              - column:
                   name: created_at
                   type: TIMESTAMP WITH TIME ZONE
                   defaultValueDate: now()
@@ -262,130 +256,9 @@ databaseChangeLog:
                   name: upper(email)
                   computed: true
   - changeSet:
-      id: 010-staff-mfa
+      id: 010-staff-bootstrap-and-audit
       author: medi-wish
       changes:
-        - createTable:
-            tableName: staff_mfa_factors
-            columns:
-              - column:
-                  name: id
-                  type: UUID
-                  constraints:
-                    primaryKey: true
-                    nullable: false
-              - column:
-                  name: user_id
-                  type: UUID
-                  constraints:
-                    nullable: false
-                    foreignKeyName: fk_staff_mfa_factors_user
-                    references: users(id)
-                    deleteCascade: true
-              - column:
-                  name: status
-                  type: VARCHAR(16)
-                  constraints:
-                    nullable: false
-              - column:
-                  name: secret_ciphertext
-                  type: BYTEA
-                  constraints:
-                    nullable: false
-              - column:
-                  name: secret_nonce
-                  type: BYTEA
-                  constraints:
-                    nullable: false
-              - column:
-                  name: created_at
-                  type: TIMESTAMP WITH TIME ZONE
-                  constraints:
-                    nullable: false
-              - column:
-                  name: pending_expires_at
-                  type: TIMESTAMP WITH TIME ZONE
-              - column:
-                  name: activated_at
-                  type: TIMESTAMP WITH TIME ZONE
-              - column:
-                  name: revoked_at
-                  type: TIMESTAMP WITH TIME ZONE
-              - column:
-                  name: last_used_step
-                  type: BIGINT
-                  defaultValueNumeric: -1
-                  constraints:
-                    nullable: false
-        - sql:
-            sql: >-
-              ALTER TABLE staff_mfa_factors ADD CONSTRAINT ck_staff_mfa_factors_status
-              CHECK (status IN ('PENDING', 'ACTIVE', 'REVOKED'))
-        - sql:
-            sql: CREATE UNIQUE INDEX uq_staff_mfa_active ON staff_mfa_factors (user_id) WHERE status = 'ACTIVE'
-        - sql:
-            sql: CREATE UNIQUE INDEX uq_staff_mfa_pending ON staff_mfa_factors (user_id) WHERE status = 'PENDING'
-        - createTable:
-            tableName: staff_mfa_backup_codes
-            columns:
-              - column:
-                  name: id
-                  type: UUID
-                  constraints:
-                    primaryKey: true
-                    nullable: false
-              - column:
-                  name: factor_id
-                  type: UUID
-                  constraints:
-                    nullable: false
-                    foreignKeyName: fk_staff_mfa_backup_codes_factor
-                    references: staff_mfa_factors(id)
-                    deleteCascade: true
-              - column:
-                  name: code_verifier
-                  type: VARCHAR(255)
-                  constraints:
-                    nullable: false
-              - column:
-                  name: created_at
-                  type: TIMESTAMP WITH TIME ZONE
-                  constraints:
-                    nullable: false
-              - column:
-                  name: consumed_at
-                  type: TIMESTAMP WITH TIME ZONE
-        - createIndex:
-            tableName: staff_mfa_backup_codes
-            indexName: idx_staff_mfa_backup_codes_factor
-            columns:
-              - column:
-                  name: factor_id
-        - createTable:
-            tableName: staff_mfa_throttle
-            columns:
-              - column:
-                  name: user_id
-                  type: UUID
-                  constraints:
-                    primaryKey: true
-                    nullable: false
-                    foreignKeyName: fk_staff_mfa_throttle_user
-                    references: users(id)
-                    deleteCascade: true
-              - column:
-                  name: failed_count
-                  type: INT
-                  constraints:
-                    nullable: false
-              - column:
-                  name: window_started_at
-                  type: TIMESTAMP WITH TIME ZONE
-                  constraints:
-                    nullable: false
-              - column:
-                  name: locked_until
-                  type: TIMESTAMP WITH TIME ZONE
         - createTable:
             tableName: staff_bootstrap
             columns:
@@ -455,22 +328,6 @@ databaseChangeLog:
                   name: subject_user_id
               - column:
                   name: occurred_at
-        - addColumn:
-            tableName: user_sessions
-            columns:
-              - column:
-                  name: mfa_factor_id
-                  type: UUID
-              - column:
-                  name: mfa_verified_at
-                  type: TIMESTAMP WITH TIME ZONE
-        - addForeignKeyConstraint:
-            baseTableName: user_sessions
-            baseColumnNames: mfa_factor_id
-            referencedTableName: staff_mfa_factors
-            referencedColumnNames: id
-            constraintName: fk_user_sessions_mfa_factor
-            onDelete: SET NULL
   - changeSet:
       id: 011-staff-role-changes
       author: medi-wish
@@ -586,39 +443,6 @@ databaseChangeLog:
             sql: >-
               ALTER TABLE users ADD CONSTRAINT ck_users_account_state
               CHECK (account_state IN ('ACTIVE', 'CLOSURE_REQUESTED'))
-        - createTable:
-            tableName: user_mobile_changes
-            columns:
-              - column:
-                  name: id
-                  type: UUID
-                  constraints:
-                    primaryKey: true
-                    nullable: false
-              - column:
-                  name: user_id
-                  type: UUID
-                  constraints:
-                    nullable: false
-                    unique: true
-                    uniqueConstraintName: uk_user_mobile_changes_user
-              - column:
-                  name: new_mobile
-                  type: VARCHAR(11)
-                  constraints:
-                    nullable: false
-              - column:
-                  name: requested_at
-                  type: TIMESTAMP WITH TIME ZONE
-                  constraints:
-                    nullable: false
-        - addForeignKeyConstraint:
-            baseTableName: user_mobile_changes
-            baseColumnNames: user_id
-            referencedTableName: users
-            referencedColumnNames: id
-            constraintName: fk_user_mobile_changes_user
-            onDelete: CASCADE
   - changeSet:
       id: 013-catalog
       author: medi-wish
@@ -895,56 +719,17 @@ databaseChangeLog:
               ALTER TABLE saved_address_changes ADD CONSTRAINT fk_saved_address_changes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
               CREATE INDEX ix_saved_address_changes_user ON saved_address_changes (user_id, changed_at);
   - changeSet:
-      id: 018-staff-mfa-recovery
-      author: medi-wish
-      changes:
-        - addColumn:
-            tableName: user_sessions
-            columns:
-              - column:
-                  name: mfa_replacing_factor_id
-                  type: UUID
-        - addColumn:
-            tableName: staff_mfa_backup_codes
-            columns:
-              - column:
-                  name: consumed_session_id
-                  type: UUID
-        - sql:
-            splitStatements: true
-            sql: |-
-              ALTER TABLE user_sessions ADD CONSTRAINT fk_user_sessions_mfa_replacing_factor FOREIGN KEY (mfa_replacing_factor_id) REFERENCES staff_mfa_factors(id) ON DELETE SET NULL;
-              ALTER TABLE user_sessions ADD CONSTRAINT ck_user_sessions_replacing_unverified CHECK (mfa_replacing_factor_id IS NULL OR mfa_verified_at IS NULL);
-              ALTER TABLE staff_mfa_backup_codes ADD CONSTRAINT ck_staff_mfa_backup_codes_consumed CHECK ((consumed_at IS NULL) = (consumed_session_id IS NULL));
-
-  - changeSet:
-      id: 019-account-email-recovery
+      id: 019-current-password-attempt-limits
       author: medi-wish
       changes:
         - sql:
             splitStatements: true
             sql: |-
-              ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP WITH TIME ZONE;
-              ALTER TABLE users ADD CONSTRAINT ck_users_email_verified_needs_email CHECK (email_verified_at IS NULL OR email IS NOT NULL);
-              CREATE TABLE account_codes (
-                id UUID PRIMARY KEY,
-                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                purpose VARCHAR(32) NOT NULL CONSTRAINT ck_account_codes_purpose CHECK (purpose IN ('EMAIL_VERIFICATION', 'PASSWORD_RESET')),
-                code_hash CHAR(64) NOT NULL,
-                sent_to VARCHAR(320) NOT NULL,
-                created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-                expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-                failed_attempts SMALLINT NOT NULL DEFAULT 0 CONSTRAINT ck_account_codes_attempts CHECK (failed_attempts BETWEEN 0 AND 5),
-                CONSTRAINT uq_account_codes_user_purpose UNIQUE (user_id, purpose),
-                CONSTRAINT ck_account_codes_expiry CHECK (expires_at > created_at)
-              );
-              CREATE TABLE account_code_limits (
-                limit_key VARCHAR(96) PRIMARY KEY,
+              CREATE TABLE current_password_attempt_limits (
+                user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                 window_started_at TIMESTAMP WITH TIME ZONE NOT NULL,
-                attempts INTEGER NOT NULL CONSTRAINT ck_account_code_limits_attempts CHECK (attempts >= 0),
-                last_at TIMESTAMP WITH TIME ZONE NOT NULL
+                attempts INTEGER NOT NULL CONSTRAINT ck_current_password_attempt_limits_attempts CHECK (attempts >= 1)
               );
-              CREATE INDEX ix_account_code_limits_window ON account_code_limits (window_started_at);
   - changeSet:
       id: 020-admin-profile-access
       author: medi-wish

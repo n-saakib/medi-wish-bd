@@ -45,7 +45,7 @@ class SessionServiceTest {
     @BeforeEach
     void setUp() {
         var properties = new AuthProperties(Duration.ofMinutes(15), Duration.ofSeconds(1000), "medi-wish",
-                "medi-wish-api", "unused", new AuthProperties.Cookie(true), TestAuthSettings.mfa(), TestAuthSettings.recovery());
+                "medi-wish-api", "unused", new AuthProperties.Cookie(true), TestAuthSettings.currentPassword());
         var random = new SecureRandom() {
             @Override
             public void nextBytes(byte[] bytes) {
@@ -55,13 +55,16 @@ class SessionServiceTest {
         service = new SessionService(users, sessions, refreshTokens, properties, Clock.fixed(NOW, ZoneOffset.UTC), random);
     }
 
-    @Test void anEmailChangeRevokesOtherSessionsAndKeepsTheRequestingSessionActive() {
-        var kept = session(NOW.plusSeconds(500));
-        var other = session(NOW.plusSeconds(500));
-        when(sessions.findActiveByUserIdForUpdate(user.id())).thenReturn(List.of(kept, other));
-        service.revokeOthersForUser(user.id(), kept.id(), RevocationReason.EMAIL_CHANGED);
-        assertThat(kept.revoked()).isFalse();
-        assertThat(other.revokedReason()).isEqualTo("email-changed");
+    @Test void anEmailOrMobileChangeRevokesOtherSessionsAndKeepsTheRequestingSessionActive() {
+        for (var reason : List.of(RevocationReason.EMAIL_CHANGED, RevocationReason.MOBILE_CHANGED)) {
+            var kept = session(NOW.plusSeconds(500));
+            var other = session(NOW.plusSeconds(500));
+            when(sessions.findActiveByUserIdForUpdate(user.id())).thenReturn(List.of(kept, other));
+            service.revokeOthersForUser(user.id(), kept.id(), reason);
+            assertThat(kept.revoked()).isFalse();
+            assertThat(other.revokedReason())
+                    .isEqualTo(reason == RevocationReason.EMAIL_CHANGED ? "email-changed" : "mobile-changed");
+        }
         verifyNoInteractions(refreshTokens);
     }
 
@@ -79,7 +82,7 @@ class SessionServiceTest {
     }
 
     @Test
-    void passwordSessionLocksTheCurrentRoleBeforeSavingAndUsesItsRestrictedLifetime() {
+    void aStaffPasswordSessionLocksTheCurrentRoleBeforeSavingAndUsesTheFullRefreshLifetime() {
         user.replaceRole(UserRole.MODERATOR);
         when(users.findByIdForShare(user.id())).thenReturn(Optional.of(user));
         var created = service.create(user.id(), user.passwordHash());
@@ -89,8 +92,7 @@ class SessionServiceTest {
         ordered.verify(users).findByIdForShare(user.id());
         ordered.verify(sessions).save(any(UserSession.class));
 
-        assertThat(result.expiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
-        assertThat(result.mfa()).isEqualTo(new SessionService.MfaEvidence(null, null, null));
+        assertThat(result.expiresAt()).isEqualTo(NOW.plusSeconds(1000));
     }
 
     @Test
@@ -99,34 +101,6 @@ class SessionServiceTest {
         assertThatThrownBy(() -> service.create(user.id(), user.passwordHash())).isInstanceOf(AuthenticationRequiredException.class);
         verifyNoInteractions(sessions, refreshTokens);
     }
-    @Test
-    void mfaVerificationRevokesTheRestrictedSessionAndStartsAVerifiedOneWithTheFullLifetime() {
-        var restricted = session(NOW.plusSeconds(60));
-        when(sessions.findByIdForUpdate(restricted.id())).thenReturn(Optional.of(restricted));
-        UUID factorId = UUID.randomUUID();
-
-        var verified = service.upgradeToMfa(restricted.id(), factorId);
-
-        assertThat(restricted.revokedReason()).isEqualTo("mfa-verified");
-        assertThat(verified.sessionId()).isNotEqualTo(restricted.id());
-        assertThat(verified.expiresAt()).isEqualTo(NOW.plusSeconds(1000));
-        assertThat(verified.mfa()).isEqualTo(new SessionService.MfaEvidence(factorId, NOW, null));
-        assertThat(savedTokens().getFirst().tokenHash()).isEqualTo(RefreshTokenHasher.hash(verified.refreshToken()));
-    }
-
-    @Test
-    void aRevokedOrExpiredRestrictedSessionCannotBeUpgraded() {
-        var revoked = session(NOW.plusSeconds(60));
-        revoked.revoke(NOW, RevocationReason.LOGOUT);
-        var expired = session(NOW);
-        for (var session : List.of(revoked, expired)) {
-            when(sessions.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
-            assertThatThrownBy(() -> service.upgradeToMfa(session.id(), UUID.randomUUID()))
-                    .isInstanceOf(AuthenticationRequiredException.class);
-        }
-        verifyNoInteractions(refreshTokens);
-    }
-
     @Test
     void rotationConsumesThePresentedGenerationAndIssuesTheNextForTheRemainingLifetime() {
         var session = session(NOW.plusSeconds(500));
@@ -224,61 +198,6 @@ class SessionServiceTest {
                 () -> service.requireActive(UUID.randomUUID(), user.id(), NOW))) {
             assertThatThrownBy(rejected::run).isInstanceOf(AuthenticationRequiredException.class);
         }
-    }
-
-    @Test
-    void replacementRevokesThePresentingSessionAndBindsANewFixedTenMinuteSession() {
-        var restricted = session(NOW.plusSeconds(60));
-        when(sessions.findByIdForUpdate(restricted.id())).thenReturn(Optional.of(restricted));
-        UUID factor = UUID.randomUUID();
-
-        var replacement = service.startReplacement(restricted.id(), factor);
-
-        assertThat(restricted.revokedReason()).isEqualTo("mfa-replacement-started");
-        assertThat(replacement.sessionId()).isNotEqualTo(restricted.id());
-        assertThat(replacement.expiresAt()).isEqualTo(NOW.plusSeconds(600));
-        assertThat(replacement.mfa()).isEqualTo(new SessionService.MfaEvidence(null, null, factor));
-        var saved = ArgumentCaptor.forClass(UserSession.class);
-        verify(sessions, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
-        var newSession = saved.getAllValues().getLast();
-        when(sessions.findById(newSession.id())).thenReturn(Optional.of(newSession));
-        assertThat(service.requireActive(newSession.id(), user.id(), NOW)).isEqualTo(replacement.mfa());
-        presented(newSession);
-        var refreshed = service.rotate(PRESENTED);
-        assertThat(refreshed.expiresAt()).isEqualTo(replacement.expiresAt());
-        assertThat(refreshed.mfa()).isEqualTo(replacement.mfa());
-    }
-
-    @Test
-    void revokedOrExpiredSessionsCannotStartReplacementAndVerifiedEvidenceCannotBeRebound() {
-        var revoked = session(NOW.plusSeconds(60));
-        revoked.revoke(NOW, RevocationReason.LOGOUT);
-        for (var restricted : List.of(revoked, session(NOW))) {
-            when(sessions.findByIdForUpdate(restricted.id())).thenReturn(Optional.of(restricted));
-            assertThatThrownBy(() -> service.startReplacement(restricted.id(), UUID.randomUUID()))
-                    .isInstanceOf(AuthenticationRequiredException.class);
-        }
-        var verified = session(NOW.plusSeconds(60));
-        verified.markMfaVerified(UUID.randomUUID(), NOW);
-        assertThatThrownBy(() -> verified.markReplacing(UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(refreshTokens);
-    }
-
-    @Test
-    void verifiedReplacementRevokesAllSessionsAndIssuesOnlyOneNewVerifiedSession() {
-        var first = session(NOW.plusSeconds(500));
-        var second = session(NOW.plusSeconds(500));
-        when(sessions.findActiveByUserIdForUpdate(user.id())).thenReturn(List.of(first, second));
-        when(users.getReferenceById(user.id())).thenReturn(user);
-        UUID factor = UUID.randomUUID();
-
-        var verified = service.replaceAllWithVerified(user.id(), factor);
-
-        assertThat(List.of(first, second)).allSatisfy(row -> assertThat(row.revokedReason()).isEqualTo("mfa-replaced"));
-        assertThat(verified.mfa()).isEqualTo(new SessionService.MfaEvidence(factor, NOW, null));
-        assertThat(verified.expiresAt()).isEqualTo(NOW.plusSeconds(1000));
-        assertThat(verified.sessionId()).isNotIn(first.id(), second.id());
-        assertThat(savedTokens()).hasSize(1);
     }
 
     private UserSession session(Instant expiresAt) {

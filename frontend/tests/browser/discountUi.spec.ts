@@ -7,7 +7,7 @@ import {
   allDiscounts, assertAwayFromDhakaMidnight, dateOffset, dhakaToday, dhakaTomorrow, discountApi, discountDialog,
   discountDraft, discountManager, expectLabelledTargets, getDiscountProduct, type DiscountPage, type DiscountStatus,
 } from './discountSupport';
-import { registeredAdmin, signIn, verifiedAdmin } from './support';
+import { register, signedInAdmin, syntheticCustomer } from './support';
 import { apiUrl, checkedTarget, psql, removeRole } from './testApi';
 
 /** List barriers forward unchanged real responses; controlled state/shape probes are explicitly identified below. */
@@ -279,7 +279,7 @@ async function expectFocusRing(page: Page) {
 
 test('E2E-16-09 Discounts navigation admits Admin only; direct Moderator access is bounded',
   { tag: ['@t16', '@t16-T3'] }, async ({ page, browser }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const link = page.getByRole('link', { name: 'Discounts', exact: true });
     await expect(link).toHaveAttribute('href', '/staff/discounts');
     await link.click();
@@ -295,7 +295,7 @@ test('E2E-16-09 Discounts navigation admits Admin only; direct Moderator access 
     } finally { await moderator.context.close(); }
   });
 
-test('E2E-16-09 signed-out and MFA-pending visitors are redirected before any discount request',
+test('E2E-16-09 signed-out visitors and Customers are redirected before any discount request',
   { tag: ['@t16', '@t16-T3'] }, async ({ page }) => {
     const paths: string[] = [];
     page.on('request', (request) => {
@@ -303,17 +303,15 @@ test('E2E-16-09 signed-out and MFA-pending visitors are redirected before any di
     });
     await page.goto('/staff/discounts');
     await expect(page).toHaveURL(/\/sign-in(?:\?|$)/);
-    const admin = await registeredAdmin(page);
-    await signIn(page, admin.username, admin.password);
-    await expect(page).toHaveURL('/staff/mfa/enroll');
+    await register(page, syntheticCustomer());
     await page.goto('/staff/discounts');
-    await expect(page).toHaveURL('/staff/mfa/enroll');
+    await expect(page).toHaveURL('/account');
     expect(paths).toEqual([]);
   });
 
 test('E2E-16-10 @smoke keyboard creates a Category discount; counts, winner, history and reload persist',
   { tag: [...tags, '@smoke'] }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { category, product } = await fixture(admin);
     const before = (await discountApi(admin).list('ACTIVE')).counts.active;
@@ -393,7 +391,7 @@ test('E2E-16-10 @smoke keyboard creates a Category discount; counts, winner, his
 
 test('E2E-16-10 a Product flat discount displays formatted money, fixed target and disabled started date',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { product } = await fixture(admin, '1500.00');
     await page.goto('/staff/discounts');
@@ -424,7 +422,7 @@ test('E2E-16-10 a Product flat discount displays formatted money, fixed target a
 
 test('E2E-16-10 Scheduled edits can start today; all tab counts refresh and dates are inclusive',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { category, product } = await fixture(admin);
     await page.goto('/staff/discounts');
@@ -457,7 +455,7 @@ test('E2E-16-10 Scheduled edits can start today; all tab counts refresh and date
 
 test('E2E-16-10 overlapping flat and percentage discounts show one winner and fall back after edit and End now',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { category, product } = await fixture(admin);
     await discountApi(admin).create(discountDraft('PRODUCT', product.id, { value: '10' }));
@@ -496,7 +494,7 @@ test('E2E-16-10 overlapping flat and percentage discounts show one winner and fa
 
 test('E2E-16-11 End now on a Scheduled discount leaves price and Product history unchanged',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { product } = await fixture(admin);
     const created = await discountApi(admin).create(discountDraft('PRODUCT', product.id, { startsOn: dhakaTomorrow() }));
@@ -523,7 +521,7 @@ test('E2E-16-11 End now on a Scheduled discount leaves price and Product history
 
 test('E2E-16-12 editing a started discount rejects a typed past End date before PUT',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     const created = await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -554,7 +552,7 @@ test('E2E-16-12 editing a started discount rejects a typed past End date before 
 
 test('E2E-16-11 edit and confirmed End now refresh counts and derived history; cancel does nothing',
   { tag: tags }, async ({ page, actors }) => {
-    const operator = await verifiedAdmin(page);
+    const operator = await signedInAdmin(page);
     const admin = await actors('admin');
     const { category, product } = await fixture(admin);
     const created = await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -626,7 +624,7 @@ const invalidValues = [
 for (const { kind, value, error } of invalidValues) {
   test(`E2E-16-12 client rejects ${kind} value ${JSON.stringify(value)} before mutation and links/focuses the field`,
     { tag: tags }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const category = await createCategory(await actors('admin'));
       await page.goto('/staff/discounts');
       const dialog = await openNew(page, category.name);
@@ -646,7 +644,7 @@ for (const { kind, value, error } of invalidValues) {
 
 test('E2E-16-12 required target/value/date and invalid date ordering focus the first invalid field without POST',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const category = await createCategory(await actors('admin'));
     await page.goto('/staff/discounts');
     await discountManager(page).newDiscount.click();
@@ -680,7 +678,7 @@ test('E2E-16-12 required target/value/date and invalid date ordering focus the f
 
 test('E2E-16-12 stale error preserves typed intent; Reload shows the current revision, then reapplying saves',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     const api = discountApi(admin);
@@ -716,7 +714,7 @@ test('E2E-16-12 stale error preserves typed intent; Reload shows the current rev
 
 test('E2E-16-12 naturally ended fixture rejects an open-dialog edit without a version change and preserves input',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     const created = await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -760,7 +758,7 @@ test('E2E-16-12 naturally ended fixture rejects an open-dialog edit without a ve
 
 test('E2E-16-12 product flat exceeding price retains the draft and reports the bounded API error',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { product } = await fixture(admin);
     await page.goto('/staff/discounts');
@@ -779,7 +777,7 @@ test('E2E-16-12 product flat exceeding price retains the draft and reports the b
 
 test('E2E-16-12 a role removed mid-session denies a save without discarding input or writing discounts',
   { tag: tags }, async ({ page, actors }) => {
-    const operator = await verifiedAdmin(page);
+    const operator = await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     const before = await discountApi(admin).list('ACTIVE');
@@ -795,7 +793,7 @@ test('E2E-16-12 a role removed mid-session denies a save without discarding inpu
 
 test('E2E-16-12 a failed list read shows Retry and preserves usable navigation after recovery',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -810,7 +808,7 @@ test('E2E-16-12 a failed list read shows Retry and preserves usable navigation a
 
 test('E2E-16-12 picker Retry keeps usable keyboard focus during loading and respects user movement',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     await createCategory(admin);
     await page.goto('/staff/discounts');
@@ -874,7 +872,7 @@ test('E2E-16-12 picker Retry keeps usable keyboard focus during loading and resp
 
 test('E2E-16-12 malformed enum list response shows bounded Retry and recovers with real data',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -905,7 +903,7 @@ test('E2E-16-12 malformed enum list response shows bounded Retry and recovers wi
 
 test('E2E-16-12 cancelled scheduled create retries its lost committed response with the same id and intent',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     await page.goto('/staff/discounts');
@@ -939,7 +937,7 @@ test('E2E-16-12 cancelled scheduled create retries its lost committed response w
 
 test('E2E-16-12 lost update and End responses replay the same body without another version increment',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     const created = await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -977,7 +975,7 @@ test('E2E-16-12 lost update and End responses replay the same body without anoth
 
 test('E2E-16-12 pending Save blocks repeat submission until the actual API response arrives',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     await page.goto('/staff/discounts');
@@ -1004,7 +1002,7 @@ test('E2E-16-12 pending Save blocks repeat submission until the actual API respo
 for (const command of ['update', 'end'] as const) {
   test(`E2E-16-12 pending ${command} prevents repeated command before its real response arrives`,
     { tag: tags }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const admin = await actors('admin');
       const category = await createCategory(admin);
       const created = await discountApi(admin).create(discountDraft('CATEGORY', category.id));
@@ -1041,7 +1039,7 @@ for (const command of ['update', 'end'] as const) {
 
 test('E2E-16-10 the manager pages 20 real rows, keeps counts across tabs and preserves keyboard pager focus',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const mark = token();
     const names = new Set<string>();
@@ -1144,7 +1142,7 @@ test('E2E-16-10 the manager pages 20 real rows, keeps counts across tabs and pre
 
 test('E2E-16-10 state-only list boundary: loading then empty copy for each tab without assuming an empty database',
   { tag: tags }, async ({ page }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const reads = await interceptApiOperations(page, listRoute, 'GET', [200, 200, 200], async (terminal, index) => {
       if (index === 0) return; // The test holds the initial terminal 200 to inspect loading.
       const body = await terminal.response.json() as { counts: { active: number; scheduled: number } };
@@ -1175,7 +1173,7 @@ test('E2E-16-10 state-only list boundary: loading then empty copy for each tab w
 
 test('E2E-16-12 delayed Active read cannot overwrite the latest Scheduled tab or its counts',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const category = await createCategory(admin);
     await discountApi(admin).create(discountDraft('CATEGORY', category.id, { startsOn: dhakaTomorrow() }));
@@ -1225,7 +1223,7 @@ test('E2E-16-12 delayed Active read cannot overwrite the latest Scheduled tab or
 
 test('E2E-16-12 product picker ignores an earlier search response delivered after the latest real search',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { category, product: first } = await fixture(admin);
     const second = await activeProduct(admin, medicineDraft(category.id), '100.00');
@@ -1261,7 +1259,7 @@ test('E2E-16-12 product picker ignores an earlier search response delivered afte
 
 test('E2E-16-12 scope switch clears Product selection and ignores its delayed search before Category save',
   { tag: tags }, async ({ page, actors }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const { category: categoryA, product: productA } = await fixture(admin);
     const { category: categoryB, product: productB } = await fixture(admin);
@@ -1331,7 +1329,7 @@ for (const width of [375, 1280]) {
     test.use({ viewport: { width, height: 800 } });
     test('E2E-16-10 list and dialog remain labelled, usable and within the viewport',
       { tag: tags }, async ({ page, actors }) => {
-        await verifiedAdmin(page);
+        await signedInAdmin(page);
         const admin = await actors('admin');
         const category = await createCategory(admin, `Long ${token()} ${'x'.repeat(60)}`);
         await discountApi(admin).create(discountDraft('CATEGORY', category.id));

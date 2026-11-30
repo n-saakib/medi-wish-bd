@@ -6,8 +6,8 @@ import {
   roleChangeRows, signInAgain, storedRoles,
 } from './apiSession';
 import {
-  enroll, register, registeredAdmin, registerThroughApi, signIn, signInWithCode, syntheticCustomer, verifiedAdmin,
-  verifiedModerator, verifiedSuperAdmin, type Customer,
+  register, registeredAdmin, registerThroughApi, signIn, signInStaff, syntheticCustomer, signedInAdmin,
+  signedInModerator, signedInSuperAdmin, type Customer,
 } from './support';
 import { apiLogPath, apiUrl, grantRole, makeSuperAdmin, sessionStates } from './testApi';
 
@@ -27,11 +27,11 @@ const refusedMessage = 'This role change is not allowed.';
 const adminNote = 'Only the Super Admin can change the Admin role.';
 const selfNote = /^You can[’']t change your own role\.$/;
 const superAdminNote = /^The Super Admin[’']s role can[’']t be changed\.$/;
-const footerNote = 'Saving signs this person out everywhere. Staff roles need an authenticator before they work.';
+const footerNote = 'Saving signs this person out everywhere.';
 /** Who made a change whose actor no longer exists (`actorUsername` null), in the Change history. */
 const deletedActor = 'a deleted account';
 /** The radios' accessible names, lowest role first. */
-const optionNames = ['Customer', 'Delivery person', 'Moderator · requires authenticator', 'Admin · requires authenticator'];
+const optionNames = ['Customer', 'Delivery person', 'Moderator', 'Admin'];
 type RoleOption = 'Customer' | 'Delivery person' | 'Moderator' | 'Admin';
 const allOptions: RoleOption[] = ['Customer', 'Delivery person', 'Moderator', 'Admin'];
 
@@ -99,8 +99,7 @@ function roleGroup(page: Page): Locator {
 
 /** One radio of the **Role** radio group. */
 function roleOption(page: Page, role: RoleOption): Locator {
-  const name = role === 'Moderator' || role === 'Admin' ? `${role} · requires authenticator` : role;
-  return roleGroup(page).getByRole('radio', { name, exact: true });
+  return roleGroup(page).getByRole('radio', { name: role, exact: true });
 }
 
 function saveButton(page: Page): Locator {
@@ -225,20 +224,20 @@ function recordRoleRequests(page: Page): string[] {
 
 test('E2E-08-29 StaffHome links Admins, and only Admins, to Users and roles', { tag: ['@t08', '@t08-T5'] },
   async ({ page, browser }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await openUsersFromStaffHome(page);
 
     const moderatorPage = await secondBrowser(browser);
-    await verifiedModerator(moderatorPage);
+    await signedInModerator(moderatorPage);
     await expect(moderatorPage.getByRole('region', { name: 'Staff access verified' })).toBeVisible();
     await expect(moderatorPage.getByRole('link', { name: 'Users and roles' })).toHaveCount(0);
     await moderatorPage.context().close();
   });
 
-test('E2E-08-30 an Admin sets Moderator; the target’s browser is signed out and must enroll (I1)',
+test('E2E-08-30 an Admin sets Moderator; the target’s browser is signed out and signs in to /staff (I1)',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, browser }) => {
     test.setTimeout(180_000);
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
     const target = syntheticCustomer();
     const targetPage = await secondBrowser(browser);
     await register(targetPage, target);
@@ -254,7 +253,6 @@ test('E2E-08-30 an Admin sets Moderator; the target’s browser is signed out an
       const row = userRow(page, target.username);
       await expect(row).toHaveCount(1);
       await expect(row.getByText('Customer', { exact: true })).toBeVisible();
-      await expect(row.getByText('Not required', { exact: true })).toBeVisible();
       await openUser(page, target.username);
       await expect(page.getByText(/^Joined [A-Z][a-z]{2} \d{4}$/)).toBeVisible();
       await expect(roleOption(page, 'Customer')).toBeChecked();
@@ -279,11 +277,9 @@ test('E2E-08-30 an Admin sets Moderator; the target’s browser is signed out an
       await expect(historyItems(page)).toHaveCount(1);
     });
 
-    await test.step('the target’s next page load goes to sign-in; signing in asks for authenticator setup', async () => {
+    await test.step('the target’s next page load goes to sign-in; the password alone opens /staff', async () => {
       await expectSignedOut(targetPage);
-      await signIn(targetPage, target.username, target.password);
-      await enroll(targetPage);
-      await targetPage.getByRole('button', { name: 'I’ve saved them' }).click();
+      await signInStaff(targetPage, target);
       await expectStaffRole(targetPage, 'Moderator');
     });
 
@@ -294,13 +290,13 @@ test('E2E-08-30 an Admin sets Moderator; the target’s browser is signed out an
     await targetPage.context().close();
   });
 
-test('E2E-08-31 a verified Moderator sees the access-denied state on both pages and no user data',
+test('E2E-08-31 a signed-in Moderator sees the access-denied state on both pages and no user data',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, request }) => {
     const customer = await registerThroughApi(request);
     const owner = await apiStaff(request, 'ADMIN');
     const customerId = (await findUser(owner.session, customer.username)).id;
     await owner.session.dispose();
-    await verifiedModerator(page);
+    await signedInModerator(page);
 
     for (const path of ['/admin/users', `/admin/users/${customerId}`]) {
       await page.goto(path);
@@ -314,7 +310,7 @@ test('E2E-08-31 a verified Moderator sees the access-denied state on both pages 
     }
   });
 
-test('E2E-08-32 the pages send signed-out visitors to sign-in, Customers to their account and restricted staff to MFA',
+test('E2E-08-32 the pages send signed-out visitors to sign-in, Customers to their account and let a fresh Admin in',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, browser }) => {
     const id = randomUUID();
     for (const path of ['/admin/users', `/admin/users/${id}`]) {
@@ -330,10 +326,10 @@ test('E2E-08-32 the pages send signed-out visitors to sign-in, Customers to thei
 
     const staffPage = await secondBrowser(browser);
     const admin = await registeredAdmin(staffPage);
-    await signIn(staffPage, admin.username, admin.password);
-    await expect(staffPage).toHaveURL('/staff/mfa/enroll');
+    await signInStaff(staffPage, admin);
     await staffPage.goto('/admin/users');
-    await expect(staffPage).toHaveURL('/staff/mfa/enroll');
+    await expect(staffPage).toHaveURL('/admin/users');
+    await expect(usersTable(staffPage)).toBeVisible();
     await staffPage.context().close();
   });
 
@@ -347,9 +343,9 @@ test('E2E-08-33 the list searches by username prefix, filters by role, shows the
     }
     grantRole(users[3].username, 'MODERATOR');
     grantRole(users[4].username, 'DELIVERY_PERSON');
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await openUsersFromStaffHome(page);
-    for (const header of ['User', 'Role', 'Staff MFA', 'Joined']) {
+    for (const header of ['User', 'Role', 'Joined']) {
       await expect(usersTable(page).getByRole('columnheader', { name: header, exact: true })).toBeVisible();
     }
 
@@ -373,14 +369,12 @@ test('E2E-08-33 the list searches by username prefix, filters by role, shows the
       const moderatorRow = userRow(page, users[3].username);
       await expect(moderatorRow.getByText('Moderator', { exact: true })).toBeVisible();
       await expect(moderatorRow.getByText('Customer', { exact: true })).toHaveCount(0);
-      await expect(moderatorRow.getByText('Setup pending', { exact: true })).toBeVisible();
 
       await roleFilter(page).selectOption({ label: 'Delivery person' });
       await page.getByRole('button', { name: 'Search', exact: true }).click();
       const deliveryRow = userRow(page, users[4].username);
       await expect(usersTable(page).getByRole('link', { name: /^Open / })).toHaveCount(1);
       await expect(deliveryRow.getByText('Delivery person', { exact: true })).toBeVisible();
-      await expect(deliveryRow.getByText('Not required', { exact: true })).toBeVisible();
 
       // Customer matches the stored role only: the Moderator and the Delivery person are not listed.
       await roleFilter(page).selectOption({ label: 'Customer' });
@@ -404,7 +398,7 @@ test('E2E-08-34 an ordinary Admin sees why options are disabled: the Admin optio
     grantRole(otherAdmin.username, 'ADMIN');
     const owner = await registerThroughApi(request);
     makeSuperAdmin(owner.username);
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
 
     await test.step('a Customer: four radios, lowest first; Admin disabled with the reason as text and description', async () => {
       await openUser(page, customer.username);
@@ -449,7 +443,7 @@ test('E2E-08-34 an ordinary Admin sees why options are disabled: the Admin optio
 test('E2E-08-35 the Super Admin makes a Customer an Admin and back through the page', { tag: ['@t08', '@t08-T5'] },
   async ({ page, request }) => {
     const customer = await registerThroughApi(request);
-    const owner = await verifiedSuperAdmin(page);
+    const owner = await signedInSuperAdmin(page);
 
     await openUser(page, owner.username);
     await expect(page.getByText('Super Admin', { exact: true })).toBeVisible();
@@ -463,7 +457,7 @@ test('E2E-08-35 the Super Admin makes a Customer an Admin and back through the p
     await expect(historyItems(page).first()).toHaveText(historyLine('Customer', 'Admin', owner.username));
     expect(storedRoles(customer.username)).toEqual(['ADMIN']);
     const promoted = await ApiSession.signIn(customer);
-    expect(promoted.mfa).toBe('ENROLLMENT_REQUIRED');
+    expect((await promoted.call('GET', '/api/staff/me')).status()).toBe(200);
     await promoted.dispose();
 
     await saveRole(page, customer.username, 'Customer');
@@ -476,7 +470,7 @@ test('E2E-08-35 the Super Admin makes a Customer an Admin and back through the p
 test('E2E-08-36 a stale page shows the stale alert with Reload, and saving after the reload works',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, request }) => {
     const customer = await registerThroughApi(request);
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await openUser(page, customer.username);
     const id = detailId(page);
 
@@ -501,7 +495,7 @@ test('E2E-08-36 a stale page shows the stale alert with Reload, and saving after
 test('E2E-08-37 a refused change shows the refused alert: the Super Admin moved while the page was open',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, request }) => {
     const customer = await registerThroughApi(request);
-    await verifiedSuperAdmin(page);
+    await signedInSuperAdmin(page);
     await openUser(page, customer.username);
     await expect(roleOption(page, 'Admin')).toBeEnabled();
 
@@ -519,7 +513,7 @@ test('E2E-08-37 a refused change shows the refused alert: the Super Admin moved 
 
 test('E2E-08-38 an unknown or malformed User id shows the not-found state; a malformed one calls no API',
   { tag: ['@t08', '@t08-T5'] }, async ({ page }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const requests = recordRoleRequests(page);
 
     await page.goto(`/admin/users/${randomUUID()}`);
@@ -535,7 +529,7 @@ test('E2E-08-38 an unknown or malformed User id shows the not-found state; a mal
 
 test('E2E-08-39 the admin pages are served with Cache-Control: no-store', { tag: ['@t08', '@t08-T5'] },
   async ({ page }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     for (const path of ['/admin/users', `/admin/users/${randomUUID()}`]) {
       const response = await page.goto(path);
       // Observe the guarded page before starting the next full navigation.
@@ -549,7 +543,7 @@ test('E2E-08-39 the admin pages are served with Cache-Control: no-store', { tag:
 test('E2E-08-40 Save role shows Saving… and a double click sends one request', { tag: ['@t08', '@t08-T5'] },
   async ({ page, request }) => {
     const customer = await registerThroughApi(request);
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await openUser(page, customer.username);
     const requests = recordRoleRequests(page);
 
@@ -565,7 +559,7 @@ test('E2E-08-40 Save role shows Saving… and a double click sends one request',
 test('E2E-08-41 a failed list or detail request shows the generic error alert; loading again recovers',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, request }) => {
     const customer = await registerThroughApi(request);
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await page.goto('/admin/users');
     await expect(usersTable(page)).toBeVisible();
 
@@ -596,7 +590,7 @@ test('E2E-08-41 a failed list or detail request shows the generic error alert; l
 test('E2E-08-54 a save that fails before reaching the server clears Saving…, and a retry applies it once',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, request }) => {
     const target = await apiCustomer(request);
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
     await openUser(page, target.user.username);
     const requests = recordRoleRequests(page);
 
@@ -620,12 +614,12 @@ test('E2E-08-54 a save that fails before reaching the server clears Saving…, a
     await target.session.dispose();
   });
 
-test('E2E-08-42 demoting a verified Moderator to Customer signs them out; re-promotion asks for their kept authenticator (R7)',
+test('E2E-08-42 demoting a Moderator to Customer signs them out; re-promotion restores /staff after a password sign-in (R7)',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, browser }) => {
     test.setTimeout(180_000);
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
     const moderatorPage = await secondBrowser(browser);
-    const moderator = await verifiedModerator(moderatorPage);
+    const moderator = await signedInModerator(moderatorPage);
 
     await test.step('select Customer: the Moderator is signed out and comes back as a Customer', async () => {
       await openUser(page, moderator.username);
@@ -638,22 +632,22 @@ test('E2E-08-42 demoting a verified Moderator to Customer signs them out; re-pro
       await expect(moderatorPage).toHaveURL('/account');
     });
 
-    await test.step('select Moderator again: signed out, then a code from the same authenticator opens /staff', async () => {
+    await test.step('select Moderator again: signed out, then the password alone opens /staff', async () => {
       await saveRole(page, moderator.username, 'Moderator');
       await expectSignedOut(moderatorPage);
-      await signInWithCode(moderatorPage, moderator);
+      await signInStaff(moderatorPage, moderator);
       await expectStaffRole(moderatorPage, 'Moderator');
     });
 
     await page.goto('/admin/users');
     await search(page, moderator.username);
-    await expect(userRow(page, moderator.username).getByText('Enrolled', { exact: true })).toBeVisible();
+    await expect(userRow(page, moderator.username).getByText('Moderator', { exact: true })).toBeVisible();
     await moderatorPage.context().close();
   });
 
-test('E2E-08-43 setting Delivery person signs the target out but adds no MFA and no staff access (AC4)',
+test('E2E-08-43 setting Delivery person signs the target out but adds no staff access (AC4)',
   { tag: ['@t08', '@t08-T5'] }, async ({ page, browser }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const target = syntheticCustomer();
     const targetPage = await secondBrowser(browser);
     await register(targetPage, target);
@@ -663,7 +657,6 @@ test('E2E-08-43 setting Delivery person signs the target out but adds no MFA and
     await page.goto('/admin/users');
     await search(page, target.username);
     await expect(userRow(page, target.username).getByText('Delivery person', { exact: true })).toBeVisible();
-    await expect(userRow(page, target.username).getByText('Not required', { exact: true })).toBeVisible();
 
     await expectSignedOut(targetPage);
     await signIn(targetPage, target.username, target.password);
@@ -682,7 +675,7 @@ test('E2E-08-44 an Admin demoted to Customer while the detail page is open canno
   { tag: ['@t08', '@t08-T6'] }, async ({ page, request }) => {
     const owner = await apiSuperAdmin(request);
     const customer = await registerThroughApi(request);
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
     await openUser(page, customer.username);
     const customerId = detailId(page);
 
@@ -700,7 +693,7 @@ test('E2E-08-44 an Admin demoted to Customer while the detail page is open canno
 test('E2E-08-55 a save whose response is lost after the commit is retried from the page as a no-op: one audit row, one revocation',
   { tag: ['@t08', '@t08-T6'] }, async ({ page, request }) => {
     const target = await apiCustomer(request);
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
     await openUser(page, target.user.username);
     const requests = recordRoleRequests(page);
 
@@ -712,7 +705,7 @@ test('E2E-08-55 a save whose response is lost after the commit is retried from t
     await expect(roleCard(page).getByRole('button', { name: 'Saving…' })).toHaveCount(0);
     expect(sessionStates(target.user.username)).toEqual(['role-changed']);
     // The target signs in again between the lost response and the retry: that session must survive the retry.
-    expect(await signInAgain(target)).toBe('ENROLLMENT_REQUIRED');
+    await signInAgain(target);
 
     // The page still holds the loaded version 0, so the retry sends the same role and version: rule 2 (the current
     // role) comes before the version check and answers 200 with no change.
@@ -741,7 +734,7 @@ test('E2E-08-45 usernames, contacts, passwords and searches stay out of every UR
     // Every outgoing request of the page, to any host: documents, scripts, data and API calls.
     page.on('request', (outgoing) => requestUrls.push(outgoing.url()));
     page.on('console', (message) => consoleText.push(message.text()));
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
 
     await openUsersFromStaffHome(page);
     await search(page, prefix);
@@ -761,13 +754,12 @@ test('E2E-08-45 usernames, contacts, passwords and searches stay out of every UR
       local: Object.entries(localStorage), session: Object.entries(sessionStorage), history: history.state,
     }));
 
-    // Every secret of both target Users and of the acting Admin (including their authenticator key), and the search
+    // Every secret of both target Users and of the acting Admin and the search
     // term, checked against every surface where it must not appear. The pages show usernames by design (the list rows,
     // the detail heading and the history), so page text is checked for the others.
     const people = [...users.map((user) => ['target', user] as const), ['Admin', admin] as const];
     const secrets: (readonly [string, string])[] = people.flatMap(([who, user]) => [[`${who} username`, user.username],
       [`${who} mobile`, user.mobile], [`${who} email`, user.email], [`${who} password`, user.password]] as const);
-    secrets.push(['Admin authenticator key', admin.authenticator.key]);
     const surfaces: Record<string, string> = {
       'request URLs': requestUrls.join('\n'), 'page URLs': pageUrls.join('\n'), storage, console: consoleText.join('\n'),
       'API log': readFileSync(apiLogPath, 'utf8'),
@@ -799,7 +791,7 @@ test('E2E-08-53 a change whose actor no longer exists shows in the history as ma
     expect((await readUserRoles(other.session, id)).roleChanges.map(({ actorUsername }) => actorUsername)).toEqual([null]);
     await other.session.dispose();
 
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await openUser(page, customer.username);
     await expect(roleOption(page, 'Delivery person')).toBeChecked();
     await expect(historyItems(page)).toHaveCount(1);
@@ -813,7 +805,7 @@ test('E2E-08-53 a change whose actor no longer exists shows in the history as ma
 test('E2E-08-46 an Admin sets Moderator from the Users and roles page, and a Customer is kept out',
   { tag: ['@t08', '@t08-T7', '@smoke'] }, async ({ page, browser, request }) => {
     const customer = await registerThroughApi(request);
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     await openUsersFromStaffHome(page);
     await openUser(page, customer.username);
     await saveRole(page, customer.username, 'Moderator');
@@ -866,7 +858,7 @@ for (const [id, width] of [['47', 375], ['48', 1280]] as const) {
     { tag: ['@t08', '@t08-T7'] }, async ({ page, request }) => {
       await page.setViewportSize({ width, height: 800 });
       const customer = await registerThroughApi(request);
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
 
       await page.goto('/admin/users');
       await expectAccessiblePage(page, usersTable(page));
@@ -901,7 +893,7 @@ for (const [id, width] of [['47', 375], ['48', 1280]] as const) {
 test('E2E-08-49 the §1 demo script runs end to end in two browsers', { tag: ['@t08', '@t08-T8'] },
   async ({ page, browser, request }) => {
     test.setTimeout(300_000);
-    const owner = await verifiedSuperAdmin(page);
+    const owner = await signedInSuperAdmin(page);
     const demo = syntheticCustomer(uniquePrefix('demo.mod'));
     const demoPage = await secondBrowser(browser);
     await register(demoPage, demo);
@@ -913,11 +905,9 @@ test('E2E-08-49 the §1 demo script runs end to end in two browsers', { tag: ['@
       await expect(historyItems(page).first()).toHaveText(historyLine('Customer', 'Moderator', owner.username));
     });
 
-    await test.step('the second browser is signed out, then enrolls and reaches /staff as a Moderator', async () => {
+    await test.step('the second browser is signed out, then signs in with the password and reaches /staff as a Moderator', async () => {
       await expectSignedOut(demoPage);
-      await signIn(demoPage, demo.username, demo.password);
-      await enroll(demoPage);
-      await demoPage.getByRole('button', { name: 'I’ve saved them' }).click();
+      await signInStaff(demoPage, demo);
       await expectStaffRole(demoPage, 'Moderator');
     });
 
@@ -943,9 +933,7 @@ test('E2E-08-49 the §1 demo script runs end to end in two browsers', { tag: ['@
 
     await test.step('as the second Admin, Admin is disabled and the Super Admin row is locked and labelled', async () => {
       const secondPage = await secondBrowser(browser);
-      await signIn(secondPage, second.username, second.password);
-      await enroll(secondPage);
-      await secondPage.getByRole('button', { name: 'I’ve saved them' }).click();
+      await signInStaff(secondPage, second);
       await openUsersFromStaffHome(secondPage);
       await openUser(secondPage, demo.username);
       await expect(roleOption(secondPage, 'Admin')).toBeDisabled();

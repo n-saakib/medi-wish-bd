@@ -1,15 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { expect, request as apiRequest, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import {
-  awayFromDhakaMidnight, copy, dhakaDate, expectError, expectNoStore, expectProfile, mobileChangePath, profilePath,
-  type MfaStatus, ProfileApi, profileWritableTables, registerByApi, setAccountState, signInByApi, storedProfile,
-  syntheticDigits, syntheticMobile,
+  awayFromDhakaMidnight, copy, dhakaDate, expectError, expectProfile, profilePath, ProfileApi, profileWritableTables,
+  registerByApi, setAccountState, signInByApi, storedProfile, syntheticDigits, syntheticMobile,
 } from './profileSupport';
 import { syntheticCustomer, type Customer } from './support';
-import {
-  apiUrl, checkedTarget, frontendUrl, grantRole, markMobileVerified, psql, tableFingerprints,
-} from './testApi';
-import { totpCode, totpStep } from './totp';
+import { apiUrl, checkedTarget, frontendUrl, grantRole, psql, sessionStates, tableFingerprints } from './testApi';
 
 /**
  * Ticket 11 API-level acceptance tests against the real test API and PostgreSQL 18. Every profile test passes once the
@@ -44,23 +40,29 @@ function postRegistration(api: APIRequestContext, customer: Customer): Promise<A
   return api.post(`${apiUrl}/api/auth/register`, { data: { username, mobile, email, password } });
 }
 
-/** The four editable fields at a version, with `null` for anything not given. */
-function rawEdit(version: number, fields: { fullName?: string | null; email?: string | null; dateOfBirth?: string | null } = {}) {
-  return { fullName: null, email: null, dateOfBirth: null, ...fields, version };
+type EditFields = { fullName?: string | null; email?: string | null; mobile?: unknown; dateOfBirth?: string | null };
+
+/**
+ * The five editable fields at a version: `null` for an optional field not given and the User's stored mobile, which
+ * the edit always carries, unless `fields` sets it. No `currentPassword` is added.
+ */
+function rawEdit(user: ProfileApi, version: number, fields: EditFields = {}) {
+  return { fullName: null, email: null, mobile: storedProfile(user.user.username).mobile, dateOfBirth: null, ...fields, version };
 }
 
-/** Owner-aware valid edits preserve the stored email and supply the fixture password only for an email change. */
-function edit(user: ProfileApi, version: number,
-  fields: { fullName?: string | null; email?: string | null; dateOfBirth?: string | null; currentPassword?: string | null } = {}) {
+/** Owner-aware valid edits keep the stored email and add the fixture password only for an email or mobile change. */
+function edit(user: ProfileApi, version: number, fields: EditFields & { currentPassword?: string } = {}) {
   const current = storedProfile(user.user.username);
-  const body = { ...rawEdit(version), email: current.email, ...fields };
-  if (!Object.hasOwn(fields, 'currentPassword') && (body.email?.trim().toLowerCase() || null) !== current.email) {
-    Object.assign(body, { currentPassword: user.user.password });
+  const body: Record<string, unknown> = { ...rawEdit(user, version), email: current.email, ...fields };
+  const email = (body.email as string | null)?.trim().toLowerCase() || null;
+  const mobile = typeof body.mobile === 'string' ? body.mobile.trim() : body.mobile;
+  if (!Object.hasOwn(fields, 'currentPassword') && (email !== current.email || mobile !== current.mobile)) {
+    body.currentPassword = user.user.password;
   }
   return body;
 }
 
-/** The JSON body limit of the profile write routes, in bytes (the backend's `AuthRequestBodyLimitFilter`, plan §4.4). */
+/** The JSON body limit of the profile write route, in bytes (the backend's `AuthRequestBodyLimitFilter`, plan §4.4). */
 const bodyLimit = 16 * 1024;
 
 /**
@@ -74,15 +76,12 @@ function paddedJson(value: object, bytes: number): string {
   return `{${' '.repeat(padding)}${json.slice(1)}`;
 }
 
-/** Every profile route with a body that would change something, for authorization checks. */
+/** Both profile routes, the write with a body that would change something, for authorization checks. */
 function everyRoute(api: APIRequestContext, headers: Record<string, string>): Promise<APIResponse>[] {
   return [
     api.get(`${apiUrl}${profilePath}`, { headers }),
     api.put(`${apiUrl}${profilePath}`, { headers: { ...headers, 'Content-Type': 'application/json' },
-      data: JSON.stringify(rawEdit(0, { fullName: 'Intruder' })) }),
-    api.post(`${apiUrl}${mobileChangePath}`, { headers: { ...headers, 'Content-Type': 'application/json' },
-      data: JSON.stringify({ mobile: syntheticMobile() }) }),
-    api.delete(`${apiUrl}${mobileChangePath}`, { headers }),
+      data: JSON.stringify({ fullName: 'Intruder', email: null, mobile: syntheticMobile(), dateOfBirth: null, version: 0 }) }),
   ];
 }
 
@@ -95,39 +94,40 @@ function storedRoles(username: string): string[] {
 }
 
 /**
- * Registers a User, makes `role` their only role and enrolls an authenticator in a request context of their own, and
- * returns a client on the MFA-verified session. The context keeps that session's refresh cookie, which no other
- * sign-in can replace, so the client renews the 10-second access token through the refresh route and the session
- * stays verified however long the test runs. The caller disposes `client.api`.
+ * Registers a User, makes `role` their only role and signs them in with the password in a request context of their
+ * own, and returns a client on that session. The context keeps the session's refresh cookie, so the client renews the
+ * 10-second access token through the refresh route however long the test runs. The caller disposes `client.api`.
  */
-async function verifiedStaff(role: 'ADMIN' | 'MODERATOR'): Promise<ProfileApi> {
+async function staffOnOwnSession(role: 'ADMIN' | 'MODERATOR'): Promise<ProfileApi> {
   const api = await apiRequest.newContext();
   try {
     const member = await registerByApi(api);
     grantRole(member.username, role);
     const signedIn = await signInByApi(api, member.username, member.password);
-    const session = await signedIn.json() as { accessToken: string; mfa: MfaStatus };
-    expect(session.mfa).toBe('ENROLLMENT_REQUIRED');
-    return await enrollStaff(ProfileApi.onSession(api, member, session));
+    expect(signedIn.status()).toBe(200);
+    return ProfileApi.onSession(api, member, await signedIn.json() as { accessToken: string });
   } catch (error) {
     await api.dispose();
     throw error;
   }
 }
 
-/** Enrolls the authenticator of an enrollment-restricted staff session, retaining its own refresh context. */
-async function enrollStaff(staff: ProfileApi): Promise<ProfileApi> {
-  const enrollment = await staff.api.post(`${apiUrl}/api/auth/mfa/enrollment`, { headers: await staff.headers() });
-  expect(enrollment.status()).toBe(201);
-  const { enrollmentId, secret } = await enrollment.json() as { enrollmentId: string; secret: string };
-  const verified = await staff.api.post(`${apiUrl}/api/auth/mfa/enrollment/verify`, {
-    headers: { ...await staff.headers(), 'Content-Type': 'application/json' },
-    data: JSON.stringify({ enrollmentId, code: totpCode(secret, totpStep()) }),
-  });
-  expect(verified.status()).toBe(200);
-  const session = await verified.json() as { accessToken: string; mfa: MfaStatus };
-  expect(session.mfa).toBe('VERIFIED');
-  return ProfileApi.onSession(staff.api, staff.user, session);
+/** A second session of `customer`, as from another device: its own context and access token. */
+async function otherDevice(customer: Customer): Promise<{ api: APIRequestContext; token: string }> {
+  const api = await apiRequest.newContext();
+  const signedIn = await signInByApi(api, customer.username, customer.password);
+  expect(signedIn.status()).toBe(200);
+  return { api, token: (await signedIn.json() as { accessToken: string }).accessToken };
+}
+
+/** How many of `username`'s sessions were revoked for `reason`. */
+function revokedFor(username: string, reason: string): number {
+  return sessionStates(username).filter((state) => state === reason).length;
+}
+
+/** The profile read with a fixed access token, so a revoked session cannot quietly renew it. */
+function readWith(api: APIRequestContext, token: string): Promise<APIResponse> {
+  return api.get(`${apiUrl}${profilePath}`, { headers: { Authorization: `Bearer ${token}` } });
 }
 
 /**
@@ -139,19 +139,17 @@ async function expectNoForeignProfile(api: APIRequestContext, intruder: ProfileA
   const own = await intruder.profile();
   expect(own.username).toBe(intruder.user.username);
   const json = await intruder.headers({ 'Content-Type': 'application/json' });
-  const change = JSON.stringify(rawEdit(own.version, { fullName: 'Intruder Was Here' }));
+  const change = JSON.stringify(rawEdit(intruder, own.version, { fullName: 'Intruder Was Here' }));
 
   const probes = await Promise.all([
     api.get(`${apiUrl}/api/user/${victimId}/profile`, { headers: json }),
     api.put(`${apiUrl}/api/user/${victimId}/profile`, { headers: json, data: change }),
-    api.post(`${apiUrl}/api/user/${victimId}/mobile-change`, { headers: json, data: JSON.stringify({ mobile: syntheticMobile() }) }),
-    api.delete(`${apiUrl}/api/user/${victimId}/mobile-change`, { headers: json }),
     api.get(`${apiUrl}/api/user/${victimUsername}/profile`, { headers: json }),
     api.get(`${apiUrl}/api/users/${victimId}`, { headers: json }),
     api.get(`${apiUrl}${profilePath}?userId=${victimId}`, { headers: json }),
     api.get(`${apiUrl}${profilePath}?username=${victimUsername}`, { headers: json }),
     api.put(`${apiUrl}${profilePath}?userId=${victimId}`, { headers: json, data: change }),
-    api.delete(`${apiUrl}${mobileChangePath}?userId=${victimId}`, { headers: json }),
+    api.put(`${apiUrl}${profilePath}?username=${victimUsername}`, { headers: json, data: change }),
   ]);
   for (const probe of probes) {
     const text = await probe.text();
@@ -166,15 +164,13 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request, customer);
 
     expect(await user.profile()).toEqual({
-      username: customer.username, fullName: null, mobile: customer.mobile, mobileVerified: false, pendingMobile: null,
-      email: customer.email, emailVerified: false, dateOfBirth: null, accountState: 'ACTIVE', version: 0,
+      username: customer.username, fullName: null, mobile: customer.mobile, email: customer.email, dateOfBirth: null,
+      accountState: 'ACTIVE', version: 0,
     });
     const me = await request.get(`${apiUrl}/api/user/me`, { headers: await user.headers() });
-    expect(await me.json()).toEqual({
-      username: customer.username, mobile: customer.mobile, email: customer.email, mobileVerified: false,
-    });
+    expect(await me.json()).toEqual({ username: customer.username, mobile: customer.mobile, email: customer.email, role: 'CUSTOMER' });
     expect(storedProfile(customer.username)).toMatchObject({
-      fullName: null, dateOfBirth: null, profileVersion: 0, accountState: 'ACTIVE', pendingChanges: [],
+      fullName: null, dateOfBirth: null, profileVersion: 0, accountState: 'ACTIVE',
     });
   });
 
@@ -188,18 +184,17 @@ test.describe('Ticket 11 profile API', () => {
     })), 200);
 
     expect(saved).toEqual({
-      username: customer.username, fullName: 'Demo Profile', mobile: customer.mobile, mobileVerified: false,
-      pendingMobile: null, email: `demo.${tag}@example.test`, emailVerified: false, dateOfBirth: '1990-05-01', accountState: 'ACTIVE',
-      version: 1,
+      username: customer.username, fullName: 'Demo Profile', mobile: customer.mobile, email: `demo.${tag}@example.test`,
+      dateOfBirth: '1990-05-01', accountState: 'ACTIVE', version: 1,
     });
     expect(await user.profile()).toEqual(saved);
     const me = await request.get(`${apiUrl}/api/user/me`, { headers: await user.headers() });
     expect(await me.json()).toEqual({
-      username: customer.username, mobile: customer.mobile, email: `demo.${tag}@example.test`, mobileVerified: false,
+      username: customer.username, mobile: customer.mobile, email: `demo.${tag}@example.test`, role: 'CUSTOMER',
     });
     expect(storedProfile(customer.username)).toMatchObject({
       username: customer.username, fullName: 'Demo Profile', email: `demo.${tag}@example.test`,
-      dateOfBirth: '1990-05-01', profileVersion: 1, mobile: customer.mobile, pendingChanges: [],
+      dateOfBirth: '1990-05-01', profileVersion: 1, mobile: customer.mobile,
     });
   });
 
@@ -207,7 +202,8 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request);
     await user.save({ fullName: 'To Be Cleared', email: `clear.${hex()}@example.test`, dateOfBirth: '1985-01-31' });
 
-    const cleared = await expectProfile(await user.put({ fullName: '   ', email: '  ', dateOfBirth: null, version: 1, currentPassword: user.user.password }), 200);
+    const cleared = await expectProfile(await user.put({ fullName: '   ', email: '  ', mobile: user.user.mobile,
+      dateOfBirth: null, version: 1, currentPassword: user.user.password }), 200);
 
     expect(cleared).toMatchObject({ fullName: null, email: null, dateOfBirth: null, version: 2 });
     const me = await request.get(`${apiUrl}/api/user/me`, { headers: await user.headers() });
@@ -247,7 +243,7 @@ test.describe('Ticket 11 profile API', () => {
     const before = storedProfile(user.user.username);
     for (const refused of ['z'.repeat(101), `A${' '.repeat(99)}B`, `A${' '.repeat(100)}B`,
       'A\u0007B', 'A\nB', 'A\r\nB', 'A\tB', 'A\u0000B']) {
-      await expectError(await user.put(rawEdit(version, { fullName: refused })), 400, 'INVALID_REQUEST');
+      await expectError(await user.put(rawEdit(user, version, { fullName: refused, email: before.email })), 400, 'INVALID_REQUEST');
       expect(storedProfile(user.user.username)).toEqual(before);
     }
     expect(storedProfile(user.user.username)).toMatchObject({ fullName: 'নুসরাত জাহান', profileVersion: version });
@@ -278,7 +274,8 @@ test.describe('Ticket 11 profile API', () => {
       '.a@example.test', 'a.@example.test', 'a@-example.test', 'a@example-.test', 'a@example..test', 'a@example.test.',
       'ä@example.test', 'a@exämple.test',
     ]) {
-      await expectError(await user.put(rawEdit(version, { email: refused })), 400, 'INVALID_REQUEST');
+      await expectError(await user.put({ ...rawEdit(user, version, { email: refused }), currentPassword: user.user.password }),
+        400, 'INVALID_REQUEST');
     }
     expect(storedProfile(user.user.username)).toMatchObject({ email: kept, profileVersion: version });
   });
@@ -293,16 +290,17 @@ test.describe('Ticket 11 profile API', () => {
       version = saved.version;
     }
 
+    const email = storedProfile(user.user.username).email;
     for (const refused of ['1899-12-31', dhakaDate(1), '1990-5-1', '1990-02-30', '1990-13-01', 'yesterday', 19900501]) {
-      const response = await user.put({ fullName: 'Dob Tester', email: null, dateOfBirth: refused, version });
+      const response = await user.put({ fullName: 'Dob Tester', email, mobile: user.user.mobile, dateOfBirth: refused, version });
       await expectError(response, 400, 'INVALID_REQUEST');
     }
     expect(storedProfile(user.user.username)).toMatchObject({ dateOfBirth: null, profileVersion: version });
   });
 
-  test('E2E-11-08 the edit needs four required fields and permits an optional typed current password', t4, async ({ request }) => {
+  test('E2E-11-08 the edit needs five required fields and permits an optional typed current password', t4, async ({ request }) => {
     const user = await ProfileApi.register(request);
-    const valid = rawEdit(0, { fullName: 'Shape Tester', email: user.user.email });
+    const valid = rawEdit(user, 0, { fullName: 'Shape Tester', email: user.user.email });
 
     for (const key of Object.keys(valid)) {
       const missing: Record<string, unknown> = { ...valid };
@@ -314,19 +312,22 @@ test.describe('Ticket 11 profile API', () => {
       await expectError(await user.put({ ...valid, version }), 400, 'INVALID_REQUEST');
     }
     // Nor of a number or a boolean into a text field.
-    for (const wrong of [{ fullName: 42 }, { fullName: true }, { email: 42 }, { email: false }]) {
+    for (const wrong of [{ fullName: 42 }, { fullName: true }, { email: 42 }, { email: false }, { mobile: 17123456789 },
+      { mobile: true }, { mobile: null }]) {
       await expectError(await user.put({ ...valid, ...wrong }), 400, 'INVALID_REQUEST');
     }
-    for (const extra of ['username', 'mobile', 'mobileVerified', 'emailVerified', 'pendingMobile', 'accountState', 'id', 'profileVersion']) {
+    for (const extra of ['username', 'mobileVerified', 'emailVerified', 'pendingMobile', 'accountState', 'id', 'profileVersion']) {
       await expectError(await user.put({ ...valid, [extra]: extra.endsWith('Verified') ? true : 'x' }), 400,
         'INVALID_REQUEST');
     }
     expect(storedProfile(user.user.username)).toMatchObject({ fullName: null, profileVersion: 0 });
-    for (const currentPassword of [42, true, {}, [], 'p'.repeat(129)]) {
+    // The optional password is a string of at most 128 characters when present; null is refused, not ignored.
+    for (const currentPassword of [null, 42, true, {}, [], 'p'.repeat(129)]) {
       await expectError(await user.put({ ...valid, currentPassword }), 400, 'INVALID_REQUEST');
     }
-    // Null is a permitted wire type; unchanged email does not need a password.
-    expect((await expectProfile(await user.put({ ...valid, currentPassword: null }), 200)).fullName).toBe('Shape Tester');
+    // A typed password is permitted even though an unchanged email and mobile do not need one.
+    expect((await expectProfile(await user.put({ ...valid, currentPassword: 'p'.repeat(128) }), 200)).fullName)
+      .toBe('Shape Tester');
 
     // The same body without the refused parts is accepted, so the refusals above came from the shape alone.
     expect((await expectProfile(await user.put(valid), 200)).fullName).toBe('Shape Tester');
@@ -337,50 +338,37 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request, customer);
     const other = `other.${hex()}`;
 
-    await expectError(await user.put({ username: other, fullName: null, email: null, dateOfBirth: null, version: 0 }),
-      400, 'INVALID_REQUEST');
-    await expectError(await user.put({ fullName: 'A', email: null, dateOfBirth: null, version: 0, mobileVerified: true,
+    await expectError(await user.put({ ...rawEdit(user, 0, { email: customer.email }), username: other }), 400, 'INVALID_REQUEST');
+    await expectError(await user.put({ ...rawEdit(user, 0, { fullName: 'A', email: customer.email }), mobileVerified: true,
       username: 'x', accountState: 'ACTIVE' }), 400, 'INVALID_REQUEST');
 
     expect(storedProfile(customer.username)).toMatchObject({
-      username: customer.username, fullName: null, mobileVerified: false, accountState: 'ACTIVE', profileVersion: 0,
+      username: customer.username, fullName: null, accountState: 'ACTIVE', profileVersion: 0,
     });
     await expectError(await signInByApi(request, other, customer.password), 401, 'AUTHENTICATION_FAILED');
     expect((await user.profile()).username).toBe(customer.username);
   });
 
-  test('E2E-11-10 malformed, mistyped and oversized bodies are refused on both write routes', t4, async ({ request }) => {
+  test('E2E-11-10 malformed, mistyped and oversized bodies are refused on the write route', t4, async ({ request }) => {
     const user = await ProfileApi.register(request);
-    const validEdit = rawEdit(0, { fullName: 'Padded Name', email: user.user.email });
-    const validStage = { mobile: syntheticMobile() };
-    // Valid bodies one byte over the limit: only the body limit can refuse them.
+    const validEdit = rawEdit(user, 0, { fullName: 'Padded Name', email: user.user.email });
+    // A valid body one byte over the limit: only the body limit can refuse it.
     const oversizedEdit = paddedJson(validEdit, bodyLimit + 1);
-    const oversizedStage = paddedJson(validStage, bodyLimit + 1);
 
     for (const [body, contentType] of [
       [oversizedEdit, 'application/json'],
-      [JSON.stringify(rawEdit(0, { fullName: 'Plain Text' })), 'text/plain'],
+      [JSON.stringify(validEdit), 'text/plain'],
       ['{', 'application/json'],
       ['[]', 'application/json'],
       ['', 'application/json'],
     ]) {
       await expectError(await user.put(body, contentType), 400, 'INVALID_REQUEST');
     }
-    for (const [body, contentType] of [
-      [oversizedStage, 'application/json'],
-      [JSON.stringify({ mobile: syntheticMobile() }), 'text/plain'],
-      ['{', 'application/json'],
-      ['', 'application/json'],
-    ]) {
-      await expectError(await user.stage(body, contentType), 400, 'INVALID_REQUEST');
-    }
-    expect(storedProfile(user.user.username)).toMatchObject({ fullName: null, profileVersion: 0, pendingChanges: [] });
+    expect(storedProfile(user.user.username)).toMatchObject({ fullName: null, profileVersion: 0 });
 
-    // The same bodies padded to exactly the limit are accepted, so the oversized refusals came from the size alone.
+    // The same body padded to exactly the limit is accepted, so the oversized refusal came from the size alone.
     expect(await expectProfile(await user.put(paddedJson(validEdit, bodyLimit)), 200))
       .toMatchObject({ fullName: 'Padded Name', version: 1 });
-    expect((await expectProfile(await user.stage(paddedJson(validStage, bodyLimit)), 202)).pendingMobile)
-      .toBe(validStage.mobile);
   });
 
   test('E2E-11-11 an email another User holds, in any letter case, is refused as DUPLICATE_USER', t4, async ({ request }) => {
@@ -402,11 +390,13 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request);
     await expectProfile(await user.put(edit(user, 0, { fullName: 'Tab A' })), 200);
 
-    await expectError(await user.put(rawEdit(0, { fullName: 'Tab B' })), 409, 'STALE_UPDATE', copy.staleApi);
+    await expectError(await user.put(rawEdit(user, 0, { fullName: 'Tab B', email: user.user.email })), 409, 'STALE_UPDATE',
+      copy.staleApi);
+    // A mobile change from the stale screen is refused the same way, before its password is checked.
+    await expectError(await user.put(edit(user, 0, { mobile: syntheticMobile(), currentPassword: 'not-the-password' })),
+      409, 'STALE_UPDATE', copy.staleApi);
 
-    expect(storedProfile(user.user.username)).toMatchObject({ fullName: 'Tab A', profileVersion: 1 });
-    // Staging a mobile carries no version, so a stale profile screen can still stage (P5).
-    expect((await expectProfile(await user.stage({ mobile: syntheticMobile() }), 202)).version).toBe(1);
+    expect(storedProfile(user.user.username)).toMatchObject({ fullName: 'Tab A', mobile: user.user.mobile, profileVersion: 1 });
   });
 
   test('E2E-11-13 an identical save, even with an old version after a lost response, is a no-op', t4, async ({ request }) => {
@@ -465,60 +455,61 @@ test.describe('Ticket 11 profile API', () => {
     expect(holders).toHaveLength(1);
   });
 
-  test('E2E-11-17 a staged mobile is pending: the current mobile, /api/user/me and the version are unchanged', t4, async ({ request }) => {
+  test('E2E-11-17 a mobile change with the current password applies at once: profile, /api/user/me and sign-in', t4, async ({ request }) => {
     const customer = syntheticCustomer();
     const user = await ProfileApi.register(request, customer);
-    await user.save({ fullName: 'Staged Tester' });
+    await user.save({ fullName: 'Mobile Mover' });
     const newMobile = syntheticMobile();
 
-    const staged = await expectProfile(await user.stage({ mobile: newMobile }), 202);
+    const saved = await expectProfile(await user.put(edit(user, 1, { fullName: 'Mobile Mover', mobile: newMobile })), 200);
 
-    expect(staged).toMatchObject({
-      mobile: customer.mobile, mobileVerified: false, pendingMobile: newMobile, fullName: 'Staged Tester', version: 1,
-    });
-    expect(await user.profile()).toEqual(staged);
+    expect(saved).toMatchObject({ mobile: newMobile, fullName: 'Mobile Mover', version: 2 });
+    expect(await user.profile()).toEqual(saved);
     const me = await request.get(`${apiUrl}/api/user/me`, { headers: await user.headers() });
-    expect(await me.json()).toEqual({
-      username: customer.username, mobile: customer.mobile, email: customer.email, mobileVerified: false,
-    });
-    const stored = storedProfile(customer.username);
-    expect(stored).toMatchObject({ mobile: customer.mobile, mobileVerified: false, profileVersion: 1 });
-    expect(stored.pendingChanges.map(({ newMobile: mobile }) => mobile)).toEqual([newMobile]);
+    expect(await me.json()).toEqual({ username: customer.username, mobile: newMobile, email: customer.email, role: 'CUSTOMER' });
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: newMobile, profileVersion: 2 });
+
+    const byNewMobile = await signInByApi(request, newMobile, customer.password);
+    expect(byNewMobile.status()).toBe(200);
+    expect((await byNewMobile.json() as { user: unknown }).user)
+      .toEqual({ username: customer.username, mobile: newMobile, email: customer.email, role: 'CUSTOMER' });
+    await expectError(await signInByApi(request, customer.mobile, customer.password), 401, 'AUTHENTICATION_FAILED');
   });
 
-  test('E2E-11-18 sign-in keeps using the current verified mobile while a change is pending', t4, async ({ request }) => {
+  test('E2E-11-18 a missing or wrong current password refuses an email or mobile change and changes nothing', t4, async ({ request }) => {
     const customer = syntheticCustomer();
     const user = await ProfileApi.register(request, customer);
-    markMobileVerified(customer.username);
-    const newMobile = syntheticMobile();
-    await expectProfile(await user.stage({ mobile: newMobile }), 202);
+    const before = storedProfile(customer.username);
+    const changes: EditFields[] = [{ mobile: syntheticMobile() }, { email: `moved.${hex()}@example.test` }];
 
-    const byCurrent = await signInByApi(request, customer.mobile, customer.password);
-    expect(byCurrent.status()).toBe(200);
-    expect((await byCurrent.json() as { user: unknown }).user).toEqual({
-      username: customer.username, mobile: customer.mobile, email: customer.email, mobileVerified: true,
-    });
-    await expectError(await signInByApi(request, newMobile, customer.password), 401, 'AUTHENTICATION_FAILED');
-    expect(await user.profile()).toMatchObject({ mobile: customer.mobile, mobileVerified: true, pendingMobile: newMobile });
-  });
-
-  test('E2E-11-19 a new mobile keeps the registration format: exactly 11 digits after trimming, not the current one', t4, async ({ request }) => {
-    const customer = syntheticCustomer();
-    const user = await ProfileApi.register(request, customer);
-
-    for (const refused of [{ mobile: '' }, { mobile: '   ' }, { mobile: syntheticDigits(10) }, { mobile: syntheticDigits(12) },
-      { mobile: `+88${syntheticDigits(11)}` }, { mobile: `${syntheticDigits(10)}x` }, { mobile: '0171-2345678' },
-      { mobile: '0171 2345678' }, { mobile: '০১৭১২৩৪৫৬৭৮' }, { mobile: '０１７１２３４５６７８' }, { mobile: 17123456789 },
-      { mobile: true }, { mobile: customer.mobile }, { mobile: `  ${customer.mobile}  ` }, {}, { mobile: null },
-      { mobile: syntheticMobile(), mobileVerified: true }, { mobile: syntheticMobile(), username: 'x' }]) {
-      await expectError(await user.stage(refused), 400, 'INVALID_REQUEST');
+    // A missing key, a blank and a wrong password are each refused (null is a shape error, see E2E-11-08).
+    for (const [index, password] of [undefined, '', '   ', `${customer.password}x`].entries()) {
+      const body = edit(user, 0, { ...changes[index % 2], currentPassword: password });
+      if (password === undefined) delete body.currentPassword;
+      await expectError(await user.put(body), 400, 'CURRENT_PASSWORD_INVALID', copy.currentPasswordApi);
+      expect(storedProfile(customer.username)).toEqual(before);
     }
-    expect(storedProfile(customer.username).pendingChanges).toEqual([]);
+    // The name-only part of an edit never needs the password.
+    expect((await user.save({ fullName: 'Still Editable' })).version).toBe(1);
+  });
 
-    // Only trimmed, as at registration: no +880 canonicalization before Ticket 61 (P12).
+  test('E2E-11-19 a new mobile keeps the registration format: exactly 11 digits after trimming', t4, async ({ request }) => {
+    const customer = syntheticCustomer();
+    const user = await ProfileApi.register(request, customer);
+
+    for (const mobile of ['', '   ', syntheticDigits(10), syntheticDigits(12), `+88${syntheticDigits(11)}`,
+      `${syntheticDigits(10)}x`, '0171-2345678', '0171 2345678', '০১৭১২৩৪৫৬৭৮', '０１７１２３４５６７８']) {
+      await expectError(await user.put(edit(user, 0, { mobile })), 400, 'INVALID_REQUEST');
+    }
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, profileVersion: 0 });
+
+    // The User's own number, padded, is the same number: a no-op without a password.
+    expect(await expectProfile(await user.put(rawEdit(user, 0, { email: customer.email, mobile: `  ${customer.mobile}  ` })), 200))
+      .toMatchObject({ mobile: customer.mobile, version: 0 });
+    // Only trimmed, as at registration: no +880 canonicalization (P12).
     const trimmed = syntheticMobile();
-    expect((await expectProfile(await user.stage({ mobile: `\t ${trimmed}  ` }), 202)).pendingMobile).toBe(trimmed);
-    expect(storedProfile(customer.username).pendingChanges.map(({ newMobile }) => newMobile)).toEqual([trimmed]);
+    expect((await expectProfile(await user.put(edit(user, 0, { mobile: `\t ${trimmed}  ` })), 200)).mobile).toBe(trimmed);
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: trimmed, profileVersion: 1 });
   });
 
   test('E2E-11-20 a mobile that belongs to another User is refused as DUPLICATE_USER', t4, async ({ request }) => {
@@ -526,91 +517,109 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request);
 
     for (const mobile of [other.mobile, ` ${other.mobile} `]) {
-      const refused = await expectError(await user.stage({ mobile }), 409, 'DUPLICATE_USER', copy.duplicateUser);
+      const refused = await expectError(await user.put(edit(user, 0, { mobile })), 409, 'DUPLICATE_USER', copy.duplicateUser);
       expect(JSON.stringify(refused)).not.toContain(other.mobile);
     }
-    expect(storedProfile(user.user.username).pendingChanges).toEqual([]);
-    expect((await user.profile()).pendingMobile).toBeNull();
+    expect(storedProfile(user.user.username)).toMatchObject({ mobile: user.user.mobile, profileVersion: 0 });
+    // A wrong password is reported before the duplicate check, so the refusal reveals nothing about the number.
+    await expectError(await user.put(edit(user, 0, { mobile: other.mobile, currentPassword: 'not-the-password' })), 400,
+      'CURRENT_PASSWORD_INVALID');
   });
 
-  test('E2E-11-21 a pending number reserves nothing: two Users may stage it and a new User may register it', t4, async ({ request }) => {
+  test('E2E-11-21 two Users racing to the same new mobile: one succeeds, one is DUPLICATE_USER', t4, async ({ request }) => {
     const [first, second] = await Promise.all([ProfileApi.register(request), ProfileApi.register(request)]);
+    await Promise.all([first.bearer(), second.bearer()]);
     const contested = syntheticMobile();
 
-    expect((await expectProfile(await first.stage({ mobile: contested }), 202)).pendingMobile).toBe(contested);
-    expect((await expectProfile(await second.stage({ mobile: contested }), 202)).pendingMobile).toBe(contested);
-    await registerByApi(request, { ...syntheticCustomer(), mobile: contested });
+    const answers = await Promise.all([first.put(edit(first, 0, { mobile: contested })), second.put(edit(second, 0, { mobile: contested }))]);
 
-    // Now the number belongs to a User: staging it again is refused and the earlier pending change stays.
-    await expectError(await first.stage({ mobile: contested }), 409, 'DUPLICATE_USER', copy.duplicateUser);
-    expect((await first.profile()).pendingMobile).toBe(contested);
+    expect(answers.map((answer) => answer.status()).sort()).toEqual([200, 409]);
+    await expectError(answers.find((answer) => answer.status() === 409)!, 409, 'DUPLICATE_USER', copy.duplicateUser);
+    expect([first, second].filter(({ user }) => storedProfile(user.username).mobile === contested)).toHaveLength(1);
   });
 
-  test('E2E-11-22 a newer stage replaces the pending change with a new one', t4, async ({ request }) => {
-    const user = await ProfileApi.register(request);
-    const [second, third] = [syntheticMobile(), syntheticMobile()];
-
-    await expectProfile(await user.stage({ mobile: second }), 202);
-    const [original] = storedProfile(user.user.username).pendingChanges;
-    expect((await expectProfile(await user.stage({ mobile: third }), 202)).pendingMobile).toBe(third);
-    const [replacement] = storedProfile(user.user.username).pendingChanges;
-    expect(storedProfile(user.user.username).pendingChanges).toHaveLength(1);
-    expect(replacement.newMobile).toBe(third);
-    expect(replacement.id).not.toBe(original.id);
-
-    // Staging the same number again is still a new change, so a verification of the old one cannot apply.
-    await expectProfile(await user.stage({ mobile: third }), 202);
-    const pending = storedProfile(user.user.username).pendingChanges;
-    expect(pending).toHaveLength(1);
-    expect(pending[0].id).not.toBe(replacement.id);
-  });
-
-  test('E2E-11-23 cancelling a pending change answers 204 and is idempotent', t4, async ({ request }) => {
+  test('E2E-11-22 a mobile or email change signs out the other sessions at once and keeps the current one', t4, async ({ request }) => {
     const customer = syntheticCustomer();
     const user = await ProfileApi.register(request, customer);
-    const nothingPending = await user.cancel();
-    expect(nothingPending.status()).toBe(204);
-    await expectProfile(await user.stage({ mobile: syntheticMobile() }), 202);
+    await user.bearer();
 
-    const cancelled = await user.cancel();
+    for (const [change, reason] of [[{ mobile: syntheticMobile() }, 'mobile-changed'],
+      [{ email: `moved.${hex()}@example.test` }, 'email-changed']] as const) {
+      const device = await otherDevice(customer);
+      try {
+        expect((await readWith(device.api, device.token)).status()).toBe(200);
+        const version = storedProfile(customer.username).profileVersion;
+        const revoked = revokedFor(customer.username, reason);
+        await expectProfile(await user.put(edit(user, version, change)), 200);
 
-    expect(cancelled.status()).toBe(204);
-    expect((await cancelled.body()).length).toBe(0);
-    expectNoStore(cancelled);
-    expect(await user.profile()).toMatchObject({ mobile: customer.mobile, pendingMobile: null });
-    expect(storedProfile(customer.username).pendingChanges).toEqual([]);
-    expect((await user.cancel()).status()).toBe(204);
+        await expectError(await readWith(device.api, device.token), 401, 'AUTHENTICATION_REQUIRED');
+        expect(revokedFor(customer.username, reason)).toBeGreaterThan(revoked);
+        expect((await user.profile()).username).toBe(customer.username);
+      } finally {
+        await device.api.dispose();
+      }
+    }
+    // One change of both email and mobile revokes once, under the email reason.
+    const device = await otherDevice(customer);
+    try {
+      const version = storedProfile(customer.username).profileVersion;
+      const [byEmail, byMobile] = [revokedFor(customer.username, 'email-changed'), revokedFor(customer.username, 'mobile-changed')];
+      await expectProfile(await user.put(edit(user, version, { mobile: syntheticMobile(), email: `both.${hex()}@example.test` })), 200);
+      await expectError(await readWith(device.api, device.token), 401, 'AUTHENTICATION_REQUIRED');
+      expect(revokedFor(customer.username, 'email-changed')).toBeGreaterThan(byEmail);
+      expect(revokedFor(customer.username, 'mobile-changed')).toBe(byMobile);
+    } finally {
+      await device.api.dispose();
+    }
   });
 
-  test('E2E-11-24 two concurrent stages leave exactly one pending change', t4, async ({ request }) => {
+  test('E2E-11-23 a full name or date of birth change needs no password and signs out no session', t4, async ({ request }) => {
+    const customer = syntheticCustomer();
+    const user = await ProfileApi.register(request, customer);
+    const device = await otherDevice(customer);
+    try {
+      const revoked = () => sessionStates(customer.username).filter((state) => state !== 'active');
+      const before = revoked();
+      await expectProfile(await user.put(rawEdit(user, 0, { fullName: 'Quiet Edit', email: customer.email, dateOfBirth: '1980-01-01' })), 200);
+      expect((await readWith(device.api, device.token)).status()).toBe(200);
+      expect(revoked()).toEqual(before);
+    } finally {
+      await device.api.dispose();
+    }
+  });
+
+  test('E2E-11-24 two concurrent mobile changes from one version: one succeeds, one is STALE_UPDATE', t4, async ({ request }) => {
     const user = await ProfileApi.register(request);
     await user.bearer();
     const numbers = [syntheticMobile(), syntheticMobile()];
 
-    const answers = await Promise.all(numbers.map((mobile) => user.stage({ mobile })));
+    const answers = await Promise.all(numbers.map((mobile) => user.put(edit(user, 0, { mobile }))));
 
-    for (const answer of answers) await expectProfile(answer, 202);
-    const pending = storedProfile(user.user.username).pendingChanges;
-    expect(pending).toHaveLength(1);
-    expect(numbers).toContain(pending[0].newMobile);
-    expect((await user.profile()).pendingMobile).toBe(pending[0].newMobile);
+    expect(answers.map((answer) => answer.status()).sort()).toEqual([200, 409]);
+    await expectError(answers.find((answer) => answer.status() === 409)!, 409, 'STALE_UPDATE', copy.staleApi);
+    const stored = storedProfile(user.user.username);
+    expect(numbers).toContain(stored.mobile);
+    expect(stored.profileVersion).toBe(1);
   });
 
-  test('E2E-11-25 no HTTP route verifies or applies a staged mobile', t4, async ({ request }) => {
+  test('E2E-11-25 the removed mobile-change, verification, reset and authenticator routes run no handler', t4, async ({ request }) => {
     const customer = syntheticCustomer();
     const user = await ProfileApi.register(request, customer);
-    const newMobile = syntheticMobile();
-    await expectProfile(await user.stage({ mobile: newMobile }), 202);
     const json = await user.headers({ 'Content-Type': 'application/json' });
+    const newMobile = syntheticMobile();
 
     const attempts: [string, Promise<APIResponse>][] = [
-      ['POST verify', request.post(`${apiUrl}${mobileChangePath}/verify`, { headers: json, data: JSON.stringify({ code: '123456' }) })],
-      ['POST activate', request.post(`${apiUrl}${mobileChangePath}/activate`, { headers: json, data: '{}' })],
-      ['POST confirm', request.post(`${apiUrl}${mobileChangePath}/confirm`, { headers: json, data: JSON.stringify({ code: '123456' }) })],
-      ['PUT mobile-change', request.put(`${apiUrl}${mobileChangePath}`, { headers: json, data: JSON.stringify({ mobile: newMobile }) })],
+      ['POST mobile-change', request.post(`${apiUrl}/api/user/me/mobile-change`, { headers: json, data: JSON.stringify({ mobile: newMobile }) })],
+      ['DELETE mobile-change', request.delete(`${apiUrl}/api/user/me/mobile-change`, { headers: json })],
+      ['POST mobile-change verify', request.post(`${apiUrl}/api/user/me/mobile-change/verify`, { headers: json, data: JSON.stringify({ code: '123456' }) })],
+      ['POST email-verification', request.post(`${apiUrl}/api/user/me/email-verification`, { headers: json, data: '{}' })],
+      ['POST email-verification confirm', request.post(`${apiUrl}/api/user/me/email-verification/confirm`, { headers: json, data: JSON.stringify({ code: '123456' }) })],
+      ['POST password-reset request', request.post(`${apiUrl}/api/auth/password-reset/request`, { headers: json, data: JSON.stringify({ email: customer.email }) })],
+      ['POST password-reset confirm', request.post(`${apiUrl}/api/auth/password-reset/confirm`, { headers: json, data: '{}' })],
+      ['POST mfa enrollment', request.post(`${apiUrl}/api/auth/mfa/enrollment`, { headers: json, data: '{}' })],
+      ['POST mfa verify', request.post(`${apiUrl}/api/auth/mfa/verify`, { headers: json, data: JSON.stringify({ code: '123456' }) })],
       ['PATCH profile', request.patch(`${apiUrl}${profilePath}`, { headers: json, data: JSON.stringify({ mobile: newMobile }) })],
       ['PUT /api/user/me', request.put(`${apiUrl}/api/user/me`, { headers: json, data: JSON.stringify({ mobile: newMobile }) })],
-      ['POST /api/user/me/mobile', request.post(`${apiUrl}/api/user/me/mobile`, { headers: json, data: JSON.stringify({ mobile: newMobile }) })],
     ];
     // Only an answer that shows no handler ran is accepted: refused before dispatch by the deny-all rule (401 for a
     // path the Bearer filter does not cover, 403 for one it does) or no such path or method (404, 405). A 400, 409,
@@ -624,8 +633,7 @@ test.describe('Ticket 11 profile API', () => {
       await expectError(answer, answer.status(), noRoute[answer.status()]);
     }
 
-    expect(await user.profile()).toMatchObject({ mobile: customer.mobile, mobileVerified: false, pendingMobile: newMobile });
-    expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, mobileVerified: false });
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, email: customer.email, profileVersion: 0 });
   });
 
   test('E2E-11-26 a closing account can be read but every edit is ACCOUNT_CLOSING, even from a stale screen', t4, async ({ request }) => {
@@ -633,25 +641,21 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request, customer);
     const other = await registerByApi(request);
     const saved = await user.save({ fullName: 'Closing Soon', dateOfBirth: '1970-06-15' });
-    const pendingMobile = syntheticMobile();
-    await expectProfile(await user.stage({ mobile: pendingMobile }), 202);
     const before = storedProfile(customer.username);
 
     setAccountState(customer.username, 'CLOSURE_REQUESTED');
 
-    expect(await user.profile()).toEqual({ ...saved, pendingMobile, accountState: 'CLOSURE_REQUESTED' });
+    expect(await user.profile()).toEqual({ ...saved, accountState: 'CLOSURE_REQUESTED' });
     for (const body of [
-      rawEdit(1, { fullName: 'Changed Anyway' }),
-      rawEdit(0, { fullName: 'Stale Screen' }),
-      { fullName: saved.fullName, email: saved.email, dateOfBirth: saved.dateOfBirth, version: saved.version },
-      rawEdit(1, { fullName: 'Closing Soon', dateOfBirth: '1899-12-31' }),
+      rawEdit(user, 1, { fullName: 'Changed Anyway', email: saved.email }),
+      rawEdit(user, 0, { fullName: 'Stale Screen', email: saved.email }),
+      { fullName: saved.fullName, email: saved.email, mobile: saved.mobile, dateOfBirth: saved.dateOfBirth, version: saved.version },
+      rawEdit(user, 1, { fullName: 'Closing Soon', email: saved.email, dateOfBirth: '1899-12-31' }),
+      edit(user, 1, { mobile: syntheticMobile() }),
+      edit(user, 1, { mobile: other.mobile }),
     ]) {
       await expectError(await user.put(body), 409, 'ACCOUNT_CLOSING', copy.closingApi);
     }
-    for (const mobile of [syntheticMobile(), other.mobile]) {
-      await expectError(await user.stage({ mobile }), 409, 'ACCOUNT_CLOSING', copy.closingApi);
-    }
-    await expectError(await user.cancel(), 409, 'ACCOUNT_CLOSING', copy.closingApi);
     expect(storedProfile(customer.username)).toEqual({ ...before, accountState: 'CLOSURE_REQUESTED' });
 
     // Control: the same account in ACTIVE state accepts the edit, so the refusals came from the state alone.
@@ -681,82 +685,61 @@ test.describe('Ticket 11 profile API', () => {
     } finally {
       await session.dispose();
     }
-    expect(storedProfile(customer.username)).toMatchObject({ fullName: null, profileVersion: 0, pendingChanges: [] });
+    expect(storedProfile(customer.username)).toMatchObject({ fullName: null, mobile: customer.mobile, profileVersion: 0 });
   });
 
   test("E2E-11-28 one User's token never reads or changes another User's profile", t4, async ({ request }) => {
     const victim = await ProfileApi.register(request);
     await victim.save({ fullName: 'Victim Profile', email: `victim.${hex()}@example.test`, dateOfBirth: '1991-03-03' });
-    const victimMobile = syntheticMobile();
-    await expectProfile(await victim.stage({ mobile: victimMobile }), 202);
     const before = storedProfile(victim.user.username);
-    const secrets = [victim.user.username, 'Victim Profile', before.email!, victim.user.mobile, victimMobile, before.id];
+    const secrets = [victim.user.username, 'Victim Profile', before.email!, victim.user.mobile, before.id];
 
     await expectNoForeignProfile(request, await ProfileApi.register(request), before.id, victim.user.username, secrets);
 
     expect(storedProfile(victim.user.username)).toEqual(before);
-    expect(await victim.profile()).toMatchObject({ fullName: 'Victim Profile', pendingMobile: victimMobile });
+    expect(await victim.profile()).toMatchObject({ fullName: 'Victim Profile', mobile: victim.user.mobile });
   });
 
-  test('E2E-11-29 enrollment- and challenge-restricted staff get MFA_REQUIRED on every profile route', t4, async () => {
-    for (const role of ['ADMIN', 'MODERATOR'] as const) {
-      const api = await apiRequest.newContext();
-      try {
-        const member = await registerByApi(api);
-        grantRole(member.username, role);
-        expect(storedRoles(member.username)).toEqual([role]);
-        const signedIn = await signInByApi(api, member.username, member.password);
-        expect(signedIn.status()).toBe(200);
-        const session = await signedIn.json() as { accessToken: string; mfa: MfaStatus };
-        expect(session.mfa).toBe('ENROLLMENT_REQUIRED');
-        const staff = ProfileApi.onSession(api, member, session);
-        const before = storedProfile(member.username);
+  test('E2E-11-29 repeated wrong current passwords answer TOO_MANY_ATTEMPTS while other edits still save', t4, async ({ request }) => {
+    const customer = syntheticCustomer();
+    const user = await ProfileApi.register(request, customer);
+    const wrong = `${customer.password}x`;
 
-        for (const answer of await Promise.all(everyRoute(api, await staff.headers()))) {
-          await expectError(answer, 403, 'MFA_REQUIRED');
-        }
-        expect(storedProfile(member.username)).toEqual(before);
-
-        await enrollStaff(staff);
-        const challengeSignIn = await signInByApi(api, member.username, member.password);
-        expect(challengeSignIn.status()).toBe(200);
-        const challengeSession = await challengeSignIn.json() as { accessToken: string; mfa: MfaStatus };
-        expect(challengeSession.mfa).toBe('VERIFICATION_REQUIRED');
-        const challengeStaff = ProfileApi.onSession(api, member, challengeSession);
-
-        for (const answer of await Promise.all(everyRoute(api, await challengeStaff.headers()))) {
-          await expectError(answer, 403, 'MFA_REQUIRED');
-        }
-        expect(storedProfile(member.username)).toEqual(before);
-      } finally {
-        await api.dispose();
-      }
+    // The test API keeps the default of five counted attempts per window.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expectError(await user.put(edit(user, 0, { mobile: syntheticMobile(), currentPassword: wrong })), 400,
+        'CURRENT_PASSWORD_INVALID', copy.currentPasswordApi);
     }
+    // Locked: even the right password is refused for a contact change until the window passes.
+    await expectError(await user.put(edit(user, 0, { mobile: syntheticMobile() })), 429, 'TOO_MANY_ATTEMPTS', copy.tooManyAttempts);
+    await expectError(await user.put(edit(user, 0, { email: `locked.${hex()}@example.test` })), 429, 'TOO_MANY_ATTEMPTS');
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, email: customer.email, profileVersion: 0 });
+
+    // A name-only edit needs no password and is not limited.
+    expect((await user.save({ fullName: 'Not Locked Out' })).version).toBe(1);
   });
 
-  test('E2E-11-30 MFA-verified staff and DeliveryPersons edit their own profile', t4, async ({ request }) => {
+  test('E2E-11-30 password-signed-in staff and DeliveryPersons edit their own profile', t4, async ({ request }) => {
     // Each holds only their staff role, with no CUSTOMER role: the profile routes admit every role (DECISIONS S6).
     const deliveryPerson = await registerByApi(request);
     grantRole(deliveryPerson.username, 'DELIVERY_PERSON');
     expect(storedRoles(deliveryPerson.username)).toEqual(['DELIVERY_PERSON']);
     const delivery = ProfileApi.forUser(request, deliveryPerson);
-    expect((await (await signInByApi(request, deliveryPerson.username, deliveryPerson.password)).json() as { mfa: string })
-      .mfa).toBe('NOT_REQUIRED');
 
-    // Each verified staff session has its own refresh cookie and renews as its token ages.
-    const admin = await verifiedStaff('ADMIN');
+    // Each staff session has its own refresh cookie and renews as its token ages.
+    const admin = await staffOnOwnSession('ADMIN');
     let moderator: ProfileApi | undefined;
     try {
-      moderator = await verifiedStaff('MODERATOR');
+      moderator = await staffOnOwnSession('MODERATOR');
       expect(storedRoles(admin.user.username)).toEqual(['ADMIN']);
       expect(storedRoles(moderator.user.username)).toEqual(['MODERATOR']);
 
       for (const user of [admin, moderator, delivery]) {
         expect((await user.profile()).username).toBe(user.user.username);
         expect((await user.save({ fullName: 'Staff Member' })).fullName).toBe('Staff Member');
-        await expectProfile(await user.stage({ mobile: syntheticMobile() }), 202);
-        expect((await user.cancel()).status()).toBe(204);
-        expect(storedProfile(user.user.username)).toMatchObject({ fullName: 'Staff Member', profileVersion: 1, pendingChanges: [] });
+        const newMobile = syntheticMobile();
+        expect((await user.save({ mobile: newMobile })).mobile).toBe(newMobile);
+        expect(storedProfile(user.user.username)).toMatchObject({ fullName: 'Staff Member', mobile: newMobile, profileVersion: 2 });
       }
     } finally {
       await admin.api.dispose();
@@ -764,24 +747,23 @@ test.describe('Ticket 11 profile API', () => {
     }
   });
 
-  test('E2E-11-31 CORS preflights allow PUT, POST and DELETE from the storefront origin only', t4, async ({ request }) => {
-    const preflight = (path: string, method: string, origin = frontendUrl) => request.fetch(`${apiUrl}${path}`, {
+  test('E2E-11-31 CORS preflights allow GET and PUT from the storefront origin only', t4, async ({ request }) => {
+    const preflight = (method: string, origin = frontendUrl) => request.fetch(`${apiUrl}${profilePath}`, {
       method: 'OPTIONS',
       headers: { Origin: origin, 'Access-Control-Request-Method': method,
         'Access-Control-Request-Headers': 'authorization,content-type' },
     });
 
-    for (const [path, method] of [[profilePath, 'GET'], [profilePath, 'PUT'], [mobileChangePath, 'POST'],
-      [mobileChangePath, 'DELETE']]) {
-      const answer = await preflight(path, method);
-      expect(answer.status(), `${method} ${path}`).toBe(200);
+    for (const method of ['GET', 'PUT']) {
+      const answer = await preflight(method);
+      expect(answer.status(), method).toBe(200);
       expect(answer.headers()['access-control-allow-origin']).toBe(frontendUrl);
       expect(answer.headers()['access-control-allow-methods'].split(/\s*,\s*/)).toContain(method);
     }
-    expect((await preflight(mobileChangePath, 'DELETE', frontendUrl.replace('127.0.0.1', 'localhost'))).status()).toBe(403);
+    expect((await preflight('PUT', frontendUrl.replace('127.0.0.1', 'localhost'))).status()).toBe(403);
   });
 
-  test('E2E-11-32 a profile edit and mobile changes rewrite no other table and never the username (R1)', t4, async ({ request }) => {
+  test('E2E-11-32 profile edits and contact changes rewrite no other table and never the username (R1)', t4, async ({ request }) => {
     const customer: Customer = syntheticCustomer();
     const user = await ProfileApi.register(request, customer);
     await user.bearer();
@@ -790,10 +772,10 @@ test.describe('Ticket 11 profile API', () => {
     const steps: (() => Promise<unknown>)[] = [
       async () => expectProfile(await user.put(edit(user, 0, { fullName: 'Regression Check', email: `r1.${hex()}@example.test`,
         dateOfBirth: '1988-08-08' })), 200),
-      async () => expectProfile(await user.stage({ mobile: syntheticMobile() }), 202),
-      async () => expect((await user.cancel()).status()).toBe(204),
-      async () => expectProfile(await user.stage({ mobile: syntheticMobile() }), 202),
-      async () => expectProfile(await user.put(edit(user, 1, { fullName: null })), 200),
+      async () => expectProfile(await user.put(edit(user, 1, { mobile: syntheticMobile() })), 200),
+      async () => expectError(await user.put(edit(user, 2, { mobile: syntheticMobile(), currentPassword: 'not-the-password' })),
+        400, 'CURRENT_PASSWORD_INVALID'),
+      async () => expectProfile(await user.put(edit(user, 2, { fullName: null })), 200),
     ];
     for (const step of steps) {
       await step();
@@ -812,7 +794,7 @@ test.describe('Ticket 11 profile API', () => {
 
       for (const role of ['MODERATOR', 'ADMIN'] as const) {
         // The staff role inherits the Customer's features, but the profile routes still act only on the caller.
-        const staff = await verifiedStaff(role);
+        const staff = await staffOnOwnSession(role);
         try {
           expect(storedRoles(staff.user.username)).toEqual([role]);
           expect((await staff.save({ fullName: `${role} Member` })).fullName).toBe(`${role} Member`);
@@ -867,20 +849,20 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request);
 
     for (const value of [username, email]) {
-      await expectError(await user.stage({ mobile: value }), 400, 'INVALID_REQUEST');
+      await expectError(await user.put(edit(user, 0, { mobile: value })), 400, 'INVALID_REQUEST');
       await expectError(await postRegistration(request, { ...syntheticCustomer(), mobile: value }), 400, 'INVALID_REQUEST');
     }
     for (const value of [mobile, email]) {
       await expectError(await postRegistration(request, { ...syntheticCustomer(), username: value }), 400, 'INVALID_REQUEST');
     }
     for (const value of [username, mobile]) {
-      await expectError(await user.put(rawEdit(0, { email: value })), 400, 'INVALID_REQUEST');
+      await expectError(await user.put(edit(user, 0, { email: value })), 400, 'INVALID_REQUEST');
       await expectError(await postRegistration(request, { ...syntheticCustomer(), email: value }), 400, 'INVALID_REQUEST');
     }
-    expect(storedProfile(user.user.username)).toMatchObject({ email: user.user.email, profileVersion: 0, pendingChanges: [] });
+    expect(storedProfile(user.user.username)).toMatchObject({ email: user.user.email, mobile: user.user.mobile, profileVersion: 0 });
 
     // Each of the owner's identifiers still names only the owner.
-    for (const identifier of [username, email]) {
+    for (const identifier of [username, mobile, email]) {
       const signedIn = await signInByApi(request, identifier, owner.user.password);
       expect(signedIn.status()).toBe(200);
       expect((await signedIn.json() as { user: { username: string } }).user.username).toBe(username);

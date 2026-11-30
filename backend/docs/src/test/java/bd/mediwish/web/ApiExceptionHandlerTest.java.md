@@ -4,7 +4,7 @@ Source: [ApiExceptionHandlerTest.java](../../../../../../../src/test/java/bd/med
 
 ## Purpose
 
-Standalone MockMvc test of `ApiExceptionHandler`: each domain failure, including `MfaCodeInvalidException` (400), `MfaEnrollmentStaleException` (409) and `TooManyAttemptsException` (429), maps to its bounded `ApiError` status and code, and unreadable JSON is an invalid request whose error does not echo the body.
+Standalone MockMvc test of `ApiExceptionHandler`: each domain failure, including `CurrentPasswordInvalidException` (400) and `TooManyAttemptsException` (429), maps to its bounded `ApiError` status and code, and unreadable JSON is an invalid request whose error does not echo the body.
 
 ## Verification
 

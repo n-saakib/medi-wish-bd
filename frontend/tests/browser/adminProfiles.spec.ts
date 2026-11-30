@@ -4,8 +4,8 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import { deleteUser, profileAccessRowIds } from './adminProfileSupport';
 import { apiStaff, expectError } from './apiSession';
 import { AddressApi, expectAddressBook, syntheticAddress } from './addressSupport';
-import { ProfileApi, expectProfile, storedProfile, syntheticFullName, syntheticMobile } from './profileSupport';
-import { registerThroughApi, signIn, syntheticCustomer, verifiedAdmin, verifiedModerator, verifiedSuperAdmin } from './support';
+import { ProfileApi, storedProfile, syntheticFullName } from './profileSupport';
+import { registerThroughApi, signIn, syntheticCustomer, signedInAdmin, signedInModerator, signedInSuperAdmin } from './support';
 import { apiLogPath, apiUrl, grantRole } from './testApi';
 
 const results = (page: Page) => page.getByRole('table', { name: 'Profile search results', exact: true });
@@ -27,13 +27,11 @@ async function ownerFixture(request: APIRequestContext, count = 3) {
   const fullName = syntheticFullName();
   const dateOfBirth = '1987-03-14';
   await owner.save({ fullName, dateOfBirth });
-  const pendingMobile = syntheticMobile();
-  await expectProfile(await owner.stage({ mobile: pendingMobile }), 202);
   const book = AddressApi.forUser(request, owner.user);
   for (let index = 0; index < count; index++) await expectAddressBook(await book.create(syntheticAddress({
     label: `Private Label ${owner.user.username} ${index}`, city: `Private City ${owner.user.username}`, isDefault: index === 1,
   })), 201);
-  return { owner, fullName, dateOfBirth, pendingMobile, book: await book.book() };
+  return { owner, fullName, dateOfBirth, book: await book.book() };
 }
 function percentDecoded(text: string): string {
   let decoded = text;
@@ -50,8 +48,8 @@ function percentDecoded(text: string): string {
 test('E2E-13-01 the Admin searches each kind and reads complete owner-created profile and address data',
   { tag: ['@t13', '@t13-T5', '@cross-11-13', '@cross-12-13'] }, async ({ page, request }) => {
     const fixture = await ownerFixture(request);
-    const { owner, fullName, pendingMobile, book } = fixture;
-    await verifiedSuperAdmin(page);
+    const { owner, fullName, book } = fixture;
+    await signedInSuperAdmin(page);
     const calls: string[] = [];
     page.on('request', (outgoing) => { if (new URL(outgoing.url()).pathname === '/api/admin/users/profile-search') calls.push(outgoing.method()); });
     await openProfiles(page);
@@ -66,8 +64,7 @@ test('E2E-13-01 the Admin searches each kind and reads complete owner-created pr
     }
     await results(page).getByRole('link', { name: `Open ${owner.user.username}`, exact: true }).click();
     await expect(profile(page)).toContainText(fullName);
-    for (const value of [owner.user.mobile, pendingMobile, owner.user.email, '14 Mar 1987', 'Active']) await expect(profile(page)).toContainText(value);
-    await expect(profile(page).getByText('Not verified', { exact: true })).toHaveCount(2);
+    for (const value of [owner.user.mobile, owner.user.email, '14 Mar 1987', 'Active']) await expect(profile(page)).toContainText(value);
     await expect(addresses(page).locator('.address-card')).toHaveCount(3);
     for (const [index, saved] of book.items.entries()) {
       const card = addresses(page).locator('.address-card').nth(index);
@@ -76,7 +73,7 @@ test('E2E-13-01 the Admin searches each kind and reads complete owner-created pr
     }
     await page.reload();
     await expect(profile(page)).toContainText(fullName);
-    await expect(profile(page)).toContainText(pendingMobile);
+    await expect(profile(page)).toContainText(owner.user.mobile);
     await expect(addresses(page).locator('.address-card')).toHaveCount(3);
     expect(profileAccessRowIds(storedProfile(owner.user.username).id)).toHaveLength(2);
   });
@@ -84,7 +81,7 @@ test('E2E-13-01 the Admin searches each kind and reads complete owner-created pr
 test('E2E-13-02 empty search results and a failed search recover with Try again',
   { tag: ['@t13', '@t13-T5'] }, async ({ page, request }) => {
     const target = await registerThroughApi(request);
-    await verifiedSuperAdmin(page);
+    await signedInSuperAdmin(page);
     await openProfiles(page);
     await search(page, syntheticCustomer().username);
     await expect(page.getByText('No users match.', { exact: true })).toBeVisible();
@@ -112,7 +109,7 @@ test('E2E-13-03 private profile, address, search and authentication values stay 
       if (bearer?.startsWith('Bearer ')) tokens.add(bearer.slice(7));
     });
     page.on('console', (message) => consoleText.push(message.text()));
-    const admin = await verifiedSuperAdmin(page);
+    const admin = await signedInSuperAdmin(page);
     await openProfiles(page);
     const terms = [owner.user.mobile, owner.user.email.toUpperCase(), owner.user.username.slice(0, -2)];
     for (const term of terms) { await search(page, term); await expect(results(page).getByRole('link', { name: `Open ${owner.user.username}`, exact: true })).toBeVisible(); }
@@ -124,9 +121,9 @@ test('E2E-13-03 private profile, address, search and authentication values stay 
     await page.goForward(); await expect(profile(page)).toContainText(fixture.fullName);
     const storage = await page.evaluate(() => JSON.stringify({ local: Object.entries(localStorage), session: Object.entries(sessionStorage), history: history.state }));
     const secrets: [string, string][] = [
-      ['full name', fixture.fullName], ['birth date', fixture.dateOfBirth], ['pending mobile', fixture.pendingMobile],
+      ['full name', fixture.fullName], ['birth date', fixture.dateOfBirth],
       ...[owner.user, admin].flatMap((person) => (['username', 'mobile', 'email', 'password'] as const).map((kind): [string, string] => [kind, person[kind]])),
-      ['authenticator key', admin.authenticator.key], ['owner token', await owner.bearer()],
+      ['owner token', await owner.bearer()],
       ...[...tokens].map((token): [string, string] => ['access token', token]),
       ...terms.map((term): [string, string] => ['search text', term]),
       ...fixture.book.items.flatMap((saved) => (['label', 'recipientName', 'mobile', 'addressLine', 'city'] as const)
@@ -146,17 +143,17 @@ test('E2E-13-04 demotion removes a second Admin’s open search and profile scre
     const owner = await ProfileApi.register(request);
     const name = syntheticFullName(); await owner.save({ fullName: name });
     const id = storedProfile(owner.user.username).id;
-    await verifiedSuperAdmin(page);
+    await signedInSuperAdmin(page);
     const context = await browser.newContext();
     try {
-      const second = await context.newPage(); const member = await verifiedAdmin(second);
+      const second = await context.newPage(); const member = await signedInAdmin(second);
       await openProfiles(second); await search(second, owner.user.username);
       await expect(results(second)).toContainText(name);
       const detailPage = await second.context().newPage(); await detailPage.goto(`/admin/users/${id}`);
       await expect(profile(detailPage)).toContainText(name);
       await page.goto('/admin/users'); await search(page, member.username);
       await page.getByRole('link', { name: `Open ${member.username}`, exact: true }).click();
-      await page.getByRole('radio', { name: 'Moderator · requires authenticator', exact: true }).check();
+      await page.getByRole('radio', { name: 'Moderator', exact: true }).check();
       await page.getByRole('button', { name: 'Save role', exact: true }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Role saved.' })).toBeVisible();
       await second.getByRole('button', { name: 'Search', exact: true }).click();
@@ -171,10 +168,10 @@ test('E2E-13-04 demotion removes a second Admin’s open search and profile scre
     } finally { await context.close(); }
   });
 
-test('E2E-13-05 a verified Moderator sees only the denial on both Admin pages',
+test('E2E-13-05 a signed-in Moderator sees only the denial on both Admin pages',
   { tag: ['@t13', '@t13-T5', '@regression'] }, async ({ page, request }) => {
     const target = await registerThroughApi(request); const id = storedProfile(target.username).id;
-    await verifiedModerator(page);
+    await signedInModerator(page);
     for (const url of ['/admin/users', `/admin/users/${id}`]) {
       await page.goto(url);
       await expect(page.getByRole('main').getByRole('alert')).toHaveText('Only Admins can manage users.');
@@ -206,7 +203,7 @@ test('E2E-13-06 Customer and DeliveryPerson redirects make no Admin API request'
 test('E2E-13-07 a deleted User’s detail shows only the existing not-found message',
   { tag: ['@t13', '@t13-T5'] }, async ({ page, request }) => {
     const target = await registerThroughApi(request); const id = storedProfile(target.username).id;
-    await verifiedSuperAdmin(page); await page.goto(`/admin/users/${id}`);
+    await signedInSuperAdmin(page); await page.goto(`/admin/users/${id}`);
     await expect(profile(page)).toContainText(target.mobile);
     deleteUser(target.username); await page.reload();
     await expect(page.getByRole('main').getByRole('alert')).toHaveText('This user could not be found.');
@@ -242,7 +239,7 @@ test('E2E-13-08 smoke: owner-created full name is readable only by the Admin',
   { tag: ['@t13', '@t13-T7', '@smoke'] }, async ({ page, request }) => {
     const owner = await ProfileApi.register(request);
     const saved = await owner.save({ fullName: syntheticFullName() });
-    await verifiedSuperAdmin(page); await openProfiles(page); await search(page, owner.user.username);
+    await signedInSuperAdmin(page); await openProfiles(page); await search(page, owner.user.username);
     await results(page).getByRole('link', { name: `Open ${owner.user.username}`, exact: true }).click();
     await expect(profile(page)).toContainText(saved.fullName!);
     const moderator = await apiStaff(request, 'MODERATOR');
@@ -259,7 +256,7 @@ test('E2E-13-09 keyboard search, Open and two-page navigation have labels, focus
     const users = [];
     for (let index = 0; index < 21; index++) users.push(await registerThroughApi(request,
       syntheticCustomer(`${prefix}.${String(index).padStart(2, '0')}`)));
-    await verifiedSuperAdmin(page); await page.goto('/admin/users');
+    await signedInSuperAdmin(page); await page.goto('/admin/users');
     const roles = page.getByRole('button', { name: 'Roles', exact: true });
     const profiles = page.getByRole('button', { name: 'Profiles', exact: true });
     await expect(roles).toHaveAttribute('aria-pressed', 'true');
@@ -298,7 +295,7 @@ test('E2E-13-10 long unbroken and Bengali profile-address data fits 375px and 12
     const long = syntheticAddress({ label: 'H'.repeat(40), recipientName: 'ক'.repeat(100),
       addressLine: 'Road' + 'ব'.repeat(196), city: 'C'.repeat(60) });
     await expectAddressBook(await AddressApi.forUser(request, fixture.owner.user).create(long), 201);
-    await verifiedSuperAdmin(page);
+    await signedInSuperAdmin(page);
     const expectContained = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'document fits viewport').toBe(true);
       expect(await page.getByRole('main').locator('.card').evaluateAll((cards) => cards.every((card) => card.scrollWidth <= card.clientWidth)),
@@ -329,7 +326,7 @@ for (const [id, surface] of [['12', 'search'], ['13', 'detail']] as const) {
   test(`E2E-13-${id} private ${surface} data disappears while sign-out is pending`,
     { tag: ['@t13', '@t13-T6', '@regression', '@cross-03-13', '@t13-signout'] }, async ({ page, request }) => {
       const { owner, fullName } = await ownerFixture(request, 1);
-      await verifiedSuperAdmin(page);
+      await signedInSuperAdmin(page);
       await openProfiles(page);
       await search(page, owner.user.username);
       await expect(results(page)).toContainText(fullName);

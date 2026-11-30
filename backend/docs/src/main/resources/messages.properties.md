@@ -18,15 +18,13 @@ This Java message bundle contains the public English text for each `ApiError` co
 | `error.METHOD_NOT_ALLOWED` | The route exists but does not allow the HTTP method (`405`). |
 | `error.INTERNAL_ERROR` | A generic safe message for `5xx` failures (`500` for persistence and transaction errors). |
 | `error.DUPLICATE_USER` | The username, mobile number or email is already in use (`409`). |
-| `error.MFA_REQUIRED` | A staff session must enroll or verify its authenticator before the route applies (`403`). |
-| `error.MFA_CODE_INVALID` | The authenticator code is wrong or already used (`400`). |
-| `error.MFA_ENROLLMENT_STALE` | The enrollment expired or was replaced; the client starts again (`409`). |
-| `error.TOO_MANY_ATTEMPTS` | MFA verification is locked after too many wrong codes (`429`). |
+| `error.CURRENT_PASSWORD_INVALID` | "Enter your current password to change your email or mobile number." A profile save that changes email or mobile lacked the correct current password (`400`). |
+| `error.TOO_MANY_ATTEMPTS` | Too many wrong current passwords in the window (`429`). |
 | `error.STALE_UPDATE` | The record changed after the caller loaded it; reload and try again (`409`). Shared by Tickets 08, 11 and 14. |
 | `error.ROLE_CHANGE_REFUSED` | The requested role change is not allowed (`409`). |
-| `error.ACCOUNT_CLOSING` | A closing account cannot change its profile or pending mobile (`409`). |
+| `error.ACCOUNT_CLOSING` | A closing account cannot change its profile (`409`). |
 
-There is exactly one key per `ApiError` constant; add both together. Do not put exception text, SQL details, credentials, OTPs, medicine searches or order contents in these messages.
+There is exactly one key per `ApiError` constant; add both together. Do not put exception text, SQL details, credentials, medicine searches or order contents in these messages.
 
 ## Verification
 
@@ -36,16 +34,8 @@ Ticket 14 adds the exact messages: PRICE_REQUIRED = Add a price before activatin
 
 ## Ticket 11 messages
 
-error.STALE_UPDATE (409) asks the caller to reload after a changed profile version. error.ACCOUNT_CLOSING (409) explains why a closing account cannot mutate its profile or pending mobile. Neither identifies a conflicting user or echoes private values.
+error.STALE_UPDATE (409) asks the caller to reload after a changed profile version. error.ACCOUNT_CLOSING (409) explains why a closing account cannot mutate its profile. Neither identifies a conflicting user or echoes private values.
 
 Ticket 15 adds externalized bounded messages for invalid images, image-count limits and unavailable storage.
 Ticket 16: error.DISCOUNT_ENDED = This discount has ended and can no longer be changed.; error.DISCOUNT_EXCEEDS_PRICE = The discount must be smaller than the product's selling price.
 Ticket 12 supplies the bounded full-book and change-limit English messages; neither includes address data or next-allowed dates.
-
-Ticket 05 mail.* keys externalize verification/reset code subjects and 15-minute code bodies, plus code-free password/email-change notices. AccountMail substitutes only the transient code into {0}; delivery failures never log message values.
-
-Recovery errors use the accepted exact English messages for wrong/expired code, current-password email guard and missing saved email. Existing mail subject/body keys remain externalized.
-
-`notice.STAFF_AUTHENTICATOR_REPLACED` supplies the post-commit mobile notice with the formatted Asia/Dhaka timestamp. The message carries no username, code or link. Its apostrophe is doubled for MessageFormat so the rendered text preserves "wasn't". A ResourceBundleMessageSource unit test asserts the exact rendered notice.
-
-`mail.staffAuthenticatorReplaced.subject` and `mail.staffAuthenticatorReplaced.body` supply the code-free verified-email replacement notice. The body shares the Asia/Dhaka timestamp and escaped apostrophe convention with the mobile notice; no contact, credential, code or link is interpolated.

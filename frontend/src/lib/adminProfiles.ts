@@ -49,7 +49,7 @@ export type ProfileAddress = {
   id: string; label: string | null; recipientName: string; mobile: string; addressLine: string; city: string; isDefault: boolean;
 };
 export type ProfileDetail = ProfileSummary & {
-  mobile: string; mobileVerified: boolean; pendingMobile: string | null; email: string | null;
+  mobile: string; email: string | null;
   dateOfBirth: string | null; profileVersion: number; addresses: ProfileAddress[];
 };
 function safeText(value: unknown, max: number): value is string {
@@ -72,16 +72,14 @@ export function projectProfileAddress(body: unknown): ProfileAddress | undefined
 /** Allows legacy profile column widths while retaining only the Admin's documented read fields. */
 export function projectProfileDetail(body: unknown): ProfileDetail | undefined {
   const summary = projectProfileSummary(body);
-  if (!summary || !isRecord(body) || !boundedText(body.mobile, 30) || typeof body.mobileVerified !== 'boolean'
-    || !optionalText(body.pendingMobile, 30) || !optionalText(body.email, 320)
+  if (!summary || !isRecord(body) || !boundedText(body.mobile, 30) || !optionalText(body.email, 320)
     || !(body.dateOfBirth === null || isCalendarDate(body.dateOfBirth)) || !isCount(body.profileVersion)
     || !Array.isArray(body.addresses) || body.addresses.length > 3) return;
   const addresses = body.addresses.map(projectProfileAddress);
   if (addresses.some((item) => !item)) return;
   const valid = addresses.filter((item): item is ProfileAddress => !!item);
   if (new Set(valid.map((item) => item.id)).size !== valid.length || valid.filter((item) => item.isDefault).length > 1) return;
-  return { ...summary, mobile: body.mobile, mobileVerified: body.mobileVerified, pendingMobile: body.pendingMobile,
-    email: body.email, dateOfBirth: body.dateOfBirth, profileVersion: body.profileVersion, addresses: valid };
+  return { ...summary, mobile: body.mobile, email: body.email, dateOfBirth: body.dateOfBirth, profileVersion: body.profileVersion, addresses: valid };
 }
 
 

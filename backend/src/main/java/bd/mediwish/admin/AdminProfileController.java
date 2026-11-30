@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** Strict, read-only Admin routes; the security chain checks the current role and staff MFA first. */
+/** Strict, read-only Admin routes; the security chain checks the current Admin role first. */
 @RestController
 @RequestMapping("/api/admin/users")
 class AdminProfileController {

@@ -2,12 +2,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   expect, test as base, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Locator, type Page,
 } from '@playwright/test';
-import { syntheticCustomer, verifiedAdmin, verifiedModerator, type Customer } from './support';
+import { syntheticCustomer, signedInAdmin, signedInModerator, type Customer } from './support';
 import { accessTokenLifetimeMs, apiUrl, frontendUrl, grantRole, type GrantableRole } from './testApi';
-import { totpCode, totpStep } from './totp';
 
 /**
- * Ticket 14 (staff Product catalog) end-to-end helpers: the fixed contract strings, an API client for verified staff
+ * Ticket 14 (staff Product catalog) end-to-end helpers: the fixed contract strings, an API client for signed-in staff
  * and other actors, synthetic Product and Category builders, and page locators for the catalog screens. Not a spec.
  */
 
@@ -15,7 +14,6 @@ import { totpCode, totpStep } from './totp';
 export const apiMessages = {
   AUTHENTICATION_REQUIRED: 'Authentication is required.',
   ACCESS_DENIED: 'Access is denied.',
-  MFA_REQUIRED: 'Authenticator verification is required.',
   INVALID_REQUEST: 'The request is invalid.',
   NOT_FOUND: 'The requested resource was not found.',
   STALE_UPDATE: 'This record changed after you opened it. Reload and try again.',
@@ -175,14 +173,13 @@ export function catalogBody(product: Product, changes: Record<string, unknown> =
   };
 }
 
-export type ActorKind = 'admin' | 'moderator' | 'customer' | 'deliveryPerson' | 'restrictedStaff';
+export type ActorKind = 'admin' | 'moderator' | 'customer' | 'deliveryPerson';
 
 const roleOf: Record<ActorKind, GrantableRole | null> = {
   admin: 'ADMIN',
   moderator: 'MODERATOR',
   customer: null,
   deliveryPerson: 'DELIVERY_PERSON',
-  restrictedStaff: 'ADMIN',
 };
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -201,7 +198,7 @@ export class TokenRenewal {
   constructor(private readonly refresh: () => Promise<string>, private readonly now: () => number = Date.now,
               private readonly lifetimeMs = accessTokenLifetimeMs) {}
 
-  /** Stores a token just issued by sign-in, enrollment or a refresh. */
+  /** Stores a token just issued by sign-in or a refresh. */
   remember(accessToken: string): void {
     this.accessToken = accessToken;
     this.issuedAt = this.now();
@@ -220,8 +217,7 @@ export class TokenRenewal {
 }
 
 /**
- * One signed-in User calling the API with a Bearer token, like the staff pages do. Admins and Moderators enroll an
- * authenticator first, so their session is MFA-verified; `restrictedStaff` is an Admin who has not enrolled yet. The
+ * One User signed in with the password, calling the API with a Bearer token like the staff pages do. The
  * test API's access tokens live 10 seconds, so `TokenRenewal` renews the token through the refresh cookie (with the
  * CSRF pair) before it gets old.
  */
@@ -244,26 +240,7 @@ export class ApiActor {
 
     const login = await http.post('/api/auth/login', { data: { identifier: username, password } });
     expect(login.status()).toBe(200);
-    const session = await login.json() as { accessToken: string; mfa: string };
-    if (kind !== 'admin' && kind !== 'moderator') {
-      expect(session.mfa).toBe(kind === 'restrictedStaff' ? 'ENROLLMENT_REQUIRED' : 'NOT_REQUIRED');
-      actor.tokens.remember(session.accessToken);
-      return actor;
-    }
-
-    expect(session.mfa).toBe('ENROLLMENT_REQUIRED');
-    const restricted = { Authorization: `Bearer ${session.accessToken}` };
-    const started = await http.post('/api/auth/mfa/enrollment', { headers: restricted });
-    expect(started.status()).toBe(201);
-    const { enrollmentId, secret } = await started.json() as { enrollmentId: string; secret: string };
-    const verified = await http.post('/api/auth/mfa/enrollment/verify', {
-      headers: restricted,
-      data: { enrollmentId, code: totpCode(secret, totpStep()) },
-    });
-    expect(verified.status()).toBe(200);
-    const enrolled = await verified.json() as { accessToken: string; mfa: string };
-    expect(enrolled.mfa).toBe('VERIFIED');
-    actor.tokens.remember(enrolled.accessToken);
+    actor.tokens.remember((await login.json() as { accessToken: string }).accessToken);
     return actor;
   }
 
@@ -424,14 +401,14 @@ export { expect };
 
 /**
  * A second browser session, in its own context so its cookies and memory-only token stay apart from `page`'s. The
- * caller closes the returned context; when registration, sign-in or enrollment fails, the helper closes it first.
+ * caller closes the returned context; when registration or sign-in fails, the helper closes it first.
  */
 export async function staffContext(browser: Browser, role: 'admin' | 'moderator'):
   Promise<{ context: BrowserContext; page: Page; user: Customer }> {
   const context = await browser.newContext({ baseURL: frontendUrl });
   try {
     const page = await context.newPage();
-    const user = role === 'admin' ? await verifiedAdmin(page) : await verifiedModerator(page);
+    const user = role === 'admin' ? await signedInAdmin(page) : await signedInModerator(page);
     return { context, page, user };
   } catch (error) {
     await context.close();
