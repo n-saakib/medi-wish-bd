@@ -32,7 +32,7 @@ function expectPrice(view: DiscountProduct, price: string, applied: Discount | n
   });
 }
 
-test('E2E-16-01 all discount routes require an MFA-verified Admin', { tag: ['@t16', '@t16-T4'] }, async ({ actors, api }) => {
+test('E2E-16-01 all discount routes require a signed-in Admin', { tag: ['@t16', '@t16-T4'] }, async ({ actors, api }) => {
   const admin = await actors('admin');
   const { product, discounts } = await pricedFixture(admin);
   const draft = discountDraft('PRODUCT', product.id);
@@ -48,12 +48,11 @@ test('E2E-16-01 all discount routes require an MFA-verified Admin', { tag: ['@t1
     await expectDiscountError(await sendJson(api, command.method, command.path, command.body), 401, 'AUTHENTICATION_REQUIRED');
   }
   expect(tableFingerprints(['user_sessions', 'user_session_refresh_tokens'])).toEqual(before);
-  for (const kind of ['customer', 'deliveryPerson', 'moderator', 'restrictedStaff'] as ActorKind[]) {
+  for (const kind of ['customer', 'deliveryPerson', 'moderator'] as ActorKind[]) {
     const actor = await actors(kind);
     const unchanged = tableFingerprints(['user_sessions', 'user_session_refresh_tokens']);
     for (const command of commands) {
-      await expectDiscountError(await actor.send(command.method, command.path, command.body), 403,
-        kind === 'restrictedStaff' ? 'MFA_REQUIRED' : 'ACCESS_DENIED');
+      await expectDiscountError(await actor.send(command.method, command.path, command.body), 403, 'ACCESS_DENIED');
     }
     expect(tableFingerprints(['user_sessions', 'user_session_refresh_tokens'])).toEqual(unchanged);
   }
@@ -81,11 +80,10 @@ test('discount CORS preflights permit the frontend JSON command methods without 
     }
   });
 
-test('discount authorization and MFA are checked before oversized POST, PUT and end bodies',
+test('discount authorization is checked before oversized POST, PUT and end bodies',
   { tag: ['@t16', '@t16-T6'] }, async ({ actors, api }) => {
     const admin = await actors('admin');
     const moderator = await actors('moderator');
-    const restricted = await actors('restrictedStaff');
     const { product, discounts } = await pricedFixture(admin);
     const discount = await discounts.create(discountDraft('PRODUCT', product.id));
     const oversized = { padding: 'x'.repeat(17 * 1024) };
@@ -97,13 +95,12 @@ test('discount authorization and MFA are checked before oversized POST, PUT and 
     for (const [method, path] of commands) {
       await expectDiscountError(await sendJson(api, method, path, oversized), 401, 'AUTHENTICATION_REQUIRED');
       await expectDiscountError(await moderator.send(method, path, oversized), 403, 'ACCESS_DENIED');
-      await expectDiscountError(await restricted.send(method, path, oversized), 403, 'MFA_REQUIRED');
       await expectDiscountError(await admin.send(method, path, oversized), 400, 'INVALID_REQUEST');
     }
     expect(tableFingerprints(['user_sessions', 'user_session_refresh_tokens'])).toEqual(baseline);
   });
 
-test('discount staff cookies and password-only enrolled Moderator sessions do not authorize commands',
+test('discount staff cookies and fresh Moderator password sessions do not authorize commands',
   { tag: ['@t16', '@t16-T4'] }, async ({ actors, api }) => {
     const admin = await actors('admin');
     const moderator = await actors('moderator');
@@ -122,13 +119,12 @@ test('discount staff cookies and password-only enrolled Moderator sessions do no
     expect(signedIn.headers()['set-cookie']).toContain('MW_REFRESH=');
     const passwordSession = await ApiSession.signIn(moderator.user);
     try {
-      expect(passwordSession.mfa).toBe('VERIFICATION_REQUIRED');
       const baseline = tableFingerprints(['user_sessions', 'user_session_refresh_tokens']);
       for (const command of commands) {
         // api owns a valid staff refresh cookie, but sends neither a bearer token nor a CSRF header.
         await expectDiscountError(await sendJson(api, command.method, command.path, command.body), 401, 'AUTHENTICATION_REQUIRED');
         await expectDiscountError(await passwordSession.call(command.method, command.path,
-          { token: passwordSession.accessToken, data: command.body }), 403, 'MFA_REQUIRED');
+          { token: passwordSession.accessToken, data: command.body }), 403, 'ACCESS_DENIED');
       }
       expect(tableFingerprints(['user_sessions', 'user_session_refresh_tokens'])).toEqual(baseline);
     } finally {

@@ -12,26 +12,11 @@ const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/account/profile' }));
 
 const profile = {
-  username: 'sana', fullName: null, mobile: '01700000000', mobileVerified: false,
-  pendingMobile: null, email: null, emailVerified: false, dateOfBirth: null, accountState: 'ACTIVE', version: 0,
+  username: 'sana', fullName: null, mobile: '01700000000', email: null, dateOfBirth: null, accountState: 'ACTIVE', version: 0,
 };
 
-beforeEach(() => {
-  router.replace.mockClear();
-  // jsdom does not implement native modal dialog methods.
-  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() {
-    this.setAttribute('open', '');
-    this.querySelector('input')?.focus();
-  } });
-  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() {
-    this.removeAttribute('open');
-  } });
-});
-afterEach(async () => {
-  await unmountAll();
-  delete (HTMLDialogElement.prototype as { showModal?: () => void }).showModal;
-  delete (HTMLDialogElement.prototype as { close?: () => void }).close;
-});
+beforeEach(() => router.replace.mockClear());
+afterEach(unmountAll);
 
 function source(answer: (path: string, init: RequestInit) => Response | Promise<Response>) {
   const calls: { path: string; init: RequestInit }[] = [];
@@ -52,42 +37,32 @@ function SessionControls() {
   </>;
 }
 describe('ProfileForm', () => {
-  it('loads once, keeps a draft and its version through mobile stage and cancel, then reports stale save', async () => {
-    const pending = '01700000001';
+  it('loads once, keeps a draft and its version, then reports a stale save', async () => {
     const { calls, source: session } = source((path, init) => {
       if (path.endsWith('/profile') && init.method === 'GET') return Response.json(profile);
-      if (init.method === 'POST') return Response.json({ ...profile, fullName: 'Other tab', version: 1, pendingMobile: pending }, { status: 202 });
-      if (init.method === 'DELETE') return new Response(null, { status: 204 });
       return Response.json({ code: 'STALE_UPDATE', message: 'server detail' }, { status: 409 });
     });
     const view = await renderWithSession(createElement(ProfileForm), session);
     expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('');
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe('01700000000');
     setInputValue(view, '#profile-full-name', 'Unsaved Draft');
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'button[type="button"].btn-ghost').click());
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(true);
-    setInputValue(view, '#new-mobile', pending);
-    await act(async () => requiredElement<HTMLFormElement>(view, 'dialog form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    await settle();
-    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('Unsaved Draft');
-    expect(view.textContent).toContain(`New number ${pending} is waiting for verification.`);
-    await act(async () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Cancel change')?.click());
-    await settle();
-    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('Unsaved Draft');
     await submitForm(view);
     await settle();
+    expect(calls.filter(({ init }) => init.method === 'GET')).toHaveLength(1);
     const save = calls.find(({ init }) => init.method === 'PUT');
-    expect(JSON.parse(String(save?.init.body))).toMatchObject({ fullName: 'Unsaved Draft', version: 0 });
+    expect(JSON.parse(String(save?.init.body))).toEqual({ fullName: 'Unsaved Draft', email: null, mobile: '01700000000', dateOfBirth: null, version: 0 });
+    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('Unsaved Draft');
     expect(requiredElement(view, '[role="alert"]').textContent).toContain('This record changed after you opened it.');
   });
 
-  it('holds one save request at a time and disables mobile commands and editable fields', async () => {
+  it('holds one save request at a time and disables the editable fields', async () => {
     const held = deferred<Response>();
     const { calls, source: session } = source((_path, init) => init.method === 'PUT' ? held.promise : Response.json(profile));
     const view = await renderWithSession(createElement(ProfileForm), session);
     setInputValue(view, '#profile-full-name', 'First Save');
     await submitForm(view);
     expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').disabled).toBe(true);
-    expect([...view.querySelectorAll('button')].find((button) => button.textContent === 'Change')?.disabled).toBe(true);
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').disabled).toBe(true);
     await submitForm(view);
     expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(1);
     await act(async () => held.resolve(Response.json({ ...profile, fullName: 'First Save', version: 1 })));
@@ -96,36 +71,7 @@ describe('ProfileForm', () => {
     expect(view.querySelector('[role="status"]')?.textContent).toContain('Profile saved.');
   });
 
-  it('keeps a native dialog open on API rejection and returns focus after Escape', async () => {
-    const held = deferred<Response>();
-    const { source: session } = source((_path, init) => init.method === 'POST' ? held.promise : Response.json(profile));
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    const change = [...view.querySelectorAll('button')].find((button) => button.textContent === 'Change')!;
-    await act(async () => change.click());
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(true);
-    expect(document.activeElement).toBe(requiredElement(view, '#new-mobile'));
-    setInputValue(view, '#new-mobile', '01700000001');
-    // A click on the submit button focuses it; it is disabled while the request is pending.
-    requiredElement<HTMLButtonElement>(view, 'dialog button[type="submit"]').focus();
-    await act(async () => {
-      requiredElement<HTMLFormElement>(view, 'dialog form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    const input = requiredElement<HTMLInputElement>(view, '#new-mobile');
-    expect(input.disabled).toBe(true);
-    await act(async () => held.resolve(Response.json({ code: 'DUPLICATE_USER', message: 'private detail' }, { status: 409 })));
-    await settle();
-    expect(requiredElement(view, 'dialog [role="alert"]').textContent).toContain('already in use');
-    expect(input.getAttribute('aria-describedby')).toContain('new-mobile-error');
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(true);
-    expect(document.activeElement).toBe(input);
-    await act(async () => {
-      requiredElement<HTMLDialogElement>(view, 'dialog').dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true }));
-    });
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(false);
-    expect(document.activeElement).toBe(change);
-  });
-
-  it('makes every input read-only after the server reports account closure, including the hidden mobile dialog', async () => {
+  it('makes every input read-only after the server reports account closure', async () => {
     const { source: session } = source((_path, init) => init.method === 'PUT'
       ? Response.json({ code: 'ACCOUNT_CLOSING', message: 'private detail' }, { status: 409 })
       : Response.json(profile));
@@ -159,32 +105,6 @@ describe('ProfileForm', () => {
     expect(view.querySelector('#profile-full-name')).toBeNull();
   });
 
-  it('drops an old mobile completion without closing the new session dialog or moving its focus', async () => {
-    const held = deferred<Response>();
-    const { source: base } = source((_path, init) => init.method === 'POST' ? held.promise : Response.json(profile));
-    const session = createSessionSource({ ...base,
-      signIn: vi.fn().mockResolvedValue(signedInResponse), signOut: vi.fn().mockResolvedValue(undefined),
-    });
-    const view = await renderWithSession(<><ProfileForm /><SessionControls /></>, session);
-    await act(async () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Change')?.click());
-    setInputValue(view, '#new-mobile', '01700000001');
-    await act(async () => requiredElement<HTMLFormElement>(view, 'dialog form').dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })));
-    await act(async () => requiredElement<HTMLButtonElement>(view, '#test-sign-out').click());
-    await settle();
-    await act(async () => requiredElement<HTMLButtonElement>(view, '#test-sign-in').click());
-    await settle();
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(false);
-    await act(async () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Change')?.click());
-    setInputValue(view, '#new-mobile', '01700000002');
-    const focused = document.activeElement;
-    await act(async () => held.resolve(Response.json({ ...profile, pendingMobile: '01700000001' }, { status: 202 })));
-    await settle();
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(true);
-    expect(requiredElement<HTMLInputElement>(view, '#new-mobile').value).toBe('01700000002');
-    expect(document.activeElement).toBe(focused);
-    expect(view.textContent).not.toContain('New number 01700000001');
-  });
   it('drops a held answer after sign-out and a new sign-in, even when the same user object is reused', async () => {
     const held = deferred<Response>();
     let reads = 0;
@@ -209,7 +129,7 @@ describe('ProfileForm', () => {
     expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('New Session');
   });
 
-  it('shows a loading status until GET finishes, then an unchanged unverified profile cannot be saved', async () => {
+  it('shows a loading status until GET finishes, then an unchanged profile cannot be saved', async () => {
     const held = deferred<Response>();
     const { calls, source: session } = source(() => held.promise);
     const view = await renderWithSession(createElement(ProfileForm), session);
@@ -217,7 +137,8 @@ describe('ProfileForm', () => {
     expect(view.querySelector('#profile-full-name')).toBeNull();
     await act(async () => held.resolve(Response.json(profile)));
     await settle();
-    expect(view.textContent).toContain('Not verified');
+    expect(view.textContent).not.toContain('Verified');
+    expect(view.querySelector('dialog')).toBeNull();
     expect(requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').disabled).toBe(true);
     expect(calls).toHaveLength(1);
   });
@@ -249,7 +170,7 @@ describe('ProfileForm', () => {
     await settle();
     const puts = calls.filter(({ init }) => init.method === 'PUT');
     expect(JSON.parse(String(puts[0].init.body))).toEqual({ fullName: 'Sana  Akter',
-      email: 'SANA@example.test', dateOfBirth: '2000-01-02', version: 0, currentPassword: 'synthetic-password' });
+      email: 'SANA@example.test', mobile: '01700000000', dateOfBirth: '2000-01-02', version: 0, currentPassword: 'synthetic-password' });
     expect(JSON.parse(String(puts[1].init.body)).version).toBe(1);
   });
 
@@ -316,6 +237,8 @@ describe('ProfileForm', () => {
     ['full-name', 'x'.repeat(101), 'Enter a name of up to 100 characters.'],
     ['full-name', 'A' + ' '.repeat(100) + 'B', 'Enter a name of up to 100 characters.'],
     ['email', 'not-an-email', 'Enter a valid email address, or leave it empty.'],
+    ['mobile', '0170000000', 'Enter an 11-digit mobile number.'],
+    ['mobile', '', 'Enter an 11-digit mobile number.'],
     ['date-of-birth', '1899-12-31', 'Enter a date from 1 January 1900 to today.'],
     ['date-of-birth', '9999-12-31', 'Enter a date from 1 January 1900 to today.'],
   ])('refuses invalid %s before sending a save and links its field error', async (field, value, copy) => {
@@ -348,85 +271,14 @@ describe('ProfileForm', () => {
     expect(requiredElement(view, '#profile-date-of-birth').getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('announces a cancelled mobile change and focuses the notice; a failed cancel focuses its error', async () => {
-    let deletes = 0;
-    const { source: session } = source((_path, init) => init.method !== 'DELETE'
-      ? Response.json({ ...profile, pendingMobile: '01700000001' })
-      : ++deletes === 1 ? Response.json({ code: 'INTERNAL_ERROR', message: 'private detail' }, { status: 500 })
-        : new Response(null, { status: 204 }));
+  it('keeps the current mobile visible but read-only when a loaded account is closing', async () => {
+    const { source: session } = source(() => Response.json({ ...profile, accountState: 'CLOSURE_REQUESTED' }));
     const view = await renderWithSession(createElement(ProfileForm), session);
-    const cancelChange = () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Cancel change');
-    await act(async () => cancelChange()?.click());
-    await settle();
-    expect(document.activeElement).toBe(requiredElement(view, '[role="alert"]'));
-    expect(view.textContent).toContain('New number 01700000001 is waiting for verification.');
-    await act(async () => cancelChange()?.click());
-    await settle();
-    expect(cancelChange()).toBeUndefined();
-    const notice = requiredElement(view, '[role="status"]');
-    expect(notice.textContent).toBe('Mobile change cancelled.');
-    expect(document.activeElement).toBe(notice);
-  });
-
-  it('keeps the verified current and pending mobile visible when a loaded account is closing', async () => {
-    const { source: session } = source(() => Response.json({ ...profile,
-      mobileVerified: true, pendingMobile: '01700000001', accountState: 'CLOSURE_REQUESTED' }));
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    expect(requiredElement(view, '.chip').textContent).toBe('Verified');
-    expect(view.textContent).toContain('01700000000');
-    expect(view.textContent).toContain('New number 01700000001 is waiting for verification.');
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe('01700000000');
     expect(requiredElement(view, '[role="status"]').textContent).toBe('Your account is closing.');
     expect(document.activeElement?.textContent).not.toBe('Your account is closing.');
     for (const input of view.querySelectorAll('input')) expect(input.disabled).toBe(true);
-    for (const button of view.querySelectorAll('button')) {
-      if (!button.closest('dialog')) expect(button.disabled).toBe(true);
-    }
-  });
-
-  it('keeps a reopened dialog open when the close event from the previous close arrives late', async () => {
-    const { source: session } = source(() => Response.json(profile));
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    const change = [...view.querySelectorAll('button')].find((button) => button.textContent === 'Change')!;
-    const dialog = requiredElement<HTMLDialogElement>(view, 'dialog');
-    await act(async () => change.click());
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'dialog button[type="button"]').click());
-    expect(dialog.open).toBe(false);
-    await act(async () => change.click());
-    expect(dialog.open).toBe(true);
-    // The native close event of the first close, delivered only now.
-    await act(async () => dialog.dispatchEvent(new Event('close')));
-    expect(dialog.open).toBe(true);
-    expect(document.activeElement).toBe(requiredElement(view, '#new-mobile'));
-  });
-
-  it('cancels a dialog without POST, then closes a successful stage and returns focus to Change', async () => {
-    const { calls, source: session } = source((_path, init) => init.method === 'POST'
-      ? Response.json({ ...profile, pendingMobile: '01700000001' }, { status: 202 }) : Response.json(profile));
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    const note = requiredElement(view, '.profile-pending-note');
-    expect(note.getAttribute('role')).toBe('status');
-    expect(note.textContent).toBe('');
-    const change = [...view.querySelectorAll('button')].find((button) => button.textContent === 'Change')!;
-    await act(async () => change.click());
-    setInputValue(view, '#new-mobile', '01700000001');
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'dialog button[type="button"]').click());
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(false);
-    expect(document.activeElement).toBe(change);
-    expect(calls.filter(({ init }) => init.method === 'POST')).toHaveLength(0);
-    await act(async () => change.click());
-    expect(requiredElement<HTMLInputElement>(view, '#new-mobile').value).toBe('');
-    setInputValue(view, '#new-mobile', '01700000001');
-    await act(async () => requiredElement<HTMLFormElement>(view, 'dialog form').dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })));
-    await settle();
-    expect(requiredElement<HTMLDialogElement>(view, 'dialog').open).toBe(false);
-    expect(document.activeElement).toBe(change);
-    expect(view.textContent).toContain('New number 01700000001 is waiting for verification.');
-    // The note's live region exists before staging, so the note is announced when it appears, without Cancel change.
-    expect(note.textContent).toBe('New number 01700000001 is waiting for verification.');
-    expect(note.closest('.profile-pending')).not.toBeNull();
-    expect(note.querySelector('button')).toBeNull();
-    expect(calls.filter(({ init }) => init.method === 'POST')).toHaveLength(1);
+    for (const button of view.querySelectorAll('button')) expect(button.disabled).toBe(true);
   });
 });
 
@@ -435,7 +287,6 @@ it('requires the current password only for a normalized email change and clears 
   const { source: session, calls } = source((_path, init) => init.method === 'PUT'
     ? Response.json({ code: 'CURRENT_PASSWORD_INVALID' }, { status: 400 }) : Response.json(saved));
   const view = await renderWithSession(createElement(ProfileForm), session);
-  expect(requiredElement(view, '[role="group"][aria-labelledby="profile-email-label"]').textContent).toContain('Not verified');
   setInputValue(view, '#profile-email', ' SANA@example.test ');
   expect(view.querySelector('#profile-current-password')).toBeNull();
   setInputValue(view, '#profile-email', 'new@example.test');
@@ -451,85 +302,6 @@ it('requires the current password only for a normalized email change and clears 
   expect(view.querySelector('[role="alert"]')).toBeNull();
 });
 
-it('verifies the saved email while preserving a dirty draft and its version, then focuses the success notice', async () => {
-  const saved = { ...profile, email: 'sana@example.test', version: 3 };
-  const { source: session, calls } = source((path) => {
-    if (path.endsWith('/email-verification')) return new Response(null, { status: 204 });
-    if (path.endsWith('/confirm')) return Response.json({ ...saved, emailVerified: true, fullName: 'Other tab', version: 4 });
-    return Response.json(saved);
-  });
-  const view = await renderWithSession(createElement(ProfileForm), session);
-  setInputValue(view, '#profile-full-name', 'My unsaved name');
-  const verify = [...view.querySelectorAll('button')].find((button) => button.textContent === 'Verify')!;
-  await act(async () => verify.click()); await settle();
-  const dialog = requiredElement<HTMLDialogElement>(view, 'dialog[aria-labelledby="email-dialog-title"]');
-  expect(dialog.open).toBe(true);
-  expect(document.activeElement).toBe(requiredElement(view, '#email-verification-code'));
-  setInputValue(view, '#email-verification-code', '123 456');
-  await submitForm(dialog); await settle();
-  expect(dialog.open).toBe(false);
-  expect(requiredElement(view, '[role="group"][aria-labelledby="profile-email-label"]').textContent).toContain('Verified');
-  expect(document.activeElement?.textContent).toBe('Email verified.');
-  expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('My unsaved name');
-  await submitForm(view); await settle();
-  expect(JSON.parse(String(calls.find(({ init }) => init.method === 'PUT')!.init.body))).toEqual({ fullName: 'My unsaved name', email: saved.email, dateOfBirth: null, version: 3 });
-});
-
-it.each([
-  ['TOO_MANY_ATTEMPTS', 429, 'Too many attempts. Try again later.'],
-  ['EMAIL_REQUIRED', 409, 'Add an email address to your profile first.'],
-  ['ACCOUNT_CLOSING', 409, 'Your account is closing.'],
-])('shows verification issue failure %s without opening a dialog', async (code, status, copy) => {
-  const { source: session } = source((path) => path.endsWith('/email-verification')
-    ? Response.json({ code }, { status }) : Response.json({ ...profile, email: 'sana@example.test' }));
-  const view = await renderWithSession(createElement(ProfileForm), session);
-  await act(async () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Verify')!.click()); await settle();
-  expect(view.textContent).toContain(copy);
-  expect(requiredElement<HTMLDialogElement>(view, 'dialog[aria-labelledby="email-dialog-title"]').open).toBe(false);
-  if (code === 'EMAIL_REQUIRED') expect([...view.querySelectorAll('button')].some((button) => button.textContent === 'Reload')).toBe(true);
-  if (code === 'ACCOUNT_CLOSING') for (const input of view.querySelectorAll('input')) expect(input.disabled).toBe(true);
-});
-
-it('serializes verification requests while keeping profile drafts editable', async () => {
-  const held = deferred<Response>();
-  const { source: session, calls } = source((path) => path.endsWith('/email-verification') ? held.promise
-    : Response.json({ ...profile, email: 'sana@example.test', pendingMobile: '01700000001' }));
-  const view = await renderWithSession(createElement(ProfileForm), session);
-  setInputValue(view, '#profile-full-name', 'Dirty');
-  const verify = [...view.querySelectorAll('button')].find((button) => button.textContent === 'Verify')!;
-  await act(async () => { verify.click(); verify.click(); });
-  expect(calls.filter(({ init }) => init.method === 'POST')).toHaveLength(1);
-  expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').disabled).toBe(false);
-  for (const button of requiredElement(view, 'form').querySelectorAll<HTMLButtonElement>('button')) expect(button.disabled).toBe(true);
-  await act(async () => held.resolve(new Response(null, { status: 204 }))); await settle();
-});
-
-it.each(['CODE_INVALID', 'ACCOUNT_CLOSING', 'different-email'])('handles verification confirmation %s without replacing drafts', async (outcome) => {
-  const saved = { ...profile, email: 'sana@example.test' };
-  const { source: session } = source((path) => {
-    if (path.endsWith('/email-verification')) return new Response(null, { status: 204 });
-    if (path.endsWith('/confirm')) return outcome === 'different-email'
-      ? Response.json({ ...saved, email: 'changed@example.test', emailVerified: true })
-      : Response.json({ code: outcome }, { status: outcome === 'CODE_INVALID' ? 400 : 409 });
-    return Response.json(saved);
-  });
-  const view = await renderWithSession(createElement(ProfileForm), session);
-  setInputValue(view, '#profile-full-name', 'Dirty');
-  await act(async () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Verify')!.click()); await settle();
-  setInputValue(view, '#email-verification-code', '123456');
-  const dialog = requiredElement<HTMLDialogElement>(view, 'dialog[aria-labelledby="email-dialog-title"]');
-  await submitForm(dialog); await settle();
-  expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('Dirty');
-  if (outcome === 'CODE_INVALID') {
-    expect(dialog.open).toBe(true); expect(requiredElement(view, 'dialog [role=alert]').textContent).toContain('That code is wrong');
-    expect(requiredElement<HTMLInputElement>(view, '#email-verification-code').value).toBe('');
-    expect(document.activeElement).toBe(requiredElement(view, '#email-verification-code'));
-  } else {
-    expect(dialog.open).toBe(false);
-    expect(view.textContent).toContain(outcome === 'ACCOUNT_CLOSING' ? 'Your account is closing.' : 'This record changed after you opened it.');
-  }
-});
-
 it.each(['saved', 'STALE_UPDATE', 'DUPLICATE_USER', 'TOO_MANY_ATTEMPTS'])('clears the current password after %s', async (outcome) => {
   const saved = { ...profile, email: 'sana@example.test' };
   const { source: session } = source((_path, init) => {
@@ -542,7 +314,6 @@ it.each(['saved', 'STALE_UPDATE', 'DUPLICATE_USER', 'TOO_MANY_ATTEMPTS'])('clear
   await submitForm(view); await settle();
   if (outcome === 'saved') {
     expect(view.querySelector('#profile-current-password')).toBeNull();
-    expect(requiredElement(view, '[role="group"][aria-labelledby="profile-email-label"]').textContent).toContain('Not verified');
     setInputValue(view, '#profile-email', 'next@example.test');
   }
   expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
@@ -560,4 +331,79 @@ it('requires a password to clear email, hides it when reverted, and rejects blan
   expect(requiredElement(view, '#profile-current-password').getAttribute('aria-describedby')).toBe('profile-current-password-error');
   setInputValue(view, '#profile-email', saved.email);
   expect(view.querySelector('#profile-current-password')).toBeNull();
+});
+
+describe('ProfileForm mobile change', () => {
+  const newMobile = '01800000001';
+
+  it('asks for the current password only when the trimmed mobile differs, and sends nothing without it', async () => {
+    const { source: session, calls } = source(() => Response.json(profile));
+    const view = await renderWithSession(createElement(ProfileForm), session);
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').type).toBe('tel');
+    setInputValue(view, '#profile-mobile', ' 01700000000 ');
+    expect(view.querySelector('#profile-current-password')).toBeNull();
+    setInputValue(view, '#profile-mobile', newMobile);
+    expect(requiredElement(view, 'label[for="profile-current-password"]').textContent).toBe('Current password');
+    await submitForm(view);
+    expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(0);
+    const password = requiredElement<HTMLInputElement>(view, '#profile-current-password');
+    expect(document.activeElement).toBe(password);
+    expect(requiredElement(view, `#${password.getAttribute('aria-describedby')}`).textContent)
+      .toBe('Enter your current password to change your email or mobile.');
+    setInputValue(view, '#profile-mobile', profile.mobile);
+    expect(view.querySelector('#profile-current-password')).toBeNull();
+  });
+
+  it('saves a new mobile with the current password and shows the updated profile at once', async () => {
+    const { source: session, calls } = source((_path, init) => init.method === 'PUT'
+      ? Response.json({ ...profile, mobile: newMobile, version: 1 }) : Response.json(profile));
+    const view = await renderWithSession(createElement(ProfileForm), session);
+    setInputValue(view, '#profile-mobile', ` ${newMobile} `);
+    setInputValue(view, '#profile-current-password', 'synthetic-password');
+    await submitForm(view); await settle();
+    expect(JSON.parse(String(calls.find(({ init }) => init.method === 'PUT')!.init.body))).toEqual({
+      fullName: null, email: null, mobile: newMobile, dateOfBirth: null, version: 0, currentPassword: 'synthetic-password',
+    });
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
+    expect(view.querySelector('#profile-current-password')).toBeNull();
+    const saved = requiredElement(view, '[role="status"]');
+    expect(saved.textContent).toBe('Profile saved.');
+    expect(document.activeElement).toBe(saved);
+    expect(requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').disabled).toBe(true);
+  });
+
+  it('keeps the new mobile and marks the password field when the current password is wrong', async () => {
+    const { source: session } = source((_path, init) => init.method === 'PUT'
+      ? Response.json({ code: 'CURRENT_PASSWORD_INVALID', message: 'private detail' }, { status: 400 }) : Response.json(profile));
+    const view = await renderWithSession(createElement(ProfileForm), session);
+    setInputValue(view, '#profile-mobile', newMobile);
+    setInputValue(view, '#profile-current-password', 'wrong-password');
+    await submitForm(view); await settle();
+    const password = requiredElement<HTMLInputElement>(view, '#profile-current-password');
+    expect(password.value).toBe('');
+    expect(password.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(password);
+    expect(view.querySelector('[role="alert"]')).toBeNull();
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
+    expect(view.textContent).not.toContain('private detail');
+  });
+
+  it.each([
+    ['DUPLICATE_USER', 409, 'The username, mobile number or email is already in use.'],
+    ['STALE_UPDATE', 409, 'This record changed after you opened it. Reload and try again.'],
+    ['TOO_MANY_ATTEMPTS', 429, 'Too many attempts. Try again later.'],
+  ])('keeps the mobile draft and shows bounded %s copy', async (code, status, copy) => {
+    const { source: session } = source((_path, init) => init.method === 'PUT'
+      ? Response.json({ code, message: 'private detail' }, { status }) : Response.json(profile));
+    const view = await renderWithSession(createElement(ProfileForm), session);
+    setInputValue(view, '#profile-mobile', newMobile);
+    setInputValue(view, '#profile-current-password', 'synthetic-password');
+    await submitForm(view); await settle();
+    const alert = requiredElement(view, '[role="alert"]');
+    expect(alert.textContent).toBe(copy);
+    expect(document.activeElement).toBe(alert);
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
+    expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
+    expect([...view.querySelectorAll('button')].some((button) => button.textContent === 'Reload')).toBe(code === 'STALE_UPDATE');
+  });
 });

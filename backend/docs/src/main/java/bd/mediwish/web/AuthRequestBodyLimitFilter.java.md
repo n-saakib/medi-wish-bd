@@ -2,7 +2,7 @@
 
 Source: [AuthRequestBodyLimitFilter.java](../../../../../../../src/main/java/bd/mediwish/web/AuthRequestBodyLimitFilter.java)
 
-Package-private filter bounds JSON command bodies of the supplied route matcher to MAX_BODY_BYTES (16 KiB) before MVC/Jackson. SecurityConfiguration creates two instances: one right after CORS for the credential, MFA, User search, role and profile commands, and one after authorization for the staff catalog commands and pricing, so a denied catalog request keeps its authentication or authorization error whatever its body size or syntax.
+Package-private filter bounds JSON command bodies of the supplied route matcher to MAX_BODY_BYTES (16 KiB) before MVC/Jackson. SecurityConfiguration creates two instances: one right after CORS for the credential, Admin User search, role, profile and address commands, and one after authorization for the staff catalog commands and pricing, so a denied catalog request keeps its authentication or authorization error whatever its body size or syntax.
 
 A declared oversize is refused before reading; otherwise the filter reads at most one byte beyond the limit, covering chunked/under-declared bodies. Valid JSON content types include application/*+json. Accepted bytes are replayed through a request wrapper; nonmatching/non-JSON requests continue to MVC. Rejections use the bounded INVALID_REQUEST envelope and log no body.
 
@@ -18,6 +18,6 @@ The filter never logs request bodies and does not buffer any other request.
 
 `AuthRequestBodyLimitFilterTest` covers a body exactly at the limit reaching the controller intact, oversized JSON rejection whatever `Content-Length` declares, and pass-through of other methods, paths and content types.
 
-Profile PUT and mobile POST/DELETE are included through BEARER_COMMAND_ROUTES. JSON commands are capped at 16 KiB; a bodyless DELETE without Content-Type passes unchanged. ProfileBodyLimitTest checks the exact byte boundary for both JSON commands and bodyless cancellation.
+Profile PUT is included through BEARER_COMMAND_ROUTES and capped at 16 KiB; a bodyless request without Content-Type passes unchanged. ProfileBodyLimitTest checks the exact byte boundary.
 AuthRequestBodyLimitFilterTest verifies exact limits, declared-size variants, pass-through and both administrative command routes.
 CatalogSecurityTest proves 17 KiB rejection on every authorized catalog command and that Moderator pricing stays 403 before buffering.

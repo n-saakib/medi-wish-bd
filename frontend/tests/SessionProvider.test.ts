@@ -11,8 +11,9 @@ import {
 } from '../src/auth/SessionProvider';
 import { sessionRedirect, type SessionGuard } from '../src/auth/sessionRedirect';
 import { ApiError } from '../src/lib/api';
-import { createSessionClient, type MfaStatus } from '../src/lib/session';
+import { createSessionClient } from '../src/lib/session';
 import {
+  adminUser,
   apiRoutes,
   deferred,
   flushTasks,
@@ -21,7 +22,6 @@ import {
   restoredStaff,
   sessionBody,
   signedInUser,
-  syntheticBackupCodes,
 } from './fakeApi';
 import { createSessionSource, renderWithSession, unmountAll } from './renderWithSession';
 
@@ -213,7 +213,7 @@ describe('sessionReducer stale-result guards', () => {
   it('suppresses a restore error that arrives while sign-in is pending', () => {
     const signingIn = sessionReducer(initialSessionState, { type: 'signin-start' });
     const restoreFailed = sessionReducer(signingIn, { type: 'restore-error', notice: 'restoreError' });
-    const signedIn = sessionReducer(restoreFailed, { type: 'signin-success', profile: signedInUser, mfa: 'NOT_REQUIRED' });
+    const signedIn = sessionReducer(restoreFailed, { type: 'signin-success', profile: signedInUser, staff: false });
 
     expect(restoreFailed.notice).toBeNull();
     expect(signedIn).toMatchObject({ profile: signedInUser, restoring: false, notice: null });
@@ -222,7 +222,7 @@ describe('sessionReducer stale-result guards', () => {
   it('ignores a restore error that arrives after sign-in succeeded', () => {
     const signedIn = sessionReducer(
       sessionReducer(initialSessionState, { type: 'signin-start' }),
-      { type: 'signin-success', profile: signedInUser, mfa: 'NOT_REQUIRED' },
+      { type: 'signin-success', profile: signedInUser, staff: false },
     );
     const lateFailure = sessionReducer(signedIn, { type: 'restore-error', notice: 'restoreError' });
 
@@ -251,7 +251,7 @@ describe('sessionReducer notice lifetime', () => {
 
 describe('sessionRedirect', () => {
   const restored: SessionState = { ...initialSessionState, restoring: false };
-  const signedIn: SessionState = { ...restored, profile: signedInUser, mfa: 'NOT_REQUIRED' };
+  const signedIn: SessionState = { ...restored, profile: signedInUser, staff: false };
 
   it('waits for the restore before moving anyone', () => {
     expect(sessionRedirect('account', initialSessionState)).toBeNull();
@@ -280,26 +280,22 @@ describe('sessionRedirect', () => {
   });
 });
 
-describe('sessionRedirect staff-MFA routing table', () => {
+describe('sessionRedirect routing table', () => {
   const restored: SessionState = { ...initialSessionState, restoring: false };
-  const statuses: MfaStatus[] = ['NOT_REQUIRED', 'ENROLLMENT_REQUIRED', 'VERIFICATION_REQUIRED', 'VERIFIED', 'REPLACEMENT_REQUIRED'];
-  // Columns: no profile, then each status in the order above; null means the page stays.
+  // Columns: no profile, a Customer session, a staff session; null means the page stays.
   const table: Record<SessionGuard, (string | null)[]> = {
-    guest: [null, '/account', '/staff/mfa/enroll', '/staff/mfa', '/staff', '/staff/mfa/enroll'],
-    account: ['/sign-in', null, '/staff/mfa/enroll', '/staff/mfa', null, '/staff/mfa/enroll'],
-    'mfa-enrollment': ['/sign-in', '/account', null, '/staff/mfa', '/staff', null],
-    'mfa-challenge': ['/sign-in', '/account', '/staff/mfa/enroll', null, '/staff', '/staff/mfa/enroll'],
-    staff: ['/sign-in', '/account', '/staff/mfa/enroll', '/staff/mfa', null, '/staff/mfa/enroll'],
+    guest: [null, '/account', '/staff'],
+    account: ['/sign-in', null, null],
+    staff: ['/sign-in', '/account', null],
   };
-  const cells = Object.entries(table).flatMap(([guard, targets]) => [
-    [guard, 'no profile', targets[0]],
-    ...statuses.map((status, index) => [guard, status, targets[index + 1]]),
-  ]) as [SessionGuard, MfaStatus | 'no profile', string | null][];
+  const sessions = ['no profile', 'customer', 'staff'] as const;
+  const cells = Object.entries(table).flatMap(([guard, targets]) =>
+    sessions.map((kind, index) => [guard, kind, targets[index]])) as [SessionGuard, typeof sessions[number], string | null][];
 
-  it.each(cells)('guard %s with %s goes to %s', (guard, status, target) => {
-    const state: SessionState = status === 'no profile'
+  it.each(cells)('guard %s with %s goes to %s', (guard, kind, target) => {
+    const state: SessionState = kind === 'no profile'
       ? restored
-      : { ...restored, profile: signedInUser, mfa: status };
+      : { ...restored, profile: signedInUser, staff: kind === 'staff' };
 
     expect(sessionRedirect(guard, state)).toBe(target);
     // Nothing moves while the refresh-cookie restore is still running.
@@ -307,129 +303,29 @@ describe('sessionRedirect staff-MFA routing table', () => {
   });
 
   it('sends a staff page to sign-in, not home, once sign-out finishes', () => {
-    for (const guard of ['mfa-enrollment', 'mfa-challenge', 'staff'] as const) {
-      expect(sessionRedirect(guard, { ...restored, notice: 'signedOut' })).toBe('/sign-in');
-    }
+    expect(sessionRedirect('staff', { ...restored, notice: 'signedOut' })).toBe('/sign-in');
   });
 });
 
-describe('SessionProvider staff MFA', () => {
-  it('shares the MFA status from the restore and from sign-in', async () => {
+describe('SessionProvider staff access', () => {
+  it('shares the staff access from the restore and from sign-in', async () => {
     const source = createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('VERIFICATION_REQUIRED')),
-      signIn: vi.fn().mockResolvedValue({ accessToken: 'access', user: signedInUser, mfa: 'ENROLLMENT_REQUIRED' }),
+      restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+      signIn: vi.fn().mockResolvedValue({ accessToken: 'access', user: signedInUser, staff: false }),
     });
     const session = await mountProvider(source);
-    expect(session.current()).toMatchObject({ profile: signedInUser, mfa: 'VERIFICATION_REQUIRED' });
+    expect(session.current()).toMatchObject({ profile: adminUser, staff: true });
 
-    await act(async () => void await session.current().signIn('sana', 'synthetic-password'));
+    await act(async () => { await session.current().signIn('sana', 'password'); });
 
-    expect(session.current()).toMatchObject({ profile: signedInUser, mfa: 'ENROLLMENT_REQUIRED' });
+    expect(session.current()).toMatchObject({ profile: signedInUser, staff: false });
   });
 
-  it('marks the session verified and returns the backup codes after enrollment', async () => {
-    const source = createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('ENROLLMENT_REQUIRED')),
-      verifyMfaEnrollment: vi.fn().mockResolvedValue({
-        accessToken: 'access-verified', user: signedInUser, mfa: 'VERIFIED', backupCodes: syntheticBackupCodes, contactNotice: null,
-      }),
-    });
-    const session = await mountProvider(source);
-
-    await act(async () => {
-      await expect(session.current().verifyMfaEnrollment('enrollment', '287082')).resolves.toEqual({ backupCodes: syntheticBackupCodes, contactNotice: null });
-    });
-
-    expect(source.verifyMfaEnrollment).toHaveBeenCalledWith('enrollment', '287082');
-    expect(session.current()).toMatchObject({ profile: signedInUser, mfa: 'VERIFIED' });
-    expect(session.current()).not.toHaveProperty('backupCodes');
-  });
-
-  it('marks the session verified after a challenge code', async () => {
-    const source = createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('VERIFICATION_REQUIRED')),
-      verifyMfa: vi.fn().mockResolvedValue({ accessToken: 'access-verified', user: signedInUser, mfa: 'VERIFIED' }),
-    });
-    const session = await mountProvider(source);
-
-    await act(async () => session.current().verifyMfa('287082'));
-
-    expect(session.current()).toMatchObject({ mfa: 'VERIFIED' });
-  });
-
-  it('keeps the restricted session when a code is rejected', async () => {
-    const rejected = new ApiError('MFA_CODE_INVALID', 400);
-    const session = await mountProvider(createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('VERIFICATION_REQUIRED')),
-      verifyMfa: vi.fn().mockRejectedValue(rejected),
-    }));
-
-    await act(async () => {
-      await expect(session.current().verifyMfa('000000')).rejects.toBe(rejected);
-    });
-
-    expect(session.current()).toMatchObject({ profile: signedInUser, mfa: 'VERIFICATION_REQUIRED', notice: null });
-  });
-
-  it.each([
-    ['enrollment start', (session: SessionContextValue) => session.startMfaEnrollment()],
-    ['enrollment verification', (session: SessionContextValue) => session.verifyMfaEnrollment('enrollment', '287082')],
-    ['challenge verification', (session: SessionContextValue) => session.verifyMfa('287082')],
-    ['backup-code redemption', (session: SessionContextValue) => session.redeemBackupCode('ABCD-2345')],
-    ['backup-code regeneration', (session: SessionContextValue) => session.regenerateBackupCodes('287082')],
-  ])('ends the session when the %s is unauthorized', async (_, call) => {
-    const session = await mountProvider(createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('ENROLLMENT_REQUIRED')),
-    }));
-
-    await act(async () => {
-      await expect(call(session.current())).rejects.toMatchObject({ status: 401 });
-    });
-
-    expect(session.current()).toMatchObject({ profile: null, mfa: null, notice: 'sessionExpired' });
-  });
-
-  it('clears the MFA status on sign-out', async () => {
-    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredStaff('VERIFIED')) }));
+  it('clears the staff access on sign-out', async () => {
+    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredStaff) }));
 
     await act(async () => session.current().signOut());
 
-    expect(session.current()).toMatchObject({ profile: null, mfa: null });
-  });
-});
-
-it('keeps the reset notice only on sign-in', () => {
-  const reset = sessionReducer(initialSessionState, { type: 'show-notice', notice: 'passwordReset' });
-  expect(sessionReducer(reset, { type: 'page-change', pathname: '/sign-in' }).notice).toBe('passwordReset');
-  for (const pathname of ['/', '/forgot-password']) expect(sessionReducer(reset, { type: 'page-change', pathname }).notice).toBeNull();
-});
-
-describe('SessionProvider backup-code actions', () => {
-  it('adopts replacement assurance without retaining the code', async () => {
-    const source = createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('VERIFICATION_REQUIRED')),
-      redeemBackupCode: vi.fn().mockResolvedValue({ accessToken: 'replacement', user: signedInUser, mfa: 'REPLACEMENT_REQUIRED' }),
-    });
-    const session = await mountProvider(source);
-    const generation = session.current().generation;
-    await act(async () => session.current().redeemBackupCode('ABCD-2345'));
-    expect(source.redeemBackupCode).toHaveBeenCalledWith('ABCD-2345');
-    expect(session.current()).toMatchObject({ mfa: 'REPLACEMENT_REQUIRED', generation: generation + 1 });
-    expect(JSON.stringify(session.current())).not.toContain('ABCD-2345');
-  });
-
-  it('returns regenerated codes without changing assurance or retaining the codes', async () => {
-    const source = createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff('VERIFIED')),
-      regenerateBackupCodes: vi.fn().mockResolvedValue(syntheticBackupCodes),
-    });
-    const session = await mountProvider(source);
-    const generation = session.current().generation;
-    await act(async () => {
-      await expect(session.current().regenerateBackupCodes('287082')).resolves.toEqual(syntheticBackupCodes);
-    });
-    expect(source.regenerateBackupCodes).toHaveBeenCalledWith('287082');
-    expect(session.current()).toMatchObject({ mfa: 'VERIFIED', generation });
-    expect(session.current()).not.toHaveProperty('backupCodes');
+    expect(session.current()).toMatchObject({ profile: null, staff: null });
   });
 });

@@ -2,7 +2,7 @@
 
 Source: [ApiExceptionHandler.java](../../../../../../../src/main/java/bd/mediwish/web/ApiExceptionHandler.java)
 
-Maps controller/domain failures to the correlated bounded envelope without logging exception text. Validation, registration shape and unreadable JSON are INVALID_REQUEST; duplicate identities conflict; authentication, MFA and throttle failures retain existing codes. Persistence/transaction failures become INTERNAL_ERROR.
+Maps controller/domain failures to the correlated bounded envelope without logging exception text. Validation, registration shape and unreadable JSON are INVALID_REQUEST; duplicate identities conflict; authentication, current-password and throttle failures retain existing codes. Persistence/transaction failures become INTERNAL_ERROR.
 
 Ticket 08 maps StaleUpdateException to 409 STALE_UPDATE, RoleChangeRefusedException to 409 ROLE_CHANGE_REFUSED and UserNotFoundException to 404 NOT_FOUND. Unsupported media on administrative User routes is 400 INVALID_REQUEST as frozen for those commands; existing credential routes retain 415 INVALID_REQUEST. Security AccessDeniedException still reaches the security denial handler. Filter failures use ApiErrors directly.
 
@@ -20,8 +20,7 @@ Ticket 08 maps StaleUpdateException to 409 STALE_UPDATE, RoleChangeRefusedExcept
 | `UserService.DuplicateUserException` | `409 DUPLICATE_USER` |
 | `AuthenticationFailedException` | `401 AUTHENTICATION_FAILED` |
 | `AuthenticationRequiredException` (including `SessionReplayException`) | `401 AUTHENTICATION_REQUIRED` |
-| `MfaCodeInvalidException` | `400 MFA_CODE_INVALID` |
-| `MfaEnrollmentStaleException` | `409 MFA_ENROLLMENT_STALE` |
+| `CurrentPasswordInvalidException` | `400 CURRENT_PASSWORD_INVALID` |
 | `TooManyAttemptsException` | `429 TOO_MANY_ATTEMPTS` |
 | `DataAccessException`, `TransactionException` | `409 CATEGORY_NAME_TAKEN` for the named category uniqueness violation, otherwise `500 INTERNAL_ERROR` |
 
@@ -32,7 +31,7 @@ Security exceptions from the chain use its bounded access handler. CORS, bearer 
 ApiExceptionHandlerTest proves each mapping, named constraint/state selectivity and unreadable JSON redaction. CatalogControllerTest uses this real advice for strict HTTP shape failures.
 The stale-update handler consumes the shared web.StaleUpdateException so catalog and other staff features reuse the same HTTP error contract.
 
-`ApiExceptionHandlerTest` maps each listed failure, including the three MFA failures and Ticket 08's role and not-found failures, to its status and code and proves unreadable JSON is `400` without echoing the body. The auth integration tests cover these errors over real HTTP and PostgreSQL, including captured-log privacy.
+`ApiExceptionHandlerTest` maps each listed failure, including the current-password and throttle failures and Ticket 08's role and not-found failures, to its status and code and proves unreadable JSON is `400` without echoing the body. The auth integration tests cover these errors over real HTTP and PostgreSQL, including captured-log privacy.
 
 It also covers Ticket 14's catalog failures, including the named category uniqueness translation, without echoing row data.
 
@@ -41,4 +40,4 @@ Ticket 15 maps invalid images, image limit and storage outages to IMAGE_INVALID,
 Ticket 16 maps DiscountEndedException to 409 DISCOUNT_ENDED and DiscountExceedsPriceException to 409 DISCOUNT_EXCEEDS_PRICE. Both retain the exact three-field correlated envelope without exception details.
 Ticket 12 maps five address domain exceptions to bounded INVALID_REQUEST, NOT_FOUND, ID_CONFLICT, ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED responses; field and persistence details remain private.
 
-Recovery code, current-password and missing-email exceptions map to CODE_INVALID, CURRENT_PASSWORD_INVALID and EMAIL_REQUIRED respectively; no submitted values enter responses.
+No submitted values enter responses.

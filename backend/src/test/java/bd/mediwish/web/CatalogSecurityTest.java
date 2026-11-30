@@ -3,8 +3,6 @@ package bd.mediwish.web;
 import bd.mediwish.auth.AuthProperties;
 import bd.mediwish.auth.CurrentUserAuthentication;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
-import bd.mediwish.auth.StaffAccessPolicy;
 import bd.mediwish.testsupport.TestAuthSettings;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
@@ -50,12 +48,11 @@ class CatalogSecurityTest {
             new Route(HttpMethod.PUT, "/api/staff/products/" + ID + "/pricing", true)};
 
     @Test
-    void everyCatalogRouteUsesTheCurrentRoleAndStaffMfaBeforeAnyBodyHandling() throws Exception {
+    void everyCatalogRouteUsesTheCurrentRoleBeforeAnyBodyHandling() throws Exception {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
-            for (String actor : new String[]{"ANONYMOUS", "ADMIN", "MODERATOR", "CUSTOMER", "DELIVERY_PERSON",
-                    "ENROLLMENT_REQUIRED", "VERIFICATION_REQUIRED"}) {
+            for (String actor : new String[]{"ANONYMOUS", "ADMIN", "MODERATOR", "CUSTOMER", "DELIVERY_PERSON"}) {
                 if (!actor.equals("ANONYMOUS")) when(users.authenticate("actor")).thenReturn(actor(actor));
                 for (Route route : ROUTES) {
                     boolean allowed = actor.equals("ADMIN") || actor.equals("MODERATOR") && !route.pricing();
@@ -67,7 +64,7 @@ class CatalogSecurityTest {
                             .andExpect(header().exists("X-Request-ID"));
                     if (expected == 401) response.andExpect(header().string("WWW-Authenticate", "Bearer"));
                     if (expected != 200) response.andExpect(jsonPath("$.code").value(actor.equals("ANONYMOUS")
-                            ? "AUTHENTICATION_REQUIRED" : actor.endsWith("REQUIRED") ? "MFA_REQUIRED" : "ACCESS_DENIED"));
+                            ? "AUTHENTICATION_REQUIRED" : "ACCESS_DENIED"));
                 }
             }
         }
@@ -133,7 +130,7 @@ class CatalogSecurityTest {
                     new Route(HttpMethod.PUT, "/api/staff/products/" + ID + "/images/" + ID, false),
                     new Route(HttpMethod.PUT, "/api/staff/products/" + ID + "/image-order", false),
                     new Route(HttpMethod.DELETE, "/api/staff/products/" + ID + "/images/" + ID, false)};
-            for (String actor : new String[]{"ANONYMOUS", "ADMIN", "MODERATOR", "CUSTOMER", "DELIVERY_PERSON", "ENROLLMENT_REQUIRED", "VERIFICATION_REQUIRED"}) {
+            for (String actor : new String[]{"ANONYMOUS", "ADMIN", "MODERATOR", "CUSTOMER", "DELIVERY_PERSON"}) {
                 if (!actor.equals("ANONYMOUS")) when(users.authenticate("actor")).thenReturn(actor(actor));
                 for (Route route : images) {
                     var command = request(route.method(), route.path()).contentType("application/json").content("PRIVATE_BODY");
@@ -167,14 +164,9 @@ class CatalogSecurityTest {
     }
 
     private static CurrentUser actor(String actor) {
-        boolean restricted = actor.endsWith("REQUIRED");
-        UserRole role = restricted ? UserRole.ADMIN : UserRole.valueOf(actor);
-        MfaStatus mfa = restricted ? MfaStatus.valueOf(actor)
-                : role == UserRole.ADMIN || role == UserRole.MODERATOR ? MfaStatus.VERIFIED : MfaStatus.NOT_REQUIRED;
-        String authority = restricted ? actor.equals("ENROLLMENT_REQUIRED") ? StaffAccessPolicy.MFA_ENROLLMENT
-                : StaffAccessPolicy.MFA_CHALLENGE : "ROLE_" + role;
-        return new CurrentUser(UUID.randomUUID(), UUID.randomUUID(), new UserProfile("catalog.actor", "01700000000", null, false),
-                Set.of(role), mfa, Set.of(authority));
+        UserRole role = UserRole.valueOf(actor);
+        return new CurrentUser(UUID.randomUUID(), UUID.randomUUID(), new UserProfile("catalog.actor", "01700000000", null, role),
+                Set.of(role), Set.of("ROLE_" + role));
     }
 
     private static AnnotationConfigWebApplicationContext context() {

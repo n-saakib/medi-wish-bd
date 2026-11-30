@@ -29,7 +29,7 @@ export function UserRoleForm({ userId, children }: { userId: string; children?: 
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
   useSessionRedirect('staff');
-  const verified = session.profile !== null && session.mfa === 'VERIFIED';
+  const staffSession = session.profile !== null && session.staff === true;
   const { authenticatedFetch } = session;
   const [loaded, setLoaded] = useState<{ id: string; data?: UserRoles; failure?: Failure } | null>(null);
   const [selected, setSelected] = useState<UserRole | null>(null);
@@ -43,14 +43,14 @@ export function UserRoleForm({ userId, children }: { userId: string; children?: 
   const focusHeading = useRef(false);
 
   useEffect(() => {
-    if (!verified || !isUserId(userId)) return;
+    if (!staffSession || !isUserId(userId)) return;
     let current = true;
     loadUserRoles({ authenticatedFetch }, userId).then(
       (data) => { if (current) { setLoaded({ id: userId, data }); setSelected(data.role); } },
       (reason: unknown) => { if (current) setLoaded({ id: userId, failure: failureKey(reason) }); },
     );
     return () => { current = false; };
-  }, [authenticatedFetch, userId, verified, reloads]);
+  }, [authenticatedFetch, userId, staffSession, reloads]);
 
   function reload() {
     focusHeading.current = true;
@@ -84,7 +84,7 @@ export function UserRoleForm({ userId, children }: { userId: string; children?: 
       setBusy(false);
     }
   }
-  if (!verified) return null;
+  if (!staffSession) return null;
   const loadFailure = !isUserId(userId) ? 'notFound' : loaded?.id === userId ? loaded.failure : undefined;
   const adminDisabled = data ? !data.assignableRoles.includes('ADMIN') : false;
   const note = data?.self ? 'selfNote' : data?.superAdmin ? 'superAdminNote' : adminDisabled ? 'adminNote' : null;
@@ -112,7 +112,7 @@ export function UserRoleForm({ userId, children }: { userId: string; children?: 
                       disabled={busy || !data.assignableRoles.includes(role)}
                       aria-describedby={role === 'ADMIN' && adminDisabled && note ? 'admin-role-note' : undefined}
                       onChange={() => { setSelected(role); setSuccess(false); }} />
-                    <span>{role === 'MODERATOR' ? t('moderatorOption') : role === 'ADMIN' ? t('adminOption') : roles(role)}</span>
+                    <span>{roles(role)}</span>
                   </label>)}
                 </div>
                 {note && <p id="admin-role-note" className="muted">{t(note)}</p>}

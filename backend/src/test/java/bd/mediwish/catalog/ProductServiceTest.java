@@ -1,7 +1,6 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.web.StaleUpdateException;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRepository;
@@ -227,7 +226,7 @@ class ProductServiceTest {
     }
 
     private CurrentUser staff(UserRole role) {
-        return new CurrentUser(id, UUID.randomUUID(), new UserProfile("staff", "01700000000", null, false),
-                Set.of(role), MfaStatus.VERIFIED, Set.of("ROLE_" + role.name()));
+        return new CurrentUser(id, UUID.randomUUID(), new UserProfile("staff", "01700000000", null, role),
+                Set.of(role), Set.of("ROLE_" + role.name()));
     }
 }

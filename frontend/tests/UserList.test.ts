@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserList } from '../src/admin/UserList';
 import { createSessionClient } from '../src/lib/session';
-import { apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
+import { apiRoutes, deferred, installFakeLocks, adminUser, sessionBody } from './fakeApi';
 import { renderWithSession, requiredElement, settle, setInputValue, submitForm, unmountAll } from './renderWithSession';
 
 installFakeLocks();
@@ -12,10 +12,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => 
 beforeEach(() => router.replace.mockClear());
 afterEach(unmountAll);
 const user = { id: '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f', username: 'demo.mod', role: 'CUSTOMER',
-  staffMfa: 'NOT_REQUIRED', superAdmin: false, createdAt: '2026-09-27T08:15:00Z' };
+  superAdmin: false, createdAt: '2026-09-27T08:15:00Z' };
 const firstPage = { items: [user], page: 0, size: 20, totalItems: 1 };
 function listApi(search: Parameters<typeof apiRoutes>[0][string]) {
-  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
     '/api/admin/users/search': search });
 }
 describe('UserList', () => {
@@ -24,7 +24,7 @@ describe('UserList', () => {
     const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
     await settle();
     expect(requiredElement(page, 'h1').textContent).toBe('Users and roles');
-    expect([...page.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['User', 'Role', 'Staff MFA', 'Joined', 'Open']);
+    expect([...page.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['User', 'Role', 'Joined', 'Open']);
     expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe('Users');
     expect(requiredElement(page, 'tbody').textContent).toContain('demo.mod');
     expect(requiredElement(page, 'tbody a').getAttribute('href')).toBe(`/admin/users/${user.id}`);
@@ -140,13 +140,10 @@ describe('UserList states and filters', () => {
     expect(requiredElement(page, 'tbody').textContent).toContain('fresh');
     expect(requiredElement(page, 'tbody').textContent).not.toContain('old');
   });
-  it.each([
-    ['NOT_REQUIRED', '/account'], ['ENROLLMENT_REQUIRED', '/staff/mfa/enroll'], ['VERIFICATION_REQUIRED', '/staff/mfa'],
-    ['REPLACEMENT_REQUIRED', '/staff/mfa/enroll'],
-  ] as const)('redirects a %s session to %s without requesting user data', async (mfa, target) => {
-    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('restricted', mfa)) });
+  it('redirects a Customer session to /account without requesting user data', async () => {
+    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('customer')) });
     const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch }));
-    expect(router.replace).toHaveBeenCalledWith(target);
+    expect(router.replace).toHaveBeenCalledWith('/account');
     expect(api.paths()).not.toContain('/api/admin/users/search');
     expect(page.querySelector('table')).toBeNull();
   });
@@ -173,7 +170,7 @@ describe('UserList profile mode', () => {
 
 describe('UserList integrated profile states', () => {
   it('shows only the existing denial after a profile search is refused', async () => {
-    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
       '/api/admin/users/search': () => Response.json(firstPage),
       '/api/admin/users/profile-search': () => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }) });
     const page = await renderWithSession(createElement(UserList), createSessionClient({ fetch: api.fetch })); await settle();
@@ -188,7 +185,7 @@ describe('UserList integrated profile states', () => {
   });
   it('does not repeat a profile search when the old Roles response finishes later', async () => {
     const roles = deferred<Response>();
-    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+    const api = apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
       '/api/admin/users/search': () => roles.promise,
       '/api/admin/users/profile-search': () => Response.json({ ...firstPage,
         items: [{ id: user.id, username: 'demo.customer', fullName: 'Demo Customer', role: 'CUSTOMER', accountState: 'ACTIVE', createdAt: user.createdAt }] }) });

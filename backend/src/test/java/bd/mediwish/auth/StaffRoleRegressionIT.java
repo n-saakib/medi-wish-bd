@@ -16,7 +16,7 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Direct requests cannot bypass single-role, MFA, ownership or input boundaries. Pricing is owned by Ticket14. */
+/** Direct requests cannot bypass single-role, ownership or input boundaries. Pricing is owned by Ticket14. */
 @Tag("integration")
 @Tag("regression")
 @Tag("security")
@@ -24,15 +24,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StaffRoleRegressionIT {
     private final AuthApi api = AuthApi.start();
-    private final AuthApi.VerifiedStaff owner;
-    private final AuthApi.VerifiedStaff admin;
-    StaffRoleRegressionIT() throws Exception { owner = api.verifiedSuperAdmin(); admin = api.verifiedAdmin(); }
+    private final AuthApi.StaffSession owner;
+    private final AuthApi.StaffSession admin;
+    StaffRoleRegressionIT() throws Exception { owner = api.signedInSuperAdmin(); admin = api.signedInAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
 
     @Test void aModeratorCannotReadOrChangeRolesEvenForTheirOwnCurrentRole(CapturedOutput output) throws Exception {
         var user = api.registered();
         api.grantRole(user, "MODERATOR");
-        String token = api.enroll(user).session().accessToken();
+        String token = api.signIn(user).accessToken();
         UUID id = api.userId(user);
         var target = api.registered();
         assertError(api.adminUsers(token, Map.of()), 403, "ACCESS_DENIED");
@@ -69,15 +69,9 @@ class StaffRoleRegressionIT {
         api.assertLogsOmitSecrets(output);
     }
 
-    @Test void restrictedSessionsAndUntrustedJsonCannotEnterTheRoleCommand(CapturedOutput output) throws Exception {
-        var restricted = api.session(api.login(admin.user().username(), admin.user().password()), "VERIFICATION_REQUIRED");
+    @Test void untrustedJsonCannotEnterTheRoleCommand(CapturedOutput output) throws Exception {
         var target = api.registered();
         UUID id = api.userId(target);
-        assertError(api.adminUsers(restricted.accessToken(), Map.of()), 403, "MFA_REQUIRED");
-        assertError(api.adminUser(restricted.accessToken(), id), 403, "MFA_REQUIRED");
-        assertError(api.putRole(restricted.accessToken(), id, "CUSTOMER", 0), 403, "MFA_REQUIRED");
-        assertError(api.profile(restricted.accessToken()), 403, "MFA_REQUIRED");
-        assertError(api.staffMe(restricted.accessToken()), 403, "MFA_REQUIRED");
         String path = "/api/admin/users/" + id + "/roles";
         Map<String, String> headers = Map.of("Authorization", "Bearer " + admin.token(), "Content-Type", "application/json");
         for (String body : List.of("{\"role\":\"ADMIN\",\"rolesVersion\":0,\"roles\":[\"ADMIN\"],\"superAdmin\":true}",

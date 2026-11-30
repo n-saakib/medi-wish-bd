@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/privacy.spec.ts`](../../../tests/browser/privac
 
 ## Purpose
 
-These are the Ticket 03.02 T6 redaction check and the Ticket 06 MFA redaction check, run on each channel.
+These are the Ticket 03.02 T6 redaction check and the staff sign-in redaction check, run on each channel.
 
 ## Flow
 
@@ -28,14 +28,11 @@ The password, mobile, email and every captured token must not appear in:
 
 Failures report only the surface and the number of values found, never a value. The user's own profile on `/account` is the one allowed display.
 
-## MFA pages
+## Staff sign-in
 
-The second test registers a synthetic User, has ADMIN granted, signs in, reloads `/staff/mfa/enroll`, reads the manual key, verifies and reads the ten backup codes. It then:
+The second test registers a synthetic User through the page, has ADMIN granted, signs out and signs in with the password alone. The session lands on `/staff` with the `Staff access verified` heading; the page is then reloaded so its document response is checked too. Storage is snapshotted after the sign-in and after the reload.
 
-1. goes to `/`, waits for the signed-in username link (session restoration complete), and goes back: the page lands on `/staff` with no backup code and no key on screen, because the setup page drops them on `pagehide` and the verified session is sent on;
-2. signs out, signs in, reloads `/staff/mfa` and verifies the next step's code, then reloads `/staff`.
-
-Storage is snapshotted along the way. The key and every backup code must not appear in the API log, console, URLs and history, or storage and history state, and no IndexedDB database may exist. The two 6-digit codes are matched as whole tokens in the console, URLs and storage, but not in the API log, where timestamps and ids would give false matches. Every `/staff*` document the browser loaded (all three routes are required) and a direct request to each route must carry `Cache-Control: no-store`.
+The spec captures every Bearer access token the page sends to the API (at least one is required). The password and every captured token must not appear in the API log, console, URLs and history, or storage and history state, and no IndexedDB database may exist. Every `/staff*` document the browser loaded (exactly `/staff`) and a direct request to `/staff` must carry `Cache-Control: no-store`.
 
 ## Not inspected
 
@@ -48,6 +45,4 @@ Browser surfaces these tools cannot reach are not claimed:
 
 ## Verification
 
-On 2026-09-27 both tests passed on Chrome 154.0.8037.57 and Edge 154.0.4258.37 as part of `npm run test:browser`.
-
-The first full Ticket 14 run on 2026-10-06 failed the Chrome back-navigation assertion with an expired session. A diagnostic rerun observed navigation-aborted auth requests, but did not prove the precise cause of that failure. The test now waits for the signed-in home link before navigating back, so it checks the settled destination journey. Accepted session behavior revokes the session on replay of a consumed refresh token, including retry after a lost response; this check does not claim continuity through an interrupted refresh. No production auth policy or secret, storage or no-store assertion changed. Dated Ticket 14 evidence records current focused and cumulative results.
+On 2026-09-27 both tests passed on Chrome 154.0.8037.57 and Edge 154.0.4258.37 as part of `npm run test:browser`. On 2026-11-30 the second test was rewritten for password-only staff sign-in (staff MFA removed for the first release); it has not been run since, because the backend was mid-change.

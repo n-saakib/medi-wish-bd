@@ -9,12 +9,12 @@ The User API calls: public registration and the signed-in user's profile. Both r
 ## Exports
 
 - `registerUser(input, { baseUrl?, fetch? })` posts `{ username, mobile, email?, password }` as JSON to `POST /api/auth/register` and resolves with nothing on `201`, whatever the body. Any other status rejects with the response's bounded error code.
-- `loadUserProfile(session)` calls `GET /api/user/me` through the session's `authenticatedFetch`, so the request carries the Bearer token, stays on the session's API origin and gets the single refresh-and-retry. It resolves with the projected `SessionUser`; an error status rejects with its bounded code, and a malformed profile with `INVALID_RESPONSE`.
+- `loadUserProfile(session)` calls `GET /api/user/me` through the session's `authenticatedFetch`, so the request carries the Bearer token, stays on the session's API origin and gets the single refresh-and-retry. It resolves with the projected `SessionUser` (`username`, `mobile`, `email` and `role`); an error status rejects with its bounded code, and a malformed profile, including a missing or unknown role, with `INVALID_RESPONSE`.
 - `RegistrationInput` — the registration payload type.
 
 ## Use cases and boundaries
 
-[`RegistrationForm`](../auth/RegistrationForm.tsx.md) calls `registerUser`, then signs in. [`AccountSummary`](../account/AccountSummary.tsx.md) calls `loadUserProfile` with the provider's `authenticatedFetch`, so a final `401` also ends the session in the UI. Sign-in, refresh and logout belong to [`session.ts`](session.ts.md). OTP, MFA, recovery and OAuth are outside this module.
+[`RegistrationForm`](../auth/RegistrationForm.tsx.md) calls `registerUser`, then signs in. [`AccountSummary`](../account/AccountSummary.tsx.md) calls `loadUserProfile` with the provider's `authenticatedFetch`, so a final `401` also ends the session in the UI. Sign-in, refresh and logout belong to [`session.ts`](session.ts.md). OAuth is outside this module.
 
 ## Verification
 

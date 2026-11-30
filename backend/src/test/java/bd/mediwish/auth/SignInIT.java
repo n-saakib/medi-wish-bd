@@ -44,23 +44,22 @@ class SignInIT {
     /** Every accepted sign-in is also checked against the full session contract by {@link AuthApi#session}. */
     @ParameterizedTest(name = "{0}")
     @MethodSource
-    void aUserSignsInByUsernameVerifiedMobileOrEmail(String identifier, Function<User, String> of) throws Exception {
+    void aUserSignsInByUsernameMobileOrEmail(String identifier, Function<User, String> of) throws Exception {
         User user = api.registered();
-        api.verifyMobile(user);
 
         var session = api.session(api.login(of.apply(user), user.password()));
 
-        assertThat(session.user()).isEqualTo(user.profile(true));
+        assertThat(session.user()).isEqualTo(user.profile("CUSTOMER"));
         assertThat(api.sessions(user)).isOne();
     }
 
-    static Stream<Arguments> aUserSignsInByUsernameVerifiedMobileOrEmail() {
+    static Stream<Arguments> aUserSignsInByUsernameMobileOrEmail() {
         return Stream.of(
                 arguments("username", (Function<User, String>) User::username),
                 arguments("username in upper case with spaces",
                         (Function<User, String>) user -> " " + user.username().toUpperCase(Locale.ROOT) + " "),
-                arguments("verified mobile", (Function<User, String>) User::mobile),
-                arguments("verified mobile with spaces", (Function<User, String>) user -> " " + user.mobile() + " "),
+                arguments("mobile", (Function<User, String>) User::mobile),
+                arguments("mobile with spaces", (Function<User, String>) user -> " " + user.mobile() + " "),
                 arguments("email", (Function<User, String>) User::email),
                 arguments("email in upper case", (Function<User, String>) user -> user.email().toUpperCase(Locale.ROOT)));
     }
@@ -75,17 +74,8 @@ class SignInIT {
     }
 
     @Test
-    void anUnverifiedMobileIsNotASignInIdentifier() throws Exception {
-        User user = api.registered();
-
-        assertRejected(api.login(user.mobile(), user.password()));
-        assertThat(api.sessions(user)).isZero();
-    }
-
-    @Test
-    void anIdentifierThatIsOneUsersUsernameAndAnothersVerifiedMobileSignsInNeither() throws Exception {
+    void anIdentifierThatIsOneUsersUsernameAndAnothersMobileSignsInNeither() throws Exception {
         User mobileOwner = api.registered();
-        api.verifyMobile(mobileOwner);
         User usernameOwner = api.registered();
         legacyUsername(usernameOwner, mobileOwner.mobile());
 
@@ -99,7 +89,6 @@ class SignInIT {
     @Test
     void anIdentifierMatchingOneUserInTwoFieldsSignsIn() throws Exception {
         User user = api.registered();
-        api.verifyMobile(user);
         legacyUsername(user, user.mobile());
 
         var session = api.session(api.login(user.mobile(), user.password()));
@@ -172,7 +161,7 @@ class SignInIT {
         var profile = api.profile(api.signIn(user).accessToken());
 
         assertThat(profile.statusCode()).isEqualTo(200);
-        assertThat(json(profile)).isEqualTo(user.profile(false));
+        assertThat(json(profile)).isEqualTo(user.profile("DELIVERY_PERSON"));
     }
 
     /** Writes a username that predates the rule that usernames contain a letter. */

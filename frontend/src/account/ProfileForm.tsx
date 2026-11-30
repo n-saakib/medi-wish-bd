@@ -5,24 +5,22 @@ import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
-import { isProfileEmail } from '../lib/identifiers';
-import { cancelMobileChange, confirmEmailVerification, requestEmailVerification, loadProfile, saveProfile, stageMobileChange, type Profile } from '../lib/profile';
+import { isMobile, isProfileEmail } from '../lib/identifiers';
+import { loadProfile, saveProfile, type Profile } from '../lib/profile';
 import { Alert } from '../shell/Alert';
-import { EmailVerificationDialog } from './EmailVerificationDialog';
-import { MobileChangeDialog } from './MobileChangeDialog';
 
-type Draft = { fullName: string; email: string; dateOfBirth: string };
+type Draft = { fullName: string; mobile: string; email: string; dateOfBirth: string };
 type Field = keyof Draft | 'currentPassword';
-type Busy = 'load' | 'save' | 'stage' | 'cancel' | 'verify' | 'confirm' | null;
-type Notice = 'saved' | 'mobileChangeCancelled' | 'emailVerified';
+type Busy = 'load' | 'save' | null;
 
 const fullNameMaxLength = 100;
 const fieldIds: Record<Field, string> = {
-  currentPassword: 'profile-current-password', fullName: 'profile-full-name', email: 'profile-email', dateOfBirth: 'profile-date-of-birth',
+  currentPassword: 'profile-current-password', fullName: 'profile-full-name', mobile: 'profile-mobile', email: 'profile-email',
+  dateOfBirth: 'profile-date-of-birth',
 };
 
 function draftOf(profile: Profile): Draft {
-  return { fullName: profile.fullName ?? '', email: profile.email ?? '', dateOfBirth: profile.dateOfBirth ?? '' };
+  return { fullName: profile.fullName ?? '', mobile: profile.mobile, email: profile.email ?? '', dateOfBirth: profile.dateOfBirth ?? '' };
 }
 
 function todayInDhaka(): string {
@@ -38,13 +36,13 @@ export function ProfileForm() {
   const session = useSession();
   const t = useTranslations('profile');
   useSessionRedirect('account');
-  if (!session.profile || session.signingOut || (session.mfa !== 'NOT_REQUIRED' && session.mfa !== 'VERIFIED')) {
+  if (!session.profile || session.signingOut) {
     return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
   }
   return <ProfileEditor key={session.generation} />;
 }
 
-/** Edits one saved profile version while mobile commands preserve the unsaved draft. */
+/** Edits one saved profile version; changing the mobile or email asks for the current password. */
 function ProfileEditor() {
   const t = useTranslations('profile');
   const tErrors = useTranslations('errors');
@@ -52,19 +50,14 @@ function ProfileEditor() {
   const authenticatedFetch = session.authenticatedFetch;
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadedGeneration, setLoadedGeneration] = useState<number | null>(null);
-  const [draft, setDraft] = useState<Draft>({ fullName: '', email: '', dateOfBirth: '' });
+  const [draft, setDraft] = useState<Draft>({ fullName: '', mobile: '', email: '', dateOfBirth: '' });
   const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<ErrorMessageKey | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [saved, setSaved] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
-  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
-  const verifyButton = useRef<HTMLButtonElement>(null);
-  const justVerified = useRef(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
   // A command refused because the account is closing focuses the warning; a closing account's page load does not.
   const [closingRefused, setClosingRefused] = useState(false);
-  const changeButton = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const focusField = useRef<Field | null>(null);
   const active = useRef(true);
@@ -107,8 +100,6 @@ function ProfileEditor() {
         && currentSession.current.generation === owner) {
         if (reason instanceof ApiError && reason.code === 'ACCOUNT_CLOSING') {
           setProfile((current) => current && { ...current, accountState: 'CLOSURE_REQUESTED' });
-          setDialogOpen(false);
-          setEmailDialogOpen(false);
           setClosingRefused(true);
         }
         if (onError) onError(reason);
@@ -125,7 +116,7 @@ function ProfileEditor() {
 
   const refresh = useCallback(async () => {
     setError(null);
-    setNotice(null);
+    setSaved(false);
     try {
       await run('load', () => loadProfile({ authenticatedFetch }), (loaded) => {
         setProfile(loaded);
@@ -140,30 +131,31 @@ function ProfileEditor() {
   }, [run, authenticatedFetch, session.generation]);
 
   useEffect(() => {
-    if (!session.profile || session.signingOut || (session.mfa !== 'NOT_REQUIRED' && session.mfa !== 'VERIFIED')) return;
+    if (!session.profile || session.signingOut) return;
     let cancelled = false;
     void Promise.resolve().then(() => { if (!cancelled) void refresh(); });
     return () => { cancelled = true; flight.current = null; };
-  }, [session.generation, session.profile, session.mfa, session.signingOut, refresh]);
+  }, [session.generation, session.profile, session.signingOut, refresh]);
 
   function update(field: Field, value: string) {
     setDraft((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
     setError(null);
-    setNotice(null);
+    setSaved(false);
   }
 
   function validate(): boolean {
     const next: Partial<Record<Field, string>> = {};
     const name = draft.fullName.trim();
     if (name.length > fullNameMaxLength) next.fullName = t('fullNameInvalid');
+    if (!isMobile(draft.mobile.trim())) next.mobile = t('mobileInvalid');
     const email = draft.email.trim().toLowerCase();
     if (email && !isProfileEmail(email)) next.email = t('emailInvalid');
     const dob = draft.dateOfBirth;
     if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob < '1900-01-01' || dob > todayInDhaka())) {
       next.dateOfBirth = t('dateOfBirthInvalid');
     }
-    if (emailChanged && !currentPassword.trim()) next.currentPassword = tErrors('currentPasswordInvalid');
+    if (contactChanged && !currentPassword.trim()) next.currentPassword = tErrors('currentPasswordInvalid');
     setFieldErrors(next);
     focusField.current = (Object.keys(next) as Field[])[0] ?? null;
     return focusField.current === null;
@@ -174,18 +166,19 @@ function ProfileEditor() {
     if (!profile || loadedGeneration !== session.generation || profile.accountState !== 'ACTIVE'
       || flight.current || !dirty || !validate()) return;
     setError(null);
-    setNotice(null);
+    setSaved(false);
     try {
       await run('save', () => saveProfile({ authenticatedFetch }, {
         fullName: draft.fullName.trim() || null,
         email: draft.email.trim() || null,
+        mobile: draft.mobile.trim(),
         dateOfBirth: draft.dateOfBirth || null,
         version: profile.version,
-        currentPassword: emailChanged ? currentPassword : undefined,
+        currentPassword: contactChanged ? currentPassword : undefined,
       }), (updated) => {
         setProfile(updated);
         setDraft(draftOf(updated));
-        setNotice('saved');
+        setSaved(true);
       }, (reason) => {
         if (reason instanceof ApiError && reason.code === 'CURRENT_PASSWORD_INVALID') {
           setFieldErrors({ currentPassword: tErrors('currentPasswordInvalid') });
@@ -196,56 +189,15 @@ function ProfileEditor() {
     finally { setCurrentPassword(''); }
   }
 
-  async function stage(mobile: string) {
-    return run('stage', () => stageMobileChange({ authenticatedFetch }, mobile), (updated) => {
-      // Mobile commands return a whole profile, but another tab may have saved its fields and version.
-      setProfile((current) => current && ({ ...current,
-        mobile: updated.mobile, mobileVerified: updated.mobileVerified, pendingMobile: updated.pendingMobile,
-      }));
-      setNotice(null);
-    }, (reason) => { throw reason; });
-  }
-
-  async function verify() {
-    setError(null); setNotice(null);
-    try {
-      await run('verify', () => requestEmailVerification({ authenticatedFetch }), () => setEmailDialogOpen(true));
-    } catch { /* run displays the bounded error. */ }
-  }
-
-  async function confirmEmail(code: string) {
-    return run('confirm', () => confirmEmailVerification({ authenticatedFetch }, code), (updated) => {
-      if (updated.email !== profile?.email) {
-        setEmailDialogOpen(false); setError('staleUpdate'); return;
-      }
-      setProfile((current) => current && { ...current, emailVerified: updated.emailVerified });
-      justVerified.current = true;
-      setEmailDialogOpen(false);
-    }, (reason) => { throw reason; });
-  }
-
-  async function resendEmail() {
-    return run('verify', () => requestEmailVerification({ authenticatedFetch }), () => {}, (reason) => { throw reason; });
-  }
-
-  async function cancel() {
-    if (!profile || loadedGeneration !== session.generation || flight.current) return;
-    setError(null);
-    setNotice(null);
-    try {
-      await run('cancel', () => cancelMobileChange({ authenticatedFetch }), () => {
-        setProfile((current) => current && { ...current, pendingMobile: null });
-        setNotice('mobileChangeCancelled');
-      });
-    } catch { /* run displays a bounded error. */ }
-  }
-
   const shownProfile = loadedGeneration === session.generation ? profile : null;
   const dirty = shownProfile !== null && (draft.fullName !== (shownProfile.fullName ?? '')
-    || draft.email !== (shownProfile.email ?? '') || draft.dateOfBirth !== (shownProfile.dateOfBirth ?? ''));
-  const emailChanged = shownProfile !== null && draft.email.trim().toLowerCase() !== (shownProfile.email ?? '');
+    || draft.mobile !== shownProfile.mobile || draft.email !== (shownProfile.email ?? '')
+    || draft.dateOfBirth !== (shownProfile.dateOfBirth ?? ''));
+  // The API compares the trimmed mobile and the trimmed, lower-cased email with the saved values.
+  const contactChanged = shownProfile !== null && (draft.mobile.trim() !== shownProfile.mobile
+    || draft.email.trim().toLowerCase() !== (shownProfile.email ?? ''));
   const closing = shownProfile?.accountState === 'CLOSURE_REQUESTED';
-  if (!session.profile || (session.mfa !== 'NOT_REQUIRED' && session.mfa !== 'VERIFIED')) {
+  if (!session.profile) {
     return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
   }
   if (loadedGeneration !== session.generation) {
@@ -257,13 +209,13 @@ function ProfileEditor() {
     <section className="card card-pad stack profile-card" aria-labelledby="profile-title">
       <h1 ref={title} id="profile-title" tabIndex={-1}>{t('title')}</h1>
       {!shownProfile && !error && <p role="status" className="muted">{t('loading')}</p>}
-      {notice && <Alert tone="success" focusOnShow>{t(notice)}</Alert>}
+      {saved && <Alert tone="success" focusOnShow>{t('saved')}</Alert>}
       {closing && <Alert tone="warn" focusOnShow={closingRefused}>{tErrors('accountClosing')}</Alert>}
       {error && !closing && <Alert tone="danger" focusOnShow>{tErrors(error)}</Alert>}
-      {(error === 'staleUpdate' || error === 'emailRequired' || (!shownProfile && error)) &&
+      {(error === 'staleUpdate' || (!shownProfile && error)) &&
         <button className="btn btn-secondary" type="button" disabled={busy !== null}
           onClick={() => { title.current?.focus(); void refresh(); }}>{t('reload')}</button>}
-      {shownProfile && <>
+      {shownProfile &&
         <form className="stack" method="post" onSubmit={(event) => void submit(event)} noValidate>
           <div className="field">
             <span className="profile-label">{t('username')}</span>
@@ -277,37 +229,23 @@ function ProfileEditor() {
               onChange={(event) => update('fullName', event.target.value)} />
             {fieldErrors.fullName && <span id="profile-full-name-error" className="profile-field-error">{fieldErrors.fullName}</span>}
           </div>
-          <div className="field" role="group" aria-labelledby="profile-mobile-label">
-            <span className="profile-label" id="profile-mobile-label">{t('mobile')}</span>
-            <div className="profile-mobile-row"><span>{shownProfile.mobile}</span>
-              <span className={`chip ${shownProfile.mobileVerified ? 'chip-success' : 'chip-muted'}`}>
-                {shownProfile.mobileVerified ? t('verified') : t('notVerified')}
-              </span>
-              <button ref={changeButton} className="btn btn-ghost" type="button"
-                onClick={() => setDialogOpen(true)} disabled={closing || busy !== null}>{t('change')}</button>
-            </div>
-            {/* The note's status region is rendered before a number is staged, so staging one is announced. */}
-            <div className={shownProfile.pendingMobile ? 'profile-pending' : undefined}>
-              <p role="status" className="profile-pending-note">
-                {shownProfile.pendingMobile && t('pendingNote', { mobile: shownProfile.pendingMobile })}</p>
-              {shownProfile.pendingMobile && <button className="btn btn-ghost" type="button" onClick={() => void cancel()}
-                disabled={closing || busy !== null}>{t('cancelChange')}</button>}
-            </div>
+          <div className="field">
+            <label htmlFor="profile-mobile">{t('mobile')}</label>
+            <input className="input" id="profile-mobile" type="tel" inputMode="numeric" autoComplete="tel" maxLength={11}
+              value={draft.mobile} disabled={closing || busy === 'save'} aria-invalid={fieldErrors.mobile ? true : undefined}
+              aria-describedby={fieldErrors.mobile ? 'profile-mobile-error' : undefined}
+              onChange={(event) => update('mobile', event.target.value)} />
+            {fieldErrors.mobile && <span id="profile-mobile-error" className="profile-field-error">{fieldErrors.mobile}</span>}
           </div>
-          <div className="field" role="group" aria-labelledby="profile-email-label">
-            <label id="profile-email-label" htmlFor="profile-email">{t('email')} <span className="muted">{t('optional')}</span></label>
+          <div className="field">
+            <label htmlFor="profile-email">{t('email')} <span className="muted">{t('optional')}</span></label>
             <input className="input" id="profile-email" type="email" autoComplete="email" value={draft.email}
               disabled={closing || busy === 'save'} aria-invalid={fieldErrors.email ? true : undefined}
               aria-describedby={fieldErrors.email ? 'profile-email-error' : undefined}
               onChange={(event) => update('email', event.target.value)} />
             {fieldErrors.email && <span id="profile-email-error" className="profile-field-error">{fieldErrors.email}</span>}
-            {shownProfile.email !== null && !emailChanged && <div className="profile-status-row">
-              <span className={`chip ${shownProfile.emailVerified ? 'chip-success' : 'chip-muted'}`}>
-                {t(shownProfile.emailVerified ? 'verified' : 'notVerified')}</span>
-              {!shownProfile.emailVerified && <button ref={verifyButton} className="btn btn-ghost" type="button" onClick={() => void verify()} disabled={closing || busy !== null}>{t('verifyEmail')}</button>}
-            </div>}
           </div>
-          {emailChanged && <div className="field">
+          {contactChanged && <div className="field">
             <label htmlFor="profile-current-password">{t('currentPassword')}</label>
             <input className="input" id="profile-current-password" type="password" autoComplete="current-password" maxLength={128}
               value={currentPassword} disabled={closing || busy === 'save'} aria-invalid={fieldErrors.currentPassword ? true : undefined}
@@ -325,20 +263,7 @@ function ProfileEditor() {
           </div>
           <button className="btn btn-primary" type="submit"
             disabled={closing || busy !== null || !dirty}>{busy === 'save' ? t('saving') : t('saveChanges')}</button>
-        </form>
-        <MobileChangeDialog open={dialogOpen} disabled={closing || busy !== null}
-          returnFocus={() => {
-            if (changeButton.current && !changeButton.current.disabled) changeButton.current.focus();
-            else title.current?.focus();
-          }} onClose={() => setDialogOpen(false)} onSubmit={stage} />
-        <EmailVerificationDialog open={emailDialogOpen} email={shownProfile.email ?? ''} disabled={closing || busy !== null}
-          onClose={() => setEmailDialogOpen(false)} onConfirm={confirmEmail} onResend={resendEmail}
-          returnFocus={() => {
-            if (justVerified.current) { justVerified.current = false; setNotice('emailVerified'); }
-            else if (verifyButton.current && !verifyButton.current.disabled) verifyButton.current.focus();
-            else title.current?.focus();
-          }} />
-      </>}
+        </form>}
     </section>
   );
 }

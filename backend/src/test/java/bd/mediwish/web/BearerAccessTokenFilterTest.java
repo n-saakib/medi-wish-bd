@@ -3,7 +3,6 @@ package bd.mediwish.web;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.CurrentUserAuthentication;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
 import org.junit.jupiter.api.AfterEach;
@@ -48,8 +47,7 @@ class BearerAccessTokenFilterTest {
     @Test
     void aVerifiedBearerAuthenticatesTheCurrentUserWithTheAuthoritiesItWasGranted() throws Exception {
         var current = new CurrentUser(UUID.randomUUID(), UUID.randomUUID(),
-                new UserProfile("alice_1", "01700000000", null, true), Set.of(UserRole.CUSTOMER), MfaStatus.NOT_REQUIRED,
-                Set.of("ROLE_CUSTOMER"));
+                new UserProfile("alice_1", "01700000000", null, UserRole.CUSTOMER), Set.of(UserRole.CUSTOMER), Set.of("ROLE_CUSTOMER"));
         when(currentUsers.authenticate("access-token")).thenReturn(current);
 
         filter.doFilter(profileRequest("bearer access-token"), response, chain);

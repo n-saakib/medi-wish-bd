@@ -3,9 +3,8 @@ import type { SessionClient } from './session';
 
 export const userRoles = ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR', 'ADMIN'] as const;
 export type UserRole = typeof userRoles[number];
-export type StaffMfaState = 'NOT_REQUIRED' | 'SETUP_REQUIRED' | 'ENROLLED';
 export type UserSummary = {
-  id: string; username: string; role: UserRole; staffMfa: StaffMfaState; superAdmin: boolean; createdAt: string;
+  id: string; username: string; role: UserRole; superAdmin: boolean; createdAt: string;
 };
 export type UserFilter = { username?: string; role?: UserRole; page?: number; size?: number };
 export type UserPage = { items: UserSummary[]; page: number; size: number; totalItems: number };
@@ -17,9 +16,6 @@ export function isUserId(value: unknown): value is string {
 export function isUserRole(value: unknown): value is UserRole {
   return typeof value === 'string' && userRoles.some((role) => role === value);
 }
-function isStaffMfa(value: unknown): value is StaffMfaState {
-  return value === 'NOT_REQUIRED' || value === 'SETUP_REQUIRED' || value === 'ENROLLED';
-}
 function isInstant(value: unknown): value is string {
   return boundedText(value, 64) && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
 }
@@ -29,12 +25,9 @@ function isCount(value: unknown): value is number {
 /** Discards every field outside the documented summary. */
 export function projectUserSummary(body: unknown): UserSummary | undefined {
   if (!isRecord(body) || !isUserId(body.id) || !boundedText(body.username, 50)
-    || !isUserRole(body.role) || !isStaffMfa(body.staffMfa)
+    || !isUserRole(body.role)
     || typeof body.superAdmin !== 'boolean' || (body.superAdmin && body.role !== 'ADMIN') || !isInstant(body.createdAt)) return;
-  const staffMfa = body.staffMfa;
-  const staff = body.role === 'ADMIN' || body.role === 'MODERATOR';
-  if (staff === (staffMfa === 'NOT_REQUIRED')) return;
-  return { id: body.id, username: body.username, role: body.role, staffMfa, superAdmin: body.superAdmin, createdAt: body.createdAt };
+  return { id: body.id, username: body.username, role: body.role, superAdmin: body.superAdmin, createdAt: body.createdAt };
 }
 function projectUserPage(body: unknown): UserPage | undefined {
   if (!isRecord(body) || !Array.isArray(body.items) || !isCount(body.page) || !isCount(body.size)

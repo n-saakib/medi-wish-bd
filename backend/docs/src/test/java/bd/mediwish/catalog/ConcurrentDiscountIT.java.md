@@ -1,6 +1,6 @@
 # ConcurrentDiscountIT.java
 
-Real PostgreSQL concurrency suite with independent verified Admin sessions, `CyclicBarrier` gates and controlled row/unique locks. Recursive `pg_blocking_pids` observation proves both write requests overlap before releasing the blocker; no sleep or retry can conceal a missing race.
+Real PostgreSQL concurrency suite with independent Admin sessions, `CyclicBarrier` gates and controlled row/unique locks. Recursive `pg_blocking_pids` observation proves both write requests overlap before releasing the blocker; no sleep or retry can conceal a missing race.
 
 Same-version value changes yield one success and one stale conflict. Identical simultaneous creates yield one 201/one 200, one durable Discount and one CREATED audit. End versus changed edit yields one success and a STALE_UPDATE loser, with one version/audit increment. A public read while an update is observed blocked returns the complete committed old tuple; after release it returns the complete new tuple with one update audit.
 

@@ -62,16 +62,15 @@ test.describe('who may call the catalog routes', () => {
     }
   });
 
-  test('E2E-14-08 Customers and DeliveryPersons get 403 ACCESS_DENIED and restricted staff 403 MFA_REQUIRED everywhere',
+  test('E2E-14-08 Customers and DeliveryPersons get 403 ACCESS_DENIED everywhere',
     tag, async ({ actors }) => {
       const admin = await actors('admin');
       const category = await createCategory(admin);
       const product = await createProduct(admin, medicineDraft(category.id));
-      for (const kind of ['customer', 'deliveryPerson', 'restrictedStaff'] as const) {
+      for (const kind of ['customer', 'deliveryPerson'] as const) {
         const actor = await actors(kind);
         for (const [method, path, body] of routes(product.id, category.id)) {
-          await expectApiError(await actor.send(method, path, body), 403,
-            kind === 'restrictedStaff' ? 'MFA_REQUIRED' : 'ACCESS_DENIED');
+          await expectApiError(await actor.send(method, path, body), 403, 'ACCESS_DENIED');
         }
       }
       // Nothing any of them sent changed the catalog.
@@ -81,7 +80,7 @@ test.describe('who may call the catalog routes', () => {
       expect((await findCategory(admin, category.id))?.version).toBe(0);
     });
 
-  test('E2E-14-09 a verified Moderator gets 403 ACCESS_DENIED from pricing and nothing changes; an Admin prices',
+  test('E2E-14-09 a signed-in Moderator gets 403 ACCESS_DENIED from pricing and nothing changes; an Admin prices',
     tag, async ({ actors }) => {
       const moderator = await actors('moderator');
       const admin = await actors('admin');

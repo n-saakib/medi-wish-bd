@@ -6,10 +6,9 @@ Source: [`src/test/java/bd/mediwish/auth/SignInIT.java`](../../../../../../../sr
 
 `POST /api/auth/login` on the shared context:
 
-- sign-in by username, verified mobile or email in any case;
+- sign-in by username, mobile or email in any case;
 - identical generic failures for a wrong password or an unknown identifier;
-- an unverified mobile is not an identifier;
-- an identifier that is one User's username and another's verified mobile signs in neither, each owner trying their own password;
+- an identifier that is one User's username and another's mobile signs in neither, each owner trying their own password;
 - one User matched by two fields signs in;
 - the database rejects a second User whose email differs only in case (`23505`), and the first still signs in by email;
 - invalid requests (malformed JSON, a missing password, a blank identifier, an oversized identifier or password, a body over 16 KiB, `text/plain` with 415) are rejected with `INVALID_REQUEST`;

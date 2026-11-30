@@ -9,7 +9,7 @@ import {
   assertAwayFromDhakaMidnight, dhakaToday, dhakaTomorrow, discountDialog, discountManager, publicPrice,
   type DiscountStatus,
 } from './discountSupport';
-import { verifiedAdmin } from './support';
+import { signedInAdmin } from './support';
 import { apiUrl } from './testApi';
 
 /** The only opt-in test. Ordinary runs skip the file before its calendar guard or fixtures run. */
@@ -138,7 +138,7 @@ test('Ticket 16 complete browser/API demonstration: one greatest saving, schedul
       await target.screenshot({ path, fullPage: true });
       await testInfo.attach(name, { path, contentType: 'image/png' });
     };
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const anonymous = await playwright.request.newContext({ baseURL: apiUrl });
     try {

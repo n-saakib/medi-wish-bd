@@ -23,26 +23,24 @@ import static org.assertj.core.api.Assertions.*;
 class AdminProfileRegressionIT {
     private final AuthApi api = AuthApi.start(ConcurrentRoleChangeIT.GatedWrites.class);
     private final ConcurrentRoleChangeIT.Gates gates = api.app().bean(ConcurrentRoleChangeIT.Gates.class);
-    private AuthApi.VerifiedStaff owner;
-    @BeforeAll void provisionOwner() throws Exception { owner = api.verifiedSuperAdmin(); }
+    private AuthApi.StaffSession owner;
+    @BeforeAll void provisionOwner() throws Exception { owner = api.signedInSuperAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void privacy(CapturedOutput output) { gates.clear(); api.assertLogsOmitSecrets(output); }
 
-    @Test void demotionRequiresFreshMfaAndRepromotionCannotReviveTheOldToken() throws Exception {
-        var admin = api.verifiedAdmin(); UUID id = api.userId(admin.user());
+    @Test void demotionRevokesTheAdminAndRepromotionCannotReviveTheOldToken() throws Exception {
+        var admin = api.signedInAdmin(); UUID id = api.userId(admin.user());
         UUID target = api.userId(api.registered());
         assertThat(api.putRole(owner.token(), id, "MODERATOR", 0).statusCode()).isEqualTo(200);
         deniedBoth(admin.token(), target, 401, "AUTHENTICATION_REQUIRED");
-        var restricted = api.session(api.login(admin.user().username(), admin.user().password()), "VERIFICATION_REQUIRED");
-        deniedBoth(restricted.accessToken(), target, 403, "MFA_REQUIRED");
-        var verified = api.session(api.verifyMfa(restricted.accessToken(), AuthApi.totp(admin.enrolled().secret(), 1)), "VERIFIED");
-        deniedBoth(verified.accessToken(), target, 403, "ACCESS_DENIED");
+        var moderator = api.signIn(admin.user());
+        deniedBoth(moderator.accessToken(), target, 403, "ACCESS_DENIED");
         assertThat(api.putRole(owner.token(), id, "ADMIN", 1).statusCode()).isEqualTo(200);
         deniedBoth(admin.token(), target, 401, "AUTHENTICATION_REQUIRED");
     }
 
     @Test void demotionCommittedBeforeAuthenticationDeniesTheWaitingRead() throws Exception {
-        var admin = api.verifiedAdmin(); UUID id = api.userId(admin.user());
+        var admin = api.signedInAdmin(); UUID id = api.userId(admin.user());
         UUID target = api.userId(api.registered());
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var gate = gates.role(id)) {
             var demotion = executor.submit(() -> api.putRole(owner.token(), id, "MODERATOR", 0));
@@ -56,7 +54,7 @@ class AdminProfileRegressionIT {
     }
 
     @Test void authenticatedReadFinishesBeforeDemotionAndLaterReadsAreDenied() throws Exception {
-        var admin = api.verifiedAdmin(); UUID id = api.userId(admin.user());
+        var admin = api.signedInAdmin(); UUID id = api.userId(admin.user());
         UUID target = api.userId(api.registered());
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var gate = gates.authentication(id)) {
             var read = executor.submit(() -> api.adminProfile(admin.token(), target)); gate.awaitEntered();
@@ -101,10 +99,10 @@ class AdminProfileRegressionIT {
 
     @Test void oversizedAndMalformedBodiesRemainBehindAuthorization() throws Exception {
         var moderator = api.registered(); api.grantRole(moderator, "MODERATOR");
-        var enrolled = api.enroll(moderator);
+        var session = api.signIn(moderator);
         String body = "{\"username\":\"" + "x".repeat(17 * 1024) + "\"}";
         denied(api.profileSearch(owner.token(), body), 400, "INVALID_REQUEST");
-        denied(api.profileSearch(enrolled.session().accessToken(), body), 403, "ACCESS_DENIED");
+        denied(api.profileSearch(session.accessToken(), body), 403, "ACCESS_DENIED");
         denied(api.profileSearch(owner.token(), "{"), 400, "INVALID_REQUEST");
     }
 

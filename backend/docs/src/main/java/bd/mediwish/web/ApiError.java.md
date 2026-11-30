@@ -2,7 +2,7 @@
 
 Source: [ApiError.java](../../../../../../../src/main/java/bd/mediwish/web/ApiError.java)
 
-Single owner of bounded public error codes, HTTP statuses and externalized error.<CODE> message keys. Ticket 08 adds STALE_UPDATE and ROLE_CHANGE_REFUSED, and Ticket 11 adds ACCOUNT_CLOSING (all 409). Existing authentication/MFA/validation/rate-limit/error codes retain their statuses.
+Single owner of bounded public error codes, HTTP statuses and externalized error.<CODE> message keys. Ticket 08 adds STALE_UPDATE and ROLE_CHANGE_REFUSED, and Ticket 11 adds ACCOUNT_CLOSING (all 409). Existing authentication, validation, rate-limit and error codes retain their statuses.
 
 Package-private enum that is the single owner of public API error codes, their HTTP statuses and their message keys. Each constant's `messageKey` is `error.<CODE>`, its English message in `messages.properties`.
 
@@ -11,14 +11,12 @@ Package-private enum that is the single owner of public API error codes, their H
 | `INVALID_REQUEST` | 400 |
 | `AUTHENTICATION_FAILED` | 401 |
 | `AUTHENTICATION_REQUIRED` | 401 |
-| `MFA_CODE_INVALID` | 400 |
+| `CURRENT_PASSWORD_INVALID` | 400 |
 | `ACCESS_DENIED` | 403 |
-| `MFA_REQUIRED` | 403 |
 | `NOT_FOUND` | 404 |
 | `METHOD_NOT_ALLOWED` | 405 |
 | `DUPLICATE_USER` | 409 |
 | `ACCOUNT_CLOSING` | 409 |
-| `MFA_ENROLLMENT_STALE` | 409 |
 | `STALE_UPDATE` | 409 |
 | `PRICE_REQUIRED` | 409 |
 | `CATEGORY_NAME_TAKEN` | 409 |
@@ -31,7 +29,7 @@ Package-private enum that is the single owner of public API error codes, their H
 
 `forStatus(status)` classifies a framework error status for `ApiErrorController`: 401, 403, 404, 405 and 429 map to `AUTHENTICATION_REQUIRED`, `ACCESS_DENIED`, `NOT_FOUND`, `METHOD_NOT_ALLOWED` and `TOO_MANY_ATTEMPTS`; any other status below 500 (for example 413 or 415) becomes `INVALID_REQUEST`; 500 and above become `INTERNAL_ERROR`. The caller keeps the original HTTP status; only the code and message are chosen here.
 
-`MFA_CODE_INVALID`, `MFA_ENROLLMENT_STALE` and `TOO_MANY_ATTEMPTS` come from `ApiExceptionHandler`; `MFA_REQUIRED` from the access-denied handler in `SecurityConfiguration` for a restricted staff session (Ticket 06). Adding a public error means adding a constant and its message together.
+`CURRENT_PASSWORD_INVALID` and `TOO_MANY_ATTEMPTS` come from `ApiExceptionHandler`; the access-denied handler in `SecurityConfiguration` always answers `ACCESS_DENIED`. Adding a public error means adding a constant and its message together.
 
 ## Verification
 
@@ -44,4 +42,4 @@ Ticket 15 adds bounded externalized IMAGE_INVALID (400), IMAGE_LIMIT_REACHED (40
 Ticket 16 adds DISCOUNT_ENDED and DISCOUNT_EXCEEDS_PRICE, both 409 with matching externalized messages.
 Ticket 12 adds ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED (409), with externalized messages and no change to framework status classification.
 
-Recovery adds CODE_INVALID (400), CURRENT_PASSWORD_INVALID (400) and EMAIL_REQUIRED (409), with externalized messages and the existing bounded envelope.
+CURRENT_PASSWORD_INVALID (400) is returned when an email or mobile change has a missing or wrong current password; TOO_MANY_ATTEMPTS (429) when wrong attempts exceed the limit.

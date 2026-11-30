@@ -2,7 +2,6 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.web.StaleUpdateException;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
 import bd.mediwish.web.WebTestFixtures;
@@ -72,8 +71,8 @@ class CatalogControllerTest {
             "active", "true"), "version", "7");
     private static final String PRICING_UPDATE = "{\"sellingPrice\":\"11.5\",\"mrp\":\"12\",\"version\":7}";
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID(), UUID.randomUUID(),
-            new UserProfile("catalog.admin", "01700000000", null, false), Set.of(UserRole.ADMIN),
-            MfaStatus.VERIFIED, Set.of("ROLE_ADMIN"));
+            new UserProfile("catalog.admin", "01700000000", null, UserRole.ADMIN), Set.of(UserRole.ADMIN),
+            Set.of("ROLE_ADMIN"));
     private final CategoryService categories = mock(CategoryService.class);
     private final ProductService products = mock(ProductService.class);
     private MockMvc mvc;

@@ -2,7 +2,6 @@ package bd.mediwish.web;
 
 import bd.mediwish.auth.AuthProperties;
 import bd.mediwish.auth.CurrentUserAuthentication;
-import bd.mediwish.auth.StaffAccessPolicy;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -15,7 +14,6 @@ import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
@@ -40,31 +38,13 @@ class SecurityConfiguration {
             List.of("http://127.0.0.1:3000", "http://localhost:3000");
     private static final RequestMatcher USER_PROFILE = route(HttpMethod.GET, "/api/user/me");
     static final RequestMatcher USER_PROFILE_READ = route(HttpMethod.GET, "/api/user/me/profile");
-    static final RequestMatcher USER_PROFILE_COMMANDS = new OrRequestMatcher(
-            route(HttpMethod.PUT, "/api/user/me/profile"),
-            route(HttpMethod.POST, "/api/user/me/mobile-change"),
-            route(HttpMethod.DELETE, "/api/user/me/mobile-change"));
-    static final RequestMatcher USER_EMAIL_VERIFICATION_COMMANDS = new OrRequestMatcher(
-            route(HttpMethod.POST, "/api/user/me/email-verification"),
-            route(HttpMethod.POST, "/api/user/me/email-verification/confirm"));
+    static final RequestMatcher USER_PROFILE_COMMANDS = route(HttpMethod.PUT, "/api/user/me/profile");
     static final RequestMatcher USER_ADDRESSES_READ = route(HttpMethod.GET, "/api/user/me/addresses");
     static final RequestMatcher USER_ADDRESS_COMMANDS = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/user/me/addresses"),
             route(HttpMethod.PUT, "/api/user/me/addresses/*"),
             route(HttpMethod.DELETE, "/api/user/me/addresses/*"));
     private static final RequestMatcher STAFF_PROFILE = route(HttpMethod.GET, "/api/staff/me");
-    private static final RequestMatcher MFA_ENROLLMENT_ROUTES = new OrRequestMatcher(
-            route(HttpMethod.POST, "/api/auth/mfa/enrollment"),
-            route(HttpMethod.POST, "/api/auth/mfa/enrollment/verify"));
-    private static final RequestMatcher MFA_CHALLENGE_ROUTE = route(HttpMethod.POST, "/api/auth/mfa/verify");
-    private static final RequestMatcher MFA_RECOVERY_ROUTE = route(HttpMethod.POST, "/api/auth/mfa/recovery");
-    private static final RequestMatcher MFA_BACKUP_CODES_ROUTE = route(HttpMethod.POST, "/api/auth/mfa/backup-codes");
-    /**
-     * Staff authenticator routes: Bearer-only, so CSRF-exempt (a cross-site page cannot send the in-memory token),
-     * and body-limited like sign-in.
-     */
-    static final RequestMatcher MFA_ROUTES = new OrRequestMatcher(
-            MFA_ENROLLMENT_ROUTES, MFA_CHALLENGE_ROUTE, MFA_RECOVERY_ROUTE, MFA_BACKUP_CODES_ROUTE);
     static final RequestMatcher STAFF_CATALOG_READS = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/staff/categories"),
             route(HttpMethod.GET, "/api/staff/products"),
@@ -97,19 +77,20 @@ class SecurityConfiguration {
     static final RequestMatcher ADMIN_ROLE_CHANGE = route(HttpMethod.PUT, "/api/admin/users/*/roles");
     static final RequestMatcher ADMIN_PROFILE_SEARCH = route(HttpMethod.POST, "/api/admin/users/profile-search");
     static final RequestMatcher ADMIN_PROFILE_DETAIL = route(HttpMethod.GET, "/api/admin/users/*/profile");
-    /** Bearer-only commands need no CSRF cookie; their JSON bodies stay bounded. */
+    /**
+     * Bearer-only commands need no CSRF cookie (a cross-site page cannot send the in-memory token); their JSON bodies
+     * stay bounded.
+     */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH,
-            USER_PROFILE_COMMANDS, USER_EMAIL_VERIFICATION_COMMANDS, USER_ADDRESS_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS);
+            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
-            USER_PROFILE_COMMANDS, USER_EMAIL_VERIFICATION_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, STAFF_PROFILE, MFA_ROUTES, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
+            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS);
-    /** Registration, sign-in and password-reset routes: public, exempt from CSRF (no session exists yet) and body-limited. */
+    /** Registration and sign-in routes: public, exempt from CSRF (no session exists yet) and body-limited. */
     static final RequestMatcher CREDENTIAL_ROUTES = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/auth/register"),
-            route(HttpMethod.POST, "/api/auth/login"),
-            route(HttpMethod.POST, "/api/auth/password-reset/request"),
-            route(HttpMethod.POST, "/api/auth/password-reset/confirm"));
+            route(HttpMethod.POST, "/api/auth/login"));
 
     private final boolean localProfile;
     private final boolean secureCookies;
@@ -154,12 +135,12 @@ class SecurityConfiguration {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-                        .ignoringRequestMatchers(CREDENTIAL_ROUTES, MFA_ROUTES, BEARER_COMMAND_ROUTES))
+                        .ignoringRequestMatchers(CREDENTIAL_ROUTES, BEARER_COMMAND_ROUTES))
                 .cors(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new BoundedCorsFilter(corsSource, errors), SecurityContextHolderFilter.class)
                 // Catalog and Admin profile-search commands are bounded after authorization below.
-                .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, MFA_ROUTES,
-                        ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, USER_PROFILE_COMMANDS, USER_EMAIL_VERIFICATION_COMMANDS, USER_ADDRESS_COMMANDS), errors), BoundedCorsFilter.class)
+                .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES,
+                        ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS), errors), BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
@@ -174,14 +155,10 @@ class SecurityConfiguration {
                         .requestMatchers(CREDENTIAL_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout").permitAll()
-                        // Authorities come from StaffAccessPolicy: a restricted staff session holds only one MFA
-                        // authority, and staff roles apply only to an MFA-verified session.
-                        .requestMatchers(MFA_ENROLLMENT_ROUTES).hasAnyAuthority(StaffAccessPolicy.MFA_ENROLLMENT, StaffAccessPolicy.MFA_REPLACEMENT)
-                        .requestMatchers(MFA_CHALLENGE_ROUTE, MFA_RECOVERY_ROUTE).hasAuthority(StaffAccessPolicy.MFA_CHALLENGE)
-                        .requestMatchers(MFA_BACKUP_CODES_ROUTE).hasRole("MODERATOR")
+                        // Authorities come from StaffAccessPolicy: the current role, widened by the hierarchy above.
                         .requestMatchers(STAFF_PROFILE).hasRole("MODERATOR")
                         .requestMatchers(USER_PROFILE).hasRole("CUSTOMER")
-                        .requestMatchers(USER_PROFILE_READ, USER_PROFILE_COMMANDS, USER_EMAIL_VERIFICATION_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
+                        .requestMatchers(USER_PROFILE_READ, USER_PROFILE_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL).hasRole("ADMIN")
                         .requestMatchers(STAFF_PRICING, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS).hasRole("ADMIN")
@@ -198,16 +175,8 @@ class SecurityConfiguration {
                             errors.write(ApiError.AUTHENTICATION_REQUIRED, request, response);
                         })
                         .accessDeniedHandler((request, response, exception) ->
-                                errors.write(isRestrictedStaff() ? ApiError.MFA_REQUIRED : ApiError.ACCESS_DENIED,
-                                        request, response)))
+                                errors.write(ApiError.ACCESS_DENIED, request, response)))
                 .build();
-    }
-
-    /** A staff session that still has to enroll or verify its authenticator. */
-    private static boolean isRestrictedStaff() {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> StaffAccessPolicy.MFA_AUTHORITIES.contains(authority.getAuthority()));
     }
 
     private static RequestMatcher route(HttpMethod method, String pattern) {

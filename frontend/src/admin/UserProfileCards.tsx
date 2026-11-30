@@ -16,13 +16,13 @@ export function UserProfileCards({ userId }: { userId: string }) {
   const users = useTranslations('adminUsers');
   const session = useSession();
   useSessionRedirect('staff');
-  const verified = session.profile !== null && session.mfa === 'VERIFIED' && !session.signingOut;
+  const staffSession = session.profile !== null && session.staff === true && !session.signingOut;
   const { authenticatedFetch } = session;
   const [loaded, setLoaded] = useState<{ id: string; data?: ProfileDetail; failure?: Failure } | null>(null);
   const [reloads, setReloads] = useState(0);
   function retry() { setLoaded(null); setReloads((value) => value + 1); }
   useEffect(() => {
-    if (!verified) return;
+    if (!staffSession) return;
     let current = true;
     loadProfile({ authenticatedFetch }, userId).then(
       (data) => { if (current) setLoaded({ id: userId, data }); },
@@ -33,8 +33,8 @@ export function UserProfileCards({ userId }: { userId: string }) {
       },
     );
     return () => { current = false; };
-  }, [authenticatedFetch, userId, verified, reloads]);
-  if (!verified) return null;
+  }, [authenticatedFetch, userId, staffSession, reloads]);
+  if (!staffSession) return null;
   const current = loaded?.id === userId ? loaded : null;
   if (current?.failure === 'accessDenied') return <Alert tone="danger" focusOnShow>{t('accessDenied')}</Alert>;
   if (current?.failure) return <Alert tone="danger">{users(current.failure)}{current.failure === 'genericError' && <>
@@ -47,8 +47,7 @@ export function UserProfileCards({ userId }: { userId: string }) {
       <div className="card-head row-between"><h2 id="admin-profile-heading">{t('profile')}</h2><span className="small muted">{t('adminOnly')}</span></div>
       <div className="card-body"><dl className="dl">
         <dt>{t('fullName')}</dt><dd>{data.fullName ?? t('notProvided')}</dd>
-        <dt>{t('mobile')}</dt><dd>{data.mobile} <span className={`chip ${data.mobileVerified ? 'chip-success' : ''}`}>{t(data.mobileVerified ? 'verified' : 'notVerified')}</span></dd>
-        {data.pendingMobile !== null && <><dt>{t('pendingMobile')}</dt><dd>{data.pendingMobile} <span className="chip">{t('notVerified')}</span></dd></>}
+        <dt>{t('mobile')}</dt><dd>{data.mobile}</dd>
         <dt>{t('email')}</dt><dd>{data.email ?? t('notProvided')}</dd>
         <dt>{t('dateOfBirth')}</dt><dd>{data.dateOfBirth ? formatDate(data.dateOfBirth) : t('notProvided')}</dd>
         <dt>{t('account')}</dt><dd><span className={`chip ${data.accountState === 'ACTIVE' ? 'chip-success' : 'chip-warn'}`}>{t(`accountStates.${data.accountState}`)}</span></dd>

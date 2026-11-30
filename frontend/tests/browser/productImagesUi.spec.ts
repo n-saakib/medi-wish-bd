@@ -7,7 +7,7 @@ import { listImages, publicImage, uploadImage, expectImageError, updateAlt, remo
   type ImageView } from './productImageSupport';
 import { largePng, maxImageBytes, validJpeg, validPng } from './imageFixtures';
 import { accessTokenLifetimeMs, apiUrl, frontendUrl, removeRole } from './testApi';
-import { verifiedAdmin, verifiedModerator } from './support';
+import { signedInAdmin, signedInModerator } from './support';
 
 /** Real browser/API journeys. Routes are intercepted only to delay requests or inject deliberate dependency failures. */
 const text = {
@@ -217,7 +217,7 @@ async function expectTargets(scope: Locator): Promise<void> {
 test('E2E-15-14 a Moderator uploads through the page, reloads the persisted thumbnail, and a Customer is refused',
   tags('T7', ['@smoke']), async ({ page, actors, api }) => {
     test.setTimeout(30_000);
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const moderator = await actors('moderator');
     const saved = await product(moderator);
     await openProduct(page, saved);
@@ -239,7 +239,7 @@ test('E2E-15-14 a Moderator uploads through the page, reloads the persisted thum
 
 test('UI upload: a real JPEG persists and decodes through the image optimizer after reload',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -262,7 +262,7 @@ test('UI upload: a real JPEG persists and decodes through the image optimizer af
 
 test('UI upload: a PNG at exactly 3 MiB passes client precheck, persists, and decodes after reload',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -290,7 +290,7 @@ test('UI upload: a PNG at exactly 3 MiB passes client precheck, persists, and de
 
 test('UI upload: an empty PNG reaches server validation and cannot leave an image or retry command',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -307,7 +307,7 @@ test('UI upload: an empty PNG reaches server validation and cannot leave an imag
 
 test('E2E-15-15 a text file renamed fake.png reaches server validation, focuses the refusal, and adds nothing',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -324,7 +324,7 @@ test('E2E-15-15 a text file renamed fake.png reaches server validation, focuses 
 
 test('UI replacement: server IMAGE_INVALID closes the modal, focuses the refusal, and preserves every original image',
   tags('T5'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const original = [await seed(api, actor, saved.id), await seed(api, actor, saved.id)];
@@ -372,7 +372,7 @@ test('UI replacement: server IMAGE_INVALID closes the modal, focuses the refusal
 
 test('E2E-15-16 size, MIME and extension prechecks refuse files without sending an upload',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -400,7 +400,7 @@ test('E2E-15-16 size, MIME and extension prechecks refuse files without sending 
 for (const precheck of ['size', 'type', 'extension'] as const) {
   test(`UI replacement: ${precheck} precheck preserves the original and permits the same filename after correction`,
     tags('T5'), async ({ page, actors, api }) => {
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const actor = await actors('moderator');
       const saved = await product(actor);
       const original = await seed(api, actor, saved.id);
@@ -444,7 +444,7 @@ for (const precheck of ['size', 'type', 'extension'] as const) {
 
 test('E2E-15-17 image commands leave catalog version/history unchanged and catalog edit, pricing and deactivation still work',
   tags('T5', ['@cross-14-15']), async ({ page, actors, api }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const admin = await actors('admin');
     const saved = await activeProduct(admin, equipmentDraft((await createCategory(admin)).id), '40.00', '50.00');
     await openProduct(page, saved);
@@ -495,7 +495,7 @@ test('E2E-15-17 image commands leave catalog version/history unchanged and catal
 
 test('E2E-15-18 descriptions persist, appear on images, and blank descriptions use the numbered product-name fallback',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -528,7 +528,7 @@ test('E2E-15-18 descriptions persist, appear on images, and blank descriptions u
 
 test('E2E-15-19 main, replacement and confirmed removal close the modal and persist the resulting order and identities',
   tags('T5'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -636,7 +636,7 @@ test('E2E-15-19 main, replacement and confirmed removal close the modal and pers
 
 test('UI removal: removing the middle image focuses the next surviving identity and persists compacted order',
   tags('T5'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const original = [await seed(api, actor, saved.id, { altText: 'First survivor' }),
@@ -665,7 +665,7 @@ test('UI removal: removing the middle image focuses the next surviving identity 
 
 test('E2E-15-20 keyboard upload, modal focus trap, description, escape, replacement and removal maintain focus and target sizes',
   tags('T7'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const saved = await product(await actors('moderator'));
     await openProduct(page, saved);
     await tabTo(page, uploadControl(page));
@@ -773,7 +773,7 @@ for (const width of [375, 1280]) {
   test(`E2E-15-21 at ${width}px the grid and modal stay inside the viewport with ${width === 375 ? 2 : 4} columns`,
     tags('T7'), async ({ page, actors, api }) => {
       await page.setViewportSize({ width, height: 900 });
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const actor = await actors('moderator');
       const saved = await product(actor);
       for (let index = 0; index < 4; index += 1) await seed(api, actor, saved.id);
@@ -797,7 +797,7 @@ for (const width of [375, 1280]) {
 
 test('E2E-15-22 an optimizer failure renders a labelled placeholder instead of a broken image',
   tags('T5'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const original = await seed(api, actor, saved.id, { altText: 'Synthetic front panel' });
@@ -828,7 +828,7 @@ test('E2E-15-22 an optimizer failure renders a labelled placeholder instead of a
 
 test('E2E-15-23 a Moderator demoted mid-session sees the access error on the next upload and changes nothing',
   tags('T6', ['@cross-08-15']), async ({ page, actors, api }) => {
-    const user = await verifiedModerator(page);
+    const user = await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const existing = await seed(api, actor, saved.id);
@@ -845,7 +845,7 @@ test('E2E-15-23 a Moderator demoted mid-session sees the access error on the nex
 
 test('E2E-15-24 a pending upload is guarded, storage retry reuses its id, and an expired token refreshes one 2.5MB upload',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await seed(api, actor, saved.id);
@@ -916,7 +916,7 @@ test('E2E-15-24 a pending upload is guarded, storage retry reuses its id, and an
 for (const operation of ['make-main', 'remove'] as const) {
   test(`UI busy guard: pending ${operation} disables every image control and double activation sends one command`,
     tags('T6'), async ({ page, actors, api }) => {
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const actor = await actors('moderator');
       const saved = await product(actor);
       const original = [await seed(api, actor, saved.id), await seed(api, actor, saved.id), await seed(api, actor, saved.id)];
@@ -992,7 +992,7 @@ for (const operation of ['make-main', 'remove'] as const) {
 for (const operation of ['make-main', 'remove'] as const) {
   test(`UI recovery: a failed ${operation} closes the dialog, preserves the card, and permits a later real command`,
     tags('T6'), async ({ page, actors, api }) => {
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const actor = await actors('moderator');
       const saved = await product(actor);
       const original = [await seed(api, actor, saved.id), await seed(api, actor, saved.id), await seed(api, actor, saved.id)];
@@ -1079,7 +1079,7 @@ for (const operation of ['make-main', 'remove'] as const) {
 
 test('UI states: loading is quiet, a failed list can be retried, and an empty card has only the upload slot',
   tags('T5'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const saved = await product(await actors('moderator'));
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => { release = resolve; });
@@ -1113,7 +1113,7 @@ test('UI states: loading is quiet, a failed list can be retried, and an empty ca
 
 test('UI states: the eighth image replaces the upload slot, replacement remains available and removing permits a fresh append',
   tags('T5'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const survivors: ImageView[] = [];
@@ -1169,7 +1169,7 @@ for (const operation of ['upload', 'replace'] as const) {
   for (const failure of ['network-before-save', 'lost-response-after-save', 'storage-unavailable'] as const) {
     test(`UI recovery: ${operation} ${failure} retries the same command and persists exactly one identity`,
       tags('T6'), async ({ page, actors, api }) => {
-        await verifiedModerator(page);
+        await signedInModerator(page);
         const actor = await actors('moderator');
         const saved = await product(actor);
         const original = await seed(api, actor, saved.id);
@@ -1227,7 +1227,7 @@ for (const operation of ['upload', 'replace'] as const) {
 
 test('UI recovery: a new file choice discards a failed upload, and choosing the same path twice creates distinct ids',
   tags('T6'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -1251,7 +1251,7 @@ for (const operation of ['upload', 'replace'] as const) {
   for (const precheck of ['size', 'type-extension-mismatch'] as const) {
     test(`UI recovery: ${operation} discards its retained failed command even when the next choice fails ${precheck} precheck`,
       tags('T6'), async ({ page, actors, api }) => {
-        await verifiedModerator(page);
+        await signedInModerator(page);
         const actor = await actors('moderator');
         const saved = await product(actor);
         const original = await seed(api, actor, saved.id);
@@ -1315,7 +1315,7 @@ for (const operation of ['upload', 'replace'] as const) {
 
 test('UI recovery: stale description and main-image intent refresh the list instead of overwriting another session',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const first = await seed(api, actor, saved.id);
@@ -1370,7 +1370,7 @@ test('UI recovery: stale description and main-image intent refresh the list inst
 
 test('UI recovery: already removed confirmation refreshes honestly and a rejected description stays typed in the dialog',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const first = await seed(api, actor, saved.id);
@@ -1396,7 +1396,7 @@ test('UI recovery: already removed confirmation refreshes honestly and a rejecte
 
 test('UI recovery: a concurrently reached image limit refreshes the card and discards retry',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     for (let index = 0; index < 7; index += 1) await seed(api, actor, saved.id);
@@ -1418,7 +1418,7 @@ test('UI recovery: a concurrently reached image limit refreshes the card and dis
 
 test('UI recovery: a terminal id conflict drops retry and the next file choice uses a fresh id',
   tags('T6'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -1446,7 +1446,7 @@ test('UI security: printable alt text containing markup stays text after reload 
     await page.addInitScript(() => {
       (window as unknown as Record<string, unknown>).__t15AltExecuted = false;
     });
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const description = '<img src=x onerror=window.__t15AltExecuted=true>';
@@ -1474,7 +1474,7 @@ test('UI security: printable alt text containing markup stays text after reload 
 
 test('UI recovery: leaving a Product discards a retained failed upload and returning cannot replay it',
   tags('T6'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -1517,7 +1517,7 @@ test('UI recovery: leaving a Product discards a retained failed upload and retur
 
 test('UI recovery: a pending description disables the modal, and a lost network request retains the typed text for save',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const first = await seed(api, actor, saved.id);
@@ -1574,7 +1574,7 @@ test('UI recovery: a pending description disables the modal, and a lost network 
 
 test('UI recovery: an image removed elsewhere refreshes a stale description and cannot be made main',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const first = await seed(api, actor, saved.id);
@@ -1611,7 +1611,7 @@ test('UI recovery: an image removed elsewhere refreshes a stale description and 
 
 test('UI recovery: a committed upload with a failed list refresh retries only the read and retains one identity',
   tags('T6'), async ({ page, actors }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await openProduct(page, saved);
@@ -1659,7 +1659,7 @@ test('UI recovery: a committed upload with a failed list refresh retries only th
 
 test('UI recovery: the upload busy guard remains active through its held post-commit list refresh',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     await seed(api, actor, saved.id);
@@ -1701,7 +1701,7 @@ test('UI recovery: the upload busy guard remains active through its held post-co
 
 test('UI recovery: a late Product A image list cannot overwrite Product B after application-link navigation',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const first = await product(actor);
     const second = await product(actor);
@@ -1771,7 +1771,7 @@ test('UI recovery: a late Product A image list cannot overwrite Product B after 
 
 test('UI recovery: a bounded INVALID_REQUEST description refusal keeps the draft and metadata for a later real save',
   tags('T6'), async ({ page, actors, api }) => {
-    await verifiedModerator(page);
+    await signedInModerator(page);
     const actor = await actors('moderator');
     const saved = await product(actor);
     const first = await seed(api, actor, saved.id);

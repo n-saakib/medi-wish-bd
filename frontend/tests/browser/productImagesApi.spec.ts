@@ -6,7 +6,7 @@ import type { APIRequestContext, APIResponse } from '@playwright/test';
 import {
   ApiActor, createCategory, createProduct, equipmentDraft, expect, expectJson, getProduct, test,
 } from './catalogSupport';
-import { apiLogPath, apiUrl, checkedTarget, frontendUrl, grantRole, removeRole, rolledBackSql } from './testApi';
+import { apiLogPath, apiUrl, checkedTarget, frontendUrl, removeRole, rolledBackSql } from './testApi';
 import {
   expectImage, expectImageError, expectImageSuccess, imagePath, imagesRoute, listImages, publicImage, removeImage, reorderImages,
   storageDirectory, storageFiles, updateAlt, uploadImage, type ImageList, type ImageView,
@@ -67,13 +67,13 @@ test('E2E-15-01 migrated image rows own their Product and the database refuses a
     expect((await listImages(admin, other.id)).images).toEqual([]);
   });
 
-test('E2E-15-02 every staff image route checks current role and verified MFA before reading input', t5,
+test('E2E-15-02 every staff image route checks the current role before reading input', t5,
   async ({ api, actors }) => {
     const admin = await actors('admin');
     const product = await productFor(admin);
     const image = await uploaded(api, admin, product.id);
     const original = await listImages(admin, product.id);
-    for (const kind of ['anonymous', 'customer', 'deliveryPerson', 'restrictedStaff'] as const) {
+    for (const kind of ['anonymous', 'customer', 'deliveryPerson'] as const) {
       const actor = kind === 'anonymous' ? undefined : await actors(kind);
       const headers = actor ? await actor.authorization() : {};
       const responses = [
@@ -94,10 +94,9 @@ test('E2E-15-02 every staff image route checks current role and verified MFA bef
       ];
       for (const response of responses) {
         await expectImageError(response, kind === 'anonymous' ? 401 : 403,
-          kind === 'anonymous' ? 'AUTHENTICATION_REQUIRED' : kind === 'restrictedStaff' ? 'MFA_REQUIRED' : 'ACCESS_DENIED');
+          kind === 'anonymous' ? 'AUTHENTICATION_REQUIRED' : 'ACCESS_DENIED');
         if (kind === 'anonymous') expect(response.headers()['www-authenticate']).toBe('Bearer');
       }
-      if (actor && kind === 'restrictedStaff') removeRole(actor.username, 'ADMIN');
     }
     for (const bearer of ['Bearer invalid.synthetic.token', 'Bearer']) {
       const response = await api.get(imagesRoute(product.id), { headers: { Authorization: bearer } });
@@ -661,7 +660,7 @@ test('a valid input whose sanitized PNG exceeds 3 MiB is refused without changin
     expect(await getProduct(admin, product.id)).toEqual(before);
   });
 
-test('demoted verified Moderator bearer fails all staff image routes before its access token expires', t6,
+test('demoted signed-in Moderator bearer fails all staff image routes before its access token expires', t6,
   async ({ api, actors }) => {
     const admin = await actors('admin');
     const product = await productFor(admin);
@@ -859,15 +858,13 @@ test('upload, replay and error logs omit filename, alt text and authorization se
       .filter((secret) => completeTail.includes(secret)).length, 'private values found in the backend log').toBe(0);
   });
 
-test('restricted Moderator, cookie-only and genuinely revoked staff sessions fail all image routes', t6,
+test('cookie-only and genuinely revoked staff sessions fail all image routes', t6,
   async ({ api, actors, playwright }) => {
     const admin = await actors('admin');
     const product = await productFor(admin);
     const image = await uploaded(api, admin, product.id);
     const before = await listImages(admin, product.id);
     const files = productFiles(product.id);
-    const restricted = await actors('restrictedStaff');
-    grantRole(restricted.username, 'MODERATOR');
     async function calls(http: APIRequestContext, headers: Record<string, string>): Promise<APIResponse[]> {
       return Promise.all([
         http.get(imagesRoute(product.id), { headers }),
@@ -879,9 +876,6 @@ test('restricted Moderator, cookie-only and genuinely revoked staff sessions fai
           data: { imageIds: [image.id], expectedImageIds: [image.id] } }),
         http.delete(`${imagesRoute(product.id)}/${image.id}`, { headers }),
       ]);
-    }
-    for (const response of await calls(api, await restricted.authorization())) {
-      await expectImageError(response, 403, 'MFA_REQUIRED');
     }
     const http = await playwright.request.newContext({ baseURL: apiUrl });
     try {

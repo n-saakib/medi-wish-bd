@@ -19,18 +19,12 @@ These are the shared browser-spec helpers; this file is not a spec.
 
   `expectSeen(expected)` polls until exactly the expected entries were recorded, then clears them. Each step therefore asserts its own complete console and network outcome.
 - `signIn(page, identifier, password)` fills and submits `/sign-in`; the caller checks where the session lands.
-- `readManualKey(page)` opens `Can’t scan?` on the setup page and returns the key without its grouping spaces, after checking it is 32 Base32 characters.
-- `readBackupCodes(page)` waits for the ten items of the `Backup codes` list and returns them, each checked against `XXXX-XXXX`.
 
 ## Staff helpers (shared with Ticket 08)
 
-Moved here from `staffMfa.spec.ts` (Ticket 08 plan §8.2), so the staff MFA and staff role specs share one copy.
+Staff sign in with the password alone; the staff role, catalog, discount and profile specs share these helpers.
 
-- `Authenticator` is `{ key, step }`: the Base32 key and the last time step whose code the API accepted. `StaffMember` is a `Customer` with its `authenticator`.
 - `registerThroughApi(request, customer?)` registers through `POST /api/auth/register` (expects `201`) and returns the Customer; registration through the API opens no session.
-- `registeredAdmin(page)` registers through the API and grants ADMIN with [`grantRole`](testApi.ts.md); the Admin has no authenticator yet.
-- `enroll(page)` runs on `/staff/mfa/enroll`: it reads the manual key, enters the current code and waits for the focused backup codes, then returns the `Authenticator`.
-- `signInAndEnroll(page, member)` signs in, enrolls, presses `I’ve saved them` and waits for `Staff access verified` on `/staff`.
-- `verifiedModerator(page)`, `verifiedAdmin(page)` and `verifiedSuperAdmin(page)` register a User, grant MODERATOR, grant ADMIN, or make them the run's Super Admin with [`makeSuperAdmin`](testApi.ts.md), then `signInAndEnroll`. Each returns the `StaffMember`, with `page` on `/staff`. `verifiedSuperAdmin` moves the run's single Super Admin to the new User.
-- `freshCode(authenticator)` returns the next code the API accepts: a step later than the last accepted one, waiting while that step is still ahead of the API's one-step window. It records the step, so a later call never replays a code.
-- `signInWithCode(page, member)` signs in a staff member whose session asks for a code and waits for `/staff`. It takes `freshCode` before signing in, because the fixture's ten-second access token would expire during the wait for the next step; the code is then entered on `/staff/mfa`.
+- `registeredAdmin(page)` registers through the API and grants ADMIN with [`grantRole`](testApi.ts.md), without signing in.
+- `signInStaff(page, member)` signs in with the password and waits for `/staff` and its `Staff access verified` heading.
+- `signedInModerator(page)`, `signedInAdmin(page)` and `signedInSuperAdmin(page)` register a User, grant MODERATOR, grant ADMIN, or make them the run's Super Admin with [`makeSuperAdmin`](testApi.ts.md), then `signInStaff`. Each returns the `Customer`, with `page` on `/staff`. `signedInSuperAdmin` moves the run's single Super Admin to the new User.

@@ -21,7 +21,7 @@ class AdminProfileRecoveryIT {
     @AfterEach void privacy(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
     @Test void twoAdminsReadTheSameProfileConcurrentlyAndBothAccessesAreAudited() throws Exception {
-        var first = api.verifiedAdmin(); var second = api.verifiedAdmin(); UUID id = api.userId(api.registered());
+        var first = api.signedInAdmin(); var second = api.signedInAdmin(); UUID id = api.userId(api.registered());
         var responses = AuthApi.race(() -> api.adminProfile(first.token(), id), () -> api.adminProfile(second.token(), id));
         for (var response : responses) {
             assertThat(response.statusCode()).isEqualTo(200); assertThat(json(response)).containsOnlyKeys(DETAIL);
@@ -32,7 +32,7 @@ class AdminProfileRecoveryIT {
     }
 
     @Test void readsDuringOwnerEditsKeepFullNameAndProfileVersionTogether() throws Exception {
-        var admin = api.verifiedAdmin(); var owner = api.registered(); UUID id = api.userId(owner);
+        var admin = api.signedInAdmin(); var owner = api.registered(); UUID id = api.userId(owner);
         String token = api.signIn(owner).accessToken();
         for (int version = 1; version <= 12; version++) api.track("Synthetic v" + version);
         assertVersion(api.adminProfile(admin.token(), id));
@@ -58,7 +58,7 @@ class AdminProfileRecoveryIT {
     }
 
     @Test void profileAndPriorAuditRowsSurviveApplicationRestartOnTheSameSchema() throws Exception {
-        var admin = api.verifiedAdmin(); UUID id = api.userId(api.registered());
+        var admin = api.signedInAdmin(); UUID id = api.userId(api.registered());
         var before = api.adminProfile(admin.token(), id); assertThat(before.statusCode()).isEqualTo(200);
         String priorRequest = requestId(before);
         api.app().restart();

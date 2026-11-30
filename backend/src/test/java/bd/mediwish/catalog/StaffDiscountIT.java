@@ -58,7 +58,7 @@ class StaffDiscountIT {
             assertError(api.send("PUT", "/api/staff/discounts/" + categoryDiscount.get("id"), admin,
                     DiscountTestApi.updateBody(categoryDiscount, Map.of("value", "16"))), 409, "DISCOUNT_ENDED");
             assertThat(discountRows(api)).isEqualTo(rowsBefore);
-            // Staff sign-in/MFA still works after changing only the promotion date.
+            // Staff password sign-in still works after changing only the promotion date.
             assertThat(api.actor("ADMIN").token()).isNotBlank();
         }
     }
@@ -251,15 +251,14 @@ class StaffDiscountIT {
 
     @Test
     @Tag("security")
-    void staffDiscountRoutesRejectModeratorAndRestrictedMfaWhileProductReadsRemainAllowed() throws Exception {
+    void staffDiscountRoutesRejectModeratorWhileProductReadsRemainAllowed() throws Exception {
         try (var api = DiscountTestApi.start()) {
             var admin = api.actor("ADMIN");
             var moderator = api.actor("MODERATOR");
-            var restricted = api.actor("RESTRICTED_ADMIN");
             var product = api.activeProduct(admin, id(api.category(admin)), "100.00");
             var discount = api.discount(admin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            for (var actor : List.of(moderator, restricted)) {
-                String code = actor == moderator ? "ACCESS_DENIED" : "MFA_REQUIRED";
+            for (var actor : List.of(moderator)) {
+                String code = "ACCESS_DENIED";
                 assertError(api.send("GET", "/api/staff/discounts?status=ACTIVE", actor, null), 403, code);
                 assertError(api.send("POST", "/api/staff/discounts", actor,
                         DiscountTestApi.createBody(UUID.randomUUID(), "PRODUCT", id(product), "FLAT", "2.00",

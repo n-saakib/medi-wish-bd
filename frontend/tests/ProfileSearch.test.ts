@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfileSearch } from '../src/admin/ProfileSearch';
 import { createSessionClient } from '../src/lib/session';
 import { useSession } from '../src/auth/SessionProvider';
-import { apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
+import { apiRoutes, deferred, installFakeLocks, adminUser, sessionBody } from './fakeApi';
 import { renderWithSession, requiredElement, settle, setInputValue, submitForm, unmountAll } from './renderWithSession';
 
 installFakeLocks();
@@ -15,7 +15,7 @@ const user = { id: '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f', username: 'demo.custo
   role: 'CUSTOMER', accountState: 'ACTIVE', createdAt: '2026-09-27T08:15:00Z' };
 const firstPage = { items: [user], page: 0, size: 20, totalItems: 1 };
 function profileApi(search: Parameters<typeof apiRoutes>[0][string]) {
-  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
     '/api/admin/users/profile-search': search });
 }
 function searches(api: ReturnType<typeof profileApi>) {
@@ -150,7 +150,7 @@ describe('ProfileSearch input and response states', () => {
     expect(requiredElement(page, 'tbody').textContent).toContain('new.customer');
     expect(page.textContent).not.toContain(user.username);
   });
-  it.each([['ACCESS_DENIED', true], ['MFA_REQUIRED', false]] as const)('handles %s through the agreed denial boundary', async (code, denied) => {
+  it.each([['ACCESS_DENIED', true], ['INTERNAL_ERROR', false]] as const)('handles %s through the agreed denial boundary', async (code, denied) => {
     const onDenied = vi.fn();
     const api = profileApi(() => Response.json({ code }, { status: 403 }));
     const page = await renderWithSession(createElement(ProfileSearch, { onDenied }), createSessionClient({ fetch: api.fetch }));
@@ -170,7 +170,7 @@ describe('ProfileSearch sign-out privacy', () => {
     const logout = deferred<Response>();
     const search = deferred<Response>();
     const api = apiRoutes({
-      '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+      '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
       '/api/auth/logout': () => logout.promise,
       '/api/admin/users/profile-search': () => pending ? search.promise : Response.json(firstPage),
     });

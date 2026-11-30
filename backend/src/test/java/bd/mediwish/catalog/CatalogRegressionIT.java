@@ -158,13 +158,12 @@ class CatalogRegressionIT {
     }
 
     @Test
-    void currentRoleAndMfaAreCheckedOnEveryStaffRoute() throws Exception {
+    void currentRoleIsCheckedOnEveryStaffRoute() throws Exception {
         try (var api = CatalogTestApi.start()) {
             var admin = api.actor("ADMIN");
             var moderator = api.actor("MODERATOR");
             var customer = api.actor("CUSTOMER");
             var courier = api.actor("DELIVERY_PERSON");
-            var restricted = api.restrictedAdmin();
             UUID categoryId = UUID.fromString((String) api.category(admin, "Roles " + UUID.randomUUID()).get("id"));
             var product = api.medicine(admin, categoryId);
             String id = (String) product.get("id");
@@ -176,8 +175,8 @@ class CatalogRegressionIT {
             assertThat(api.send("GET", "/api/staff/products/" + id, moderator, null).statusCode()).isEqualTo(200);
             assertError(api.send("PUT", "/api/staff/products/" + id + "/pricing", moderator, price),
                     403, "ACCESS_DENIED");
-            for (var actor : List.of(customer, courier, restricted)) {
-                String code = actor == restricted ? "MFA_REQUIRED" : "ACCESS_DENIED";
+            for (var actor : List.of(customer, courier)) {
+                String code = "ACCESS_DENIED";
                 var categoryCreate = Map.of("id", UUID.randomUUID(), "name", "Refused " + UUID.randomUUID());
                 var categoryUpdate = Map.of("name", "Refused", "active", false, "version", 0);
                 var productCreate = CatalogTestApi.draft("MEDICINE", categoryId);

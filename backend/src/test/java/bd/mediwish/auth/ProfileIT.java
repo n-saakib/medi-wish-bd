@@ -49,12 +49,11 @@ class ProfileIT {
     void theBearerReadsTheirOwnCurrentProfileWithoutTheTokenEchoed() throws Exception {
         User user = api.registered();
         Session session = api.signIn(user);
-        api.verifyMobile(user);
 
         var profile = api.profile(session.accessToken());
 
         assertThat(profile.statusCode()).isEqualTo(200);
-        assertThat(json(profile)).isEqualTo(user.profile(true));
+        assertThat(json(profile)).isEqualTo(user.profile("CUSTOMER"));
         assertOmits(profile, List.of(session.accessToken(), session.refreshToken()));
     }
 

@@ -6,7 +6,7 @@ import { UserRoleForm } from '../src/admin/UserRoleForm';
 import { UserRolePage } from '../src/admin/UserRolePage';
 import { createSessionClient } from '../src/lib/session';
 import { useSession } from '../src/auth/SessionProvider';
-import { apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
+import { apiRoutes, deferred, installFakeLocks, adminUser, sessionBody } from './fakeApi';
 import { renderWithSession, requiredElement, settle, submitForm, unmountAll } from './renderWithSession';
 
 installFakeLocks();
@@ -17,10 +17,10 @@ const id = '3f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f';
 const address = { id: '10203040-5060-4070-8090-102030405060', label: 'Home', recipientName: 'Demo Recipient',
   mobile: '01700000002', addressLine: 'House 2, Road 3', city: 'Dhaka', isDefault: true };
 const detail = { id, username: 'demo.customer', fullName: 'Demo Customer', role: 'CUSTOMER', accountState: 'ACTIVE',
-  createdAt: '2026-09-27T08:15:00Z', mobile: '01700000001', mobileVerified: true, pendingMobile: '01700000003',
+  createdAt: '2026-09-27T08:15:00Z', mobile: '01700000001',
   email: 'demo@example.test', dateOfBirth: '1995-02-28', profileVersion: 0, addresses: [address] };
 function profileApi(routes: Parameters<typeof apiRoutes>[0] = {}) {
-  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', 'VERIFIED')),
+  return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
     [`/api/admin/users/${id}/profile`]: () => Response.json(detail), ...routes });
 }
 function region(page: HTMLElement, label: string) {
@@ -28,13 +28,14 @@ function region(page: HTMLElement, label: string) {
     requiredElement(page, `#${section.getAttribute('aria-labelledby')}`).textContent === label)!;
 }
 describe('UserProfileCards', () => {
-  it('renders the read-only profile, pending mobile, and saved address in named cards', async () => {
+  it('renders the read-only profile and saved address in named cards', async () => {
     const api = profileApi();
     const page = await renderWithSession(createElement(UserProfileCards, { userId: id }), createSessionClient({ fetch: api.fetch })); await settle();
     expect(region(page, 'Profile')).toBeDefined();
     expect(region(page, 'Profile').textContent).toContain('Admin-only view');
-    for (const value of ['Demo Customer', '01700000001', 'Verified', 'Pending mobile', '01700000003', 'Not verified',
-      'demo@example.test', '28 Feb 1995', 'Active']) expect(region(page, 'Profile').textContent).toContain(value);
+    for (const value of ['Demo Customer', '01700000001', 'demo@example.test', '28 Feb 1995', 'Active'])
+      expect(region(page, 'Profile').textContent).toContain(value);
+    expect(region(page, 'Profile').textContent).not.toMatch(/Pending mobile|erified/);
     expect(region(page, 'Addresses').textContent).toContain('Home');
     expect(region(page, 'Addresses').textContent).toContain('House 2, Road 3, Dhaka');
     expect(region(page, 'Addresses').textContent).toContain('Demo Recipient · 01700000002');
@@ -76,14 +77,13 @@ describe('UserProfileCards accepted states', () => {
     expect(card.textContent?.includes('Default')).toBe(count === 3);
     if (!count) expect(card.textContent).toContain('No saved addresses.');
   });
-  it('shows nullable fields as Not provided and omits absent pending mobile', async () => {
+  it('shows nullable fields as Not provided', async () => {
     const api = profileApi({ [`/api/admin/users/${id}/profile`]: () => Response.json({ ...detail, fullName: null,
-      email: null, dateOfBirth: null, pendingMobile: null, mobileVerified: false, accountState: 'CLOSURE_REQUESTED' }) });
+      email: null, dateOfBirth: null, accountState: 'CLOSURE_REQUESTED' }) });
     const page = await renderWithSession(createElement(UserProfileCards, { userId: id }), createSessionClient({ fetch: api.fetch })); await settle();
     const profile = region(page, 'Profile');
     expect([...profile.querySelectorAll('dd')].filter((item) => item.textContent === 'Not provided')).toHaveLength(3);
-    expect(profile.textContent).not.toContain('Pending mobile');
-    expect(profile.textContent).toContain('Not verified');
+    expect(profile.textContent).not.toContain('erified');
     expect(profile.textContent).toContain('Closure requested');
   });
   it.each([false, true])('renders only the focused denial after ACCESS_DENIED (retry=%s)', async (retry) => {
@@ -96,7 +96,7 @@ describe('UserProfileCards accepted states', () => {
     expect(document.activeElement).toBe(alert);
     expect(page.querySelector('section')).toBeNull();
     expect(page.querySelector('button')).toBeNull();
-    for (const value of [detail.fullName, detail.mobile, detail.pendingMobile, detail.email, address.addressLine])
+    for (const value of [detail.fullName, detail.mobile, detail.email, address.addressLine])
       expect(page.textContent).not.toContain(value);
   });
   it('shows the bounded not-found message without moving focus', async () => {
@@ -126,7 +126,7 @@ describe('UserProfileCards accepted states', () => {
 });
 
 
-const rolesDetail = { id, username: 'demo.customer', role: 'CUSTOMER', staffMfa: 'NOT_REQUIRED', superAdmin: false,
+const rolesDetail = { id, username: 'demo.customer', role: 'CUSTOMER', superAdmin: false,
   createdAt: detail.createdAt, rolesVersion: 0, self: false, assignableRoles: ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR'], roleChanges: [] };
 describe('UserRolePage profile composition', () => {
   it('places independently loaded Profile and Addresses cards above the existing Role section', async () => {
@@ -193,7 +193,7 @@ describe('UserProfileCards sign-out privacy', () => {
     try {
       expect(api.paths()).toContain('/api/auth/logout');
       expect(page.querySelector('section')).toBeNull();
-      for (const value of [detail.fullName, detail.mobile, detail.pendingMobile, detail.email, address.addressLine])
+      for (const value of [detail.fullName, detail.mobile, detail.email, address.addressLine])
         expect(page.textContent).not.toContain(value);
       await act(async () => profile.resolve(Response.json(detail))); await settle();
       expect(page.querySelector('section')).toBeNull();

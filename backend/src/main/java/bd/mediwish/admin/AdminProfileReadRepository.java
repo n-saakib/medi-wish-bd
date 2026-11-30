@@ -36,8 +36,8 @@ public interface AdminProfileReadRepository extends Repository<User, UUID> {
     List<ProfileSummary> summaries(@Param("ids") Collection<UUID> ids, @Param("states") Collection<AccountState> states);
 
     @Query("select new bd.mediwish.admin.ProfileRow(u.id, u.username, r, u.createdAt, u.fullName, u.mobile, "
-            + "u.mobileVerified, change.newMobile, u.email, u.dateOfBirth, u.accountState, u.profileVersion) "
-            + "from User u join u.roles r left join MobileChange change on change.userId = u.id "
+            + "u.email, u.dateOfBirth, u.accountState, u.profileVersion) "
+            + "from User u join u.roles r "
             + "where u.id = :id and u.accountState in :states")
     Optional<ProfileRow> profile(@Param("id") UUID id, @Param("states") Collection<AccountState> states);
 }

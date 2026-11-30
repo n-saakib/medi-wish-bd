@@ -17,7 +17,7 @@ export function ProfileSearch({ onDenied }: { onDenied: () => void }) {
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
   useSessionRedirect('staff');
-  const verified = session.profile !== null && session.mfa === 'VERIFIED' && !session.signingOut;
+  const staffSession = session.profile !== null && session.staff === true && !session.signingOut;
   const { authenticatedFetch } = session;
   const [text, setText] = useState('');
   const [submitted, setSubmitted] = useState<{ filter: ProfileFilter; page: number } | 'noMatch' | null>(null);
@@ -26,7 +26,7 @@ export function ProfileSearch({ onDenied }: { onDenied: () => void }) {
   const { pager, markTurn } = usePagerFocus(loaded);
 
   useEffect(() => {
-    if (!verified || !submitted || submitted === 'noMatch') return;
+    if (!staffSession || !submitted || submitted === 'noMatch') return;
     let current = true;
     searchProfiles({ authenticatedFetch }, submitted.filter, submitted.page).then(
       (page) => { if (current) setLoaded(page); },
@@ -37,7 +37,7 @@ export function ProfileSearch({ onDenied }: { onDenied: () => void }) {
       },
     );
     return () => { current = false; };
-  }, [authenticatedFetch, submitted, verified, onDenied]);
+  }, [authenticatedFetch, submitted, staffSession, onDenied]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,7 +58,7 @@ export function ProfileSearch({ onDenied }: { onDenied: () => void }) {
     setFailure(null);
     setSubmitted({ ...submitted });
   }
-  if (!verified) return null;
+  if (!staffSession) return null;
   return <section className="card">
     <form method="post" className="toolbar" onSubmit={submit}>
       <div className="field admin-search"><label htmlFor="admin-profile-search">{users('searchLabel')}</label>

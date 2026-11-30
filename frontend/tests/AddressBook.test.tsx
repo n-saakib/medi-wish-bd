@@ -74,8 +74,8 @@ it('removing the default announces its successor and deleting missing rows is qu
 
 it('shows load failures with Reload and bounded dialog failures without losing the draft', async () => {
   let read = 0;
-  const { view } = await mount((method) => method === 'GET' ? (++read === 1 ? Response.json({ code: 'MFA_REQUIRED' }, { status: 403 }) : Response.json(emptyBook)) : Response.json({ code: 'INTERNAL_ERROR', message: 'private' }, { status: 500 }));
-  expect(view.textContent).toContain('Authenticator verification is required.'); expect(view.querySelector('button.empty-slot')).toBeNull();
+  const { view } = await mount((method) => method === 'GET' ? (++read === 1 ? Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }) : Response.json(emptyBook)) : Response.json({ code: 'INTERNAL_ERROR', message: 'private' }, { status: 500 }));
+  expect(view.textContent).toContain('You don’t have permission to do that.'); expect(view.querySelector('button.empty-slot')).toBeNull();
   await click(view, 'Reload'); await click(view, 'Add address'); await fill(view); await save(view);
   expect(view.querySelector<HTMLInputElement>('#address-city')?.value).toBe('Dhaka'); expect(view.textContent).toContain('The request could not be completed.'); expect(view.textContent).not.toContain('private');
 });

@@ -2,7 +2,7 @@
 
 Real HTTP/PostgreSQL integration contract for I1. Moves only the promotion calendar across scheduled, first/start, last/end and next/expired dates; list/detail prices agree, unpriced Products remain null, and expired transitions write no promotion rows. Staff authentication remains usable after calendar movement.
 
-Pins global Active/Scheduled counts on every status page, derived history for winning and losing Discounts, End-now actor versus date-end null actor, absence of events for a future promotion ended before its start, and the prohibition on storing derived Product history rows. A Moderator can read Product prices but cannot administer Discounts; restricted staff sessions receive the existing MFA error.
+Pins global Active/Scheduled counts on every status page, derived history for winning and losing Discounts, End-now actor versus date-end null actor, absence of events for a future promotion ended before its start, and the prohibition on storing derived Product history rows. A Moderator can read Product prices but cannot administer Discounts (`ACCESS_DENIED`).
 
 A legitimate synthetic stored history event at the exact derived start instant verifies newest-first ordering and that stored rows precede derived events on a tie.
 

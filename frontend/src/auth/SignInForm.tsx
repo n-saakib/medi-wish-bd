@@ -9,8 +9,8 @@ import { type SessionNotice, useSession } from './SessionProvider';
 import { useSessionRedirect } from './sessionRedirect';
 
 /**
- * Identifier-and-password sign-in. The guest redirect then decides where the session belongs: /account for a
- * Customer, or the staff authenticator setup, code entry or staff page for an Admin or Moderator.
+ * Identifier-and-password sign-in. The guest redirect then decides where the session belongs: /staff for an Admin
+ * or Moderator, /account for everyone else.
  */
 export function SignInForm() {
   const t = useTranslations('signIn');
@@ -49,8 +49,7 @@ export function SignInForm() {
             required value={identifier} onChange={(event) => { setIdentifier(event.target.value); setError(null); }} />
         </div>
         <div className="field">
-          <div className="row-between"><label htmlFor="sign-in-password">{t('password')}</label>
-            <Link className="small auth-link" href="/forgot-password">{t('forgotPassword')}</Link></div>
+          <label htmlFor="sign-in-password">{t('password')}</label>
           <input className="input" id="sign-in-password" name="password" type="password" autoComplete="current-password"
             required value={password} onChange={(event) => { setPassword(event.target.value); setError(null); }} />
         </div>
@@ -70,8 +69,6 @@ function SignInNotice({ notice }: { notice: SessionNotice | null }) {
       return <Alert tone="warn" focusOnShow>{t('sessionExpired')}</Alert>;
     case 'restoreError':
       return <Alert tone="danger" focusOnShow>{t('restoreError')}</Alert>;
-    case 'passwordReset':
-      return <Alert tone="success" focusOnShow>{t('passwordReset')}</Alert>;
     case 'accountCreated':
       return <Alert tone="success" focusOnShow>{t('accountCreated')}</Alert>;
     default:

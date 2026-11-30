@@ -163,8 +163,8 @@ class LegacyUserMigrationIT {
                                              OffsetDateTime createdAt)
             throws SQLException {
         String sql = "INSERT INTO " + quotedSchema(database)
-                + ".customers (id, username, mobile, email, password_hash, mobile_verified, created_at)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + ".customers (id, username, mobile, email, password_hash, created_at)"
+                + " VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection connection = database.connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, id);
@@ -172,8 +172,7 @@ class LegacyUserMigrationIT {
             statement.setString(3, mobile);
             statement.setString(4, email);
             statement.setString(5, passwordHash);
-            statement.setBoolean(6, false);
-            statement.setObject(7, createdAt);
+            statement.setObject(6, createdAt);
             assertThat(statement.executeUpdate()).isEqualTo(1);
         }
     }
@@ -187,7 +186,7 @@ class LegacyUserMigrationIT {
     private static void assertLegacyUserWasPreserved(TestDatabase database, UUID id, String username,
                                                      String mobile, String email, String passwordHash,
                                                      OffsetDateTime createdAt) throws SQLException {
-        String sql = "SELECT id, username, mobile, email, password_hash, mobile_verified, created_at FROM "
+        String sql = "SELECT id, username, mobile, email, password_hash, created_at FROM "
                 + quotedSchema(database) + ".users WHERE id = ?";
         try (Connection connection = database.connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -199,7 +198,6 @@ class LegacyUserMigrationIT {
                 assertThat(row.getString("mobile")).isEqualTo(mobile);
                 assertThat(row.getString("email")).isEqualTo(email);
                 assertThat(row.getString("password_hash")).isEqualTo(passwordHash);
-                assertThat(row.getBoolean("mobile_verified")).isFalse();
                 assertThat(row.getObject("created_at", OffsetDateTime.class)).isEqualTo(createdAt);
                 assertThat(row.next()).as("there is exactly one row for the legacy identifier").isFalse();
             }
@@ -249,11 +247,11 @@ class LegacyUserMigrationIT {
         assertThat(profile.statusCode()).isEqualTo(200);
         Map<?, ?> fields = JSON.readValue(profile.body(), Map.class);
         assertThat(fields.keySet().stream().map(Object::toString).toList())
-                .containsExactlyInAnyOrder("username", "mobile", "email", "mobileVerified");
+                .containsExactlyInAnyOrder("username", "mobile", "email", "role");
+        assertThat(fields.get("role")).isEqualTo("CUSTOMER");
         assertThat(fields.get("username")).isEqualTo(username);
         assertThat(fields.get("mobile")).isEqualTo(mobile);
         assertThat(fields.get("email")).isEqualTo(email);
-        assertThat(fields.get("mobileVerified")).isEqualTo(false);
     }
 
     private static HttpResponse<String> send(HttpClient client, URI base, String method, String path,

@@ -12,10 +12,4 @@ class UserRoleTest {
         assertThat(UserRole.MODERATOR.includes(UserRole.ADMIN)).isFalse();
         for (var role : UserRole.values()) assertThat(role.includes(role)).isTrue();
     }
-    @Test void onlyAdminAndModeratorRequireMfa() {
-        assertThat(UserRole.ADMIN.isStaff()).isTrue();
-        assertThat(UserRole.MODERATOR.isStaff()).isTrue();
-        assertThat(UserRole.DELIVERY_PERSON.isStaff()).isFalse();
-        assertThat(UserRole.CUSTOMER.isStaff()).isFalse();
-    }
 }

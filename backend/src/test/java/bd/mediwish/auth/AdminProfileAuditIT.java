@@ -12,8 +12,8 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("integration") @TestInstance(TestInstance.Lifecycle.PER_CLASS) @ExtendWith(OutputCaptureExtension.class)
 class AdminProfileAuditIT {
     private final AuthApi api=AuthApi.start();
-    private final AuthApi.VerifiedStaff admin;
-    AdminProfileAuditIT() throws Exception { admin=api.verifiedSuperAdmin(); }
+    private final AuthApi.StaffSession admin;
+    AdminProfileAuditIT() throws Exception { admin=api.signedInSuperAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void privacy(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
     @Test void eachSuccessfulReadWritesExactlyOneMetadataOnlyRow() throws Exception {

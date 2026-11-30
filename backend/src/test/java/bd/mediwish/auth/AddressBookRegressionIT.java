@@ -26,8 +26,10 @@ class AddressBookRegressionIT {
         address=new AuthApi.Address(address.label(),address.recipientName(),user.mobile(),address.addressLine(),address.city());
         assertThat(api.postAddress(token,AuthApi.addressBody(UUID.randomUUID(),address,false)).statusCode()).isEqualTo(201);
         String before=fingerprint(api,user); long changes=api.changeRows(user);
-        assertThat(api.putProfile(token,AuthApi.profileEdit(0,api.track("Profile Independence Name"),user.email(),null)).statusCode()).isEqualTo(200);
-        String mobile=api.newUser().mobile(); assertThat(api.stageMobile(token,mobile).statusCode()).isEqualTo(202); api.activatePendingMobile(user);
+        String name=api.track("Profile Independence Name");
+        assertThat(api.putProfile(token,api.profileEdit(user,0,name,null)).statusCode()).isEqualTo(200);
+        String mobile=api.newUser().mobile();
+        assertThat(api.putProfileWithPassword(token,1,name,user.email(),mobile,null,user.password()).statusCode()).isEqualTo(200);
         assertThat(json(api.profileOf(token))).containsEntry("mobile",mobile);
         assertThat(fingerprint(api,user)).isEqualTo(before); assertThat(api.changeRows(user)).isEqualTo(changes);
     }

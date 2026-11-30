@@ -3,34 +3,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { ApiError } from '../lib/api';
-import {
-  authenticatedFetch,
-  redeemBackupCode,
-  regenerateBackupCodes,
-  restoreSession,
-  signIn,
-  signOut,
-  startMfaEnrollment,
-  verifyMfa,
-  verifyMfaEnrollment,
-  type ContactNotice,
-  type MfaEnrollment,
-  type MfaStatus,
-  type SessionClient,
-  type SessionUser,
-} from '../lib/session';
+import { authenticatedFetch, restoreSession, signIn, signOut, type SessionClient, type SessionUser } from '../lib/session';
 
-export type SessionSource = Pick<SessionClient, 'signIn' | 'restoreSession' | 'signOut' | 'authenticatedFetch'
-  | 'startMfaEnrollment' | 'verifyMfaEnrollment' | 'verifyMfa' | 'redeemBackupCode' | 'regenerateBackupCodes'>;
+export type SessionSource = Pick<SessionClient, 'signIn' | 'restoreSession' | 'signOut' | 'authenticatedFetch'>;
 
 /** Feedback that outlives the page that caused it, until the visitor leaves the page that shows it. */
-export type SessionNotice = 'sessionExpired' | 'restoreError' | 'accountCreated' | 'signedOut' | 'signOutError' | 'passwordReset';
+export type SessionNotice = 'sessionExpired' | 'restoreError' | 'accountCreated' | 'signedOut' | 'signOutError';
 
 const noticePages: Record<SessionNotice, string> = {
   sessionExpired: '/sign-in',
   restoreError: '/sign-in',
   accountCreated: '/sign-in',
-  passwordReset: '/sign-in',
   signedOut: '/',
   signOutError: '/',
 };
@@ -39,8 +22,8 @@ export type SessionState = {
   /** Changes when the signed-in session changes, but not on token refresh. */
   generation: number;
   profile: SessionUser | null;
-  /** The session's staff-MFA status; set whenever `profile` is. */
-  mfa: MfaStatus | null;
+  /** Whether the session may use the staff area; set whenever `profile` is. */
+  staff: boolean | null;
   restoring: boolean;
   signingIn: boolean;
   signingOut: boolean;
@@ -50,7 +33,7 @@ export type SessionState = {
 export const initialSessionState: SessionState = {
   generation: 0,
   profile: null,
-  mfa: null,
+  staff: null,
   restoring: true,
   signingIn: false,
   signingOut: false,
@@ -58,13 +41,12 @@ export const initialSessionState: SessionState = {
 };
 
 type SessionAction =
-  | { type: 'restore-success'; profile: SessionUser; mfa: MfaStatus }
+  | { type: 'restore-success'; profile: SessionUser; staff: boolean }
   | { type: 'restore-empty' }
   | { type: 'restore-error'; notice: 'sessionExpired' | 'restoreError' }
   | { type: 'expire' }
   | { type: 'signin-start' }
-  | { type: 'signin-success'; profile: SessionUser; mfa: MfaStatus }
-  | { type: 'mfa-verified'; profile: SessionUser; mfa: MfaStatus }
+  | { type: 'signin-success'; profile: SessionUser; staff: boolean }
   | { type: 'signin-error' }
   | { type: 'signout-start' }
   | { type: 'signout-success' }
@@ -75,30 +57,28 @@ type SessionAction =
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case 'restore-success':
-      return { ...state, generation: state.generation + 1, profile: action.profile, mfa: action.mfa, restoring: false };
+      return { ...state, generation: state.generation + 1, profile: action.profile, staff: action.staff, restoring: false };
     case 'restore-empty':
-      return { ...state, profile: null, mfa: null, restoring: false };
+      return { ...state, profile: null, staff: null, restoring: false };
     case 'restore-error':
       // A restore that fails after, or while, the user signs in must not report a stale failure.
       return { ...state, restoring: false, notice: state.profile || state.signingIn ? state.notice : action.notice };
     case 'expire':
-      return { ...state, generation: state.generation + 1, profile: null, mfa: null, notice: 'sessionExpired' };
+      return { ...state, generation: state.generation + 1, profile: null, staff: null, notice: 'sessionExpired' };
     case 'signin-start':
       return { ...state, signingIn: true, notice: null };
     case 'signin-success':
-      return { ...state, generation: state.generation + 1, profile: action.profile, mfa: action.mfa, restoring: false, signingIn: false, notice: null };
-    case 'mfa-verified':
-      return { ...state, generation: state.generation + 1, profile: action.profile, mfa: action.mfa };
+      return { ...state, generation: state.generation + 1, profile: action.profile, staff: action.staff, restoring: false, signingIn: false, notice: null };
     case 'signin-error':
       return { ...state, signingIn: false };
     case 'signout-start':
       // Only a failed sign-out's retry starts with a notice, and its alert stays until the retry settles.
       return { ...state, generation: state.generation + 1, signingOut: true };
     case 'signout-success':
-      return { ...state, profile: null, mfa: null, signingOut: false, notice: 'signedOut' };
+      return { ...state, profile: null, staff: null, signingOut: false, notice: 'signedOut' };
     case 'signout-error':
       // The client has already dropped its in-memory token, so the local session ends either way.
-      return { ...state, profile: null, mfa: null, signingOut: false, notice: 'signOutError' };
+      return { ...state, profile: null, staff: null, signingOut: false, notice: 'signOutError' };
     case 'show-notice':
       return { ...state, notice: action.notice };
     case 'page-change':
@@ -118,27 +98,11 @@ export type SessionContextValue = SessionState & Pick<SessionClient, 'authentica
   signIn(identifier: string, password: string): Promise<SessionUser>;
   signOut(): Promise<void>;
   showNotice(notice: SessionNotice): void;
-  startMfaEnrollment(): Promise<MfaEnrollment>;
-  /** Completes setup and returns once-only backup codes and the optional replacement notice outcome. */
-  verifyMfaEnrollment(enrollmentId: string, code: string): Promise<{ backupCodes: string[]; contactNotice: ContactNotice | null }>;
-  verifyMfa(code: string): Promise<void>;
-  redeemBackupCode(code: string): Promise<void>;
-  regenerateBackupCodes(code: string): Promise<string[]>;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
-const defaultSource: SessionSource = {
-  signIn,
-  restoreSession,
-  signOut,
-  authenticatedFetch,
-  startMfaEnrollment,
-  verifyMfaEnrollment,
-  verifyMfa,
-  redeemBackupCode,
-  regenerateBackupCodes,
-};
+const defaultSource: SessionSource = { signIn, restoreSession, signOut, authenticatedFetch };
 
 type SessionProviderProps = {
   children: React.ReactNode;
@@ -160,7 +124,7 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
     void source.restoreSession().then(
       (restored) => {
         if (!mounted) return;
-        dispatch(restored ? { type: 'restore-success', profile: restored.user, mfa: restored.mfa } : { type: 'restore-empty' });
+        dispatch(restored ? { type: 'restore-success', profile: restored.user, staff: restored.staff } : { type: 'restore-empty' });
       },
       (reason: unknown) => {
         if (mounted) dispatch({ type: 'restore-error', notice: isSessionExpired(reason) ? 'sessionExpired' : 'restoreError' });
@@ -174,9 +138,9 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
   const signInWithPassword = useCallback(async (identifier: string, password: string) => {
     dispatch({ type: 'signin-start' });
     try {
-      const { user, mfa } = await source.signIn(identifier, password);
+      const { user, staff } = await source.signIn(identifier, password);
       sessionChanges.current += 1;
-      dispatch({ type: 'signin-success', profile: user, mfa });
+      dispatch({ type: 'signin-success', profile: user, staff });
       return user;
     } catch (reason) {
       dispatch({ type: 'signin-error' });
@@ -209,35 +173,6 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
     [source, expireWhenUnauthorized],
   );
 
-  const startEnrollment = useCallback(
-    () => expireWhenUnauthorized(() => source.startMfaEnrollment()),
-    [source, expireWhenUnauthorized],
-  );
-
-  const verifyEnrollment = useCallback(async (enrollmentId: string, code: string) => {
-    const { user, mfa, backupCodes, contactNotice } = await expireWhenUnauthorized(() => source.verifyMfaEnrollment(enrollmentId, code));
-    sessionChanges.current += 1;
-    dispatch({ type: 'mfa-verified', profile: user, mfa });
-    return { backupCodes, contactNotice };
-  }, [source, expireWhenUnauthorized]);
-
-  const verifyChallenge = useCallback(async (code: string) => {
-    const { user, mfa } = await expireWhenUnauthorized(() => source.verifyMfa(code));
-    sessionChanges.current += 1;
-    dispatch({ type: 'mfa-verified', profile: user, mfa });
-  }, [source, expireWhenUnauthorized]);
-
-  const redeemCode = useCallback(async (code: string) => {
-    const { user, mfa } = await expireWhenUnauthorized(() => source.redeemBackupCode(code));
-    sessionChanges.current += 1;
-    dispatch({ type: 'mfa-verified', profile: user, mfa });
-  }, [source, expireWhenUnauthorized]);
-
-  const regenerateCodes = useCallback(
-    (code: string) => expireWhenUnauthorized(() => source.regenerateBackupCodes(code)),
-    [source, expireWhenUnauthorized],
-  );
-
   const showNotice = useCallback((notice: SessionNotice) => dispatch({ type: 'show-notice', notice }), []);
 
   const value = useMemo(() => ({
@@ -246,13 +181,7 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
     signOut: signOutOfSession,
     authenticatedFetch: authenticatedFetchOrExpire,
     showNotice,
-    startMfaEnrollment: startEnrollment,
-    verifyMfaEnrollment: verifyEnrollment,
-    verifyMfa: verifyChallenge,
-    redeemBackupCode: redeemCode,
-    regenerateBackupCodes: regenerateCodes,
-  }), [state, signInWithPassword, signOutOfSession, authenticatedFetchOrExpire, showNotice, startEnrollment,
-    verifyEnrollment, verifyChallenge, redeemCode, regenerateCodes]);
+  }), [state, signInWithPassword, signOutOfSession, authenticatedFetchOrExpire, showNotice]);
 
   return <SessionContext value={value}>{children}</SessionContext>;
 }

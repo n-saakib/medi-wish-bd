@@ -1,6 +1,6 @@
 # src/catalog/DiscountManager.tsx
 
-Admin-only Discounts page with Active, Scheduled and Ended tabs, live counts, bounded paging, loading/empty/error states and Retry. Obsolete reads cannot replace the current tab. Create/edit dialogs refresh the list after mutations. Cancelling an unknown create closes the retained dialog; Retry pending discount reopens the same frozen command. New and Edit remain disabled until its exact retry succeeds, because a different tab or page cannot establish the create outcome. Staff-access success never clears a failed list read. Session/MFA redirects and server authorization remain authoritative.
+Admin-only Discounts page with Active, Scheduled and Ended tabs, live counts, bounded paging, loading/empty/error states and Retry. Obsolete reads cannot replace the current tab. Create/edit dialogs refresh the list after mutations. Cancelling an unknown create closes the retained dialog; Retry pending discount reopens the same frozen command. New and Edit remain disabled until its exact retry succeeds, because a different tab or page cannot establish the create outcome. Staff-access success never clears a failed list read. Session redirects and server authorization remain authoritative.
 
 Verified by the focused discount client/component tests; real API/browser verification is recorded separately by Ticket 16.
 

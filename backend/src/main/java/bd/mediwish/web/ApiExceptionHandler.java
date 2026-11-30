@@ -4,11 +4,7 @@ import bd.mediwish.address.*;
 import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
-import bd.mediwish.auth.CodeInvalidException;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
-import bd.mediwish.user.EmailRequiredException;
-import bd.mediwish.auth.MfaCodeInvalidException;
-import bd.mediwish.auth.MfaEnrollmentStaleException;
 import bd.mediwish.auth.TooManyAttemptsException;
 import bd.mediwish.auth.RoleChangeRefusedException;
 import bd.mediwish.auth.UserNotFoundException;
@@ -59,19 +55,9 @@ class ApiExceptionHandler {
         return error(ApiError.INVALID_REQUEST, request);
     }
 
-    @ExceptionHandler(CodeInvalidException.class)
-    ResponseEntity<ApiErrors.Body> codeInvalid(HttpServletRequest request) {
-        return error(ApiError.CODE_INVALID, request);
-    }
-
     @ExceptionHandler(CurrentPasswordInvalidException.class)
     ResponseEntity<ApiErrors.Body> currentPasswordInvalid(HttpServletRequest request) {
         return error(ApiError.CURRENT_PASSWORD_INVALID, request);
-    }
-
-    @ExceptionHandler(EmailRequiredException.class)
-    ResponseEntity<ApiErrors.Body> emailRequired(HttpServletRequest request) {
-        return error(ApiError.EMAIL_REQUIRED, request);
     }
 
     @ExceptionHandler(AccountClosingException.class)
@@ -92,16 +78,6 @@ class ApiExceptionHandler {
     @ExceptionHandler(AuthenticationRequiredException.class)
     ResponseEntity<ApiErrors.Body> authenticationRequired(HttpServletRequest request) {
         return error(ApiError.AUTHENTICATION_REQUIRED, request);
-    }
-
-    @ExceptionHandler(MfaCodeInvalidException.class)
-    ResponseEntity<ApiErrors.Body> mfaCodeInvalid(HttpServletRequest request) {
-        return error(ApiError.MFA_CODE_INVALID, request);
-    }
-
-    @ExceptionHandler(MfaEnrollmentStaleException.class)
-    ResponseEntity<ApiErrors.Body> mfaEnrollmentStale(HttpServletRequest request) {
-        return error(ApiError.MFA_ENROLLMENT_STALE, request);
     }
 
     @ExceptionHandler(TooManyAttemptsException.class)

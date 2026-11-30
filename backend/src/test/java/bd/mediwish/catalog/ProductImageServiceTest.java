@@ -1,7 +1,6 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.*;
 import bd.mediwish.storage.*;
 import bd.mediwish.web.StaleUpdateException;
@@ -20,7 +19,7 @@ class ProductImageServiceTest {
     private final ObjectStorage storage=mock(ObjectStorage.class);
     private final ProductImageInspector inspector=mock(ProductImageInspector.class);
     private final UUID product=UUID.randomUUID(), id=UUID.randomUUID();
-    private final CurrentUser current=new CurrentUser(UUID.randomUUID(),UUID.randomUUID(),new UserProfile("staff","01700000000",null,false),Set.of(UserRole.ADMIN),MfaStatus.VERIFIED,Set.of("ROLE_ADMIN"));
+    private final CurrentUser current=new CurrentUser(UUID.randomUUID(),UUID.randomUUID(),new UserProfile("staff","01700000000",null, UserRole.ADMIN),Set.of(UserRole.ADMIN),Set.of("ROLE_ADMIN"));
     private final ProductImageService service=new ProductImageService(products,images,storage,inspector,Clock.fixed(Instant.parse("2026-10-12T00:00:00Z"),ZoneOffset.UTC),new Transactions());
     private ProductImage row() {
         var row=mock(ProductImage.class);
@@ -77,7 +76,7 @@ class ProductImageServiceTest {
     }
     @Test void authorizationPrecedesInspectionAndStorage() {
         for(UserRole role:new UserRole[]{UserRole.CUSTOMER,UserRole.DELIVERY_PERSON}) {
-            var denied=new CurrentUser(current.userId(),UUID.randomUUID(),new UserProfile("staff","01700000000",null,false),Set.of(role),MfaStatus.NOT_REQUIRED,Set.of("ROLE_"+role.name()));
+            var denied=new CurrentUser(current.userId(),UUID.randomUUID(),new UserProfile("staff","01700000000",null, role),Set.of(role),Set.of("ROLE_"+role.name()));
             assertThatThrownBy(() -> service.upload(product,id,new byte[]{1},"image/png","front.png",null,null,denied)).isInstanceOf(CatalogAccessDeniedException.class);
         }
         assertThatThrownBy(() -> service.upload(product,id,new byte[]{1},"image/png","front.png",null,null,null)).isInstanceOf(CatalogAccessDeniedException.class);
@@ -161,10 +160,7 @@ class ProductImageServiceTest {
             assertThat(captured.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
         } finally { logger.detachAppender(captured); captured.stop(); }
     }
-    @Test void unverifiedAdminAndStorageObjectConflictAreBounded() {
-        var unverified=new CurrentUser(current.userId(),UUID.randomUUID(),new UserProfile("staff","01700000000",null,false),Set.of(UserRole.ADMIN),MfaStatus.ENROLLMENT_REQUIRED,Set.of("ROLE_ADMIN"));
-        assertThatThrownBy(() -> service.upload(product,id,new byte[]{1},"image/png","front.png",null,null,unverified)).isInstanceOf(CatalogAccessDeniedException.class);
-        verifyNoInteractions(storage,inspector);
+    @Test void storageObjectConflictIsBounded() {
         prepare(); when(storage.put(anyString(),any())).thenThrow(new ObjectConflictException());
         assertThatThrownBy(this::upload).isInstanceOf(IdConflictException.class); verify(storage,never()).delete(anyString());
     }

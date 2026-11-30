@@ -25,19 +25,10 @@ class AddressBookPermissionIT {
         };
         denied(user,id,headers,401,"AUTHENTICATION_REQUIRED");
     }
-    @ParameterizedTest @ValueSource(strings={"ADMIN","MODERATOR"})
-    void staffCannotUseAnyAddressRouteUntilMfaIsVerified(String role) throws Exception {
-        var user=api.registered(); String token=api.signIn(user).accessToken(); UUID id=UUID.randomUUID();
-        assertThat(api.postAddress(token,AuthApi.addressBody(id,api.newAddress(),false)).statusCode()).isEqualTo(201);
-        soleRole(user,role); String restricted=api.session(api.login(user.username(),user.password()),"ENROLLMENT_REQUIRED").accessToken();
-        denied(user,id,Map.of("Authorization","Bearer "+restricted),403,"MFA_REQUIRED");
-        api.enroll(user); restricted=api.session(api.login(user.username(),user.password()),"VERIFICATION_REQUIRED").accessToken();
-        denied(user,id,Map.of("Authorization","Bearer "+restricted),403,"MFA_REQUIRED");
-    }
     @ParameterizedTest @ValueSource(strings={"CUSTOMER","DELIVERY_PERSON","ADMIN","MODERATOR"})
     void everySoleRoleUsesOnlyItsOwnBook(String role) throws Exception {
         var user=api.registered(); soleRole(user,role);
-        String token=role.equals("ADMIN")||role.equals("MODERATOR")?api.enroll(user).session().accessToken():api.signIn(user).accessToken();
+        String token=api.signIn(user).accessToken();
         var other=api.registered(); String otherToken=api.signIn(other).accessToken(); UUID otherId=UUID.randomUUID();
         assertThat(api.postAddress(otherToken,AuthApi.addressBody(otherId,api.newAddress(),false)).statusCode()).isEqualTo(201); String before=fingerprint(api,other);
         UUID id=UUID.randomUUID(); assertThat(api.postAddress(token,AuthApi.addressBody(id,api.newAddress(),false)).statusCode()).isEqualTo(201);

@@ -13,7 +13,7 @@ import java.util.UUID;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Adds controlled discount dates and request fixtures to the existing real catalog/MFA harness. */
+/** Adds controlled discount dates and request fixtures to the existing real catalog harness. */
 final class DiscountTestApi implements AutoCloseable {
     // Earlier than the real auth Clock: End-now timestamps must follow the derived start events.
     static final LocalDate TODAY = LocalDate.of(2020, 1, 15);

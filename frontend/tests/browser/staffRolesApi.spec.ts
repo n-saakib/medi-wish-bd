@@ -128,8 +128,7 @@ test('E2E-08-02 Customers and DeliveryPersons get 403 ACCESS_DENIED from every r
   { tag: ['@t08', '@t08-T4'] }, async ({ request }) => {
     const customer = await apiCustomer(request);
     const deliveryPerson = await apiStaff(request, 'DELIVERY_PERSON');
-    // DeliveryPerson carries no MFA mandate (AC4): the password session is complete and reads its own profile.
-    expect(deliveryPerson.session.mfa).toBe('NOT_REQUIRED');
+    // The DeliveryPerson's password session is complete and reads its own profile (AC4).
     await expectActive(deliveryPerson.session);
 
     await expectEveryRoleRoute(asCaller(customer.session), 403, 'ACCESS_DENIED');
@@ -137,11 +136,10 @@ test('E2E-08-02 Customers and DeliveryPersons get 403 ACCESS_DENIED from every r
     await disposeAll(customer, deliveryPerson);
   });
 
-test('E2E-08-03 a verified Moderator gets 403 ACCESS_DENIED from every role route', { tag: ['@t08', '@t08-T4'] },
+test('E2E-08-03 a signed-in Moderator gets 403 ACCESS_DENIED from every role route', { tag: ['@t08', '@t08-T4'] },
   async ({ request }) => {
     const moderator = await apiStaff(request, 'MODERATOR');
-    expect(moderator.session.mfa).toBe('VERIFIED');
-    // The Moderator really is verified staff: the staff profile answers, with the one role.
+    // The Moderator really is staff: the staff profile answers, with the one role.
     const staff = await moderator.session.call('GET', '/api/staff/me');
     expect(staff.status()).toBe(200);
     expect(await staff.json()).toEqual({ username: moderator.user.username, roles: ['MODERATOR'], superAdmin: false });
@@ -150,31 +148,16 @@ test('E2E-08-03 a verified Moderator gets 403 ACCESS_DENIED from every role rout
     await disposeAll(moderator);
   });
 
-/**
- * A restricted staff session holds no role authority at all, so the hierarchy grants it nothing below its role either:
- * the role routes and the Moderator- and Customer-level routes all answer 403 MFA_REQUIRED.
- */
-async function expectRestricted(session: ApiSession): Promise<void> {
-  await expectEveryRoleRoute(asCaller(session), 403, 'MFA_REQUIRED');
-  await expectError(await session.call('GET', '/api/staff/me'), 403, 'MFA_REQUIRED');
-  await expectError(await session.call('GET', '/api/user/me'), 403, 'MFA_REQUIRED');
-}
-
-test('E2E-08-04 restricted Admin sessions get 403 MFA_REQUIRED from every role route and every lower-role route',
+test('E2E-08-04 a fresh Admin password session reaches the role routes and every lower-role route at once',
   { tag: ['@t08', '@t08-T4'] }, async ({ request }) => {
-    // An Admin who has never enrolled: the password session may only set up an authenticator.
-    const unenrolled = await registerThroughApi(request);
-    grantRole(unenrolled.username, 'ADMIN');
-    const enrollment = await ApiSession.signIn(unenrolled);
-    expect(enrollment.mfa).toBe('ENROLLMENT_REQUIRED');
-    await expectRestricted(enrollment);
-    await enrollment.dispose();
-
-    // An enrolled Admin who signed in again but has not entered a code yet.
-    const admin = await apiStaff(request, 'ADMIN');
-    expect(await signInAgain(admin)).toBe('VERIFICATION_REQUIRED');
-    await expectRestricted(admin.session);
-    await disposeAll(admin);
+    // An Admin granted in SQL who has only ever signed in with the password: no second step stands in the way.
+    const fresh = await registerThroughApi(request);
+    grantRole(fresh.username, 'ADMIN');
+    const session = await ApiSession.signIn(fresh);
+    expect((await listUsers(session)).status()).toBe(200);
+    expect((await session.call('GET', '/api/staff/me')).status()).toBe(200);
+    await expectActive(session);
+    await session.dispose();
   });
 
 test('E2E-08-50 the role hierarchy: each role reaches its own and every lower role’s routes, never a higher one (AC4)',
@@ -212,7 +195,7 @@ test('E2E-08-50 the role hierarchy: each role reaches its own and every lower ro
     await disposeAll(...everyone);
   });
 
-test('E2E-08-05 a verified Admin searches Users with an empty filter: the bounded summary, sorted and not cached',
+test('E2E-08-05 a signed-in Admin searches Users with an empty filter: the bounded summary, sorted and not cached',
   { tag: ['@t08', '@t08-T4'] }, async ({ request }) => {
     const admin = await apiStaff(request, 'ADMIN');
 
@@ -236,7 +219,7 @@ test('E2E-08-05 a verified Admin searches Users with an empty filter: the bounde
     expect(usernames).toEqual([...usernames].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0)));
 
     const self = await findUser(admin.session, admin.user.username);
-    expect(self).toMatchObject({ role: 'ADMIN', staffMfa: 'ENROLLED', superAdmin: false });
+    expect(self).toMatchObject({ role: 'ADMIN', superAdmin: false });
     await disposeAll(admin);
   });
 
@@ -334,7 +317,7 @@ test('E2E-08-10 setting MODERATOR replaces CUSTOMER, returns the documented body
     const admin = await apiStaff(request, 'ADMIN');
     const customer = await apiCustomer(request);
     const summary = await findUser(admin.session, customer.user.username);
-    expect(summary).toMatchObject({ role: 'CUSTOMER', staffMfa: 'NOT_REQUIRED', superAdmin: false });
+    expect(summary).toMatchObject({ role: 'CUSTOMER', superAdmin: false });
     const before = await readUserRoles(admin.session, summary.id);
     expect(before).toMatchObject({ rolesVersion: 0, self: false, assignableRoles: ordinaryAssignable, roleChanges: [] });
     // A second, independent session of the same Customer (another device): its own token and refresh cookie.
@@ -348,7 +331,7 @@ test('E2E-08-10 setting MODERATOR replaces CUSTOMER, returns the documented body
     const body = await response.json() as UserRoles;
     expect(Object.keys(body).sort()).toEqual(userRolesFields);
     expect(body).toMatchObject({
-      id: summary.id, username: customer.user.username, role: 'MODERATOR', staffMfa: 'SETUP_REQUIRED',
+      id: summary.id, username: customer.user.username, role: 'MODERATOR',
       superAdmin: false, createdAt: summary.createdAt, rolesVersion: 1, self: false, assignableRoles: ordinaryAssignable,
     });
     expect(body.roleChanges).toHaveLength(1);
@@ -367,49 +350,40 @@ test('E2E-08-10 setting MODERATOR replaces CUSTOMER, returns the documented body
     await disposeAll(admin, customer, otherDevice);
   });
 
-test('E2E-08-11 I1: a promoted Customer must enroll; demotion to CUSTOMER and re-promotion follow staff MFA (R7)',
+test('E2E-08-11 I1: a promoted Customer gets staff access after a password sign-in; demotion and re-promotion follow the role (R7)',
   { tag: ['@t08', '@t08-T5'] }, async ({ request }) => {
     test.setTimeout(180_000);
     const admin = await apiStaff(request, 'ADMIN');
     const customer = await apiCustomer(request);
     const id = await idOf(admin, customer);
 
-    await test.step('promotion: the old session dies and the new one must enroll before staff access', async () => {
+    await test.step('promotion: the old session dies; the next password session reaches staff routes, not role routes', async () => {
       await freshen(customer);
       await changeRole(admin.session, id, 'MODERATOR', 0);
       await expectRevoked(customer.session);
-      expect(await signInAgain(customer)).toBe('ENROLLMENT_REQUIRED');
-      await expectError(await customer.session.call('GET', '/api/staff/me'), 403, 'MFA_REQUIRED');
-      await expectError(await listUsers(customer.session), 403, 'MFA_REQUIRED');
-    });
-
-    await test.step('after enrollment the Moderator reaches staff routes, but not the role routes', async () => {
-      customer.authenticator = await customer.session.enroll();
+      await signInAgain(customer);
       const staff = await customer.session.call('GET', '/api/staff/me');
       expect(staff.status()).toBe(200);
       expect(await staff.json()).toEqual({ username: customer.user.username, roles: ['MODERATOR'], superAdmin: false });
       await expectError(await listUsers(customer.session), 403, 'ACCESS_DENIED');
-      expect((await findUser(admin.session, customer.user.username)).staffMfa).toBe('ENROLLED');
     });
 
-    await test.step('demotion to CUSTOMER: the verified session dies at once; the next one needs no MFA and has no staff access', async () => {
+    await test.step('demotion to CUSTOMER: the staff session dies at once; the next one has no staff access', async () => {
       await freshen(customer);
       const demoted = await changeRole(admin.session, id, 'CUSTOMER', 1);
-      expect(demoted).toMatchObject({ role: 'CUSTOMER', staffMfa: 'NOT_REQUIRED', rolesVersion: 2 });
+      expect(demoted).toMatchObject({ role: 'CUSTOMER', rolesVersion: 2 });
       await expectRevoked(customer.session);
-      expect(await signInAgain(customer)).toBe('NOT_REQUIRED');
+      await signInAgain(customer);
       await expectError(await customer.session.call('GET', '/api/staff/me'), 403, 'ACCESS_DENIED');
       await expectActive(customer.session);
     });
 
-    await test.step('re-promotion: the kept authenticator is asked for, never skipped (P2, R7)', async () => {
+    await test.step('re-promotion: signed out again, then the next password session has staff access (R7)', async () => {
       await freshen(customer);
       const regranted = await changeRole(admin.session, id, 'MODERATOR', 2);
-      expect(regranted).toMatchObject({ staffMfa: 'ENROLLED', rolesVersion: 3 });
+      expect(regranted).toMatchObject({ role: 'MODERATOR', rolesVersion: 3 });
       await expectRevoked(customer.session);
-      expect(await signInAgain(customer)).toBe('VERIFICATION_REQUIRED');
-      await expectError(await customer.session.call('GET', '/api/staff/me'), 403, 'MFA_REQUIRED');
-      await customer.session.verify(customer.authenticator!);
+      await signInAgain(customer);
       expect((await customer.session.call('GET', '/api/staff/me')).status()).toBe(200);
       expect(transitions(regranted.roleChanges))
         .toEqual(['CUSTOMER → MODERATOR', 'MODERATOR → CUSTOMER', 'CUSTOMER → MODERATOR']);
@@ -419,7 +393,7 @@ test('E2E-08-11 I1: a promoted Customer must enroll; demotion to CUSTOMER and re
     await disposeAll(admin, customer);
   });
 
-test('E2E-08-12 setting DELIVERY_PERSON revokes sessions but adds no MFA and no staff or role access (AC4)',
+test('E2E-08-12 setting DELIVERY_PERSON revokes sessions but adds no staff or role access (AC4)',
   { tag: ['@t08', '@t08-T5'] }, async ({ request }) => {
     const admin = await apiStaff(request, 'ADMIN');
     const customer = await apiCustomer(request);
@@ -427,10 +401,10 @@ test('E2E-08-12 setting DELIVERY_PERSON revokes sessions but adds no MFA and no 
 
     await freshen(customer);
     const changed = await changeRole(admin.session, id, 'DELIVERY_PERSON', 0);
-    expect(changed).toMatchObject({ role: 'DELIVERY_PERSON', staffMfa: 'NOT_REQUIRED', rolesVersion: 1 });
+    expect(changed).toMatchObject({ role: 'DELIVERY_PERSON', rolesVersion: 1 });
     await expectRevoked(customer.session);
 
-    expect(await signInAgain(customer)).toBe('NOT_REQUIRED');
+    await signInAgain(customer);
     // A DeliveryPerson keeps every Customer permission (S6).
     await expectActive(customer.session);
     await expectError(await customer.session.call('GET', '/api/staff/me'), 403, 'ACCESS_DENIED');
@@ -493,7 +467,7 @@ test('E2E-08-14 a stale rolesVersion is refused with 409 STALE_UPDATE and change
     const customer = await apiCustomer(request);
     const id = await idOf(admin, customer);
     await changeRole(admin.session, id, 'MODERATOR', 0);
-    expect(await signInAgain(customer)).toBe('ENROLLMENT_REQUIRED');
+    await signInAgain(customer);
 
     await expectError(await putRole(admin.session, id, 'DELIVERY_PERSON', 0), 409, 'STALE_UPDATE');
     await expectError(await putRole(admin.session, id, 'CUSTOMER', 7), 409, 'STALE_UPDATE');
@@ -570,39 +544,36 @@ test('E2E-08-17 the Super Admin makes a Customer an Admin, then demotes them to 
     expect(await readUserRoles(owner.session, id))
       .toMatchObject({ assignableRoles: [...roleOrder], superAdmin: false, self: false });
 
-    await test.step('promotion to ADMIN: the new Admin must enroll and is an ordinary Admin', async () => {
+    await test.step('promotion to ADMIN: after a password sign-in the new Admin is an ordinary Admin', async () => {
       await freshen(customer);
       const granted = await changeRole(owner.session, id, 'ADMIN', 0);
-      expect(granted).toMatchObject({ role: 'ADMIN', staffMfa: 'SETUP_REQUIRED', rolesVersion: 1, assignableRoles: [...roleOrder] });
+      expect(granted).toMatchObject({ role: 'ADMIN', rolesVersion: 1, assignableRoles: [...roleOrder] });
       expect(storedRoles(customer.user.username)).toEqual(['ADMIN']);
       await expectRevoked(customer.session);
-      expect(await signInAgain(customer)).toBe('ENROLLMENT_REQUIRED');
-      await expectError(await listUsers(customer.session), 403, 'MFA_REQUIRED');
-      customer.authenticator = await customer.session.enroll();
+      await signInAgain(customer);
       expect((await listUsers(customer.session)).status()).toBe(200);
       expect(await (await customer.session.call('GET', '/api/staff/me')).json())
         .toEqual({ username: customer.user.username, roles: ['ADMIN'], superAdmin: false });
       expect((await readUserRoles(customer.session, await idOf(customer, owner))).assignableRoles).toEqual([]);
     });
 
-    await test.step('demotion to MODERATOR: signed out, the kept authenticator is asked for, staff access stays', async () => {
+    await test.step('demotion to MODERATOR: signed out, then staff access stays after a password sign-in', async () => {
       await freshen(customer);
-      expect(await changeRole(owner.session, id, 'MODERATOR', 1)).toMatchObject({ role: 'MODERATOR', staffMfa: 'ENROLLED' });
+      expect(await changeRole(owner.session, id, 'MODERATOR', 1)).toMatchObject({ role: 'MODERATOR' });
       await expectRevoked(customer.session);
-      expect(await signInAgain(customer)).toBe('VERIFICATION_REQUIRED');
-      await customer.session.verify(customer.authenticator!);
+      await signInAgain(customer);
       expect((await customer.session.call('GET', '/api/staff/me')).status()).toBe(200);
       await expectError(await listUsers(customer.session), 403, 'ACCESS_DENIED');
     });
 
-    await test.step('demotion to CUSTOMER: signed out, no MFA, no staff access', async () => {
+    await test.step('demotion to CUSTOMER: signed out, no staff access', async () => {
       await freshen(customer);
       const removed = await changeRole(owner.session, id, 'CUSTOMER', 2);
-      expect(removed).toMatchObject({ role: 'CUSTOMER', staffMfa: 'NOT_REQUIRED', rolesVersion: 3 });
+      expect(removed).toMatchObject({ role: 'CUSTOMER', rolesVersion: 3 });
       expect(removed.roleChanges.map(({ oldRole, newRole, actorUsername }) => `${oldRole} → ${newRole} ${actorUsername}`))
         .toEqual(['MODERATOR → CUSTOMER', 'ADMIN → MODERATOR', 'CUSTOMER → ADMIN'].map((line) => `${line} ${owner.user.username}`));
       await expectRevoked(customer.session);
-      expect(await signInAgain(customer)).toBe('NOT_REQUIRED');
+      await signInAgain(customer);
       await expectError(await customer.session.call('GET', '/api/staff/me'), 403, 'ACCESS_DENIED');
     });
     await disposeAll(owner, customer);
@@ -638,23 +609,20 @@ test('E2E-08-18 the Super Admin’s role is never replaced, by another Admin or 
     await disposeAll(owner, admin);
   });
 
-test('E2E-08-19 the search filters by username prefix and exact role, pages, reports staff MFA and omits private fields',
+test('E2E-08-19 the search filters by username prefix and exact role, pages, reports the Super Admin flag and omits private fields',
   { tag: ['@t08', '@t08-T5'] }, async ({ request }) => {
     const admin = await apiStaff(request, 'ADMIN');
     const prefix = `list.${randomBytes(4).toString('hex')}`;
     const customer = await registerThroughApi(request, syntheticCustomer(`${prefix}.a1`));
     const moderator = await registerThroughApi(request, syntheticCustomer(`${prefix}.a2`));
     grantRole(moderator.username, 'MODERATOR');
-    const enrolledAdmin = await registerThroughApi(request, syntheticCustomer(`${prefix}.a3`));
-    grantRole(enrolledAdmin.username, 'ADMIN');
-    const enrolledSession = await ApiSession.signIn(enrolledAdmin);
-    await enrolledSession.enroll();
-    await enrolledSession.dispose();
+    const secondAdmin = await registerThroughApi(request, syntheticCustomer(`${prefix}.a3`));
+    grantRole(secondAdmin.username, 'ADMIN');
     const deliveryPerson = await registerThroughApi(request, syntheticCustomer(`${prefix}.a4`));
     grantRole(deliveryPerson.username, 'DELIVERY_PERSON');
     const underscore = await registerThroughApi(request, syntheticCustomer(`${prefix}_u`));
     const lookalike = await registerThroughApi(request, syntheticCustomer(`${prefix}zu`));
-    const everyone = [customer, moderator, enrolledAdmin, deliveryPerson, underscore, lookalike];
+    const everyone = [customer, moderator, secondAdmin, deliveryPerson, underscore, lookalike];
 
     const page = async (query: Record<string, string | number>) => {
       const response = await listUsers(admin.session, query);
@@ -666,14 +634,14 @@ test('E2E-08-19 the search filters by username prefix and exact role, pages, rep
     await test.step('prefix, trimmed and case-insensitive; `_` and `%` are literal', async () => {
       expect(new Set(names(await page({ username: prefix })))).toEqual(new Set(everyone.map((user) => user.username)));
       expect(names(await page({ username: `  ${prefix.toUpperCase()}.A  ` })))
-        .toEqual([customer, moderator, enrolledAdmin, deliveryPerson].map((user) => user.username));
+        .toEqual([customer, moderator, secondAdmin, deliveryPerson].map((user) => user.username));
       expect(names(await page({ username: `${prefix}_` }))).toEqual([underscore.username]);
       expect(await page({ username: `${prefix}%` })).toMatchObject({ items: [], totalItems: 0 });
     });
 
     await test.step('the role filter matches the one stored role, not the roles it inherits', async () => {
       expect(names(await page({ username: prefix, role: 'MODERATOR' }))).toEqual([moderator.username]);
-      expect(names(await page({ username: prefix, role: 'ADMIN' }))).toEqual([enrolledAdmin.username]);
+      expect(names(await page({ username: prefix, role: 'ADMIN' }))).toEqual([secondAdmin.username]);
       expect(names(await page({ username: prefix, role: 'DELIVERY_PERSON' }))).toEqual([deliveryPerson.username]);
       expect(new Set(names(await page({ username: prefix, role: 'CUSTOMER' }))))
         .toEqual(new Set([customer, underscore, lookalike].map((user) => user.username)));
@@ -692,17 +660,17 @@ test('E2E-08-19 the search filters by username prefix and exact role, pages, rep
       expect(await page({ username: prefix, size: 2, page: 3 })).toMatchObject({ items: [], totalItems: 6 });
     });
 
-    await test.step('staff MFA state and the Super Admin flag', async () => {
+    await test.step('each stored role and the Super Admin flag', async () => {
       const byName = new Map((await page({ username: prefix, size: 50 })).items.map((item) => [item.username, item]));
-      expect(byName.get(customer.username)).toMatchObject({ role: 'CUSTOMER', staffMfa: 'NOT_REQUIRED', superAdmin: false });
-      expect(byName.get(moderator.username)).toMatchObject({ role: 'MODERATOR', staffMfa: 'SETUP_REQUIRED' });
-      expect(byName.get(enrolledAdmin.username)).toMatchObject({ role: 'ADMIN', staffMfa: 'ENROLLED', superAdmin: false });
-      expect(byName.get(deliveryPerson.username)).toMatchObject({ role: 'DELIVERY_PERSON', staffMfa: 'NOT_REQUIRED' });
+      expect(byName.get(customer.username)).toMatchObject({ role: 'CUSTOMER', superAdmin: false });
+      expect(byName.get(moderator.username)).toMatchObject({ role: 'MODERATOR', superAdmin: false });
+      expect(byName.get(secondAdmin.username)).toMatchObject({ role: 'ADMIN', superAdmin: false });
+      expect(byName.get(deliveryPerson.username)).toMatchObject({ role: 'DELIVERY_PERSON', superAdmin: false });
     });
 
     await test.step('list and detail bodies carry no mobile, email or password (R8)', async () => {
       const listText = await (await listUsers(admin.session, { username: prefix, size: 50 })).text();
-      const detail = await getUserRoles(admin.session, (await findUser(admin.session, enrolledAdmin.username)).id);
+      const detail = await getUserRoles(admin.session, (await findUser(admin.session, secondAdmin.username)).id);
       const detailText = await detail.text();
       expect(Object.keys(JSON.parse(detailText) as object).sort()).toEqual(userRolesFields);
       for (const user of everyone) {
@@ -878,7 +846,7 @@ test('E2E-08-26 a lost response is safe to retry: the same role with the old ver
 
     // The client never reads this response, as if the connection dropped after the commit.
     expect((await putRole(admin.session, id, 'MODERATOR', 0)).status()).toBe(200);
-    expect(await signInAgain(customer)).toBe('ENROLLMENT_REQUIRED');
+    await signInAgain(customer);
 
     const retried = await changeRole(admin.session, id, 'MODERATOR', 0);
     expect(retried).toMatchObject({ role: 'MODERATOR', rolesVersion: 1 });
@@ -890,7 +858,7 @@ test('E2E-08-26 a lost response is safe to retry: the same role with the old ver
     await disposeAll(admin, customer);
   });
 
-test('E2E-08-27 demoting a verified Moderator to CUSTOMER stops them on the very next staff request',
+test('E2E-08-27 demoting a signed-in Moderator to CUSTOMER stops them on the very next staff request',
   { tag: ['@t08', '@t08-T6'] }, async ({ request }) => {
     const admin = await apiStaff(request, 'ADMIN');
     const moderator = await apiStaff(request, 'MODERATOR');
@@ -902,7 +870,7 @@ test('E2E-08-27 demoting a verified Moderator to CUSTOMER stops them on the very
     await changeRole(admin.session, id, 'CUSTOMER', 0);
     await expectError(await moderator.session.call('GET', '/api/staff/me', { token }), 401, 'AUTHENTICATION_REQUIRED');
     await expectRevoked(moderator.session);
-    expect(await signInAgain(moderator)).toBe('NOT_REQUIRED');
+    await signInAgain(moderator);
     await expectError(await moderator.session.call('GET', '/api/staff/me'), 403, 'ACCESS_DENIED');
     await disposeAll(admin, moderator);
   });

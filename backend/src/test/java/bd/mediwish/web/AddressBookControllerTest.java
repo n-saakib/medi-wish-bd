@@ -2,7 +2,6 @@ package bd.mediwish.web;
 
 import bd.mediwish.address.*;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.*;
 import org.junit.jupiter.api.*;
 import org.springframework.http.MediaType;
@@ -28,8 +27,8 @@ class AddressBookControllerTest {
             """;
     private MockMvc mvc;
     @BeforeEach void start() {
-        var principal = new CurrentUser(owner, UUID.randomUUID(), new UserProfile("synthetic", "01700000000", null, false),
-                Set.of(UserRole.CUSTOMER), MfaStatus.NOT_REQUIRED, Set.of("ROLE_CUSTOMER"));
+        var principal = new CurrentUser(owner, UUID.randomUUID(), new UserProfile("synthetic", "01700000000", null, UserRole.CUSTOMER),
+                Set.of(UserRole.CUSTOMER), Set.of("ROLE_CUSTOMER"));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
         mvc = MockMvcBuilders.standaloneSetup(new AddressBookController(books))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())

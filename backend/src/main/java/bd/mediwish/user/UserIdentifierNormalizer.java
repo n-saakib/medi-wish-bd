@@ -5,8 +5,8 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 
 /**
- * The one normalization policy shared by registration and password login.
- * Mobile values are intentionally trimmed only until the final OTP ticket.
+ * The one normalization policy shared by registration, profile changes and password login.
+ * Mobile values are trimmed only; IdentifierFormats then requires exactly 11 digits for new input.
  */
 @Component
 public final class UserIdentifierNormalizer {

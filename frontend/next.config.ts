@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
     dangerouslyAllowLocalIP: allowsLoopbackImages(process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://127.0.0.1:8080'),
     minimumCacheTTL: 60, maximumDiskCacheSize: 0,
   },
-  // Staff pages can show an authenticator secret or backup codes, so neither the browser nor a proxy may keep them.
+  // Staff and Admin pages show staff data and other people's profiles, so neither the browser nor a proxy may keep them.
   async headers() {
     return ['/staff/:path*', '/admin/:path*'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'no-store' }],

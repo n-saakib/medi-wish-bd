@@ -1,7 +1,8 @@
 package bd.mediwish.user;
 
 import bd.mediwish.auth.AuthenticationRequiredException;
-import bd.mediwish.auth.AccountEmailSecurity;
+import bd.mediwish.auth.ContactChangeSecurity;
+import bd.mediwish.auth.CurrentPasswordConfirmation;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
 import bd.mediwish.web.StaleUpdateException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -19,18 +20,18 @@ public class ProfileService {
     private static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
 
     private final UserRepository users;
-    private final MobileChangeRepository changes;
     private final ProfileRules rules;
     private final Clock clock;
-    private final AccountEmailSecurity emailSecurity;
+    private final CurrentPasswordConfirmation currentPassword;
+    private final ContactChangeSecurity contactChanges;
 
-    ProfileService(UserRepository users, MobileChangeRepository changes,
-                   UserIdentifierNormalizer identifiers, Clock clock, AccountEmailSecurity emailSecurity) {
+    ProfileService(UserRepository users, UserIdentifierNormalizer identifiers, Clock clock,
+                   CurrentPasswordConfirmation currentPassword, ContactChangeSecurity contactChanges) {
         this.users = users;
-        this.changes = changes;
         this.rules = new ProfileRules(identifiers);
         this.clock = clock;
-        this.emailSecurity = emailSecurity;
+        this.currentPassword = currentPassword;
+        this.contactChanges = contactChanges;
     }
 
     @Transactional(readOnly = true)
@@ -38,26 +39,28 @@ public class ProfileService {
         return users.findProfileById(userId).orElseThrow(AuthenticationRequiredException::new);
     }
 
-    /** Current-password Argon2 runs under the User lock only for a limited, authenticated email change. */
+    /**
+     * Applies the edit under the User lock. An email or mobile change first confirms the current password (Argon2,
+     * limited per User); a counted wrong attempt commits, so the transaction does not roll back for it.
+     */
     @Transactional(noRollbackFor = CurrentPasswordInvalidException.class)
     public ProfileView update(UUID userId, UUID sessionId, ProfileEdit requested) {
         User user = users.findByIdForUpdate(userId).orElseThrow(AuthenticationRequiredException::new);
         rules.requireEditable(user.accountState());
         ProfileEdit edit = rules.validate(requested, LocalDate.now(clock.withZone(DHAKA)));
-        MobileChange pending = changes.findByUserId(userId).orElse(null);
-        if (Objects.equals(user.fullName(), edit.fullName()) && Objects.equals(user.email(), edit.email())
+        boolean emailChanged = !Objects.equals(user.email(), edit.email());
+        boolean mobileChanged = !Objects.equals(user.mobile(), edit.mobile());
+        if (!emailChanged && !mobileChanged && Objects.equals(user.fullName(), edit.fullName())
                 && Objects.equals(user.dateOfBirth(), edit.dateOfBirth())) {
-            return ProfileView.from(user, pending);
+            return ProfileView.from(user);
         }
         if (edit.version() != user.profileVersion()) throw new StaleUpdateException();
-        boolean emailChanged = !Objects.equals(user.email(), edit.email());
-        if (emailChanged) emailSecurity.confirmCurrentPassword(user, edit.currentPassword());
-        if (edit.email() != null && users.existsByEmailIgnoreCaseAndIdNot(edit.email(), userId)) {
+        if (emailChanged || mobileChanged) currentPassword.confirm(user, edit.currentPassword());
+        if ((emailChanged && edit.email() != null && users.existsByEmailIgnoreCaseAndIdNot(edit.email(), userId))
+                || (mobileChanged && users.existsByMobileAndIdNot(edit.mobile(), userId))) {
             throw new UserService.DuplicateUserException();
         }
-        String oldEmail = user.email();
-        boolean oldVerified = user.emailVerified();
-        user.updateProfile(edit.fullName(), edit.email(), edit.dateOfBirth());
+        user.updateProfile(edit.fullName(), edit.mobile(), edit.email(), edit.dateOfBirth());
         user.bumpProfileVersion();
         try {
             users.flush();
@@ -65,7 +68,7 @@ public class ProfileService {
             if (UserService.isUniqueViolation(exception)) throw new UserService.DuplicateUserException();
             throw exception;
         }
-        if (emailChanged) emailSecurity.emailChanged(user, oldEmail, oldVerified, sessionId);
-        return ProfileView.from(user, pending);
+        contactChanges.changed(userId, emailChanged, mobileChanged, sessionId);
+        return ProfileView.from(user);
     }
 }

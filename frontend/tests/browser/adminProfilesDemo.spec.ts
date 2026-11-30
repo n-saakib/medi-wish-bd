@@ -5,8 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { ApiSession, apiCustomer, apiStaff, expectError, type ApiActor } from './apiSession';
 import { deleteUser, profileAccessRowIds, profileAccessRowsById, profileAddressFields, profileDetailFields, profileSummaryFields } from './adminProfileSupport';
 import { AddressApi, expectAddressBook, syntheticAddress } from './addressSupport';
-import { ProfileApi, expectNoStore, expectProfile, setAccountState, storedProfile, syntheticFullName, syntheticMobile } from './profileSupport';
-import { signInWithCode, verifiedAdmin, verifiedSuperAdmin } from './support';
+import { ProfileApi, expectNoStore, setAccountState, storedProfile, syntheticFullName } from './profileSupport';
+import { signInStaff, signedInAdmin, signedInSuperAdmin } from './support';
 import { apiLogPath, apiUrl } from './testApi';
 
 // Only this evidence-producing demo skips; T5 acceptance journeys run without an artifact directory.
@@ -27,9 +27,8 @@ test('E2E-13-DEMO seven-step read-only Admin profile reviewer journey',
     const seenTokens = new Set<string>();
     page.on('request', (outgoing) => { const auth = outgoing.headers().authorization; if (auth?.startsWith('Bearer ')) seenTokens.add(auth.slice(7)); });
     const owner = await ProfileApi.register(request);
-    const fullName = syntheticFullName(), pendingMobile = syntheticMobile(), dateOfBirth = '1987-03-14';
+    const fullName = syntheticFullName(), dateOfBirth = '1987-03-14';
     await owner.save({ fullName, dateOfBirth });
-    await expectProfile(await owner.stage({ mobile: pendingMobile }), 202);
     const addressApi = AddressApi.forUser(request, owner.user);
     for (let index = 0; index < 3; index++) await expectAddressBook(await addressApi.create(syntheticAddress({
       label: `Private Label ${owner.user.username} ${index}`, city: `Private City ${owner.user.username}`, isDefault: index === 1,
@@ -38,7 +37,7 @@ test('E2E-13-DEMO seven-step read-only Admin profile reviewer journey',
     seenTokens.add(await owner.bearer());
     const targetId = storedProfile(owner.user.username).id;
     const profileUrl = `/admin/users/${targetId}`;
-    const admin = await verifiedSuperAdmin(page);
+    const admin = await signedInSuperAdmin(page);
     const actors: ApiActor[] = [];
     const staff = [admin];
     let adminSession: ApiSession | undefined;
@@ -61,8 +60,7 @@ test('E2E-13-DEMO seven-step read-only Admin profile reviewer journey',
       await table.getByRole('link', { name: `Open ${owner.user.username}`, exact: true }).click();
       const profile = page.getByRole('region', { name: 'Profile', exact: true });
       await expect(profile).toContainText(fullName);
-      for (const value of [owner.user.mobile, pendingMobile, owner.user.email, '14 Mar 1987', 'Active']) await expect(profile).toContainText(value);
-      await expect(profile.getByText('Not verified', { exact: true })).toHaveCount(2);
+      for (const value of [owner.user.mobile, owner.user.email, '14 Mar 1987', 'Active']) await expect(profile).toContainText(value);
       const cards = page.getByRole('region', { name: 'Addresses', exact: true }).locator('.address-card');
       await expect(cards).toHaveCount(3);
       for (const [index, saved] of book.items.entries()) {
@@ -72,7 +70,7 @@ test('E2E-13-DEMO seven-step read-only Admin profile reviewer journey',
       await page.reload(); await expect(profile).toContainText(fullName); await expect(cards).toHaveCount(3);
       expect(profileAccessRowIds(targetId)).toHaveLength(2);
       await record(2);
-      adminSession = await ApiSession.signIn(admin); await adminSession.verify(admin.authenticator);
+      adminSession = await ApiSession.signIn(admin);
       seenTokens.add(adminSession.accessToken);
       const contractSearch = await adminSession.call('POST', '/api/admin/users/profile-search', { data: { username: prefix } });
       expect(contractSearch.status()).toBe(200); expectNoStore(contractSearch);
@@ -110,21 +108,21 @@ test('E2E-13-DEMO seven-step read-only Admin profile reviewer journey',
       try {
         const second = await context.newPage();
         second.on('request', (outgoing) => { const auth = outgoing.headers().authorization; if (auth?.startsWith('Bearer ')) seenTokens.add(auth.slice(7)); });
-        const member = await verifiedAdmin(second); staff.push(member);
+        const member = await signedInAdmin(second); staff.push(member);
         await second.goto(profileUrl); await expect(second.getByRole('region', { name: 'Profile', exact: true })).toContainText(fullName);
         await page.goto('/admin/users'); await page.getByLabel('Search users', { exact: true }).fill(member.username);
         await page.getByRole('button', { name: 'Search', exact: true }).click();
         await page.getByRole('link', { name: `Open ${member.username}`, exact: true }).click();
-        await page.getByRole('radio', { name: 'Moderator · requires authenticator', exact: true }).check();
+        await page.getByRole('radio', { name: 'Moderator', exact: true }).check();
         await page.getByRole('button', { name: 'Save role', exact: true }).click();
         await expect(page.getByRole('status').filter({ hasText: 'Role saved.' })).toBeVisible();
         await second.reload(); await expect(second).toHaveURL('/sign-in');
         await expect(second.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
         const signedOut = await second.content();
-        for (const [kind, value] of [['full name', fullName], ['mobile', owner.user.mobile], ['email', owner.user.email], ['pending mobile', pendingMobile],
+        for (const [kind, value] of [['full name', fullName], ['mobile', owner.user.mobile], ['email', owner.user.email],
           ...book.items.flatMap((saved) => [['address line', saved.addressLine], ['recipient name', saved.recipientName]])])
           expect(signedOut.includes(value), `the ${kind} in the signed-out demo screen`).toBe(false);
-        await signInWithCode(second, member); await second.goto(profileUrl);
+        await signInStaff(second, member); await second.goto(profileUrl);
         await expect(second.getByRole('main').getByRole('alert')).toHaveText('Only Admins can manage users.');
         await expect(second.getByRole('region', { name: 'Profile', exact: true })).toHaveCount(0);
         await record(4, second);
@@ -156,10 +154,10 @@ test('E2E-13-DEMO seven-step read-only Admin profile reviewer journey',
 
       // 7: the text step log contains only numbers/outcomes; private fixtures and all captured tokens stay out of the API log.
       const logText = readFileSync(apiLogPath, 'utf8');
-      const secrets: [string, string][] = [['full name', fullName], ['pending mobile', pendingMobile], ['birth date', dateOfBirth], ['search prefix', prefix],
+      const secrets: [string, string][] = [['full name', fullName], ['birth date', dateOfBirth], ['search prefix', prefix],
         ...[owner.user, ...staff, ...actors.map((actor) => actor.user)].flatMap((user) =>
           (['username', 'mobile', 'email', 'password'] as const).map((key): [string, string] => [key, user[key]])),
-        ...staff.map((member): [string, string] => ['authenticator key', member.authenticator.key]), ...[...seenTokens].map((token): [string, string] => ['token', token]),
+        ...[...seenTokens].map((token): [string, string] => ['token', token]),
         ...book.items.flatMap((saved) => (['label', 'recipientName', 'mobile', 'addressLine', 'city'] as const)
           .map((key): [string, string] => [`address ${key}`, saved[key]!])),
       ];

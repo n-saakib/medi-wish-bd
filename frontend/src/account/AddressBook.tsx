@@ -12,7 +12,7 @@ export function AddressBook() {
   const session = useSession();
   const t = useTranslations('addresses');
   useSessionRedirect('account');
-  if (!session.profile || session.signingOut || (session.mfa !== 'NOT_REQUIRED' && session.mfa !== 'VERIFIED')) return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
+  if (!session.profile || session.signingOut) return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
   return <BookEditor key={session.generation} />;
 }
 function BookEditor() {

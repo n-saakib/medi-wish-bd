@@ -14,7 +14,7 @@ Renders `.staff-top` with the [`Logo`](Logo.tsx.md) and, once a session is known
 
 ## Design deviation
 
-The design's side navigation, order search, `MFA verified` chip, avatar and name are omitted until the staff console exists (Ticket 48).
+The design's side navigation, order search, avatar and name are omitted until the staff console exists (Ticket 48).
 
 ## Verification
 

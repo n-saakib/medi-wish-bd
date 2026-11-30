@@ -19,20 +19,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByMobileAndIdNot(String mobile, UUID id);
     boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
     Optional<User> findByUsername(String username);
-    Optional<User> findByMobileAndMobileVerifiedTrue(String mobile);
+    Optional<User> findByMobile(String mobile);
     Optional<User> findByEmailIgnoreCase(String email);
 
-    /** Reads the owner-only profile and its pending mobile from one database snapshot, without loading roles. */
-    @Query("select new bd.mediwish.user.ProfileView(user.username, user.fullName, user.mobile, "
-            + "user.mobileVerified, change.newMobile, user.email, (user.emailVerifiedAt is not null), user.dateOfBirth, user.accountState, "
-            + "user.profileVersion) from User user left join MobileChange change on change.userId = user.id "
-            + "where user.id = :id")
+    /** Reads the owner-only profile without loading roles. */
+    @Query("select new bd.mediwish.user.ProfileView(user.username, user.fullName, user.mobile, user.email, "
+            + "user.dateOfBirth, user.accountState, user.profileVersion) from User user where user.id = :id")
     Optional<ProfileView> findProfileById(@Param("id") UUID id);
 
     @Query("select count(user) > 0 from User user join user.roles role where role = :role")
     boolean existsByRole(@Param("role") UserRole role);
 
-    /** Serializes a User's staff MFA and provisioning changes; take it before any other lock of that User's rows. */
+    /** Serializes a User's profile and provisioning changes; take it before any other lock of that User's rows. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") UUID id);

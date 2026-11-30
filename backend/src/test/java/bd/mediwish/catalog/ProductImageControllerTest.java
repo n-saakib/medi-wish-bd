@@ -1,6 +1,5 @@
 package bd.mediwish.catalog;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
 import bd.mediwish.web.WebTestFixtures;
@@ -19,8 +18,8 @@ class ProductImageControllerTest {
     private final org.springframework.test.web.servlet.MockMvc mvc = WebTestFixtures.catalogMvc(new ProductImageController(service));
     private final String path = "/api/staff/products/" + ID;
     @Test void mappingsUseStrictRequestsAndReturnCreatedReplayAndDeleteStatuses() throws Exception {
-        var actor = new CurrentUser(UUID.randomUUID(), UUID.randomUUID(), new UserProfile("synthetic", "01700000000", null, false),
-                Set.of(UserRole.ADMIN), MfaStatus.VERIFIED, Set.of("ROLE_ADMIN"));
+        var actor = new CurrentUser(UUID.randomUUID(), UUID.randomUUID(), new UserProfile("synthetic", "01700000000", null, UserRole.ADMIN),
+                Set.of(UserRole.ADMIN), Set.of("ROLE_ADMIN"));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor, null, List.of()));
         try {
             var view = new ProductImageViews.ImageView(ID, "/api/public/product-images/" + ID + ".png", "image/png", 1,1,3,null,0,0,Instant.EPOCH);

@@ -16,7 +16,7 @@ Every case carries `@t13` and a first-passing sub-ticket tag: `@t13-T5` for E2E-
 | E2E-13-02 | — | Empty state and one intercepted failed search recovered by Try again. |
 | E2E-13-03 | — | Owner profile/address values, authentication secrets and three search texts absent raw/decoded from URLs, storage/history, console and API log; results omit contacts and birth date. |
 | E2E-13-04 | `@regression`, `@cross-03-13`, `@cross-08-13` | Super Admin demotes a second Admin; old search and reloaded detail redirect to sign-in without profile values. |
-| E2E-13-05 | `@regression` | Verified Moderator sees only existing role-page denial, no Profiles control or Profile region. |
+| E2E-13-05 | `@regression` | A signed-in Moderator sees only existing role-page denial, no Profiles control or Profile region. |
 | E2E-13-06 | — | Customer/DeliveryPerson redirected to Account from both Admin pages with no non-OPTIONS Admin API request. |
 | E2E-13-07 | — | Deleted User's detail shows existing not-found boundary. |
 
@@ -28,7 +28,7 @@ Alert locators are scoped to the application main region: Next's route announcer
 
 | ID | Tags | Behavior | Run state |
 | --- | --- | --- | --- |
-| E2E-13-08 | `@t13`, `@t13-T7`, `@smoke` | Owner API saves a full name; Super Admin searches/opens it, verified Moderator API detail receives bounded 403. Duration is recorded by the browser reporter without asserting an SLA. | Passed on Chrome and Edge, 2026-10-25. |
+| E2E-13-08 | `@t13`, `@t13-T7`, `@smoke` | Owner API saves a full name; Super Admin searches/opens it, Moderator API detail receives bounded 403. Duration is recorded by the browser reporter without asserting an SLA. | Passed on Chrome and Edge, 2026-10-25. |
 | E2E-13-09 | `@t13`, `@t13-T7` | 21 unique prefixed Customers; keyboard-only Roles/Profiles, labelled search, all 20 Open links, Next/Previous and detail navigation. Both page turns preserve focus in the pager; traversed targets have visible rings and dimensions at least 44 px. | Passed on Chrome and Edge, 2026-10-25. |
 | E2E-13-10 | `@t13`, `@t13-T7` | Owner APIs create three addresses including maximum-length unbroken/Bengali fields. At 375/1280 px, results and detail fit the document/cards; table overflow is confined to its wrapper. Positive address waits precede layout checks. | Passed on Chrome and Edge, 2026-10-25. |
 

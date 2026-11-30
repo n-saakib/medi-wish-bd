@@ -1,15 +1,13 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
 import bd.mediwish.user.UserRole;
 
 final class CatalogAuthorization {
     private CatalogAuthorization() {}
 
     static void require(CurrentUser current, CatalogArea area) {
-        if (current == null || current.mfa() != MfaStatus.VERIFIED
-                || !ProductRules.canEdit(effectiveRole(current), area)) {
+        if (current == null || !ProductRules.canEdit(effectiveRole(current), area)) {
             throw new CatalogAccessDeniedException();
         }
     }

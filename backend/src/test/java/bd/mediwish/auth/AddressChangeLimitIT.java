@@ -115,7 +115,7 @@ class AddressChangeLimitIT {
         calendar().set(FIXED);
         for(String role:List.of("CUSTOMER","DELIVERY_PERSON","ADMIN","MODERATOR")) {
             var user=api.registered(); if(!role.equals("CUSTOMER")){ api.removeRole(user,"CUSTOMER"); api.grantRole(user,role); }
-            String token=role.equals("ADMIN")||role.equals("MODERATOR")?api.enroll(user).session().accessToken():api.signIn(user).accessToken();
+            String token=api.signIn(user).accessToken();
             UUID id=create(token); changes(token,id,4); assertError(change(token,id),409,"ADDRESS_CHANGE_LIMIT_REACHED");
             assertThat(api.database().query("SELECT role FROM user_roles WHERE user_id = ?",r -> r.getString(1),api.userId(user))).containsExactly(role);
         }

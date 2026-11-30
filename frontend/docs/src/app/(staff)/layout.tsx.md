@@ -8,8 +8,8 @@ Layout of the `(staff)` route group, which adds no URL segment. It renders the [
 
 ## Use cases and boundaries
 
-The only staff page today is [`/staff`](staff/page.tsx.md). The staff MFA pages stay in the `(auth)` group because they belong to the sign-in flow and are reached before staff access exists. The layout holds no session logic; each page guards itself with `useSessionRedirect`.
+The only staff page today is [`/staff`](staff/page.tsx.md). The layout holds no session logic; each page guards itself with `useSessionRedirect`.
 
 ## Verification
 
-On 2026-09-27 `npm run build` compiled this layout with `/staff`, `/staff/mfa` and `/staff/mfa/enroll` as separate static routes, showing that the groups do not collide.
+On 2026-09-27 `npm run build` compiled this layout with `/staff` and the since-removed MFA routes as separate static routes, showing that the groups do not collide.

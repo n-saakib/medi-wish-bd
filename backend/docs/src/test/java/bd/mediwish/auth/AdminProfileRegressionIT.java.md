@@ -4,7 +4,7 @@ Source: [src/test/java/bd/mediwish/auth/AdminProfileRegressionIT.java](../../../
 
 ## Purpose and boundaries
 
-Real HTTP/PostgreSQL regression and security cases for Admin profile access. A real Super Admin demotes and re-promotes an enrolled Admin: revoked tokens stay unusable, fresh Moderator sign-in requires MFA, and verified Moderators still cannot use either route. Every denial is bounded and has no audit row.
+Real HTTP/PostgreSQL regression and security cases for Admin profile access. A real Super Admin demotes and re-promotes an Admin: revoked tokens stay unusable, a fresh sign-in after demotion gets ACCESS_DENIED, and Moderators still cannot use either route. Every denial is bounded and has no audit row.
 
 The existing ConcurrentRoleChangeIT.GatedWrites adapter forces both transaction orders with PostgreSQL lock-wait evidence. A demotion that wins denies the waiting read; a read already authenticated finishes with the exact profile keys and one view event before demotion. Subsequent reads fail in both orders. No production hook is added.
 

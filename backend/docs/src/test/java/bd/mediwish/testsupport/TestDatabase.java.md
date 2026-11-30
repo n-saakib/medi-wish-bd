@@ -12,7 +12,7 @@ Owns one disposable schema `mw_it_<32 hex>` in `medi_wish_test`, never a databas
 | `connect()` | JDBC connection whose unqualified names resolve in the schema (`currentSchema`), with 2 s connect and 3 s socket limits. |
 | `update`, `query`, `single`, `Row` | Parameterized statements in the schema for test setup and assertions; `update` and `query` bind positional parameters through one private `bind`. |
 | `applicationProperties()` / `(int port)` | Random server port; datasource, Liquibase and Hibernate schema settings; the JobRunr table prefix, used only when the compatibility profile adds JobRunr, so each application keeps JobRunr's tables in its own schema; and synthetic auth settings. A proxy port switches the host to loopback. The `test` profile is activated by `TestApplication.launch`, not by a property. |
-| `syntheticAuthProperties()` | Test-only Base64 HMAC key, the synthetic 32-byte MFA key from `TestAuthSettings` (`app.auth.mfa.secret-key`) and non-secure cookies for local HTTP. |
+| `syntheticAuthProperties()` | Test-only Base64 JWT secret and non-secure cookies for local HTTP. |
 | `schema()`, `host()`, `port()` | The generated schema and upstream address for proxies. |
 
 ## Verification
@@ -28,5 +28,3 @@ Owns one guarded disposable PostgreSQL18 test schema and a matching test-it- sto
 ## Ticket 05 recovery
 
 Synthetic auth properties now include the recovery HMAC key. This unprofiled settings helper intentionally leaves mail transport disabled; profiled TestApplication startup selects memory capture.
-
-T4 adds app.notification.security.adapter=capture to the mutable applicationProperties map, keeping syntheticAuthProperties unchanged. Every isolated integration startup therefore has a local in-memory security-notice adapter under TestApplication's test profile; no external delivery or credential is needed. The notification configuration still rejects capture under hosted profiles.

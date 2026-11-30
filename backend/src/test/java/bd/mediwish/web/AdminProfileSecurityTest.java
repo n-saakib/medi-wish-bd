@@ -3,8 +3,6 @@ package bd.mediwish.web;
 import bd.mediwish.auth.AuthProperties;
 import bd.mediwish.auth.CurrentUserAuthentication;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
-import bd.mediwish.auth.MfaStatus;
-import bd.mediwish.auth.StaffAccessPolicy;
 import bd.mediwish.testsupport.TestAuthSettings;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
@@ -41,22 +39,14 @@ class AdminProfileSecurityTest {
     private static final Route ROLE_DETAIL = new Route(HttpMethod.GET, "/api/admin/users/" + ID);
 
     @Test
-    void bothProfileRoutesAndExistingRoleDetailRequireCurrentAdminAndVerifiedMfa() throws Exception {
+    void bothProfileRoutesAndExistingRoleDetailRequireTheCurrentAdminRole() throws Exception {
         try (var context = context()) {
             var mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
             check(mvc, "ANONYMOUS", 401, "AUTHENTICATION_REQUIRED", SEARCH, DETAIL, ROLE_DETAIL);
             for (UserRole role : UserRole.values()) {
-                var mfa = role.isStaff() ? MfaStatus.VERIFIED : MfaStatus.NOT_REQUIRED;
-                when(users.authenticate("actor")).thenReturn(actor(role, mfa));
+                when(users.authenticate("actor")).thenReturn(actor(role));
                 check(mvc, "actor", role == UserRole.ADMIN ? 200 : 403, "ACCESS_DENIED", SEARCH, DETAIL, ROLE_DETAIL);
-            }
-            for (UserRole role : new UserRole[]{UserRole.ADMIN, UserRole.MODERATOR}) {
-                for (MfaStatus mfa : new MfaStatus[]{MfaStatus.ENROLLMENT_REQUIRED,
-                        MfaStatus.VERIFICATION_REQUIRED, MfaStatus.REPLACEMENT_REQUIRED}) {
-                    when(users.authenticate("actor")).thenReturn(actor(role, mfa));
-                    check(mvc, "actor", 403, "MFA_REQUIRED", SEARCH, DETAIL, ROLE_DETAIL);
-                }
             }
         }
     }
@@ -68,17 +58,9 @@ class AdminProfileSecurityTest {
             var users = context.getBean(CurrentUserAuthentication.class);
             oversized(mvc, "ANONYMOUS", 401, "AUTHENTICATION_REQUIRED");
             for (UserRole role : UserRole.values()) {
-                when(users.authenticate("actor")).thenReturn(actor(role,
-                        role.isStaff() ? MfaStatus.VERIFIED : MfaStatus.NOT_REQUIRED));
+                when(users.authenticate("actor")).thenReturn(actor(role));
                 oversized(mvc, "actor", role == UserRole.ADMIN ? 400 : 403,
                         role == UserRole.ADMIN ? "INVALID_REQUEST" : "ACCESS_DENIED");
-            }
-            for (UserRole role : new UserRole[]{UserRole.ADMIN, UserRole.MODERATOR}) {
-                for (MfaStatus mfa : new MfaStatus[]{MfaStatus.ENROLLMENT_REQUIRED,
-                        MfaStatus.VERIFICATION_REQUIRED, MfaStatus.REPLACEMENT_REQUIRED}) {
-                    when(users.authenticate("actor")).thenReturn(actor(role, mfa));
-                    oversized(mvc, "actor", 403, "MFA_REQUIRED");
-                }
             }
         }
     }
@@ -88,9 +70,9 @@ class AdminProfileSecurityTest {
         try (var context = context()) {
             var users = context.getBean(CurrentUserAuthentication.class);
             var mvc = mvc(context);
-            when(users.authenticate("actor")).thenReturn(actor(UserRole.ADMIN, MfaStatus.VERIFIED));
+            when(users.authenticate("actor")).thenReturn(actor(UserRole.ADMIN));
             check(mvc, "actor", 200, "", SEARCH, DETAIL);
-            when(users.authenticate("actor")).thenReturn(actor(UserRole.MODERATOR, MfaStatus.VERIFIED));
+            when(users.authenticate("actor")).thenReturn(actor(UserRole.MODERATOR));
             check(mvc, "actor", 403, "ACCESS_DENIED", SEARCH, DETAIL);
         }
     }
@@ -118,15 +100,9 @@ class AdminProfileSecurityTest {
         result.andExpect(jsonPath("$.requestId").value(result.andReturn().getResponse().getHeader("X-Request-ID")));
     }
 
-    private static CurrentUser actor(UserRole role, MfaStatus mfa) {
-        String authority = switch (mfa) {
-            case ENROLLMENT_REQUIRED -> StaffAccessPolicy.MFA_ENROLLMENT;
-            case VERIFICATION_REQUIRED -> StaffAccessPolicy.MFA_CHALLENGE;
-            case REPLACEMENT_REQUIRED -> StaffAccessPolicy.MFA_REPLACEMENT;
-            default -> "ROLE_" + role;
-        };
+    private static CurrentUser actor(UserRole role) {
         return new CurrentUser(UUID.randomUUID(), UUID.randomUUID(),
-                new UserProfile("profile.actor", "01700000000", null, false), Set.of(role), mfa, Set.of(authority));
+                new UserProfile("profile.actor", "01700000000", null, role), Set.of(role), Set.of("ROLE_" + role));
     }
 
     private static AnnotationConfigWebApplicationContext context() {

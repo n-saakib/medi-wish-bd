@@ -1,7 +1,6 @@
 package bd.mediwish.auth;
 
 import bd.mediwish.auth.AuthApi.User;
-import bd.mediwish.user.MobileChangeService;
 import bd.mediwish.user.ProfileService;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -45,60 +44,42 @@ class UserProfileIT {
     }
 
     @Test
-    void savedFieldsAndPendingMobileSurviveRestartThenCancelAndActivationWork() throws Exception {
+    void savedFieldsAndAChangedMobileSurviveRestart() throws Exception {
         User user = api.registered();
-        var session = api.signIn(user);
-        api.verifyMobile(user);
-        String token = session.accessToken();
+        String token = api.signIn(user).accessToken();
         String name = api.track("Restart Profile Tester");
         String email = api.track("restart." + UUID.randomUUID() + "@example.test");
         String dob = api.track("1990-05-01");
-        String pending = api.newUser().mobile();
 
         var empty = json(api.profileOf(token));
-        assertThat(empty).containsOnlyKeys("username", "fullName", "mobile", "mobileVerified", "pendingMobile",
-                "email", "emailVerified", "dateOfBirth", "accountState", "version");
+        assertThat(empty).containsOnlyKeys("username", "fullName", "mobile", "email", "dateOfBirth", "accountState",
+                "version");
         assertThat(empty).containsEntry("username", user.username()).containsEntry("fullName", null)
-                .containsEntry("dateOfBirth", null).containsEntry("pendingMobile", null).containsEntry("emailVerified", false)
+                .containsEntry("mobile", user.mobile()).containsEntry("dateOfBirth", null)
                 .containsEntry("accountState", "ACTIVE").containsEntry("version", 0);
 
         var saved = api.putProfile(token, api.profileEdit(user, 0, "  Restart   Profile Tester ", email.toUpperCase(), dob));
         assertThat(saved.statusCode()).isEqualTo(200);
         assertThat(json(saved)).containsEntry("fullName", name).containsEntry("email", email)
-                .containsEntry("emailVerified", false)
                 .containsEntry("dateOfBirth", dob).containsEntry("version", 1);
-        assertThat(json(api.profile(token))).containsOnlyKeys("username", "mobile", "email", "mobileVerified")
+        assertThat(json(api.profile(token))).containsOnlyKeys("username", "mobile", "email", "role")
+                .containsEntry("role", "CUSTOMER")
                 .containsEntry("email", email);
 
-        assertThat(api.stageMobile(token, pending).statusCode()).isEqualTo(202);
-        assertThat(json(api.profileOf(token))).containsEntry("mobile", user.mobile())
-                .containsEntry("mobileVerified", true).containsEntry("pendingMobile", pending).containsEntry("version", 1);
-        assertThat(api.login(user.mobile(), user.password()).statusCode()).isEqualTo(200);
-        assertError(api.login(pending, user.password()), 401, "AUTHENTICATION_FAILED");
+        String applied = api.newUser().mobile();
+        var moved = api.putProfileWithPassword(token, 1, name, email, applied, dob, user.password());
+        assertThat(moved.statusCode()).isEqualTo(200);
+        assertThat(json(moved)).containsEntry("mobile", applied).containsEntry("version", 2);
 
         api.app().restart();
 
         var durable = api.profileOf(token);
-        assertThat(durable.statusCode()).isEqualTo(200);
+        assertThat(durable.statusCode()).as("the change keeps the current session").isEqualTo(200);
         assertThat(json(durable)).containsEntry("fullName", name).containsEntry("email", email)
-                .containsEntry("emailVerified", false)
-                .containsEntry("dateOfBirth", dob).containsEntry("pendingMobile", pending).containsEntry("version", 1);
-        assertThat(api.cancelMobile(token).statusCode()).isEqualTo(204);
-        var repeatedCancel = api.cancelMobile(token);
-        assertThat(repeatedCancel.statusCode()).isEqualTo(204);
-        assertThat(repeatedCancel.body()).isEmpty();
-        assertThat(json(api.profileOf(token))).containsEntry("pendingMobile", null);
-
-        String applied = api.newUser().mobile();
-        assertThat(api.stageMobile(token, applied).statusCode()).isEqualTo(202);
-        api.activatePendingMobile(user);
-        assertThat(json(api.profileOf(token))).containsEntry("mobile", applied).containsEntry("mobileVerified", true)
-                .containsEntry("pendingMobile", null).containsEntry("version", 1).containsEntry("username", user.username());
+                .containsEntry("dateOfBirth", dob).containsEntry("mobile", applied)
+                .containsEntry("username", user.username()).containsEntry("version", 2);
         assertThat(api.login(applied, user.password()).statusCode()).isEqualTo(200);
         assertError(api.login(user.mobile(), user.password()), 401, "AUTHENTICATION_FAILED");
-        assertThat(api.database().single("SELECT count(*) FROM user_mobile_changes WHERE user_id = "
-                + "(SELECT id FROM users WHERE username = ?)", Long.class, user.username())).isZero();
-        assertThat(api.profileOf(token).statusCode()).as("activation keeps the current session").isEqualTo(200);
     }
 
     @Test
@@ -106,21 +87,19 @@ class UserProfileIT {
         User user = api.registered();
         String token = api.signIn(user).accessToken();
         String name = api.track("Normalized Profile");
-        String body = AuthApi.profileEdit(0, name, user.email(), null);
+        String body = api.profileEdit(user, 0, name, null);
         assertThat(json(api.putProfile(token, body))).containsEntry("version", 1);
-        assertThat(json(api.putProfile(token, AuthApi.profileEdit(0, "  Normalized   Profile ", user.email(), null))))
+        assertThat(json(api.putProfile(token, api.profileEdit(user, 0, "  Normalized   Profile ", null))))
                 .containsEntry("version", 1);
-        assertError(api.putProfile(token, AuthApi.profileEdit(0, "Different Name", user.email(), null)),
+        assertError(api.putProfile(token, api.profileEdit(user, 0, "Different Name", null)),
                 409, "STALE_UPDATE");
-        String mobile = api.newUser().mobile();
-        assertThat(api.stageMobile(token, mobile).statusCode()).isEqualTo(202);
         var before = json(api.profileOf(token));
         api.accountState(user, "CLOSURE_REQUESTED");
         assertError(api.putProfile(token, body), 409, "ACCOUNT_CLOSING");
-        assertError(api.putProfile(token, AuthApi.profileEdit(1, name, user.email(), "1899-12-31")),
+        assertError(api.putProfile(token, api.profileEdit(user, 1, name, "1899-12-31")),
                 409, "ACCOUNT_CLOSING");
-        assertError(api.stageMobile(token, api.newUser().mobile()), 409, "ACCOUNT_CLOSING");
-        assertError(api.cancelMobile(token), 409, "ACCOUNT_CLOSING");
+        assertError(api.putProfileWithPassword(token, 1, name, user.email(), api.newUser().mobile(), null,
+                user.password()), 409, "ACCOUNT_CLOSING");
         before.put("accountState", "CLOSURE_REQUESTED");
         assertThat(json(api.profileOf(token))).isEqualTo(before);
     }
@@ -130,14 +109,14 @@ class UserProfileIT {
         User owner = api.registered();
         String ownerToken = api.signIn(owner).accessToken();
         String privateName = api.track("Owner Private Profile");
-        assertThat(api.putProfile(ownerToken, AuthApi.profileEdit(0, privateName, owner.email(), "1992-04-04"))
+        assertThat(api.putProfile(ownerToken, api.profileEdit(owner, 0, privateName, "1992-04-04"))
                 .statusCode()).isEqualTo(200);
         var before = json(api.profileOf(ownerToken));
         User other = api.registered();
         String otherToken = api.signIn(other).accessToken();
         assertThat(json(api.profileOf(otherToken))).containsEntry("username", other.username())
                 .containsEntry("fullName", null);
-        assertThat(api.putProfile(otherToken, AuthApi.profileEdit(0, "Another Profile", other.email(), null))
+        assertThat(api.putProfile(otherToken, api.profileEdit(other, 0, "Another Profile", null))
                 .statusCode()).isEqualTo(200);
         var foreign = api.send("GET", "/api/user/" + api.userId(owner) + "/profile",
                 Map.of("Authorization", "Bearer " + otherToken), null);
@@ -147,7 +126,7 @@ class UserProfileIT {
     }
 
     @Test
-    void onlyTheAcceptedOwnerRoutesAreMappedAndNoneActivateAMobile() throws Exception {
+    void onlyTheAcceptedOwnerRoutesAreMappedAndNoneIsAMobileChangeRoute() throws Exception {
         String token = api.signIn(api.registered()).accessToken();
         assertThat(api.profileOf(token).statusCode()).isEqualTo(200);
         var mappings = api.app().bean(org.springframework.web.servlet.handler.HandlerMappingIntrospector.class)
@@ -160,19 +139,18 @@ class UserProfileIT {
                                 .map(method -> method.name() + " " + path)))
                 .collect(Collectors.toSet());
         assertThat(profileMappings).containsExactlyInAnyOrder("GET /api/user/me", "GET /api/user/me/profile",
-                "PUT /api/user/me/profile", "POST /api/user/me/mobile-change", "DELETE /api/user/me/mobile-change",
-                "POST /api/user/me/email-verification", "POST /api/user/me/email-verification/confirm",
+                "PUT /api/user/me/profile",
                 "GET /api/user/me/addresses", "POST /api/user/me/addresses",
                 "PUT /api/user/me/addresses/{id}", "DELETE /api/user/me/addresses/{id}");
         assertThat(mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream())
-                .filter(path -> path.contains("mobile")).toList()).containsOnly("/api/user/me/mobile-change");
+                .filter(path -> path.contains("mobile")).toList()).isEmpty();
     }
 
     @Test
     void theProfileReadUsesAtMostTwoPreparedStatements() throws Exception {
         User user = api.registered();
         String token = api.signIn(user).accessToken();
-        assertThat(api.stageMobile(token, api.newUser().mobile()).statusCode()).isEqualTo(202);
+        assertThat(token).isNotBlank();
         var statistics = api.app().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         try {
@@ -183,9 +161,10 @@ class UserProfileIT {
             assertThat(readQueries).as("profile service query count").isBetween(1L, 2L);
             statistics.clear();
             api.app().bean(ProfileService.class).update(api.userId(user), api.sessionId(user),
-                    new bd.mediwish.user.ProfileEdit("Query Count Profile", user.email(), null, 0L, null));
+                    new bd.mediwish.user.ProfileEdit("Query Count Profile", user.email(), user.mobile(), null, 0L,
+                            null));
             long saveQueries = statistics.getPrepareStatementCount();
-            assertThat(saveQueries).as("save lock, roles, pending, email check and update").isBetween(2L, 6L);
+            assertThat(saveQueries).as("save lock, roles and update").isBetween(2L, 6L);
             System.out.println("Ticket 11 service query counts: GET=" + readQueries + ", PUT=" + saveQueries);
         } finally {
             statistics.setStatisticsEnabled(false);

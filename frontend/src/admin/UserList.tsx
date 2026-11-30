@@ -17,7 +17,7 @@ export function UserList() {
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
   useSessionRedirect('staff');
-  const verified = session.profile !== null && session.mfa === 'VERIFIED';
+  const staffSession = session.profile !== null && session.staff === true;
   const { authenticatedFetch } = session;
   const [mode, setMode] = useState<'roles' | 'profiles'>('roles');
   const [username, setUsername] = useState('');
@@ -29,7 +29,7 @@ export function UserList() {
   const { pager, markTurn } = usePagerFocus(loaded);
 
   useEffect(() => {
-    if (!verified) return;
+    if (!staffSession) return;
     let current = true;
     listUsers({ authenticatedFetch }, filter).then(
       (page) => { if (current) setLoaded(page); },
@@ -37,7 +37,7 @@ export function UserList() {
         ? 'accessDenied' : 'genericError'); },
     );
     return () => { current = false; };
-  }, [authenticatedFetch, filter, verified]);
+  }, [authenticatedFetch, filter, staffSession]);
 
   function load(next: UserFilter) {
     setLoaded(null);
@@ -54,7 +54,7 @@ export function UserList() {
     event.preventDefault();
     load({ ...(username.trim() ? { username: username.trim() } : {}), ...(role ? { role } : {}), page: 0 });
   }
-  if (!verified) return null;
+  if (!staffSession) return null;
   // Once the API refuses the list, the search cannot help, so only the denial remains.
   if (failure === 'accessDenied') return (
     <main className="container page stack admin-users">
@@ -87,11 +87,10 @@ export function UserList() {
           : loaded.items.length === 0 ? <p className="card-body">{t('empty')}</p>
           : <>
             <div className="table-wrap"><table className="table" aria-label={t('users')}>
-              <thead><tr><th>{t('user')}</th><th>{t('role')}</th><th>{t('staffMfa')}</th><th>{t('joined')}</th><th><span className="sr-only">{t('open')}</span></th></tr></thead>
+              <thead><tr><th>{t('user')}</th><th>{t('role')}</th><th>{t('joined')}</th><th><span className="sr-only">{t('open')}</span></th></tr></thead>
               <tbody>{loaded.items.map((user) => <tr key={user.id}>
                 <td><strong>{user.username}</strong>{user.superAdmin && <div><span className="chip chip-brand">{t('superAdmin')}</span></div>}</td>
                 <td><span className="chip chip-brand">{roles(user.role)}</span></td>
-                <td><span className={`chip ${user.staffMfa === 'ENROLLED' ? 'chip-success' : user.staffMfa === 'SETUP_REQUIRED' ? 'chip-warn' : ''}`}>{t(`mfaStates.${user.staffMfa}`)}</span></td>
                 <td>{new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(user.createdAt))}</td>
                 <td><Link className="btn btn-secondary" href={`/admin/users/${user.id}`} aria-label={t('openUser', { username: user.username })}>{t('open')}</Link></td>
               </tr>)}</tbody>

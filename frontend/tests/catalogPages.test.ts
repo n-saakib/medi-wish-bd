@@ -32,7 +32,7 @@ function source(reply: Reply) {
     requests.push({ path, init });
     return read(path.endsWith('/images') && init.method === 'GET' ? Response.json({ images: [], maxImages: 8 }) : await reply(path, init));
   };
-  return { requests, session: createSessionSource({ restoreSession: async () => restoredStaff('VERIFIED'), authenticatedFetch }) };
+  return { requests, session: createSessionSource({ restoreSession: async () => restoredStaff, authenticatedFetch }) };
 }
 
 function fixture(role: 'ADMIN' | 'MODERATOR' = 'ADMIN', item = product, options = [category]): Reply {

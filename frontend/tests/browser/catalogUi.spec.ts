@@ -5,7 +5,7 @@ import {
   getProduct, literal, medicineDraft, openProduct, priceProduct, productEditor, productList, showCategory, staffContext,
   tabTo, test, token, updateCategory,
 } from './catalogSupport';
-import { register, registeredAdmin, signIn, syntheticCustomer, verifiedAdmin, verifiedModerator } from './support';
+import { register, registeredAdmin, signIn, syntheticCustomer, signedInAdmin, signedInModerator } from './support';
 import { apiUrl, frontendUrl, removeRole } from './testApi';
 
 /**
@@ -87,7 +87,7 @@ async function expectFocusRing(page: Page): Promise<void> {
 test.describe('pages without the catalog API', () => {
   test('E2E-14-04 the staff home links to Products and Categories for Admins and Moderators',
     { tag: ['@t14', '@t14-T3'] }, async ({ page, browser }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const expectLinks = async (staffPage: Page, expected: string[]) => {
         await expect(staffPage.getByRole('link', { name: 'Products', exact: true })).toHaveAttribute('href', '/staff/products');
         await expect(staffPage.getByRole('link', { name: 'Categories', exact: true }))
@@ -106,7 +106,7 @@ test.describe('pages without the catalog API', () => {
       const moderator = await browser.newContext();
       try {
         const moderatorPage = await moderator.newPage();
-        await verifiedModerator(moderatorPage);
+        await signedInModerator(moderatorPage);
         await expectLinks(moderatorPage, ['Products', 'Categories']);
         await moderatorPage.getByRole('link', { name: 'Categories', exact: true }).click();
         await expect(moderatorPage).toHaveURL('/staff/categories');
@@ -117,7 +117,7 @@ test.describe('pages without the catalog API', () => {
       }
     });
 
-  test('E2E-14-05 catalog pages send signed-out visitors, Customers and unverified staff away, and are never cached',
+  test('E2E-14-05 catalog pages send signed-out visitors and Customers away, open for password-signed-in staff, and are never cached',
     { tag: ['@t14', '@t14-T3'] }, async ({ page, browser }) => {
       for (const path of pages) {
         await page.goto(path);
@@ -136,10 +136,10 @@ test.describe('pages without the catalog API', () => {
         const staffPage = await staff.newPage();
         const admin = await registeredAdmin(staffPage);
         await signIn(staffPage, admin.username, admin.password);
-        await expect(staffPage).toHaveURL('/staff/mfa/enroll');
+        await expect(staffPage).toHaveURL('/staff');
         for (const path of pages) {
           await staffPage.goto(path);
-          await expect(staffPage, path).toHaveURL('/staff/mfa/enroll');
+          await expect(staffPage, path).toHaveURL(path);
         }
       } finally {
         await staff.close();
@@ -148,7 +148,7 @@ test.describe('pages without the catalog API', () => {
 
   test('E2E-14-06 a malformed product address shows "Product not found." without calling the API',
     { tag: ['@t14', '@t14-T3'] }, async ({ page }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const requests = catalogRequests(page);
       for (const id of ['not-a-uuid', '6C1D9A0E-2B7F-4E11-8D3A-5F0E9B2C7A14x', '1']) {
         await page.goto(`/staff/products/${id}`);
@@ -162,7 +162,7 @@ test.describe('pages without the catalog API', () => {
 test.describe('categories page', () => {
   test('E2E-14-31 a Moderator adds, renames and deactivates a category inline; duplicates and blanks are explained',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const admin = await actors('admin');
       const existing = await createCategory(admin, `Existing ${token()}`);
       await page.getByRole('link', { name: 'Categories', exact: true }).click();
@@ -208,7 +208,7 @@ test.describe('categories page', () => {
 
   test('E2E-14-32 an Admin saving a category someone else changed sees the stale message and reloads',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const other = await actors('moderator');
       const category = await createCategory(other);
       await page.goto('/staff/categories');
@@ -231,7 +231,7 @@ test.describe('categories page', () => {
 test.describe('product pages', () => {
   test('E2E-14-33 journey: a Moderator creates an unpriced Medicine that cannot go live; an Admin prices and activates it',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, browser }) => {
-      const moderator = await verifiedModerator(page);
+      const moderator = await signedInModerator(page);
       const categoryName = `Pain relief ${token()}`;
       const productName = `Napa 500 ${token()}`;
       const editor = productEditor(page);
@@ -355,7 +355,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-34 an Admin creates Equipment without MRP, activates it, deactivates it, and its history stays',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      const admin = await verifiedAdmin(page);
+      const admin = await signedInAdmin(page);
       const category = await createCategory(await actors('moderator'));
       const name = `Digital thermometer ${token()}`;
       const editor = productEditor(page);
@@ -399,7 +399,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-35 the new-product form names each missing required field and keeps the draft unsaved',
     { tag: ['@t14', '@t14-T5'] }, async ({ page }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const editor = productEditor(page);
       const requests = catalogRequests(page);
       await page.goto('/staff/products/new');
@@ -422,7 +422,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-36 the pricing form refuses malformed money and a price above the MRP, and sends no second request while one is pending',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const moderator = await actors('moderator');
       const product = await createProduct(moderator, equipmentDraft((await createCategory(moderator)).id));
       const editor = productEditor(page);
@@ -476,7 +476,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-37 two tabs on one product: the second save shows the stale banner, and Reload shows the first save',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, context, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const moderator = await actors('moderator');
       const product = await createProduct(moderator, medicineDraft((await createCategory(moderator)).id));
       await openProduct(page, product);
@@ -508,7 +508,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-38 a Moderator edits catalog fields and the review flag of a priced product but never its prices',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      const moderator = await verifiedModerator(page);
+      const moderator = await signedInModerator(page);
       const admin = await actors('admin');
       const product = await activeProduct(admin, medicineDraft((await createCategory(admin)).id), '150.00', '150.00');
       const editor = productEditor(page);
@@ -535,7 +535,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-39 the Products list searches, filters by category, status and review, formats Taka and pages',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const admin = await actors('admin');
       const category = await createCategory(admin, `List care ${token()}`);
       const mark = token();
@@ -616,7 +616,7 @@ test.describe('product pages', () => {
     });
 
   test('E2E-14-40 an unknown product id shows "Product not found."', { tag: ['@t14', '@t14-T5'] }, async ({ page }) => {
-    await verifiedAdmin(page);
+    await signedInAdmin(page);
     const requests = catalogRequests(page);
     const id = randomUUID();
     await page.goto(`/staff/products/${id}`);
@@ -628,7 +628,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-41 keyboard only: an Admin creates, prices, activates and then edits Equipment; fields are labelled, targets 44 × 44 px',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const admin = await actors('admin');
       // A name sorting near the top keeps the arrow-key walk through the shared run's categories short.
       const category = await createCategory(admin, `0 Keyboard ${token()}`);
@@ -695,7 +695,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-48 the Categories page pages 20 at a time; Next reaches a category beyond page 1 to rename and deactivate it',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const admin = await actors('admin');
       const mark = token();
       // Names starting "0 Paged" sort before letters, and these 20 sort before the 21st, so the 21st is never on page 1.
@@ -741,7 +741,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-49 the new-product form has no Active control, Pricing or history and creates an inactive Product; the edit form shows them',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const category = await createCategory(await actors('moderator'));
       const editor = productEditor(page);
       const bodies: string[] = [];
@@ -783,7 +783,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-51 a product whose category was deactivated keeps it: the editor shows it selected and saves another edit unchanged',
     { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-      await verifiedModerator(page);
+      await signedInModerator(page);
       const admin = await actors('admin');
       const category = await createCategory(admin, `Retired ${token()}`);
       const product = await createProduct(admin, medicineDraft(category.id));
@@ -818,7 +818,7 @@ test.describe('product pages', () => {
 
     test('E2E-14-42 the list, editor and categories pages never scroll sideways; the table scrolls in its container',
       { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-        await verifiedAdmin(page);
+        await signedInAdmin(page);
         const admin = await actors('admin');
         const product = await activeProduct(admin,
           medicineDraft((await createCategory(admin, 'Category ' + token() + 'x'.repeat(63))).id,
@@ -850,7 +850,7 @@ test.describe('product pages', () => {
 
   test('E2E-14-43 @smoke an Admin creates, prices and activates Equipment; a Moderator sees its pricing read-only',
     { tag: ['@t14', '@t14-T5', '@smoke'] }, async ({ page, browser }) => {
-      await verifiedAdmin(page);
+      await signedInAdmin(page);
       const categoryName = `Smoke ${token()}`;
       const name = `Smoke scale ${token()}`;
       await page.goto('/staff/categories');
@@ -891,7 +891,7 @@ test.describe('product pages', () => {
 
 test('E2E-14-44 an Admin page that loses its role mid-session is refused pricing, keeps the typed value, and changes nothing',
   { tag: ['@t14', '@t14-T5'] }, async ({ page, actors }) => {
-    const admin = await verifiedAdmin(page);
+    const admin = await signedInAdmin(page);
     const moderator = await actors('moderator');
     const product = await createProduct(moderator, equipmentDraft((await createCategory(moderator)).id));
     const editor = productEditor(page);

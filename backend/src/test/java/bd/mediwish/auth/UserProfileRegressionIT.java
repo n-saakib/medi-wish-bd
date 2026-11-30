@@ -12,7 +12,7 @@ import java.util.UUID;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** R1: profile and verified-mobile writes leave every other schema table and the username untouched. */
+/** R1: profile, email and mobile writes leave every other schema table and the username untouched. */
 @Tag("integration")
 @Tag("regression")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -25,7 +25,7 @@ class UserProfileRegressionIT {
     }
 
     @Test
-    void profileSaveStageCancelAndActivationPreserveUnrelatedRowsAndTheUsername() throws Exception {
+    void profileEmailAndMobileSavesPreserveUnrelatedRowsAndTheUsername() throws Exception {
         var user = api.registered();
         String token = api.signIn(user).accessToken();
         Map<String, String> before = fingerprints();
@@ -39,23 +39,11 @@ class UserProfileRegressionIT {
                 .containsEntry("dateOfBirth", "1990-05-01").containsEntry("version", 1);
         assertUnrelatedRowsAndUsername(before, user, token);
 
-        String cancelledMobile = api.newUser().mobile();
-        assertThat(api.stageMobile(token, cancelledMobile).statusCode()).isEqualTo(202);
-        assertThat(json(api.profileOf(token))).containsEntry("pendingMobile", cancelledMobile)
-                .containsEntry("mobile", user.mobile()).containsEntry("version", 1);
-        assertUnrelatedRowsAndUsername(before, user, token);
-
-        assertThat(api.cancelMobile(token).statusCode()).isEqualTo(204);
-        assertThat(json(api.profileOf(token))).containsEntry("pendingMobile", null)
-                .containsEntry("mobile", user.mobile()).containsEntry("version", 1);
-        assertUnrelatedRowsAndUsername(before, user, token);
-
-        String activatedMobile = api.newUser().mobile();
-        assertThat(api.stageMobile(token, activatedMobile).statusCode()).isEqualTo(202);
-        assertUnrelatedRowsAndUsername(before, user, token);
-        api.activatePendingMobile(user);
-        assertThat(json(api.profileOf(token))).containsEntry("pendingMobile", null)
-                .containsEntry("mobile", activatedMobile).containsEntry("mobileVerified", true).containsEntry("version", 1);
+        String mobile = api.newUser().mobile();
+        var moved = api.putProfileWithPassword(token, 1, "Regression Profile", email, mobile, "1990-05-01",
+                user.password());
+        assertThat(moved.statusCode()).isEqualTo(200);
+        assertThat(json(moved)).containsEntry("mobile", mobile).containsEntry("version", 2);
         assertUnrelatedRowsAndUsername(before, user, token);
     }
 
@@ -70,8 +58,8 @@ class UserProfileRegressionIT {
         var tables = api.database().query("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = ? AND table_type = 'BASE TABLE'
-                  AND table_name NOT IN ('users', 'user_mobile_changes', 'user_sessions', 'user_session_refresh_tokens',
-                                          'account_codes', 'account_code_limits', 'security_audit_events')
+                  AND table_name NOT IN ('users', 'user_sessions', 'user_session_refresh_tokens',
+                                          'current_password_attempt_limits', 'security_audit_events')
                   AND table_name NOT LIKE 'databasechangelog%'
                 ORDER BY table_name
                 """, row -> row.getString(1), api.database().schema());

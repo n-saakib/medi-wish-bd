@@ -2,16 +2,11 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
-import org.bouncycastle.util.encoders.Base32;
 import tools.jackson.databind.json.JsonMapper;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +16,7 @@ import java.util.UUID;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Real HTTP catalog fixture with run-owned PostgreSQL and staff sessions verified through the MFA API. */
+/** Real HTTP catalog fixture with run-owned PostgreSQL and password-signed-in sessions for every role. */
 final class CatalogTestApi implements AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -87,36 +82,17 @@ final class CatalogTestApi implements AutoCloseable {
         assertThat(registration.statusCode()).isEqualTo(201);
         UUID userId = database.single("SELECT id FROM users WHERE username = ?", UUID.class, username);
         if (!"CUSTOMER".equals(role)) {
-            String storedRole = "RESTRICTED_ADMIN".equals(role) ? "ADMIN" : role;
-            assertThat(database.update("UPDATE user_roles SET role = ? WHERE user_id = ?", storedRole, userId)).isOne();
+            assertThat(database.update("UPDATE user_roles SET role = ? WHERE user_id = ?", role, userId)).isOne();
         }
         var login = send("POST", "/api/auth/login", (String) null,
                 Map.of("identifier", username, "password", password));
         assertThat(login.statusCode()).isEqualTo(200);
         Map<String, Object> session = json(login);
+        assertThat(session).containsOnlyKeys("accessToken", "tokenType", "expiresIn", "user");
+        assertThat(session.get("user")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsOnlyKeys("username", "mobile", "email", "role").containsEntry("role", role);
         String token = (String) session.get("accessToken");
-        if ("ADMIN".equals(role) || "MODERATOR".equals(role)) {
-            assertThat(session.get("mfa")).isEqualTo("ENROLLMENT_REQUIRED");
-            var started = send("POST", "/api/auth/mfa/enrollment", token, null);
-            assertThat(started.statusCode()).isEqualTo(201);
-            Map<String, Object> enrollment = json(started);
-            var verified = send("POST", "/api/auth/mfa/enrollment/verify", token,
-                    Map.of("enrollmentId", enrollment.get("enrollmentId"),
-                            "code", totp((String) enrollment.get("secret"))));
-            assertThat(verified.statusCode()).isEqualTo(200);
-            assertThat(json(verified).get("mfa")).isEqualTo("VERIFIED");
-            token = (String) json(verified).get("accessToken");
-        } else {
-            assertThat(session.get("mfa")).isEqualTo(
-                    "DELIVERY_PERSON".equals(role) || "CUSTOMER".equals(role)
-                            ? "NOT_REQUIRED" : "ENROLLMENT_REQUIRED");
-        }
         return new Actor(userId, username, token, role);
-    }
-
-    /** An Admin without an authenticator: the session is deliberately MFA-restricted. */
-    Actor restrictedAdmin() throws Exception {
-        return actor("RESTRICTED_ADMIN");
     }
 
     HttpResponse<String> send(String method, String path, Actor actor, Object body) throws Exception {
@@ -205,18 +181,6 @@ final class CatalogTestApi implements AutoCloseable {
 
     void replaceRole(Actor actor, String role) throws SQLException {
         assertThat(database.update("UPDATE user_roles SET role = ? WHERE user_id = ?", role, actor.userId())).isOne();
-    }
-
-    private static String totp(String base32Secret) throws Exception {
-        byte[] key = Base32.decode(base32Secret);
-        byte[] counter = ByteBuffer.allocate(8).putLong(Instant.now().getEpochSecond() / 30).array();
-        Mac mac = Mac.getInstance("HmacSHA1");
-        mac.init(new SecretKeySpec(key, "HmacSHA1"));
-        byte[] hash = mac.doFinal(counter);
-        int offset = hash[hash.length - 1] & 0x0f;
-        int value = ((hash[offset] & 0x7f) << 24) | ((hash[offset + 1] & 0xff) << 16)
-                | ((hash[offset + 2] & 0xff) << 8) | (hash[offset + 3] & 0xff);
-        return String.format("%06d", value % 1_000_000);
     }
 
     @Override

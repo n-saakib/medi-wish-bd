@@ -18,7 +18,7 @@ Package-private `ApplicationRunner` that is the operator command for provisionin
 ## Runbook: provision the first Admin
 
 1. The owner registers a normal account through the storefront. Provisioning only promotes an existing registered User whose stored password verifier is usable; it never creates an account, and the database has no default account.
-2. Build the jar (`./mvnw.cmd -o package` produces `target/medi-wish.jar`) and set the same environment the serving application uses for that database: the `DB_*` connection values and the `APP_AUTH_*` settings, including `APP_AUTH_JWT_SECRET`, `APP_AUTH_MFA_SECRET_KEY` and the independent `APP_AUTH_RECOVERY_CODE_KEY`. The command starts the full non-web context, so these settings are validated and Liquibase migrations run as at a normal startup.
+2. Build the jar (`./mvnw.cmd -o package` produces `target/medi-wish.jar`) and set the same environment the serving application uses for that database: the `DB_*` connection values and the `APP_AUTH_*` settings, including `APP_AUTH_JWT_SECRET`. The command starts the full non-web context, so these settings are validated and Liquibase migrations run as at a normal startup.
 3. Run the command once, as a separate process, never on a serving instance:
 
    ```powershell
@@ -35,7 +35,7 @@ Package-private `ApplicationRunner` that is the operator command for provisionin
    | `refused: admin-exists` | 1 | Some User already holds `ADMIN`; nothing changed and provisioning stays open. |
    | `refused: user-not-found` | 1 | No registered User with a usable verifier has that username; nothing changed and provisioning stays open. |
 
-5. Provisioning revokes every existing session of that User (`staff-provisioned`). The new Admin signs in again, gets a restricted session and must enroll an authenticator before any staff access (see `StaffMfaService`).
+5. Provisioning revokes every existing session of that User (`staff-provisioned`). The new Admin signs in again and the new session carries the Admin role.
 
 Starting the command without `--spring.main.web-application-type=none` fails at startup with the message above; setting the username on a serving process stops that process from starting. Success writes `staff_bootstrap` row 1 naming the Super Admin and a `FIRST_ADMIN_PROVISIONED` audit event. That row is permanent: every later run answers `refused: bootstrap-used`, even after every Admin has been removed, and the Super Admin never transfers to another User.
 

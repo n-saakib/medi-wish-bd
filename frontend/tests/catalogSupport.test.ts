@@ -1,11 +1,11 @@
 import type { Browser } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
 import { staffContext, TokenRenewal } from './browser/catalogSupport';
-import { verifiedAdmin } from './browser/support';
+import { signedInAdmin } from './browser/support';
 
 vi.mock('./browser/support', () => ({
   syntheticCustomer: vi.fn(),
-  verifiedAdmin: vi.fn(),
+  signedInAdmin: vi.fn(),
   verifiedModerator: vi.fn(),
 }));
 
@@ -84,9 +84,9 @@ describe('staffContext', () => {
     const close = vi.fn(async () => {});
     const context = { newPage: vi.fn(async () => ({})), close };
     const browser = { newContext: vi.fn(async () => context) } as unknown as Browser;
-    vi.mocked(verifiedAdmin).mockRejectedValueOnce(new Error('enrollment failed'));
+    vi.mocked(signedInAdmin).mockRejectedValueOnce(new Error('sign-in failed'));
 
-    await expect(staffContext(browser, 'admin')).rejects.toThrow('enrollment failed');
+    await expect(staffContext(browser, 'admin')).rejects.toThrow('sign-in failed');
     expect(close).toHaveBeenCalledTimes(1);
   });
 
@@ -97,9 +97,8 @@ describe('staffContext', () => {
     const browser = { newContext: vi.fn(async () => context) } as unknown as Browser;
     const user = {
       username: 'catalog.admin', mobile: '01700000000', email: 'catalog.admin@example.test', password: 'Synthetic-1',
-      authenticator: { key: 'GEZDGNBVGY3TQOJQ', step: 0 },
     };
-    vi.mocked(verifiedAdmin).mockResolvedValueOnce(user);
+    vi.mocked(signedInAdmin).mockResolvedValueOnce(user);
 
     await expect(staffContext(browser, 'admin')).resolves.toEqual({ context, page, user });
     expect(close).not.toHaveBeenCalled();

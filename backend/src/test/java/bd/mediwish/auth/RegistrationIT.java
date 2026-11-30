@@ -52,9 +52,7 @@ class RegistrationIT {
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(json(response)).isEqualTo(Map.of("username", user.username(), "mobile", user.mobile(),
-                "email", user.email(), "mobileVerificationDeferred", true));
-        assertThat(api.database().single("SELECT mobile_verified FROM users WHERE mobile = ?", Boolean.class,
-                user.mobile())).isFalse();
+                "email", user.email()));
         String verifier = api.track(api.database().single(
                 "SELECT password_hash FROM users WHERE mobile = ?", String.class, user.mobile()));
         assertThat(verifier.startsWith("$argon2id$v=19$m=19456,t=2,p=1$")).as("the stored verifier format").isTrue();
@@ -77,8 +75,8 @@ class RegistrationIT {
         User first = api.register(api.newUserWithoutEmail());
         User second = api.register(api.newUserWithoutEmail());
 
-        assertThat(api.signIn(first).user()).isEqualTo(first.profile(false));
-        assertThat(api.signIn(second).user()).isEqualTo(second.profile(false));
+        assertThat(api.signIn(first).user()).isEqualTo(first.profile("CUSTOMER"));
+        assertThat(api.signIn(second).user()).isEqualTo(second.profile("CUSTOMER"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -140,7 +138,7 @@ class RegistrationIT {
 
         assertError(api.post(REGISTER, JSON_CONTENT, registration(clash)), 409, "DUPLICATE_USER");
         assertThat(userCount()).isEqualTo(users);
-        assertThat(api.session(api.login(owner.email(), owner.password())).user()).isEqualTo(owner.profile(false));
+        assertThat(api.session(api.login(owner.email(), owner.password())).user()).isEqualTo(owner.profile("CUSTOMER"));
     }
 
     @Test

@@ -4,7 +4,7 @@ Source: [`src/app/(staff)/staff/page.tsx`](../../../../../src/app/(staff)/staff/
 
 ## Purpose
 
-The `/staff` route: the placeholder staff landing page that only an MFA-verified Admin or Moderator session reaches.
+The `/staff` route: the placeholder staff landing page that only a password-signed-in Admin or Moderator session reaches.
 
 ## Exports
 
@@ -22,4 +22,4 @@ Statically generated; the server output holds no staff data. The response carrie
 
 ## Verification
 
-On 2026-09-27 `npm run build` produced `/staff` as a static route, and a local `next start` answered `/staff`, `/staff/mfa` and `/staff/mfa/enroll` with `Cache-Control: no-store`. Behavior is covered by [`tests/StaffHome.test.ts`](../../../../tests/StaffHome.test.ts.md).
+On 2026-09-27 `npm run build` produced `/staff` as a static route, and a local `next start` answered `/staff` and the since-removed MFA routes with `Cache-Control: no-store`. Behavior is covered by [`tests/StaffHome.test.ts`](../../../../tests/StaffHome.test.ts.md).

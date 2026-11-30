@@ -4,7 +4,7 @@ Source: [`src/test/java/bd/mediwish/auth/AuthPropertiesTest.java`](../../../../.
 
 ## Purpose
 
-Unit test of `AuthProperties`: a missing, zero, negative or sub-second access or refresh token lifetime fails with a named message and one second is accepted; a missing MFA block, a blank MFA issuer, any MFA duration below one second and `max-failed-attempts` below one each fail with a named message, and the minimum values are accepted.
+Unit test of `AuthProperties`: a missing, zero, negative or sub-second access or refresh token lifetime fails with a named message and one second is accepted; a missing current-password block, `attempts-per-window` below one and a window below one second each fail with a named message, and the minimum values are accepted.
 
 ## Verification
 
@@ -15,7 +15,6 @@ Verified 2026-09-27 on the working tree over `bef3b76`: `./mvnw.cmd -o test` pas
 
 ## Ticket 05 recovery
 
-Recovery-key checks reject missing, malformed and wrong-sized keys, and reject reuse of the MFA key. Existing lifetime and MFA settings checks retain their behavior with the required Recovery fixture.
 
 ## Ticket 05 integration
 

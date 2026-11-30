@@ -38,20 +38,17 @@ class CatalogMigrationIT {
             String username = "cat_mig_" + UUID.randomUUID().toString().substring(0, 8);
             String password = "Synthetic-Migration-Password-1";
             seedExistingIdentity(database, userId, sessionId, username, password);
-            String userBefore = database.single("SELECT (to_jsonb(u) - 'email_verified_at')::text FROM users u WHERE id = ?",
+            String userBefore = database.single("SELECT to_jsonb(u)::text FROM users u WHERE id = ?",
                     String.class, userId);
-            String sessionBefore = database.single("SELECT (to_jsonb(s) - 'mfa_replacing_factor_id')::text FROM user_sessions s WHERE id = ?",
+            String sessionBefore = database.single("SELECT to_jsonb(s)::text FROM user_sessions s WHERE id = ?",
                     String.class, sessionId);
 
             migrate(database, false);
-            assertThat(database.single("SELECT (to_jsonb(u) - 'email_verified_at')::text FROM users u WHERE id = ?", String.class, userId))
+            assertThat(database.single("SELECT to_jsonb(u)::text FROM users u WHERE id = ?", String.class, userId))
                     .as("the existing User is unchanged by catalog migration").isEqualTo(userBefore);
-            assertThat(database.single("SELECT email_verified_at IS NULL FROM users WHERE id = ?", Boolean.class, userId)).isTrue();
-            assertThat(database.single("SELECT (to_jsonb(s) - 'mfa_replacing_factor_id')::text FROM user_sessions s WHERE id = ?",
+            assertThat(database.single("SELECT to_jsonb(s)::text FROM user_sessions s WHERE id = ?",
                     String.class, sessionId))
                     .as("the existing session is unchanged by catalog migration").isEqualTo(sessionBefore);
-            assertThat(database.single("SELECT mfa_replacing_factor_id IS NULL FROM user_sessions WHERE id = ?",
-                    Boolean.class, sessionId)).as("the new recovery binding defaults to null").isTrue();
             for (String table : new String[] {"product_categories", "products", "product_changes"}) {
                 assertThat(database.single("SELECT count(*) FROM " + table, Long.class)).as(table).isZero();
             }
@@ -59,7 +56,7 @@ class CatalogMigrationIT {
                 var login = app.send("POST", "/api/auth/login", Map.of("Content-Type", "application/json"),
                         "{\"identifier\":\"" + username + "\",\"password\":\"" + password + "\"}");
                 assertThat(login.statusCode()).isEqualTo(200);
-                assertThat(json(login)).containsEntry("mfa", "NOT_REQUIRED");
+                assertThat(json(login)).containsOnlyKeys("accessToken", "tokenType", "expiresIn", "user");
             }
 
             UUID categoryId = UUID.randomUUID();
@@ -108,8 +105,8 @@ class CatalogMigrationIT {
             connection.setAutoCommit(false);
             try {
                 try (PreparedStatement insert = connection.prepareStatement("INSERT INTO users "
-                        + "(id, username, mobile, email, password_hash, mobile_verified, created_at) "
-                        + "VALUES (?, ?, '01700008888', NULL, ?, FALSE, now())")) {
+                        + "(id, username, mobile, email, password_hash, created_at) "
+                        + "VALUES (?, ?, '01700008888', NULL, ?, now())")) {
                     insert.setObject(1, userId);
                     insert.setString(2, username);
                     insert.setString(3, Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(password));

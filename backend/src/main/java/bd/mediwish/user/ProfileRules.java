@@ -29,19 +29,13 @@ public final class ProfileRules {
         }
         String email = identifiers.email(edit.email());
         if (email != null && !IdentifierFormats.isEmail(email)) throw new InvalidProfileException("email");
+        String mobile = identifiers.mobile(edit.mobile());
+        if (!IdentifierFormats.isMobile(mobile)) throw new InvalidProfileException("mobile");
         LocalDate dob = edit.dateOfBirth();
         if (dob != null && (dob.isBefore(EARLIEST_DATE_OF_BIRTH) || dob.isAfter(today))) {
             throw new InvalidProfileException("dateOfBirth");
         }
-        return new ProfileEdit(name, email, dob, edit.version(), edit.currentPassword());
-    }
-
-    public String stageMobile(String currentMobile, String requested) {
-        String mobile = identifiers.mobile(requested);
-        if (!IdentifierFormats.isMobile(mobile) || mobile.equals(currentMobile)) {
-            throw new InvalidProfileException("mobile");
-        }
-        return mobile;
+        return new ProfileEdit(name, email, mobile, dob, edit.version(), edit.currentPassword());
     }
 
     public void requireEditable(AccountState state) {

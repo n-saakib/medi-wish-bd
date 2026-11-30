@@ -56,10 +56,4 @@ class RoleChangePolicyTest {
   assertThat(RoleChangePolicy.assignableRoles(ADMIN_ID,TARGET,ADMIN,OWNER)).isEmpty();
   assertThat(RoleChangePolicy.assignableRoles(ADMIN_ID,TARGET,CUSTOMER,OWNER)).containsExactly(CUSTOMER,DELIVERY_PERSON,MODERATOR);
  }
- @Test void displayedMfaDependsOnTheCurrentRoleAndAnActiveFactor() {
-  assertThat(RoleChangePolicy.staffMfaState(CUSTOMER,true)).isEqualTo("NOT_REQUIRED");
-  assertThat(RoleChangePolicy.staffMfaState(DELIVERY_PERSON,false)).isEqualTo("NOT_REQUIRED");
-  assertThat(RoleChangePolicy.staffMfaState(MODERATOR,false)).isEqualTo("SETUP_REQUIRED");
-  assertThat(RoleChangePolicy.staffMfaState(ADMIN,true)).isEqualTo("ENROLLED");
- }
 }

@@ -11,6 +11,4 @@ public enum UserRole {
     public int rank() { return rank; }
     /** A role has every permission of the roles below it. */
     public boolean includes(UserRole requiredRole) { return rank >= requiredRole.rank; }
-    /** Admin and Moderator require staff MFA; DeliveryPerson does not. */
-    public boolean isStaff() { return this == ADMIN || this == MODERATOR; }
 }

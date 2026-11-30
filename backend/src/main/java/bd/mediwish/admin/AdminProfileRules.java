@@ -66,7 +66,7 @@ public final class AdminProfileRules {
         var projected = addresses.stream().map(address -> new ProfileAddress(address.id(), address.label(),
                 address.recipientName(), address.mobile(), address.addressLine(), address.city(), address.isDefault())).toList();
         return new ProfileDetail(row.id(), row.username(), row.role(), row.createdAt(), row.fullName(), row.mobile(),
-                row.mobileVerified(), row.pendingMobile(), row.email(), row.dateOfBirth(), row.accountState(),
+                row.email(), row.dateOfBirth(), row.accountState(),
                 row.profileVersion(), projected);
     }
 
