@@ -22,6 +22,8 @@ Package-private enum that is the single owner of public API error codes, their H
 | `CATEGORY_NAME_TAKEN` | 409 |
 | `ID_CONFLICT` | 409 |
 | `ROLE_CHANGE_REFUSED` | 409 |
+| `IMPORT_FILE_INVALID`, `IMPORT_COLUMNS_INVALID`, `IMPORT_TOO_MANY_ROWS` | 400 |
+| `IMPORT_ALREADY_APPLIED` | 409 |
 | `TOO_MANY_ATTEMPTS` | 429 |
 | `INTERNAL_ERROR` | 500 |
 
@@ -43,3 +45,4 @@ Ticket 16 adds DISCOUNT_ENDED and DISCOUNT_EXCEEDS_PRICE, both 409 with matching
 Ticket 12 adds ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED (409), with externalized messages and no change to framework status classification.
 
 CURRENT_PASSWORD_INVALID (400) is returned when an email or mobile change has a missing or wrong current password; TOO_MANY_ATTEMPTS (429) when wrong attempts exceed the limit.
+Ticket 21 adds IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID and IMPORT_TOO_MANY_ROWS (400) and IMPORT_ALREADY_APPLIED (409) for the catalog import routes, each with an externalized message.

@@ -19,7 +19,8 @@ The static RoleHierarchy bean declares ADMIN > MODERATOR > DELIVERY_PERSON > CUS
 | `STAFF_PRODUCT_IMAGE_READS`, `STAFF_PRODUCT_IMAGE_COMMANDS` | Staff image reads and commands (Ticket 15). Multipart uploads bypass the JSON limiter and are bounded globally at 3 MiB per file and 4 MiB per request. |
 | `STAFF_DISCOUNT_READS`, `STAFF_DISCOUNT_COMMANDS` | `GET /api/staff/discounts`; `POST` at that collection, `PUT` at one id and `POST` at one id `/end` (Ticket 16). |
 | `PUBLIC_PRODUCT_PRICE`, `PUBLIC_PRODUCT_IMAGES`, `PUBLIC_CATALOG_READS` | Anonymous GET reads (`/api/products/*/price`, public images, `/api/categories`, `/api/categories/*/products`, `/api/products/*`). They stay outside `PROTECTED_ROUTES`, so even an invalid Authorization header is ignored. |
-| `BEARER_COMMAND_ROUTES` | Admin search and role changes, Admin profile search, the profile and address commands, catalog commands, pricing, image JSON commands and discount commands. CSRF-exempt because a cross-site page cannot supply the in-memory Bearer header. Every one is bounded to 16 KiB of JSON. |
+| `STAFF_CATALOG_IMPORT` | `POST /api/staff/catalog-imports/preview` and `POST /api/staff/catalog-imports` (Ticket 21). Multipart, so outside both JSON body-limit filters; bounded by the global multipart limits. |
+| `BEARER_COMMAND_ROUTES` | Admin search and role changes, Admin profile search, the profile and address commands, catalog commands, pricing, image commands, discount commands and catalog imports. CSRF-exempt because a cross-site page cannot supply the in-memory Bearer header. The JSON commands among them are bounded to 16 KiB. |
 | `PROTECTED_ROUTES` | Every route that needs a Bearer token: `GET /api/user/me`, `GET /api/staff/me`, the profile, address, Admin and staff routes. `BearerAccessTokenFilter` uses it. |
 
 - **CSRF:** `CookieCsrfTokenRepository` with a script-readable `XSRF-TOKEN` cookie at `/api`, `SameSite=Lax`, Secure per the cookie setting, and the raw `X-XSRF-TOKEN` header handler. CSRF is ignored only for `CREDENTIAL_ROUTES` and `BEARER_COMMAND_ROUTES`; refresh, logout and every other unsafe request need the token.
@@ -34,7 +35,7 @@ The static RoleHierarchy bean declares ADMIN > MODERATOR > DELIVERY_PERSON > CUS
   | profile and address routes | explicitly `CUSTOMER`, `DELIVERY_PERSON`, `MODERATOR` or `ADMIN` (correct with or without the hierarchy) |
   | Admin User search, detail, role change, profile search and profile detail | role `ADMIN` |
   | `STAFF_PRICING`, discount routes | role `ADMIN` |
-  | catalog and staff image routes | explicitly `ADMIN` or `MODERATOR` |
+  | catalog, staff image and catalog import routes | explicitly `ADMIN` or `MODERATOR` |
   | anything else | denied |
 
 - **Errors:** missing authentication is `401 AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer` (a public image path answers `ACCESS_DENIED` instead). Every authorization denial is `403 ACCESS_DENIED`; an unsafe request without a valid CSRF token is rejected by the CSRF filter with `403`.

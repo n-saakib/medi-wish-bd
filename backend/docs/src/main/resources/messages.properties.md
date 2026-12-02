@@ -23,6 +23,10 @@ This Java message bundle contains the public English text for each `ApiError` co
 | `error.STALE_UPDATE` | The record changed after the caller loaded it; reload and try again (`409`). Shared by Tickets 08, 11 and 14. |
 | `error.ROLE_CHANGE_REFUSED` | The requested role change is not allowed (`409`). |
 | `error.ACCOUNT_CLOSING` | A closing account cannot change its profile (`409`). |
+| `error.IMPORT_FILE_INVALID` | "The file could not be read. Upload a .csv or .xlsx file made from the template." (`400`, Ticket 21). |
+| `error.IMPORT_COLUMNS_INVALID` | "The file's columns do not match the template." (`400`). |
+| `error.IMPORT_TOO_MANY_ROWS` | "The file has too many rows. Import at most 1,000 rows at a time." (`400`). |
+| `error.IMPORT_ALREADY_APPLIED` | "This file was already imported." (`409`). |
 
 There is exactly one key per `ApiError` constant; add both together. Do not put exception text, SQL details, credentials, medicine searches or order contents in these messages.
 

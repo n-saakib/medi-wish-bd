@@ -594,6 +594,16 @@ describe('catalog lists', () => {
     expect(chips.find((chip) => chip.textContent === 'Review')?.className).toBe('chip chip-info');
   });
 
+  it('offers Import beside New product in the Products heading', async () => {
+    const { session } = source(fixture());
+    const page = await renderWithSession(createElement(ProductList), session);
+    const links = [...requiredElement(page, 'main .catalog-heading').querySelectorAll('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href'), link.className])).toEqual([
+      ['Import', '/staff/products/import', 'btn btn-secondary'],
+      ['New product', '/staff/products/new', 'btn btn-primary'],
+    ]);
+  });
+
   it('explains both unset amounts as Not set', async () => {
     const unpriced: Product = { ...product, sellingPrice: null, effectivePrice: null, mrp: null, active: false, status: 'NEEDS_PRICE' };
     const { session } = source(fixture('ADMIN', unpriced));

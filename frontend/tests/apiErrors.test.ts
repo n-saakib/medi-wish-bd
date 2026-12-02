@@ -16,6 +16,10 @@ describe('shared administration errors', () => {
     ['ROLE_CHANGE_REFUSED', 409, 'roleChangeRefused', 'This role change is not allowed.'],
     ['ACCESS_DENIED', 403, 'accessDenied', 'You don’t have permission to do that.'],
     ['NOT_FOUND', 404, 'notFound', 'This could not be found.'],
+    ['IMPORT_FILE_INVALID', 400, 'importFileInvalid', 'The file could not be read. Upload a .csv or .xlsx file made from the template.'],
+    ['IMPORT_COLUMNS_INVALID', 400, 'importColumnsInvalid', "The file's columns do not match the template."],
+    ['IMPORT_TOO_MANY_ROWS', 400, 'importTooManyRows', 'The file has too many rows. Import at most 1,000 rows at a time.'],
+    ['IMPORT_ALREADY_APPLIED', 409, 'importAlreadyApplied', 'This file was already imported.'],
   ])('maps %s to the bounded translated copy', (code, status, key, copy) => {
     const result = errorMessageKey(new ApiError(code, status));
     expect(result).toBe(key);

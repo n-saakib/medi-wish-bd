@@ -1,0 +1,3 @@
+# XlsxSheetReaderTest.java
+
+Unit tests of XLSX reading: shared and inline strings agree, numbers and booleans become plain text, a number with a huge exponent (`1E999999999`, `1E-999999999`) is an error cell while 30 digits still read, a row reaching past 64 cells refuses the file, formula and error cells are flagged, hidden content is read, only the first sheet is used, blank rows keep row numbers, the row limit, every archive hazard is refused, a local header name that differs from the central directory and an entry hidden from the local-header scan are refused, and legacy, text or non-workbook files are refused.

@@ -1,0 +1,9 @@
+# CatalogImportRegressionIT.java
+
+T6 regression and security test (`integration`, `regression`, `security`, `OutputCaptureExtension`).
+
+- **R1:** for each single-edit rule (selling price above MRP, medicine without generic name or dosage form, equipment with a dosage form, blank Sale unit, activating an unpriced Product, moving to an inactive Category) the single-edit request and the equivalent import row are both refused, the import with the exact problem column and code, and neither changes the Product or the import tables (`products`, `product_changes`, `catalog_imports` counts are unchanged). A Moderator price change is 403 on the pricing route and ignored (counted, price unchanged) by the import.
+- Moderator price cells never change prices: an XLSX with both the `sellingPrice` and `mrp` columns hidden (an update and a create; two ignored rows, prices kept and the created Product `NEEDS_PRICE`), and an XLSX whose price cells are formulas (applied, one ignored row, no problem rows, no new `PRICE_CHANGED` row).
+- Role changes apply on the next request: a Moderator demoted to Customer gets 403; an Admin demoted to Moderator has price cells ignored.
+- Every XLSX hazard fixture of `XlsxSheetReaderTest.hazards()`, a legacy OLE2 workbook, a zip named `.csv`, an `.xlsm` name, invalid UTF-8, an empty file and the CSV structure cases of V-3 (an unclosed quote in the last field of the last row, a 14-field and a 16-field data row, a 70,000-character field) are `400 IMPORT_FILE_INVALID` with nothing changed; readiness stays `UP` and a normal preview works afterwards.
+- Log privacy: marker text in the file name, a Product name and a description never reaches the captured log, while the apply's `X-Request-ID` does (a positive control, so an empty capture cannot pass); error bodies stay under 512 bytes and contain no file name or cell value.

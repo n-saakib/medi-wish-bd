@@ -70,6 +70,8 @@ class SecurityConfiguration {
             route(HttpMethod.PUT, "/api/staff/products/*/images/*"), route(HttpMethod.PUT, "/api/staff/products/*/image-order"));
     static final RequestMatcher STAFF_PRODUCT_IMAGE_COMMANDS = new OrRequestMatcher(STAFF_PRODUCT_IMAGE_JSON,
             route(HttpMethod.POST, "/api/staff/products/*/images"), route(HttpMethod.DELETE, "/api/staff/products/*/images/*"));
+    static final RequestMatcher STAFF_CATALOG_IMPORT = new OrRequestMatcher(
+            route(HttpMethod.POST, "/api/staff/catalog-imports/preview"), route(HttpMethod.POST, "/api/staff/catalog-imports"));
     static final RequestMatcher PUBLIC_PRODUCT_IMAGES = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/public/product-images/*"), route(HttpMethod.HEAD, "/api/public/product-images/*"));
     static final RequestMatcher ADMIN_USER_SEARCH = route(HttpMethod.POST, "/api/admin/users/search");
@@ -82,11 +84,13 @@ class SecurityConfiguration {
      * stay bounded.
      */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH,
-            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS);
+            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
+            STAFF_CATALOG_IMPORT);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
-            STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS);
+            STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
+            STAFF_CATALOG_IMPORT);
     /** Registration and sign-in routes: public, exempt from CSRF (no session exists yet) and body-limited. */
     static final RequestMatcher CREDENTIAL_ROUTES = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/auth/register"),
@@ -164,6 +168,7 @@ class SecurityConfiguration {
                         .requestMatchers(STAFF_PRICING, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS).hasRole("ADMIN")
                         .requestMatchers(STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS).hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS).hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers(STAFF_CATALOG_IMPORT).hasAnyRole("ADMIN", "MODERATOR")
                         .anyRequest().denyAll())
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint((request, response, exception) -> {

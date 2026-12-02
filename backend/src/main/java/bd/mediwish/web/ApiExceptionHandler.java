@@ -19,6 +19,10 @@ import bd.mediwish.catalog.CategoryNameTakenException;
 import bd.mediwish.catalog.IdConflictException;
 import bd.mediwish.catalog.InvalidImageException;
 import bd.mediwish.catalog.ImageLimitReachedException;
+import bd.mediwish.catalog.ImportAlreadyAppliedException;
+import bd.mediwish.catalog.ImportColumnsInvalidException;
+import bd.mediwish.catalog.ImportTooManyRowsException;
+import bd.mediwish.catalog.InvalidImportFileException;
 import bd.mediwish.storage.StorageUnavailableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
@@ -126,6 +130,14 @@ class ApiExceptionHandler {
     ResponseEntity<ApiErrors.Body> imageLimit(HttpServletRequest request) { return error(ApiError.IMAGE_LIMIT_REACHED, request); }
     @ExceptionHandler(StorageUnavailableException.class)
     ResponseEntity<ApiErrors.Body> storageUnavailable(HttpServletRequest request) { return error(ApiError.STORAGE_UNAVAILABLE, request); }
+    @ExceptionHandler(InvalidImportFileException.class)
+    ResponseEntity<ApiErrors.Body> invalidImportFile(HttpServletRequest request) { return error(ApiError.IMPORT_FILE_INVALID, request); }
+    @ExceptionHandler(ImportColumnsInvalidException.class)
+    ResponseEntity<ApiErrors.Body> importColumns(HttpServletRequest request) { return error(ApiError.IMPORT_COLUMNS_INVALID, request); }
+    @ExceptionHandler(ImportTooManyRowsException.class)
+    ResponseEntity<ApiErrors.Body> importTooManyRows(HttpServletRequest request) { return error(ApiError.IMPORT_TOO_MANY_ROWS, request); }
+    @ExceptionHandler(ImportAlreadyAppliedException.class)
+    ResponseEntity<ApiErrors.Body> importAlreadyApplied(HttpServletRequest request) { return error(ApiError.IMPORT_ALREADY_APPLIED, request); }
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<ApiErrors.Body> uploadSize(HttpServletRequest request) {
         boolean imageUpload = request.getMethod().equals("POST") && request.getRequestURI().matches(
@@ -147,6 +159,11 @@ class ApiExceptionHandler {
                     && "23505".equals(violation.getSQLState())
                     && "uk_product_categories_name".equals(violation.getConstraintName())) {
                 return error(ApiError.CATEGORY_NAME_TAKEN, request);
+            }
+            if (cause instanceof ConstraintViolationException violation
+                    && "23505".equals(violation.getSQLState())
+                    && "uk_catalog_imports_creating_file".equals(violation.getConstraintName())) {
+                return error(ApiError.IMPORT_ALREADY_APPLIED, request);
             }
         }
         return error(ApiError.INTERNAL_ERROR, request);

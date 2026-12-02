@@ -28,3 +28,5 @@ Ticket 16 maps DISCOUNT_ENDED and DISCOUNT_EXCEEDS_PRICE to externalized bounded
 Ticket 12 maps ADDRESS_BOOK_FULL to addressBookFull and ADDRESS_CHANGE_LIMIT_REACHED to addressChangeLimit; shared bounded-error handling is unchanged.
 
 `CURRENT_PASSWORD_INVALID → currentPasswordInvalid` covers the profile's email or mobile change and `TOO_MANY_ATTEMPTS → tooManyAttempts` its rate limit. No response message enters UI state.
+
+Ticket 21 maps `IMPORT_FILE_INVALID → importFileInvalid`, `IMPORT_COLUMNS_INVALID → importColumnsInvalid`, `IMPORT_TOO_MANY_ROWS → importTooManyRows` and `IMPORT_ALREADY_APPLIED → importAlreadyApplied`; `ID_CONFLICT` keeps the generic message.

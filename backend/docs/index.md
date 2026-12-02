@@ -385,3 +385,35 @@ The existing AuthApi mirror documents the three body-only profile-search/detail 
 Ticket 13 original acceptance at 505299c plus the pre-review working snapshot (2026-10-25/26): default 1,230 units passed and 477 integration entries ran (476 passed, one expected compatibility-only skip); full compatibility 1,230 units and all 477 integrations passed with no skips. Focused profile 43, role-management 33 and owner-profile/address 63 cases passed, including UTF8. Both independent review axes found zero actionable issues. All task-owned roles/schemas and processes were released; no commit/merge.
 
 Latest [implementation review](<D:/Web Dev/medi-wish-bd/.scratch/launch-reconciliation/ticket-drafts/13 - View full Customer profiles with Admin-only authorization/evidence/2026-10-26-t13-implementation-review-loops.md>) on 2026-10-26: all 1,230 backend units and 138 affected PostgreSQL integrations passed. The frontend sign-out correction changed no backend implementation. Full compatibility and cumulative integration suites were not rerun for that correction; the preceding counts describe the original acceptance snapshot.
+
+## Ticket 21 catalog import
+
+| File | Documentation |
+| --- | --- |
+| CatalogImport.java | [`CatalogImport.java.md`](src/main/java/bd/mediwish/catalog/CatalogImport.java.md) |
+| CatalogImportReport.java | [`CatalogImportReport.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportReport.java.md) |
+| CatalogImportRepository.java | [`CatalogImportRepository.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportRepository.java.md) |
+| CatalogImportRules.java | [`CatalogImportRules.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportRules.java.md) |
+| CatalogImportService.java | [`CatalogImportService.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportService.java.md) |
+| CsvSheetReader.java | [`CsvSheetReader.java.md`](src/main/java/bd/mediwish/catalog/CsvSheetReader.java.md) |
+| XlsxSheetReader.java | [`XlsxSheetReader.java.md`](src/main/java/bd/mediwish/catalog/XlsxSheetReader.java.md) |
+| ImportSheet.java | [`ImportSheet.java.md`](src/main/java/bd/mediwish/catalog/ImportSheet.java.md) |
+| InvalidImportFileException.java | [`InvalidImportFileException.java.md`](src/main/java/bd/mediwish/catalog/InvalidImportFileException.java.md) |
+| ImportColumnsInvalidException.java | [`ImportColumnsInvalidException.java.md`](src/main/java/bd/mediwish/catalog/ImportColumnsInvalidException.java.md) |
+| ImportTooManyRowsException.java | [`ImportTooManyRowsException.java.md`](src/main/java/bd/mediwish/catalog/ImportTooManyRowsException.java.md) |
+| ImportAlreadyAppliedException.java | [`ImportAlreadyAppliedException.java.md`](src/main/java/bd/mediwish/catalog/ImportAlreadyAppliedException.java.md) |
+| CatalogImportRulesTest.java | [`CatalogImportRulesTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportRulesTest.java.md) |
+| CatalogImportServiceTest.java | [`CatalogImportServiceTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportServiceTest.java.md) |
+| CsvSheetReaderTest.java | [`CsvSheetReaderTest.java.md`](src/test/java/bd/mediwish/catalog/CsvSheetReaderTest.java.md) |
+| XlsxSheetReaderTest.java | [`XlsxSheetReaderTest.java.md`](src/test/java/bd/mediwish/catalog/XlsxSheetReaderTest.java.md) |
+| ImportFixtures.java | [`ImportFixtures.java.md`](src/test/java/bd/mediwish/catalog/ImportFixtures.java.md) |
+| CatalogImportMigrationIT.java | [`CatalogImportMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportMigrationIT.java.md) |
+| CatalogImportController.java | [`CatalogImportController.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportController.java.md) |
+| CatalogImportControllerTest.java | [`CatalogImportControllerTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportControllerTest.java.md) |
+| CatalogImportTestApi.java | [`CatalogImportTestApi.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportTestApi.java.md) |
+| StaffCatalogImportIT.java | [`StaffCatalogImportIT.java.md`](src/test/java/bd/mediwish/catalog/StaffCatalogImportIT.java.md) |
+| CatalogImportRegressionIT.java | [`CatalogImportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportRegressionIT.java.md) |
+| ConcurrentCatalogImportIT.java | [`ConcurrentCatalogImportIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogImportIT.java.md) |
+| CatalogImportQueriesIT.java | [`CatalogImportQueriesIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportQueriesIT.java.md) |
+
+The [pom](pom.xml.md), [changelog](src/main/resources/db/changelog/db.changelog-master.yaml.md), [database architecture](db-architecture.md) and [code architecture](code-architecture.md) pages record the two reader libraries, changeset `021-catalog-imports` and the import flow. The API wiring also updates the [security configuration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md), [API error](src/main/java/bd/mediwish/web/ApiError.java.md), [exception handler](src/main/java/bd/mediwish/web/ApiExceptionHandler.java.md) and [messages](src/main/resources/messages.properties.md) pages and their test pages. Acceptance coverage and how to run it: [ticket-21-e2e.md](ticket-21-e2e.md).

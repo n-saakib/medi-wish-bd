@@ -21,3 +21,5 @@ Ticket 12 verifies collection reads and collection/item commands are Bearer-prot
 
 
 Ticket 17 pins exact GET-only public catalog matcher coverage, separation from the price, staff and deeper paths, and exclusion from Bearer-protected routes.
+
+Ticket 21 (`catalogImportMatchersAreProtectedAndExact`): both catalog import POST routes match `STAFF_CATALOG_IMPORT`, `PROTECTED_ROUTES` and `BEARER_COMMAND_ROUTES`; GET on them and `POST /api/staff/catalog-imports/x` or `/x/y` match neither.

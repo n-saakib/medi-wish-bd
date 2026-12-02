@@ -6,6 +6,8 @@ import java.util.UUID;
 
 record CatalogPage<T>(List<T> items, int page, int size, long totalItems) {}
 record CatalogCreation<T>(T value, boolean created) {}
+/** A Product's id and version after an import command; the import never builds the full {@link ProductView}. */
+record ProductVersion(UUID id, long version) {}
 record CategoryView(UUID id, String name, boolean active, long productCount, long version) {}
 record ProductSummary(UUID id, ProductKind kind, String name, String brandName, String genericName,
                       String dosageForm, String manufacturer, UUID categoryId, String categoryName,

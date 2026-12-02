@@ -232,6 +232,14 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 
 /* Ticket 12 delivery addresses */
 :root { --danger: #b42318; }
+/* Ticket 21 import page: the design's page heading and count tiles. */
+.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.page-head h1 { font-size: 1.6rem; margin: 0; }
+.page-head p { margin: 4px 0 0; color: var(--muted); }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.kpi .label { font-size: .8rem; color: var(--muted); font-weight: 500; }
+.kpi .value { font-size: 1.7rem; font-weight: 700; letter-spacing: -.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.kpi.is-alert { border-color: #f1d9a8; background: var(--warn-50); }
 .grid-3 { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .address-card { min-width: 0; overflow-wrap: anywhere; }
 .address-card.is-default { border-color: var(--brand-600); box-shadow: inset 0 0 0 1px var(--brand-600); }

@@ -17,3 +17,5 @@ Ticket 12 verifies the bounded ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHE
 ## Ticket 05 email recovery
 
 Of the Ticket 05 codes, only CURRENT_PASSWORD_INVALID remains (used by email and mobile changes); its exact accepted copy is checked independent of server message text.
+
+Ticket 21 adds the four `IMPORT_*` codes with their exact copy.
