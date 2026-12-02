@@ -943,6 +943,19 @@ describe('catalog lists', () => {
       expect(exports).toHaveLength(1);
     });
 
+    it('saves nothing when the page was left before the export arrived', async () => {
+      const answer = deferred<Response>();
+      const { exports, session } = exporting(() => answer.promise);
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await download(page);
+      expect(exports).toHaveLength(1);
+      await unmountAll();
+      await act(async () => answer.resolve(exportFile('?format=csv')));
+      await settle();
+      expect(saved).toEqual([]);
+    });
+
     it('names the dialog by its title and describes it by the matching count', async () => {
       const page = await renderWithSession(createElement(ProductList), exporting(exportFile, 3).session);
       await openExport(page);

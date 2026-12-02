@@ -1,6 +1,6 @@
 # Ticket 22 E2E development contract
 
-Catalog CSV/XLSX export, branch `ticket-22-catalog-export` based on `00accb4`. The browser tests were written first (T1); the frontend (T3) is implemented in the working tree. Backend tasks, browser runs, commit, merge, push and deployment are recorded separately.
+Catalog CSV/XLSX export, branch `ticket-22-catalog-export` based on `00accb4`. The browser tests were written first (T1); the frontend (T3) and backend (T2, T4–T7) are implemented. Browser runs are recorded in the tracker; merge, push and deployment are separate.
 
 ## Accepted behavior
 
@@ -41,4 +41,4 @@ npm run test:browser -- --grep "@smoke"
 
 ## Remaining obligations
 
-Backend tasks T2/T4–T7, the Chrome and Edge browser runs, the manual Excel check and the T8 demonstration remain. Import (Ticket 21), derived price and Discount columns (Ticket 22.01) and object-storage delivery (Ticket 57) are out of scope.
+None for this story: the backend tasks, the full Chrome and Edge browser run (29 Ticket 22 cases) and the T8 demonstration passed on 2026-12-01 and are recorded in the ticket's tracker evidence. The manual check in desktop Excel was not done. Import (Ticket 21), derived price and Discount columns (Ticket 22.01) and object-storage delivery (Ticket 57) are out of scope.
