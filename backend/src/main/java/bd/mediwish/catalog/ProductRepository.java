@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,10 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Query("select p from Product p join fetch p.category where p.id = :id and p.active = true "
             + "and p.sellingPrice is not null")
     Optional<Product> findListedById(@Param("id") UUID id);
+
+    /** Search cards: the Products of one result page with their category, so building a card loads nothing lazily. */
+    @Query("select p from Product p join fetch p.category where p.id in :ids")
+    List<Product> findWithCategoryByIdIn(@Param("ids") Collection<UUID> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")
@@ -78,4 +83,61 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
                        @Param("description") String description, @Param("categoryId") UUID categoryId,
                        @Param("requireValidation") boolean requireValidation,
                        @Param("actor") UUID actor, @Param("now") Instant now);
+
+    /** One row per listed Product that is in the category (when given): its current price, match flags and score. */
+    String SEARCH_SCORED = """
+            select p.id, p.name,
+              p.selling_price - coalesce((
+                select max(x.saving) from (
+                  select case when d.kind = 'FLAT' then d.amount
+                              else round(p.selling_price * d.percent / 100, 2) end as saving
+                  from discounts d
+                  where d.ended_at is null and d.starts_on <= :today
+                    and (d.ends_on is null or d.ends_on >= :today)
+                    and (d.product_id = p.id or d.category_id = p.category_id)) x
+                where x.saving > 0 and x.saving < p.selling_price), 0) as price,
+              lower(p.name) like :prefix escape '\\' as name_prefix,
+              (lower(p.name) like :contains escape '\\'
+                or lower(coalesce(p.brand_name, '')) like :contains escape '\\'
+                or lower(coalesce(p.generic_name, '')) like :contains escape '\\') as main_contains,
+              (lower(coalesce(p.manufacturer, '')) like :contains escape '\\'
+                or (cast(:searchDescription as boolean)
+                    and lower(coalesce(p.description, '')) like :contains escape '\\')) as other_contains,
+              greatest(word_similarity(:q, p.name), word_similarity(:q, coalesce(p.brand_name, '')),
+                       word_similarity(:q, coalesce(p.generic_name, '')),
+                       word_similarity(:q, coalesce(p.manufacturer, ''))) as score
+            from products p
+            where p.active and p.selling_price is not null
+              and (cast(:categoryId as text) is null or p.category_id = cast(:categoryId as uuid))
+            """;
+
+    /** Adds the tier (1 best … 4 fuzzy, null = no match) and applies the price bounds. */
+    String SEARCH_MATCHES = "select s.id, s.name, s.price, s.score, "
+            + "case when s.name_prefix then 1 when s.main_contains then 2 when s.other_contains then 3 "
+            + "when cast(:fuzzy as boolean) and s.score >= cast(:threshold as real) then 4 end as tier "
+            + "from (" + SEARCH_SCORED + ") s";
+
+    String SEARCH_FILTER = " where m.tier is not null "
+            + "and (cast(:minPrice as text) is null or m.price >= cast(:minPrice as numeric)) "
+            + "and (cast(:maxPrice as text) is null or m.price <= cast(:maxPrice as numeric))";
+
+    /** Ranked ids of one search page: Best match (tier, fuzzy score) or current price, then lower(name), then id. */
+    @Query(value = "select m.id from (" + SEARCH_MATCHES + ") m" + SEARCH_FILTER
+            + " order by case when :sort = 'PRICE_ASC' then m.price end asc, "
+            + "case when :sort = 'PRICE_DESC' then m.price end desc, "
+            + "case when :sort = 'BEST_MATCH' then m.tier end asc, "
+            + "case when :sort = 'BEST_MATCH' and m.tier = 4 then m.score end desc, "
+            + "lower(m.name), m.id limit :limit offset :offset", nativeQuery = true)
+    List<UUID> searchListedIds(@Param("q") String q, @Param("prefix") String prefix, @Param("contains") String contains,
+            @Param("fuzzy") boolean fuzzy, @Param("searchDescription") boolean searchDescription,
+            @Param("threshold") double threshold, @Param("categoryId") String categoryId,
+            @Param("minPrice") String minPrice, @Param("maxPrice") String maxPrice, @Param("today") LocalDate today,
+            @Param("sort") String sort, @Param("limit") int limit, @Param("offset") int offset);
+
+    /** Number of listed Products the same search and filters match. */
+    @Query(value = "select count(*) from (" + SEARCH_MATCHES + ") m" + SEARCH_FILTER, nativeQuery = true)
+    long countSearchListed(@Param("q") String q, @Param("prefix") String prefix, @Param("contains") String contains,
+            @Param("fuzzy") boolean fuzzy, @Param("searchDescription") boolean searchDescription,
+            @Param("threshold") double threshold, @Param("categoryId") String categoryId,
+            @Param("minPrice") String minPrice, @Param("maxPrice") String maxPrice, @Param("today") LocalDate today);
 }

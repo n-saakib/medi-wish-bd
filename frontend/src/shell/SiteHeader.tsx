@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
+import { HeaderSearch } from '../storefront/HeaderSearch';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 
-/** Store header: logo plus a Sign in link, or the signed-in username linking to the account page. */
+/** Store header: logo, the search box, then a Sign in link, or the signed-in username linking to the account page. */
 export function SiteHeader() {
   const t = useTranslations('header');
   const { profile, restoring } = useSession();
@@ -14,6 +15,7 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="container bar">
         <Logo />
+        <HeaderSearch />
         <nav className="header-actions" aria-label={t('accountNav')}>
           {!restoring && (
             <Link className="header-link" href={profile ? '/account' : '/sign-in'}>

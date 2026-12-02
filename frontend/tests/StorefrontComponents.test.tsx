@@ -23,6 +23,7 @@ const productPath = '/products/7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e01';
 const navigation = vi.hoisted(() => ({ pathname: '' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
+  useRouter: () => ({ push: vi.fn() }),
   notFound: () => { throw new Error('notFound'); },
   redirect: () => { throw new Error('redirect'); },
 }));

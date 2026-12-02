@@ -756,3 +756,14 @@ databaseChangeLog:
               );
               CREATE INDEX ix_admin_profile_access_subject ON admin_profile_access_events (subject_user_id, occurred_at);
               CREATE INDEX ix_admin_profile_access_actor ON admin_profile_access_events (actor_user_id, occurred_at);
+  - changeSet:
+      id: 021-search-trigram-extension
+      author: medi-wish
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'
+      changes:
+        - sql:
+            sql: CREATE EXTENSION IF NOT EXISTS pg_trgm

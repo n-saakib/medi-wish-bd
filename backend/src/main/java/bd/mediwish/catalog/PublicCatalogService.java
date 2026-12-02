@@ -78,7 +78,7 @@ class PublicCatalogService {
                 productImages, PublicCatalogViews.price(price));
     }
 
-    private static PublicProductCard card(Product product, ProductImage image, EffectivePrice price) {
+    static PublicProductCard card(Product product, ProductImage image, EffectivePrice price) {
         if (price == null) return null;
         ProductRules.CatalogFields fields = product.fields();
         return new PublicProductCard(product.id(), fields.name(), product.kind() == ProductKind.MEDICINE

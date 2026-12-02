@@ -19,8 +19,8 @@ Renders the [`Logo`](Logo.tsx.md) and a `<nav>` labelled `Account`. After the se
 
 ## Design deviations
 
-The design's header search, cart, track-order link and site footer are omitted because those features are not implemented; the header is logo plus `Sign in` or the username only. Category navigation is a separate component, [`CategoryNav`](../storefront/CategoryNav.tsx.md), which the `(store)` layout renders under this header.
+Ticket 19 adds the design's header search: [`HeaderSearch`](../storefront/HeaderSearch.tsx.md) sits between the logo and the account link and wraps under the logo row at 860 px and narrower. The design's cart, track-order link, separate mobile search copy and site footer are omitted because those features are not implemented. Category navigation is a separate component, [`CategoryNav`](../storefront/CategoryNav.tsx.md), which the `(store)` layout renders under this header.
 
 ## Verification
 
-[`tests/SiteHeader.test.ts`](../../tests/SiteHeader.test.ts.md) covers the signed-out and signed-in links and the empty state during restore. [`StorefrontComponents.test.tsx`](../../tests/StorefrontComponents.test.tsx.md) checks the root not-found page's header Logo link. Responsive behavior is verified in the browser; see the Ticket 03.01 evidence.
+[`tests/SiteHeader.test.ts`](../../tests/SiteHeader.test.ts.md) covers the signed-out and signed-in links, the empty state during restore, and (Ticket 19) the search form between the logo and the account link. [`StorefrontComponents.test.tsx`](../../tests/StorefrontComponents.test.tsx.md) checks the root not-found page's header Logo link. Responsive behavior is verified in the browser; see the Ticket 03.01 evidence.

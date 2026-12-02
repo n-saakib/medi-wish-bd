@@ -66,3 +66,7 @@ Changeset 017-saved-addresses adds owner-scoped saved addresses and owner/time-o
 Appends admin_profile_access_events for successful Admin profile views/searches. It records only UUID identities, time, kind/data-group/filter-kind enums, result count and request correlation; no contact or search text. Nullable actor/subject foreign keys use ON DELETE SET NULL and each has a supporting time index. Checks bound view/search row shapes and count 0–50.
 
 The existing migration history is unchanged. The schema is additive and forward-only: a prior jar remains compatible; fixes use another changeset rather than deleting audit evidence. AdminProfileReadIT proves startup/Hibernate mapping and committed rows; T5 AdminProfileMigrationIT owns complete fresh/upgrade/constraint/FK proofs.
+
+## Ticket 19 search extension (021)
+
+`021-search-trigram-extension` runs `CREATE EXTENSION IF NOT EXISTS pg_trgm` behind a changeset precondition `sqlCheck` (`SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'` expected `0`, `onFail: MARK_RAN`). Where a DBA or the test run script already installed the extension, the changeset is recorded as `MARK_RAN` instead of failing. No table, column, index or row changes. The migrating role needs `CREATE` on the database to install the trusted extension, or a DBA installs it first; its functions must be on the application role's search path. `SearchMigrationIT` proves `MARK_RAN`, the upgrade from `020` without schema or row changes and idempotence.

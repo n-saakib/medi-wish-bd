@@ -18,6 +18,7 @@ Unit coverage for the browser-test setup in [`tests/browser/testApi.ts`](browser
 - **`tableFingerprints`:** lists the schema's base tables, leaves out the excluded ones and sends one `json_object_agg` query with a count-and-`md5` select per table; fails with no table left, and refuses a table name that could change the SQL before sending the second query.
 - **`rolledBackSql`:** wraps the SQL in `BEGIN; SET LOCAL search_path TO <run schema>; … ROLLBACK;` and returns trimmed output; returns PostgreSQL's error text and earlier output instead of throwing; rethrows a failure with no error text (for example a missing `psql`).
 - **Guards:** every helper above refuses an unsafe username or a missing run schema without calling `psql`.
+- **`pg_trgm` check (Ticket 19):** the mocked server answers the extension query for normal starts; when the query reports no `pg_trgm` in `public` or its answer is unreadable, setup rejects with the `pg_trgm` message after exactly the version and extension queries, before any role, directory or Java process, and leaves the run-schema variable unset.
 
 Ticket 15 adds storage lifecycle coverage: the API gets `local`, an absolute root and a unique test namespace while only workers receive its directory variable; normal and failed startup teardown removes that namespace. Allocation failures at directory/log/spawn and a failed database teardown still clean owned storage and clear worker variables. Filesystem operations remain mocked in these units.
 

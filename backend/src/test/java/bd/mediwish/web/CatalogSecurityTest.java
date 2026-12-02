@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -121,6 +123,60 @@ class CatalogSecurityTest {
     }
 
     @Test
+    void publicSearchMatcherMatchesOnlyPostOnTheExactRouteAndNoBearerRoute() {
+        var search = new MockHttpServletRequest("POST", "/api/products/search");
+        assertThat(SecurityConfiguration.PUBLIC_PRODUCT_SEARCH.matches(search)).isTrue();
+        for (String method : new String[]{"GET", "PUT", "DELETE", "PATCH", "HEAD"}) {
+            assertThat(SecurityConfiguration.PUBLIC_PRODUCT_SEARCH.matches(
+                    new MockHttpServletRequest(method, "/api/products/search"))).as(method).isFalse();
+        }
+        for (String path : new String[]{"/api/products/search/x", "/api/products/abc", "/api/products",
+                "/api/products/" + ID, "/api/staff/products/search"}) {
+            assertThat(SecurityConfiguration.PUBLIC_PRODUCT_SEARCH.matches(new MockHttpServletRequest("POST", path)))
+                    .as(path).isFalse();
+        }
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(search)).isFalse();
+        assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(search)).isFalse();
+        assertThat(SecurityConfiguration.CREDENTIAL_ROUTES.matches(search)).isFalse();
+        // The existing public matchers are unchanged: they still cover only their GET/HEAD reads.
+        assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(search)).isFalse();
+        assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(
+                new MockHttpServletRequest("GET", "/api/products/search"))).isTrue();
+        assertThat(SecurityConfiguration.PUBLIC_PRODUCT_PRICE.matches(
+                new MockHttpServletRequest("GET", "/api/products/" + ID + "/price"))).isTrue();
+        assertThat(SecurityConfiguration.PUBLIC_PRODUCT_IMAGES.matches(search)).isFalse();
+    }
+
+    @Test
+    void publicSearchIsAnonymousWithoutCsrfIgnoresBearerHeadersAndBoundsTheBody() throws Exception {
+        try (var context = context()) {
+            var mvc = mvc(context);
+            var users = context.getBean(CurrentUserAuthentication.class);
+            when(users.authenticate("actor")).thenReturn(actor("ADMIN"));
+            for (String bearer : new String[]{"", "Bearer invalid", "Bearer actor"}) {
+                var command = request(HttpMethod.POST, "/api/products/search").contentType("application/json")
+                        .content("{\"q\":\"synthetic\"}");
+                if (!bearer.isEmpty()) command.header("Authorization", bearer);
+                mvc.perform(command).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.accepted").value(true))
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(header().exists("X-Request-ID"))
+                        .andExpect(header().doesNotExist("Set-Cookie"))
+                        .andExpect(header().doesNotExist("WWW-Authenticate"));
+            }
+            org.mockito.Mockito.verifyNoInteractions(users);
+            mvc.perform(request(HttpMethod.POST, "/api/products/search").contentType("application/json")
+                            .content("{\"q\":\"" + "x".repeat(17 * 1024) + "\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                    .andExpect(header().string("Cache-Control", "no-store"));
+            for (var method : new HttpMethod[]{HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH})
+                mvc.perform(request(method, "/api/products/search").contentType("application/json")
+                                .content("{\"q\":\"synthetic\"}"))
+                        .andExpect(status().is4xxClientError());
+        }
+    }
+
+    @Test
     void imageRoutesAuthorizeEveryActorBeforeReadingBodiesAndOnlyPublicGetHeadAreAllowed() throws Exception {
         try (var context = context()) {
             var mvc = mvc(context); var users = context.getBean(CurrentUserAuthentication.class);
@@ -201,5 +257,8 @@ class CatalogSecurityTest {
                 "/api/staff/products/{id}/images/{imageId}", "/api/staff/products/{id}/image-order", "/api/public/product-images/{fileName}",
                 "/api/categories", "/api/categories/{id}/products", "/api/products/{id}"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
+
+        @RequestMapping("/api/products/search")
+        Map<String, Boolean> searched() { return Map.of("accepted", true); }
     }
 }

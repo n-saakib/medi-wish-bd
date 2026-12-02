@@ -13,3 +13,5 @@ Mounted jsdom coverage for [`SiteHeader`](../src/shell/SiteHeader.tsx.md) using 
 - While the restore is held open, the navigation contains no link, so the header never shows the wrong state.
 
 Responsive label hiding is CSS behavior and is not asserted here. On 2026-09-27 this suite passed as part of `npm run test:unit`.
+
+Ticket 19 mocks `next/navigation` (`usePathname`, `useRouter`) because the header now renders [`HeaderSearch`](../src/storefront/HeaderSearch.tsx.md), and adds one case: the header bar's children are the logo link, the search form (with its combobox) and the account `nav`, in that order. The three existing cases are unchanged.

@@ -61,6 +61,16 @@ class TestDatabaseGuardTest {
     }
 
     @Test
+    void requiresTheSearchExtensionInSchemaPublic() {
+        assertThatCode(() -> TestDatabase.validateSearchExtension("public")).doesNotThrowAnyException();
+        for (String schema : new String[]{null, "mw_it_x", "PUBLIC", ""}) {
+            assertThatThrownBy(() -> TestDatabase.validateSearchExtension(schema))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Integration tests require pg_trgm in schema public; run them through the Ticket 19 run script");
+        }
+    }
+
+    @Test
     void refusesRolesWithCreatedbPrivilege() {
         assertThatThrownBy(() -> TestDatabase.validateTestDatabaseConnection(
                 "medi_wish_test", 180001, "medi_wish_test_runner", "medi_wish_test_runner", false, true, false))

@@ -28,3 +28,7 @@ Ticket 16 maps DISCOUNT_ENDED and DISCOUNT_EXCEEDS_PRICE to externalized bounded
 Ticket 12 maps ADDRESS_BOOK_FULL to addressBookFull and ADDRESS_CHANGE_LIMIT_REACHED to addressChangeLimit; shared bounded-error handling is unchanged.
 
 `CURRENT_PASSWORD_INVALID → currentPasswordInvalid` covers the profile's email or mobile change and `TOO_MANY_ATTEMPTS → tooManyAttempts` its rate limit. No response message enters UI state.
+
+## Ticket 19 caller cancellation
+
+`apiRequest` now honours a caller's `init.signal`: an already-aborted signal aborts at once, and an `abort` listener (no `AbortSignal.any`) aborts the request's own controller, which also carries the 10-second timeout. The listener is removed when the request settles. A cancelled request rejects with `requestFailure()` (`REQUEST_FAILED`, status 0). Callers that pass no signal behave exactly as before. [`apiErrors.test.ts`](../../tests/apiErrors.test.ts.md) covers it.

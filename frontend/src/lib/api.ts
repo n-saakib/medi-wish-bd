@@ -146,7 +146,10 @@ export async function boundedError(response: Response): Promise<ApiError> {
   return new ApiError(code, response.status);
 }
 
-/** Sends one uncached API request and reads its response, both within one operation timeout. */
+/**
+ * Sends one uncached API request and reads its response, both within one operation timeout. A caller's `init.signal`
+ * also cancels it; a cancelled request rejects with `requestFailure()`.
+ */
 export async function apiRequest<T>(
   fetcher: ApiFetch,
   url: URL,
@@ -154,7 +157,11 @@ export async function apiRequest<T>(
   readResponse: ResponseReader<T>,
 ): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), operationTimeoutMs);
+  const caller = init.signal ?? null;
+  const cancel = () => controller.abort();
+  if (caller?.aborted) controller.abort();
+  else caller?.addEventListener('abort', cancel, { once: true });
+  const timeout = setTimeout(cancel, operationTimeoutMs);
   try {
     let response: Response;
     try {
@@ -165,5 +172,6 @@ export async function apiRequest<T>(
     return await readResponse(response);
   } finally {
     clearTimeout(timeout);
+    caller?.removeEventListener('abort', cancel);
   }
 }

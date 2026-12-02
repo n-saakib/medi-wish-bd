@@ -6,6 +6,8 @@ import { SiteHeader } from '../src/shell/SiteHeader';
 import { deferred, restoredCustomer } from './fakeApi';
 import { createSessionSource, renderWithSession, unmountAll } from './renderWithSession';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
+
 afterEach(unmountAll);
 
 describe('SiteHeader', () => {
@@ -35,5 +37,15 @@ describe('SiteHeader', () => {
     }));
 
     expect(header.querySelector('nav a')).toBeNull();
+  });
+
+  it('renders the search form between the logo and the account link', async () => {
+    const header = await renderWithSession(createElement(SiteHeader));
+    const bar = header.querySelector('.bar');
+    const form = header.querySelector('form[role="search"]');
+
+    expect(form).not.toBeNull();
+    expect(Array.from(bar?.children ?? []).map((child) => child.tagName)).toEqual(['A', 'FORM', 'NAV']);
+    expect(form?.querySelector('input[role="combobox"]')).not.toBeNull();
   });
 });

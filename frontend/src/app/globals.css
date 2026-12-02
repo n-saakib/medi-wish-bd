@@ -298,3 +298,21 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 @media (max-width: 860px) { .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .product-card { padding: 10px; } .store-pager { gap: 8px; } }
+
+/* Ticket 19 search */
+.header-search { position: relative; display: flex; flex: 1 1 320px; max-width: 560px; gap: 8px; min-width: 0; }
+.header-search .input { flex: 1; min-width: 0; }
+.header-search-submit { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; }
+.suggest { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-s); box-shadow: 0 8px 24px rgba(18, 48, 42, .12); }
+.suggest-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
+.suggest-option[aria-selected="true"], .suggest-option:hover { background: var(--brand-50); }
+.suggest-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.suggest-meta { color: var(--muted); font-size: .8rem; }
+.suggest-all { font-weight: 600; border-top: 1px solid var(--line); }
+.search-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.search-error { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 860px) {
+  .site-header .bar { flex-wrap: wrap; }
+  .header-search { order: 3; flex-basis: 100%; max-width: none; }
+}
+@media (max-width: 600px) { .search-filters .field, .search-filters .select { width: 100%; } }
