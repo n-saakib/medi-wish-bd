@@ -36,6 +36,11 @@ class PublicCatalogController {
         return catalog.product(id(id));
     }
 
+    @GetMapping("/api/discounted-products")
+    PublicDiscountedProducts discountedProducts() {
+        return catalog.discountedProducts();
+    }
+
     private static UUID id(String raw) {
         try { return CatalogRequests.uuid(raw); }
         catch (InvalidCatalogException invalid) { throw new CatalogNotFoundException(); }

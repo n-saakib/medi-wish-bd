@@ -91,6 +91,13 @@ export function projectPublicCategoryPage(value: unknown): PublicCategoryPage | 
   return { category, items: items as PublicCard[], page: value.page, size: 24, totalItems: value.totalItems };
 }
 
+/** Ticket 18 offers: at most five public cards, each with an applied discount; a longer list is invalid, not trimmed. */
+export function projectPublicDiscountedProducts(value: unknown): PublicCard[] | undefined {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 5) return undefined;
+  const items = value.items.map(projectCard);
+  return items.every((item) => item !== undefined && item.price.discount !== null) ? items as PublicCard[] : undefined;
+}
+
 export function projectPublicProduct(value: unknown): PublicProductDetails | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || !publicIdPattern.test(value.id) || !boundedText(value.name, 160)
     || !nullableText(value.brandName, 120) || !nullableText(value.genericName, 200)
@@ -164,5 +171,6 @@ export function createStorefrontClient(options: { baseUrl?: string; fetch?: ApiF
       const product = projectPublicProduct(body);
       return product?.id === id ? product : undefined;
     }),
+    discountedProducts: () => get('/api/discounted-products', projectPublicDiscountedProducts),
   };
 }

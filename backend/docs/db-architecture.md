@@ -260,6 +260,8 @@ Removed/replaced UUIDs remain retired permanently so public image URLs cannot be
 ## Ticket 16 Discount data
 
 Changeset 016-discounts appends discounts and discount_changes without altering products. Each Discount has exactly one restrictive Product/Category reference, percentage-or-flat exact value, date interval, optional explicit end, manual version and actor timestamps. Checks enforce whole 1–99 percentage, finite positive flat amount and date ordering. Audit rows copy mutation values and dates; they never track subsequent edits. Product Discount start/end events are derived at read time and never inserted into product_changes. Existing Products remain unchanged during the upgrade; rollback drops audit rows/table before discounts after consumer review, while operational corrections append a new forward changeset.
+
+Ticket 18: no schema change; the homepage offers read uses existing `products`, `product_categories`, `discounts` and `product_images` tables.
 ## Ticket 12 saved addresses
 
 017-saved-addresses adds saved_addresses with primary key (user_id,id), a cascading User foreign key, bounded text/mobile/version checks and a unique partial default index. The ordered owner index supports created_at/id list and successor selection. Saved_address_changes records only an owner and instant, cascades with User deletion, and is indexed by owner/time. The service prunes changes older than both current period starts and serializes cap/default/allowance decisions on the User row. Three addresses and the configurable change limits remain Java rules; there are no count triggers or references to a saved-address row. Order snapshot and retained-User closure erasure belong to Tickets 25 and 47.

@@ -5,6 +5,7 @@ import {
   createStorefrontClient,
   projectPublicCategories,
   projectPublicCategoryPage,
+  projectPublicDiscountedProducts,
   projectPublicProduct,
   publicCatalogMaxJsonBytes,
   serverApiBaseUrl,
@@ -184,5 +185,73 @@ describe('public catalog client', () => {
     expect(serverApiBaseUrl()).toBe('https://public.example.test');
     vi.stubEnv('NEXT_PUBLIC_MEDI_WISH_API_URL', undefined);
     expect(serverApiBaseUrl()).toBe('http://127.0.0.1:8080');
+  });
+});
+
+/** A valid discounted public card; `n` (1–9) makes its id and name unique. */
+const offerCard = (n: number) => ({ ...card, id: `${productId.slice(0, -1)}${n}`, name: `Offer ${n}` });
+
+describe('discounted Products (Ticket 18)', () => {
+  // FU-01
+  it('projects up to five discounted cards in API order', () => {
+    const apiOrder = [offerCard(3), offerCard(1), offerCard(2)];
+    expect(projectPublicDiscountedProducts({ items: apiOrder })).toEqual(apiOrder);
+  });
+
+  // FU-02
+  it('projects an empty offers list to an empty array', () => {
+    expect(projectPublicDiscountedProducts({ items: [] })).toEqual([]);
+  });
+
+  // FU-03
+  it('drops unknown card and top-level keys', () => {
+    expect(projectPublicDiscountedProducts({ items: [{ ...offerCard(1), costPrice: '1.00' }], total: 9 }))
+      .toEqual([offerCard(1)]);
+  });
+
+  // FU-04
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['an object without items', {}],
+    ['non-array items', { items: 'x' }],
+    ['a card without a name', { items: [{ ...offerCard(1), name: undefined }] }],
+  ])('rejects a malformed offers body: %s', (_name, body) => {
+    expect(projectPublicDiscountedProducts(body)).toBeUndefined();
+  });
+
+  // FU-05
+  it('accepts exactly five offers and rejects six instead of trimming them', () => {
+    expect(projectPublicDiscountedProducts({ items: [1, 2, 3, 4, 5].map(offerCard) })).toHaveLength(5);
+    expect(projectPublicDiscountedProducts({ items: [1, 2, 3, 4, 5, 6].map(offerCard) })).toBeUndefined();
+  });
+
+  // FU-06
+  it('rejects an offer card without an applied discount', () => {
+    expect(projectPublicDiscountedProducts({ items: [{ ...offerCard(1), price: { ...price, discount: null } }] }))
+      .toBeUndefined();
+  });
+
+  // FU-07
+  it('reads the offers route anonymously and rejects failures like the other public reads', async () => {
+    const fetcher = vi.fn<ApiFetch>(async () => Response.json({ items: [offerCard(1)] }));
+    const client = createStorefrontClient({ baseUrl: 'https://api.example.test', fetch: fetcher });
+    await expect(client.discountedProducts()).resolves.toEqual([offerCard(1)]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url.toString()).toBe('https://api.example.test/api/discounted-products');
+    expect(init).toMatchObject({ method: 'GET', credentials: 'omit', cache: 'no-store' });
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+
+    const failing = createStorefrontClient({
+      baseUrl: 'https://api.example.test',
+      fetch: async () => Response.json({ code: 'REQUEST_FAILED', message: 'not surfaced' }, { status: 500 }),
+    });
+    await expect(failing.discountedProducts()).rejects.toMatchObject({ name: 'ApiError', status: 500, code: 'REQUEST_FAILED' });
+    const malformed = createStorefrontClient({
+      baseUrl: 'https://api.example.test',
+      fetch: async () => Response.json({ items: 'x' }),
+    });
+    await expect(malformed.discountedProducts()).rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
   });
 });

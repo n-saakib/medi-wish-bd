@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,12 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Query("select p from Product p join fetch p.category where p.id = :id and p.active = true "
             + "and p.sellingPrice is not null")
     Optional<Product> findListedById(@Param("id") UUID id);
+
+    /** Listed Products with a date-active Discount on them or on their Category. CurrentPrices decides which apply. */
+    @Query("select p from Product p join fetch p.category c where p.active = true and p.sellingPrice is not null "
+            + "and exists (select d.id from Discount d where d.endedAt is null and d.startsOn <= :today "
+            + "and (d.endsOn is null or d.endsOn >= :today) and (d.productId = p.id or d.categoryId = c.id))")
+    List<Product> findDiscountCandidates(@Param("today") LocalDate today);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")

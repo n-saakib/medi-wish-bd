@@ -143,16 +143,20 @@ class SecurityConfigurationTest {
     }
 
     @Test
-    void publicCatalogMatchersCoverOnlyTheirThreeGetRoutesAndNeverRequireBearer() {
-        for (String path : new String[]{"/api/categories", "/api/categories/id/products", "/api/products/id"}) {
+    void publicCatalogMatchersCoverOnlyTheirFourGetRoutesAndNeverRequireBearer() {
+        for (String path : new String[]{"/api/categories", "/api/categories/id/products", "/api/products/id",
+                "/api/discounted-products"}) {
             var get = new MockHttpServletRequest("GET", path);
             assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(get)).as(path).isTrue();
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(get)).as(path).isFalse();
-            assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(new MockHttpServletRequest("POST", path)))
-                    .as(path).isFalse();
+            for (String method : new String[]{"POST", "PUT", "DELETE", "PATCH"}) {
+                assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(new MockHttpServletRequest(method, path)))
+                        .as(method + " " + path).isFalse();
+            }
         }
         for (String path : new String[]{"/api/categories/id", "/api/categories/id/products/extra",
-                "/api/products/id/price", "/api/products/id/extra", "/api/staff/products/id"}) {
+                "/api/products/id/price", "/api/products/id/extra", "/api/staff/products/id",
+                "/api/discounted-products/extra"}) {
             assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(new MockHttpServletRequest("GET", path)))
                     .as(path).isFalse();
         }

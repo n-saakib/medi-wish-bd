@@ -41,3 +41,7 @@ record PublicProductDetails(UUID id, String name, String brandName, String gener
         List<PublicCatalogImage> images, PublicPriceView price) {
     PublicProductDetails { images = List.copyOf(images); }
 }
+
+record PublicDiscountedProducts(List<PublicProductCard> items) {
+    PublicDiscountedProducts { items = List.copyOf(items); }
+}

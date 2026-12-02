@@ -5,27 +5,35 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Read-only public catalog projections with bounded Product, image, and pricing queries. */
+/**
+ * Read-only public catalog projections with a bounded number of Product, image, and pricing statements. The homepage
+ * offers read is bounded in statements, not rows: it loads and prices every discount candidate.
+ */
 @Service
 class PublicCatalogService {
     static final int PAGE_SIZE = 24;
+    private static final int DISCOUNTED_LIMIT = 5;
 
     private final CategoryRepository categories;
     private final ProductRepository products;
     private final ProductImageRepository images;
     private final CurrentPrices currentPrices;
+    private final DiscountCalendar calendar;
 
     PublicCatalogService(CategoryRepository categories, ProductRepository products, ProductImageRepository images,
-            CurrentPrices currentPrices) {
+            CurrentPrices currentPrices, DiscountCalendar calendar) {
         this.categories = categories;
         this.products = products;
         this.images = images;
         this.currentPrices = currentPrices;
+        this.calendar = calendar;
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +68,29 @@ class PublicCatalogService {
                 total);
     }
 
+    /** Up to five listed Products whose current price applies a Discount, biggest saving percentage first. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    PublicDiscountedProducts discountedProducts() {
+        LocalDate today = calendar.today();
+        List<Product> candidates = products.findDiscountCandidates(today);
+        if (candidates.isEmpty()) return new PublicDiscountedProducts(List.of());
+
+        Map<UUID, EffectivePrice> prices = currentPrices.forProducts(candidates, today);
+        List<Product> top = candidates.stream()
+                .filter(product -> prices.get(product.id()) != null && prices.get(product.id()).discountId() != null)
+                .sorted(biggestSavingFirst(prices))
+                .limit(DISCOUNTED_LIMIT)
+                .toList();
+        if (top.isEmpty()) return new PublicDiscountedProducts(List.of());
+
+        Map<UUID, ProductImage> mainImages = new HashMap<>();
+        images.findMainImages(top.stream().map(Product::id).toList())
+                .forEach(image -> mainImages.put(image.productId(), image));
+        return new PublicDiscountedProducts(top.stream()
+                .map(product -> card(product, mainImages.get(product.id()), prices.get(product.id())))
+                .toList());
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     PublicProductDetails product(UUID productId) {
         Product product = products.findListedById(productId).orElseThrow(CatalogNotFoundException::new);
@@ -84,6 +115,15 @@ class PublicCatalogService {
         return new PublicProductCard(product.id(), fields.name(), product.kind() == ProductKind.MEDICINE
                 ? fields.genericName() : null, fields.saleUnit(), image == null ? null : image(image),
                 PublicCatalogViews.price(price));
+    }
+
+    /** saving / sellingPrice descending, compared exactly by cross-multiplication; then name, then id. */
+    private static Comparator<Product> biggestSavingFirst(Map<UUID, EffectivePrice> prices) {
+        return Comparator.<Product, EffectivePrice>comparing(product -> prices.get(product.id()),
+                        (a, b) -> b.saving().multiply(a.sellingPrice().value())
+                                .compareTo(a.saving().multiply(b.sellingPrice().value())))
+                .thenComparing(product -> product.fields().name(), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(product -> product.id().toString());
     }
 
     private static PublicCatalogImage image(ProductImage image) {

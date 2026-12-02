@@ -21,3 +21,5 @@ Ticket 12 verifies collection reads and collection/item commands are Bearer-prot
 
 
 Ticket 17 pins exact GET-only public catalog matcher coverage, separation from the price, staff and deeper paths, and exclusion from Bearer-protected routes.
+
+Ticket 18 (U1-12) adds `GET /api/discounted-products` as the fourth public catalog read, and pins that POST, PUT, DELETE and PATCH (on all four paths) and the deeper `/api/discounted-products/extra` do not match.

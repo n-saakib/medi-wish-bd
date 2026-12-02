@@ -379,6 +379,10 @@ implementation and contract are actually introduced.
 
 `ProductImage.tsx` provides dimensions, alt text and an accessible failure placeholder through `next/image`. `src/lib/imageConfig.ts` defines the optimizer's exact API-origin/public-image path boundary; Next's image settings disallow local paths and redirects, retain no disk cache and cap cache lifetime at60seconds. It produces WebP for display while uploads remain PNG/JPEG only. The delivered Ticket 17 public Product detail page renders its gallery through `src/storefront/ProductDetailsView.tsx`.
 
+## Ticket 18 homepage Offers
+
+`/` renders `HomeOffers` after `HomeCategories`. It is a server component: `discountedProductsOrNull()` in `src/storefront/loaders.ts` calls the anonymous `discountedProducts()` read of `src/lib/storefront.ts` (`GET /api/discounted-products`, at most five discounted public cards already in display order) without React caching, and returns `null` on any failure. The section reuses the shared `ProductCard` and existing grid styles, keeps API order, and renders nothing when the list is empty or unavailable, so the page still answers 200. No browser-side request is added.
+
 ## Ticket 16 discount flow
 
 `/staff/discounts` is a server metadata/route wrapper over `DiscountManager`. The Admin view owns list status/page/counts and refresh; `DiscountDialog` owns one create/edit/end interaction and target-picker state. `discounts.ts` projects bounded API responses and passes exact commands through the session seam. Unknown create outcomes retain the original command and UUID until identical retry or cancel/refresh. Catalog Product/history projections and displays consume the backend's effective price and applied discount; browsers never perform customer-price arithmetic. Focused unit tests protect error recovery, stale reads, field focus, request bodies and current-price/history copy. Real HTTP and browser acceptance remain separate verification gates.

@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -95,5 +97,55 @@ class PublicCatalogControllerTest {
                         "\"sellingPrice\":\"11.50\",\"mrp\":null,\"price\":\"11.50\"," +
                         "\"saving\":\"0.00\",\"discount\":null}}", true));
         verify(service).product(ID);
+    }
+
+    // U1-09
+    @Test
+    void discountedProductsEmptyCaseIsOkWithAnEmptyItemsList() throws Exception {
+        when(service.discountedProducts()).thenReturn(new PublicDiscountedProducts(List.of()));
+        mvc.perform(get("/api/discounted-products"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"items\":[]}", true));
+        verify(service).discountedProducts();
+    }
+
+    // U1-10
+    @Test
+    void discountedProductsSerializeOnlyTheItemsOfSharedCardsInServiceOrder() throws Exception {
+        UUID second = UUID.fromString("0b9c2f2e-4a51-4d1e-9a65-3f1e2d7c1a02");
+        var discount = new PublicDiscount(DiscountTargetType.PRODUCT, DiscountKind.PERCENTAGE, "30");
+        var withImage = new PublicProductCard(ID, "Synthetic tablet", "Synthetic generic", "Strip of 10",
+                new PublicCatalogImage("/api/public/product-images/x.png", "Front", 2, 2),
+                new PublicPriceView("100.00", null, "70.00", "30.00", discount));
+        var withoutImage = new PublicProductCard(second, "Synthetic device", null, "1 unit", null,
+                new PublicPriceView("50.00", "60.00", "45.00", "5.00",
+                        new PublicDiscount(DiscountTargetType.CATEGORY, DiscountKind.FLAT, "5.00")));
+        when(service.discountedProducts()).thenReturn(new PublicDiscountedProducts(List.of(withImage, withoutImage)));
+        mvc.perform(get("/api/discounted-products"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"items\":[" +
+                        "{\"id\":\"" + ID + "\",\"name\":\"Synthetic tablet\",\"genericName\":\"Synthetic generic\"," +
+                        "\"saleUnit\":\"Strip of 10\",\"image\":{\"url\":\"/api/public/product-images/x.png\"," +
+                        "\"altText\":\"Front\",\"width\":2,\"height\":2},\"price\":{\"sellingPrice\":\"100.00\"," +
+                        "\"mrp\":null,\"price\":\"70.00\",\"saving\":\"30.00\",\"discount\":{" +
+                        "\"targetType\":\"PRODUCT\",\"kind\":\"PERCENTAGE\",\"value\":\"30\"}}}," +
+                        "{\"id\":\"" + second + "\",\"name\":\"Synthetic device\",\"genericName\":null," +
+                        "\"saleUnit\":\"1 unit\",\"image\":null,\"price\":{\"sellingPrice\":\"50.00\"," +
+                        "\"mrp\":\"60.00\",\"price\":\"45.00\",\"saving\":\"5.00\",\"discount\":{" +
+                        "\"targetType\":\"CATEGORY\",\"kind\":\"FLAT\",\"value\":\"5.00\"}}}]}", true))
+                .andExpect(jsonPath("$.items[0].id").value(ID.toString()))
+                .andExpect(jsonPath("$.items[1].id").value(second.toString()));
+    }
+
+    // U1-11
+    @Test
+    void discountedProductsIgnoreQueryParametersAndBearerHeaders() throws Exception {
+        when(service.discountedProducts()).thenReturn(new PublicDiscountedProducts(List.of()));
+        mvc.perform(get("/api/discounted-products").param("page", "3").param("size", "99").param("sort", "x"))
+                .andExpect(status().isOk()).andExpect(content().json("{\"items\":[]}", true));
+        mvc.perform(get("/api/discounted-products").header("Authorization", "Bearer junk"))
+                .andExpect(status().isOk()).andExpect(content().json("{\"items\":[]}", true));
+        verify(service, times(2)).discountedProducts();
+        verifyNoMoreInteractions(service);
     }
 }

@@ -25,3 +25,13 @@ export async function categoriesOrNull() {
     return null;
   }
 }
+
+/** The homepage offers, or null when the read fails; uncached because the homepage is its only consumer. */
+export async function discountedProductsOrNull() {
+  try {
+    await connection();
+    return await createStorefrontClient().discountedProducts();
+  } catch {
+    return null;
+  }
+}
