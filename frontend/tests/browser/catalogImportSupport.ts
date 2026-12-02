@@ -54,7 +54,7 @@ export const importCopy = {
   success: (created: number, updated: number) => `Import complete: ${created} new, ${updated} updated.`,
   nothingToImport: 'This file changes nothing.',
   tryAgain: 'Try again',
-  truncated: (n: number) => `Showing the first 100 of ${n} rows with problems.`,
+  truncated: (shown: number, n: number) => `Showing the first ${shown} of ${n} rows with problems.`,
 } as const;
 
 /** "Nothing changed" leaves out the session tables, which change whenever a token is renewed (E2E plan §1). */

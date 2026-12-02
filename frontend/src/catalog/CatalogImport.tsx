@@ -6,7 +6,6 @@ import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey } from '../lib/api';
 import { createCatalogImportClient, precheckImportFile, type ImportReport } from '../lib/catalogImport';
-import { fetchStaffAccess } from '../lib/staff';
 import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 
@@ -25,7 +24,6 @@ export function CatalogImport() {
   const ready = !!session.profile && session.staff === true;
   const { authenticatedFetch } = session;
   const client = useMemo(() => createCatalogImportClient({ authenticatedFetch }), [authenticatedFetch]);
-  const [moderator, setModerator] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState<'checking' | 'importing' | null>(null);
@@ -38,17 +36,6 @@ export function CatalogImport() {
   const pending = useRef(false);
   const messages = useRef(0);
   const focusChoose = useRef(false);
-
-  useEffect(() => {
-    if (!ready) return;
-    let current = true;
-    // The role only decides whether the Moderator price notice can show; the server applies the permissions.
-    fetchStaffAccess({ authenticatedFetch }).then(
-      (access) => { if (current) setModerator(access.roles.includes('MODERATOR')); },
-      () => { if (current) setModerator(false); },
-    );
-    return () => { current = false; };
-  }, [ready, authenticatedFetch]);
 
   useEffect(() => {
     if (focusChoose.current && chooseButton.current) { focusChoose.current = false; chooseButton.current.focus(); }
@@ -143,7 +130,8 @@ export function CatalogImport() {
               <div className="value">{report.problemRows}</div></div>
           </div>
           {report.unchanged > 0 && <p className="small muted">{t('unchanged', { count: report.unchanged })}</p>}
-          {moderator && report.priceCellsIgnored > 0 && <div className="alert alert-warn"><Icon name="lock" />
+          {/* The server counts ignored price cells only for actors who may not set prices. */}
+          {report.priceCellsIgnored > 0 && <div className="alert alert-warn"><Icon name="lock" />
             <p>{t('moderatorNotice', { count: report.priceCellsIgnored })}</p></div>}
           {report.problemRows > 0 && <>
             <div className="table-wrap card"><table className="table" aria-label={t('problemsLabel')}>
@@ -154,7 +142,7 @@ export function CatalogImport() {
                   <td className="small">{problem.column ? t('problemInColumn', { column: problem.column, reason }) : reason}</td></tr>;
               })}</tbody>
             </table></div>
-            {shownRows < report.problemRows && <p className="small muted">{t('truncated', { count: report.problemRows })}</p>}
+            {shownRows < report.problemRows && <p className="small muted">{t('truncated', { shown: shownRows, count: report.problemRows })}</p>}
             <p>{t('fixFile')}</p>
           </>}
           {report.problemRows === 0 && changes === 0 && <p>{t('nothingToImport')}</p>}

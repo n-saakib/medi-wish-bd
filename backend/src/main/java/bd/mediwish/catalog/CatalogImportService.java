@@ -72,7 +72,6 @@ class CatalogImportService {
 
     CatalogImportReport apply(UUID id, byte[] bytes, String filename, CurrentUser current) {
         CatalogAuthorization.require(current, CatalogArea.CATALOG);
-        if (id == null) throw new InvalidCatalogException("id");
         var rows = CatalogImportRules.parse(read(bytes, filename));
         boolean admin = admin(current);
         String sha256 = sha256(bytes);
@@ -114,7 +113,6 @@ class CatalogImportService {
                     .forEach(outcome -> { create(outcome, current); release(); });
             imports.complete(id, evaluation.created(), evaluation.updated(), evaluation.unchanged(),
                     evaluation.priceCellsIgnored());
-            imports.flush();
             return evaluation.report(true);
         });
     }
@@ -189,13 +187,7 @@ class CatalogImportService {
 
     private static UUID productId(RowInput row) {
         var cell = row.cell(CatalogImportRules.ID);
-        if (cell.blank() || cell.text() == null) return null;
-        try {
-            var id = UUID.fromString(cell.text());
-            return id.toString().equalsIgnoreCase(cell.text()) ? id : null;
-        } catch (IllegalArgumentException notAnId) {
-            return null;
-        }
+        return cell.blank() ? null : CatalogImportRules.productId(cell.text());
     }
 
     private static ImportSheet read(byte[] bytes, String filename) {

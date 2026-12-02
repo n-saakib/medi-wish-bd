@@ -116,10 +116,9 @@ final class CatalogImportRules {
         boolean update = !input.cell(ID).blank();
         UUID id = null;
         if (update && !problems.has(ID)) {
-            String text = input.text(ID);
-            if (!UUID_TEXT.matcher(text).matches()) problems.add(ID, "INVALID");
+            id = productId(input.text(ID));
+            if (id == null) problems.add(ID, "INVALID");
             else {
-                id = UUID.fromString(text);
                 if (earlierIds.contains(id)) problems.add(ID, "DUPLICATE_ID");
                 else if (stored == null) problems.add(ID, "UNKNOWN_PRODUCT");
             }
@@ -225,6 +224,11 @@ final class CatalogImportRules {
         }
         return new RowOutcome(Outcome.UPDATE, id, kind, version, fields, pricing, price, mrp, List.of(),
                 priceCellIgnored);
+    }
+
+    /** The UUID in an {@code id} cell's text, or null when the text is not a UUID in its canonical form. */
+    static UUID productId(String text) {
+        return text != null && UUID_TEXT.matcher(text).matches() ? UUID.fromString(text) : null;
     }
 
     /** Text that a spreadsheet application would run as a formula (OWASP CSV Injection). */

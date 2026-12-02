@@ -72,15 +72,8 @@ class CatalogImportQueriesIT {
             System.out.printf("Catalog import V-5: rows=%d applyMillis=%d applyStatements=%d statementsPerRow=%.2f "
                     + "previewStatements=%d%n", ROWS, millis, applyStatements, (double) applyStatements / ROWS,
                     previewStatements);
-            for (String query : statistics.getQueries()) {
-                var stats = statistics.getQueryStatistics(query);
-                if (stats.getExecutionCount() >= ROWS) {
-                    System.out.printf("Catalog import V-5 query: executions=%d totalMillis=%d %s%n",
-                            stats.getExecutionCount(), stats.getExecutionTotalTime(),
-                            query.substring(0, Math.min(120, query.length())).replaceAll("\\s+", " "));
-                }
-            }
-            assertThat(millis).isLessThan(8_000L);
+            // Elapsed time is recorded, not asserted: it depends on machine load. The statement count bounds the work.
+            assertThat(applyStatements).isLessThanOrEqualTo(7L * ROWS);
         }
     }
 

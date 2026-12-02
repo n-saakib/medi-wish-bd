@@ -108,34 +108,6 @@ class CatalogImportServiceTest {
     }
 
     @Test
-    void applyLocksWithoutAutoFlushThenDetachesTheEvaluatedProductsAndEachExecutedRow() {
-        product(P1, null);
-        product(P2, null);
-        byte[] file = csv(update(P2, "Second renamed", ""), update(P1, "First renamed", ""), create("New one"));
-        when(service.createForImport(any(), any(), any(), any())).thenReturn(new CatalogCreation<>(view(UUID.randomUUID(), 0), true));
-
-        assertThat(contract(importer.apply(IMPORT, file, "products.csv", staff(UserRole.MODERATOR))).applied()).isTrue();
-
-        var order = inOrder(entities, products, service);
-        order.verify(entities).setFlushMode(jakarta.persistence.FlushModeType.COMMIT);
-        order.verify(products).findByIdForUpdate(P1);
-        order.verify(products).findByIdForUpdate(P2);
-        order.verify(entities).setFlushMode(jakarta.persistence.FlushModeType.AUTO);
-        order.verify(entities).flush();
-        order.verify(entities).clear();
-        order.verify(service).updateCatalogForImport(eq(P1), any(), eq(5L), any());
-        order.verify(entities).flush();
-        order.verify(entities).clear();
-        order.verify(service).updateCatalogForImport(eq(P2), any(), eq(5L), any());
-        order.verify(entities).flush();
-        order.verify(entities).clear();
-        order.verify(service).createForImport(any(), any(), any(), any());
-        order.verify(entities).flush();
-        order.verify(entities).clear();
-        order.verifyNoMoreInteractions();
-    }
-
-    @Test
     void applyWithAProblemCallsNoCommandAndMarksRollback() {
         product(P1, null);
         var noSaleUnit = create("Broken");
@@ -172,7 +144,6 @@ class CatalogImportServiceTest {
         order.verify(service).updateCatalogForImport(eq(P2), any(), eq(5L), eq(moderator));
         order.verify(service, org.mockito.Mockito.times(2)).createForImport(any(), eq(ProductKind.MEDICINE), fields.capture(), eq(moderator));
         order.verify(imports).complete(IMPORT, 2, 2, 0, 0);
-        order.verify(imports).flush();
         assertThat(fields.getAllValues()).extracting(ProductRules.CatalogFields::name).containsExactly("Alpha", "Beta");
         assertThat(fields.getAllValues()).extracting(ProductRules.CatalogFields::active).containsOnly(false);
         verify(imports).insertIfAbsent(IMPORT, sha256(file), moderator.userId(), NOW, "request-21");

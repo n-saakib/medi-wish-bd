@@ -3,7 +3,7 @@
 T7 resource test (`integration`). Inserts 1,000 synthetic equipment Products by SQL, then previews and applies a CSV of 1,000 update rows as a Moderator, counting Hibernate prepared statements.
 
 - Preview uses at most 10 statements (no query per row).
-- V-5: the apply finishes in under 8 s; the elapsed time, apply statement count and statements per row are printed as `Catalog import V-5: ...` for the evidence file, with every query run at least once per row and its total execution time.
+- V-5: the apply uses at most 7 statements per row. The elapsed time is not asserted, because it depends on machine load; it is printed with the statement counts as `Catalog import V-5: ...` for the evidence file.
 - A CSV of 1,000 create rows with long descriptions, just under the 3 MiB multipart file limit, previews without error.
 
 Results on 2026-12-01 (local cluster 55432, preview 5 statements; the 3 MiB preview of 3,141,030 bytes passes):

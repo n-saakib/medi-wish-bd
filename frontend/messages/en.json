@@ -284,7 +284,7 @@
     "problem": "Problem",
     "noProduct": "—",
     "problemInColumn": "{column}: {reason}",
-    "truncated": "Showing the first 100 of {count} rows with problems.",
+    "truncated": "Showing the first {shown} of {count} rows with problems.",
     "fixFile": "Fix the file and choose it again. Nothing is imported until every row is valid.",
     "importRows": "{count, plural, one {Import {count} row} other {Import {count} rows}}",
     "nothingToImport": "This file changes nothing.",

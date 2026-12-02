@@ -27,11 +27,8 @@ public class CatalogImport {
 
     public UUID id() { return id; }
     public String fileSha256() { return fileSha256; }
-    public Instant occurredAt() { return occurredAt; }
-    public UUID actorUserId() { return actorUserId; }
     public int createdCount() { return createdCount; }
     public int updatedCount() { return updatedCount; }
     public int unchangedCount() { return unchangedCount; }
     public int priceCellsIgnored() { return priceCellsIgnored; }
-    public String requestId() { return requestId; }
 }

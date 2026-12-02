@@ -20,11 +20,10 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Answer = (path: string, init: RequestInit) => Response | Promise<Response>;
 type Call = { path: string; init: RequestInit };
 
-/** A staff session whose import routes answer with `answer`; `/api/staff/me` answers with `role`. */
-function source(answer: Answer, role: 'ADMIN' | 'MODERATOR' = 'ADMIN') {
+/** A staff session whose requests answer with `answer`; every request is recorded in `calls`. */
+function source(answer: Answer) {
   const calls: Call[] = [];
   const authenticatedFetch: SessionClient['authenticatedFetch'] = async (path, init, read) => {
-    if (path === '/api/staff/me') return read(Response.json({ username: 'staff.one', roles: [role], superAdmin: false }));
     calls.push({ path, init });
     return read(await answer(path, init));
   };
@@ -176,14 +175,14 @@ describe('Catalog import page', () => {
   });
 
   it.each([
-    ['MODERATOR', 1, 'Price columns are ignored for Moderators. 1 row has a price or MRP that was not applied.'],
-    ['MODERATOR', 2, 'Price columns are ignored for Moderators. 2 rows have a price or MRP that was not applied.'],
-    ['MODERATOR', 0, null],
-    ['ADMIN', 2, null],
-  ] as const)('shows the price notice to a %s with %s ignored cells only when it applies', async (role, ignored, text) => {
-    const { session } = source(() => Response.json({ ...clean, priceCellsIgnored: ignored }), role);
+    [1, 'Price columns are ignored for Moderators. 1 row has a price or MRP that was not applied.'],
+    [2, 'Price columns are ignored for Moderators. 2 rows have a price or MRP that was not applied.'],
+    [0, null],
+  ] as const)('shows the price notice when the server ignored %s price cells', async (ignored, text) => {
+    const { calls, session } = source(() => Response.json({ ...clean, priceCellsIgnored: ignored }));
     const view = await renderWithSession(createElement(CatalogImport), session);
     await choose(view, csvFile());
+    expect(calls.map((call) => call.path)).toEqual(['/api/staff/catalog-imports/preview']);
     const notice = view.querySelector('.alert-warn');
     if (text === null) { expect(notice).toBeNull(); return; }
     expect(notice?.textContent).toBe(text);
@@ -212,7 +211,7 @@ describe('Catalog import page', () => {
     expect(importButton(view).textContent).toBe('Import 1 row');
     expect(importButton(view).disabled).toBe(true);
     expect(view.textContent).toContain('Fix the file and choose it again. Nothing is imported until every row is valid.');
-    expect(view.textContent).not.toContain('Showing the first 100');
+    expect(view.textContent).not.toContain('Showing the first');
   });
 
   it('has a reason for every problem code', () => {
@@ -222,13 +221,18 @@ describe('Catalog import page', () => {
     }
   });
 
-  it('says when only the first 100 problems are shown', async () => {
-    const problems = Array.from({ length: 100 }, (_, index) => ({ row: index + 2, column: 'name', code: 'REQUIRED', product: null }));
+  it.each([
+    [1, 100, 'Showing the first 100 of 150 rows with problems.'],
+    [2, 50, 'Showing the first 50 of 150 rows with problems.'],
+  ])('says how many rows are shown when %s problems per row are cut at 100', async (perRow, shown, text) => {
+    const problems = Array.from({ length: 100 }, (_, index) => ({
+      row: Math.floor(index / perRow) + 2, column: index % perRow === 0 ? 'name' : 'saleUnit', code: 'REQUIRED', product: null }));
     const { session } = source(() => Response.json({ ...clean, rows: 150, created: 0, updated: 0, problemRows: 150, problems }));
     const view = await renderWithSession(createElement(CatalogImport), session);
     await choose(view, csvFile());
     expect(view.querySelectorAll('tbody tr')).toHaveLength(100);
-    expect(view.textContent).toContain('Showing the first 100 of 150 rows with problems.');
+    expect(new Set([...view.querySelectorAll('tbody tr td:first-child')].map((cell) => cell.textContent)).size).toBe(shown);
+    expect(view.textContent).toContain(text);
   });
 
   it('shows a changed report returned by Import instead of a success', async () => {
