@@ -12,6 +12,8 @@
     <springdoc.version>3.1.1</springdoc.version>
     <bouncycastle.version>1.81</bouncycastle.version>
     <jjwt.version>0.13.0</jjwt.version>
+    <fastcsv.version>4.4.1</fastcsv.version>
+    <fastexcel.version>0.20.3</fastexcel.version>
   </properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
@@ -24,7 +26,10 @@
     <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-api</artifactId><version>${jjwt.version}</version></dependency>
     <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-impl</artifactId><version>${jjwt.version}</version><scope>runtime</scope></dependency>
     <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-jackson</artifactId><version>${jjwt.version}</version><scope>runtime</scope></dependency>
+    <dependency><groupId>de.siegmar</groupId><artifactId>fastcsv</artifactId><version>${fastcsv.version}</version></dependency>
+    <dependency><groupId>org.dhatim</groupId><artifactId>fastexcel</artifactId><version>${fastexcel.version}</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.dhatim</groupId><artifactId>fastexcel-reader</artifactId><version>${fastexcel.version}</version><scope>test</scope></dependency>
   </dependencies>
   <build>
     <finalName>medi-wish</finalName>

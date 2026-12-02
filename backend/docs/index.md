@@ -385,3 +385,38 @@ The existing AuthApi mirror documents the three body-only profile-search/detail 
 Ticket 13 original acceptance at 505299c plus the pre-review working snapshot (2026-10-25/26): default 1,230 units passed and 477 integration entries ran (476 passed, one expected compatibility-only skip); full compatibility 1,230 units and all 477 integrations passed with no skips. Focused profile 43, role-management 33 and owner-profile/address 63 cases passed, including UTF8. Both independent review axes found zero actionable issues. All task-owned roles/schemas and processes were released; no commit/merge.
 
 Latest [implementation review](<D:/Web Dev/medi-wish-bd/.scratch/launch-reconciliation/ticket-drafts/13 - View full Customer profiles with Admin-only authorization/evidence/2026-10-26-t13-implementation-review-loops.md>) on 2026-10-26: all 1,230 backend units and 138 affected PostgreSQL integrations passed. The frontend sign-out correction changed no backend implementation. Full compatibility and cumulative integration suites were not rerun for that correction; the preceding counts describe the original acceptance snapshot.
+
+## Ticket 22: catalog export
+
+Admin and Moderator download every Product matching the staff Products list filters as CSV or XLSX from `GET /api/staff/products/export` (tasks T2 and T4). The file holds the 15 stored catalog columns only; derived prices are Ticket 22.01. There is no row cap: reads are 500-Product batches in one repeatable-read snapshot, written to a temporary file that is deleted after sending. No schema change, so [`db-architecture.md`](db-architecture.md) is unchanged; no migration, audit table, error code, configuration property or log statement is added.
+
+| Boundary | Documentation |
+| --- | --- |
+| Export format and request value | [`CatalogExportFormat.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportFormat.java.md) |
+| Exchange schema, row mapping and CSV formula guard | [`CatalogExportRows.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportRows.java.md) |
+| Format writer interface | [`CatalogExportSink.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportSink.java.md) |
+| CSV writer (BOM, CRLF, guard) | [`CsvExportSink.java.md`](src/main/java/bd/mediwish/catalog/CsvExportSink.java.md) |
+| XLSX writer (inline string cells) | [`XlsxExportSink.java.md`](src/main/java/bd/mediwish/catalog/XlsxExportSink.java.md) |
+| Batched snapshot export to a temporary file | [`CatalogExportService.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportService.java.md) |
+| `GET /api/staff/products/export` HTTP adapter | [`CatalogExportController.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportController.java.md) |
+| Shared literal search pattern (changed) | [`ProductService.java.md`](src/main/java/bd/mediwish/catalog/ProductService.java.md) |
+| CORS exposed `Content-Disposition` (changed) | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) |
+| Format units | [`CatalogExportFormatTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportFormatTest.java.md) |
+| Schema and guard units U-R1-U-R5 | [`CatalogExportRowsTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportRowsTest.java.md) |
+| CSV units U-C1-U-C5 | [`CsvExportSinkTest.java.md`](src/test/java/bd/mediwish/catalog/CsvExportSinkTest.java.md) |
+| XLSX units U-X1-U-X3 | [`XlsxExportSinkTest.java.md`](src/test/java/bd/mediwish/catalog/XlsxExportSinkTest.java.md) |
+| Service units U-S1-U-S3, including temp-file cleanup on failure | [`CatalogExportServiceTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportServiceTest.java.md) |
+| Controller units U-H1-U-H6 | [`CatalogExportControllerTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportControllerTest.java.md) |
+| Search pattern unit (changed) | [`ProductServiceTest.java.md`](src/test/java/bd/mediwish/catalog/ProductServiceTest.java.md) |
+| Export route in the production chain matrix (changed) | [`CatalogSecurityTest.java.md`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
+| CORS exposed header assertions (changed) | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md) |
+| CORS filter exposed header assertion (changed) | [`BoundedCorsFilterTest.java.md`](src/test/java/bd/mediwish/web/BoundedCorsFilterTest.java.md) |
+| FastCSV, fastexcel and test-scope fastexcel-reader (changed) | [`pom.xml.md`](pom.xml.md) |
+| Byte `download` helper asserting `no-store` and request ID (changed) | [`CatalogTestApi.java.md`](src/test/java/bd/mediwish/catalog/CatalogTestApi.java.md) |
+| Integration and contract IT-1-IT-9 (IT-1, IT-8 sanity) | [`CatalogExportIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportIT.java.md) |
+| Regression and security R-1-R-4, R-6-R-8 | [`CatalogExportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportRegressionIT.java.md) |
+| Statement counts, 5,000-row timing and production socket timeout Q-1-Q-3 | [`CatalogExportQueriesIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportQueriesIT.java.md) |
+
+Verification on 2026-11-30, working changes over `00accb4`: with the ticket `pom.xml` and no dependency pins, `.\mvnw.cmd -o test` passed all 1,100 unit tests (61 for Ticket 22; 0 failures, errors or skips), and `-o dependency:tree` shows `fastcsv` 4.4.1 and `fastexcel` 0.20.3 (with `opczip` 1.2.0) at compile scope and `fastexcel-reader` 0.20.3 (with `aalto-xml` 1.4.0) at test scope.
+
+Backend T5-T7 integration, 2026-11-30 on the same working changes, UTF-8 cluster 55433 with a throwaway role: `.\mvnw.cmd -o verify "-Dit.test=CatalogExportIT,CatalogExportRegressionIT,CatalogExportQueriesIT" "-Dtest=NONE" "-Dsurefire.failIfNoSpecifiedTests=false"` passed 18 integration tests (9 + 7 + 2); after review changes it passed 18 again with `"-Dspring-boot.repackage.skip=true"`. Q-1 measured 5 and 23 statements (difference 18, at the bound); Q-2 recorded 5,000 Products as CSV in 136 ms (724,042 bytes) and XLSX in 333 ms (484,823 bytes). R-7 saw 3 overlapping exports in each of three runs. The live frontend probe is recorded on its own page; cumulative suites and browser tasks remain open.

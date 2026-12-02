@@ -46,6 +46,8 @@ The remove-confirmation button uses the design danger token and filled button st
 
 Ticket 16 reuses catalog controls and adds pill status tabs with 44 px minimum controls, count spans, selected state, and a modal discount dialog. The dialog bounds width and dynamic-viewport height and scrolls vertically for shorter/mobile viewports.
 
+Ticket 22 changes one selector: `.discount-dialog fieldset, .profile-dialog fieldset` removes the browser's default fieldset border, padding and margin in the export dialog too. The export dialog otherwise reuses `.profile-dialog`, `.choice`, `.grid-2`, `.hint`, `.row` and the button styles.
+
 Ticket 12 ports the three-column responsive address grid, outlined default card and dashed Add tile from the design. Adds danger-ghost Remove, spacing, 44px small buttons, and anywhere wrapping for accepted maximum-length text. The existing native profile dialog, checkbox and alert styles are reused.
 
 The integrated stylesheet keeps one unchanged shared empty-slot rule and its hover rule. Address grid breakpoints at 960px and 640px and the image grid breakpoint at 700px remain independent; image-upload-slot alone supplies the square override.

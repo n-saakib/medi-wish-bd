@@ -42,6 +42,7 @@ class SecurityConfigurationTest {
         assertThat(cors.getAllowedOrigins()).containsExactly("https://shop.example.test", "https://www.example.test");
         assertThat(cors.getAllowedMethods()).containsExactly("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS");
         assertThat(cors.getAllowedHeaders()).containsExactly("Authorization", "Content-Type", "X-XSRF-TOKEN");
+        assertThat(cors.getExposedHeaders()).containsExactly("Content-Disposition");
         assertThat(cors.getAllowCredentials()).isTrue();
     }
 

@@ -4,9 +4,12 @@ import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.SecureRandom;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +28,7 @@ final class CatalogTestApi implements AutoCloseable {
 
     private final TestDatabase database;
     private final TestApplication application;
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     private CatalogTestApi(TestDatabase database, TestApplication application) {
         this.database = database;
@@ -110,6 +114,17 @@ final class CatalogTestApi implements AutoCloseable {
         return application.send(method, path, headers, encoded);
     }
 
+    /** GET with byte body (file downloads); asserts the shared no-store and server request-ID contract itself. */
+    HttpResponse<byte[]> download(Actor actor, String pathAndQuery) throws Exception {
+        var request = HttpRequest.newBuilder(application.uri(pathAndQuery)).timeout(Duration.ofSeconds(30)).GET();
+        if (actor != null) request.header("Authorization", "Bearer " + actor.token());
+        var response = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
+        assertThat(response.headers().allValues("X-Request-ID")).singleElement().asString()
+                .matches(TestApplication.UUID_PATTERN);
+        return response;
+    }
+
     Map<String, Object> category(Actor actor, String name) throws Exception {
         var response = send("POST", "/api/staff/categories", actor, Map.of("id", UUID.randomUUID(), "name", name));
         assertThat(response.statusCode()).isEqualTo(201);
@@ -186,9 +201,13 @@ final class CatalogTestApi implements AutoCloseable {
     @Override
     public void close() throws Exception {
         try {
-            application.close();
+            client.close();
         } finally {
-            database.close();
+            try {
+                application.close();
+            } finally {
+                database.close();
+            }
         }
     }
 }

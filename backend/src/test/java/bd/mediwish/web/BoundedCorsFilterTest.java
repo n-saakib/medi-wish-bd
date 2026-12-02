@@ -39,6 +39,7 @@ class BoundedCorsFilterTest {
 
         assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo(ALLOWED);
         assertThat(response.getHeader("Access-Control-Allow-Credentials")).isEqualTo("true");
+        assertThat(response.getHeader("Access-Control-Expose-Headers")).isEqualTo("Content-Disposition");
         assertThat(chain.getRequest()).isSameAs(request);
     }
 

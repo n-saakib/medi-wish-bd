@@ -21,3 +21,5 @@ Ticket 12 verifies collection reads and collection/item commands are Bearer-prot
 
 
 Ticket 17 pins exact GET-only public catalog matcher coverage, separation from the price, staff and deeper paths, and exclusion from Bearer-protected routes.
+
+Ticket 22 asserts that the CORS configuration exposes exactly `Content-Disposition`. Verified 2026-11-30 on working changes over `00accb4`: `.\mvnw.cmd -o test`, with the ticket `pom.xml` and no dependency pins, passed all 1,100 unit tests (61 for Ticket 22; 0 failures, errors or skips); focused catalog integration `CatalogRegressionIT,StaffCatalogIT` passed 8 tests with the export service in the application context before the review fixes.

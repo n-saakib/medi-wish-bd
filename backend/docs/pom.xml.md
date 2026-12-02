@@ -4,7 +4,7 @@ Source: [`pom.xml`](../pom.xml)
 
 ## Purpose
 
-This Maven build describes the backend application, its runtime dependencies, the Java release, the executable jar and the optional compatibility check. Versions managed by the Spring Boot parent stay centralized. Every version the parent does not manage is a property (`bouncycastle.version`, `jjwt.version`, `jobrunr.version`, `springdoc.version`), so each library has one update point.
+This Maven build describes the backend application, its runtime dependencies, the Java release, the executable jar and the optional compatibility check. Versions managed by the Spring Boot parent stay centralized. Every version the parent does not manage is a property (`bouncycastle.version`, `fastcsv.version`, `fastexcel.version`, `jjwt.version`, `jobrunr.version`, `springdoc.version`), so each library has one update point.
 
 ## Project metadata
 
@@ -27,9 +27,11 @@ This Maven build describes the backend application, its runtime dependencies, th
 | `jjwt-api` `${jjwt.version}` (`0.13.0`) | Compile-time JJWT API used by the fixed HS256 access-token codec. |
 | `jjwt-impl` `${jjwt.version}` (runtime) | Runtime JJWT implementation; kept out of compile scope. |
 | `jjwt-jackson` `${jjwt.version}` (runtime) | Runtime Jackson serializer/parser adapter for JJWT. |
+| `fastcsv` `${fastcsv.version}` (`4.4.1`) | Ticket 22 CSV export writer; no transitive dependencies. |
+| `fastexcel` `${fastexcel.version}` (`0.20.3`) | Ticket 22 streaming XLSX export writer; brings `opczip`. |
 | `spring-boot-starter-webmvc-test` (test) | MVC-focused test support; it brings the common Spring Boot test foundation transitively. |
 
-Keeping the application on Boot-managed versions avoids independent framework drift. The focused WebMVC test starter is sufficient for the current tests; a second generic test starter would duplicate its transitive dependencies.
+Keeping the application on Boot-managed versions avoids independent framework drift. The focused WebMVC test starter is sufficient for the current tests; a second generic test starter would duplicate its transitive dependencies. `fastexcel-reader` `${fastexcel.version}` (test) reads exported workbooks back in tests; it brings `aalto-xml` and `commons-compress` (with `commons-io` and `commons-codec`) to the test classpath only. Apache POI was rejected for its larger dependency set.
 
 ## Build plugins and lifecycle
 

@@ -19,3 +19,7 @@ Closing-pass fixes (2026-10-08): the table is named `Products`.
 ## Ticket 16
 
 The Discount column renders the server-selected Category/Product percentage or flat chip, or a dash when none applies. Ordinary price fields retain their existing meanings; effective prices are read from the API.
+
+## Ticket 22
+
+The heading holds two actions in one wrapping `.row`: **Export** (secondary, download icon) and **New product**. Export is disabled while the list loads, after a failed read and when no Product matches. It opens [`ProductExportDialog`](ProductExportDialog.tsx.md) with the **applied** filter (typed but unapplied inputs are never exported) and the list's total. Closing the dialog returns focus to Export; a successful download sets a visually hidden page-level `role="status"` to “Export downloaded.”, cleared when the dialog is opened again. No URL or router change is made.

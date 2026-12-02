@@ -45,7 +45,8 @@ class CatalogSecurityTest {
             new Route(HttpMethod.GET, "/api/staff/products/" + ID, false),
             new Route(HttpMethod.POST, "/api/staff/products", false),
             new Route(HttpMethod.PUT, "/api/staff/products/" + ID, false),
-            new Route(HttpMethod.PUT, "/api/staff/products/" + ID + "/pricing", true)};
+            new Route(HttpMethod.PUT, "/api/staff/products/" + ID + "/pricing", true),
+            new Route(HttpMethod.GET, "/api/staff/products/export?format=csv", false)};
 
     @Test
     void everyCatalogRouteUsesTheCurrentRoleBeforeAnyBodyHandling() throws Exception {

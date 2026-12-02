@@ -1,0 +1,3 @@
+# `XlsxExportSink.java`
+
+fastexcel writer for the Excel export: one workbook (`MediWish`, `1.0`) with one sheet named `Products`. Every cell is written with `Worksheet.inlineString`, so the file keeps no shared-string table in memory and every value, including `00123`, `11.50` and `=1+1`, is a string cell that a spreadsheet never evaluates. No formula method is called and no CSV guard applies. The sheet is flushed after every 500th row (`FLUSH_ROWS`). `close` calls `Workbook.finish()` and then closes the stream; finishing first prevents a corrupt file. No styling, widths or number formats are set.
