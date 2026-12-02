@@ -23,7 +23,7 @@ Regression cases:
 - **R1-02** a deactivated Product is neither listed nor a candidate, and its Discount still appears in the staff `ACTIVE` list; after reactivation it is listed again.
 - **R1-03** an unpriced draft under a Category Discount is neither listed nor a candidate; the priced sibling is listed.
 - **R1-04** after the Category is deactivated, `/api/categories` no longer lists it, but its Product stays listed with the `CATEGORY` Discount.
-- **R1-05** equal savings order by name ignoring case: "Alpha" and "alpha" before "Beta", which a case-sensitive sort would put second. Their mutual order follows id text; the deterministic id tie-break itself is proven by `PublicCatalogServiceTest` U1-06.
+- **R1-05** removed: the name-then-id tie-break is sorted in Java and proven by `PublicCatalogServiceTest` U1-06.
 - **R1-06** six offers list only the five biggest savings; ending the biggest admits the sixth.
 - **R1-07** a 20 % Discount on 50.00 (saving `10.00`) ranks before a 100.00 flat Discount on 1000.00 (saving `100.00`).
 - **R1-08** a date-active 50.00 flat Category Discount makes both a 40.00 and a 200.00 Product candidates, but only the 200.00 Product is listed; the 40.00 Product's public price has no Discount.

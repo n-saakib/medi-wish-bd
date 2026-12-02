@@ -204,12 +204,11 @@ class PublicCatalogServiceTest {
 
     // U1-01
     @Test
-    void discountedProductsWithNoCandidatesAreEmptyWithoutPricingOrImages() {
-        when(calendar.today()).thenReturn(TODAY);
-        when(products.findDiscountCandidates(TODAY)).thenReturn(List.of());
+    void discountedProductsWithNoCandidatesAreEmptyWithoutImages() {
+        offers(List.of());
 
         assertThat(service.discountedProducts().items()).isEmpty();
-        verifyNoInteractions(prices, images);
+        verifyNoInteractions(images);
     }
 
     // U1-02
@@ -226,6 +225,7 @@ class PublicCatalogServiceTest {
     // U1-03
     @Test
     void discountedProductsAreOrderedByBiggestSavingPercentageFirst() {
+        // B saves the most money (50.00) but the smaller share (25 %), so it ranks after A (30 %).
         var a = named("A", UUID.randomUUID());
         var b = named("B", UUID.randomUUID());
         var c = named("C", UUID.randomUUID());
@@ -234,17 +234,6 @@ class PublicCatalogServiceTest {
 
         assertThat(service.discountedProducts().items()).extracting(PublicProductCard::id)
                 .containsExactly(a.id(), b.id(), c.id());
-    }
-
-    // U1-04
-    @Test
-    void discountedProductsRankByRatioNotByAbsoluteSaving() {
-        var a = named("A", UUID.randomUUID());
-        var b = named("B", UUID.randomUUID());
-        offers(List.of(a, b), applied(a, "1000.00", "100.00"), applied(b, "50.00", "10.00"));
-
-        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::id)
-                .containsExactly(b.id(), a.id());
     }
 
     // U1-05

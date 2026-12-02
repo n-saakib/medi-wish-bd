@@ -323,27 +323,6 @@ class PublicDiscountedProductsIT {
         }
     }
 
-    // R1-05
-    @Test
-    @Tag("regression")
-    void equalSavingsAreOrderedByNameIgnoringCaseThenByIdText() throws Exception {
-        try (var api = DiscountTestApi.start()) {
-            var admin = api.actor("ADMIN");
-            var category = api.category(admin);
-            // "Beta" sorts before "alpha" case-sensitively, so only a case-insensitive name key passes.
-            var beta = named(api, admin, category, "Beta");
-            var upperAlpha = named(api, admin, category, "Alpha");
-            var lowerAlpha = named(api, admin, category, "alpha");
-            for (var product : List.of(beta, upperAlpha, lowerAlpha)) {
-                api.discount(admin, "PRODUCT", id(product), "PERCENTAGE", "10", TODAY, null);
-            }
-            var alphas = new ArrayList<>(List.of((String) upperAlpha.get("id"), (String) lowerAlpha.get("id")));
-            alphas.sort(null);
-
-            assertThat(offerIds(offers(api))).containsExactly(alphas.get(0), alphas.get(1), beta.get("id"));
-        }
-    }
-
     // R1-06
     @Test
     @Tag("regression")

@@ -1,10 +1,8 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
-import { connect } from 'node:net';
-import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './catalogSupport';
+import { startStorefront } from './storefrontServer';
 import { copyPattern, storefront, storefrontCopy, unknownId } from './storefrontSupport';
 
 /**
@@ -17,76 +15,20 @@ import { copyPattern, storefront, storefrontCopy, unknownId } from './storefront
 const t6 = { tag: ['@t17', '@t17-T6', '@t17-ui', '@regression'] };
 const outagePort = 3116;
 const outageOrigin = `http://127.0.0.1:${outagePort}`;
-const frontendDirectory = path.join(import.meta.dirname, '../..');
 
 test.describe.configure({ mode: 'serial' });
 
-let server: ChildProcess | undefined;
-let serverOutput = '';
+let server: Awaited<ReturnType<typeof startStorefront>> | undefined;
 let apiAdapter: Server | undefined;
 
-/** Whether something accepts TCP connections on 127.0.0.1:`port`. */
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = connect({ host: '127.0.0.1', port });
-    socket.setTimeout(2_000);
-    socket.once('connect', () => { socket.destroy(); resolve(true); });
-    socket.once('timeout', () => { socket.destroy(); resolve(false); });
-    socket.once('error', () => { socket.destroy(); resolve(false); });
-  });
-}
-
-/** Whether the outage server answers HTTP at all yet. */
-async function answers(): Promise<boolean> {
-  try {
-    await fetch(`${outageOrigin}/`, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function startServer(apiOrigin = 'http://127.0.0.1:9') {
-  if (await listening(outagePort)) {
-    throw new Error(`Port ${outagePort} is already in use; another storefront outage run or process holds it`);
-  }
-  serverOutput = '';
-  const child = spawn(process.execPath,
-    ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(outagePort)], {
-      cwd: frontendDirectory,
-      env: { ...process.env, MEDI_WISH_SERVER_API_URL: apiOrigin, MEDI_WISH_SITE_URL: outageOrigin },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-  server = child;
-  const collect = (chunk: Buffer) => { serverOutput = (serverOutput + chunk.toString('utf8')).slice(-8_192); };
-  child.stdout?.on('data', collect);
-  child.stderr?.on('data', collect);
-  const exited = once(child, 'exit').then(([code]) => {
-    throw new Error(`The outage server exited early (code ${String(code)}): ${serverOutput}`);
-  });
-  exited.catch(() => undefined);
-  await Promise.race([
-    expect.poll(answers, { message: `the outage server answers on ${outageOrigin}`, timeout: 60_000,
-      intervals: [250, 500, 1_000] }).toBe(true),
-    exited,
-  ]);
+  server = await startStorefront(outagePort, apiOrigin);
 }
 
 async function stopServer() {
-  const child = server;
+  const running = server;
   server = undefined;
-  if (child?.pid !== undefined && child.exitCode === null && child.signalCode === null) {
-    const stopped = once(child, 'exit');
-    if (process.platform === 'win32') {
-      execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    } else {
-      process.kill(child.pid, 'SIGTERM');
-    }
-    await stopped;
-  }
-  await expect.poll(() => listening(outagePort), { message: `port ${outagePort} is free again`, timeout: 15_000 })
-    .toBe(false);
+  await running?.stop();
 }
 
 test.beforeAll(async () => {

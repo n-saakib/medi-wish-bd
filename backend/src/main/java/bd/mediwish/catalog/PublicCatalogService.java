@@ -73,11 +73,9 @@ class PublicCatalogService {
     PublicDiscountedProducts discountedProducts() {
         LocalDate today = calendar.today();
         List<Product> candidates = products.findDiscountCandidates(today);
-        if (candidates.isEmpty()) return new PublicDiscountedProducts(List.of());
-
         Map<UUID, EffectivePrice> prices = currentPrices.forProducts(candidates, today);
         List<Product> top = candidates.stream()
-                .filter(product -> prices.get(product.id()) != null && prices.get(product.id()).discountId() != null)
+                .filter(product -> prices.get(product.id()).discountId() != null)
                 .sorted(biggestSavingFirst(prices))
                 .limit(DISCOUNTED_LIMIT)
                 .toList();

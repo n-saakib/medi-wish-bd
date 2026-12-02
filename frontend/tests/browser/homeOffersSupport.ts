@@ -1,8 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { connect } from 'node:net';
-import path from 'node:path';
 import { expect, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { activeProduct, medicineDraft, type ApiActor, type Product } from './catalogSupport';
 import { allDiscounts, assertAwayFromDhakaMidnight, dateOffset, dhakaToday, discountApi, type Discount } from './discountSupport';
@@ -11,8 +8,8 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
  * Ticket 18 (homepage Offers) end-to-end helpers: the test-owned contract of `GET /api/discounted-products`, a reset to
- * zero active Discounts through the Admin API, Offers locators and card facts, and a controlled API adapter with a
- * second `next start` for the failure cases. No price calculator: specs hold expected prices as literals. Not a spec.
+ * zero active Discounts through the Admin API, Offers locators and card facts, and a controlled API adapter for the
+ * failure cases (see `storefrontServer.ts`). No price calculator: specs hold expected prices as literals. Not a spec.
  */
 
 export const offersPath = '/api/discounted-products';
@@ -188,68 +185,4 @@ export async function startOffersAdapter() {
       server.close((error) => (error ? reject(error) : resolve()));
     }),
   };
-}
-
-/** Whether something accepts TCP connections on 127.0.0.1:`port`. */
-function listening(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = connect({ host: '127.0.0.1', port });
-    socket.setTimeout(2_000);
-    socket.once('connect', () => { socket.destroy(); resolve(true); });
-    socket.once('timeout', () => { socket.destroy(); resolve(false); });
-    socket.once('error', () => { socket.destroy(); resolve(false); });
-  });
-}
-
-/**
- * A second `next start` from the main run's production build on `port`, reading the API at `apiOrigin`. Refuses a busy
- * port; `stop` ends the process tree and waits until the port is free. If the server never answers, the tree is ended
- * before the error is rethrown, so no `next start` is left holding the port.
- */
-export async function startStorefront(port: number, apiOrigin: string) {
-  const origin = `http://127.0.0.1:${port}`;
-  if (await listening(port)) throw new Error(`Port ${port} is already in use; another run or process holds it`);
-  let output = '';
-  const child = spawn(process.execPath,
-    ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-      cwd: path.join(import.meta.dirname, '../..'),
-      env: { ...process.env, MEDI_WISH_SERVER_API_URL: apiOrigin, MEDI_WISH_SITE_URL: origin },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-  const collect = (chunk: Buffer) => { output = (output + chunk.toString('utf8')).slice(-8_192); };
-  child.stdout?.on('data', collect);
-  child.stderr?.on('data', collect);
-  const exited = once(child, 'exit').then(([code]) => {
-    throw new Error(`The storefront on ${origin} exited early (code ${String(code)}): ${output}`);
-  });
-  exited.catch(() => undefined);
-  const answers = async () => {
-    try {
-      await fetch(`${origin}/`, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  const stop = async () => {
-    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
-      const stopped = once(child, 'exit');
-      if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-      else process.kill(child.pid, 'SIGTERM');
-      await stopped;
-    }
-    await expect.poll(() => listening(port), { message: `port ${port} is free again`, timeout: 15_000 }).toBe(false);
-  };
-  try {
-    await Promise.race([
-      expect.poll(answers, { message: `the storefront answers on ${origin}`, timeout: 60_000, intervals: [250, 500, 1_000] })
-        .toBe(true),
-      exited,
-    ]);
-  } catch (error) {
-    await stop();
-    throw error;
-  }
-  return { origin, stop };
 }

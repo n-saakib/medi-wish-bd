@@ -1,7 +1,8 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { ApiActor, createCategory, expect, test, token, type Product } from './catalogSupport';
 import { discountApi, discountDraft } from './discountSupport';
-import { homeOffers, offerProduct, resetOffers, startOffersAdapter, startStorefront } from './homeOffersSupport';
+import { homeOffers, offerProduct, resetOffers, startOffersAdapter } from './homeOffersSupport';
+import { startStorefront } from './storefrontServer';
 import { storefront } from './storefrontSupport';
 import { apiUrl } from './testApi';
 
