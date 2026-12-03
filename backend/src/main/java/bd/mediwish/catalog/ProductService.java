@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -62,6 +63,44 @@ public class ProductService {
     @Transactional
     CatalogCreation<ProductView> create(UUID id, ProductKind kind, ProductRules.CatalogFields submitted,
                                         CurrentUser current) {
+        var created = createProduct(id, kind, submitted, current);
+        return new CatalogCreation<>(view(created.value()), created.created());
+    }
+
+    @Transactional
+    ProductView updateCatalog(UUID id, ProductRules.CatalogFields submitted, Long version, CurrentUser current) {
+        return view(updateCatalogProduct(id, submitted, version, current));
+    }
+
+    @Transactional
+    ProductView updatePricing(UUID id, Money price, Money mrp, Long version, CurrentUser current) {
+        return view(updatePricingProduct(id, price, mrp, version, current));
+    }
+
+    /*
+     * Import-only variants: the same rules, history and checks as the commands above, without building the
+     * Product view the import would discard. They join the import's transaction and refuse to run outside one.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    CatalogCreation<ProductVersion> createForImport(UUID id, ProductKind kind, ProductRules.CatalogFields submitted,
+                                                    CurrentUser current) {
+        var created = createProduct(id, kind, submitted, current);
+        return new CatalogCreation<>(version(created.value()), created.created());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    ProductVersion updateCatalogForImport(UUID id, ProductRules.CatalogFields submitted, Long version,
+                                          CurrentUser current) {
+        return version(updateCatalogProduct(id, submitted, version, current));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    ProductVersion updatePricingForImport(UUID id, Money price, Money mrp, Long version, CurrentUser current) {
+        return version(updatePricingProduct(id, price, mrp, version, current));
+    }
+
+    private CatalogCreation<Product> createProduct(UUID id, ProductKind kind, ProductRules.CatalogFields submitted,
+                                                   CurrentUser current) {
         if (id == null) throw new InvalidCatalogException("id");
         var fields = ProductRules.validateCatalog(kind, submitted);
         if (fields.active()) throw new InvalidCatalogException("active");
@@ -79,11 +118,11 @@ public class ProductService {
                     null, null, null, null, null, fields.requireValidation());
             changes.flush();
         }
-        return new CatalogCreation<>(view(stored), inserted == 1);
+        return new CatalogCreation<>(stored, inserted == 1);
     }
 
-    @Transactional
-    ProductView updateCatalog(UUID id, ProductRules.CatalogFields submitted, Long version, CurrentUser current) {
+    private Product updateCatalogProduct(UUID id, ProductRules.CatalogFields submitted, Long version,
+                                         CurrentUser current) {
         if (id == null || submitted == null || version == null || version < 0) {
             throw new InvalidCatalogException("catalog");
         }
@@ -93,7 +132,7 @@ public class ProductService {
         var normalized = ProductRules.normalizeCatalog(submitted);
         var diff = ProductRules.diff(before, normalized, stored.sellingPrice(), stored.sellingPrice(),
                 stored.mrp(), stored.mrp());
-        if (diff.isEmpty()) return view(stored);
+        if (diff.isEmpty()) return stored;
         if (stored.version() != version) throw new StaleUpdateException();
         var fields = ProductRules.validateCatalog(stored.kind(), submitted);
         Category category = stored.category();
@@ -112,17 +151,16 @@ public class ProductService {
         }
         products.flush();
         changes.flush();
-        return view(stored);
+        return stored;
     }
 
-    @Transactional
-    ProductView updatePricing(UUID id, Money price, Money mrp, Long version, CurrentUser current) {
+    private Product updatePricingProduct(UUID id, Money price, Money mrp, Long version, CurrentUser current) {
         if (id == null || version == null || version < 0) throw new InvalidCatalogException("pricing");
         Product stored = products.findByIdForUpdate(id).orElseThrow(CatalogNotFoundException::new);
         CatalogAuthorization.require(current, CatalogArea.PRICING);
         var before = stored.fields();
         var diff = ProductRules.diff(before, before, stored.sellingPrice(), price, stored.mrp(), mrp);
-        if (diff.isEmpty()) return view(stored);
+        if (diff.isEmpty()) return stored;
         if (stored.version() != version) throw new StaleUpdateException();
         ProductRules.validatePricing(price, mrp);
         Money oldPrice = stored.sellingPrice();
@@ -133,7 +171,11 @@ public class ProductService {
                 before.requireValidation(), before.requireValidation());
         products.flush();
         changes.flush();
-        return view(stored);
+        return stored;
+    }
+
+    private static ProductVersion version(Product product) {
+        return new ProductVersion(product.id(), product.version());
     }
 
     private void record(UUID productId, Instant now, CurrentUser current, ProductChangeType type,

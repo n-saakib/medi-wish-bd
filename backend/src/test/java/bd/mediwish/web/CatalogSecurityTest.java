@@ -219,6 +219,42 @@ class CatalogSecurityTest {
         }
     }
 
+    @Test
+    void importRoutesAuthorizeEveryActorBeforeReadingTheMultipartBody() throws Exception {
+        try (var context = context()) {
+            var mvc = mvc(context); var users = context.getBean(CurrentUserAuthentication.class);
+            String[] imports = {"/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"};
+            for (String actor : new String[]{"ANONYMOUS", "ADMIN", "MODERATOR", "CUSTOMER", "DELIVERY_PERSON"}) {
+                if (!actor.equals("ANONYMOUS")) when(users.authenticate("actor")).thenReturn(actor(actor));
+                for (String path : imports) {
+                    var command = request(HttpMethod.POST, path).contentType("multipart/form-data; boundary=b").content("PRIVATE_BODY");
+                    if (!actor.equals("ANONYMOUS")) command.header("Authorization", "Bearer actor");
+                    int expected = actor.equals("ANONYMOUS") ? 401 : actor.equals("ADMIN") || actor.equals("MODERATOR") ? 200 : 403;
+                    var response = mvc.perform(command).andExpect(status().is(expected))
+                            .andExpect(header().string("Cache-Control", "no-store")).andExpect(header().exists("X-Request-ID"));
+                    if (expected == 401) response.andExpect(header().string("WWW-Authenticate", "Bearer"));
+                    if (expected != 200) response.andExpect(jsonPath("$.code").value(actor.equals("ANONYMOUS")
+                            ? "AUTHENTICATION_REQUIRED" : "ACCESS_DENIED"));
+                }
+            }
+            // Multipart bodies are not held to the 16 KiB JSON limit; other methods and deeper paths stay denied.
+            when(users.authenticate("actor")).thenReturn(actor("ADMIN"));
+            for (String path : imports) {
+                mvc.perform(request(HttpMethod.POST, path).header("Authorization", "Bearer actor")
+                                .contentType("multipart/form-data; boundary=b").content("x".repeat(17 * 1024)))
+                        .andExpect(status().isOk());
+                // GET is not a protected route, so the bearer is never read and the request stays anonymous.
+                mvc.perform(request(HttpMethod.GET, path).header("Authorization", "Bearer actor")).andExpect(status().isUnauthorized());
+                mvc.perform(options(path).header("Origin", "http://127.0.0.1:3000")
+                                .header("Access-Control-Request-Method", "POST")
+                                .header("Access-Control-Request-Headers", "authorization"))
+                        .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "http://127.0.0.1:3000"));
+            }
+            mvc.perform(request(HttpMethod.POST, "/api/staff/catalog-imports/preview/x").header("Authorization", "Bearer actor"))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
     private static CurrentUser actor(String actor) {
         UserRole role = UserRole.valueOf(actor);
         return new CurrentUser(UUID.randomUUID(), UUID.randomUUID(), new UserProfile("catalog.actor", "01700000000", null, role),
@@ -255,7 +291,8 @@ class CatalogSecurityTest {
         @RequestMapping({"/api/staff/categories", "/api/staff/categories/{id}", "/api/staff/products",
                 "/api/staff/products/{id}", "/api/staff/products/{id}/pricing", "/api/staff/products/{id}/images",
                 "/api/staff/products/{id}/images/{imageId}", "/api/staff/products/{id}/image-order", "/api/public/product-images/{fileName}",
-                "/api/categories", "/api/categories/{id}/products", "/api/products/{id}", "/api/discounted-products"})
+                "/api/categories", "/api/categories/{id}/products", "/api/products/{id}", "/api/discounted-products",
+                "/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
 
         @RequestMapping("/api/products/search")

@@ -22,9 +22,11 @@ Ticket 08 maps StaleUpdateException to 409 STALE_UPDATE, RoleChangeRefusedExcept
 | `AuthenticationRequiredException` (including `SessionReplayException`) | `401 AUTHENTICATION_REQUIRED` |
 | `CurrentPasswordInvalidException` | `400 CURRENT_PASSWORD_INVALID` |
 | `TooManyAttemptsException` | `429 TOO_MANY_ATTEMPTS` |
-| `DataAccessException`, `TransactionException` | `409 CATEGORY_NAME_TAKEN` for the named category uniqueness violation, otherwise `500 INTERNAL_ERROR` |
+| `InvalidImportFileException`, `ImportColumnsInvalidException`, `ImportTooManyRowsException` | `400 IMPORT_FILE_INVALID`, `IMPORT_COLUMNS_INVALID`, `IMPORT_TOO_MANY_ROWS` |
+| `ImportAlreadyAppliedException` | `409 IMPORT_ALREADY_APPLIED` |
+| `DataAccessException`, `TransactionException` | `409 CATEGORY_NAME_TAKEN` for the named category uniqueness violation, `409 IMPORT_ALREADY_APPLIED` for `uk_catalog_imports_creating_file`, otherwise `500 INTERNAL_ERROR` |
 
-`persistenceFailure` examines the exception cause chain only for Hibernate constraint `uk_product_categories_name` and SQL state `23505`. Translation happens after the service transaction has rolled back; it performs no read or retry in the aborted transaction. Other constraints and SQL states cannot become category name collisions.
+`persistenceFailure` examines the exception cause chain only for SQL state `23505` on three Hibernate constraints: `uk_product_categories_name` (category name collision), `uk_product_images_order` and `uk_catalog_imports_creating_file` (`409 IMPORT_ALREADY_APPLIED`, a concurrent second import of the same creating file). Translation happens after the service transaction has rolled back; it performs no read or retry in the aborted transaction. Other constraints and SQL states stay `500 INTERNAL_ERROR`.
 
 Security exceptions from the chain use its bounded access handler. CORS, bearer and body-limit filters write through ApiErrors directly. RequestCorrelationFilter supplies server correlation and no-store to all responses; framework/container failures reach ApiErrorController.
 
@@ -41,3 +43,4 @@ Ticket 16 maps DiscountEndedException to 409 DISCOUNT_ENDED and DiscountExceedsP
 Ticket 12 maps five address domain exceptions to bounded INVALID_REQUEST, NOT_FOUND, ID_CONFLICT, ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED responses; field and persistence details remain private.
 
 No submitted values enter responses.
+Ticket 21 maps the four catalog import exceptions to IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID, IMPORT_TOO_MANY_ROWS (400) and IMPORT_ALREADY_APPLIED (409). In the persistence branch, SQL state `23505` on `uk_catalog_imports_creating_file` (a concurrent second import of the same creating file) is also IMPORT_ALREADY_APPLIED. An oversized import upload stays INVALID_REQUEST, because only the exact image upload route uses IMAGE_INVALID.

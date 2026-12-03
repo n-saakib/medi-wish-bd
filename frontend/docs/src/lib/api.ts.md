@@ -29,6 +29,8 @@ Ticket 12 maps ADDRESS_BOOK_FULL to addressBookFull and ADDRESS_CHANGE_LIMIT_REA
 
 `CURRENT_PASSWORD_INVALID → currentPasswordInvalid` covers the profile's email or mobile change and `TOO_MANY_ATTEMPTS → tooManyAttempts` its rate limit. No response message enters UI state.
 
+Ticket 21 maps `IMPORT_FILE_INVALID → importFileInvalid`, `IMPORT_COLUMNS_INVALID → importColumnsInvalid`, `IMPORT_TOO_MANY_ROWS → importTooManyRows` and `IMPORT_ALREADY_APPLIED → importAlreadyApplied`; `ID_CONFLICT` keeps the generic message.
+
 ## Ticket 19 caller cancellation
 
 `apiRequest` now honours a caller's `init.signal`: an already-aborted signal aborts at once, and an `abort` listener (no `AbortSignal.any`) aborts the request's own controller, which also carries the 10-second timeout. The listener is removed when the request settles. A cancelled request rejects with `requestFailure()` (`REQUEST_FAILED`, status 0). Callers that pass no signal behave exactly as before. [`apiErrors.test.ts`](../../tests/apiErrors.test.ts.md) covers it.

@@ -21,3 +21,5 @@ Shared-contract correction verification on 2026-10-08, revision b357d50 plus Tic
 Ticket 16 injects current-pricing, derived-history and Dhaka-calendar collaborators alongside existing create/edit replay and persisted-timestamp tests.
 
 Price/history seam coverage verifies one batch per list page, unpriced null projections, detail winning Discount mapping, newest-first history with stored-first timestamp ties and the 20-row cap, without saving derived rows.
+
+Ticket 21 adds import-command coverage: separate fresh services run the view and import variants of pricing plus catalog edit, and of create, and the tests assert the same entity calls, the same history rows (ignoring the random id) and the returned `ProductVersion`, with no price, Discount-history, history-read or editor lookups. The import variants keep the identical-retry, stale and Moderator-pricing refusals. A reflection check confirms `Propagation.MANDATORY` on all three, and a Spring transaction proxy with a resourceless `AbstractPlatformTransactionManager` refuses `updateCatalogForImport` with `IllegalTransactionStateException` before any repository call.

@@ -58,6 +58,12 @@ class ApiExceptionHandlerTest {
             Map.entry("discount-ended", DiscountEndedException::new),
             Map.entry("discount-exceeds-price", DiscountExceedsPriceException::new),
             Map.entry("category-unique", () -> unique("uk_product_categories_name", "23505")),
+            Map.entry("import-file-invalid", InvalidImportFileException::new),
+            Map.entry("import-columns-invalid", ImportColumnsInvalidException::new),
+            Map.entry("import-too-many-rows", ImportTooManyRowsException::new),
+            Map.entry("import-already-applied", ImportAlreadyAppliedException::new),
+            Map.entry("import-unique", () -> unique("uk_catalog_imports_creating_file", "23505")),
+            Map.entry("other-import-failure", () -> unique("uk_catalog_imports_creating_file", "23514")),
             Map.entry("other-unique", () -> unique("other_constraint", "23505")),
             Map.entry("other-category-failure", () -> unique("uk_product_categories_name", "23514")),
             Map.entry("too-many-attempts", TooManyAttemptsException::new),
@@ -95,7 +101,10 @@ class ApiExceptionHandlerTest {
             "other-category-failure,500,INTERNAL_ERROR", "role-refused,409,ROLE_CHANGE_REFUSED",
             "user-not-found,404,NOT_FOUND", "invalid-address,400,INVALID_REQUEST",
             "address-not-found,404,NOT_FOUND", "address-full,409,ADDRESS_BOOK_FULL",
-            "address-id-conflict,409,ID_CONFLICT", "address-change-limit,409,ADDRESS_CHANGE_LIMIT_REACHED"})
+            "address-id-conflict,409,ID_CONFLICT", "address-change-limit,409,ADDRESS_CHANGE_LIMIT_REACHED",
+            "import-file-invalid,400,IMPORT_FILE_INVALID", "import-columns-invalid,400,IMPORT_COLUMNS_INVALID",
+            "import-too-many-rows,400,IMPORT_TOO_MANY_ROWS", "import-already-applied,409,IMPORT_ALREADY_APPLIED",
+            "import-unique,409,IMPORT_ALREADY_APPLIED", "other-import-failure,500,INTERNAL_ERROR"})
     void mapsEachDomainFailureToItsBoundedError(String failure, int status, String code) throws Exception {
         mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().is(status))
@@ -149,6 +158,27 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "import-file-invalid|The file could not be read. Upload a .csv or .xlsx file made from the template.",
+            "import-columns-invalid|The file's columns do not match the template.",
+            "import-too-many-rows|The file has too many rows. Import at most 1,000 rows at a time.",
+            "import-already-applied|This file was already imported.",
+            "import-unique|This file was already imported."})
+    void importFailuresHaveExternalizedEnglishMessages(String failure, String message) throws Exception {
+        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(jsonPath("$.message").value(message))
+                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"})
+    void anOversizedImportUploadIsAnInvalidRequest(String path) throws Exception {
+        mvc.perform(post(path).param("failure", "max")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
+    }
+
     private static DataIntegrityViolationException unique(String constraint, String sqlState) {
         return new DataIntegrityViolationException("PRIVATE_ROW", new ConstraintViolationException(
                 "PRIVATE_ROW", new SQLException("PRIVATE_ROW", sqlState), constraint));
@@ -156,7 +186,8 @@ class ApiExceptionHandlerTest {
 
     @RestController
     static class FailingController {
-        @org.springframework.web.bind.annotation.RequestMapping({"/api/staff/products/{id}/images", "/api/user/me/profile"})
+        @org.springframework.web.bind.annotation.RequestMapping({"/api/staff/products/{id}/images", "/api/user/me/profile",
+                "/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"})
         void imageFailure(@org.springframework.web.bind.annotation.RequestParam String failure) {
             throw switch (failure) {
                 case "max" -> new org.springframework.web.multipart.MaxUploadSizeExceededException(3145728);

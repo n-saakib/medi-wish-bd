@@ -767,3 +767,24 @@ databaseChangeLog:
       changes:
         - sql:
             sql: CREATE EXTENSION IF NOT EXISTS pg_trgm
+  - changeSet:
+      id: 021-catalog-imports
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE catalog_imports (
+                id UUID PRIMARY KEY,
+                file_sha256 CHAR(64) NOT NULL CONSTRAINT ck_catalog_imports_sha256 CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
+                occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                created_count INTEGER NOT NULL DEFAULT 0,
+                updated_count INTEGER NOT NULL DEFAULT 0,
+                unchanged_count INTEGER NOT NULL DEFAULT 0,
+                price_cells_ignored INTEGER NOT NULL DEFAULT 0,
+                request_id VARCHAR(64),
+                CONSTRAINT ck_catalog_imports_counts CHECK (created_count BETWEEN 0 AND 1000 AND updated_count BETWEEN 0 AND 1000
+                  AND unchanged_count BETWEEN 0 AND 1000 AND price_cells_ignored BETWEEN 0 AND 1000)
+              );
+              CREATE UNIQUE INDEX uk_catalog_imports_creating_file ON catalog_imports (file_sha256) WHERE created_count > 0;

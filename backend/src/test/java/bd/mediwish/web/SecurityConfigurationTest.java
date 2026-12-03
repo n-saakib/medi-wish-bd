@@ -143,6 +143,23 @@ class SecurityConfigurationTest {
     }
 
     @Test
+    void catalogImportMatchersAreProtectedAndExact() {
+        for (String path : new String[]{"/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"}) {
+            var request = new MockHttpServletRequest("POST", path);
+            assertThat(SecurityConfiguration.STAFF_CATALOG_IMPORT.matches(request)).as(path).isTrue();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(request)).as(path).isTrue();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(request)).as(path).isTrue();
+            assertThat(SecurityConfiguration.STAFF_CATALOG_IMPORT.matches(new MockHttpServletRequest("GET", path))).as(path).isFalse();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(new MockHttpServletRequest("GET", path))).as(path).isFalse();
+        }
+        for (String path : new String[]{"/api/staff/catalog-imports/x/y", "/api/staff/catalog-imports/x"}) {
+            var request = new MockHttpServletRequest("POST", path);
+            assertThat(SecurityConfiguration.STAFF_CATALOG_IMPORT.matches(request)).as(path).isFalse();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(request)).as(path).isFalse();
+        }
+    }
+
+    @Test
     void publicCatalogMatchersCoverOnlyTheirFourGetRoutesAndNeverRequireBearer() {
         for (String path : new String[]{"/api/categories", "/api/categories/id/products", "/api/products/id",
                 "/api/discounted-products"}) {

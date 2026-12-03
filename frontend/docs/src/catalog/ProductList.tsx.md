@@ -19,3 +19,7 @@ Closing-pass fixes (2026-10-08): the table is named `Products`.
 ## Ticket 16
 
 The Discount column renders the server-selected Category/Product percentage or flat chip, or a dash when none applies. Ordinary price fields retain their existing meanings; effective prices are read from the API.
+
+## Ticket 21
+
+The Products heading row has a second link, "Import" (`btn btn-secondary`), to `/staff/products/import`, before "New product".

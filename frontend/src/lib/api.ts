@@ -29,7 +29,8 @@ const maxErrorCodeLength = 64;
 export type ErrorMessageKey = 'authenticationFailed' | 'duplicateUser' | 'tooManyAttempts' | 'invalidResponse' | 'genericError'
   | 'staleUpdate' | 'roleChangeRefused' | 'accessDenied' | 'notFound' | 'accountClosing' | 'checkDetails'
   | 'priceRequired' | 'categoryNameTaken' | 'imageInvalid' | 'imageLimitReached' | 'storageUnavailable'
-  | 'discountEnded' | 'discountExceedsPrice' | 'addressBookFull' | 'addressChangeLimit' | 'currentPasswordInvalid';
+  | 'discountEnded' | 'discountExceedsPrice' | 'addressBookFull' | 'addressChangeLimit' | 'currentPasswordInvalid'
+  | 'importFileInvalid' | 'importColumnsInvalid' | 'importTooManyRows' | 'importAlreadyApplied';
 
 /** The `errors` message key for a failure. Codes the UI does not tell apart share the generic message. */
 export function errorMessageKey(reason: unknown): ErrorMessageKey {
@@ -71,6 +72,10 @@ export function errorMessageKey(reason: unknown): ErrorMessageKey {
       return 'categoryNameTaken';
     case 'DISCOUNT_ENDED': return 'discountEnded';
     case 'DISCOUNT_EXCEEDS_PRICE': return 'discountExceedsPrice';
+    case 'IMPORT_FILE_INVALID': return 'importFileInvalid';
+    case 'IMPORT_COLUMNS_INVALID': return 'importColumnsInvalid';
+    case 'IMPORT_TOO_MANY_ROWS': return 'importTooManyRows';
+    case 'IMPORT_ALREADY_APPLIED': return 'importAlreadyApplied';
     default:
       return 'genericError';
   }

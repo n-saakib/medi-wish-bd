@@ -1,0 +1,3 @@
+# CatalogImportServiceTest.java
+
+Mock-based tests of preview and apply: no command or lock on preview, ascending-id locking before evaluation, rollback-only without commands on a problem, update and create command order with version chaining through the import-only `ProductService` commands (mocked to return `ProductVersion`), apply never calling `findAllById`, replay, id conflict, already-applied files, the 100-problem cap, file-type refusal and catalog authorization. Every report is checked against the count invariant (`created + updated + unchanged + problemRows == rows`, `rows >= 1`, `priceCellsIgnored <= rows`).

@@ -207,6 +207,157 @@ class ProductServiceTest {
         assertThat(response.history().getLast().occurredAt()).isEqualTo(tie.minusSeconds(18));
         verify(changes, never()).save(any());
     }
+    @Test
+    void importCommandsMakeTheSameEntityChangesAndHistoryAsTheViewCommandsWithoutBuildingAView() {
+        var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
+                "Tablet", "Strip", null, categoryId, true, false);
+        var admin = staff(UserRole.ADMIN);
+        Instant persisted = Instant.parse("2026-10-05T00:00:00.123456Z");
+        var viewRun = new Run();
+        var viewProduct = viewRun.editable(7L);
+        var viewPriced = viewRun.service.updatePricing(id, Money.parse("11.50"), Money.parse("12.00"), 7L, admin);
+        var viewUpdated = viewRun.service.updateCatalog(id, changed, 7L, admin);
+        var importRun = new Run();
+        var importProduct = importRun.editable(7L);
+
+        var priced = importRun.service.updatePricingForImport(id, Money.parse("11.50"), Money.parse("12.00"), 7L, admin);
+        var updated = importRun.service.updateCatalogForImport(id, changed, 7L, admin);
+
+        assertThat(priced).isEqualTo(new ProductVersion(id, viewPriced.version()));
+        assertThat(updated).isEqualTo(new ProductVersion(id, viewUpdated.version()));
+        for (var product : java.util.List.of(viewProduct, importProduct)) {
+            verify(product).updatePricing(argMoney("11.50"), argMoney("12.00"), eq(id), eq(persisted));
+            verify(product).updateCatalog(any(), any(), eq(id), eq(persisted));
+        }
+        assertThat(importRun.history()).hasSize(3).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
+                .containsExactlyElementsOf(viewRun.history());
+        importRun.assertNoViewWasBuilt();
+    }
+
+    @Test
+    void importCreateMatchesTheViewCreateAndReturnsTheStoredVersion() {
+        var moderator = staff(UserRole.MODERATOR);
+        var viewRun = new Run();
+        viewRun.inserted(3L);
+        var viewCreated = viewRun.service.create(id, ProductKind.MEDICINE, fields(false), moderator);
+        var importRun = new Run();
+        importRun.inserted(3L);
+
+        var created = importRun.service.createForImport(id, ProductKind.MEDICINE, fields(false), moderator);
+
+        assertThat(created).isEqualTo(new CatalogCreation<>(new ProductVersion(id, 3L), true));
+        assertThat(viewCreated.created()).isTrue();
+        assertThat(viewCreated.value().version()).isEqualTo(3L);
+        assertThat(importRun.history()).hasSize(1).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
+                .containsExactlyElementsOf(viewRun.history());
+        importRun.assertNoViewWasBuilt();
+    }
+
+    @Test
+    void importCommandsKeepTheSingleEditRetryStaleAndPermissionRules() {
+        var run = new Run();
+        run.editable(7L);
+        var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
+                "Tablet", "Strip", null, categoryId, false, false);
+
+        assertThat(run.service.updateCatalogForImport(id, fields(false), 99L, staff(UserRole.MODERATOR)))
+                .isEqualTo(new ProductVersion(id, 7L));
+        assertThatThrownBy(() -> run.service.updateCatalogForImport(id, changed, 6L, staff(UserRole.MODERATOR)))
+                .isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> run.service.updatePricingForImport(id, Money.parse("11.50"), null, 7L,
+                staff(UserRole.MODERATOR))).isInstanceOf(CatalogAccessDeniedException.class);
+        assertThat(run.history()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"createForImport", "updateCatalogForImport", "updatePricingForImport"})
+    void importCommandsRequireTheCallersTransaction(String name) {
+        var method = java.util.Arrays.stream(ProductService.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals(name)).findFirst().orElseThrow();
+        var transactional = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+
+        assertThat(transactional.propagation())
+                .isEqualTo(org.springframework.transaction.annotation.Propagation.MANDATORY);
+    }
+
+    @Test
+    void anImportCommandOutsideATransactionIsRefusedBeforeItTouchesTheCatalog() {
+        var run = new Run();
+        var factory = new org.springframework.aop.framework.ProxyFactory(run.service);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                new NoTransactionManager(),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource(false)));
+        var guarded = (ProductService) factory.getProxy();
+
+        assertThatThrownBy(() -> guarded.updateCatalogForImport(id, fields(false), 0L, staff(UserRole.ADMIN)))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        verifyNoInteractions(run.products, run.changes);
+    }
+
+    /** Spring's own transaction bookkeeping with no resource: no transaction is ever active when a call arrives. */
+    private static final class NoTransactionManager
+            extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
+        @Override protected Object doGetTransaction() { return new Object(); }
+        @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {}
+        @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {}
+        @Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {}
+    }
+
+    /** A fresh service and collaborators, so the view and import commands can be compared run by run. */
+    private final class Run {
+        final ProductRepository products = mock(ProductRepository.class);
+        final ProductChangeRepository changes = mock(ProductChangeRepository.class);
+        final UserRepository users = mock(UserRepository.class);
+        final CurrentPrices prices = mock(CurrentPrices.class);
+        final DiscountHistory discountHistory = mock(DiscountHistory.class);
+        final ProductService service = new ProductService(products, mock(CategoryRepository.class), changes, users,
+                Clock.fixed(Instant.parse("2026-10-05T00:00:00.123456789Z"), ZoneOffset.UTC), prices,
+                discountHistory, calendar);
+
+        Product editable(long version) {
+            var product = product(version);
+            when(products.findByIdForUpdate(id)).thenReturn(Optional.of(product));
+            return product;
+        }
+
+        void inserted(long version) {
+            var product = product(version);
+            when(products.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    org.mockito.ArgumentMatchers.anyBoolean(), any(), any())).thenReturn(1);
+            when(products.findById(id)).thenReturn(Optional.of(product));
+        }
+
+        private Product product(long version) {
+            var product = mock(Product.class);
+            var category = mock(Category.class);
+            when(category.id()).thenReturn(categoryId);
+            when(category.name()).thenReturn("Pain");
+            when(product.category()).thenReturn(category);
+            when(product.kind()).thenReturn(ProductKind.MEDICINE);
+            when(product.fields()).thenReturn(fields(false));
+            when(product.id()).thenReturn(id);
+            when(product.version()).thenReturn(version);
+            return product;
+        }
+
+        java.util.List<ProductChange> history() {
+            var saved = org.mockito.ArgumentCaptor.forClass(ProductChange.class);
+            verify(changes, org.mockito.Mockito.atLeast(0)).save(saved.capture());
+            return saved.getAllValues();
+        }
+
+        void assertNoViewWasBuilt() {
+            verifyNoInteractions(prices, discountHistory);
+            verify(changes, never()).findLatest(any(), any());
+            verify(users, never()).findById(any());
+        }
+    }
+
+    private static Money argMoney(String amount) {
+        return org.mockito.ArgumentMatchers.argThat(value -> value != null && value.compareTo(Money.parse(amount)) == 0);
+    }
+
     private Product editableProduct() {
         var product = mock(Product.class);
         var category = mock(Category.class);

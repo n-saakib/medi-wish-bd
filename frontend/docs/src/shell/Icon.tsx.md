@@ -26,3 +26,5 @@ Ticket 09 adds only the design `x` path for the recovery dialog Close button. Th
 Ticket 17 adds only the grid tile and verified-medicine review icons used by category and Product details views; the SVGs remain decorative and inherit the surrounding text color.
 
 Ticket 19 adds the design `search` path (circle and handle, as in `layout.js`) for the header search button, which supplies the accessible name "Search".
+
+Ticket 21 adds the design `upload` glyph (the Import file button) and `lock` glyph (the Moderator price notice).

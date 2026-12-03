@@ -31,3 +31,5 @@ Ticket 15 answers the real image-list request in the shared session fixture with
 Ticket 16 fixtures keep effectivePrice aligned with synthetic pricing responses. Mounted tests verify both chip forms, no-discount dash, exact percentage/flat editor copy for Admin and Moderator, absence of no-discount editor line, derived started/ended/actor history, and the Moderator permission note.
 
 The shared session fixture answers image-list GETs before custom Product replies, so every existing-Product case, including the Ticket 16 display scenarios, receives the accepted empty image list without falling through to an unrelated reply.
+
+Ticket 21 checks that the Products heading has the "Import" link (`btn btn-secondary`, `/staff/products/import`) before "New product".

@@ -64,7 +64,9 @@ export function ProductList() {
     end: Math.min(result.page * result.size + result.items.length, result.totalItems), total: result.totalItems,
   }) : null;
   return <main className="container page stack">
-    <div className="catalog-heading"><h1>{t('products')}</h1><Link className="btn btn-primary" href="/staff/products/new">{t('newProduct')}</Link></div>
+    <div className="catalog-heading"><h1>{t('products')}</h1><div className="row">
+      <Link className="btn btn-secondary" href="/staff/products/import">{t('import')}</Link>
+      <Link className="btn btn-primary" href="/staff/products/new">{t('newProduct')}</Link></div></div>
     {ready && <form className="card card-pad catalog-filters" onSubmit={apply}>
       <div className="field"><label htmlFor="product-search">{t('searchProducts')}</label>
         <input id="product-search" className="input" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /></div>

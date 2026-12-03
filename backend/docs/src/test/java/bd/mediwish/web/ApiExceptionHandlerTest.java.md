@@ -25,3 +25,5 @@ Ticket 16 checks both new conflict exceptions map to 409 with their exact extern
 Ticket 12 extends the real advice mapping matrix with five address failures and verifies bounded correlated errors without private values.
 
 The existing parameterized privacy and error-envelope assertions now include all three recovery exceptions.
+
+Ticket 21 adds the four import exceptions and the `uk_catalog_imports_creating_file` unique violation (23505 to IMPORT_ALREADY_APPLIED; 23514 stays INTERNAL_ERROR) to the mapping matrix, checks the exact English messages, and asserts that an oversized upload on either import path is `400 INVALID_REQUEST` (the failing probe controller also maps both import paths).
