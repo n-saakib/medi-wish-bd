@@ -13,6 +13,7 @@ const paths = {
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   upload: <path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16" />,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+  download: <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" />,
 };
 
 export type IconName = keyof typeof paths;

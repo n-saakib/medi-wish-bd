@@ -46,13 +46,18 @@ public class ProductService {
                                      boolean reviewRequired, int page, int size) {
         CategoryService.page(page, size);
         if (query != null && query.length() > 100) throw new InvalidCatalogException("q");
-        String pattern = query == null || query.isBlank() ? null : "%" + query.toLowerCase(java.util.Locale.ROOT)
-                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        String pattern = searchPattern(query);
         var found = products.search(pattern, categoryId, status == null ? null : status.name(),
                 reviewRequired ? true : null, PageRequest.of(page, size));
         var currentPrices = prices.forProducts(found.getContent());
         return new CatalogPage<>(found.getContent().stream().map(p -> summary(p, currentPrices.get(p.id()))).toList(),
                 page, size, found.getTotalElements());
+    }
+
+    /** Lower-cased literal LIKE pattern escaped with {@code !}; null when there is no search text. */
+    static String searchPattern(String query) {
+        return query == null || query.isBlank() ? null : "%" + query.toLowerCase(java.util.Locale.ROOT)
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

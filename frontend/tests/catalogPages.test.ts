@@ -727,6 +727,270 @@ describe('catalog lists', () => {
     expect(requiredElement(page, 'table').getAttribute('aria-label')).toBe(kind === 'products' ? 'Products' : 'Categories');
   });
 
+  describe('Products export', () => {
+    const csvHeaders = { 'Content-Type': 'text/csv;charset=UTF-8',
+      'Content-Disposition': 'attachment; filename="medi-wish-catalog-20200115.csv"' };
+    const xlsxHeaders = { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': 'attachment; filename="medi-wish-catalog-20200115.xlsx"' };
+    const exportFile = (path: string) => new Response('id\r\n',
+      { headers: new URL(path, 'http://test').searchParams.get('format') === 'xlsx' ? xlsxHeaders : csvHeaders });
+    let saved: string[] = [];
+
+    beforeEach(() => {
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
+      Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.removeAttribute('open'); } });
+      Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: () => 'blob:export' });
+      Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => undefined });
+      saved = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    /** A Products page listing `total` Products whose export requests are answered by `answer` and recorded. */
+    function exporting(answer: (path: string) => Response | Promise<Response> = exportFile, total = 3) {
+      const exports: string[] = [];
+      const { session } = source((path, init) => {
+        if (path.startsWith('/api/staff/products/export?')) { exports.push(path); return answer(path); }
+        if (path.startsWith('/api/staff/products?')) return Response.json({ items: total ? [product] : [], page: 0, size: 20, totalItems: total });
+        return fixture()(path, init);
+      });
+      return { exports, session };
+    }
+    const button = (root: ParentNode, label: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === label);
+    const exportButton = (page: HTMLElement) => button(page, 'Export')!;
+    const dialogOf = (page: HTMLElement) => requiredElement<HTMLDialogElement>(page, 'dialog');
+    const downloadButton = (page: HTMLElement) => dialogOf(page).querySelector<HTMLButtonElement>('.btn-primary')!;
+    const radio = (page: HTMLElement, value: string) => requiredElement<HTMLInputElement>(dialogOf(page), `input[value="${value}"]`);
+    async function openExport(page: HTMLElement) {
+      await act(async () => exportButton(page).click());
+    }
+    async function download(page: HTMLElement) {
+      await act(async () => downloadButton(page).click());
+      await settle();
+    }
+    const pageStatus = (page: HTMLElement) => [...page.querySelectorAll('[role="status"]')]
+      .filter((item) => !dialogOf(page).contains(item)).map((item) => item.textContent).join('|');
+
+    it('F-8 enables Export only once a list with Products is shown', async () => {
+      const list = deferred<Response>();
+      const { session } = source((path, init) => path.startsWith('/api/staff/products?') ? list.promise : fixture()(path, init));
+      const page = await renderWithSession(createElement(ProductList), session);
+      expect(exportButton(page).disabled).toBe(true);
+      await act(async () => list.resolve(Response.json({ items: [product], page: 0, size: 20, totalItems: 1 })));
+      await settle();
+      expect(exportButton(page).disabled).toBe(false);
+
+      const empty = await renderWithSession(createElement(ProductList), exporting(exportFile, 0).session);
+      expect(empty.textContent).toContain('No products yet.');
+      expect(exportButton(empty).disabled).toBe(true);
+    });
+
+    it.each([[1, '1 product matches the applied filters.'], [3, '3 products match the applied filters.']] as const)(
+      'F-9 opens a dialog for %s matching Products with CSV chosen', async (total, scope) => {
+        const page = await renderWithSession(createElement(ProductList), exporting(exportFile, total).session);
+        expect(dialogOf(page).open).toBe(false);
+        await openExport(page);
+        const dialog = dialogOf(page);
+        expect(dialog.open).toBe(true);
+        expect(dialog.className).toBe('profile-dialog');
+        expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Export products');
+        expect(dialog.textContent).toContain(scope);
+        expect(requiredElement(dialog, 'fieldset legend').textContent).toBe('Format');
+        expect([...dialog.querySelectorAll('label.choice')].map((label) => [label.textContent, label.className,
+          label.querySelector('input')!.checked])).toEqual([['CSV', 'choice is-selected', true], ['Excel (.xlsx)', 'choice', false]]);
+        expect(requiredElement(dialog, '.hint').textContent).toBe('Exports catalog fields only; no customer or order data.');
+        expect(downloadButton(page).textContent).toBe('Download export');
+        expect(requiredElement(dialog, '[role="status"]').textContent).toBe('');
+      });
+
+    it('F-10 exports the applied filters in the chosen format with one request', async () => {
+      const { exports, session } = exporting();
+      const page = await renderWithSession(createElement(ProductList), session);
+      setInputValue(page, '#product-search', 'Napa');
+      await act(async () => {
+        const status = requiredElement<HTMLSelectElement>(page, '#product-status');
+        status.value = 'NEEDS_PRICE'; status.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await submitForm(page);
+      await settle();
+      setInputValue(page, '#product-search', 'Unapplied');
+      await openExport(page);
+      await act(async () => radio(page, 'xlsx').click());
+      expect(radio(page, 'xlsx').closest('label')!.className).toBe('choice is-selected');
+      await download(page);
+      expect(exports).toEqual(['/api/staff/products/export?format=xlsx&q=Napa&status=NEEDS_PRICE']);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.xlsx']);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it('F-11 shows the busy state while pending and sends nothing more', async () => {
+      const answer = deferred<Response>();
+      const { exports, session } = exporting(() => answer.promise);
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await download(page);
+      const dialog = dialogOf(page);
+      expect(downloadButton(page).textContent).toBe('Preparing export…');
+      expect(downloadButton(page).disabled).toBe(true);
+      expect(requiredElement(dialog, '[role="status"]').textContent).toBe('Preparing export…');
+      expect(downloadButton(page).querySelector('[role="status"]')).toBeNull();
+      expect(button(dialog, 'Cancel')!.disabled).toBe(true);
+      expect([...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')].every((item) => item.disabled)).toBe(true);
+      await download(page);
+      await act(async () => button(dialog, 'Cancel')!.click());
+      const escape = new Event('cancel', { cancelable: true });
+      await act(async () => { dialog.dispatchEvent(escape); });
+      expect(escape.defaultPrevented).toBe(true);
+      expect(dialog.open).toBe(true);
+      expect(exports).toHaveLength(1);
+
+      await act(async () => answer.resolve(exportFile('?format=csv')));
+      await settle();
+      expect(exports).toHaveLength(1);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
+    });
+
+    it('F-12 saves the file once, closes and announces the download on the page', async () => {
+      const page = await renderWithSession(createElement(ProductList), exporting().session);
+      expect(pageStatus(page)).not.toContain('Export downloaded.');
+      await openExport(page);
+      await download(page);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
+      expect(dialogOf(page).open).toBe(false);
+      expect(document.activeElement).toBe(exportButton(page));
+      expect(pageStatus(page)).toContain('Export downloaded.');
+    });
+
+    it('F-13 keeps the dialog open with the refusal and lets the user retry', async () => {
+      let refuse = true;
+      const { exports, session } = exporting((path) => refuse
+        ? Response.json({ code: 'ACCESS_DENIED', message: 'x', requestId: 'r' }, { status: 403 }) : exportFile(path));
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await download(page);
+      const dialog = dialogOf(page);
+      expect(dialog.open).toBe(true);
+      expect(requiredElement(dialog, '[role="alert"]').textContent).toBe('You don’t have permission to do that.');
+      expect(document.activeElement).toBe(requiredElement(dialog, '[role="alert"]'));
+      expect(downloadButton(page).disabled).toBe(false);
+      expect(downloadButton(page).textContent).toBe('Download export');
+      expect(saved).toEqual([]);
+
+      refuse = false;
+      await download(page);
+      expect(exports).toHaveLength(2);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
+      expect(dialog.open).toBe(false);
+    });
+
+    it('F-11 sends one request for two clicks that land before the busy state renders', async () => {
+      const answer = deferred<Response>();
+      const { exports, session } = exporting(() => answer.promise);
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await act(async () => {
+        const target = downloadButton(page);
+        target.click();
+        expect(target.disabled).toBe(false);
+        target.click();
+      });
+      await settle();
+      expect(exports).toHaveLength(1);
+      await act(async () => answer.resolve(exportFile('?format=csv')));
+      await settle();
+      expect(exports).toHaveLength(1);
+      expect(saved).toEqual(['medi-wish-catalog-20200115.csv']);
+    });
+
+    it('starts a reopened dialog with CSV chosen after Excel was picked and cancelled', async () => {
+      const page = await renderWithSession(createElement(ProductList), exporting().session);
+      await openExport(page);
+      await act(async () => radio(page, 'xlsx').click());
+      expect(radio(page, 'xlsx').checked).toBe(true);
+      await act(async () => button(dialogOf(page), 'Cancel')!.click());
+      await openExport(page);
+      expect(radio(page, 'csv').checked).toBe(true);
+      expect(radio(page, 'csv').closest('label')!.className).toBe('choice is-selected');
+    });
+
+    it('starts a reopened dialog without the earlier refusal', async () => {
+      const page = await renderWithSession(createElement(ProductList), exporting(() =>
+        Response.json({ code: 'ACCESS_DENIED', message: 'x', requestId: 'r' }, { status: 403 })).session);
+      await openExport(page);
+      await download(page);
+      expect(dialogOf(page).querySelector('[role="alert"]')).not.toBeNull();
+      await act(async () => button(dialogOf(page), 'Cancel')!.click());
+      await openExport(page);
+      expect(dialogOf(page).querySelector('[role="alert"]')).toBeNull();
+      expect(downloadButton(page).disabled).toBe(false);
+      expect(downloadButton(page).textContent).toBe('Download export');
+    });
+
+    it('keeps the page in step when the browser closes the dialog itself', async () => {
+      const answer = deferred<Response>();
+      const { exports, session } = exporting(() => answer.promise);
+      const page = await renderWithSession(createElement(ProductList), session);
+      const closeNatively = async () => act(async () => {
+        dialogOf(page).removeAttribute('open');
+        dialogOf(page).dispatchEvent(new Event('close'));
+      });
+      await openExport(page);
+      await download(page);
+      await closeNatively();
+      expect(dialogOf(page).open).toBe(true);
+      expect(downloadButton(page).textContent).toBe('Preparing export…');
+      await act(async () => answer.resolve(exportFile('?format=csv')));
+      await settle();
+      expect(saved).toHaveLength(1);
+      expect(dialogOf(page).open).toBe(false);
+
+      await openExport(page);
+      await closeNatively();
+      expect(document.activeElement).toBe(exportButton(page));
+      await openExport(page);
+      expect(dialogOf(page).open).toBe(true);
+      expect(exports).toHaveLength(1);
+    });
+
+    it('saves nothing when the page was left before the export arrived', async () => {
+      const answer = deferred<Response>();
+      const { exports, session } = exporting(() => answer.promise);
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await download(page);
+      expect(exports).toHaveLength(1);
+      await unmountAll();
+      await act(async () => answer.resolve(exportFile('?format=csv')));
+      await settle();
+      expect(saved).toEqual([]);
+    });
+
+    it('names the dialog by its title and describes it by the matching count', async () => {
+      const page = await renderWithSession(createElement(ProductList), exporting(exportFile, 3).session);
+      await openExport(page);
+      expect(document.getElementById(dialogOf(page).getAttribute('aria-describedby')!)?.textContent)
+        .toBe('3 products match the applied filters.');
+    });
+
+    it('F-14 closes on Cancel and on Esc without a request', async () => {
+      const { exports, session } = exporting();
+      const page = await renderWithSession(createElement(ProductList), session);
+      await openExport(page);
+      await act(async () => button(dialogOf(page), 'Cancel')!.click());
+      expect(dialogOf(page).open).toBe(false);
+      expect(document.activeElement).toBe(exportButton(page));
+
+      await openExport(page);
+      expect(dialogOf(page).open).toBe(true);
+      await act(async () => { dialogOf(page).dispatchEvent(new Event('cancel', { cancelable: true })); });
+      expect(dialogOf(page).open).toBe(false);
+      expect(document.activeElement).toBe(exportButton(page));
+      expect(exports).toEqual([]);
+      expect(saved).toEqual([]);
+    });
+  });
+
   it.each(['Add category', 'Edit'])('focuses the name field after %s and returns focus to it on Cancel', async (label) => {
     const { session } = source((path) => {
       if (path.startsWith('/api/staff/categories?')) return Response.json({ items: [category], page: 0, size: 20, totalItems: 1 });

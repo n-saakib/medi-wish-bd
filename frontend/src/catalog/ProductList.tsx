@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
@@ -9,7 +9,9 @@ import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { createCatalogClient, formatTaka, type Category, type Page, type ProductFilter, type ProductSummary,
   type ProductStatus } from '../lib/catalog';
 import { Alert } from '../shell/Alert';
+import { Icon } from '../shell/Icon';
 import { usePagerFocus } from '../shell/usePagerFocus';
+import { ProductExportDialog } from './ProductExportDialog';
 
 export function ProductList() {
   const t = useTranslations('catalog');
@@ -31,6 +33,9 @@ export function ProductList() {
   const [retry, setRetry] = useState(0);
   const reload = useCallback(() => setRetry((value) => value + 1), []);
   const { pager, markTurn } = usePagerFocus(result);
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!ready) return;
@@ -66,7 +71,10 @@ export function ProductList() {
   return <main className="container page stack">
     <div className="catalog-heading"><h1>{t('products')}</h1><div className="row">
       <Link className="btn btn-secondary" href="/staff/products/import">{t('import')}</Link>
+      <button ref={exportButton} type="button" className="btn btn-secondary" disabled={!result || result.totalItems === 0}
+        onClick={() => { setExported(false); setExporting(true); }}><Icon name="download" />{t('export')}</button>
       <Link className="btn btn-primary" href="/staff/products/new">{t('newProduct')}</Link></div></div>
+    <p className="sr-only" role="status">{exported ? t('exportDone') : ''}</p>
     {ready && <form className="card card-pad catalog-filters" onSubmit={apply}>
       <div className="field"><label htmlFor="product-search">{t('searchProducts')}</label>
         <input id="product-search" className="input" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /></div>
@@ -112,5 +120,7 @@ export function ProductList() {
           onClick={() => { markTurn(); setFilter({ ...filter, page: result.page + 1 }); }}>{t('next')}</button>
       </div></div>
     </div>}
+    <ProductExportDialog open={exporting} filter={filter} total={result?.totalItems ?? 0}
+      onClose={() => { setExporting(false); exportButton.current?.focus(); }} onDone={() => setExported(true)} />
   </main>;
 }

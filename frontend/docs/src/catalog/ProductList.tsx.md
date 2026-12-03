@@ -23,3 +23,7 @@ The Discount column renders the server-selected Category/Product percentage or f
 ## Ticket 21
 
 The Products heading row has a second link, "Import" (`btn btn-secondary`), to `/staff/products/import`, before "New product".
+
+## Ticket 22
+
+The heading holds three actions in one wrapping `.row`: **Import** (Ticket 21), **Export** (secondary, download icon) and **New product**. Export is disabled while the list loads, after a failed read and when no Product matches. It opens [`ProductExportDialog`](ProductExportDialog.tsx.md) with the **applied** filter (typed but unapplied inputs are never exported) and the list's total. Closing the dialog returns focus to Export; a successful download sets a visually hidden page-level `role="status"` to “Export downloaded.”, cleared when the dialog is opened again. No URL or router change is made.

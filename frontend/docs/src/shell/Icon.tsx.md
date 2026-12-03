@@ -28,3 +28,5 @@ Ticket 17 adds only the grid tile and verified-medicine review icons used by cat
 Ticket 19 adds the design `search` path (circle and handle, as in `layout.js`) for the header search button, which supplies the accessible name "Search".
 
 Ticket 21 adds the design `upload` glyph (the Import file button) and `lock` glyph (the Moderator price notice).
+
+Ticket 22 adds the design's `download` arrow for the Products page **Export** button and the export dialog's **Download export** button; both buttons carry their text name.

@@ -41,6 +41,13 @@ class ProductServiceTest {
     private final UUID categoryId = UUID.fromString("83a4290b-a567-4c30-a2ef-1ed8b1ba8930");
 
     @Test
+    void theSearchPatternIsALowerCaseLiteralLikeExpression() {
+        assertThat(ProductService.searchPattern(null)).isNull();
+        assertThat(ProductService.searchPattern("  ")).isNull();
+        assertThat(ProductService.searchPattern("100%_A!")).isEqualTo("%100!%!_a!!%");
+    }
+
+    @Test
     void catalogAndPricingWritesUseThePersistedTimestampPrecision() {
         var product = editableProduct();
         var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,

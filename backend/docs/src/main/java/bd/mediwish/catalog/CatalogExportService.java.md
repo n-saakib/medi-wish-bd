@@ -1,0 +1,7 @@
+# `CatalogExportService.java`
+
+Package-private `@Service` that writes every Product matching the staff Products list filters to a temporary file. Inputs are validated by the controller through `CatalogRequests`.
+
+`export(format, query, categoryId, status, reviewRequired)` runs in one read-only `REPEATABLE_READ` transaction, so the file is a consistent snapshot while staff edit Products. It creates `medi-wish-catalog-*.<ext>` with `Files.createTempFile`, writes the header row, then reads `ProductRepository.search` pages of `BATCH` = 500 in the list order (`lower(name)`, `id`), using `ProductService.searchPattern` for the same literal search. After each page it clears the `EntityManager`, so heap stays flat for any row count (D3: no row cap). The output stream and the sink are separate try-with-resources resources, so the stream is closed even when `CatalogExportSink.open` throws (for example while writing the CSV byte-order mark), and the file can then be deleted on Windows. On an `IOException` or runtime failure it deletes the file (ignoring a delete failure) and rethrows, wrapping `IOException` in `UncheckedIOException`. The caller sends and deletes the returned file.
+
+`fileName(format)` is `medi-wish-catalog-YYYYMMDD.<ext>` with the Asia/Dhaka business date from `DiscountCalendar.today()`: ASCII only, no user input. No log statements, audit table or configuration property are added.
