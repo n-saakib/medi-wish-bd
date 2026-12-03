@@ -10,7 +10,8 @@ Ticket 19 T6 regression, security and keyboard tests for the header box and `/se
 - **E2E-19-20** (`@t19-ui @security`) a Product name and description with markup are text in suggestions and cards; a markup query is text in the heading, empty state and after a reload, and nothing executes.
 - **E2E-19-21** (`@t19-ui @regression`) typing a new query aborts the held older request (`ERR_ABORTED`) and the newer one succeeds.
 - **E2E-19-22** (`@t19-ui`) arrows move `aria-selected` and `aria-activedescendant` while focus stays in the input, and Enter opens the active Product; Escape closes the list and keeps the text, ArrowDown reopens it, Tab reaches the Search button and Enter on it opens `/search`.
+- **E2E-19-28** (`@security`) a registered Customer searches on `/search` (the session entry holds the text), then signs out from `/account`: on `/` the header box is empty and the `mediwish.search` entry is gone. A second Customer then registered in the same browser context sees an empty box and the prompt on `/search`, no stored entry, and the first text nowhere in the page.
 
-Tags: `@t19`, `@t19-T6` plus the per-test tags above (10 tests per project).
+Tags: `@t19`, `@t19-T6` plus the per-test tags above (11 tests per project).
 
 Written test-first on 2026-12-01; the implementation is now present, and current results are in the [Ticket 19 E2E report](../../ticket-19-e2e.md).

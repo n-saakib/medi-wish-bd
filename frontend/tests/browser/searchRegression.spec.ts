@@ -8,6 +8,7 @@ import {
   type PriceBucket, type SearchSort,
 } from './searchSupport';
 import { apiLog, apiResponseCount, seedCategory, watchForInjection } from './storefrontSupport';
+import { register, syntheticCustomer } from './support';
 import { frontendUrl } from './testApi';
 
 /**
@@ -367,3 +368,28 @@ test.describe('E2E-19-22 keyboard', () => {
     await expect(search.cards).toHaveCount(3);
   });
 });
+
+test('E2E-19-28 signing out forgets the search, so the next person on the device does not see it',
+  t6('@security'), async ({ page }) => {
+    const first = syntheticCustomer();
+    await register(page, first);
+    await openSearch(page, '/search');
+    const ui = searchUi(page);
+    const text = word();
+    await searchFor(page, text);
+    await settle(page);
+    expect(await storedSearch(page)).toMatchObject({ q: text });
+
+    await page.goto('/account');
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveURL('/');
+    await expect(ui.input).toHaveValue('');
+    expect(await storedSearch(page)).toBeNull();
+
+    await register(page, syntheticCustomer());
+    await openSearch(page, '/search');
+    await expect(ui.input).toHaveValue('');
+    await expect(ui.prompt).toBeVisible();
+    expect(await storedSearch(page)).toBeNull();
+    expect(await page.content()).not.toContain(text);
+  });

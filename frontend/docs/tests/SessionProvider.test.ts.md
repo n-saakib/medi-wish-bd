@@ -15,5 +15,6 @@ Unit coverage for [`SessionProvider`](../src/auth/SessionProvider.tsx.md), its r
 - **Redirect rules:** no redirect while restoring; the account guard sends signed-out visitors to `/sign-in`, stays while signed in or signing out, and goes to `/` after either sign-out result; the guest guard sends signed-in users to `/account`.
 - **Staff routing table:** one table checks all nine combinations of the three guards (`guest`, `account`, `staff`) with a signed-out visitor, a Customer and a staff session (`guest` sends staff to `/staff`; `staff` sends a Customer to `/account`), and every guard stays while restoring; a staff page sends a visitor to `/sign-in`, not home, after sign-out.
 - **Staff access:** the staff flag is shared from the restore and from sign-in, and sign-out clears it.
+- **Search cleared when a session ends:** after a stored search, a confirmed and an unconfirmed sign-out, a protected request still `401` and a restore that finds an expired session each leave `readSearch()` equal to `emptySearch` and no `mediwish.search` entry; sign-in, an empty restore and a non-401 request failure keep the search.
 
 On 2026-09-27 this suite passed as part of `npm run test:unit`.

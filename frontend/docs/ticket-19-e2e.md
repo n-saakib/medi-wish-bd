@@ -13,7 +13,7 @@ Test-first preparation on 2026-12-01 in `ticket-19-flexible-search`, at revision
   - Every invalid body or field is `400 INVALID_REQUEST` with exactly `code`, `message`, `requestId`. An unknown category is `200` with no items.
 - **Header box.** One `role="search"` form in the store header. Two or more typed characters show up to five suggestions and "See all results" after a 250 ms pause; a new input cancels the request in flight and a late older response never wins.
 - **Results page.** `/search` keeps the URL exactly `/search`, with category, price and sort selects, a Previous/Next button pager, prompt, loading, empty and error states. A filter or new query returns to page 1; a reload keeps everything.
-- **Privacy.** The search text exists only in the POST body and the `sessionStorage` entry `mediwish.search`: never in a URL, cookie, `localStorage`, history state, console line or API log.
+- **Privacy.** The search text exists only in the POST body and the `sessionStorage` entry `mediwish.search`: never in a URL, cookie, `localStorage`, history state, console line or API log. Signing out (or an expired session) clears that entry and the header box.
 
 ## Files
 
@@ -22,7 +22,7 @@ Test-first preparation on 2026-12-01 in `ticket-19-flexible-search`, at revision
 | [searchSupport.ts](tests/browser/searchSupport.ts.md) and its [unit test](tests/searchSupport.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
 | [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) | E2E-19-01, 03, 05, 07 | `@t19 @t19-T5 @t19-api` |
 | [searchPages.spec.ts](tests/browser/searchPages.spec.ts.md) | E2E-19-08…16 | `@t19 @t19-T5 @t19-ui` |
-| [searchRegression.spec.ts](tests/browser/searchRegression.spec.ts.md) | E2E-19-17…22 | `@t19 @t19-T6` plus per-test tags |
+| [searchRegression.spec.ts](tests/browser/searchRegression.spec.ts.md) | E2E-19-17…22, 28 | `@t19 @t19-T6` plus per-test tags |
 | [searchSmoke.spec.ts](tests/browser/searchSmoke.spec.ts.md) | E2E-19-23 | `@t19 @t19-T7 @t19-ui @smoke` |
 | [searchA11y.spec.ts](tests/browser/searchA11y.spec.ts.md) | E2E-19-24, 25 | `@t19 @t19-T7 @t19-ui` |
 | [searchResources.spec.ts](tests/browser/searchResources.spec.ts.md) | E2E-19-26 | `@t19 @t19-T7 @resources` plus `@t19-api` or `@t19-ui` per test |
@@ -41,7 +41,7 @@ Cross-story tags:
 | `@cross-16-19` | E2E-19-05 and 10 |
 | `@cross-17-19` | E2E-19-05 |
 
-Each id is split into focused tests whose titles start with the id. 42 tests per browser project, 84 across `chrome` and `msedge`: `@t19-T5` 48, `@t19-T6` 20, `@t19-T7` 14, `@t19-T8` 2. On 2026-12-03 the API spec was cut to the cases the backend `PublicSearchIT` does not already prove (E2E-19-02, 04 and 06 and most of 03, 05 and 07 moved out as duplicates), and E2E-19-26 kept only its browser test; see [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) and [searchResources.spec.ts](tests/browser/searchResources.spec.ts.md).
+Each id is split into focused tests whose titles start with the id. 43 tests per browser project, 86 across `chrome` and `msedge`: `@t19-T5` 48, `@t19-T6` 22, `@t19-T7` 14, `@t19-T8` 2. On 2026-12-03 the API spec was cut to the cases the backend `PublicSearchIT` does not already prove (E2E-19-02, 04 and 06 and most of 03, 05 and 07 moved out as duplicates), and E2E-19-26 kept only its browser test; see [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) and [searchResources.spec.ts](tests/browser/searchResources.spec.ts.md).
 
 ## Targeting during development
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   initialSessionState,
   sessionReducer,
@@ -23,6 +23,7 @@ import {
   sessionBody,
   signedInUser,
 } from './fakeApi';
+import { emptySearch, readSearch, resetSearchForTests, searchStorageKey, writeSearch } from '../src/storefront/searchState';
 import { createSessionSource, renderWithSession, unmountAll } from './renderWithSession';
 
 // jsdom has no Web Locks; the fake gives the real session client the cross-tab lock a secure context has.
@@ -327,5 +328,61 @@ describe('SessionProvider staff access', () => {
     await act(async () => session.current().signOut());
 
     expect(session.current()).toMatchObject({ profile: null, staff: null });
+  });
+});
+
+describe('SessionProvider clears the search when a session ends', () => {
+  const searched = () => {
+    writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    expect(sessionStorage.getItem(searchStorageKey)).not.toBeNull();
+  };
+  const expectCleared = () => {
+    expect(readSearch()).toEqual(emptySearch);
+    expect(sessionStorage.getItem(searchStorageKey)).toBeNull();
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    resetSearchForTests();
+  });
+
+  it.each([
+    ['a confirmed sign-out', vi.fn().mockResolvedValue(undefined)],
+    ['an unconfirmed sign-out', vi.fn().mockRejectedValue(new Error('private failure detail'))],
+  ])('on %s', async (_, signOut) => {
+    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), signOut }));
+    searched();
+    await act(async () => session.current().signOut());
+    expectCleared();
+  });
+
+  it('when a protected request is still unauthorized', async () => {
+    const session = await mountProvider(createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
+      authenticatedFetch: vi.fn().mockRejectedValue(expired),
+    }));
+    searched();
+    await act(async () => {
+      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toBe(expired);
+    });
+    expectCleared();
+  });
+
+  it('when the restore finds an expired session', async () => {
+    searched();
+    await mountProvider(createSessionSource({ restoreSession: vi.fn().mockRejectedValue(expired) }));
+    expectCleared();
+  });
+
+  it('but keeps it across sign-in, a missing session and other failures', async () => {
+    searched();
+    const session = await mountProvider(createSessionSource({
+      authenticatedFetch: vi.fn().mockRejectedValue(new ApiError('INTERNAL_ERROR', 500)),
+    }));
+    await act(async () => { await session.current().signIn('customer@example.test', 'synthetic-password'); });
+    await act(async () => {
+      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toThrow();
+    });
+    expect(readSearch()).toMatchObject({ q: 'private medicine search', sort: 'PRICE_ASC' });
   });
 });

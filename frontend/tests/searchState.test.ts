@@ -4,7 +4,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  emptySearch, parseStoredSearch, readSearch, resetSearchForTests, searchStorageKey, subscribeSearch, useSearchState, writeSearch,
+  clearSearch, emptySearch, parseStoredSearch, readSearch, resetSearchForTests, searchStorageKey, subscribeSearch, useSearchState, writeSearch,
 } from '../src/storefront/searchState';
 
 const categoryId = '5f0e1b7a-9a7d-4f0f-8c33-2a7f6c9d2b02';
@@ -30,6 +30,18 @@ describe('search state store', () => {
     expect(stored()).toEqual({ ...emptySearch, q: 'napa' });
     expect(localStorage.length).toBe(0);
     expect(document.cookie).toBe('');
+  });
+
+  it('clears the state in memory and in sessionStorage and tells subscribers', () => {
+    writeSearch({ q: 'napa', categoryId, page: 2 });
+    const listener = vi.fn();
+    subscribeSearch(listener);
+    clearSearch();
+    expect(readSearch()).toEqual(emptySearch);
+    expect(sessionStorage.getItem(searchStorageKey)).toBeNull();
+    expect(listener).toHaveBeenCalledOnce();
+    resetSearchForTests();
+    expect(readSearch()).toEqual(emptySearch);
   });
 
   it('loads the stored state once', () => {

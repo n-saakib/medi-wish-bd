@@ -8,7 +8,8 @@ import { publicIdPattern } from '../lib/publicCards';
 
 /**
  * The one search state shared by the header box and `/search`: kept in memory and in one `sessionStorage` entry so a
- * reload keeps it. It is never put in a URL, a cookie or local storage (the text is a medicine search).
+ * reload keeps it. It is never put in a URL, a cookie or local storage (the text is a medicine search), and it is
+ * cleared when a session ends, so the next person on a shared device does not see it.
  */
 export type SearchState = { q: string; categoryId: string | null; price: SearchPrice; sort: SearchSort; page: number };
 export const searchStorageKey = 'mediwish.search';
@@ -57,6 +58,17 @@ export function writeSearch(change: Partial<SearchState>): void {
     sessionStorage.setItem(searchStorageKey, JSON.stringify(next));
   } catch {
     // Storage blocked or full: the search still works for this page view.
+  }
+  for (const listener of listeners) listener();
+}
+
+/** Forgets the search in memory and in `sessionStorage`; the header box and `/search` show the empty state. */
+export function clearSearch(): void {
+  current = emptySearch;
+  try {
+    sessionStorage.removeItem(searchStorageKey);
+  } catch {
+    // Storage blocked: nothing was stored.
   }
   for (const listener of listeners) listener();
 }

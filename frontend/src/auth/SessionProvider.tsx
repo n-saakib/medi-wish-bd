@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { usePathname } from 'next/navigation';
 import { ApiError } from '../lib/api';
 import { authenticatedFetch, restoreSession, signIn, signOut, type SessionClient, type SessionUser } from '../lib/session';
+import { clearSearch } from '../storefront/searchState';
 
 export type SessionSource = Pick<SessionClient, 'signIn' | 'restoreSession' | 'signOut' | 'authenticatedFetch'>;
 
@@ -127,7 +128,10 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
         dispatch(restored ? { type: 'restore-success', profile: restored.user, staff: restored.staff } : { type: 'restore-empty' });
       },
       (reason: unknown) => {
-        if (mounted) dispatch({ type: 'restore-error', notice: isSessionExpired(reason) ? 'sessionExpired' : 'restoreError' });
+        if (!mounted) return;
+        // An expired session's search belongs to whoever used it, not to the next visitor.
+        if (isSessionExpired(reason)) clearSearch();
+        dispatch({ type: 'restore-error', notice: isSessionExpired(reason) ? 'sessionExpired' : 'restoreError' });
       },
     );
     return () => {
@@ -150,6 +154,8 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
 
   const signOutOfSession = useCallback(async () => {
     sessionChanges.current += 1;
+    // The local session ends whether or not the server confirms, so its search goes now.
+    clearSearch();
     dispatch({ type: 'signout-start' });
     try {
       await source.signOut();
@@ -163,7 +169,10 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
   const expireWhenUnauthorized = useCallback(<T,>(request: () => Promise<T>): Promise<T> => {
     const changesAtStart = sessionChanges.current;
     return request().catch((reason: unknown) => {
-      if (isSessionExpired(reason) && sessionChanges.current === changesAtStart) dispatch({ type: 'expire' });
+      if (isSessionExpired(reason) && sessionChanges.current === changesAtStart) {
+        clearSearch();
+        dispatch({ type: 'expire' });
+      }
       throw reason;
     });
   }, []);
