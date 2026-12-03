@@ -8,4 +8,4 @@ Ticket 19 T7 smoke on the real jar, PostgreSQL and the built Next server.
 
 Tags: `@t19`, `@t19-T7`, `@t19-ui`, `@smoke`. It runs in the cumulative `--grep @smoke` set or alone with `--grep "E2E-19-23"`.
 
-Written test-first on 2026-12-01 before the search route, header box and `/search` page existed; it is expected to fail until Ticket 19 is implemented. It has not been run against a browser yet; see the [Ticket 19 E2E report](../../ticket-19-e2e.md).
+Written test-first on 2026-12-01; the implementation is now present, and current results are in the [Ticket 19 E2E report](../../ticket-19-e2e.md).

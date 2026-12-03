@@ -5,7 +5,7 @@ import { frontendUrl } from './testApi';
 
 /**
  * Ticket 19 T7 smoke (E2E-19-23): type, see a suggestion, open `/search`, open the Product, and one rejected API call,
- * all within 30 s. Test-first: the header has no search box yet.
+ * all within 30 s.
  */
 test('E2E-19-23 search smoke: suggestion, results page, Product page and a rejected one-letter query',
   { tag: ['@t19', '@t19-T7', '@t19-ui', '@smoke'] }, async ({ page, actors, api }) => {

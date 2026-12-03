@@ -9,7 +9,7 @@ Strict parser for the `POST /api/products/search` JSON body (Ticket 19, P6, P7, 
 - `escapeLike(String)`: escapes the backslash first, then `%` and `_`, for SQL `escape '\'`.
 - `Search`: the normalized request. `prefix()` and `contains()` add the wildcards outside the escaped text; `fuzzy()` is true from 4 characters, `searchDescription()` from 3.
 - `PriceBucket`: inclusive two-decimal bounds passed to SQL as text: `ANY` none, `UNDER_100` max `99.99`, `FROM_100_TO_500` `100.00`–`500.00`, `OVER_500` min `500.01`.
-- Constants: `SIMILARITY_THRESHOLD = 0.45` and `FUZZY_MIN = 4`, confirmed by the T1 experiment. The threshold is the only `double` in the feature.
+- Constants: `SIMILARITY_THRESHOLD = 0.45` and `FUZZY_MIN = 4`; the threshold separates the typo and negative fixtures of `PublicSearchRelevanceIT`, and shorter queries have too few trigrams to typo-match without noise. The threshold is the only `double` in the feature.
 
 Separators are replaced before trimming, so a leading or trailing non-breaking space is removed too.
 

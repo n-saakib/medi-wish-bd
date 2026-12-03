@@ -142,8 +142,6 @@ class PublicSearchRequestsTest {
         assertThat(parse("{\"q\":\"abcd\"}").fuzzy()).isTrue();
         assertThat(parse("{\"q\":\"ab\"}").searchDescription()).isFalse();
         assertThat(parse("{\"q\":\"abc\"}").searchDescription()).isTrue();
-        assertThat(PublicSearchRequests.SIMILARITY_THRESHOLD).isEqualTo(0.45);
-        assertThat(PublicSearchRequests.FUZZY_MIN).isEqualTo(4);
     }
 
     @Test

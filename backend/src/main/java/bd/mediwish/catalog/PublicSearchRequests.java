@@ -11,10 +11,10 @@ final class PublicSearchRequests {
     static final int MIN_QUERY = 2;
     static final int MAX_QUERY = 100;
     static final int MAX_PAGE = 9;
-    /** Confirmed by the Ticket 19 T1 experiment. */
+    /** Shorter queries have too few trigrams to typo-match without noise. */
     static final int FUZZY_MIN = 4;
     static final int DESCRIPTION_MIN = 3;
-    /** Confirmed by the Ticket 19 T1 experiment (valid window 0.429–0.571 on the fixture). */
+    /** {@code word_similarity} cut-off; separates the typo and negative fixtures of {@code PublicSearchRelevanceIT}. */
     static final double SIMILARITY_THRESHOLD = 0.45;
 
     private PublicSearchRequests() {}

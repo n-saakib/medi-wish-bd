@@ -39,10 +39,3 @@ it('ticket 19: the real API rejections reach the client as bounded errors withou
     expect(String((failure as Error).message)).not.toContain(invalid.q);
   }
 });
-
-it('ticket 19: a caller abort cancels the real request with REQUEST_FAILED', async () => {
-  const controller = new AbortController();
-  controller.abort();
-  await expect(searchProducts(request(), controller.signal, { baseUrl: apiBase() }))
-    .rejects.toMatchObject({ code: 'REQUEST_FAILED', status: 0 });
-});

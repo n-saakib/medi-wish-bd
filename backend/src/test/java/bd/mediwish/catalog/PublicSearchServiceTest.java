@@ -48,8 +48,9 @@ class PublicSearchServiceTest {
         when(products.countSearchListed("na_pa", "na\\_pa%", "%na\\_pa%", true, true, 0.45, categoryId.toString(),
                 "100.00", "500.00", TODAY)).thenReturn(100L);
         when(products.searchListedIds("na_pa", "na\\_pa%", "%na\\_pa%", true, true, 0.45, categoryId.toString(),
-                "100.00", "500.00", TODAY, "PRICE_DESC", SIZE, 2 * SIZE)).thenReturn(List.of());
+                "100.00", "500.00", TODAY, "PRICE_DESC", SIZE, 2 * SIZE)).thenReturn(List.of(UUID.randomUUID()));
 
+        // The ranked id is not loaded as a Product here, so the page has no card.
         var page = service.search(request);
 
         verify(products).countSearchListed("na_pa", "na\\_pa%", "%na\\_pa%", true, true, 0.45,

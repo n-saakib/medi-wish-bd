@@ -5,7 +5,7 @@ import {
   type PublicCard, type PublicImage, type PublicPrice,
 } from './publicCards';
 
-export type { PublicCard, PublicImage, PublicDiscount, PublicPrice } from './publicCards';
+export type { PublicCard, PublicImage, PublicPrice } from './publicCards';
 export { publicCatalogMaxJsonBytes } from './publicCards';
 
 export type PublicCategory = { id: string; name: string };
@@ -19,7 +19,6 @@ export type PublicProductDetails = {
 };
 
 const defaultApiUrl = 'http://127.0.0.1:8080';
-const requestIdPattern = publicIdPattern;
 
 function projectCategory(value: unknown): PublicCategory | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || !publicIdPattern.test(value.id) || !boundedText(value.name, 80)) return undefined;
@@ -81,7 +80,7 @@ async function readPublicResponse<T>(response: Response, project: (body: unknown
       const body = await readJsonResponse(response.clone());
       const requestId = response.headers.get('X-Request-ID');
       if (isRecord(body) && body.code === 'NOT_FOUND' && typeof body.requestId === 'string'
-        && requestIdPattern.test(body.requestId) && body.requestId === requestId) return null;
+        && publicIdPattern.test(body.requestId) && body.requestId === requestId) return null;
     } catch {
       // Keep malformed, oversized and unreadable error responses on the bounded error path below.
     }

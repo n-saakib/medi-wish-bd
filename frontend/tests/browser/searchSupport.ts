@@ -18,9 +18,7 @@ import { apiUrl, checkedTarget, psql } from './testApi';
 
 export const searchRoute = '/api/products/search';
 export const searchStorageKey = 'mediwish.search';
-export const suggestionLimit = 5;
-export const maxSearchPage = 9;
-export const searchPageKeys = ['items', 'page', 'size', 'totalItems'];
+const searchPageKeys = ['items', 'page', 'size', 'totalItems'];
 export type PriceBucket = 'ANY' | 'UNDER_100' | 'FROM_100_TO_500' | 'OVER_500';
 export type SearchSort = 'BEST_MATCH' | 'PRICE_ASC' | 'PRICE_DESC';
 export type SearchRequest = { q: string; categoryId?: string | null; price?: PriceBucket; sort?: SearchSort; page?: number };
@@ -84,7 +82,7 @@ export function typo(text: string): string {
  * Asserts a successful search page: public headers (`expectPublicJson`), exact keys, `size` 24, the requested `page`,
  * a non-negative integer `totalItems`, at most 24 public cards with unique ids. Returns the body.
  */
-export async function expectSearchPage(response: APIResponse, page = 0): Promise<SearchPage> {
+async function expectSearchPage(response: APIResponse, page = 0): Promise<SearchPage> {
   const body = await expectPublicJson<SearchPage>(response);
   expect(Object.keys(body).sort(), 'search page keys').toEqual(searchPageKeys);
   expect(body.size).toBe(storefrontPageSize);
@@ -147,7 +145,7 @@ export function seedSearchProduct(admin: ApiActor, categoryId: string, fields: R
  * count. The inputs are checked before the schema is read and before any SQL is built; the mark appears only inside
  * the `md5` calls. Filler words use only the letters `g`–`v`.
  */
-export function searchCatalogSql(categoryId: string, mark: string, count: number): string {
+function searchCatalogSql(categoryId: string, mark: string, count: number): string {
   if (!/^[a-z]{10}$/.test(mark)) throw new Error('seedSearchCatalog accepts only a mark of 10 lower-case letters');
   if (!lowerUuid.test(categoryId)) throw new Error('seedSearchCatalog accepts only a lower-case category UUID');
   if (!Number.isInteger(count) || count < 1 || count > 2000) throw new Error('seedSearchCatalog inserts 1 to 2000 rows');

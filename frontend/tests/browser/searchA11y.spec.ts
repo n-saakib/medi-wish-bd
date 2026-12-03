@@ -9,7 +9,7 @@ import { apiUrl, frontendUrl } from './testApi';
 
 /**
  * Ticket 19 T7 accessibility and layout specs (E2E-19-24, 25) for the header box and `/search`. One shared fixture: 25
- * Products whose names start with one `word()` (two result pages). Test-first: the header has no search box yet.
+ * Products whose names start with one `word()` (two result pages).
  */
 const t7 = { tag: ['@t19', '@t19-T7', '@t19-ui'] };
 

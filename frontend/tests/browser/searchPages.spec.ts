@@ -17,7 +17,7 @@ import { apiUrl, frontendUrl } from './testApi';
 /**
  * Ticket 19 T5 page specs (E2E-19-08…16): the header search box and the `/search` page against the real jar and Next.
  * Every query is a `word()` (E2E plan §2) and never appears in a title. Each test asserts the header box is visible
- * before it asks the API for expected values. Test-first: the header has no search box yet.
+ * before it asks the API for expected values.
  */
 const t5 = (...extra: string[]) => ({ tag: ['@t19', '@t19-T5', '@t19-ui', ...extra] });
 

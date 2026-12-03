@@ -2,14 +2,13 @@
 
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef } from 'react';
-import { normalizeQuery, searchMaxPages, type SearchPrice, type SearchSort } from '../lib/productSearch';
+import { normalizeQuery, searchMaxPages, searchPageSize, type SearchPrice, type SearchSort } from '../lib/productSearch';
 import type { PublicCategory } from '../lib/storefront';
 import { EmptyState } from './EmptyState';
 import { ProductCard } from './ProductCard';
 import { useSearchState, writeSearch, type SearchState } from './searchState';
 import { useProductSearch } from './useProductSearch';
 
-const pageSize = 24;
 const priceOptions: [SearchPrice, string][] = [
   ['ANY', 'priceAny'], ['UNDER_100', 'priceUnder100'], ['FROM_100_TO_500', 'price100To500'], ['OVER_500', 'priceOver500'],
 ];
@@ -66,7 +65,7 @@ export function SearchResults({ categories }: { categories: PublicCategory[] }) 
     );
   }
 
-  const totalPages = data ? Math.min(Math.ceil(data.totalItems / pageSize), searchMaxPages) : 0;
+  const totalPages = data ? Math.min(Math.ceil(data.totalItems / searchPageSize), searchMaxPages) : 0;
   return (
     <main className="container page">
       <h1 className="mb-0">{t('resultsFor', { query })}</h1>

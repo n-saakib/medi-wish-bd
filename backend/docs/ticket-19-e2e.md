@@ -9,7 +9,7 @@ These tests were written test-first on 2026-12-01 in `ticket-19-flexible-search`
 | `PublicSearchRegressionIT` | `integration`, `regression`, `security` | 5 cases: visibility, freshness, log privacy, markup, overlap |
 | `PublicSearchQueriesIT` | `integration` | 2 cases: statement counts, payload size, short-query timings |
 | `SearchMigrationIT` | `integration`, `migration` | 3 cases: empty, occupied and repeated migration |
-| `SearchCatalogFixtureTest` | unit | the relevance fixture is well-formed |
+| `SearchCatalogFixtureTest` | unit | filler rows cannot match a relevance query; word and typo helpers |
 
 **`PublicSearchIT`**
 - The page is exactly `{items, page, size: 24, totalItems}`; cards equal the Ticket 17 category-page cards and every `price` equals the price route. Responses carry `no-store`, `X-Request-ID`, no cookie and never echo the query. Omitted fields equal their defaults (`categoryId: null`, `ANY`, `BEST_MATCH`, page 0).
@@ -50,6 +50,8 @@ Through the plan's `backend.ps1` (which sets the guarded `TEST_DB_*` role on a t
 Never use port 5432 or `medi_wish_dev`, and never run `mvnw clean` in the main checkout.
 
 ## Verification
+
+2026-12-03 at `1df947b` plus the uncommitted review trim, JDK 25.0.4.1, cluster 55433: `backend.ps1 -Label t19-review-it -MavenArgs '-o verify -Dit.test=PublicSearch*IT,SearchMigrationIT -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false'` ran 27 tests (`PublicSearchIT` 13, `PublicSearchQueriesIT` 2, `PublicSearchRegressionIT` 5, `PublicSearchRelevanceIT` 4, `SearchMigrationIT` 3) with 0 failures, errors or skips, and dropped its role and schema. The focused unit run `-Dtest=PublicSearch*Test,SearchCatalogFixtureTest,TestDatabaseGuardTest,CatalogSecurityTest` passed 40 tests.
 
 2026-12-01 at `00accb4` plus uncommitted test files, JDK 25.0.4.1: `.\mvnw.cmd -o -q -DskipTests test-compile` exited 0, and `.\mvnw.cmd -o test "-Dtest=SearchCatalogFixtureTest" "-Dsurefire.failIfNoSpecifiedTests=false"` ran 6 tests with 0 failures, errors or skips. The integration tests were not run by this step.
 

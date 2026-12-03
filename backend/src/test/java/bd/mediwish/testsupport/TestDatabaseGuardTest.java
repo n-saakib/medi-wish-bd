@@ -66,7 +66,7 @@ class TestDatabaseGuardTest {
         for (String schema : new String[]{null, "mw_it_x", "PUBLIC", ""}) {
             assertThatThrownBy(() -> TestDatabase.validateSearchExtension(schema))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Integration tests require pg_trgm in schema public; run them through the Ticket 19 run script");
+                    .hasMessage("Integration tests require pg_trgm in schema public; pre-install it once as a superuser");
         }
     }
 

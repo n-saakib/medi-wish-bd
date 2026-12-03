@@ -11,9 +11,8 @@ import { apiLog, apiResponseCount, seedCategory, watchForInjection } from './sto
 import { frontendUrl } from './testApi';
 
 /**
- * Ticket 19 T6 regression specs (E2E-19-17…22): stale responses, hidden Products, privacy of the search text, markup as
- * text, cancellation and the keyboard. Queries are `word()` values and never appear in titles. Test-first: the header
- * has no search box and the route is not public yet.
+ * Ticket 19 T6 regression specs (E2E-19-17…22): a held older query, hidden Products, privacy of the search text, markup
+ * as text, cancellation and the keyboard. Queries are `word()` values and never appear in titles.
  */
 const t6 = (...extra: string[]) => ({ tag: ['@t19', '@t19-T6', ...extra] });
 
@@ -44,8 +43,13 @@ function percentDecoded(text: string): string[] {
   return forms;
 }
 
-test.describe('E2E-19-17 an older response never replaces a newer one', () => {
-  test('E2E-19-17 suggestions keep the newer query after a held older response', t6('@t19-ui', '@regression'),
+/*
+ * R1 end to end: the client cancels the older request, so its answer never reaches the page and the newer list stays
+ * after the held request ends. The guard that drops an older answer which arrives anyway is proven with a fake that
+ * ignores the abort in `useProductSearch.test.tsx`.
+ */
+test.describe('E2E-19-17 a held older query never replaces a newer one', () => {
+  test('E2E-19-17 suggestions keep the newer query after a held older request ends', t6('@t19-ui', '@regression'),
     async ({ page, actors }) => {
       const { w1, w2, x, y } = await seedPair(await actors('admin'));
       const search = searchUi(page);
@@ -66,7 +70,7 @@ test.describe('E2E-19-17 an older response never replaces a newer one', () => {
       await expect(search.input).toHaveValue(w2);
     });
 
-  test('E2E-19-17 the results page keeps the newer query after a held older response', t6('@t19-ui', '@regression'),
+  test('E2E-19-17 the results page keeps the newer query after a held older request ends', t6('@t19-ui', '@regression'),
     async ({ page, actors }) => {
       const { w1, w2, x, y } = await seedPair(await actors('admin'));
       const search = searchUi(page);

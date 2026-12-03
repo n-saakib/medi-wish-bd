@@ -9,4 +9,4 @@ Ticket 19 T7 accessibility and layout tests. One `beforeAll` seeds 25 Products s
 
 Tags: `@t19`, `@t19-T7`, `@t19-ui` (5 tests per project).
 
-Written test-first on 2026-12-01 before the search route, header box and `/search` page existed; it is expected to fail until Ticket 19 is implemented. It has not been run against a browser yet; see the [Ticket 19 E2E report](../../ticket-19-e2e.md).
+Written test-first on 2026-12-01; the implementation is now present, and current results are in the [Ticket 19 E2E report](../../ticket-19-e2e.md).

@@ -16,4 +16,4 @@ Ticket 19 T5 page tests for the header search box and the `/search` page on the 
 
 Tags: `@t19`, `@t19-T5`, `@t19-ui` (19 tests per project); Dhaka-midnight guard for the Discount in E2E-19-10.
 
-Written test-first on 2026-12-01 before the search route, header box and `/search` page existed; it is expected to fail until Ticket 19 is implemented. It has not been run against a browser yet; see the [Ticket 19 E2E report](../../ticket-19-e2e.md).
+Written test-first on 2026-12-01; the implementation is now present, and current results are in the [Ticket 19 E2E report](../../ticket-19-e2e.md).

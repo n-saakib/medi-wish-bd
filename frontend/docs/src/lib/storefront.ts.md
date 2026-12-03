@@ -12,4 +12,4 @@ Server-only anonymous catalog reads and public projections. The module keeps onl
 
 ## Ticket 19 card projection move
 
-The card types, `publicCatalogMaxJsonBytes`, the id pattern and the image, price and card guards moved unchanged to the browser-safe [`publicCards.ts`](publicCards.ts.md), so the browser search client can reuse them. This module keeps `import 'server-only'`, imports them from there and re-exports the types and the size constant, so no existing import changes.
+The card types, `publicCatalogMaxJsonBytes`, the id pattern and the image, price and card guards moved unchanged to the browser-safe [`publicCards.ts`](publicCards.ts.md), so the browser search client can reuse them. This module keeps `import 'server-only'`, imports them from there and re-exports the card, image and price types and the size constant that existing modules import from it. The response `requestId` is checked with the same `publicIdPattern`.

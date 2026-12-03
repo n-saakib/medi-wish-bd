@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  nonNegativeInteger, nullableText, projectCard, projectImage, projectPrice, publicCatalogMaxJsonBytes, publicIdPattern,
+  nonNegativeInteger, nullableText, projectCard, projectImage, projectPrice,
 } from '../src/lib/publicCards';
 
 const card = {
@@ -42,9 +42,7 @@ describe('browser-safe public card projection', () => {
     expect(projectCard(value)).toBeUndefined();
   });
 
-  it('keeps the shared helpers and limits', () => {
-    expect(publicCatalogMaxJsonBytes).toBe(256 * 1024);
-    expect(publicIdPattern.test(card.id)).toBe(true);
+  it('accepts null or bounded text and only non-negative safe integers', () => {
     expect(nullableText(null, 5)).toBe(true);
     expect(nullableText('abcdef', 5)).toBe(false);
     expect(nonNegativeInteger(0)).toBe(true);

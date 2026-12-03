@@ -141,7 +141,7 @@ public final class TestDatabase implements AutoCloseable {
     static void validateSearchExtension(String extensionSchema) {
         if (!"public".equals(extensionSchema)) {
             throw new IllegalStateException(
-                    "Integration tests require pg_trgm in schema public; run them through the Ticket 19 run script");
+                    "Integration tests require pg_trgm in schema public; pre-install it once as a superuser");
         }
     }
 

@@ -281,7 +281,7 @@ E2E-17-06 compares each seeded Product's public API image order and first catego
 
 ## Ticket 19 acceptance tests
 
-Written test-first on 2026-12-01 before the public search route, the header search box and the `/search` page existed; they fail until Ticket 19 is implemented. See [coverage and targeting](ticket-19-e2e.md) for the tag scheme, expected red reasons and commands. The browser harness also requires `pg_trgm` in schema `public` (see the [test API page](tests/browser/testApi.ts.md)).
+Written test-first on 2026-12-01; Ticket 19 is now implemented. See [coverage and targeting](ticket-19-e2e.md) for the tag scheme, commands and results. The browser harness also requires `pg_trgm` in schema `public` (see the [test API page](tests/browser/testApi.ts.md)).
 
 | Source | Documentation |
 | --- | --- |

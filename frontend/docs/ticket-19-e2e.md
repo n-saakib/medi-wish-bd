@@ -20,7 +20,7 @@ Test-first preparation on 2026-12-01 in `ticket-19-flexible-search`, at revision
 | File | Ids | Tags |
 | --- | --- | --- |
 | [searchSupport.ts](tests/browser/searchSupport.ts.md) and its [unit test](tests/searchSupport.test.ts.md) | Shared contract, guards, fixtures, locators | Unit project |
-| [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) | E2E-19-01…07 | `@t19 @t19-T5 @t19-api` |
+| [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) | E2E-19-01, 03, 05, 07 | `@t19 @t19-T5 @t19-api` |
 | [searchPages.spec.ts](tests/browser/searchPages.spec.ts.md) | E2E-19-08…16 | `@t19 @t19-T5 @t19-ui` |
 | [searchRegression.spec.ts](tests/browser/searchRegression.spec.ts.md) | E2E-19-17…22 | `@t19 @t19-T6` plus per-test tags |
 | [searchSmoke.spec.ts](tests/browser/searchSmoke.spec.ts.md) | E2E-19-23 | `@t19 @t19-T7 @t19-ui @smoke` |
@@ -36,12 +36,12 @@ Cross-story tags:
 | Tag | Tests |
 | --- | --- |
 | `@cross-03-19` | E2E-19-01 (third test) and 16 |
-| `@cross-14-19` | E2E-19-02 and 18 |
+| `@cross-14-19` | E2E-19-18 |
 | `@cross-15-19` | E2E-19-10 |
 | `@cross-16-19` | E2E-19-05 and 10 |
 | `@cross-17-19` | E2E-19-05 |
 
-Each id is split into focused tests whose titles start with the id. 58 tests per browser project, 116 across `chrome` and `msedge`: `@t19-T5` 76, `@t19-T6` 20, `@t19-T7` 18, `@t19-T8` 2. Expected red reasons per project: 22 tests fail on the first search (`401`, the route is not public: all of `searchApi`, the API test of E2E-19-18 and the two API tests of E2E-19-26), 35 fail because the header search box is not visible, and the demo is skipped.
+Each id is split into focused tests whose titles start with the id. 42 tests per browser project, 84 across `chrome` and `msedge`: `@t19-T5` 48, `@t19-T6` 20, `@t19-T7` 14, `@t19-T8` 2. On 2026-12-03 the API spec was cut to the cases the backend `PublicSearchIT` does not already prove (E2E-19-02, 04 and 06 and most of 03, 05 and 07 moved out as duplicates), and E2E-19-26 kept only its browser test; see [searchApi.spec.ts](tests/browser/searchApi.spec.ts.md) and [searchResources.spec.ts](tests/browser/searchResources.spec.ts.md).
 
 ## Targeting during development
 
@@ -71,7 +71,6 @@ From the worktree's `frontend`, with cluster 55433 running, `TEST_DB_HOST=127.0.
 - **Staff-field check (correction found in T5).** E2E-19-01 scans the response text for staff-only field names, but `kind` is also a public discount key (`price.discount.kind`). The text scan skips `kind`, and the test instead checks that no card and no card price has a top-level `kind` key.
 - **Keyboard sort.** The a11y fixture adds `${w} zz` at ৳10.00 to the 25 shared-price Products (26 matches, still two pages). It is last by best match and first by price, so E2E-19-24's arrow-key sort, done while the sort select has focus, visibly moves it to the first card.
 - **Selects.** Selected options are compared by visible label (`selectedLabel`), because option values are not part of the contract.
-- **Timings attachment.** E2E-19-26 attaches query numbers, statuses and milliseconds, never the query text.
 - **SQL fixture.** Only E2E-19-26's 480 fillers are inserted by SQL into the run schema; the mark and category id are validated before the schema is read.
 
 ## Verification
@@ -83,3 +82,10 @@ From the worktree's `frontend`, with cluster 55433 running, `TEST_DB_HOST=127.0.
 - `npx playwright test --list --grep "@t19"`: 116 tests in 7 files; `@t19-T5` 76, `@t19-T6` 20, `@t19-T7` 18, `@t19-T8` 2.
 - `npx vitest run tests/searchSupport.test.ts tests/testApi.test.ts` (`VITEST_MAX_WORKERS=1`, `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433`): 2 files, 72 tests passed (2026-12-01; 73 before the duplicate `pg_trgm` "outside public" case was dropped).
 - **Not run:** the red browser run (plan §5 step 6), which needs the test cluster and the browser ports.
+
+2026-12-03, `1df947b` plus the uncommitted review trim, cluster 55433, through the plan's `browser.ps1` (fresh jar, `VITEST_MAX_WORKERS=1`):
+
+- `npx vitest run --project unit` (`TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433`): 49 files, 1,222 tests passed; `npm run lint` and `npm run typecheck` clean.
+- `browser.ps1 -Suite integration`: 10 files, 16 tests passed; the health probe reported liveness and readiness up.
+- `browser.ps1 -Suite browser -Grep "@t19"`: 84 tests, 82 passed and 2 skipped (E2E-19-27 demo in each browser, as `MEDI_WISH_DEMO_DIR` was unset), 4.4 min.
+- Afterwards no `mw_%` role or schema and no listener on 18115, 3115 or 3116 remained; the cluster was stopped.

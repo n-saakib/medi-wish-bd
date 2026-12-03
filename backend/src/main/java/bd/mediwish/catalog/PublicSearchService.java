@@ -44,7 +44,6 @@ class PublicSearchService {
         List<UUID> ids = products.searchListedIds(request.q(), request.prefix(), request.contains(), request.fuzzy(),
                 request.searchDescription(), PublicSearchRequests.SIMILARITY_THRESHOLD, category,
                 request.price().min, request.price().max, today, request.sort().name(), size, offset);
-        if (ids.isEmpty()) return new PublicSearchPage(List.of(), request.page(), size, total);
 
         Map<UUID, Product> byId = new HashMap<>();
         products.findWithCategoryByIdIn(ids).forEach(product -> byId.put(product.id(), product));

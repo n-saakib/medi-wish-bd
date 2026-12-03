@@ -8,6 +8,7 @@ export type SearchSort = typeof searchSorts[number];
 export type SearchRequest = { q: string; categoryId: string | null; price: SearchPrice; sort: SearchSort; page: number };
 export type SearchPage = { items: PublicCard[]; page: number; size: 24; totalItems: number };
 
+export const searchPageSize = 24;
 export const searchMinLength = 2;
 export const searchMaxLength = 100;
 export const searchMaxPages = 10;
@@ -23,8 +24,8 @@ export function normalizeQuery(text: string): string {
  * the item count.
  */
 export function projectSearchPage(value: unknown, page: number): SearchPage | undefined {
-  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 24 || value.page !== page || value.size !== 24
-    || !nonNegativeInteger(value.totalItems) || value.totalItems < value.items.length) return undefined;
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > searchPageSize || value.page !== page
+    || value.size !== searchPageSize || !nonNegativeInteger(value.totalItems) || value.totalItems < value.items.length) return undefined;
   const items = value.items.map(projectCard);
   if (items.some((item) => !item)) return undefined;
   if (new Set(items.map((item) => item!.id)).size !== items.length) return undefined;

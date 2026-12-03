@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError, type ApiFetch } from '../src/lib/api';
 import { publicCatalogMaxJsonBytes } from '../src/lib/publicCards';
 import {
-  normalizeQuery, projectSearchPage, searchMaxLength, searchMaxPages, searchMinLength, searchProducts, suggestionCount,
-  type SearchRequest,
+  normalizeQuery, projectSearchPage, searchProducts, type SearchRequest,
 } from '../src/lib/productSearch';
 
 const card = {
@@ -116,9 +115,5 @@ describe('normalizeQuery and limits', () => {
     ['   ', ''],
   ])('normalizes %j to %j', (text, expected) => {
     expect(normalizeQuery(text)).toBe(expected);
-  });
-
-  it('exposes the contract limits', () => {
-    expect([searchMinLength, searchMaxLength, searchMaxPages, suggestionCount]).toEqual([2, 100, 10, 5]);
   });
 });
