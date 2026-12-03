@@ -36,7 +36,7 @@ class SearchMigrationIT {
     @Test
     void emptySchemaMigratesAndTheSearchFunctionResolves() throws Exception {
         try (var database = TestDatabase.create()) {
-            migrate(database, false);
+            migrate(database, Stop.END);
             assertThat(database.query("SELECT exectype FROM databasechangelog WHERE id = ?",
                     row -> row.getString(1), CHANGESET)).containsExactly("MARK_RAN");
             assertThat(database.single("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n "
@@ -51,7 +51,7 @@ class SearchMigrationIT {
     @Test
     void occupiedSchemaUpgradesFrom020WithoutChangingAnyTable() throws Exception {
         try (var database = TestDatabase.create()) {
-            migrate(database, true);
+            migrate(database, Stop.BEFORE_021);
             assertThat(changeSets(database)).last().isEqualTo(PREVIOUS);
             UUID category = UUID.randomUUID();
             UUID priced = UUID.randomUUID();
@@ -70,7 +70,7 @@ class SearchMigrationIT {
             var changesBefore = changeSets(database);
             assertThat(before.get("rows")).as("seeded rows are recorded").isNotEmpty();
 
-            migrate(database, false);
+            migrate(database, Stop.THROUGH_021);
 
             assertThat(snapshot(database)).isEqualTo(before);
             var changesAfter = changeSets(database);
@@ -83,10 +83,10 @@ class SearchMigrationIT {
     @Test
     void runningTheChangelogAgainChangesNothing() throws Exception {
         try (var database = TestDatabase.create()) {
-            migrate(database, false);
+            migrate(database, Stop.END);
             var first = changeSets(database);
             var before = snapshot(database);
-            migrate(database, false);
+            migrate(database, Stop.END);
             assertThat(changeSets(database)).isEqualTo(first).contains(CHANGESET);
             assertThat(snapshot(database)).isEqualTo(before);
         }
@@ -127,8 +127,11 @@ class SearchMigrationIT {
         return snapshot;
     }
 
-    /** Migrates to the end, or to just before {@link #CHANGESET}; the changeset must exist either way. */
-    private static void migrate(TestDatabase database, boolean before021) throws Exception {
+    /** Where {@link #migrate} stops: later changesets (Ticket 21 adds {@code 021-catalog-imports}) may follow 021. */
+    private enum Stop { BEFORE_021, THROUGH_021, END }
+
+    /** Migrates to just before {@link #CHANGESET}, through it, or to the end; the changeset must exist in each case. */
+    private static void migrate(TestDatabase database, Stop stop) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(Thread.currentThread().getContextClassLoader());
              Connection connection = database.connect()) {
             var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
@@ -142,8 +145,13 @@ class SearchMigrationIT {
             }
             assertThat(position).as("changeset 021 is in the changelog").isPositive();
             assertThat(changes.get(position - 1).getId()).isEqualTo(PREVIOUS);
-            if (before021) liquibase.update(position, new Contexts(), new LabelExpression());
-            else liquibase.update(new Contexts(), new LabelExpression());
+            switch (stop) {
+                case BEFORE_021 -> liquibase.update(position, new Contexts(), new LabelExpression());
+                // The count covers only changesets not yet run, so subtract those an earlier BEFORE_021 call ran.
+                case THROUGH_021 -> liquibase.update(position + 1 - changeSets(database).size(), new Contexts(),
+                        new LabelExpression());
+                case END -> liquibase.update(new Contexts(), new LabelExpression());
+            }
         }
     }
 }
