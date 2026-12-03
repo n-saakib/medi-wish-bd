@@ -336,6 +336,23 @@ Ticket 17 final local verification (2026-10-21): [current acceptance report](tic
 
 [Tickets 05, 09 and 17 integration evidence](integration-05-09-17.md) (historical; its MFA and email-code parts were later removed) records completed backend, live-client, cumulative browser, smoke, demonstrations and 12 subsequent in-app browser checks, verified-contact notices and preserved migration history. Final cleanup and evidence inspection passed; the guarded local promotion manifest records the resulting dev revision.
 
+## Ticket 18 homepage offers
+
+`GET /api/discounted-products` returns up to 5 public Product cards whose current price applies a Discount today, biggest saving percentage first (`{"items":[]}` when none). Candidates come from one query, `CurrentPrices` decides the applied Discount, ranking and the cap happen in Java; no schema change and no cache. Acceptance coverage, verification and limitations: [Ticket 18 backend acceptance tests](ticket-18-e2e.md).
+
+| Source | Documentation |
+| --- | --- |
+| [src/main/java/bd/mediwish/catalog/ProductRepository.java](../src/main/java/bd/mediwish/catalog/ProductRepository.java) | [src/main/java/bd/mediwish/catalog/ProductRepository.java.md](src/main/java/bd/mediwish/catalog/ProductRepository.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicCatalogViews.java](../src/main/java/bd/mediwish/catalog/PublicCatalogViews.java) | [src/main/java/bd/mediwish/catalog/PublicCatalogViews.java.md](src/main/java/bd/mediwish/catalog/PublicCatalogViews.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicCatalogService.java](../src/main/java/bd/mediwish/catalog/PublicCatalogService.java) | [src/main/java/bd/mediwish/catalog/PublicCatalogService.java.md](src/main/java/bd/mediwish/catalog/PublicCatalogService.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicCatalogController.java](../src/main/java/bd/mediwish/catalog/PublicCatalogController.java) | [src/main/java/bd/mediwish/catalog/PublicCatalogController.java.md](src/main/java/bd/mediwish/catalog/PublicCatalogController.java.md) |
+| [src/main/java/bd/mediwish/web/SecurityConfiguration.java](../src/main/java/bd/mediwish/web/SecurityConfiguration.java) | [src/main/java/bd/mediwish/web/SecurityConfiguration.java.md](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java](../src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogServiceTest.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java](../src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java) | [src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java.md](src/test/java/bd/mediwish/catalog/PublicCatalogControllerTest.java.md) |
+| [src/test/java/bd/mediwish/web/SecurityConfigurationTest.java](../src/test/java/bd/mediwish/web/SecurityConfigurationTest.java) | [src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md) |
+| [src/test/java/bd/mediwish/web/CatalogSecurityTest.java](../src/test/java/bd/mediwish/web/CatalogSecurityTest.java) | [src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java](../src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java) | [src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md](src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md) |
+
 ## Ticket 13 Admin profile core
 
 - [AdminProfileRules.java](src/main/java/bd/mediwish/admin/AdminProfileRules.java.md)

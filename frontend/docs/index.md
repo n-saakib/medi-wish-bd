@@ -277,11 +277,36 @@ E2E-17-06 compares each seeded Product's public API image order and first catego
 | [tests/browser/storefrontRegression.spec.ts](../tests/browser/storefrontRegression.spec.ts) | [tests/browser/storefrontRegression.spec.ts.md](tests/browser/storefrontRegression.spec.ts.md) |
 | [tests/browser/storefrontA11y.spec.ts](../tests/browser/storefrontA11y.spec.ts) | [tests/browser/storefrontA11y.spec.ts.md](tests/browser/storefrontA11y.spec.ts.md) |
 | [tests/browser/storefrontOutage.spec.ts](../tests/browser/storefrontOutage.spec.ts) | [tests/browser/storefrontOutage.spec.ts.md](tests/browser/storefrontOutage.spec.ts.md) |
+| [tests/browser/storefrontServer.ts](../tests/browser/storefrontServer.ts) | [tests/browser/storefrontServer.ts.md](tests/browser/storefrontServer.ts.md) |
 | [tests/browser/storefrontDemo.spec.ts](../tests/browser/storefrontDemo.spec.ts) | [tests/browser/storefrontDemo.spec.ts.md](tests/browser/storefrontDemo.spec.ts.md) |
+
+## Ticket 18 acceptance tests
+
+Written test-first on 2026-12-01 before the homepage Offers section and `GET /api/discounted-products` existed. They now pass against the implementation: the 2026-12-01 cumulative run passed all 50 `@t18` tests on Chrome and Edge (see the report's verification section). See [coverage and targeting](ticket-18-e2e.md) for the cases, tags and commands. `tests/browser/matrix.spec.ts` leaves links that are both `aria-hidden="true"` and `tabindex="-1"` out of its Tab walk (the card's decorative image link).
+
+| Source | Documentation |
+| --- | --- |
+| [tests/browser/homeOffersSupport.ts](../tests/browser/homeOffersSupport.ts) | [tests/browser/homeOffersSupport.ts.md](tests/browser/homeOffersSupport.ts.md) |
+| [tests/homeOffersSupport.test.ts](../tests/homeOffersSupport.test.ts) | [tests/homeOffersSupport.test.ts.md](tests/homeOffersSupport.test.ts.md) |
+| [tests/browser/homeOffersApi.spec.ts](../tests/browser/homeOffersApi.spec.ts) | [tests/browser/homeOffersApi.spec.ts.md](tests/browser/homeOffersApi.spec.ts.md) |
+| [tests/browser/homeOffersPages.spec.ts](../tests/browser/homeOffersPages.spec.ts) | [tests/browser/homeOffersPages.spec.ts.md](tests/browser/homeOffersPages.spec.ts.md) |
+| [tests/browser/homeOffersRegression.spec.ts](../tests/browser/homeOffersRegression.spec.ts) | [tests/browser/homeOffersRegression.spec.ts.md](tests/browser/homeOffersRegression.spec.ts.md) |
+| [tests/browser/homeOffersA11y.spec.ts](../tests/browser/homeOffersA11y.spec.ts) | [tests/browser/homeOffersA11y.spec.ts.md](tests/browser/homeOffersA11y.spec.ts.md) |
+| [tests/browser/homeOffersOutage.spec.ts](../tests/browser/homeOffersOutage.spec.ts) | [tests/browser/homeOffersOutage.spec.ts.md](tests/browser/homeOffersOutage.spec.ts.md) |
+| [tests/browser/homeOffersSmoke.spec.ts](../tests/browser/homeOffersSmoke.spec.ts) | [tests/browser/homeOffersSmoke.spec.ts.md](tests/browser/homeOffersSmoke.spec.ts.md) |
+
+## Ticket 18 homepage Offers implementation
+
+The homepage shows an Offers section after Categories, built from the shared Product card, when `GET /api/discounted-products` returns items; it is absent when the list is empty or the server-side read fails. Changed pages: [Home page](src/app/(store)/page.tsx.md), [Request-time loaders](src/storefront/loaders.ts.md), [Public API client and projections](src/lib/storefront.ts.md), [English storefront strings](messages/en.json.md), [Public API and projection units](tests/storefront.test.ts.md) and [architecture](code-architecture.md#ticket-18-homepage-offers).
+
+| Source | Documentation |
+| --- | --- |
+| [src/storefront/HomeOffers.tsx](../src/storefront/HomeOffers.tsx) | [src/storefront/HomeOffers.tsx.md](src/storefront/HomeOffers.tsx.md) |
+| [tests/HomeOffers.test.tsx](../tests/HomeOffers.test.tsx) | [tests/HomeOffers.test.tsx.md](tests/HomeOffers.test.tsx.md) |
 
 ## Ticket 17 storefront implementation
 
-The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls, stock claims, offers, related Products or medicine-use guidance.
+The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls, stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
 
 | Source | Documentation |
 | --- | --- |

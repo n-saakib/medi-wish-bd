@@ -16,7 +16,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,7 +32,9 @@ class PublicCatalogServiceTest {
     private final ProductRepository products = mock(ProductRepository.class);
     private final ProductImageRepository images = mock(ProductImageRepository.class);
     private final CurrentPrices prices = mock(CurrentPrices.class);
-    private final PublicCatalogService service = new PublicCatalogService(categories, products, images, prices);
+    private final DiscountCalendar calendar = mock(DiscountCalendar.class);
+    private final PublicCatalogService service = new PublicCatalogService(categories, products, images, prices,
+            calendar);
 
     @Test
     void categoriesPreservesRepositoryOrderAndMapsOnlyPublicFields() {
@@ -198,6 +202,125 @@ class PublicCatalogServiceTest {
         verify(prices).forProducts(List.of(medicine));
     }
 
+    // U1-01
+    @Test
+    void discountedProductsWithNoCandidatesAreEmptyWithoutImages() {
+        offers(List.of());
+
+        assertThat(service.discountedProducts().items()).isEmpty();
+        verifyNoInteractions(images);
+    }
+
+    // U1-02
+    @Test
+    void discountedProductsExcludeCandidatesWithoutAnAppliedDiscount() {
+        var a = named("A", UUID.randomUUID());
+        var b = named("B", UUID.randomUUID());
+        offers(List.of(a, b), plain(a, "20.00"), plain(b, "20.00"));
+
+        assertThat(service.discountedProducts().items()).isEmpty();
+        verifyNoInteractions(images);
+    }
+
+    // U1-03
+    @Test
+    void discountedProductsAreOrderedByBiggestSavingPercentageFirst() {
+        // B saves the most money (50.00) but the smaller share (25 %), so it ranks after A (30 %).
+        var a = named("A", UUID.randomUUID());
+        var b = named("B", UUID.randomUUID());
+        var c = named("C", UUID.randomUUID());
+        offers(List.of(c, b, a), applied(a, "100.00", "30.00"), applied(b, "200.00", "50.00"),
+                applied(c, "40.00", "4.00"));
+
+        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::id)
+                .containsExactly(a.id(), b.id(), c.id());
+    }
+
+    // U1-05
+    @Test
+    void discountedProductsCompareSavingRatiosExactlyWithoutRounding() {
+        // 33.33...% vs 33.33%: equal when rounded to 2 or 4 places, where the name tie-break would put "A" first.
+        var exactlyLarger = named("B", UUID.randomUUID());
+        var slightlySmaller = named("A", UUID.randomUUID());
+        offers(List.of(slightlySmaller, exactlyLarger), applied(exactlyLarger, "3.00", "1.00"),
+                applied(slightlySmaller, "300.00", "99.99"));
+
+        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::id)
+                .containsExactly(exactlyLarger.id(), slightlySmaller.id());
+    }
+
+    // U1-14
+    @Test
+    void equalSavingPercentagesWithDifferentAmountsTieAndFallToTheName() {
+        var zeta = named("zeta", UUID.randomUUID());
+        var alpha = named("alpha", UUID.randomUUID());
+        offers(List.of(zeta, alpha), applied(zeta, "200.00", "20.00"), applied(alpha, "100.00", "10.00"));
+
+        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::name)
+                .containsExactly("alpha", "zeta");
+    }
+
+    // U1-06
+    @Test
+    void discountedProductTiesAreOrderedByNameIgnoringCaseThenByIdText() {
+        var beta = named("beta", UUID.fromString("00000000-0000-0000-0000-000000000000"));
+        var upperAlpha = named("Alpha", UUID.fromString("00000000-0000-0000-0000-000000000002"));
+        var lowerAlpha = named("alpha", UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        offers(List.of(beta, upperAlpha, lowerAlpha), applied(beta, "100.00", "10.00"),
+                applied(upperAlpha, "100.00", "10.00"), applied(lowerAlpha, "100.00", "10.00"));
+
+        assertThat(service.discountedProducts().items()).extracting(PublicProductCard::name)
+                .containsExactly("alpha", "Alpha", "beta");
+    }
+
+    // U1-07
+    @Test
+    void discountedProductsAreCappedAtFiveAndImagesAreReadOnlyForThoseFive() {
+        var candidates = new ArrayList<Product>();
+        var priced = new ArrayList<EffectivePrice>();
+        for (int saving = 10; saving <= 70; saving += 10) {
+            var product = named("P" + saving, UUID.randomUUID());
+            candidates.add(product);
+            priced.add(applied(product, "100.00", saving + ".00"));
+        }
+        offers(candidates, priced.toArray(EffectivePrice[]::new));
+
+        var items = service.discountedProducts().items();
+
+        assertThat(items).extracting(item -> item.price().saving())
+                .containsExactly("70.00", "60.00", "50.00", "40.00", "30.00");
+        verify(images, times(1)).findMainImages(anyCollection());
+        verify(images).findMainImages(items.stream().map(PublicProductCard::id).toList());
+    }
+
+    // U1-08
+    @Test
+    void discountedProductCardsReuseTheCategoryCardMappingAndReadTheCalendarOnce() {
+        var a = named("A", UUID.randomUUID());
+        var b = named("B", UUID.randomUUID());
+        var c = named("C", UUID.randomUUID());
+        offers(List.of(a, b, c), applied(a, "100.00", "30.00"), applied(b, "100.00", "20.00"), plain(c, "100.00"));
+        var mainImage = image(UUID.randomUUID(), a.id(), "image/png", "Front", 800, 600);
+        when(images.findMainImages(List.of(a.id(), b.id()))).thenReturn(List.of(mainImage));
+
+        var items = service.discountedProducts().items();
+
+        assertThat(items).extracting(PublicProductCard::id).containsExactly(a.id(), b.id());
+        assertThat(items.getFirst().image()).isEqualTo(new PublicCatalogImage(
+                ProductImageRules.publicPath(mainImage.id(), "image/png"), "Front", 800, 600));
+        assertThat(items.get(1).image()).isNull();
+        assertThat(items).allSatisfy(item -> assertThat(item.price().discount()).isNotNull());
+        verify(calendar, times(1)).today();
+    }
+
+    private void offers(List<Product> candidates, EffectivePrice... priced) {
+        when(calendar.today()).thenReturn(TODAY);
+        when(products.findDiscountCandidates(TODAY)).thenReturn(candidates);
+        var byId = new HashMap<UUID, EffectivePrice>();
+        for (EffectivePrice price : priced) byId.put(price.productId(), price);
+        when(prices.forProducts(candidates, TODAY)).thenReturn(byId);
+    }
+
     private static Category category(String name) {
         return new Category(UUID.randomUUID(), name, null, NOW);
     }
@@ -233,6 +356,33 @@ class PublicCatalogServiceTest {
         when(image.width()).thenReturn(width);
         when(image.height()).thenReturn(height);
         return image;
+    }
+
+    /** A listed medicine with a chosen name and id, for ordering ties. */
+    private static Product named(String name, UUID id) {
+        var product = mock(Product.class);
+        var fields = new ProductRules.CatalogFields(name, "Brand", "Generic", "Manufacturer", "Tablet",
+                "Strip of 10", "Synthetic description", UUID.randomUUID(), false, true);
+        when(product.id()).thenReturn(id);
+        when(product.kind()).thenReturn(ProductKind.MEDICINE);
+        when(product.fields()).thenReturn(fields);
+        return product;
+    }
+
+    /** An EffectivePrice with an applied Discount: saving "30.00" on selling "100.00" gives price "70.00". */
+    private static EffectivePrice applied(Product product, String selling, String saving) {
+        Money sellingPrice = Money.parse(selling);
+        BigDecimal off = new BigDecimal(saving);
+        return new EffectivePrice(product.id(), sellingPrice, null,
+                Money.parse(sellingPrice.value().subtract(off).toPlainString()), off, UUID.randomUUID(),
+                DiscountTargetType.PRODUCT, DiscountKind.PERCENTAGE, new BigDecimal("10"), TODAY);
+    }
+
+    /** Same Product priced with no Discount applied (PriceCalculator's saving is 0.00, not null). */
+    private static EffectivePrice plain(Product product, String selling) {
+        Money sellingPrice = Money.parse(selling);
+        return new EffectivePrice(product.id(), sellingPrice, null, sellingPrice, new BigDecimal("0.00"),
+                null, null, null, null, TODAY);
     }
 
     private static Map<UUID, EffectivePrice> pricesFor(List<Product> products) {

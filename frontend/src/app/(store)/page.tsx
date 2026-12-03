@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { connection } from 'next/server';
 import { SignOutNotice } from '../../auth/SignOutNotice';
 import { HomeCategories } from '../../storefront/HomeCategories';
+import { HomeOffers } from '../../storefront/HomeOffers';
 import { canonicalUrl } from '../../lib/storefrontView';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,6 +22,7 @@ export default async function HomePage() {
         <p>{t('description')}</p>
       </section>
       <HomeCategories />
+      <HomeOffers />
     </main>
   );
 }

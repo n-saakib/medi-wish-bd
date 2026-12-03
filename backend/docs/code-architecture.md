@@ -297,6 +297,10 @@ The catalog feature owns Discount entities, command rules/audit repositories, Dh
 ## Ticket 17 public catalog reads
 
 `PublicCatalogService` maps only active Categories with active priced Products and reads fixed 24-item category pages plus active priced Product details. Category-page images and current prices are batched; page and detail reads join `CurrentPrices` in read-only repeatable-read transactions. The response records omit staff state and retain medicine-only fields only for medicines. No schema change is required.
+
+## Ticket 18 homepage offers
+
+`GET /api/discounted-products` is a fourth anonymous public catalog read in `PublicCatalogController`/`PublicCatalogService`. The service reads the Dhaka date once, loads candidate Products (active, priced, with a date-active Discount on the Product or its Category) in one query, prices them through `CurrentPrices` with that date, keeps those with an applied Discount, ranks them in Java by exact saving percentage (then name, then id), cuts to 5 and batches main images for those 5. Cards are the unchanged `PublicProductCard`. No cache, paging or new component.
 ## Ticket 12 saved-address boundary
 
 bd.mediwish.address owns strict owner-only JSON routes, pure normalization/default/calendar rules, the composite-key entity, native repository and User-locked transactional service. Every mutation takes the User lock before addresses or change rows; reads remain available while closing. Shared web security authorizes all four roles, bounds command bodies and errors, and keeps personal values out of logs. Configured Dhaka week/month counts and address writes share the transaction. Ticket 25's optional save must call create in a separate request after the Order commits.

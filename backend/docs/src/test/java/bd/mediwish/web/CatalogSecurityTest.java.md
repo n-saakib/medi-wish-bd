@@ -7,4 +7,6 @@ Ticket 15 extends the production filter-chain actor matrix to all five staff ima
 
 Ticket 17 exercises the production filter chain for each public catalog GET with no token and an invalid Bearer header, and checks that POST at those paths remains denied. The probe controller is synthetic; the catalog controller and database tests check payload and read-model behavior.
 
+Ticket 18 (U1-13) adds `/api/discounted-products` to that loop and to the probe controller mappings: GET with and without an invalid Bearer header is 200 with no-store and correlation, POST is 403.
+
 Verified 2026-10-12 on working changes over 7555e2d: focused Maven unit invocation passed 60 tests with no failures or skips, including ProductImageServiceTest. Evidence: .scratch/ticket15-implementation-20261012/t4-units.log. Full integration/browser acceptance remains separate.

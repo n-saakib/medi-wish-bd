@@ -26,8 +26,11 @@ async function expectAccessibleLayout(page: Page): Promise<void> {
   expect(await page.locator('input').evaluateAll((inputs) =>
     inputs.filter((input) => (input as HTMLInputElement).labels?.length === 0).length)).toBe(0);
 
-  const controls = await page.locator('a[href], button:not([disabled]), input').evaluateAll((elements) =>
-    elements.filter((element) => element.getClientRects().length > 0).map((element) => element.outerHTML));
+  // Only a decorative link, both aria-hidden and tabindex="-1", is outside the Tab order (the card's image link); any
+  // other link with tabindex="-1" still has to be reached and fails the walk.
+  const controls = await page.locator('a[href]:not([aria-hidden="true"][tabindex="-1"]), button:not([disabled]), input')
+    .evaluateAll((elements) =>
+      elements.filter((element) => element.getClientRects().length > 0).map((element) => element.outerHTML));
   for (const control of controls) {
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => {

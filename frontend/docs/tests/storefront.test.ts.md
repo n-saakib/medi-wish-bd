@@ -1,3 +1,5 @@
 # tests/storefront.test.ts
 
 Focused public-client and projection units. They cover accepted category/card/details shapes, privacy whitelisting, malformed IDs/prices/images, the 256 KiB body bound, request options, correlated 404 handling, mismatched requested/returned category and Product IDs, bounded server/network failures and runtime API-origin fallback. The server-only marker is mocked only for this isolated unit boundary. They passed in the [2026-10-21 completion verification](<../ticket-17-e2e.md#completion-verification-2026-10-21>) on `c63359c` plus the Ticket 17 working tree: 1,024 units in `npm run verify` and 1,164 Chrome/Edge browser cases with zero failures.
+
+Ticket 18 adds the `discounted Products (Ticket 18)` block: FU-01 projection in a non-ascending API order, FU-02 empty list, FU-03 unknown keys dropped, FU-04 malformed bodies rejected, FU-05 exactly five accepted and six rejected (not trimmed), FU-06 a card without a discount rejected, FU-07 the anonymous `GET /api/discounted-products` request options and the same bounded 500 / invalid-response errors as the other public reads.
