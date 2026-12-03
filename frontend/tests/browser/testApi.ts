@@ -225,6 +225,10 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
   if (psql("SELECT current_setting('server_version_num')::int / 10000") !== '18') {
     throw new Error('Browser tests require PostgreSQL 18');
   }
+  // Ticket 19 search needs pg_trgm, pre-installed once in `public`; the default search path already ends in `public`.
+  if (psql("SELECT count(*) FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm' AND n.nspname = 'public'") !== '1') {
+    throw new Error('Browser tests require pg_trgm in schema public; pre-install it once as a superuser');
+  }
   // The schema is named after the role, so the default `"$user"` search path puts every table in it.
   const role = `mw_browser_${randomBytes(6).toString('hex')}`;
   const password = randomBytes(24).toString('hex');

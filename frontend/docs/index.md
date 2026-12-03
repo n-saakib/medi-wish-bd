@@ -8,7 +8,7 @@ This directory mirrors the checked-in frontend source and build files. Each page
 
 ## Current frontend flow
 
-Next.js loads `src/app/layout.tsx` as the document shell. It mounts the `next-intl` provider and one `SessionProvider` around three route groups that add no URL segment: `(store)` renders the store header above the home page (`/`), the category directory (`/categories`), Category pages (`/categories/[categoryId]`), Product details (`/products/[productId]`), the account page (`/account`), the profile editor (`/account/profile`) and the saved-address book (`/account/addresses`), `(auth)` renders a reduced header above the sign-in (`/sign-in`) and registration (`/register`) pages, and `(staff)` renders the staff header above `/staff`, `/admin/users`, `/admin/users/[userId]` and the Ticket 14 `/staff/products`, `/staff/products/new`, `/staff/products/[productId]`, `/staff/categories` and `/staff/discounts` pages. `src/i18n/request.ts` supplies the English messages. Feature code is grouped by feature: `src/auth/` (session provider, redirect rules, sign-in and registration forms, sign-out notice), `src/account/` (account summary, profile editor and saved-address book), `src/staff/` (staff landing), `src/admin/` (role assignment and read-only Admin profile search/detail), `src/catalog/` (Products table, Product editor, image management and pricing, Categories manager and Admin Discounts) and `src/shell/` (headers, logo, icons, alerts, pager focus). `src/lib/api.ts` is the shared HTTP boundary (request defaults, 10-second timeout, bounded `ApiError`) under `src/lib/session.ts`, `src/lib/user.ts`, `src/lib/staff.ts`, `src/lib/adminUsers.ts`, `src/lib/adminProfiles.ts`, `src/lib/profile.ts` and `src/lib/catalog.ts`. `src/lib/health.ts` is the small API health boundary used by the unit tests, the real-backend integration test, and `tools/health-probe.ts`; a controlled-fixture integration test exercises the CLI process and exit-code contract.
+Next.js loads `src/app/layout.tsx` as the document shell. It mounts the `next-intl` provider and one `SessionProvider` around three route groups that add no URL segment: `(store)` renders the store header (with the search box) above the home page (`/`), the category directory (`/categories`), Category pages (`/categories/[categoryId]`), Product details (`/products/[productId]`), the Ticket 19 search results page (`/search`), the account page (`/account`), the profile editor (`/account/profile`) and the saved-address book (`/account/addresses`), `(auth)` renders a reduced header above the sign-in (`/sign-in`) and registration (`/register`) pages, and `(staff)` renders the staff header above `/staff`, `/admin/users`, `/admin/users/[userId]` and the Ticket 14 `/staff/products`, `/staff/products/new`, `/staff/products/[productId]`, `/staff/categories` and `/staff/discounts` pages. `src/i18n/request.ts` supplies the English messages. Feature code is grouped by feature: `src/auth/` (session provider, redirect rules, sign-in and registration forms, sign-out notice), `src/account/` (account summary, profile editor and saved-address book), `src/staff/` (staff landing), `src/admin/` (role assignment and read-only Admin profile search/detail), `src/catalog/` (Products table, Product editor, image management and pricing, Categories manager and Admin Discounts) and `src/shell/` (headers, logo, icons, alerts, pager focus). `src/lib/api.ts` is the shared HTTP boundary (request defaults, 10-second timeout, bounded `ApiError`) under `src/lib/session.ts`, `src/lib/user.ts`, `src/lib/staff.ts`, `src/lib/adminUsers.ts`, `src/lib/adminProfiles.ts`, `src/lib/profile.ts` and `src/lib/catalog.ts`. `src/lib/health.ts` is the small API health boundary used by the unit tests, the real-backend integration test, and `tools/health-probe.ts`; a controlled-fixture integration test exercises the CLI process and exit-code contract.
 
 The public store routes render at request time through `connection()` and anonymous catalog reads; auth and staff entry shells are statically generated, while UUID detail routes are dynamic. User data and authorization still resolve through the API in the browser. The access token stays memory-only in `src/lib/session.ts` and the refresh credential is an HttpOnly cookie on the API origin, so the signed-in state is known only in the browser: the provider restores the session once per page load, and `sessionRedirect` holds every redirect until that restore finishes. A refresh `204` means no session and a `401` an expired one, which the sign-in page announces. `/account` sends signed-out visitors to `/sign-in`, but to `/` right after a sign-out, and stays put while sign-out is pending; `/sign-in` and `/register` send a signed-in user to `/staff` when the session has staff access and to `/account` otherwise. Staff access follows the `role` in each sign-in and restore session (`MODERATOR` or `ADMIN` is staff; `CUSTOMER` or `DELIVERY_PERSON` is not), and a session without a known role fails with `INVALID_RESPONSE`. The staff pages send Customer sessions to `/account` and signed-out visitors to `/sign-in`; `/account` also admits a staff session. The store header shows no account link until the restore finishes, then either `Sign in` or the username.
 
@@ -303,6 +303,52 @@ The homepage shows an Offers section after Categories, built from the shared Pro
 | --- | --- |
 | [src/storefront/HomeOffers.tsx](../src/storefront/HomeOffers.tsx) | [src/storefront/HomeOffers.tsx.md](src/storefront/HomeOffers.tsx.md) |
 | [tests/HomeOffers.test.tsx](../tests/HomeOffers.test.tsx) | [tests/HomeOffers.test.tsx.md](tests/HomeOffers.test.tsx.md) |
+
+## Ticket 19 acceptance tests
+
+Written test-first on 2026-12-01; Ticket 19 is now implemented. See [coverage and targeting](ticket-19-e2e.md) for the tag scheme, commands and results. The browser harness also requires `pg_trgm` in schema `public` (see the [test API page](tests/browser/testApi.ts.md)).
+
+| Source | Documentation |
+| --- | --- |
+| [tests/browser/searchSupport.ts](../tests/browser/searchSupport.ts) | [tests/browser/searchSupport.ts.md](tests/browser/searchSupport.ts.md) |
+| [tests/searchSupport.test.ts](../tests/searchSupport.test.ts) | [tests/searchSupport.test.ts.md](tests/searchSupport.test.ts.md) |
+| [tests/browser/searchApi.spec.ts](../tests/browser/searchApi.spec.ts) | [tests/browser/searchApi.spec.ts.md](tests/browser/searchApi.spec.ts.md) |
+| [tests/browser/searchPages.spec.ts](../tests/browser/searchPages.spec.ts) | [tests/browser/searchPages.spec.ts.md](tests/browser/searchPages.spec.ts.md) |
+| [tests/browser/searchRegression.spec.ts](../tests/browser/searchRegression.spec.ts) | [tests/browser/searchRegression.spec.ts.md](tests/browser/searchRegression.spec.ts.md) |
+| [tests/browser/searchSmoke.spec.ts](../tests/browser/searchSmoke.spec.ts) | [tests/browser/searchSmoke.spec.ts.md](tests/browser/searchSmoke.spec.ts.md) |
+| [tests/browser/searchA11y.spec.ts](../tests/browser/searchA11y.spec.ts) | [tests/browser/searchA11y.spec.ts.md](tests/browser/searchA11y.spec.ts.md) |
+| [tests/browser/searchResources.spec.ts](../tests/browser/searchResources.spec.ts) | [tests/browser/searchResources.spec.ts.md](tests/browser/searchResources.spec.ts.md) |
+| [tests/browser/searchDemo.spec.ts](../tests/browser/searchDemo.spec.ts) | [tests/browser/searchDemo.spec.ts.md](tests/browser/searchDemo.spec.ts.md) |
+
+## Ticket 19 Product search
+
+The header search box with live suggestions and the `/search` results page (accepted decisions S1–S4). The search text travels only in the JSON body of an anonymous `POST /api/products/search` and in one `sessionStorage` entry; never in a URL, cookie or `localStorage`. See the [search flow](code-architecture.md#ticket-19-search-flow).
+
+| Source | Documentation |
+| --- | --- |
+| `src/app/(store)/search/page.tsx` | [Search page](<src/app/(store)/search/page.tsx.md>) |
+| `src/storefront/HeaderSearch.tsx` | [Header search box](src/storefront/HeaderSearch.tsx.md) |
+| `src/storefront/SearchResults.tsx` | [Search results](src/storefront/SearchResults.tsx.md) |
+| `src/storefront/searchState.ts` | [Search state store](src/storefront/searchState.ts.md) |
+| `src/storefront/useProductSearch.ts` | [As-you-type search hook](src/storefront/useProductSearch.ts.md) |
+| `src/lib/productSearch.ts` | [Search API client](src/lib/productSearch.ts.md) |
+| `src/lib/publicCards.ts` | [Browser-safe card projection](src/lib/publicCards.ts.md) |
+| `src/lib/api.ts` | [Caller cancellation](src/lib/api.ts.md#ticket-19-caller-cancellation) |
+| `src/lib/storefront.ts` | [Card projection move](src/lib/storefront.ts.md#ticket-19-card-projection-move) |
+| `src/shell/SiteHeader.tsx` | [Store header](src/shell/SiteHeader.tsx.md) |
+| `src/shell/Icon.tsx` | [Shared SVG icons](src/shell/Icon.tsx.md) |
+| `src/app/globals.css` | [Search styles](src/app/globals.css.md) |
+| `messages/en.json` | [`search` strings](messages/en.json.md) |
+| `tests/publicCards.test.ts` | [Card projection units](tests/publicCards.test.ts.md) |
+| `tests/productSearch.test.ts` | [Search client units](tests/productSearch.test.ts.md) |
+| `tests/productSearch.integration.test.ts` | [Search client against the real API](tests/productSearch.integration.test.ts.md) |
+| `tests/searchState.test.ts` | [Search store units](tests/searchState.test.ts.md) |
+| `tests/useProductSearch.test.tsx` | [Search hook units](tests/useProductSearch.test.tsx.md) |
+| `tests/HeaderSearch.test.tsx` | [Header box units](tests/HeaderSearch.test.tsx.md) |
+| `tests/SearchResults.test.tsx` | [Results page units](tests/SearchResults.test.tsx.md) |
+| `tests/apiErrors.test.ts` | [Cancellation units](tests/apiErrors.test.ts.md#ticket-19-caller-cancellation) |
+| `tests/SiteHeader.test.ts` | [Header units](tests/SiteHeader.test.ts.md) |
+| `tests/StorefrontComponents.test.tsx` | [Mounted storefront units](tests/StorefrontComponents.test.tsx.md) |
 
 ## Ticket 17 storefront implementation
 

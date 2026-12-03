@@ -28,3 +28,7 @@ Owns one guarded disposable PostgreSQL18 test schema and a matching test-it- sto
 ## Ticket 05 recovery
 
 Synthetic auth properties now include the recovery HMAC key. This unprofiled settings helper intentionally leaves mail transport disabled; profiled TestApplication startup selects memory capture.
+
+## Ticket 19 search extension
+
+Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functions installed once in `public` resolve while unqualified tables still go to the run schema (Liquibase, Hibernate and JobRunr keep their explicit run-schema settings). `create()` reads the schema of the `pg_trgm` extension after the database guard and `validateSearchExtension` stops with "Integration tests require pg_trgm in schema public; pre-install it once as a superuser" unless it is `public`. A run never installs the extension: a superuser pre-installs it once per cluster with `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public` on `medi_wish_test`.

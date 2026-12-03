@@ -17,3 +17,7 @@ Ticket 12 verifies the bounded ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHE
 ## Ticket 05 email recovery
 
 Of the Ticket 05 codes, only CURRENT_PASSWORD_INVALID remains (used by email and mobile changes); its exact accepted copy is checked independent of server message text.
+
+## Ticket 19 caller cancellation
+
+Four cases for `apiRequest`: a caller signal aborted before the call rejects with `REQUEST_FAILED` and the fetcher sees an aborted signal; aborting during the fetch aborts the fetcher's signal; without a caller signal the 10-second timeout still aborts (fake timers: not at 9,999 ms, at 10,000 ms); and the `abort` listener added to the caller signal is removed afterwards.

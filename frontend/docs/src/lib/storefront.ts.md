@@ -9,3 +9,7 @@ Server-only anonymous catalog reads and public projections. The module keeps onl
 ## Verification
 
 [`storefront.test.ts`](../../tests/storefront.test.ts.md) covers projections, request privacy/options, body/error limits, correlated 404s, response-ID binding and API-origin precedence. They pass in `npm run verify` (2026-10-20, working tree on `c63359c`, 1,024 unit tests). Ticket 18 cases FU-01…FU-07 cover the offers projection and client read.
+
+## Ticket 19 card projection move
+
+The card types, `publicCatalogMaxJsonBytes`, the id pattern and the image, price and card guards moved unchanged to the browser-safe [`publicCards.ts`](publicCards.ts.md), so the browser search client can reuse them. This module keeps `import 'server-only'`, imports them from there and re-exports the card, image and price types and the size constant that existing modules import from it. The response `requestId` is checked with the same `publicIdPattern`.

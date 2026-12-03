@@ -353,6 +353,29 @@ Ticket 17 final local verification (2026-10-21): [current acceptance report](tic
 | [src/test/java/bd/mediwish/web/CatalogSecurityTest.java](../src/test/java/bd/mediwish/web/CatalogSecurityTest.java) | [src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java](../src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java) | [src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md](src/test/java/bd/mediwish/catalog/PublicDiscountedProductsIT.java.md) |
 
+## Ticket 19 Product search
+
+Test-first acceptance for the public typo-tolerant search `POST /api/products/search` and changeset `021-search-trigram-extension`; see [coverage and targeting](ticket-19-e2e.md).
+
+| Source | Documentation |
+| --- | --- |
+| [src/test/java/bd/mediwish/catalog/PublicSearchIT.java](../src/test/java/bd/mediwish/catalog/PublicSearchIT.java) | [src/test/java/bd/mediwish/catalog/PublicSearchIT.java.md](src/test/java/bd/mediwish/catalog/PublicSearchIT.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicSearchRelevanceIT.java](../src/test/java/bd/mediwish/catalog/PublicSearchRelevanceIT.java) | [src/test/java/bd/mediwish/catalog/PublicSearchRelevanceIT.java.md](src/test/java/bd/mediwish/catalog/PublicSearchRelevanceIT.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicSearchRegressionIT.java](../src/test/java/bd/mediwish/catalog/PublicSearchRegressionIT.java) | [src/test/java/bd/mediwish/catalog/PublicSearchRegressionIT.java.md](src/test/java/bd/mediwish/catalog/PublicSearchRegressionIT.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicSearchQueriesIT.java](../src/test/java/bd/mediwish/catalog/PublicSearchQueriesIT.java) | [src/test/java/bd/mediwish/catalog/PublicSearchQueriesIT.java.md](src/test/java/bd/mediwish/catalog/PublicSearchQueriesIT.java.md) |
+| [src/test/java/bd/mediwish/catalog/SearchMigrationIT.java](../src/test/java/bd/mediwish/catalog/SearchMigrationIT.java) | [src/test/java/bd/mediwish/catalog/SearchMigrationIT.java.md](src/test/java/bd/mediwish/catalog/SearchMigrationIT.java.md) |
+| [src/test/java/bd/mediwish/catalog/SearchCatalogFixture.java](../src/test/java/bd/mediwish/catalog/SearchCatalogFixture.java) | [src/test/java/bd/mediwish/catalog/SearchCatalogFixture.java.md](src/test/java/bd/mediwish/catalog/SearchCatalogFixture.java.md) |
+| [src/test/java/bd/mediwish/catalog/SearchCatalogFixtureTest.java](../src/test/java/bd/mediwish/catalog/SearchCatalogFixtureTest.java) | [src/test/java/bd/mediwish/catalog/SearchCatalogFixtureTest.java.md](src/test/java/bd/mediwish/catalog/SearchCatalogFixtureTest.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicSearchController.java](../src/main/java/bd/mediwish/catalog/PublicSearchController.java) | [src/main/java/bd/mediwish/catalog/PublicSearchController.java.md](src/main/java/bd/mediwish/catalog/PublicSearchController.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicSearchService.java](../src/main/java/bd/mediwish/catalog/PublicSearchService.java) | [src/main/java/bd/mediwish/catalog/PublicSearchService.java.md](src/main/java/bd/mediwish/catalog/PublicSearchService.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicSearchRequests.java](../src/main/java/bd/mediwish/catalog/PublicSearchRequests.java) | [src/main/java/bd/mediwish/catalog/PublicSearchRequests.java.md](src/main/java/bd/mediwish/catalog/PublicSearchRequests.java.md) |
+| [src/main/java/bd/mediwish/catalog/PublicSearchViews.java](../src/main/java/bd/mediwish/catalog/PublicSearchViews.java) | [src/main/java/bd/mediwish/catalog/PublicSearchViews.java.md](src/main/java/bd/mediwish/catalog/PublicSearchViews.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicSearchRequestsTest.java](../src/test/java/bd/mediwish/catalog/PublicSearchRequestsTest.java) | [src/test/java/bd/mediwish/catalog/PublicSearchRequestsTest.java.md](src/test/java/bd/mediwish/catalog/PublicSearchRequestsTest.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicSearchServiceTest.java](../src/test/java/bd/mediwish/catalog/PublicSearchServiceTest.java) | [src/test/java/bd/mediwish/catalog/PublicSearchServiceTest.java.md](src/test/java/bd/mediwish/catalog/PublicSearchServiceTest.java.md) |
+| [src/test/java/bd/mediwish/catalog/PublicSearchControllerTest.java](../src/test/java/bd/mediwish/catalog/PublicSearchControllerTest.java) | [src/test/java/bd/mediwish/catalog/PublicSearchControllerTest.java.md](src/test/java/bd/mediwish/catalog/PublicSearchControllerTest.java.md) |
+
+Changed for Ticket 19 (sections appended to the existing mirrors): [ProductRepository](src/main/java/bd/mediwish/catalog/ProductRepository.java.md) (search queries), [PublicCatalogService](src/main/java/bd/mediwish/catalog/PublicCatalogService.java.md) (`card` package-private), [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`PUBLIC_PRODUCT_SEARCH`), [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md) (changeset `021`), [CatalogSecurityTest](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md), [TestDatabase](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (`,public` search path and `pg_trgm` fail-fast), [TestDatabaseGuardTest](src/test/java/bd/mediwish/testsupport/TestDatabaseGuardTest.java.md), [CatalogTestApiTest](src/test/java/bd/mediwish/catalog/CatalogTestApiTest.java.md), [db-architecture](db-architecture.md#ticket-19-search-extension) and [code-architecture](code-architecture.md#ticket-19-search-boundary).
+
 ## Ticket 13 Admin profile core
 
 - [AdminProfileRules.java](src/main/java/bd/mediwish/admin/AdminProfileRules.java.md)

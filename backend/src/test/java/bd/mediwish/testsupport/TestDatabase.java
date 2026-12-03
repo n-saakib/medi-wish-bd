@@ -117,6 +117,10 @@ public final class TestDatabase implements AutoCloseable {
         var database = new TestDatabase();
         try (var connection = database.connect(); var statement = connection.createStatement()) {
             database.verifyDatabase(connection);
+            try (var extension = statement.executeQuery("SELECT n.nspname FROM pg_extension e "
+                    + "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'")) {
+                validateSearchExtension(extension.next() ? extension.getString(1) : null);
+            }
             statement.execute("CREATE SCHEMA " + database.schema);
             database.created = true;
             return database;
@@ -127,6 +131,17 @@ public final class TestDatabase implements AutoCloseable {
         if (!"medi_wish_test".equals(database) || schema == null
                 || !schema.matches("mw_it_[a-f0-9]{32}")) {
             throw new IllegalArgumentException("Integration tests require medi_wish_test and a run-owned schema");
+        }
+    }
+
+    /**
+     * Product search needs {@code pg_trgm} installed once in {@code public} (run-script pre-install); a run never
+     * installs it into its own schema, where dropping that schema would remove it under other runs.
+     */
+    static void validateSearchExtension(String extensionSchema) {
+        if (!"public".equals(extensionSchema)) {
+            throw new IllegalStateException(
+                    "Integration tests require pg_trgm in schema public; pre-install it once as a superuser");
         }
     }
 
@@ -158,7 +173,7 @@ public final class TestDatabase implements AutoCloseable {
     /** A connection whose unqualified names resolve in this run's schema. */
     public Connection connect() throws SQLException {
         return DriverManager.getConnection("jdbc:postgresql://" + host + ":" + port
-                + "/medi_wish_test?currentSchema=" + schema + "&connectTimeout=2&socketTimeout=3", username, password);
+                + "/medi_wish_test?currentSchema=" + schema + ",public&connectTimeout=2&socketTimeout=3", username, password);
     }
 
     /** Runs one statement in this schema and returns its update count. */
@@ -220,7 +235,7 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("server.port", "0");
         String connectionHost = connectionPort == port ? host : "127.0.0.1";
         properties.put("spring.datasource.url", "jdbc:postgresql://" + connectionHost + ":" + connectionPort
-                + "/medi_wish_test?currentSchema=" + schema + "&connectTimeout=2&socketTimeout=3");
+                + "/medi_wish_test?currentSchema=" + schema + ",public&connectTimeout=2&socketTimeout=3");
         properties.put("spring.datasource.username", username);
         properties.put("spring.datasource.password", password);
         properties.put("spring.liquibase.default-schema", schema);

@@ -51,11 +51,15 @@ function stalledReadiness(): AbortSignal[] {
   return signals;
 }
 
-/** Answers the version check with PostgreSQL 18, the migration check with `migrated`, and anything else with ''. */
-function databaseAnswers(migrated: 't' | 'f') {
+/**
+ * Answers the version check with PostgreSQL 18, the `pg_trgm` check with `trigram` (installed in `public` by default),
+ * the migration check with `migrated`, and anything else with ''.
+ */
+function databaseAnswers(migrated: 't' | 'f', trigram = '1') {
   psql.mockImplementation((_file, _args, options) => {
     const sql = String((options as { input: string }).input);
     if (sql.includes('server_version_num')) return '18';
+    if (sql.includes('pg_trgm')) return trigram;
     return sql.includes('databasechangelog') ? migrated : '';
   });
 }
@@ -214,6 +218,18 @@ describe('startTestApi', () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
+  it.each([['missing', '0'], ['unreadable', '']])(
+    'refuses a cluster whose pg_trgm is %s, before allocating anything', async (_, answer) => {
+      databaseAnswers('t', answer);
+      await expect(startTestApi()).rejects.toThrow('Browser tests require pg_trgm in schema public');
+      expect(sqlSent()).toHaveLength(2);
+      expect(sqlSent()[1]).toContain("e.extname = 'pg_trgm' AND n.nspname = 'public'");
+      expect(sqlSent().some((sql) => sql.includes('CREATE ROLE'))).toBe(false);
+      expect(mkdirSync).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+      expect(process.env[testSchemaVariable]).toBeUndefined();
+    });
+
   it('starts the API with the run-owned role and returns a teardown that drops it', async () => {
     databaseAnswers('t');
     fakeApiProcess(false);
@@ -334,16 +350,17 @@ describe('startTestApi', () => {
     psql.mockImplementation((_file, _args, options) => {
       const sql = String((options as { input: string }).input);
       if (sql.includes('server_version_num')) return '18';
+      if (sql.includes('pg_trgm')) return '1';
       throw failure;
     });
 
     await expect(startTestApi()).rejects.toThrow(failure);
-    const allocation = sqlSent()[1];
+    const allocation = sqlSent()[2];
     // Real PostgreSQL rollback is checked separately; these units enforce the fixture boundary and fail-fast path.
     expect(allocation).toMatch(/^BEGIN; CREATE ROLE mw_browser_[0-9a-f]{12} LOGIN /);
     expect(allocation).toMatch(/; GRANT CONNECT ON DATABASE medi_wish_test TO mw_browser_[0-9a-f]{12}; /);
     expect(allocation).toMatch(/CREATE SCHEMA (mw_browser_[0-9a-f]{12}) AUTHORIZATION \1; COMMIT;$/);
-    expect(psql).toHaveBeenCalledTimes(2);
+    expect(psql).toHaveBeenCalledTimes(3);
     expect(mkdirSync).not.toHaveBeenCalled();
     expect(openSync).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();

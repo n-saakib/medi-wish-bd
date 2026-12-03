@@ -10,3 +10,5 @@ Ticket 17 exercises the production filter chain for each public catalog GET with
 Ticket 18 (U1-13) adds `/api/discounted-products` to that loop and to the probe controller mappings: GET with and without an invalid Bearer header is 200 with no-store and correlation, POST is 403.
 
 Verified 2026-10-12 on working changes over 7555e2d: focused Maven unit invocation passed 60 tests with no failures or skips, including ProductImageServiceTest. Evidence: .scratch/ticket15-implementation-20261012/t4-units.log. Full integration/browser acceptance remains separate.
+
+Ticket 19 adds two cases: `PUBLIC_PRODUCT_SEARCH` matches only `POST /api/products/search` (not `GET`, `PUT`, `DELETE`, `PATCH`, `HEAD`, sub-paths or other Product paths) and is outside the protected, Bearer-command and credential matchers, while the existing public matchers keep their reads; and the production chain answers an anonymous, invalid-Bearer or Admin-Bearer search without CSRF, `Set-Cookie`, challenge or current-user lookup, rejects a 17 KiB JSON body with `400 INVALID_REQUEST`, and denies other methods. The probe controller gains the search path.

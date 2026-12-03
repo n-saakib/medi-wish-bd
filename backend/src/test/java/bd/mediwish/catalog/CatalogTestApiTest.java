@@ -14,7 +14,7 @@ class CatalogTestApiTest {
     @Test
     void concurrencyTimeoutChangesOnlyTheCopiedApplicationJdbcSocketTimeout() {
         String url = "jdbc:postgresql://127.0.0.1:55432/medi_wish_test"
-                + "?currentSchema=mw_it_synthetic&connectTimeout=2&socketTimeout=3";
+                + "?currentSchema=mw_it_synthetic,public&connectTimeout=2&socketTimeout=3";
         Map<String, Object> source = Map.of("spring.datasource.url", url,
                 "spring.datasource.username", "synthetic_run_role",
                 "spring.liquibase.default-schema", "mw_it_synthetic");
