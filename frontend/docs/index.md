@@ -477,3 +477,4 @@ The Products page **Export** button opens a dialog that downloads every Product 
 | `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — helpers, not a spec |
 | `tests/browser/catalogExportApi.spec.ts` | [tests/browser/catalogExportApi.spec.ts](tests/browser/catalogExportApi.spec.ts.md) — E2E-22-01–19 |
 | `tests/browser/catalogExportUi.spec.ts` | [tests/browser/catalogExportUi.spec.ts](tests/browser/catalogExportUi.spec.ts.md) — E2E-22-20–29 |
+| `tests/browser/catalogExchange.spec.ts` | [tests/browser/catalogExchange.spec.ts](tests/browser/catalogExchange.spec.ts.md) — E2E-22-30–32, export then re-import unchanged (with Ticket 21) |

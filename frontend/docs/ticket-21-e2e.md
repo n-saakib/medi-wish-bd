@@ -13,6 +13,7 @@ Ticket 21 adds the staff Import page (`/staff/products/import`) and the two mult
 | [`tests/browser/catalogImportApi.spec.ts`](tests/browser/catalogImportApi.spec.ts.md) | E2E-21-01 … 12 and 24: authorization, strict parts, CSV/XLSX previews, all-or-nothing problems, file refusals, Moderator price cells, formulas, retry/replay, stale rows and audit, hazards, parity with single edits, role changes (`@t21-T4`, `@t21-T6`). |
 | [`tests/browser/catalogImportUi.spec.ts`](tests/browser/catalogImportUi.spec.ts.md) | E2E-21-14 … 23 and 25: the Import page (access and template, browser pre-checks, Moderator and Admin imports, problems table, file refusals, cross-ticket pricing and Discounts, "already imported", double click and lost response, keyboard and phone) (`@t21-T3`, `@t21-T5`, `@t21-T6`, `@t21-T7`). |
 | [`tests/browser/catalogImportDemo.spec.ts`](tests/browser/catalogImportDemo.spec.ts.md) | E2E-21-26: the recorded eight-step demonstration (`@t21-demo`, Chrome only, runs only with `MEDI_WISH_DEMO_DIR`). |
+| [`tests/browser/catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) | E2E-22-30 … 32 (with Ticket 22): an exported CSV or XLSX previews and applies with every row unchanged for an Admin and a Moderator, from the Products page Export dialog too; formula-like text is still refused. |
 
 The page itself is covered without a browser by [`tests/CatalogImport.test.tsx`](tests/CatalogImport.test.tsx.md) and its client by [`tests/catalogImport.test.ts`](tests/catalogImport.test.ts.md).
 

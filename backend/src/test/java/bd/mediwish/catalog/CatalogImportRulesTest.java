@@ -371,6 +371,53 @@ class CatalogImportRulesTest {
     }
 
     @Test
+    void aCsvTextCellLosesExactlyOneLeadingQuoteAndOtherCellsKeepTheirs() {
+        var values = medicine();
+        values.put("name", "''Quoted");
+        values.put("brandName", "'＝Brand");
+        values.put("description", "'");
+        values.put("requireValidation", "'false");
+
+        var csv = parse(values, true);
+        var xlsx = parse(values, false);
+
+        assertThat(csv.text(CatalogImportRules.NAME)).isEqualTo("'Quoted");
+        assertThat(csv.text(CatalogImportRules.BRAND)).isEqualTo("＝Brand");
+        assertThat(csv.cell(CatalogImportRules.DESCRIPTION).blank()).isTrue();
+        assertThat(csv.text(CatalogImportRules.REQUIRE_VALIDATION)).isEqualTo("'false");
+        assertThat(xlsx.text(CatalogImportRules.NAME)).isEqualTo("''Quoted");
+        assertThat(xlsx.text(CatalogImportRules.BRAND)).isEqualTo("'＝Brand");
+    }
+
+    @Test
+    void aGuardedFormulaIsStillAFormulaAfterTheCsvQuoteIsRemoved() {
+        var values = medicine();
+        values.put("description", "'-x");
+        var outcome = CatalogImportRules.evaluate(parse(values, true), null, ACTIVE, false, Set.of());
+        assertThat(problems(outcome)).containsExactly("description:FORMULA");
+    }
+
+    @Test
+    void aGuardedCsvExportRowReadsBackAsTheStoredValues() {
+        var product = stored("12.00", "15.00");
+        when(product.fields()).thenReturn(new ProductRules.CatalogFields("'Napa", null, "Paracetamol", null,
+                "Tablet", "Strip", "＠ home", OLD, false, false));
+        when(product.requireValidation()).thenReturn(false);
+        when(product.active()).thenReturn(false);
+        var exported = new ArrayList<>(CatalogExportRows.row(product));
+        for (int column : CatalogExportRows.TEXT_COLUMNS) {
+            exported.set(column, CatalogExportRows.guard(exported.get(column)));
+        }
+        var sheet = new ImportSheet(List.of(cells(CatalogExportRows.HEADERS), cells(exported)), List.of(1, 2));
+
+        var outcome = CatalogImportRules.evaluate(CatalogImportRules.parse(sheet, true).getFirst(), product, ACTIVE,
+                true, Set.of());
+
+        assertThat(outcome.problems()).isEmpty();
+        assertThat(outcome.outcome()).isEqualTo(Outcome.UNCHANGED);
+    }
+
+    @Test
     void aFormulaCellIsAFormulaAndNothingElseIsReportedForIt() {
         var cells = new ArrayList<>(input(medicine(), 2).cells());
         cells.set(CatalogImportRules.NAME, ImportSheet.Cell.FORMULA);
@@ -497,6 +544,11 @@ class CatalogImportRulesTest {
         var header = cells(CatalogImportRules.COLUMNS);
         var sheet = new ImportSheet(List.of(header, cells(values(values))), List.of(1, row));
         return CatalogImportRules.parse(sheet).getFirst();
+    }
+
+    private static RowInput parse(Map<String, String> values, boolean csv) {
+        var sheet = new ImportSheet(List.of(cells(CatalogImportRules.COLUMNS), cells(values(values))), List.of(1, 2));
+        return CatalogImportRules.parse(sheet, csv).getFirst();
     }
 
     private static List<String> values(Map<String, String> values) {

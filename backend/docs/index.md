@@ -465,7 +465,7 @@ Admin and Moderator download every Product matching the staff Products list filt
 | Boundary | Documentation |
 | --- | --- |
 | Export format and request value | [`CatalogExportFormat.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportFormat.java.md) |
-| Exchange schema, row mapping and CSV formula guard | [`CatalogExportRows.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportRows.java.md) |
+| Exchange schema (the import template columns), row mapping and CSV formula guard | [`CatalogExportRows.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportRows.java.md) |
 | Format writer interface | [`CatalogExportSink.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportSink.java.md) |
 | CSV writer (BOM, CRLF, guard) | [`CsvExportSink.java.md`](src/main/java/bd/mediwish/catalog/CsvExportSink.java.md) |
 | XLSX writer (inline string cells) | [`XlsxExportSink.java.md`](src/main/java/bd/mediwish/catalog/XlsxExportSink.java.md) |
@@ -488,6 +488,7 @@ Admin and Moderator download every Product matching the staff Products list filt
 | Integration and contract IT-1-IT-9 (IT-1, IT-8 sanity) | [`CatalogExportIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportIT.java.md) |
 | Regression and security R-1-R-4, R-6-R-8 | [`CatalogExportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportRegressionIT.java.md) |
 | Statement counts, 5,000-row timing and production socket timeout Q-1-Q-3 | [`CatalogExportQueriesIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportQueriesIT.java.md) |
+| Export then re-import (Tickets 21 + 22): CSV and XLSX, Admin and Moderator, every row UNCHANGED; formula-like text still refused | [`CatalogExchangeRoundTripIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExchangeRoundTripIT.java.md) |
 
 Verification on 2026-11-30, working changes over `00accb4`: with the ticket `pom.xml` and no dependency pins, `.\mvnw.cmd -o test` passed all 1,100 unit tests (61 for Ticket 22; 0 failures, errors or skips), and `-o dependency:tree` shows `fastcsv` 4.4.1 and `fastexcel` 0.20.3 (with `opczip` 1.2.0) at compile scope and `fastexcel-reader` 0.20.3 (with `aalto-xml` 1.4.0) at test scope.
 

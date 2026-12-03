@@ -99,20 +99,20 @@ class CatalogExportIT {
             var csvRows = csv(api.download(admin, EXPORT + "?format=csv").body());
             assertThat(csvRows).hasSize(2);
             var csvRow = csvRows.get(1);
-            assertThat(csvRow.get(2)).isEqualTo("'=1+1");
-            assertThat(csvRow.get(3)).isEqualTo("'+A");
-            assertThat(csvRow.get(6)).isEqualTo("'@B");
-            assertThat(csvRow.get(7)).isEqualTo("'=Escaping category");
-            assertThat(csvRow.get(8)).isEqualTo("'-C");
-            assertThat(csvRow.get(9)).isEqualTo("'" + description);
+            assertThat(csvRow.get(CatalogImportRules.NAME)).isEqualTo("'=1+1");
+            assertThat(csvRow.get(CatalogImportRules.BRAND)).isEqualTo("'+A");
+            assertThat(csvRow.get(CatalogImportRules.MANUFACTURER)).isEqualTo("'@B");
+            assertThat(csvRow.get(CatalogImportRules.CATEGORY)).isEqualTo("'=Escaping category");
+            assertThat(csvRow.get(CatalogImportRules.SALE_UNIT)).isEqualTo("'-C");
+            assertThat(csvRow.get(CatalogImportRules.DESCRIPTION)).isEqualTo("'" + description);
             assertThat(csvRow).hasSize(15);
 
             var xlsxRows = xlsx(api.download(admin, EXPORT + "?format=xlsx").body());
             assertThat(xlsxRows).hasSize(2);
             assertThat(xlsxRows.get(1)).isEqualTo(expectedRow(api.get(admin, product.get("id"))));
-            assertThat(xlsxRows.get(1).get(2)).isEqualTo("=1+1");
-            assertThat(xlsxRows.get(1).get(7)).isEqualTo("=Escaping category");
-            assertThat(xlsxRows.get(1).get(9)).isEqualTo(description);
+            assertThat(xlsxRows.get(1).get(CatalogImportRules.NAME)).isEqualTo("=1+1");
+            assertThat(xlsxRows.get(1).get(CatalogImportRules.CATEGORY)).isEqualTo("=Escaping category");
+            assertThat(xlsxRows.get(1).get(CatalogImportRules.DESCRIPTION)).isEqualTo(description);
         }
     }
 
@@ -232,8 +232,8 @@ class CatalogExportIT {
                 var rows = parse(format, api.download(admin, EXPORT + "?format=" + format).body());
                 assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS).hasSize(15);
                 assertThat(rows.get(1)).hasSize(15).startsWith((String) product.get("id"));
-                assertThat(rows.get(1).get(12)).isEqualTo("11.50");
-                assertThat(rows.get(1).get(13)).isEqualTo("12.00");
+                assertThat(rows.get(1).get(CatalogImportRules.PRICE)).isEqualTo("11.50");
+                assertThat(rows.get(1).get(CatalogImportRules.MRP)).isEqualTo("12.00");
             }
         }
     }
@@ -294,11 +294,11 @@ class CatalogExportIT {
 
     /** The exported cells for a Product, from its staff detail view (unguarded, as XLSX stores them). */
     static List<String> expectedRow(Map<String, Object> view) {
-        return List.of(text(view.get("id")), text(view.get("kind")), text(view.get("name")),
+        return List.of(text(view.get("id")), text(view.get("version")), text(view.get("kind")), text(view.get("name")),
                 text(view.get("brandName")), text(view.get("genericName")), text(view.get("dosageForm")),
                 text(view.get("manufacturer")), text(view.get("categoryName")), text(view.get("saleUnit")),
                 text(view.get("description")), text(view.get("requireValidation")), text(view.get("active")),
-                text(view.get("sellingPrice")), text(view.get("mrp")), text(view.get("version")));
+                text(view.get("sellingPrice")), text(view.get("mrp")));
     }
 
     /** The section 4.3 success headers, with Tomcat's optional space before {@code charset}. */

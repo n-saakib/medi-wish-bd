@@ -15,10 +15,10 @@ class CatalogExportRowsTest {
     private static final UUID CATEGORY_ID = UUID.fromString("0b8e3f52-9c1a-4d67-a2e4-7f3b5c9d1e20");
 
     @Test
-    void headersAreTheFifteenExchangeColumnsInOrder() {
-        assertThat(CatalogExportRows.HEADERS).containsExactly("id", "kind", "name", "brand_name", "generic_name",
-                "dosage_form", "manufacturer", "category", "sale_unit", "description", "require_validation", "active",
-                "selling_price", "mrp", "version");
+    void headersAreTheFifteenImportTemplateColumnsInOrder() {
+        assertThat(CatalogExportRows.HEADERS).isEqualTo(CatalogImportRules.COLUMNS).containsExactly("id", "version",
+                "kind", "name", "brandName", "genericName", "dosageForm", "manufacturer", "category", "saleUnit",
+                "description", "requireValidation", "active", "sellingPrice", "mrp");
     }
 
     @Test
@@ -27,9 +27,9 @@ class CatalogExportRowsTest {
                 "Synthetic maker", "Tablet 5 mg", "Strip of 10 tablets", "Line one\nline two", CATEGORY_ID, true, true);
         var product = product(ProductKind.MEDICINE, fields, Money.parse("11.50"), Money.parse("100.00"), 7);
 
-        assertThat(CatalogExportRows.row(product)).containsExactly(ID.toString(), "MEDICINE", "Synthetic medicine",
-                "Synthetic brand", "Synthetic compound", "Tablet 5 mg", "Synthetic maker", "Synthetic supplies",
-                "Strip of 10 tablets", "Line one\nline two", "true", "true", "11.50", "100.00", "7");
+        assertThat(CatalogExportRows.row(product)).containsExactly(ID.toString(), "7", "MEDICINE",
+                "Synthetic medicine", "Synthetic brand", "Synthetic compound", "Tablet 5 mg", "Synthetic maker",
+                "Synthetic supplies", "Strip of 10 tablets", "Line one\nline two", "true", "true", "11.50", "100.00");
     }
 
     @Test
@@ -38,8 +38,8 @@ class CatalogExportRowsTest {
                 CATEGORY_ID, false, false);
         var product = product(ProductKind.EQUIPMENT, fields, null, null, 0);
 
-        assertThat(CatalogExportRows.row(product)).containsExactly(ID.toString(), "EQUIPMENT", "Synthetic gauze",
-                "", "", "", "", "Synthetic supplies", "Box", "", "false", "false", "", "", "0");
+        assertThat(CatalogExportRows.row(product)).containsExactly(ID.toString(), "0", "EQUIPMENT",
+                "Synthetic gauze", "", "", "", "", "Synthetic supplies", "Box", "", "false", "false", "", "");
     }
 
     @ParameterizedTest
@@ -57,8 +57,8 @@ class CatalogExportRowsTest {
     @Test
     void onlyTheEightFreeTextColumnsAreGuarded() {
         assertThat(CatalogExportRows.TEXT_COLUMNS.stream().map(CatalogExportRows.HEADERS::get))
-                .containsExactlyInAnyOrder("name", "brand_name", "generic_name", "dosage_form", "manufacturer",
-                        "category", "sale_unit", "description");
+                .containsExactlyInAnyOrder("name", "brandName", "genericName", "dosageForm", "manufacturer",
+                        "category", "saleUnit", "description");
     }
 
     private static Product product(ProductKind kind, ProductRules.CatalogFields fields, Money price, Money mrp,

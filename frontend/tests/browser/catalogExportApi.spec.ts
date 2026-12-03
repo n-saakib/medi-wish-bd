@@ -115,7 +115,7 @@ test('E2E-22-04 CSV and XLSX agree cell by cell, with the exact Sale Unit', { ta
     expect(fromXlsx.header).toEqual(fromCsv.header);
     expect(fromXlsx.rows).toEqual(fromCsv.rows);
     expect(fromCsv.rows).toHaveLength(3);
-    expect(fromCsv.byId.get(a.id)![HEADERS.indexOf('sale_unit')]).toBe('Strip of 10 tablets');
+    expect(fromCsv.byId.get(a.id)![HEADERS.indexOf('saleUnit')]).toBe('Strip of 10 tablets');
     expect(fromCsv.byId.get(a.id)![HEADERS.indexOf('name')]).toBe(a.name);
   });
 
@@ -133,10 +133,10 @@ test('E2E-22-05 CSV escapes delimiters, quotes, line breaks and formula-leading 
     const row = byId.get(formula.id)!;
     const cell = (name: string) => row[HEADERS.indexOf(name)];
     expect(cell('name')).toBe("'=1+1");
-    expect(cell('brand_name')).toBe("'+A");
+    expect(cell('brandName')).toBe("'+A");
     expect(cell('manufacturer')).toBe("'@B");
-    expect(cell('sale_unit')).toBe("'-C");
-    expect(cell('generic_name')).toBe("''D");
+    expect(cell('saleUnit')).toBe("'-C");
+    expect(cell('genericName')).toBe("''D");
     expect(cell('description')).toBe(formula.description);
     expect(cell('description')).toMatch(/^He said "x", then\r?\nleft$/);
     expect(byId.get(fullWidth.id)![HEADERS.indexOf('name')]).toBe(`'${fullWidth.name}`);
@@ -176,13 +176,13 @@ test('E2E-22-07 decimals, text identifiers and Bengali text survive in both form
       const { header, byId } = await rowsOf(response, format);
       expect(header).toEqual(HEADERS);
       const cell = (id: string, name: string) => byId.get(id)![HEADERS.indexOf(name)];
-      expect(cell(zeros.id, 'selling_price')).toBe('11.50');
+      expect(cell(zeros.id, 'sellingPrice')).toBe('11.50');
       expect(cell(zeros.id, 'name')).toBe('00123');
       expect(cell(zeros.id, 'id')).toBe(zeros.id);
       expect(cell(zeros.id, 'version')).toBe(String(zeros.version));
-      expect(cell(bengali.id, 'selling_price')).toBe('100.00');
+      expect(cell(bengali.id, 'sellingPrice')).toBe('100.00');
       expect(cell(bengali.id, 'mrp')).toBe('120.00');
-      expect(cell(bengali.id, 'brand_name')).toBe('নাপা');
+      expect(cell(bengali.id, 'brandName')).toBe('নাপা');
       expect(cell(bengali.id, 'version')).toMatch(/^\d+$/);
       expect(cell(bengali.id, 'version')).toBe(String(bengali.version));
     }
@@ -290,7 +290,7 @@ test('E2E-22-12 a Moderator gets the same file as an Admin, prices included', { 
       const moderatorRows = await rowsOf(fromModerator, format);
       expect(moderatorRows.header).toEqual(HEADERS);
       expect(moderatorRows.rows).toEqual((await rowsOf(fromAdmin, format)).rows);
-      expect(moderatorRows.byId.get(a.id)![HEADERS.indexOf('selling_price')]).toBe('11.50');
+      expect(moderatorRows.byId.get(a.id)![HEADERS.indexOf('sellingPrice')]).toBe('11.50');
     }
   });
 
@@ -303,7 +303,7 @@ test('E2E-22-13 exporting gives a Moderator no way to change prices', { tag: ['@
     const exported = await exportFile(moderator, 'csv', { categoryId: category.id });
     expect(exported.status()).toBe(200);
     const row = (await rowsOf(exported, 'csv')).byId.get(a.id)!;
-    expect(row[HEADERS.indexOf('selling_price')]).toBe('11.50');
+    expect(row[HEADERS.indexOf('sellingPrice')]).toBe('11.50');
     const version = Number(row[HEADERS.indexOf('version')]);
     expect(version).toBe(a.version);
 
@@ -397,7 +397,7 @@ test('E2E-22-17 a Discount changes nothing in the file', { tag: ['@t22', '@t22-T
       expect(response.status(), format).toBe(200);
       const { header, byId } = await rowsOf(response, format);
       expect(header).toEqual(HEADERS);
-      expect(byId.get(a.id)![HEADERS.indexOf('selling_price')]).toBe('11.50');
+      expect(byId.get(a.id)![HEADERS.indexOf('sellingPrice')]).toBe('11.50');
       expect(byId.get(a.id)).toEqual(expectedRow(discounted, format));
     }
   });

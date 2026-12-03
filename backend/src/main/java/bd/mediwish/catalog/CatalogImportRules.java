@@ -26,6 +26,9 @@ final class CatalogImportRules {
     static final int ID = 0, VERSION = 1, KIND = 2, NAME = 3, BRAND = 4, GENERIC = 5, DOSAGE = 6,
             MANUFACTURER = 7, CATEGORY = 8, SALE_UNIT = 9, DESCRIPTION = 10, REQUIRE_VALIDATION = 11, ACTIVE = 12,
             PRICE = 13, MRP = 14;
+    /** The free-text columns: a CSV export prefixes one {@code '} to guard them, and a CSV import removes it. */
+    static final Set<Integer> TEXT_COLUMNS = Set.of(NAME, BRAND, GENERIC, DOSAGE, MANUFACTURER, CATEGORY,
+            SALE_UNIT, DESCRIPTION);
     private static final Pattern UUID_TEXT =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Pattern VERSION_TEXT = Pattern.compile("[0-9]{1,18}");
@@ -67,8 +70,17 @@ final class CatalogImportRules {
         return Map.copyOf(positions);
     }
 
-    /** Header check, row count and per-row cells in template order. Row 0 of the sheet is the header. */
+    /** {@link #parse(ImportSheet, boolean)} for a sheet whose text is taken as it is (XLSX). */
     static List<RowInput> parse(ImportSheet sheet) {
+        return parse(sheet, false);
+    }
+
+    /**
+     * Header check, row count and per-row cells in template order. Row 0 of the sheet is the header. When
+     * {@code csv}, one leading {@code '} is removed from each text column, reversing the export's formula guard;
+     * the formula check of {@link #evaluate} then sees the value the export started from.
+     */
+    static List<RowInput> parse(ImportSheet sheet, boolean csv) {
         if (sheet.rows().isEmpty()) throw new InvalidImportFileException();
         var positions = columns(sheet.rows().getFirst());
         int[] position = COLUMNS.stream().mapToInt(positions::get).toArray();
@@ -84,7 +96,11 @@ final class CatalogImportRules {
                 if (!used.contains(i) && !cells.get(i).blank()) throw new ImportColumnsInvalidException();
             }
             var ordered = new ArrayList<ImportSheet.Cell>(COLUMNS.size());
-            for (int p : position) ordered.add(p < cells.size() ? normalize(cells.get(p)) : ImportSheet.Cell.MISSING);
+            for (int column = 0; column < position.length; column++) {
+                int p = position[column];
+                var cell = p < cells.size() ? normalize(cells.get(p)) : ImportSheet.Cell.MISSING;
+                ordered.add(csv && TEXT_COLUMNS.contains(column) ? unguard(cell) : cell);
+            }
             inputs.add(new RowInput(sheet.rowNumbers().get(r), ordered));
         }
         return inputs;
@@ -94,6 +110,12 @@ final class CatalogImportRules {
         if (cell.formula() || cell.error() || cell.text() == null) return cell;
         String text = cell.text().strip();
         return text.isEmpty() ? ImportSheet.Cell.MISSING : ImportSheet.Cell.text(text);
+    }
+
+    private static ImportSheet.Cell unguard(ImportSheet.Cell cell) {
+        if (cell.text() == null || !cell.text().startsWith("'")) return cell;
+        String text = cell.text().substring(1);
+        return text.isBlank() ? ImportSheet.Cell.MISSING : ImportSheet.Cell.text(text);
     }
 
     /**

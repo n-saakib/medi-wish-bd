@@ -20,7 +20,7 @@ class CsvExportSinkTest {
 
     @Test
     void outputStartsWithAByteOrderMarkAndEndsLinesWithCrlf() throws IOException {
-        byte[] bytes = write(CatalogExportRows.HEADERS, cells(2, "Napa"));
+        byte[] bytes = write(CatalogExportRows.HEADERS, cells(CatalogImportRules.NAME, "Napa"));
 
         assertThat(Arrays.copyOf(bytes, 3)).containsExactly(0xEF, 0xBB, 0xBF);
         String text = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
@@ -30,7 +30,7 @@ class CsvExportSinkTest {
 
     @Test
     void commasQuotesAndLineBreaksStayInsideOneCell() throws IOException {
-        var row = cells(2, "Napa, extra");
+        var row = cells(CatalogImportRules.NAME, "Napa, extra");
         row.set(3, "He said \"x\"");
         row.set(9, "first\r\nsecond");
 
@@ -54,14 +54,16 @@ class CsvExportSinkTest {
 
     @Test
     void aHyperlinkFormulaInATextColumnIsWrittenWithOneLeadingQuote() throws IOException {
-        var row = cells(2, "=HYPERLINK(\"http://x\",\"y\")");
+        var row = cells(CatalogImportRules.NAME, "=HYPERLINK(\"http://x\",\"y\")");
 
-        assertThat(read(write(row)).getFirst().get(2)).isEqualTo("'=HYPERLINK(\"http://x\",\"y\")");
+        assertThat(read(write(row)).getFirst().get(CatalogImportRules.NAME))
+                .isEqualTo("'=HYPERLINK(\"http://x\",\"y\")");
     }
 
     @Test
     void bengaliTextRoundTrips() throws IOException {
-        assertThat(read(write(cells(2, "নাপা"))).getFirst().get(2)).isEqualTo("নাপা");
+        assertThat(read(write(cells(CatalogImportRules.NAME, "নাপা"))).getFirst().get(CatalogImportRules.NAME))
+                .isEqualTo("নাপা");
     }
 
     /** A 15-cell row with the given cell changed; every other cell is ordinary text. */

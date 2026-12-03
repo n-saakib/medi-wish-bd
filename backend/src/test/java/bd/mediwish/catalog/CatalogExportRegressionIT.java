@@ -122,7 +122,7 @@ class CatalogExportRegressionIT {
 
             var file = api.download(moderator, EXPORT + "?format=csv");
             assertThat(file.statusCode()).isEqualTo(200);
-            assertThat(csv(file.body()).get(1).get(12)).isEqualTo("11.50");
+            assertThat(csv(file.body()).get(1).get(CatalogImportRules.PRICE)).isEqualTo("11.50");
 
             Map<String, Object> pricing = Map.of("sellingPrice", "1.00", "mrp", "2.00", "version",
                     product.get("version"));
@@ -146,7 +146,7 @@ class CatalogExportRegressionIT {
                 var file = api.download(admin, EXPORT + "?format=" + format + "&q=" + marker);
                 assertThat(file.statusCode()).isEqualTo(200);
                 // Positive control: the searched Product really is in the file.
-                assertThat(parse(format, file.body()).get(1).get(2)).isEqualTo(product.get("name"));
+                assertThat(parse(format, file.body()).get(1).get(CatalogImportRules.NAME)).isEqualTo(product.get("name"));
             }
             assertError(api.send("GET", EXPORT + "?format=pdf&q=" + marker, admin, null), 400, "INVALID_REQUEST");
             // Positive control: capture sees the application's request logs, including both outcomes.

@@ -153,6 +153,26 @@ class XlsxSheetReaderTest {
     }
 
     @Test
+    void aWorkbookFromTheCatalogExportWithZip64DataDescriptorsIsReadable() throws Exception {
+        var out = new java.io.ByteArrayOutputStream();
+        var row = new ArrayList<String>(CatalogImportRules.COLUMNS.size());
+        for (int column = 0; column < CatalogImportRules.COLUMNS.size(); column++) row.add("v" + column);
+        try (var sink = new XlsxExportSink(out)) {
+            sink.row(CatalogImportRules.COLUMNS);
+            sink.row(row);
+        }
+        byte[] bytes = out.toByteArray();
+        // Positive control: the writer streams entries with data descriptors (flag bit 3) as ZIP64 (version 45).
+        assertThat(bytes[6] & 8).isEqualTo(8);
+        assertThat(bytes[4]).isEqualTo((byte) 45);
+
+        var sheet = XlsxSheetReader.read(bytes);
+
+        assertThat(sheet.rows()).hasSize(2);
+        assertThat(sheet.rows().get(1)).extracting(ImportSheet.Cell::text).containsExactlyElementsOf(row);
+    }
+
+    @Test
     void aLegacyWorkbookOrATextFileIsRefused() {
         byte[] ole2 = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
         assertThatThrownBy(() -> XlsxSheetReader.read(ole2)).isInstanceOf(InvalidImportFileException.class);

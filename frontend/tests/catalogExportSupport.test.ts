@@ -113,12 +113,12 @@ describe('Ticket 22 expected row', () => {
 
   it('P-4 guards exactly the trigger characters in text columns and never the typed columns', () => {
     expect(expectedRow(product, 'csv')).toEqual([
-      '00000000-0000-4000-8000-000000000022', 'MEDICINE', "'=1+1", "'+A", "''D", 'Tablet 500 mg', "'@B", "'＝Pain",
-      "'-C", "'\tTab first", 'true', 'false', '-11.50', '', '7',
+      '00000000-0000-4000-8000-000000000022', '7', 'MEDICINE', "'=1+1", "'+A", "''D", 'Tablet 500 mg', "'@B",
+      "'＝Pain", "'-C", "'\tTab first", 'true', 'false', '-11.50', '',
     ]);
     expect(expectedRow(product, 'xlsx')).toEqual([
-      '00000000-0000-4000-8000-000000000022', 'MEDICINE', '=1+1', '+A', "'D", 'Tablet 500 mg', '@B', '＝Pain',
-      '-C', '\tTab first', 'true', 'false', '-11.50', '', '7',
+      '00000000-0000-4000-8000-000000000022', '7', 'MEDICINE', '=1+1', '+A', "'D", 'Tablet 500 mg', '@B', '＝Pain',
+      '-C', '\tTab first', 'true', 'false', '-11.50', '',
     ]);
     for (const [start, guarded] of [
       ['=', true], ['+', true], ['-', true], ['@', true], ['\t', true], ['\r', true], ['\n', true],
@@ -126,9 +126,9 @@ describe('Ticket 22 expected row', () => {
       ['a', false], [' ', false], ['1', false], ['ন', false],
     ] as const) {
       const name = `${start}x`;
-      expect(expectedRow({ ...product, name } as Product, 'csv')[2], JSON.stringify(start)).toBe(guarded ? `'${name}` : name);
+      expect(expectedRow({ ...product, name } as Product, 'csv')[HEADERS.indexOf('name')], JSON.stringify(start)).toBe(guarded ? `'${name}` : name);
     }
-    expect(expectedRow({ ...product, brandName: null } as Product, 'csv')[3]).toBe('');
-    expect(TEXT_HEADERS.map((header) => HEADERS.indexOf(header))).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(expectedRow({ ...product, brandName: null } as Product, 'csv')[HEADERS.indexOf('brandName')]).toBe('');
+    expect(TEXT_HEADERS.map((header) => HEADERS.indexOf(header))).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
   });
 });

@@ -4,7 +4,7 @@ Catalog CSV/XLSX export, branch `ticket-22-catalog-export` based on `00accb4`. T
 
 ## Accepted behavior
 
-A signed-in Admin or Moderator opens **Products**, optionally applies filters, presses **Export**, picks **CSV** or **Excel (.xlsx)** and presses **Download export**. One file holds every Product matching the **applied** filters (no row cap, D3), with 15 fixed columns of stored fields only (D2), text that cannot run as a formula in CSV, exact money text and no customer, order or credential data. The control lives on the Products list, not on the designed import/export page (D1). Everyone else is refused by `GET /api/staff/products/export` with the bounded `401`/`403` envelope.
+A signed-in Admin or Moderator opens **Products**, optionally applies filters, presses **Export**, picks **CSV** or **Excel (.xlsx)** and presses **Download export**. One file holds every Product matching the **applied** filters (no row cap, D3), with 15 fixed columns of stored fields only (D2), named and ordered as the Ticket 21 import template so the file imports again unchanged, text that cannot run as a formula in CSV, exact money text and no customer, order or credential data. The control lives on the Products list, not on the designed import/export page (D1). Everyone else is refused by `GET /api/staff/products/export` with the bounded `401`/`403` envelope.
 
 ## Coverage by acceptance and task
 
@@ -15,9 +15,10 @@ A signed-in Admin or Moderator opens **Products**, optionally applies filters, p
 | AC3 escaping, formulas, decimals, identifiers | E2E-22-05–07 |
 | AC4 catalog data only; predictable name and encoding; not limited to a page | E2E-22-09, 22-16, 22-19; frontend F-3, F-4 |
 | AC5 real browser → API → PostgreSQL | E2E-22-20–29 |
+| Tickets 21 + 22 exchange: an exported file re-imports unchanged; formula-like text still refused | E2E-22-30–32 |
 | Story U1 (frontend units) | `tests/catalogExport.test.ts` F-1–F-7; `tests/catalogPages.test.ts` F-8–F-14 |
 
-Files: [`catalogExportApi.spec.ts`](tests/browser/catalogExportApi.spec.ts.md) (E2E-22-01–19), [`catalogExportUi.spec.ts`](tests/browser/catalogExportUi.spec.ts.md) (E2E-22-20–29), helpers [`catalogExportSupport.ts`](tests/browser/catalogExportSupport.ts.md) and their units [`catalogExportSupport.test.ts`](tests/catalogExportSupport.test.ts.md) (P-1–P-4). Tags: `@t22` plus one of `@t22-T3` … `@t22-T7`; E2E-22-11 and 22-20 are `@smoke`.
+Files: [`catalogExportApi.spec.ts`](tests/browser/catalogExportApi.spec.ts.md) (E2E-22-01–19), [`catalogExportUi.spec.ts`](tests/browser/catalogExportUi.spec.ts.md) (E2E-22-20–29), helpers [`catalogExportSupport.ts`](tests/browser/catalogExportSupport.ts.md) and their units [`catalogExportSupport.test.ts`](tests/catalogExportSupport.test.ts.md) (P-1–P-4). Tags: `@t22` plus one of `@t22-T3` … `@t22-T7`; E2E-22-11 and 22-20 are `@smoke`. The export-then-import round trip, [`catalogExchange.spec.ts`](tests/browser/catalogExchange.spec.ts.md) (E2E-22-30–32), is tagged `@t21 @t22 @regression`; E2E-22-30 is also `@smoke`.
 
 Every test has a positive control that holds only once the feature exists: an Admin export answering `200` with the 15-column header, or the **Export** button. Before implementation the route was answered by `GET /api/staff/products/{id}` (`400` for an Admin), so a refusal alone would have passed. The red run is recorded in the ticket's tracker evidence.
 

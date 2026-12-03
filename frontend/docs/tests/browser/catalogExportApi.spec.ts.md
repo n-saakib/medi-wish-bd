@@ -2,7 +2,7 @@
 
 Source: [`tests/browser/catalogExportApi.spec.ts`](../../../tests/browser/catalogExportApi.spec.ts)
 
-Ticket 22 catalog export through the real API (browser test plan §4.1). Each test creates its own uniquely named category and filters by it, uses synthetic data only, and starts with a positive control that holds only once the export route exists (before it, `GET /api/staff/products/{id}` answered with `400`).
+Ticket 22 catalog export through the real API (browser test plan §4.1). Cells are looked up by the template column names of `HEADERS` (for example `saleUnit`, `brandName`, `sellingPrice`, `version`). Each test creates its own uniquely named category and filters by it, uses synthetic data only, and starts with a positive control that holds only once the export route exists (before it, `GET /api/staff/products/{id}` answered with `400`).
 
 | Acceptance IDs | Observable coverage |
 | --- | --- |

@@ -16,15 +16,15 @@ import { checkedTarget, psql, removeRole } from './testApi';
 
 export type ExportFormat = 'csv' | 'xlsx';
 
-/** The 15 column names of the contract (implementation plan §4.2), in order. */
+/** The 15 import template columns (Ticket 21 plan §4.0.1), in order: export and import share one schema. */
 export const HEADERS = [
-  'id', 'kind', 'name', 'brand_name', 'generic_name', 'dosage_form', 'manufacturer', 'category', 'sale_unit',
-  'description', 'require_validation', 'active', 'selling_price', 'mrp', 'version',
+  'id', 'version', 'kind', 'name', 'brandName', 'genericName', 'dosageForm', 'manufacturer', 'category', 'saleUnit',
+  'description', 'requireValidation', 'active', 'sellingPrice', 'mrp',
 ];
 
 /** The eight text columns that get the CSV formula guard. */
 export const TEXT_HEADERS = [
-  'name', 'brand_name', 'generic_name', 'dosage_form', 'manufacturer', 'category', 'sale_unit', 'description',
+  'name', 'brandName', 'genericName', 'dosageForm', 'manufacturer', 'category', 'saleUnit', 'description',
 ];
 
 const messages = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../messages/en.json'), 'utf8')) as {
@@ -284,9 +284,9 @@ const guardedStart = new Set(['=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋'
  */
 export function expectedRow(product: Product, format: ExportFormat): string[] {
   const cells: (string | number | boolean | null)[] = [
-    product.id, product.kind, product.name, product.brandName, product.genericName, product.dosageForm,
-    product.manufacturer, product.categoryName, product.saleUnit, product.description, product.requireValidation,
-    product.active, product.sellingPrice, product.mrp, product.version,
+    product.id, product.version, product.kind, product.name, product.brandName, product.genericName,
+    product.dosageForm, product.manufacturer, product.categoryName, product.saleUnit, product.description,
+    product.requireValidation, product.active, product.sellingPrice, product.mrp,
   ];
   return cells.map((cell, index) => {
     const text = cell === null ? '' : String(cell);

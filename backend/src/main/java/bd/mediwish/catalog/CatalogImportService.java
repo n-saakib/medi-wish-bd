@@ -61,7 +61,7 @@ class CatalogImportService {
 
     CatalogImportReport preview(byte[] bytes, String filename, CurrentUser current) {
         CatalogAuthorization.require(current, CatalogArea.CATALOG);
-        var rows = CatalogImportRules.parse(read(bytes, filename));
+        var rows = CatalogImportRules.parse(read(bytes, filename), csv(filename));
         boolean admin = admin(current);
         return read.execute(status -> {
             var stored = new HashMap<UUID, Product>();
@@ -72,7 +72,7 @@ class CatalogImportService {
 
     CatalogImportReport apply(UUID id, byte[] bytes, String filename, CurrentUser current) {
         CatalogAuthorization.require(current, CatalogArea.CATALOG);
-        var rows = CatalogImportRules.parse(read(bytes, filename));
+        var rows = CatalogImportRules.parse(read(bytes, filename), csv(filename));
         boolean admin = admin(current);
         String sha256 = sha256(bytes);
         return transaction.execute(status -> {
@@ -197,6 +197,11 @@ class CatalogImportService {
                 : lower.endsWith(".csv") ? CsvSheetReader::read : null;
         if (reader == null) throw new InvalidImportFileException();
         return reader.apply(bytes);
+    }
+
+    /** Whether {@link #read} chose the CSV reader; only a CSV carries the export's formula guard. */
+    private static boolean csv(String filename) {
+        return filename.toLowerCase(Locale.ROOT).endsWith(".csv");
     }
 
     private static boolean admin(CurrentUser current) {
