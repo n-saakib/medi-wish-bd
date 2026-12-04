@@ -67,6 +67,8 @@ class SecurityConfiguration {
             route(HttpMethod.GET, "/api/discounted-products"));
     /** Anonymous Product search: the query travels only in the JSON body; no session or Bearer token is read. */
     static final RequestMatcher PUBLIC_PRODUCT_SEARCH = route(HttpMethod.POST, "/api/products/search");
+    /** Anonymous guest cart quote: prices a submitted list and stores nothing; no session or Bearer token is read. */
+    static final RequestMatcher PUBLIC_CART_QUOTE = route(HttpMethod.POST, "/api/cart/quote");
     static final RequestMatcher STAFF_PRICING = route(HttpMethod.PUT, "/api/staff/products/*/pricing");
     static final RequestMatcher STAFF_PRODUCT_IMAGE_READS = route(HttpMethod.GET, "/api/staff/products/*/images");
     static final RequestMatcher STAFF_PRODUCT_IMAGE_JSON = new OrRequestMatcher(
@@ -143,12 +145,13 @@ class SecurityConfiguration {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-                        .ignoringRequestMatchers(CREDENTIAL_ROUTES, BEARER_COMMAND_ROUTES, PUBLIC_PRODUCT_SEARCH))
+                        .ignoringRequestMatchers(CREDENTIAL_ROUTES, BEARER_COMMAND_ROUTES, PUBLIC_PRODUCT_SEARCH,
+                                PUBLIC_CART_QUOTE))
                 .cors(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new BoundedCorsFilter(corsSource, errors), SecurityContextHolderFilter.class)
                 // Public routes are bounded here; staff catalog and Admin profile-search commands after authorization below.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
-                        ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS), errors), BoundedCorsFilter.class)
+                        PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS), errors), BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
@@ -159,7 +162,8 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
-                        .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_PRODUCT_SEARCH).permitAll()
+                        .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_PRODUCT_SEARCH,
+                                PUBLIC_CART_QUOTE).permitAll()
                         .requestMatchers(CREDENTIAL_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout").permitAll()

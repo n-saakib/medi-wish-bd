@@ -1,0 +1,21 @@
+# `src/cart/AddToCartButton.tsx`
+
+Source: [`src/cart/AddToCartButton.tsx`](../../../src/cart/AddToCartButton.tsx)
+
+## Purpose and behavior
+
+The cart control at the foot of every [`ProductCard`](../storefront/ProductCard.tsx.md) (home offers, category listing and search results; Ticket 23, E9). A client island with serializable props only (`productId`, `name`, `saleUnit`, `price` = the card's shown, possibly discounted price).
+
+- **Add** (visible text "Add", accessible name "Add {name} to cart") adds one Sale Unit at the shown price, then the card shows a stepper: − (Decrease), the count (a plain span, not a button) and + (Increase, disabled at 99). Focus moves to Increase. When the focused + reaches 99, focus moves to −.
+- If the store refuses the shown values (`invalid`), nothing is added, announced or focused.
+- − at 1 removes the line, brings **Add** back and focuses it.
+- A full cart (50 Products) keeps **Add** and shows the `full` text under it, also announced in the live region.
+- The click handler reads the store first: a second click before the stepper renders only moves focus, so a double click adds one.
+- A Product already in the cart shows **Add** in the server HTML and its stepper after hydration; another surface's change updates it.
+- The live region is an `sr-only` span with `aria-live="polite"` and no `role="status"`. Its text sits in an inner span keyed by a press counter, so pressing **Add** again on a full cart announces the message again.
+
+Also exports `focusOtherStepperButton(button)`, used by every stepper (`AddToCartForm`, `CartView`): when `button` has the focus, it focuses the other button of the same stepper, so a button about to become `disabled` does not drop keyboard focus to the page.
+
+## Verification
+
+[`AddToCartButton.test.tsx`](../../tests/AddToCartButton.test.tsx.md) (U-F24–U-F29, U-F49, the refused-values case); browser specs `cartPages`, `cartA11y`.

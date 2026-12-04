@@ -1,0 +1,5 @@
+# `PublicCartServiceTest.java`
+
+Source: [`src/test/java/bd/mediwish/catalog/PublicCartServiceTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/PublicCartServiceTest.java)
+
+Mockito unit tests of `PublicCartService.quote` (Ticket 23 U-B16 to U-B22; setup copied from `PublicSearchServiceTest`): inactive, unpriced and unknown ids give identical UNAVAILABLE lines; request order is kept whatever order the repository returns; the discounted `EffectivePrice` from `CurrentPrices` sets the line price and money; an empty list reads the date once, returns it as `pricedOn` and touches no repository; main images are read once with the listed ids only and not at all when nothing is listed; the date is read once and passed to `forProducts(listed, today)` (never the overload that reads the clock again); a listed Product without a price, and so without a card, is UNAVAILABLE while line money comes from the `EffectivePrice` (3 x 3.33 saving = 9.99). Mock-derived values are captured before stubbing. 7 tests; the SQL is proven by the cart ITs.

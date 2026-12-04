@@ -204,7 +204,7 @@ test.describe('E2E-19-10 results page', () => {
       await expect(search.list).toBeHidden();
     });
 
-  test('E2E-19-10 cards show price, Discount, Sale Unit and image, and no stock or cart wording',
+  test('E2E-19-10 cards show price, Discount, Sale Unit, image and one Add, and no stock wording',
     t5('@cross-16-19', '@cross-15-19'), async ({ page, actors, api }) => {
       const admin = await actors('admin');
       const w = word();
@@ -222,7 +222,12 @@ test.describe('E2E-19-10 results page', () => {
       await expect(image).toHaveAttribute('src', new RegExp(imageId));
       await expect(search.card(b.name).locator('img')).toHaveCount(0);
       await expect(search.main).not.toHaveText(/stock|availab|add to cart/i);
-      await expect(search.main.getByRole('button', { name: /cart|buy/i })).toHaveCount(0);
+      // Ticket 23: one Add per result card (E10), nothing to buy.
+      const cartButtons = await search.main.getByRole('button', { name: /cart|buy/i }).evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute('aria-label')));
+      expect(cartButtons, 'one Add per result card, nothing to buy').toEqual(
+        (await search.cardNames.allInnerTexts()).map((name) => `Add ${name.trim()} to cart`));
+      await expect(cardA.getByRole('button')).toHaveCount(1);
       await search.cardLink(a.name).click();
       await expect(page).toHaveURL(`${frontendUrl}/products/${a.id}`);
     });

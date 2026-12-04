@@ -14,7 +14,7 @@ the editable customer profile with password-confirmed mobile and email changes (
 the saved-address book (Ticket 12), the
 Admin Users and roles pages (Ticket 08), including read-only Admin profile search/detail (Ticket 13) and the staff Product and Category
 catalog pages (Ticket 14), including the existing Product image editor (Ticket 15)
-and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17). Storefront search, cart, orders, the staff
+and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17), storefront search (Ticket 19) and the guest cart (Ticket 23). Orders, the staff
 dashboard and OAuth screens are not implemented in this slice. OTP, emailed
 one-time codes, password reset, email verification and the staff authenticator
 (TOTP MFA and backup codes) are not in the first release.
@@ -370,7 +370,7 @@ One in-flight marker excludes competing profile commands. The provider publishes
 Update this page whenever a route, route group, server/client boundary,
 component, library API, message namespace, network contract or test/tool
 boundary changes. Keep the diagrams aligned with the current source and tested
-behavior. Add future OTP, storefront search, cart or order nodes only when their
+behavior. Add future OTP or order nodes only when their
 implementation and contract are actually introduced.
 
 ## Ticket 15 image flow
@@ -402,3 +402,9 @@ Ticket 12: /account/addresses uses AddressBook and AddressDialog in src/account 
 Header box → store → debounced hook → `POST` → cards. [`HeaderSearch`](src/storefront/HeaderSearch.tsx.md) (a client component in the store header, searching only while its input has focus) writes the raw text to [`searchState`](src/storefront/searchState.ts.md), a module-level store read through `useSyncExternalStore` and mirrored in one `sessionStorage` entry, `mediwish.search`, so a reload keeps the query, filters and page while a new tab starts empty. [`SessionProvider`](src/auth/SessionProvider.tsx.md) calls `clearSearch` when a session ends (sign-out start, an expired restore, a protected request still `401`), so the next person on a shared device starts empty. [`SearchResults`](src/storefront/SearchResults.tsx.md) on `/search` reads the same store, so the header text, the selects and the pager all drive one request. [`useProductSearch`](src/storefront/useProductSearch.ts.md) waits 250 ms, sends nothing below 2 characters, aborts the request in flight on a new input and drops any answer that is not for the latest input. [`productSearch.ts`](src/lib/productSearch.ts.md) sends the text only in the JSON body of an anonymous `POST /api/products/search` (`credentials: 'omit'`) and validates the page with the browser-safe card guards in [`publicCards.ts`](src/lib/publicCards.ts.md); `apiRequest` links the caller's signal to its own timeout controller.
 
 Nothing is in the URL (accepted decision S1): the text is a medicine search, so it stays out of page and request URLs, links, history, cookies, `localStorage`, logs and errors. `/search` is always exactly that path, has `noindex`, uses Previous/Next buttons, and its server part only loads the listable categories. The cost is that searches cannot be shared as links and need JavaScript.
+
+## Ticket 23 guest cart flow
+
+Card or Product page → store → `/cart` → quote. [`cartStore`](src/cart/cartStore.ts.md) is a module-level store read through `useSyncExternalStore` (server snapshot `null`) and mirrored in one `sessionStorage` entry, `mediwish.cart`, holding per line the Product id, quantity and the price, name and Sale Unit last shown. [`ProductCard`](src/storefront/ProductCard.tsx.md) is a shared component without a `'use client'` directive (server pages render it, and so does the client `SearchResults`) and renders the client island [`AddToCartButton`](src/cart/AddToCartButton.tsx.md) with serializable props; [`ProductDetailsView`](src/storefront/ProductDetailsView.tsx.md) renders [`AddToCartForm`](src/cart/AddToCartForm.tsx.md); [`SiteHeader`](src/shell/SiteHeader.tsx.md) renders [`CartLink`](src/cart/CartLink.tsx.md). None of them calls the API.
+
+[`CartView`](src/cart/CartView.tsx.md) on `/cart` sends only ids and quantities through [`cartQuote.ts`](src/lib/cartQuote.ts.md) (anonymous `POST /api/cart/quote`, `credentials: 'omit'`, 256 KiB bound), 300 ms after the lines change, on tab visibility and 5 s after the Asia/Dhaka midnight after `pricedOn` (retried each minute, at most 10 times, while the API still answers the old date); a newer request aborts the older one, and each request has its own generation, so only the answer to the latest one settles the page. The quote must answer the request line for line. All amounts shown are the quote's; `acknowledgePrices` then stores the quoted prices so a change is reported once, and the notice stays for the visit. [`SessionProvider`](src/auth/SessionProvider.tsx.md) calls `clearCart` next to `clearSearch` at sign-out only; an expired session keeps the cart.

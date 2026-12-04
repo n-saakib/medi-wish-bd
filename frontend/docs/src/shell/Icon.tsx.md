@@ -30,3 +30,5 @@ Ticket 19 adds the design `search` path (circle and handle, as in `layout.js`) f
 Ticket 21 adds the design `upload` glyph (the Import file button) and `lock` glyph (the Moderator price notice).
 
 Ticket 22 adds the design's `download` arrow for the Products page **Export** button and the export dialog's **Download export** button; both buttons carry their text name.
+
+Ticket 23 adds the design's `cart` (header cart link), `minus` (stepper Decrease) and `trash` (Remove on `/cart`) paths; each control carries its own accessible name.

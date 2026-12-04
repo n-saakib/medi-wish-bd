@@ -77,7 +77,10 @@ describe('storefront cards and prices', () => {
     expect(view.textContent).toContain('Strip of 10 tablets');
     expect(view.textContent).toContain('৳135.00');
     expect(requiredElement<HTMLImageElement>(view, '.product-card img').alt).toBe('Paracetin 500, image 1');
-    expect(view.querySelector('button, input')).toBeNull();
+    // Ticket 23: the one cart control is the card's Add button (visible text "Add"); still no input.
+    expect(Array.from(view.querySelectorAll('button'), (button) => button.getAttribute('aria-label')))
+      .toEqual(['Add Paracetin 500 to cart']);
+    expect(view.querySelector('input')).toBeNull();
     expect(view.textContent).not.toMatch(/stock|availab|add to cart/i);
   });
 

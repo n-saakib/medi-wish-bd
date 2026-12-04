@@ -1,4 +1,5 @@
 import { useTranslations } from 'next-intl';
+import { AddToCartForm } from '../cart/AddToCartForm';
 import type { PublicProductDetails } from '../lib/storefront';
 import { Icon } from '../shell/Icon';
 import { Breadcrumb } from './Breadcrumb';
@@ -17,6 +18,7 @@ export function ProductDetailsView({ product }: { product: PublicProductDetails 
           <h1>{product.name}</h1>
           <PriceBlock price={product.price} size="large" />
           <p className="muted mb-0">{product.saleUnit}</p>
+          <AddToCartForm productId={product.id} name={product.name} saleUnit={product.saleUnit} price={product.price.price} />
           {product.requireValidation && (
             <p className="small muted row review-note"><Icon name="shield" className="icon-s" />{t('reviewNote')}</p>
           )}

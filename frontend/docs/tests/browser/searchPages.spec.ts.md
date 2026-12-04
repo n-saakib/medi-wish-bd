@@ -6,7 +6,7 @@ Ticket 19 T5 page tests for the header search box and the `/search` page on the 
 
 - **E2E-19-08** one search form on `/`, `/categories`, a category, a Product and `/search`; typing shows five suggestions in API order with name, generic · Sale Unit and price, then "See all results"; choosing a suggestion opens the Product and "See all results" opens exactly `/search` with seven cards.
 - **E2E-19-09** with a paused page clock, a burst of typing sends one POST with the default body to `apiUrl + /api/products/search` and no query string; nothing is sent on load or for one character, and Backspace to one character sends nothing.
-- **E2E-19-10** (`@cross-16-19 @cross-15-19`) Enter opens `/search` with the page title, quoted heading, result count, API order and the typed value; cards show Sale Unit, Discounted price, struck price, badge and image, no stock or cart wording, and link to the Product.
+- **E2E-19-10** (`@cross-16-19 @cross-15-19`) Enter opens `/search` with the page title, quoted heading, result count, API order and the typed value; cards show Sale Unit, Discounted price, struck price, badge and image, exactly one "Add {name} to cart" button per card (Ticket 23) and nothing else to buy, no stock wording, and link to the Product.
 - **E2E-19-11** typing on `/search` replaces the results without any navigation.
 - **E2E-19-12** category, price and sort selects send the matching body, keep the query and reorder the grid; a sort, a category or a new query returns to page 1.
 - **E2E-19-13** Next and Previous are buttons, send `page` 1 and 0, keep the URL exactly `/search`, are absent or disabled at the ends and move focus to the results region.

@@ -23,6 +23,7 @@ import {
   sessionBody,
   signedInUser,
 } from './fakeApi';
+import { addToCart, cartStorageKey, readCart, resetCartForTests } from '../src/cart/cartStore';
 import { emptySearch, readSearch, resetSearchForTests, searchStorageKey, writeSearch } from '../src/storefront/searchState';
 import { createSessionSource, renderWithSession, unmountAll } from './renderWithSession';
 
@@ -384,5 +385,65 @@ describe('SessionProvider clears the search when a session ends', () => {
       await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toThrow();
     });
     expect(readSearch()).toMatchObject({ q: 'private medicine search', sort: 'PRICE_ASC' });
+  });
+});
+
+describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
+  const cartId = '7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e01';
+  const filled = () => {
+    addToCart(cartId, 2, { name: 'Cetrizol 10', saleUnit: 'Strip of 10 tablets', price: '27.00' });
+    expect(sessionStorage.getItem(cartStorageKey)).not.toBeNull();
+  };
+  const expectKept = () => {
+    expect(readCart()).toEqual([expect.objectContaining({ productId: cartId, quantity: 2 })]);
+    expect(sessionStorage.getItem(cartStorageKey)).not.toBeNull();
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    resetSearchForTests();
+    resetCartForTests();
+  });
+
+  it.each([
+    ['a confirmed sign-out', vi.fn().mockResolvedValue(undefined)],
+    ['an unconfirmed sign-out', vi.fn().mockRejectedValue(new Error('private failure detail'))],
+  ])('clears the cart with the search on %s', async (_, signOut) => {
+    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), signOut }));
+    filled();
+    writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    await act(async () => session.current().signOut());
+    expect(readCart()).toEqual([]);
+    expect(sessionStorage.getItem(cartStorageKey)).toBeNull();
+    expect(readSearch()).toEqual(emptySearch);
+  });
+
+  it('keeps the cart when a protected request is still unauthorized, while the search is cleared', async () => {
+    const session = await mountProvider(createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
+      authenticatedFetch: vi.fn().mockRejectedValue(expired),
+    }));
+    filled();
+    writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    await act(async () => {
+      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toBe(expired);
+    });
+    expect(readSearch()).toEqual(emptySearch);
+    expectKept();
+  });
+
+  it('keeps the cart when the restore finds an expired session, while the search is cleared', async () => {
+    filled();
+    writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    await mountProvider(createSessionSource({ restoreSession: vi.fn().mockRejectedValue(expired) }));
+    expect(readSearch()).toEqual(emptySearch);
+    expectKept();
+  });
+
+  it('keeps the cart across sign-in', async () => {
+    filled();
+    const session = await mountProvider(createSessionSource());
+    await act(async () => { await session.current().signIn('customer@example.test', 'synthetic-password'); });
+    expectKept();
   });
 });

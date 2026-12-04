@@ -13,7 +13,7 @@ Client body of `/search` (Ticket 19, S3, S4 and P22). It reads the shared [searc
 - With more than one page, a `nav` "Pagination" holds Previous and Next **buttons** (disabled at the edges) and "Page n of m", with `m` capped at 10. After a page turn, focus moves to the results section once that exact search (query, filters, sort and the new page) arrives; the target is dropped if that page fails or the search changes first.
 - A restored page past the last result (empty items, a positive total, page above 0) returns to page 0 instead of showing an empty page.
 
-No stock, availability or cart wording is shown.
+No stock or availability wording is shown. Since Ticket 23 each card carries the **Add** control through `ProductCard`.
 
 ## Verification
 

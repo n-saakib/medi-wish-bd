@@ -106,3 +106,63 @@ export function installFakeLocks() {
     },
   };
 }
+
+/** A Product the fake cart quote prices (§4.2 of the Ticket 23 plan); `saving` is per Sale Unit, `price` after it. */
+export type FakeCartProduct = {
+  name: string;
+  saleUnit: string;
+  price: string;
+  saving?: string;
+  genericName?: string | null;
+  image?: { url: string; altText: string | null; width: number; height: number } | null;
+};
+
+const paisa = (money: string) => BigInt(money.replace('.', ''));
+const money = (value: bigint) => `${value / 100n}.${String(value % 100n).padStart(2, '0')}`;
+
+/**
+ * The `200` body of `POST /api/cart/quote` for `lines`, as the contract defines it: one line per request line in order,
+ * lower-case ids, AVAILABLE lines for Products in `catalog` (line money = unit money × quantity) and UNAVAILABLE lines
+ * with explicit nulls for the rest; the summary covers AVAILABLE lines only.
+ */
+export function cartQuoteBody(lines: { productId: string; quantity: number }[], catalog: Record<string, FakeCartProduct>,
+  pricedOn = '2026-12-04') {
+  let items = 0n;
+  let saving = 0n;
+  let available = 0;
+  const quoted = lines.map(({ productId, quantity }) => {
+    const id = productId.toLowerCase();
+    const product = catalog[id];
+    if (!product) {
+      return { productId: id, quantity, status: 'UNAVAILABLE', product: null, price: null, lineTotal: null, lineSaving: null };
+    }
+    const unitSaving = product.saving ?? '0.00';
+    const lineTotal = paisa(product.price) * BigInt(quantity);
+    const lineSaving = paisa(unitSaving) * BigInt(quantity);
+    items += lineTotal;
+    saving += lineSaving;
+    available += 1;
+    return {
+      productId: id, quantity, status: 'AVAILABLE',
+      product: { name: product.name, genericName: product.genericName ?? null, saleUnit: product.saleUnit, image: product.image ?? null },
+      price: {
+        sellingPrice: money(paisa(product.price) + paisa(unitSaving)), mrp: null, price: product.price, saving: unitSaving,
+        discount: unitSaving === '0.00' ? null : { targetType: 'PRODUCT', kind: 'FLAT', value: unitSaving },
+      },
+      lineTotal: money(lineTotal), lineSaving: money(lineSaving),
+    };
+  });
+  return {
+    lines: quoted,
+    summary: { items: money(items), saving: money(saving), availableLines: available, unavailableLines: lines.length - available },
+    pricedOn,
+  };
+}
+
+/** A fake quote route that prices each request from `catalog()`, read when the request arrives. */
+export function cartQuoteRoute(catalog: () => Record<string, FakeCartProduct>, pricedOn = () => '2026-12-04'): Route {
+  return async (request) => {
+    const body = await request.json() as { lines: { productId: string; quantity: number }[] };
+    return Response.json(cartQuoteBody(body.lines, catalog(), pricedOn()));
+  };
+}

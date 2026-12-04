@@ -63,7 +63,7 @@ describe('HomeOffers', () => {
   });
 
   // FU-09
-  it('uses the externalized h2 and section id with no See all link and no button', async () => {
+  it('uses the externalized h2 and section id with no See all link and only the Add button of each card', async () => {
     offers.discountedProducts.mockResolvedValue(apiOrder());
     const view = await renderOffers();
     const headings = view.querySelectorAll('h2');
@@ -73,7 +73,9 @@ describe('HomeOffers', () => {
     expect(view.querySelector('section')?.id).toBe('offers');
     expect(view.querySelector('.section-title + .product-grid')).not.toBeNull();
     expect(Array.from(view.querySelectorAll('a'), (link) => link.textContent)).not.toContain(messages.storefront.seeAll);
-    expect(view.querySelector('button')).toBeNull();
+    // Ticket 23: the only buttons are each offer card's Add, in the card order.
+    expect(Array.from(view.querySelectorAll('button'), (button) => button.getAttribute('aria-label')))
+      .toEqual(apiOrder().map((card) => `Add ${card.name} to cart`));
   });
 
   // FU-10

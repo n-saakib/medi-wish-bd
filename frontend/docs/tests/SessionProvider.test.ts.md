@@ -18,3 +18,5 @@ Unit coverage for [`SessionProvider`](../src/auth/SessionProvider.tsx.md), its r
 - **Search cleared when a session ends:** after a stored search, a confirmed and an unconfirmed sign-out, a protected request still `401` and a restore that finds an expired session each leave `readSearch()` equal to `emptySearch` and no `mediwish.search` entry; sign-in, an empty restore and a non-401 request failure keep the search.
 
 On 2026-09-27 this suite passed as part of `npm run test:unit`.
+
+Ticket 23 (U-F48) adds a cart block: a confirmed and an unconfirmed sign-out clear the cart (memory and `mediwish.cart`) with the search; a protected request still `401` and an expired restore clear the search but keep the cart; sign-in keeps the cart.

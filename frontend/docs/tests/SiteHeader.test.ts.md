@@ -10,7 +10,7 @@ Mounted jsdom coverage for [`SiteHeader`](../src/shell/SiteHeader.tsx.md) using 
 
 - A signed-out visitor sees a `Sign in` link to `/sign-in`, and the logo links to `/`.
 - A restored user (the shared `restoredCustomer` restore result) sees a link to `/account` labelled with the username.
-- While the restore is held open, the navigation contains no link, so the header never shows the wrong state.
+- While the restore is held open, the navigation contains no account link, so the header never shows the wrong state; since Ticket 23 its only link is the cart link (`/cart`), which does not depend on the session.
 
 Responsive label hiding is CSS behavior and is not asserted here. On 2026-09-27 this suite passed as part of `npm run test:unit`.
 

@@ -91,7 +91,10 @@ async function notFoundViews(page: Page, paths: string[]): Promise<string[]> {
   return views;
 }
 
-/** Ticket 17 has no cart action, including an icon-only link with no visible text. */
+/**
+ * No purchase link in main, including an icon-only one with no visible text. Ticket 23's cart actions are buttons and its
+ * header cart link is outside main; **View cart** appears only after an add.
+ */
 async function expectNoPurchaseLinks(page: Page): Promise<void> {
   const main = storefront(page).main;
   await expect(main.getByRole('link', { name: /add to cart|buy now|checkout|purchase/i })).toHaveCount(0);
@@ -216,7 +219,7 @@ test('E2E-17-13 inactive or unknown categories and invalid page values share the
     expect(new Set(views).size, 'category and page not-found cases match the Product not-found page').toBe(1);
   });
 
-test('E2E-17-14 category and details pages offer no purchase controls or stock wording', t6,
+test('E2E-17-14 category and details pages offer only the one cart action and no stock wording', t6,
   async ({ page, actors, api }) => {
     const admin = await actors('admin');
     const { category, products: [pictured, plain] } = await seedCategory(admin, 2,
@@ -230,28 +233,44 @@ test('E2E-17-14 category and details pages offer no purchase controls or stock w
       expect(uploaded.status(), 'gallery image upload').toBe(201);
     }
     const view = storefront(page);
+    // Ticket 23: category cards show the visible text "Add" (never "Add to cart"); the Product page form says "Add to cart".
     const forbiddenWords = /stock|availab|add to cart/i;
+    const forbiddenDetailWords = /stock|availab/i;
+    const headerCartLink = page.getByRole('banner').locator('a[href="/cart"]');
+    const buttonNames = () => view.main.locator('button').evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''));
 
     await openStorefront(page, `/categories/${category.id}`);
     await expect(view.cards).toHaveCount(2);
-    await expect(view.main.locator('button, input, select, textarea')).toHaveCount(0);
+    await expect(headerCartLink, 'the one header cart link').toHaveCount(1);
+    const listed = (await publicCatalog(api).categoryPage(category.id)).items.map((item) => item.name);
+    expect(await buttonNames(), 'exactly one Add per card, in the public order')
+      .toEqual(listed.map((name) => `Add ${name} to cart`));
+    await expect(view.main.locator('input, select, textarea')).toHaveCount(0);
     await expectNoPurchaseLinks(page);
     expect(await view.main.innerText()).not.toMatch(forbiddenWords);
 
     await openStorefront(page, `/products/${pictured.id}`);
     await expect(view.thumbnails).toHaveCount(2);
-    const buttons = await view.main.locator('button').evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''));
-    expect(buttons, 'the only buttons are the gallery thumbnails').toEqual(['Image 1', 'Image 2']);
-    await expect(view.main.locator('input, select, textarea')).toHaveCount(0);
+    await expect(headerCartLink, 'the one header cart link').toHaveCount(1);
+    expect([...await buttonNames()].sort(), 'the gallery thumbnails and the one Add to cart form').toEqual([
+      'Add to cart', `Decrease quantity of ${pictured.name}`, 'Image 1', 'Image 2', `Increase quantity of ${pictured.name}`,
+    ].sort());
+    await expect(view.main.locator('select, textarea')).toHaveCount(0);
+    await expect(view.main.locator('input'), 'only the quantity input').toHaveCount(1);
+    await expect(view.main.getByLabel('Quantity', { exact: true })).toBeVisible();
     await expectNoPurchaseLinks(page);
-    expect(await view.main.innerText()).not.toMatch(forbiddenWords);
+    expect(await view.main.innerText()).not.toMatch(forbiddenDetailWords);
 
     await openStorefront(page, `/products/${plain.id}`);
     await expect(view.heading).toHaveText(plain.name);
-    await expect(view.main.locator('button, input, select, textarea')).toHaveCount(0);
+    await expect(headerCartLink, 'the one header cart link').toHaveCount(1);
+    expect([...await buttonNames()].sort(), 'only the Add to cart form').toEqual(
+      ['Add to cart', `Decrease quantity of ${plain.name}`, `Increase quantity of ${plain.name}`].sort());
+    await expect(view.main.locator('select, textarea')).toHaveCount(0);
+    await expect(view.main.locator('input'), 'only the quantity input').toHaveCount(1);
     await expectNoPurchaseLinks(page);
-    expect(await view.main.innerText()).not.toMatch(forbiddenWords);
+    expect(await view.main.innerText()).not.toMatch(forbiddenDetailWords);
   });
 
 test('E2E-17-15 rename, Sale Unit and price changes show on the next load and deactivation becomes 404', cross14,

@@ -30,13 +30,14 @@ describe('SiteHeader', () => {
     expect(link?.textContent).toBe('sana');
   });
 
-  it('shows neither link until the restore finishes, so it never flashes the wrong one', async () => {
+  it('shows no account link until the restore finishes, so it never flashes the wrong one; the cart link shows', async () => {
     const restore = deferred<null>();
     const header = await renderWithSession(createElement(SiteHeader), createSessionSource({
       restoreSession: vi.fn(() => restore.promise),
     }));
 
-    expect(header.querySelector('nav a')).toBeNull();
+    // Ticket 23: the cart link does not depend on the session, so it is the only link while the session restores.
+    expect(Array.from(header.querySelectorAll('nav a'), (link) => link.getAttribute('href'))).toEqual(['/cart']);
   });
 
   it('renders the search form between the logo and the account link', async () => {

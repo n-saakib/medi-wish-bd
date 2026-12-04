@@ -5,7 +5,7 @@
   },
   "header": {
     "brand": "Medi Wish",
-    "accountNav": "Account",
+    "accountNav": "Account and cart",
     "signIn": "Sign in",
     "backHome": "Back to home",
     "signOut": "Sign out"
@@ -566,5 +566,33 @@
     "previous": "Previous",
     "next": "Next",
     "pageOf": "Page {page} of {total}"
+  },
+  "cart": {
+    "title": "Cart",
+    "add": "Add",
+    "addLabel": "Add {name} to cart",
+    "addToCart": "Add to cart",
+    "added": "Added to cart.",
+    "viewCart": "View cart",
+    "quantity": "Quantity",
+    "quantityInvalid": "Enter a quantity from 1 to 99.",
+    "decrease": "Decrease quantity of {name}",
+    "increase": "Increase quantity of {name}",
+    "remove": "Remove {name}",
+    "capped": "You can add up to 99 of {saleUnit}.",
+    "full": "Your cart can have up to 50 different Products.",
+    "empty": "Your cart is empty",
+    "startShopping": "Start shopping",
+    "loading": "Updating prices…",
+    "quoteFailed": "We couldn't update prices. Try again.",
+    "retry": "Try again",
+    "priceChanged": "{name} is now {price} (was {previous}).",
+    "unavailable": "This Product is no longer available. Remove it from your cart.",
+    "items": "Items",
+    "youSave": "You save",
+    "summary": "Summary",
+    "unitPrice": "{saleUnit} · {price}",
+    "headerLink": "Cart",
+    "headerCount": "Cart, {count, plural, one {# Product} other {# Products}}"
   }
 }

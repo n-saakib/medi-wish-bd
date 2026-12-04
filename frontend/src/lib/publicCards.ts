@@ -18,7 +18,7 @@ export type PublicCard = {
 export const publicCatalogMaxJsonBytes = 256 * 1024;
 export const publicIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const publicImageApiUrl = process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://127.0.0.1:8080';
-const moneyPattern = /^\d{1,7}\.\d{2}$/;
+export const moneyPattern = /^\d{1,7}\.\d{2}$/;
 
 export function nullableText(value: unknown, maxLength: number): value is string | null {
   return value === null || boundedText(value, maxLength);
