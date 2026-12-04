@@ -21,6 +21,7 @@ public class CatalogImport {
     @Column(name = "updated_count", nullable = false, updatable = false) private int updatedCount;
     @Column(name = "unchanged_count", nullable = false, updatable = false) private int unchangedCount;
     @Column(name = "price_cells_ignored", nullable = false, updatable = false) private int priceCellsIgnored;
+    @Column(name = "derived_cells_ignored", nullable = false, updatable = false) private int derivedCellsIgnored;
     @Column(name = "request_id", length = 64, updatable = false) private String requestId;
 
     protected CatalogImport() {}
@@ -31,4 +32,5 @@ public class CatalogImport {
     public int updatedCount() { return updatedCount; }
     public int unchangedCount() { return unchangedCount; }
     public int priceCellsIgnored() { return priceCellsIgnored; }
+    public int derivedCellsIgnored() { return derivedCellsIgnored; }
 }

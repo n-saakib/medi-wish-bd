@@ -45,6 +45,27 @@ class XlsxSheetReaderTest {
                 .containsExactly("12.5", "100", "true", "false", "1000");
     }
 
+    /** V4 (Ticket 22.01): a 20-column export workbook is read whole; a huge derived number is an error cell. */
+    @Test
+    void aTwentyColumnExportWorkbookIsReadAndParsed() {
+        var header = new ArrayList<Object>(CatalogExportRows.HEADERS);
+        var data = new ArrayList<Object>(java.util.Collections.nCopies(15, null));
+        data.set(2, "MEDICINE");
+        data.set(3, "Napa");
+        data.addAll(List.of(new BigDecimal("90.00"), "PRODUCT", "PERCENTAGE", new BigDecimal("10"),
+                new ImportFixtures.RawNumber("1E999999999")));
+
+        var sheet = XlsxSheetReader.read(xlsx(List.of(header, data)));
+
+        assertThat(sheet.rows().getFirst()).extracting(ImportSheet.Cell::text)
+                .containsExactlyElementsOf(CatalogExportRows.HEADERS);
+        assertThat(sheet.rows().get(1)).hasSize(20);
+        var input = CatalogImportRules.parse(sheet, false).getFirst();
+        assertThat(input.derived()).containsExactly(ImportSheet.Cell.text("90.00"), ImportSheet.Cell.text("PRODUCT"),
+                ImportSheet.Cell.text("PERCENTAGE"), ImportSheet.Cell.text("10"), ImportSheet.Cell.ERROR);
+        assertThat(input.text(CatalogImportRules.NAME)).isEqualTo("Napa");
+    }
+
     @Test
     void aNumberTooLongToWriteOutIsAnErrorCell() {
         var sheet = XlsxSheetReader.read(xlsx(List.of(HEADER, row(

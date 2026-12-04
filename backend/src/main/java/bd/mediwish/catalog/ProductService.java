@@ -212,7 +212,7 @@ public class ProductService {
                 product.category().name(), fields.saleUnit(), decimal(product.sellingPrice()),
                 decimal(product.mrp()), product.active(), product.requireValidation(), product.status(),
                 fields.description(), product.version(), product.updatedAt(), editor, history,
-                price == null ? null : price.price().toString(), applied(price, product));
+                price == null ? null : price.price().toString(), AppliedDiscount.of(price, product));
     }
 
     private static ProductSummary summary(Product product, EffectivePrice price) {
@@ -221,18 +221,7 @@ public class ProductService {
                 fields.genericName(), fields.dosageForm(), fields.manufacturer(), fields.categoryId(),
                 product.category().name(), fields.saleUnit(), decimal(product.sellingPrice()),
                 decimal(product.mrp()), product.active(), product.requireValidation(), product.status(),
-                price == null ? null : price.price().toString(), applied(price, product));
-    }
-
-    private static AppliedDiscount applied(EffectivePrice price, Product product) {
-        if (price == null || price.discountId() == null) return null;
-        String name = price.discountTarget() == DiscountTargetType.PRODUCT
-                ? product.fields().name() : product.category().name();
-        String value = price.discountKind() == DiscountKind.PERCENTAGE
-                ? price.discountValue().stripTrailingZeros().toPlainString()
-                : Money.parse(price.discountValue().toPlainString()).toString();
-        return new AppliedDiscount(price.discountId(), price.discountTarget(), name,
-                price.discountKind(), value, price.saving().toPlainString());
+                price == null ? null : price.price().toString(), AppliedDiscount.of(price, product));
     }
 
     private static String decimal(Money amount) { return amount == null ? null : amount.toString(); }

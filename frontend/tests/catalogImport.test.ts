@@ -8,7 +8,8 @@ import {
 import type { SessionClient } from '../src/lib/session';
 
 const example: ImportReport = {
-  applied: false, rows: 128, created: 14, updated: 109, unchanged: 0, priceCellsIgnored: 3, problemRows: 5,
+  applied: false, rows: 128, created: 14, updated: 109, unchanged: 0, priceCellsIgnored: 3, derivedCellsIgnored: 2,
+  problemRows: 5,
   problems: [
     { row: 12, column: 'saleUnit', code: 'REQUIRED', product: 'Losar 50' },
     { row: 40, column: 'name', code: 'REQUIRED', product: null },
@@ -57,8 +58,15 @@ describe('catalog import report projection', () => {
       .toEqual(example);
   });
 
+  it('keeps the derived cell count (U-F1)', () => {
+    expect(projectImportReport({ ...example, derivedCellsIgnored: 0 })?.derivedCellsIgnored).toBe(0);
+    expect(projectImportReport({ ...example, derivedCellsIgnored: 3 })?.derivedCellsIgnored).toBe(3);
+    expect(projectImportReport({ ...example, derivedCellsIgnored: 128 })?.derivedCellsIgnored).toBe(128);
+  });
+
   it('accepts a replayed report', () => {
-    const replay = { applied: true, rows: 3, created: 2, updated: 1, unchanged: 0, priceCellsIgnored: 0, problemRows: 0, problems: [] };
+    const replay = { applied: true, rows: 3, created: 2, updated: 1, unchanged: 0, priceCellsIgnored: 0,
+      derivedCellsIgnored: 0, problemRows: 0, problems: [] };
     expect(projectImportReport(replay)).toEqual(replay);
   });
 
@@ -69,6 +77,12 @@ describe('catalog import report projection', () => {
     ['counts that do not add up to the rows', { rows: 129 }],
     ['no data rows', { rows: 0, created: 0, updated: 0, problemRows: 0, problems: [] }],
     ['more ignored price cells than rows', { priceCellsIgnored: 129 }],
+    ['no derived cell count', { derivedCellsIgnored: undefined }],
+    ['a derived cell count as text', { derivedCellsIgnored: '1' }],
+    ['a fractional derived cell count', { derivedCellsIgnored: 1.5 }],
+    ['a negative derived cell count', { derivedCellsIgnored: -1 }],
+    ['a boolean derived cell count', { derivedCellsIgnored: true }],
+    ['more derived cell rows than rows', { derivedCellsIgnored: 129 }],
     ['a non-boolean applied', { applied: 'false' }],
     ['an applied report with problems', { applied: true }],
     ['problem rows without problems', { problems: [] }],

@@ -13,7 +13,8 @@ const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/products/import' }));
 
 const clean: ImportReport = {
-  applied: false, rows: 3, created: 2, updated: 1, unchanged: 0, priceCellsIgnored: 0, problemRows: 0, problems: [],
+  applied: false, rows: 3, created: 2, updated: 1, unchanged: 0, priceCellsIgnored: 0, derivedCellsIgnored: 0, problemRows: 0,
+  problems: [],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -152,6 +153,23 @@ describe('Catalog import page', () => {
     expect(sentId(applies(calls)[0])).toMatch(uuid);
   });
 
+  it('keeps the derived cell note with the import result (U-F2)', async () => {
+    const edited = { ...clean, derivedCellsIgnored: 2 };
+    const { session } = source((path) => Response.json(path.endsWith('/preview') ? edited
+      : { ...edited, applied: true }));
+    const view = await renderWithSession(createElement(CatalogImport), session);
+    await choose(view, csvFile());
+    await click(importButton(view));
+    expect(requiredElement<HTMLElement>(view, '.alert-success').textContent).toBe('Import complete: 2 new, 1 updated.');
+    expect(document.activeElement).toBe(requiredElement<HTMLElement>(view, '.alert-success'));
+    const note = [...view.querySelectorAll('p.small.muted')]
+      .filter((item) => item.textContent?.startsWith('Derived price columns'));
+    expect(note.map((item) => item.textContent)).toEqual([
+      "Derived price columns are for reference only. 2 rows have derived values that differ from today's prices; they were not imported."]);
+    await choose(view, csvFile());
+    expect(view.querySelector('.alert-success')).toBeNull();
+  });
+
   it.each([
     [1, 1, 'Import 1 row', '1 row has no changes.'],
     [2, 2, 'Import 4 rows', '2 rows have no changes.'],
@@ -188,6 +206,26 @@ describe('Catalog import page', () => {
     expect(notice?.textContent).toBe(text);
     expect(notice?.querySelector('svg rect')).not.toBeNull();
     expect(notice?.getAttribute('role')).toBeNull();
+  });
+
+  it.each([
+    [1, "Derived price columns are for reference only. 1 row has derived values that differ from today's prices; they were not imported."],
+    [3, "Derived price columns are for reference only. 3 rows have derived values that differ from today's prices; they were not imported."],
+    [0, null],
+  ] as const)('notes %s rows with edited derived cells as plain text (U-F2)', async (derived, text) => {
+    const { session } = source(() => Response.json({ ...clean, derivedCellsIgnored: derived, priceCellsIgnored: 1 }));
+    const view = await renderWithSession(createElement(CatalogImport), session);
+    const before = document.activeElement;
+    await choose(view, csvFile());
+    const note = [...view.querySelectorAll('p.small.muted')]
+      .find((item) => item.textContent?.startsWith('Derived price columns'));
+    expect(view.querySelector('.alert-warn')?.textContent).toBe(
+      'Price columns are ignored for Moderators. 1 row has a price or MRP that was not applied.');
+    if (text === null) { expect(note).toBeUndefined(); return; }
+    expect(note?.textContent).toBe(text);
+    expect(note?.getAttribute('role')).toBeNull();
+    expect(note?.closest('.alert')).toBeNull();
+    expect(document.activeElement).toBe(before);
   });
 
   it('lists problems and blocks Import', async () => {

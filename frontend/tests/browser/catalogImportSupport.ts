@@ -18,8 +18,10 @@ export const importRoutes = {
   apply: '/api/staff/catalog-imports',
 } as const;
 
-/** The exact, sorted keys of an import report and of one problem. */
-export const reportKeys = ['applied', 'created', 'priceCellsIgnored', 'problemRows', 'problems', 'rows', 'unchanged', 'updated'];
+/** The exact, sorted keys of an import report (with Ticket 22.01's `derivedCellsIgnored`) and of one problem. */
+export const reportKeys = [
+  'applied', 'created', 'derivedCellsIgnored', 'priceCellsIgnored', 'problemRows', 'problems', 'rows', 'unchanged', 'updated',
+];
 export const problemKeys = ['code', 'column', 'product', 'row'];
 
 /** The four new error messages, exactly as plan §4.0.3 words them. */
@@ -55,6 +57,9 @@ export const importCopy = {
   nothingToImport: 'This file changes nothing.',
   tryAgain: 'Try again',
   truncated: (shown: number, n: number) => `Showing the first ${shown} of ${n} rows with problems.`,
+  /** Ticket 22.01 P7b: the note for rows whose derived price cells differ from today's values. */
+  derivedNotice: (n: number) => `Derived price columns are for reference only. ${rowsText(n)} ${n === 1 ? 'has' : 'have'}`
+    + " derived values that differ from today's prices; they were not imported.",
 } as const;
 
 /** "Nothing changed" leaves out the session tables, which change whenever a token is renewed (E2E plan §1). */
@@ -66,7 +71,7 @@ export type ImportProblemCode =
 export type ImportProblem = { row: number; column: ImportColumn | null; code: ImportProblemCode; product: string | null };
 export type ImportReport = {
   applied: boolean; rows: number; created: number; updated: number; unchanged: number; priceCellsIgnored: number;
-  problemRows: number; problems: ImportProblem[];
+  derivedCellsIgnored: number; problemRows: number; problems: ImportProblem[];
 };
 
 const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -267,6 +272,8 @@ export function importPage(page: Page) {
     remove: page.getByRole('button', { name: importCopy.remove, exact: true }),
     tile,
     notice: page.locator('.alert-warn'),
+    /** Ticket 22.01's plain note line about ignored derived price cells (not an alert). */
+    derivedNote: page.locator('p.small.muted').filter({ hasText: /^Derived price columns are for reference only\./ }),
     problems: page.getByRole('table'),
     importButton: page.getByRole('button', { name: /^Import \d+ rows?$/ }),
     status: page.locator('[role=status]'),
