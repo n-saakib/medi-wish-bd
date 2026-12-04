@@ -166,8 +166,11 @@ class ConcurrentCatalogIT {
                 409, "STALE_UPDATE");
     }
 
-    /** Both requests must be observed in this transaction's lock queue before it is rolled back. */
-    private static List<HttpResponse<String>> raceUnderLock(CatalogTestApi api, String blockerSql,
+    /**
+     * Both requests must be observed in this transaction's lock queue before it is rolled back. Also used by
+     * {@code ConcurrentCatalogVersionIT}: both calls wait on one held PostgreSQL row lock.
+     */
+    static List<HttpResponse<String>> raceUnderLock(CatalogTestApi api, String blockerSql,
             List<?> blockerParameters, Callable<HttpResponse<String>> first, Callable<HttpResponse<String>> second)
             throws Exception {
         try (Connection blocker = api.database().connect(); var executor = Executors.newFixedThreadPool(2)) {
@@ -188,7 +191,7 @@ class ConcurrentCatalogIT {
             Future<HttpResponse<String>> two = executor.submit(() -> { gate.await(); return second.call(); });
             try {
                 gate.countDown();
-                awaitBothBlocked(api, blockerPid);
+                awaitBlocked(api, blockerPid, 2);
             } finally {
                 blocker.rollback(); // Also removes the seed row for create races.
             }
@@ -196,7 +199,11 @@ class ConcurrentCatalogIT {
         }
     }
 
-    private static void awaitBothBlocked(CatalogTestApi api, int blockerPid) throws Exception {
+    /**
+     * Waits until {@code requests} application backends wait, directly or transitively, on the blocker's locks.
+     * Also used by {@code ConcurrentCatalogVersionIT} to pause one import mid-transaction.
+     */
+    static void awaitBlocked(CatalogTestApi api, int blockerPid, int requests) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(7).toNanos();
         do {
             // A queued tuple locker can wait on the first request rather than directly on the seed transaction.
@@ -208,9 +215,9 @@ class ConcurrentCatalogIT {
                     + "AND activity.wait_event_type = 'Lock') "
                     + "SELECT count(*) FROM blocked_requests WHERE pid <> ?",
                     Long.class, blockerPid, blockerPid);
-            if (blocked == 2) return;
+            if (blocked == requests) return;
             Thread.yield();
         } while (System.nanoTime() < deadline);
-        throw new AssertionError("Both catalog requests were not observed waiting on the controlled PostgreSQL lock");
+        throw new AssertionError(requests + " catalog requests were not observed waiting on the controlled PostgreSQL lock");
     }
 }

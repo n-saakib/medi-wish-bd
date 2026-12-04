@@ -20,7 +20,8 @@ class ProductImageServiceTest {
     private final ProductImageInspector inspector=mock(ProductImageInspector.class);
     private final UUID product=UUID.randomUUID(), id=UUID.randomUUID();
     private final CurrentUser current=new CurrentUser(UUID.randomUUID(),UUID.randomUUID(),new UserProfile("staff","01700000000",null, UserRole.ADMIN),Set.of(UserRole.ADMIN),Set.of("ROLE_ADMIN"));
-    private final ProductImageService service=new ProductImageService(products,images,storage,inspector,Clock.fixed(Instant.parse("2026-10-12T00:00:00Z"),ZoneOffset.UTC),new Transactions());
+    private final CatalogVersion catalogVersion=mock(CatalogVersion.class);
+    private final ProductImageService service=new ProductImageService(products,images,storage,inspector,Clock.fixed(Instant.parse("2026-10-12T00:00:00Z"),ZoneOffset.UTC),new Transactions(),catalogVersion);
     private ProductImage row() {
         var row=mock(ProductImage.class);
         when(row.id()).thenReturn(id); when(row.productId()).thenReturn(product);
@@ -123,7 +124,7 @@ class ProductImageServiceTest {
     }
     @Test void decoderSaturationIsBoundedAndFailedDecodesReleasePermits() throws Exception {
         prepare();
-        var bounded=new ProductImageService(products,images,storage,inspector,Clock.systemUTC(),new Transactions(),100);
+        var bounded=new ProductImageService(products,images,storage,inspector,Clock.systemUTC(),new Transactions(),catalogVersion,100);
         var entered=new java.util.concurrent.CountDownLatch(2); var release=new java.util.concurrent.CountDownLatch(1);
         when(inspector.inspect(any(),anyString(),anyString())).thenAnswer(call -> { entered.countDown(); release.await(5,java.util.concurrent.TimeUnit.SECONDS); throw new InvalidImageException(); });
         try(var executor=java.util.concurrent.Executors.newFixedThreadPool(2)) {
@@ -169,5 +170,40 @@ class ProductImageServiceTest {
         protected void doBegin(Object transaction,TransactionDefinition definition) {}
         protected void doCommit(DefaultTransactionStatus status) {}
         protected void doRollback(DefaultTransactionStatus status) {}
+    }
+    // ---- Ticket 20 catalog version fan-out ----
+    @Test void aNewUploadAltTextReorderAndRemoveMarkTheCatalogChanged() {
+        prepare(); when(storage.put(anyString(),any())).thenReturn(ObjectStorage.PutResult.CREATED);
+        when(images.insertIfAbsent(any(),any(),anyString(),anyString(),anyInt(),anyInt(),anyInt(),anyString(),isNull(),anyInt(),any(),any())).thenReturn(1);
+        var created=row(); when(images.findById(id)).thenReturn(Optional.empty(),Optional.empty(),Optional.of(created));
+        assertThat(upload().created()).isTrue(); verify(catalogVersion,times(1)).markChanged();
+        var image=row(); when(image.version()).thenReturn(2L); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(image));
+        service.updateAltText(product,id,"Front",2L,current); verify(catalogVersion,times(2)).markChanged();
+        var orders=twoImages();
+        service.reorder(product,List.of(orders.get(1).id(),orders.get(0).id()),List.of(orders.get(0).id(),orders.get(1).id()),current);
+        verify(catalogVersion,times(3)).markChanged();
+        when(images.deleteByIdAndProductId(id,product)).thenReturn(1);
+        service.remove(product,id,current); verify(catalogVersion,times(4)).markChanged();
+    }
+    @Test void replaysSameOrderAndRejectedImageCommandsDoNotMarkTheCatalogChanged() {
+        prepare(); var stored=row(); when(images.findById(id)).thenReturn(Optional.of(stored));
+        assertThat(upload().created()).isFalse();
+        var orders=twoImages(); var same=List.of(orders.get(0).id(),orders.get(1).id());
+        service.reorder(product,same,same,current);
+        verify(orders.get(0),never()).reorder(anyInt(),any(),any()); verify(orders.get(1),never()).reorder(anyInt(),any(),any());
+        assertThatThrownBy(() -> service.reorder(product,List.of(same.get(1),same.get(0)),List.of(same.get(1),same.get(0)),current))
+            .isInstanceOf(StaleUpdateException.class);
+        var image=row(); when(image.version()).thenReturn(2L); when(images.findByIdAndProductId(id,product)).thenReturn(Optional.of(image));
+        assertThatThrownBy(() -> service.updateAltText(product,id,"Front",1L,current)).isInstanceOf(StaleUpdateException.class);
+        when(images.findById(any())).thenReturn(Optional.empty()); when(images.countByProductId(product)).thenReturn(8L);
+        assertThatThrownBy(this::upload).isInstanceOf(ImageLimitReachedException.class);
+        verifyNoInteractions(catalogVersion);
+    }
+    private List<ProductImage> twoImages() {
+        var first=mock(ProductImage.class); var second=mock(ProductImage.class);
+        when(first.id()).thenReturn(UUID.randomUUID()); when(first.displayOrder()).thenReturn(0); when(first.contentType()).thenReturn("image/png");
+        when(second.id()).thenReturn(UUID.randomUUID()); when(second.displayOrder()).thenReturn(1); when(second.contentType()).thenReturn("image/png");
+        when(images.findByProductIdOrderByDisplayOrder(product)).thenReturn(List.of(first,second));
+        return List.of(first,second);
     }
 }

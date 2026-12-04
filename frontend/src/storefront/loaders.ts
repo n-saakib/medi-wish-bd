@@ -2,21 +2,19 @@ import 'server-only';
 import { cache } from 'react';
 import { connection } from 'next/server';
 import { createStorefrontClient } from '../lib/storefront';
+import { loadCatalogKey } from './catalogVersion';
 
-export const loadCategories = cache(async () => {
+/** A storefront client keyed by this request's catalog version; without a version its reads are uncached. */
+async function catalogClient() {
   await connection();
-  return createStorefrontClient().categories();
-});
+  return createStorefrontClient({ cacheKey: await loadCatalogKey() });
+}
 
-export const loadCategoryPage = cache(async (id: string, apiPage: number) => {
-  await connection();
-  return createStorefrontClient().categoryPage(id, apiPage);
-});
+export const loadCategories = cache(async () => (await catalogClient()).categories());
 
-export const loadProduct = cache(async (id: string) => {
-  await connection();
-  return createStorefrontClient().product(id);
-});
+export const loadCategoryPage = cache(async (id: string, apiPage: number) => (await catalogClient()).categoryPage(id, apiPage));
+
+export const loadProduct = cache(async (id: string) => (await catalogClient()).product(id));
 
 export async function categoriesOrNull() {
   try {
@@ -26,11 +24,10 @@ export async function categoriesOrNull() {
   }
 }
 
-/** The homepage offers, or null when the read fails; uncached because the homepage is its only consumer. */
+/** The homepage offers, or null when the read fails; not request-deduplicated because the homepage is its only consumer. */
 export async function discountedProductsOrNull() {
   try {
-    await connection();
-    return await createStorefrontClient().discountedProducts();
+    return await (await catalogClient()).discountedProducts();
   } catch {
     return null;
   }

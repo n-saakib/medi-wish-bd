@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { expect } from '@playwright/test';
@@ -15,6 +16,9 @@ function listening(port: number): Promise<boolean> {
   });
 }
 
+/** Starts in this worker process, numbering its log files (`storefront-<port>-<worker pid>-<n>.log`). */
+let startCount = 0;
+
 /**
  * A second `next start` from the main run's production build on `port`, reading the API at `apiOrigin` (outage and
  * controlled-adapter cases). Refuses a busy port; `stop` ends the process tree and waits until the port is free. If the
@@ -24,6 +28,14 @@ export async function startStorefront(port: number, apiOrigin: string) {
   const origin = `http://127.0.0.1:${port}`;
   if (await listening(port)) throw new Error(`Port ${port} is already in use; another run or process holds it`);
   let output = '';
+  // Everything this server wrote, kept for its lifetime for `outputMark`/`outputSince`; also copied to a run log file
+  // (git-ignored `test-results/`), one new file per start so a restart (E2E-20-18) never overwrites earlier evidence.
+  let fullOutput = '';
+  const logDirectory = path.join(import.meta.dirname, '../../test-results');
+  mkdirSync(logDirectory, { recursive: true });
+  startCount += 1;
+  const logFile = path.join(logDirectory, `storefront-${port}-${process.pid}-${startCount}.log`);
+  writeFileSync(logFile, '');
   const child = spawn(process.execPath,
     ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
       cwd: path.join(import.meta.dirname, '../..'),
@@ -31,9 +43,18 @@ export async function startStorefront(port: number, apiOrigin: string) {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
-  const collect = (chunk: Buffer) => { output = (output + chunk.toString('utf8')).slice(-8_192); };
-  child.stdout?.on('data', collect);
-  child.stderr?.on('data', collect);
+  const collect = (text: string) => {
+    output = (output + text).slice(-8_192);
+    fullOutput += text;
+    try {
+      appendFileSync(logFile, text);
+    } catch {
+      // The evidence copy is best effort; the in-memory output stays authoritative.
+    }
+  };
+  // A decoding stream keeps a multi-byte character split across chunks whole.
+  child.stdout?.setEncoding('utf8').on('data', collect);
+  child.stderr?.setEncoding('utf8').on('data', collect);
   const exited = once(child, 'exit').then(([code]) => {
     throw new Error(`The storefront on ${origin} exited early (code ${String(code)}): ${output}`);
   });
@@ -65,5 +86,14 @@ export async function startStorefront(port: number, apiOrigin: string) {
     await stop();
     throw error;
   }
-  return { origin, stop };
+  return {
+    origin,
+    stop,
+    /** The process id of the spawned `next start`. */
+    pid: child.pid,
+    /** A position in the server's full output (total characters written so far). */
+    outputMark: () => fullOutput.length,
+    /** Everything the server wrote since `mark`, untrimmed. */
+    outputSince: (mark: number) => fullOutput.slice(mark),
+  };
 }

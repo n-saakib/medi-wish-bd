@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import {
   expect, type APIRequestContext, type APIResponse, type Locator, type Page, type Request, type Response,
 } from '@playwright/test';
+import { bumpCatalogVersion } from './catalogCacheSupport';
 import { activeProduct, apiMessages, medicineDraft, sendJson, type ApiActor, type Product } from './catalogSupport';
 import {
   copyPattern, expectPublicCard, expectPublicJson, lowerUuid, storefront, storefrontPageSize, type PublicCard,
@@ -161,9 +162,14 @@ function searchCatalogSql(categoryId: string, mark: string, count: number): stri
     + `SELECT count(*) FROM ${schema}.products WHERE category_id = '${categoryId}';`;
 }
 
-/** Inserts the filler Products by SQL as the cluster administrator; returns the category's Product count afterwards. */
+/**
+ * Inserts the filler Products by SQL as the cluster administrator, then bumps the catalog version; returns the
+ * category's Product count afterwards.
+ */
 export function seedSearchCatalog(categoryId: string, mark: string, count = 480): number {
   const output = psql(searchCatalogSql(categoryId, mark, count));
+  // SQL writes skip the services' catalog version bump; bump it so no cached store page keeps the old catalog (Ticket 20).
+  bumpCatalogVersion();
   return Number(output.split(/\r?\n/).at(-1));
 }
 

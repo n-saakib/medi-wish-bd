@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/testApi.ts`](../../../tests/browser/testApi.ts)
 
 ## Purpose
 
-This is the Playwright global setup, and the documented way to start the test API in the locked test environment. It also exports `apiEnvironment`, the shared SQL helpers below, `testSchemaVariable` and the shared constants: `apiUrl` (`http://127.0.0.1:18115`), `frontendUrl` (`http://127.0.0.1:3115`), `accessTokenLifetimeMs` (10 000), `testStorageVariable` (`MEDI_WISH_TEST_STORAGE_DIR`) and `apiLogPath` (`frontend/test-api.log`).
+This is the Playwright global setup, and the documented way to start the test API in the locked test environment. It also exports `apiEnvironment`, the shared SQL helpers below, `testSchemaVariable` and the shared constants: `apiUrl` (`http://127.0.0.1:18115`), `frontendUrl` (`http://127.0.0.1:3115`), `cachedSitePort` (3118) and `cachedSiteUrl` (`http://127.0.0.1:3118`, Ticket 20's cached second site), `accessTokenLifetimeMs` (10 000), `testStorageVariable` (`MEDI_WISH_TEST_STORAGE_DIR`) and `apiLogPath` (`frontend/test-api.log`).
 
 ## Behavior
 
@@ -16,7 +16,7 @@ This is the Playwright global setup, and the documented way to start the test AP
    - a random 32-byte JWT secret;
    - non-Secure cookies, which the `test` profile allows;
    - `APP_AUTH_ACCESS_TOKEN_LIFETIME=PT10S`;
-   - CORS allowed only for `http://127.0.0.1:3115`;
+   - CORS allowed only for `http://127.0.0.1:3115` and, for Ticket 20, the cached second site `cachedSiteUrl` (its pages sign in from that origin); `catalogCacheSupport.ts` imports the port from here, and this file imports no test helper, so there is no import cycle;
    - `APP_STORAGE_PROVIDER=local`, an absolute `backend/target/test-object-storage` root, and a unique `test-browser-<12 hex>` namespace tied to the run role. It creates only that namespace, which is available to worker-side image assertions through `MEDI_WISH_TEST_STORAGE_DIR`. Inherited storage settings are filtered out.
 
    It writes the API's ECS log to `test-api.log` (ignored by the frontend `/*.log` rule), then waits up to 120 seconds for `/actuator/health/readiness`. Each HTTP attempt has a timer-backed abort signal capped at five seconds or the remaining startup deadline, whichever is shorter; the timer is cleared after the attempt, and retry pauses are bounded by the remaining deadline. A listener that withholds readiness headers therefore cannot prevent startup failure and owned-resource cleanup; a child exit during a stalled attempt is noticed after that request aborts. HTTP readiness is probed only after the fresh, run-owned Java log contains `Started MediWishApplication in `; a ready response is accepted only while that child has not exited. This prevents a foreign API taking the port after preflight from satisfying startup. It then requires Liquibase's `databasechangelog` table in the run's own schema, which, together with the owned startup log and live child, confirms this run's startup and migration. A failed startup or check, including a missing jar, stops the API and drops the role before rethrowing.

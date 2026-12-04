@@ -788,3 +788,17 @@ databaseChangeLog:
                   AND unchanged_count BETWEEN 0 AND 1000 AND price_cells_ignored BETWEEN 0 AND 1000)
               );
               CREATE UNIQUE INDEX uk_catalog_imports_creating_file ON catalog_imports (file_sha256) WHERE created_count > 0;
+  - changeSet:
+      id: 022-catalog-version
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE catalog_version (
+                id SMALLINT PRIMARY KEY CONSTRAINT ck_catalog_version_singleton CHECK (id = 1),
+                generation UUID NOT NULL DEFAULT gen_random_uuid(),
+                version BIGINT NOT NULL CONSTRAINT ck_catalog_version_non_negative CHECK (version >= 0),
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+              );
+              INSERT INTO catalog_version (id, generation, version) VALUES (1, gen_random_uuid(), 0);

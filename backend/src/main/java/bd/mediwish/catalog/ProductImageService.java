@@ -34,15 +34,17 @@ class ProductImageService {
     private final TransactionTemplate read;
     private final Semaphore decoders=new Semaphore(2);
     private final long decodeWaitMillis;
+    private final CatalogVersion catalogVersion;
     @org.springframework.beans.factory.annotation.Autowired
     ProductImageService(ProductRepository products, ProductImageRepository images, ObjectStorage storage,
-            ProductImageInspector inspector, Clock clock, PlatformTransactionManager manager) {
-        this(products,images,storage,inspector,clock,manager,5000);
+            ProductImageInspector inspector, Clock clock, PlatformTransactionManager manager, CatalogVersion catalogVersion) {
+        this(products,images,storage,inspector,clock,manager,catalogVersion,5000);
     }
     ProductImageService(ProductRepository products, ProductImageRepository images, ObjectStorage storage,
-            ProductImageInspector inspector, Clock clock, PlatformTransactionManager manager, long decodeWaitMillis) {
+            ProductImageInspector inspector, Clock clock, PlatformTransactionManager manager, CatalogVersion catalogVersion,
+            long decodeWaitMillis) {
         this.products=products; this.images=images; this.storage=storage; this.inspector=inspector; this.clock=clock;
-        this.decodeWaitMillis=decodeWaitMillis;
+        this.decodeWaitMillis=decodeWaitMillis; this.catalogVersion=catalogVersion;
         transaction=new TransactionTemplate(manager); read=new TransactionTemplate(manager); read.setReadOnly(true);
     }
     ImageList list(UUID product, CurrentUser current) {
@@ -86,7 +88,7 @@ class ProductImageService {
                     images.retire(replaced.id(),now);
                     deleteAfterCommit(replaced.objectKey());
                 }
-                images.flush(); images.checkOrderNow();
+                images.flush(); images.checkOrderNow(); catalogVersion.markChanged();
                 return new ImageCreation(view(images.findById(id).orElseThrow(CatalogNotFoundException::new)),true);
             });
         } catch (RuntimeException original) {
@@ -123,7 +125,7 @@ class ProductImageService {
             lockProduct(product);
             var image=images.findByIdAndProductId(id,product).orElseThrow(CatalogNotFoundException::new);
             if (image.version()!=version) throw new StaleUpdateException();
-            image.updateAlt(alt,current.userId(),now()); images.flush();
+            image.updateAlt(alt,current.userId(),now()); images.flush(); catalogVersion.markChanged();
             return view(image);
         });
     }
@@ -134,11 +136,14 @@ class ProductImageService {
             var rows=images.findByProductIdOrderByDisplayOrder(product);
             ProductImageRules.requireOrder(requested,expected,rows.stream().map(ProductImage::id).toList());
             Instant now=now();
+            boolean moved=false;
             for (var image:rows) {
                 int position=requested.indexOf(image.id());
-                if (image.displayOrder()!=position) image.reorder(position,current.userId(),now);
+                if (image.displayOrder()!=position) { image.reorder(position,current.userId(),now); moved=true; }
             }
-            images.flush(); images.checkOrderNow(); return listView(product);
+            images.flush(); images.checkOrderNow();
+            if (moved) catalogVersion.markChanged(); // The same order writes no row, so it changes no version.
+            return listView(product);
         });
     }
     void remove(UUID product,UUID id,CurrentUser current) {
@@ -148,7 +153,7 @@ class ProductImageService {
             var image=images.findByIdAndProductId(id,product).orElseThrow(CatalogNotFoundException::new);
             if (images.deleteByIdAndProductId(id,product)==0) throw new CatalogNotFoundException();
             images.retire(id,now()); images.shiftAfter(product,image.displayOrder());
-            images.flush(); images.checkOrderNow(); deleteAfterCommit(image.objectKey());
+            images.flush(); images.checkOrderNow(); catalogVersion.markChanged(); deleteAfterCommit(image.objectKey());
         });
     }
     Optional<PublicImage> findPublic(String filename) {
