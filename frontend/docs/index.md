@@ -579,3 +579,18 @@ The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add
 | `tests/StorefrontComponents.test.tsx` | [Mounted storefront units](tests/StorefrontComponents.test.tsx.md) — the card's Add button |
 | `tests/HomeOffers.test.tsx` | [Home offers units](tests/HomeOffers.test.tsx.md) — FU-09 Add buttons |
 | `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — fake cart quote |
+
+## Ticket 07 assisted account recovery test plan
+
+The end-to-end test plan for support-assisted Customer recovery: an Admin recovery check with password re-entry on `/admin/users/<id>`, a one-time code, and completion at `/recover-access`. It covers 24 scenarios per browser (23 without the opt-in demo), by sub-ticket T4 to T8, plus the earlier stories to rerun. The specs below were written test-first and fail until the feature lands. Contract names and labels come from §0 of the Ticket 07 implementation plan: [ticket-07-e2e.md](ticket-07-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/accountRecoverySupport.test.ts` | [tests/accountRecoverySupport.test.ts](tests/accountRecoverySupport.test.ts.md) — unit checks of the code pattern, wrappers, SQL guards, recorder, `holdNext`/`loseFirstResponse` (401 pass-through) and `storedText` |
+| `tests/browser/accountRecoverySupport.ts` | [tests/browser/accountRecoverySupport.ts](tests/browser/accountRecoverySupport.ts.md) — §0 copy and key sets, API wrappers, recovery SQL readers, page objects, network control and the page recorder, not a spec |
+| `tests/browser/accountRecoveryApi.spec.ts` | [tests/browser/accountRecoveryApi.spec.ts](tests/browser/accountRecoveryApi.spec.ts.md) — E2E-07-20 to 27 recovery API contract (T4) |
+| `tests/browser/accountRecoveryPages.spec.ts` | [tests/browser/accountRecoveryPages.spec.ts](tests/browser/accountRecoveryPages.spec.ts.md) — E2E-07-01 to 04 and 06 to 09, integration and page states (T5) |
+| `tests/browser/accountRecoveryRegression.spec.ts` | [tests/browser/accountRecoveryRegression.spec.ts](tests/browser/accountRecoveryRegression.spec.ts.md) — T6 regression, secrets, double submit, lost responses |
+| `tests/browser/accountRecoverySmoke.spec.ts` | [tests/browser/accountRecoverySmoke.spec.ts](tests/browser/accountRecoverySmoke.spec.ts.md) — T7 smoke |
+| `tests/browser/accountRecoveryA11y.spec.ts` | [tests/browser/accountRecoveryA11y.spec.ts](tests/browser/accountRecoveryA11y.spec.ts.md) — T7 accessibility and widths |
+| `tests/browser/accountRecoveryDemo.spec.ts` | [tests/browser/accountRecoveryDemo.spec.ts](tests/browser/accountRecoveryDemo.spec.ts.md) — T8 opt-in demonstration |

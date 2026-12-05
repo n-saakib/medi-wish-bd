@@ -287,6 +287,8 @@ test('E2E-13-09 keyboard search, Open and two-page navigation have labels, focus
     await tabTo(page, open); await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { level: 1, name: users[0].username, exact: true })).toBeVisible();
     await expect(profile(page)).toBeVisible();
+    // Ticket 07: the Account recovery card's button is reached by keyboard with a ring and a 44 px target.
+    await tabTo(page, page.getByRole('button', { name: 'Start recovery check', exact: true }));
   });
 
 test('E2E-13-10 long unbroken and Bengali profile-address data fits 375px and 1280px layouts',
