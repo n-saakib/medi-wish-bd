@@ -14,6 +14,9 @@ Ticket 08 maps StaleUpdateException to 409 STALE_UPDATE, RoleChangeRefusedExcept
 | `CatalogNotFoundException` | `404 NOT_FOUND` |
 | `PriceRequiredException`, `CategoryNameTakenException`, `IdConflictException` | `409 PRICE_REQUIRED`, `CATEGORY_NAME_TAKEN`, `ID_CONFLICT` |
 | `RoleChangeRefusedException` | `409 ROLE_CHANGE_REFUSED` |
+| `AccountRecoveryRefusedException` | `409 RECOVERY_REFUSED` |
+| `RecoveryCodeInvalidException` | `400 RECOVERY_CODE_INVALID` |
+| `RecoveryCommandConflictException` | `409 ID_CONFLICT` |
 | `UserNotFoundException` | `404 NOT_FOUND` |
 | `HttpMediaTypeNotSupportedException` | `400 INVALID_REQUEST` on `/api/admin/users/**`, otherwise `415 INVALID_REQUEST` |
 | `AccountClosingException` | `409 ACCOUNT_CLOSING` |

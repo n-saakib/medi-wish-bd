@@ -27,6 +27,8 @@ This Java message bundle contains the public English text for each `ApiError` co
 | `error.IMPORT_COLUMNS_INVALID` | "The file's columns do not match the template." (`400`). |
 | `error.IMPORT_TOO_MANY_ROWS` | "The file has too many rows. Import at most 1,000 rows at a time." (`400`). |
 | `error.IMPORT_ALREADY_APPLIED` | "This file was already imported." (`409`). |
+| `error.RECOVERY_REFUSED` | "This account can't be recovered here." (`409`): an Admin recovery command for their own account or a staff target. |
+| `error.RECOVERY_CODE_INVALID` | "That code is wrong or has expired. Ask support for a new code." (`400`): every recovery-completion failure, so it never reveals whether the username exists. |
 
 There is exactly one key per `ApiError` constant; add both together. Do not put exception text, SQL details, credentials, medicine searches or order contents in these messages.
 

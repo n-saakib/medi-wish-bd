@@ -1,6 +1,6 @@
 # Ticket 07 E2E test plan
 
-Support-assisted account recovery for Customers, branch `ticket-07-support-recovery` based on `d2840bb`. **Plan only:** no test or feature code exists yet. Each spec is written in the task that owns it (implementation plan §5: T4, T5, T6, T7, T8) and first runs green there. Commit, merge, push and deployment need separate authorization.
+Support-assisted account recovery for Customers, branch `ticket-07-support-recovery` based on `d2840bb`. The specs were committed test-first in `b7164d2` and fail until the feature lands; each first runs green in the task that owns it (implementation plan §5: T4, T5, T6, T7, T8). Commit, merge, push and deployment need separate authorization.
 
 Sources: story `07-assisted-account.md`, its sub-tickets, `07-implementation-plan.md` (rewritten 2026-12-05), DECISIONS R1–R7 and `TESTING.md`. **Contract names, labels and behaviour come from the implementation plan:** §0 for routes, keys, error codes, enum values, table, audit types, element ids and every UI label, and §4 for behaviour. This page does not repeat them; on a conflict the plan wins.
 

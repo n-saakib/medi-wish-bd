@@ -1,0 +1,7 @@
+# `tests/AccountRecoveryCard.test.tsx`
+
+Source: [source](../../tests/AccountRecoveryCard.test.tsx).
+
+## Purpose
+
+Mounted units for [`AccountRecoveryCard`](../src/admin/AccountRecoveryCard.tsx.md): the eligible card (hint, one Start button, empty history), the pending-code chip and history rows (outcome, time, actor or `Deleted account`, method, `Code used`), `SELF`/`NOT_CUSTOMER` lines without a button, loading, load error with Retry, an invalid overview as a load error, `ACCESS_DENIED` rendering nothing, an in-place reload that keeps the focused Start button, and no recovery request when the role detail is denied.

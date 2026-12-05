@@ -22,6 +22,8 @@ Package-private enum that is the single owner of public API error codes, their H
 | `CATEGORY_NAME_TAKEN` | 409 |
 | `ID_CONFLICT` | 409 |
 | `ROLE_CHANGE_REFUSED` | 409 |
+| `RECOVERY_REFUSED` | 409 |
+| `RECOVERY_CODE_INVALID` | 400 |
 | `IMPORT_FILE_INVALID`, `IMPORT_COLUMNS_INVALID`, `IMPORT_TOO_MANY_ROWS` | 400 |
 | `IMPORT_ALREADY_APPLIED` | 409 |
 | `TOO_MANY_ATTEMPTS` | 429 |
@@ -43,6 +45,7 @@ Ticket 14 adds 409 STALE_UPDATE (changed stale intent), PRICE_REQUIRED (unpriced
 Ticket 15 adds bounded externalized IMAGE_INVALID (400), IMAGE_LIMIT_REACHED (409) and STORAGE_UNAVAILABLE (503).
 Ticket 16 adds DISCOUNT_ENDED and DISCOUNT_EXCEEDS_PRICE, both 409 with matching externalized messages.
 Ticket 12 adds ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED (409), with externalized messages and no change to framework status classification.
+Ticket 07 adds RECOVERY_REFUSED (409: a recovery command for the Admin's own account or a non-Customer) and RECOVERY_CODE_INVALID (400: the one uniform recovery-completion failure), each with an externalized message.
 
 CURRENT_PASSWORD_INVALID (400) is returned when an email or mobile change has a missing or wrong current password; TOO_MANY_ATTEMPTS (429) when wrong attempts exceed the limit.
 Ticket 21 adds IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID and IMPORT_TOO_MANY_ROWS (400) and IMPORT_ALREADY_APPLIED (409) for the catalog import routes, each with an externalized message.

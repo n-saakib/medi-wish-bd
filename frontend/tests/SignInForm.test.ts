@@ -41,7 +41,15 @@ describe('SignInForm', () => {
     expect(requiredElement(form, 'label[for="sign-in-password"]').textContent).toBe('Password');
     expect(form.querySelector('[role="alert"], [role="status"]')).toBeNull();
     expect(requiredElement(form, 'a[href="/register"]').textContent).toBe('Create an account');
-    expect(form.querySelectorAll('a')).toHaveLength(1);
+    expect(form.querySelectorAll('a')).toHaveLength(2);
+  });
+
+  it('places the Forgot? link to /recover-access between the identifier and the password', async () => {
+    const form = await renderWithSession(createElement(SignInForm));
+    const forgot = requiredElement(form, 'a[href="/recover-access"]');
+    expect(forgot.textContent).toBe('Forgot?');
+    const order = [...form.querySelectorAll('input, a')].map((element) => element.id || element.getAttribute('href'));
+    expect(order.slice(0, 3)).toEqual(['sign-in-identifier', '/recover-access', 'sign-in-password']);
   });
 
   it('signs in, disables the button while busy, clears the password and opens the account page', async () => {

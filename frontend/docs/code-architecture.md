@@ -5,7 +5,7 @@ remains authoritative; this page documents the route structure, the
 server/client boundary, the shared session state and the small API client
 seams.
 
-**Last reviewed:** 2026-11-30<br/>
+**Last reviewed:** 2026-12-06<br/>
 **Current scope:** application shell, English localization, health probe
 boundary, and the Ticket 03.01 designed storefront routes: home, sign-in,
 registration (Ticket 02), account with sign-out (Ticket 03 browser session),
@@ -14,9 +14,9 @@ the editable customer profile with password-confirmed mobile and email changes (
 the saved-address book (Ticket 12), the
 Admin Users and roles pages (Ticket 08), including read-only Admin profile search/detail (Ticket 13) and the staff Product and Category
 catalog pages (Ticket 14), including the existing Product image editor (Ticket 15)
-and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17), storefront search (Ticket 19) and the guest cart (Ticket 23). Orders, the staff
+and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17), storefront search (Ticket 19), the guest cart (Ticket 23) and support-assisted Customer account recovery (Ticket 07: the Admin card and check dialog, and public `/recover-access`). Orders, the staff
 dashboard and OAuth screens are not implemented in this slice. OTP, emailed
-one-time codes, password reset, email verification and the staff authenticator
+one-time codes, self-service (OTP or emailed) password reset, email verification and the staff authenticator
 (TOTP MFA and backup codes) are not in the first release.
 
 Ticket08 adds `/admin/users` and `/admin/users/[userId]` in the staff route group. UserList and UserRoleForm use the shared session guard and `authenticatedFetch` through the bounded `lib/adminUsers` client; private username filters travel only in POST bodies and route IDs are UUIDs. The forms render one role, explicit disabled reasons, busy/error/retry states and the latest20 history entries. The session guard resolves in the browser; dynamic detail IDs are validated before any API call. Admin document responses carry no-store.
@@ -37,6 +37,7 @@ flowchart TD
         AUTH["(auth)/layout.tsx<br/>auth group"]
         SIGNINPAGE["(auth)/sign-in/page.tsx<br/>/sign-in"]
         REGISTERPAGE["(auth)/register/page.tsx<br/>/register"]
+        RECOVERPAGE["(auth)/recover-access/page.tsx<br/>/recover-access"]
         STAFFGROUP["(staff)/layout.tsx<br/>staff group"]
         STAFFPAGE["(staff)/staff/page.tsx<br/>/staff"]
         PRODUCTLISTPAGE["(staff)/staff/products/page.tsx<br/>/staff/products"]
@@ -74,6 +75,8 @@ flowchart TD
     ADMINCOMP[UserList / UserRoleForm]
     ADMINLIB[adminUsers.ts<br/>bounded search/detail/role client]
     PROFILECOMP[ProfileSearch / UserProfileCards]
+    RECOVERYCOMP[AccountRecoveryCard / AccountRecoveryDialog]
+    RECOVERYLIB[accountRecovery.ts<br/>bounded recovery overview/check/completion client]
     PROFILELIB[adminProfiles.ts<br/>bounded profile search/detail client]
     STAFFGROUP --> ADMINPAGES
     ADMINPAGES --> ADMINCOMP
@@ -88,6 +91,11 @@ flowchart TD
     PROFILECOMP --> PROFILELIB
     PROFILELIB --> SESSION
     PROFILELIB --> APIMOD
+    ADMINCOMP --> RECOVERYCOMP
+    RECOVERYCOMP --> PROVIDER
+    RECOVERYCOMP --> RECOVERYLIB
+    RECOVERYLIB --> SESSION
+    RECOVERYLIB --> APIMOD
 
     subgraph SHELL[src/shell]
         SITEHEADER[SiteHeader.tsx<br/>client]
@@ -331,26 +339,27 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | --- | --- | --- |
 | `src/app/layout.tsx` | Root HTML shell, metadata title template, `NextIntlClientProvider` and the single `SessionProvider`. | Server component boundary. |
 | `src/app/(store)/*` | Store layout with `SiteHeader`; home page (`/`), Category directory/detail (`/categories`, `/categories/[categoryId]`), Product detail (`/products/[productId]`), account page (`/account`), profile editor (`/account/profile`) and address book (`/account/addresses`). | Public catalog routes load anonymous data on the server; account route files compose guarded client components. |
-| `src/app/(auth)/*` | Auth layout with `AuthHeader` and centered card; sign-in (`/sign-in`), registration (`/register`) pages. | Server route files composing client components. |
+| `src/app/(auth)/*` | Auth layout with `AuthHeader` and centered card; sign-in (`/sign-in`), registration (`/register`) and support-assisted recovery completion (`/recover-access`) pages. | Server route files composing client components. |
 | `src/app/(staff)/*` | Staff layout with `StaffHeader`; `/staff`, Products list/new/edit and Categories routes. | Server route files compose client components; edit reads `useParams` in the browser. |
 | `src/app/globals.css` | Design tokens and component styles ported from `agent-docs/ui-design/assets/styles.css`, limited to the current pages. | Global stylesheet. |
 | `src/auth/` | Session provider and reducer, redirect rules, sign-in and registration forms, sign-out notice. | Client UI and state; network only through `src/lib`. |
 | `src/account/` | Account summary, editable profile and saved-address book; dirty drafts, optimistic versions, stale reload and closure state. | Client UI; calls use `user.ts`, `profile.ts` or `addresses.ts` through the provider. |
 | `src/staff/` | Staff landing: loads `GET /api/staff/me` for a staff session and shows the username, role, Super Admin label and role-appropriate links (Users and roles for Admins; Products and Categories for Admins and Moderators). | Client UI; the call goes through `staff.ts` and the provider. |
 | `src/catalog/` | Products table and filters, Product new/edit forms, image management, separate Admin pricing form, inline Categories manager and Admin Discounts. | Client UI; every route waits for a staff session and uses the catalog, image or discount client through the provider. |
-| `src/admin/` | Roles-default User pages, explicit Profiles search and read-only Profile/Addresses cards. | Staff client guard; current Admin authorization remains enforced by the API; pending sign-out hides profile search/detail data immediately. |
+| `src/admin/` | Roles-default User pages, explicit Profiles search, read-only Profile/Addresses cards and the Account recovery card with its check dialog. | Staff client guard; current Admin authorization remains enforced by the API; pending sign-out hides profile search/detail data immediately. |
 | `src/storefront/` | Anonymous catalog views, Category navigation, Product details/gallery, server loaders and the per-request catalog key (`catalogVersion.ts`). | Server catalog reads with bounded failure/not-found behavior; no authenticated profile data. |
 | `src/shell/` | Store, auth and staff headers, logo, decorative icons and the alert component. | Presentation; `SiteHeader` reads session state. |
 | `src/lib/api.ts` | Base URL, request defaults (`no-store` unless a caller opts into `{ revalidate }`), 10-second timeout with a per-call override, 16 KiB default JSON bound with a caller-specified larger success bound, `ApiError` and error-code-to-copy key. | Shared HTTP boundary for the API clients. |
 | `src/lib/session.ts` | Login, CSRF bootstrap, role-derived staff access, memory-only access token, cross-tab cookie-mutation Web Lock, refresh single-flight, restore (`204` none, `401` expired), Bearer requests with one refresh and retry, epoch invalidation and logout. | Injectable browser session seam; refresh credentials remain cookie-backed. |
 | `src/lib/user.ts` | Registration (any `201` succeeds) and the `GET /api/user/me` profile through `authenticatedFetch`, with field projection. | Network seam to the backend; no credential persistence. |
+| `src/lib/accountRecovery.ts` | Recovery code normalization, strict overview/check projections, the Admin `GET`/`POST /api/admin/users/{id}/account-recovery` and the public `POST /api/auth/account-recovery/complete` (`204` only). | Admin calls go through `authenticatedFetch`; completion uses public `apiRequest`; a code is returned once and never stored. |
 | `src/lib/profile.ts` | Seven-field profile projection and GET/PUT profile with strict expected statuses; PUT carries the mobile and an optional current password. | Caller-owned authenticated network seam; no identifier URLs. |
 | `src/lib/identifiers.ts` | Accepted ASCII dot-atom email validation for new profile input. | Pure function; the backend remains authoritative. |
 | `src/lib/staff.ts` | `GET /api/staff/me` through `authenticatedFetch`, with bounded projection of username, roles and Super Admin flag. | Network seam to the backend. |
 | `src/lib/catalog.ts` | Staff Product/Category reads and commands through `authenticatedFetch`, strict response projections, BDT string formatting and client UUIDs. | Catalog and pricing routes are separate; valid 50-item success pages use a 256 KiB response bound. |
 | `src/lib/health.ts` | Parallel liveness/readiness probe with bounded result states and timeout. | Operational probe seam. |
 | `src/i18n/request.ts` | Selects the English locale and loads the message catalog. | Server localization boundary. |
-| `messages/en.json` | User-visible English strings by feature namespace (`metadata`, `header`, `home`, `signIn`, `register`, `account`, `profile`, `addresses`, `staffHome`, `adminUsers`, `adminProfiles`, `catalog`, `categories`, `productImages`, `discounts`, `storefront`, `errors`). | Externalized message source, including the BDT symbol. |
+| `messages/en.json` | User-visible English strings by feature namespace (`metadata`, `header`, `home`, `signIn`, `register`, `account`, `profile`, `addresses`, `staffHome`, `adminUsers`, `adminProfiles`, `accountRecovery`, `recoverAccess`, `catalog`, `categories`, `productImages`, `discounts`, `storefront`, `errors`). | Externalized message source, including the BDT symbol. |
 | `tests/` and `tools/` | Exercise the API seams, provider and redirect rules, mounted pages' components (with real session clients over the shared `fakeApi` routes), health integration and the supported probe path. | Verification boundary; synthetic data only. |
 
 ## Frontend safety rules
@@ -404,6 +413,10 @@ Ticket 12: /account/addresses uses AddressBook and AddressDialog in src/account 
 `UserRolePage` keys the existing role form and its `UserProfileCards` child by UUID. The optional form slot mounts only after role detail succeeds, placing read-only Profile/Addresses cards above Role. Profile detail has its own API authorization, projection and late-response guard. A stale role Reload remounts cards once and preserves heading focus; failed role saves leave cards visible. Only profile access denial focuses its alert. The Admin contract omits address versions, all profile/address commands and undeveloped orders/session panels.
 
 `lib/adminProfiles.ts` owns classification, summary/page/detail/address projections and authenticated search/detail reads. It bounds legacy profile columns and normalized saved-address fields, drops unknown keys and accepts zero to three unique addresses with at most one default. It reuses bounded HTTP errors and shared UUID/role predicates without widening the Ticket 08 client. English strings use `adminProfiles`, existing `adminUsers` copy and shared staff role names. Existing design classes suffice; no CSS or dependency changes are needed.
+
+## Support-assisted account recovery (Ticket 07)
+
+`UserRolePage` mounts `AccountRecoveryCard` after the profile cards in the role form's slot, so it loads only after the Admin-only role detail succeeds; the API still authorizes it, and a denial renders nothing. The card shows eligibility, a live code's expiry and up to 20 history rows, and opens `AccountRecoveryDialog` for one check per opening under one `commandId`. The dialog takes the Admin's own password, maps each bounded error to a field or dialog alert, and holds an issued code only in its own state until Done or Escape unmounts it; the card then reloads in place. `/recover-access` renders `AccountRecoveryForm`, which validates and normalizes the input, posts it once through the public completion and replaces itself with a Sign in link on success. `lib/accountRecovery.ts` owns the projections and the three requests; no code, password or contact is stored, logged or put in a URL.
 
 ## Ticket 19 search flow
 

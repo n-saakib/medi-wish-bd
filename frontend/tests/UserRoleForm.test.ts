@@ -20,7 +20,9 @@ const saved = { ...detail, role: 'MODERATOR', rolesVersion: 1,
 function roleApi(routes: Parameters<typeof apiRoutes>[0] = {}) {
   return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
     [`/api/admin/users/${detail.id}`]: () => Response.json(detail),
-    [`/api/admin/users/${detail.id}/roles`]: () => Response.json(saved), ...routes });
+    [`/api/admin/users/${detail.id}/roles`]: () => Response.json(saved),
+    [`/api/admin/users/${detail.id}/account-recovery`]: () => Response.json({ eligibility: 'ELIGIBLE', pendingCodeExpiresAt: null, checks: [] }),
+    ...routes });
 }
 async function choose(page: HTMLElement, role = 'MODERATOR') {
   await act(async () => requiredElement<HTMLInputElement>(page, `input[value="${role}"]`).click());

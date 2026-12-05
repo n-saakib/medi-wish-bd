@@ -1,0 +1,78 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useSession } from '../auth/SessionProvider';
+import { loadRecoveryOverview, type RecoveryOverview } from '../lib/accountRecovery';
+import { ApiError } from '../lib/api';
+import { formatDateTime } from '../lib/dateTime';
+import { Alert } from '../shell/Alert';
+import { AccountRecoveryDialog } from './AccountRecoveryDialog';
+
+/**
+ * The Admin's Account recovery card on a User's detail page. Mounted inside the role form after the Admin-only role
+ * detail loads; the API still authorizes every request. A denial renders nothing, as the page already shows it.
+ */
+export function AccountRecoveryCard({ userId }: { userId: string }) {
+  const t = useTranslations('accountRecovery');
+  const session = useSession();
+  const staffSession = session.profile !== null && session.staff === true && !session.signingOut;
+  const { authenticatedFetch } = session;
+  const [loaded, setLoaded] = useState<{ id: string; data?: RecoveryOverview; failure?: 'accessDenied' | 'loadError' } | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const start = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!staffSession) return;
+    let current = true;
+    loadRecoveryOverview({ authenticatedFetch }, userId).then(
+      (data) => { if (current) setLoaded({ id: userId, data }); },
+      (reason: unknown) => {
+        if (current) setLoaded({ id: userId, failure: reason instanceof ApiError && reason.code === 'ACCESS_DENIED' ? 'accessDenied' : 'loadError' });
+      },
+    );
+    return () => { current = false; };
+  }, [authenticatedFetch, userId, staffSession, reloads]);
+
+  const returnFocus = useCallback(() => start.current?.focus(), []);
+  // A reload keeps the loaded card, and its Start button for focus, until the new overview replaces it.
+  const closeCheck = useCallback((reload: boolean) => {
+    setChecking(false);
+    if (reload) setReloads((value) => value + 1);
+  }, []);
+  function retry() { setLoaded(null); setReloads((value) => value + 1); }
+
+  if (!staffSession) return null;
+  const current = loaded?.id === userId ? loaded : null;
+  if (current?.failure === 'accessDenied') return null;
+  const data = current?.data;
+  return <section className="card" aria-labelledby="account-recovery-heading">
+    <div className="card-head row-between">
+      <h2 id="account-recovery-heading">{t('heading')}</h2>
+      {data?.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt) })}</span>}
+    </div>
+    <div className="card-body stack">
+      {current?.failure ? <Alert tone="danger">{t('loadError')}{' '}
+        <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button></Alert>
+        : !data ? <p role="status" className="muted mb-0">{t('loading')}</p>
+        : <>
+          <p className="muted mb-0">{t(data.eligibility === 'ELIGIBLE' ? 'hint' : data.eligibility === 'SELF' ? 'self' : 'notCustomer')}</p>
+          {data.checks.length === 0 ? <p className="muted mb-0">{t('empty')}</p>
+            : <details className="recovery-history">
+              <summary>{t('history')}</summary>
+              <ol className="timeline small">{data.checks.map((check) => <li key={check.checkId} className={check.outcome === 'VERIFIED' ? undefined : 'is-muted'}>
+                <strong>{t(`outcomes.${check.outcome}`)}</strong>
+                <time dateTime={check.recordedAt}>{t('historyDetails', { time: formatDateTime(check.recordedAt),
+                  actor: check.actorUsername ?? t('deletedActor'), method: t(`methods.${check.method}`) })}</time>
+                {check.completedAt && <span className="muted">{t('codeUsed', { time: formatDateTime(check.completedAt) })}</span>}
+              </li>)}</ol>
+            </details>}
+          {data.eligibility === 'ELIGIBLE' && <div>
+            <button ref={start} type="button" className="btn btn-primary" onClick={() => setChecking(true)}>{t('start')}</button>
+          </div>}
+        </>}
+    </div>
+    {checking && <AccountRecoveryDialog userId={userId} onClose={closeCheck} returnFocus={returnFocus} />}
+  </section>;
+}

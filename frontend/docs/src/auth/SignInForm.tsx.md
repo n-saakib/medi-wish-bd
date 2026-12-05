@@ -10,7 +10,7 @@ Client component for the `/sign-in` page: identifier-and-password sign-in agains
 
 ### `SignInForm()`
 
-Renders the `Sign in` heading, at most one alert, a form with a `Mobile, email or username` field (`autocomplete="username"`) and a password field (`autocomplete="current-password"`), a full-width submit button and a `Create an account` link to `/register`. It calls `useSessionRedirect('guest')`.
+Renders the `Sign in` heading, at most one alert, a form with a `Mobile, email or username` field (`autocomplete="username"`) and a password field (`autocomplete="current-password"`) whose label row carries a small `Forgot?` link to `/recover-access` (Ticket 07; in DOM order between the two fields), a full-width submit button and a `Create an account` link to `/register`. It calls `useSessionRedirect('guest')`.
 
 ## Observable behavior
 
@@ -21,7 +21,7 @@ Renders the `Sign in` heading, at most one alert, a form with a `Mobile, email o
 
 ## Design deviations
 
-The design's `Forgot?` link and its note about a second staff sign-in step are omitted: the first release has no password recovery, and staff sign in with a password only.
+The design's note about a second staff sign-in step is omitted: staff sign in with a password only. Its `Forgot?` link is present since Ticket 07 and opens support-assisted recovery, not an emailed reset.
 
 ## Verification
 
