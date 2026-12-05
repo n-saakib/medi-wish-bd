@@ -224,8 +224,8 @@ substitute.
 | `020-admin-profile-access` | Adds metadata-only Admin profile read events, nullable actor/subject foreign keys, bounded row shapes and time indexes. | Additive, forward-only evidence survives User removal; existing tables and applied history are unchanged. |
 | `021-catalog-imports` | Adds `catalog_imports` with hash and count checks, a nullable actor FK and a partial unique index on creating file hashes. | Makes import apply idempotent per client id and refuses re-creating Products from the same file; additive and forward-only. |
 | `022-catalog-import-derived-cells` | Adds `catalog_imports.derived_cells_ignored` (NOT NULL, default 0, checked 0–1000). | Records the Ticket 22.01 count of rows whose derived export cells were edited, so a replay returns it; existing rows read 0. Additive and forward-only. |
-| `024-account-recovery` | Adds `account_recovery_checks` with its checks, nullable `SET NULL` User FKs, the one-live-code partial unique index and the target/time index. | Ticket 07 support-assisted recovery; additive, existing tables unchanged. |
 | `022-catalog-version` | Adds `catalog_version` with the singleton and non-negative checks and seeds the one row at version 0 with a random generation. | The storefront's cached catalog reads are keyed by this version, so an edit is visible on the next request after its commit; additive and forward-only. |
+| `024-account-recovery` | Adds `account_recovery_checks` with its checks, nullable `SET NULL` User FKs, the one-live-code partial unique index and the target/time index. | Ticket 07 support-assisted recovery; additive, existing tables unchanged. |
 
 When a later ticket changes persistence, add a new append-only changeset and
 update this page in the same change. Do not rewrite an applied changeset to

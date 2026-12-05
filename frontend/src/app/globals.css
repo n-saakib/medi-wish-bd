@@ -116,7 +116,7 @@ p { margin: 0 0 .75rem; }
 
 /* Forms */
 .field { display: grid; gap: 6px; }
-.field > label, .label { font-weight: 600; font-size: .9rem; }
+.field > label { font-weight: 600; font-size: .9rem; }
 .field > label .muted { font-weight: 400; }
 .hint { font-size: .8rem; color: var(--muted); }
 .input { width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-s); }

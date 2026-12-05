@@ -18,7 +18,7 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
   const session = useSession();
   const staffSession = session.profile !== null && session.staff === true && !session.signingOut;
   const { authenticatedFetch } = session;
-  const [loaded, setLoaded] = useState<{ id: string; data?: RecoveryOverview; failure?: 'accessDenied' | 'loadError' } | null>(null);
+  const [loaded, setLoaded] = useState<{ data?: RecoveryOverview; failure?: 'accessDenied' | 'loadError' } | null>(null);
   const [reloads, setReloads] = useState(0);
   const [checking, setChecking] = useState(false);
   const start = useRef<HTMLButtonElement>(null);
@@ -28,9 +28,9 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
     if (!staffSession) return;
     let current = true;
     loadRecoveryOverview({ authenticatedFetch }, userId).then(
-      (data) => { if (current) setLoaded({ id: userId, data }); },
+      (data) => { if (current) setLoaded({ data }); },
       (reason: unknown) => {
-        if (current) setLoaded({ id: userId, failure: reason instanceof ApiError && reason.code === 'ACCESS_DENIED' ? 'accessDenied' : 'loadError' });
+        if (current) setLoaded({ failure: reason instanceof ApiError && reason.code === 'ACCESS_DENIED' ? 'accessDenied' : 'loadError' });
       },
     );
     return () => { current = false; };
@@ -46,16 +46,15 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
   function retry() { heading.current?.focus(); setLoaded(null); setReloads((value) => value + 1); }
 
   if (!staffSession) return null;
-  const current = loaded?.id === userId ? loaded : null;
-  if (current?.failure === 'accessDenied') return null;
-  const data = current?.data;
+  if (loaded?.failure === 'accessDenied') return null;
+  const data = loaded?.data;
   return <section className="card" aria-labelledby="account-recovery-heading">
     <div className="card-head row-between">
       <h2 ref={heading} id="account-recovery-heading" tabIndex={-1}>{t('heading')}</h2>
       {data?.eligibility === 'ELIGIBLE' && data.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt) })}</span>}
     </div>
     <div className="card-body stack">
-      {current?.failure ? <Alert tone="danger">{t('loadError')}{' '}
+      {loaded?.failure ? <Alert tone="danger">{t('loadError')}{' '}
         <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button></Alert>
         : !data ? <p role="status" className="muted mb-0">{t('loading')}</p>
         : <>

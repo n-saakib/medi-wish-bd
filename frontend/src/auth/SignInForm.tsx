@@ -50,7 +50,7 @@ export function SignInForm() {
         </div>
         <div className="field">
           <div className="row-between">
-            <label className="label" htmlFor="sign-in-password">{t('password')}</label>
+            <label className="profile-label" htmlFor="sign-in-password">{t('password')}</label>
             <Link className="small field-link" href="/recover-access">{t('forgot')}</Link>
           </div>
           <input className="input" id="sign-in-password" name="password" type="password" autoComplete="current-password"
