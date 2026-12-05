@@ -145,8 +145,12 @@ test('discount create/edit/end preserve full historical audit snapshots and writ
   });
   const schema = checkedTarget('discount writes');
   const productBefore = psql(`SELECT row_to_json(p) FROM ${schema}.products p WHERE id = '${product.id}';`);
+  // Ticket 20: every written Discount command bumps the catalog version once (U1); it is checked by value below. The
+  // replay fingerprints still include it, so a replay must not bump.
+  const catalogVersion = () => BigInt(psql(`SELECT version FROM ${schema}.catalog_version WHERE id = 1;`));
+  const versionBefore = catalogVersion();
   const unchanged = tableFingerprints(['discounts', 'discount_changes', 'user_sessions', 'user_session_refresh_tokens',
-    'databasechangelog', 'databasechangeloglock']);
+    'databasechangelog', 'databasechangeloglock', 'catalog_version']);
   const createResponse = await admin.post('/api/staff/discounts', draft);
   const discount = await expectDiscountJson<Discount>(createResponse, 201);
   const createdAudit = audit(discount.id);
@@ -190,7 +194,8 @@ test('discount create/edit/end preserve full historical audit snapshots and writ
   expect(audit(discount.id)).toEqual(endedAudit);
   expect(tableFingerprints(['user_sessions', 'user_session_refresh_tokens'])).toEqual(beforeEndReplay);
   expect(tableFingerprints(['discounts', 'discount_changes', 'user_sessions', 'user_session_refresh_tokens',
-    'databasechangelog', 'databasechangeloglock'])).toEqual(unchanged);
+    'databasechangelog', 'databasechangeloglock', 'catalog_version'])).toEqual(unchanged);
+  expect(catalogVersion() - versionBefore, 'create, update and end each bump once; the replays do not').toBe(BigInt(3));
   expect(psql(`SELECT row_to_json(p) FROM ${schema}.products p WHERE id = '${product.id}';`)).toBe(productBefore);
   expect(psql(`SELECT count(*) FROM ${schema}.product_changes WHERE product_id = '${product.id}'`
     + " AND change_type IN ('DISCOUNT_STARTED','DISCOUNT_ENDED');")).toBe('0');

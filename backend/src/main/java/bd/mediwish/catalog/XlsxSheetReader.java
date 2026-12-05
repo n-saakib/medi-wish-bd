@@ -23,7 +23,7 @@ final class XlsxSheetReader {
     static final int MAX_ENTRIES = 200;
     static final long MAX_ENTRY_BYTES = 16L * 1024 * 1024;
     static final long MAX_TOTAL_BYTES = 32L * 1024 * 1024;
-    /** The template has 15 columns; a row reaching past this many cells is not a template file. */
+    /** A row reaching past this many cells is not a catalog file; the export writes 20 (15 template, 5 derived). */
     static final int MAX_CELLS = 64;
     static final int MAX_NUMBER_DIGITS = 30;
     private static final String CONTENT_TYPES = "[content_types].xml";

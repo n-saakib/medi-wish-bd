@@ -8,6 +8,9 @@ import path from 'node:path';
 /** The locked test environment: the API origin the frontend is built against, and the frontend origin. */
 export const apiUrl = 'http://127.0.0.1:18115';
 export const frontendUrl = 'http://127.0.0.1:3115';
+/** Ticket 20's cached second site (3116 and 3117 belong to Tickets 17 and 18); the API's CORS list includes it. */
+export const cachedSitePort = 3118;
+export const cachedSiteUrl = `http://127.0.0.1:${cachedSitePort}`;
 export const accessTokenLifetimeMs = 10_000;
 /** The API's log for this run, which the privacy spec scans for secrets. */
 export const apiLogPath = path.join(import.meta.dirname, '../../test-api.log');
@@ -261,7 +264,7 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_AUTH_JWT_SECRET: randomBytes(32).toString('base64'),
         APP_AUTH_COOKIE_SECURE: 'false',
         APP_AUTH_ACCESS_TOKEN_LIFETIME: `PT${accessTokenLifetimeMs / 1000}S`,
-        APP_CORS_ALLOWED_ORIGINS: frontendUrl,
+        APP_CORS_ALLOWED_ORIGINS: `${frontendUrl},${cachedSiteUrl}`,
         APP_STORAGE_PROVIDER: 'local',
         APP_STORAGE_LOCAL_ROOT: storageRoot,
         APP_STORAGE_NAMESPACE: namespace,

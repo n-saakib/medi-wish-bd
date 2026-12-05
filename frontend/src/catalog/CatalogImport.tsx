@@ -10,7 +10,7 @@ import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 
 type Message = { text: string; retry: (() => void) | null; key: number };
-type Outcome = { created: number; updated: number; key: number };
+type Outcome = { created: number; updated: number; derived: number; key: number };
 
 /**
  * The staff catalog import: choose a file, see its preview, then import every row or nothing. One import id is kept per
@@ -86,7 +86,8 @@ export function CatalogImport() {
       if (current !== generation.current) return;
       if (value.applied) {
         setFile(null); setReport(null); importId.current = null;
-        setOutcome({ created: value.created, updated: value.updated, key: ++messages.current });
+        setOutcome({ created: value.created, updated: value.updated, derived: value.derivedCellsIgnored,
+          key: ++messages.current });
       } else {
         setReport(value);
       }
@@ -116,6 +117,7 @@ export function CatalogImport() {
           className="btn btn-secondary" onClick={failure.retry}>{t('tryAgain')}</button></>}</Alert>}
         {outcome && <Alert key={outcome.key} tone="success" focusOnShow>
           {t('success', { created: outcome.created, updated: outcome.updated })}</Alert>}
+        {outcome && outcome.derived > 0 && <p className="small muted">{t('derivedNotice', { count: outcome.derived })}</p>}
         {file ? <div className="row-between small"><span>{file.name}</span>
           <button className="btn btn-ghost" type="button" disabled={busy === 'importing'} onClick={remove}>{t('remove')}</button></div>
           : <button ref={chooseButton} className="empty-slot" type="button"
@@ -130,6 +132,9 @@ export function CatalogImport() {
               <div className="value">{report.problemRows}</div></div>
           </div>
           {report.unchanged > 0 && <p className="small muted">{t('unchanged', { count: report.unchanged })}</p>}
+          {/* Derived export columns are never imported; the server counts rows whose derived cells differ from today's values. */}
+          {report.derivedCellsIgnored > 0
+            && <p className="small muted">{t('derivedNotice', { count: report.derivedCellsIgnored })}</p>}
           {/* The server counts ignored price cells only for actors who may not set prices. */}
           {report.priceCellsIgnored > 0 && <div className="alert alert-warn"><Icon name="lock" />
             <p>{t('moderatorNotice', { count: report.priceCellsIgnored })}</p></div>}

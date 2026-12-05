@@ -32,6 +32,7 @@ class DiscountRegressionIT {
             var admin = api.actor("ADMIN");
             var product = api.activeProduct(admin, id(api.category(admin)), "100.00");
             Map<String, String> before = fingerprints(api);
+            long versionBefore = catalogVersion(api);
             assertThat(before).containsKeys("products", "product_changes", "users", "user_roles");
             String productBefore = api.database().single("SELECT to_jsonb(p)::text FROM products p WHERE id = ?",
                     String.class, id(product));
@@ -45,6 +46,8 @@ class DiscountRegressionIT {
                     String.class, id(product))).isEqualTo(productBefore);
             assertThat(api.database().single("SELECT count(*) FROM discount_changes WHERE discount_id = ?",
                     Long.class, id(discount))).isEqualTo(3);
+            assertThat(catalogVersion(api)).as("one catalog version bump per Discount command")
+                    .isEqualTo(versionBefore + 3);
         }
     }
 
@@ -216,10 +219,15 @@ class DiscountRegressionIT {
                 String.class);
     }
 
+    private static long catalogVersion(DiscountTestApi api) throws Exception {
+        return api.database().single("SELECT version FROM catalog_version", Long.class);
+    }
+
     private static Map<String, String> fingerprints(DiscountTestApi api) throws Exception {
         var tables = api.database().query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
                 + "AND table_type = 'BASE TABLE' AND table_name NOT IN "
-                + "('discounts','discount_changes','user_sessions','user_session_refresh_tokens') "
+                // catalog_version is the Ticket 20 cache key: each Discount command bumps it (asserted above).
+                + "('discounts','discount_changes','user_sessions','user_session_refresh_tokens','catalog_version') "
                 + "AND table_name NOT LIKE 'databasechangelog%' ORDER BY table_name",
                 row -> row.getString(1), api.database().schema());
         Map<String, String> result = new TreeMap<>();

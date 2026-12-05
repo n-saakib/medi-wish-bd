@@ -494,6 +494,56 @@ Verification on 2026-11-30, working changes over `00accb4`: with the ticket `pom
 
 Backend T5-T7 integration, 2026-11-30 on the same working changes, UTF-8 cluster 55433 with a throwaway role: `.\mvnw.cmd -o verify "-Dit.test=CatalogExportIT,CatalogExportRegressionIT,CatalogExportQueriesIT" "-Dtest=NONE" "-Dsurefire.failIfNoSpecifiedTests=false"` passed 18 integration tests (9 + 7 + 2); after review changes it passed 18 again with `"-Dspring-boot.repackage.skip=true"`. Q-1 measured 5 and 23 statements (difference 18, at the bound); Q-2 recorded 5,000 Products as CSV in 136 ms (724,042 bytes) and XLSX in 333 ms (484,823 bytes). R-7 saw 3 overlapping exports in each of three runs. The live frontend probe is recorded on its own page; cumulative suites and browser tasks remain open.
 
+## Ticket 22.01: derived prices in the catalog export
+
+The export adds five derived columns after the 15 stored ones (`derived.effectivePrice`, `derived.discountTargetType`, `derived.discountKind`, `derived.discountValue`, `derived.discountSaving`): today's price and applied Discount exactly as the staff Products list shows them, priced per 500-row batch on one Dhaka business date that also names the file. The import accepts these columns but never reads them into a price, field or Discount; it reports `derivedCellsIgnored`, the rows whose derived cells differ from today's values, and stores it on `catalog_imports` (changeset `022-catalog-import-derived-cells`) so a replay returns it.
+
+| Boundary | Documentation |
+| --- | --- |
+| 20-column schema and derived cells (changed) | [`CatalogExportRows.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportRows.java.md) |
+| Per-batch pricing, one business date, `CatalogExport` result (changed) | [`CatalogExportService.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportService.java.md) |
+| File name from the service (changed) | [`CatalogExportController.java.md`](src/main/java/bd/mediwish/catalog/CatalogExportController.java.md) |
+| Shared `AppliedDiscount` value formatting (changed) | [`DiscountViews.java.md`](src/main/java/bd/mediwish/catalog/DiscountViews.java.md), [`ProductService.java.md`](src/main/java/bd/mediwish/catalog/ProductService.java.md) |
+| Derived header mapping and `derivedChanged` (changed) | [`CatalogImportRules.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportRules.java.md) |
+| `derivedCellsIgnored` evaluation, storage and replay (changed) | [`CatalogImportService.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportService.java.md), [`CatalogImportReport.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportReport.java.md), [`CatalogImport.java.md`](src/main/java/bd/mediwish/catalog/CatalogImport.java.md), [`CatalogImportRepository.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportRepository.java.md), [`CatalogImportController.java.md`](src/main/java/bd/mediwish/catalog/CatalogImportController.java.md) |
+| 20-column bound note (changed) | [`XlsxSheetReader.java.md`](src/main/java/bd/mediwish/catalog/XlsxSheetReader.java.md) |
+| Changeset `022-catalog-import-derived-cells` (changed) | [`db.changelog-master.yaml.md`](src/main/resources/db/changelog/db.changelog-master.yaml.md), [`db-architecture.md`](db-architecture.md), [`code-architecture.md`](code-architecture.md) |
+| Export derived-column integration IT-D1-IT-D6 (IT-D1 sanity) | [`CatalogExportDerivedIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportDerivedIT.java.md) |
+| Import of derived columns IT-I1-IT-I4 (IT-I1 sanity) | [`CatalogImportDerivedIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportDerivedIT.java.md) |
+| Export unit and integration tests (changed): U-D8-U-D10, R-D1-R-D6, Q-1-Q-3 on priced data | [`CatalogExportRowsTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportRowsTest.java.md), [`CatalogExportServiceTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportServiceTest.java.md), [`CatalogExportControllerTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportControllerTest.java.md), [`CatalogExportIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportIT.java.md), [`CatalogExportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportRegressionIT.java.md), [`CatalogExportQueriesIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogExportQueriesIT.java.md) |
+| Import unit and integration tests (changed): U-I1-U-I11, V4, IT-M1, Q-4 | [`CatalogImportRulesTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportRulesTest.java.md), [`CatalogImportServiceTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportServiceTest.java.md), [`CatalogImportControllerTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportControllerTest.java.md), [`CsvSheetReaderTest.java.md`](src/test/java/bd/mediwish/catalog/CsvSheetReaderTest.java.md), [`XlsxSheetReaderTest.java.md`](src/test/java/bd/mediwish/catalog/XlsxSheetReaderTest.java.md), [`CatalogImportMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportMigrationIT.java.md), [`CatalogImportQueriesIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogImportQueriesIT.java.md), [`StaffCatalogImportIT.java.md`](src/test/java/bd/mediwish/catalog/StaffCatalogImportIT.java.md) |
+
+## Ticket 20 catalog cache freshness
+
+The storefront caches the four public catalog reads keyed by the committed catalog version (`cv={generation}.{version}.{businessDate}`); the backend adds the `catalog_version` row, `GET /api/catalog/version` and a bump in every catalog command's own transaction (tasks T2 and T4). The [changelog](src/main/resources/db/changelog/db.changelog-master.yaml.md), [database architecture](db-architecture.md) and [code architecture](code-architecture.md) pages record the table, lock duration, data-changeset bump rule and invariants. Acceptance coverage and how to run it: [ticket-20-e2e.md](ticket-20-e2e.md).
+
+| Boundary | Documentation |
+| --- | --- |
+| Catalog version counter (`markChanged`, `current`) | [`CatalogVersion.java.md`](src/main/java/bd/mediwish/catalog/CatalogVersion.java.md) |
+| `GET /api/catalog/version` | [`CatalogVersionController.java.md`](src/main/java/bd/mediwish/catalog/CatalogVersionController.java.md) |
+| `CatalogVersionView` (changed) | [`PublicCatalogViews.java.md`](src/main/java/bd/mediwish/catalog/PublicCatalogViews.java.md) |
+| Product create, catalog and pricing bumps, import variants included (changed) | [`ProductService.java.md`](src/main/java/bd/mediwish/catalog/ProductService.java.md) |
+| Category create and update bumps (changed) | [`CategoryService.java.md`](src/main/java/bd/mediwish/catalog/CategoryService.java.md) |
+| Discount create, update and end bumps (changed) | [`DiscountService.java.md`](src/main/java/bd/mediwish/catalog/DiscountService.java.md) |
+| Image upload, alt text, reorder and remove bumps (changed) | [`ProductImageService.java.md`](src/main/java/bd/mediwish/catalog/ProductImageService.java.md) |
+| `PUBLIC_CATALOG_VERSION` matcher (changed) | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) |
+| Changeset `022-catalog-version` (changed) | [`db.changelog-master.yaml.md`](src/main/resources/db/changelog/db.changelog-master.yaml.md) |
+| Counter units | [`CatalogVersionTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionTest.java.md) |
+| Version route units | [`CatalogVersionControllerTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionControllerTest.java.md) |
+| Product fan-out units (changed) | [`ProductServiceTest.java.md`](src/test/java/bd/mediwish/catalog/ProductServiceTest.java.md) |
+| Category fan-out units (changed) | [`CategoryServiceTest.java.md`](src/test/java/bd/mediwish/catalog/CategoryServiceTest.java.md) |
+| Discount fan-out units (changed) | [`DiscountServiceTest.java.md`](src/test/java/bd/mediwish/catalog/DiscountServiceTest.java.md) |
+| Image fan-out units (changed) | [`ProductImageServiceTest.java.md`](src/test/java/bd/mediwish/catalog/ProductImageServiceTest.java.md) |
+| Version route in the security chain (changed) | [`CatalogSecurityTest.java.md`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md) |
+| Migration | [`CatalogVersionMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMigrationIT.java.md) |
+| Bump per command, restart safety and contract | [`CatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionIT.java.md) |
+| Failed bump rolls back an edit, image upload or import | [`CatalogVersionFailureIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionFailureIT.java.md) |
+| Dhaka midnight | [`CatalogVersionMidnightIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogVersionMidnightIT.java.md) |
+| Concurrency (V-8), commit-time bump while an import waits | [`ConcurrentCatalogVersionIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogVersionIT.java.md) |
+| Statement counts | [`CatalogQueryCountIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogQueryCountIT.java.md) |
+| Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`DiscountRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
+| `raceUnderLock` and `awaitBlocked` shared (changed) | [`ConcurrentCatalogIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
+
 ## Ticket 23: guest cart quote
 
 The stateless `POST /api/cart/quote` (implementation plan T2/T4) and its tests. The three integration classes (T5-T7) read the raw JSON over real HTTP and PostgreSQL, so they compiled and ran red before any production cart class existed. Coverage, tags and how to run them: [ticket-23-e2e.md](ticket-23-e2e.md).

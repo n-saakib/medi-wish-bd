@@ -17,7 +17,7 @@ export type ImportProblemCode = typeof importProblemCodes[number];
 export type ImportProblem = { row: number; column: TemplateColumn | null; code: ImportProblemCode; product: string | null };
 export type ImportReport = {
   applied: boolean; rows: number; created: number; updated: number; unchanged: number; priceCellsIgnored: number;
-  problemRows: number; problems: ImportProblem[];
+  derivedCellsIgnored: number; problemRows: number; problems: ImportProblem[];
 };
 export type ImportPrecheck = 'wrongType' | 'empty' | 'tooLarge';
 
@@ -53,9 +53,10 @@ function projectProblem(value: unknown): ImportProblem | undefined {
 export function projectImportReport(value: unknown): ImportReport | undefined {
   if (!isRecord(value) || typeof value.applied !== 'boolean' || !count(value.rows) || !count(value.created)
       || !count(value.updated) || !count(value.unchanged) || !count(value.priceCellsIgnored)
+      || !count(value.derivedCellsIgnored)
       || !count(value.problemRows) || !Array.isArray(value.problems) || value.problems.length > maxProblems
       || (value.problemRows === 0) !== (value.problems.length === 0) || (value.applied && value.problemRows > 0)
-      || value.rows < 1 || value.priceCellsIgnored > value.rows
+      || value.rows < 1 || value.priceCellsIgnored > value.rows || value.derivedCellsIgnored > value.rows
       || value.created + value.updated + value.unchanged + value.problemRows !== value.rows) return undefined;
   const problems: ImportProblem[] = [];
   for (const item of value.problems) {
@@ -64,7 +65,8 @@ export function projectImportReport(value: unknown): ImportReport | undefined {
     problems.push(problem);
   }
   return { applied: value.applied, rows: value.rows, created: value.created, updated: value.updated,
-    unchanged: value.unchanged, priceCellsIgnored: value.priceCellsIgnored, problemRows: value.problemRows, problems };
+    unchanged: value.unchanged, priceCellsIgnored: value.priceCellsIgnored,
+    derivedCellsIgnored: value.derivedCellsIgnored, problemRows: value.problemRows, problems };
 }
 
 async function readReport(response: Response): Promise<ImportReport> {

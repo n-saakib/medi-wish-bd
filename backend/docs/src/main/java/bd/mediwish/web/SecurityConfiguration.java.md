@@ -53,6 +53,10 @@ Ticket 22 adds `Content-Disposition` as the only CORS exposed header, so the cro
 
 `PUBLIC_PRODUCT_SEARCH` matches only `POST /api/products/search`. It is `permitAll`, ignored by CSRF (anonymous, no session; the body carries no credential), and bounded to 16 KiB JSON by the first `AuthRequestBodyLimitFilter`, which runs before authorization because the route is public. It is deliberately not in `PROTECTED_ROUTES` or `BEARER_COMMAND_ROUTES`, so `BearerAccessTokenFilter` never runs and anonymous, signed-in and invalid-Bearer requests get the same answer. `GET /api/products/search` still matches `PUBLIC_CATALOG_READS` and returns `404`. No rate limit exists (P17). `CatalogSecurityTest` covers the matcher, the chain and the body bound; `PublicSearchIT` covers it over HTTP.
 
+## Ticket 20 catalog version
+
+`PUBLIC_CATALOG_VERSION` matches only `GET /api/catalog/version` and sits on the same `permitAll` line as `PUBLIC_CATALOG_READS`, as a separate matcher so the always-fresh route stays apart from the cached reads. Other methods and sub-paths stay denied (anonymous `401`, unsafe methods `403` from CSRF). `CatalogSecurityTest` covers it.
+
 ## Ticket 23 guest cart quote
 
 `PUBLIC_CART_QUOTE` matches only `POST /api/cart/quote`. Like search it is `permitAll`, ignored by CSRF (anonymous, stateless, no session; the body carries no credential) and bounded to 16 KiB JSON by the first `AuthRequestBodyLimitFilter`, which runs before authorization because the route is public. It is not in `PROTECTED_ROUTES` or `BEARER_COMMAND_ROUTES`, so `BearerAccessTokenFilter` never runs and anonymous, signed-in, revoked and invalid-Bearer callers get the same answer. Only `POST` is opened: `GET`/`HEAD` fall to deny-by-default (`401 AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer`) and `PUT`/`DELETE`/`PATCH` meet the CSRF filter first (`403 ACCESS_DENIED`, no challenge); no `405` is opened. No rate limit. `CatalogSecurityTest` covers the matcher and the chain; `PublicCartQuoteIT` IT-9 covers it over HTTP.

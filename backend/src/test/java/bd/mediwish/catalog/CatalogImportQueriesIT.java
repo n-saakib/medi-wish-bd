@@ -16,24 +16,32 @@ import static bd.mediwish.catalog.CatalogImportTestApi.csv;
 import static bd.mediwish.catalog.CatalogImportTestApi.report;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** T7 resource checks: bounded preview statements, V-5 apply time for 1,000 update rows, and a 3 MiB preview. */
+/**
+ * T7 resource checks: bounded preview statements, V-5 apply time for 1,000 update rows, and a 3 MiB preview. Ticket
+ * 22.01 Q-4: the measured Products are priced and a Category Discount applies, so the import's one pricing query for
+ * {@code derivedCellsIgnored} really runs.
+ */
 @Tag("integration")
 class CatalogImportQueriesIT {
     private static final int ROWS = CatalogImportRules.MAX_ROWS;
 
+    /** V-5 with Ticket 22.01 Q-4: on priced data with a Discount, a 1,000-row preview stays at 11 statements. */
     @Test
     void oneThousandUpdateRowsPreviewInBoundedStatementsAndApplyWithinEightSeconds() throws Exception {
-        try (var imports = CatalogImportTestApi.start()) {
+        try (var imports = CatalogImportDerivedIT.start()) {
             var api = imports.catalog;
+            var admin = api.actor("ADMIN");
             var moderator = api.actor("MODERATOR");
             String category = "Measured import " + UUID.randomUUID();
             UUID categoryId = UUID.fromString((String) api.category(moderator, category).get("id"));
             api.database().update("""
-                    INSERT INTO products (id, kind, name, sale_unit, category_id, active, require_validation,
-                        version, created_at, updated_at)
-                    SELECT gen_random_uuid(), 'EQUIPMENT', 'Measured import ' || n, '1 piece', ?,
+                    INSERT INTO products (id, kind, name, sale_unit, category_id, selling_price, active,
+                        require_validation, version, created_at, updated_at)
+                    SELECT gen_random_uuid(), 'EQUIPMENT', 'Measured import ' || n, '1 piece', ?, 10.00,
                         false, false, 0, now(), now() FROM generate_series(1, ?) n
                     """, categoryId, ROWS);
+            CatalogExportDerivedIT.discount(api, admin, "CATEGORY", categoryId, "PERCENTAGE", "10",
+                    DiscountTestApi.TODAY);
             var ids = api.database().query("SELECT id FROM products WHERE category_id = ? ORDER BY name",
                     row -> row.getObject(1, UUID.class), categoryId);
             assertThat(ids).hasSize(ROWS);
@@ -48,6 +56,7 @@ class CatalogImportQueriesIT {
                 row.put("saleUnit", "1 piece");
                 row.put("requireValidation", "false");
                 row.put("active", "false");
+                row.put("sellingPrice", "10.00");
                 rows.add(row);
             }
             byte[] file = csv(rows);
@@ -58,8 +67,10 @@ class CatalogImportQueriesIT {
             statistics.clear();
             var preview = report(imports.preview(moderator, "measured.csv", file));
             long previewStatements = statistics.getPrepareStatementCount();
-            assertThat(preview).containsEntry("updated", ROWS).containsEntry("problemRows", 0);
-            assertThat(previewStatements).isPositive().isLessThanOrEqualTo(10L);
+            assertThat(preview).containsEntry("updated", ROWS).containsEntry("problemRows", 0)
+                    .containsEntry("priceCellsIgnored", 0).containsEntry("derivedCellsIgnored", 0);
+            // Ticket 21's bound of 10, plus at most E8's one candidate-Discount query.
+            assertThat(previewStatements).isPositive().isLessThanOrEqualTo(11L);
 
             statistics.clear();
             long started = System.nanoTime();

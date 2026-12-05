@@ -65,6 +65,8 @@ class SecurityConfiguration {
             route(HttpMethod.GET, "/api/categories/*/products"),
             route(HttpMethod.GET, "/api/products/*"),
             route(HttpMethod.GET, "/api/discounted-products"));
+    /** Anonymous catalog version read: always fresh, kept apart from the cacheable catalog reads above. */
+    static final RequestMatcher PUBLIC_CATALOG_VERSION = route(HttpMethod.GET, "/api/catalog/version");
     /** Anonymous Product search: the query travels only in the JSON body; no session or Bearer token is read. */
     static final RequestMatcher PUBLIC_PRODUCT_SEARCH = route(HttpMethod.POST, "/api/products/search");
     /** Anonymous guest cart quote: prices a submitted list and stores nothing; no session or Bearer token is read. */
@@ -162,8 +164,8 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
-                        .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_PRODUCT_SEARCH,
-                                PUBLIC_CART_QUOTE).permitAll()
+                        .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_CATALOG_VERSION,
+                                PUBLIC_PRODUCT_SEARCH, PUBLIC_CART_QUOTE).permitAll()
                         .requestMatchers(CREDENTIAL_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout").permitAll()

@@ -15,10 +15,12 @@ import java.util.stream.Collectors;
 public class CategoryService {
     private final CategoryRepository categories;
     private final Clock clock;
+    private final CatalogVersion catalogVersion;
 
-    CategoryService(CategoryRepository categories, Clock clock) {
+    CategoryService(CategoryRepository categories, Clock clock, CatalogVersion catalogVersion) {
         this.categories = categories;
         this.clock = clock;
+        this.catalogVersion = catalogVersion;
     }
 
     @Transactional(readOnly = true)
@@ -42,6 +44,7 @@ public class CategoryService {
         int inserted = categories.insertIfAbsent(id, name, current.userId(), clock.instant());
         Category stored = categories.findById(id).orElseThrow(CatalogNotFoundException::new);
         if (inserted == 0 && !stored.name().equals(name)) throw new IdConflictException();
+        if (inserted == 1) catalogVersion.markChanged();
         return new CatalogCreation<>(view(stored, count(stored.id())), inserted == 1);
     }
 
@@ -59,6 +62,7 @@ public class CategoryService {
         String name = name(submittedName);
         stored.update(name, active, current.userId(), clock.instant());
         categories.flush();
+        catalogVersion.markChanged();
         return view(stored, count(id));
     }
 

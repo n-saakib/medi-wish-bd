@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
+import { bumpCatalogVersion } from './catalogCacheSupport';
 import { activeProduct, medicineDraft, type ApiActor, type Product } from './catalogSupport';
 import { allDiscounts, assertAwayFromDhakaMidnight, dateOffset, dhakaToday, discountApi, type Discount } from './discountSupport';
 import { expectPublicCard, expectPublicJson, paisa, type PublicCard, type PublicPriceView } from './storefrontSupport';
@@ -54,16 +55,24 @@ export async function discountedProducts(http: APIRequestContext): Promise<Publi
 }
 
 /**
- * Starts a test from zero active offers: ends every date-active Discount through the Admin API (the real "End now").
- * Does not read the offers route, so it works before the feature exists.
+ * Starts a test from zero active offers: ends every date-active Discount through the Admin API (the real "End now"),
+ * then always bumps the catalog version (`bumpCatalogVersion`, SQL; a no-op before Ticket 20's table exists) so no
+ * store page keeps offers cached from before the reset. Does not read the offers route, so it works before the
+ * feature exists.
  */
 export async function resetOffers(admin: ApiActor): Promise<void> {
   assertAwayFromDhakaMidnight();
   for (const discount of await allDiscounts(admin, 'ACTIVE')) await discountApi(admin).end(discount);
   expect((await discountApi(admin).list('ACTIVE', 0, 1)).counts.active, 'no active Discount after the reset').toBe(0);
+  // Always, not only when a Discount was ended: earlier SQL writes (`backdateDiscount`, other specs) may have changed
+  // offers without a bump. A no-op before the `catalog_version` table exists (Ticket 20).
+  bumpCatalogVersion();
 }
 
-/** Moves a Discount to yesterday only (expired), which the API refuses; checked SQL in this run's schema. */
+/**
+ * Moves a Discount to yesterday only (expired), which the API refuses; checked SQL in this run's schema, followed by a
+ * catalog version bump so a cached store page cannot keep the Discount (Ticket 20).
+ */
 export function backdateDiscount(discount: Discount): void {
   const schema = checkedTarget('backdateDiscount');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(discount.id)) {
@@ -71,6 +80,7 @@ export function backdateDiscount(discount: Discount): void {
   }
   const yesterday = dateOffset(dhakaToday(), -1);
   psql(`UPDATE ${schema}.discounts SET starts_on = '${yesterday}', ends_on = '${yesterday}' WHERE id = '${discount.id}';`);
+  bumpCatalogVersion();
 }
 
 /** An active, priced Medicine (generic `Paracetamol`, Sale Unit `Strip of 10 tablets`) named `name`. */
@@ -178,6 +188,7 @@ export async function startOffersAdapter() {
   if (!address || typeof address === 'string') throw new Error('The offers API adapter did not bind a TCP port');
   return {
     origin: `http://127.0.0.1:${address.port}`,
+    /** Sets the mode only (no SQL); a spec that must not see a cached offers read bumps the catalog version itself. */
     mode: (next: OffersMode) => { mode = next; },
     offersReads: () => reads,
     close: () => new Promise<void>((resolve, reject) => {

@@ -17,6 +17,8 @@ const expectedColumns = [
   'unchanged_count integer',
   'price_cells_ignored integer',
   'request_id character varying',
+  // Ticket 22.01 (migration 022): rows whose derived cells differ from today's values; still no cell values.
+  'derived_cells_ignored integer',
 ];
 
 function insertImport(hash: string, createdCount: number): string {

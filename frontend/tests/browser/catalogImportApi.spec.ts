@@ -161,7 +161,8 @@ async function mixedRows(admin: ApiActor) {
 }
 
 const mixedReport = {
-  applied: false, rows: 4, created: 2, updated: 1, unchanged: 1, priceCellsIgnored: 0, problemRows: 0, problems: [],
+  applied: false, rows: 4, created: 2, updated: 1, unchanged: 1, priceCellsIgnored: 0, derivedCellsIgnored: 0,
+  problemRows: 0, problems: [],
 };
 
 test('E2E-21-03 CSV preview counts rows and changes nothing', t4, async ({ actors, api }) => {

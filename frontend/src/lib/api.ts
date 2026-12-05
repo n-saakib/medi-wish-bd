@@ -22,7 +22,8 @@ export class ApiError extends Error {
 }
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://127.0.0.1:8080';
-const operationTimeoutMs = 10_000;
+/** The default time one `apiRequest` may take, from sending the request to reading the whole response. */
+export const operationTimeoutMs = 10_000;
 const maxJsonResponseBytes = 16 * 1024;
 const maxErrorCodeLength = 64;
 
@@ -152,25 +153,46 @@ export async function boundedError(response: Response): Promise<ApiError> {
 }
 
 /**
- * Sends one uncached API request and reads its response, both within one operation timeout. A caller's `init.signal`
- * also cancels it; a cancelled request rejects with `requestFailure()`.
+ * How Next's server fetch may keep a response: `'no-store'` (the default, never kept) or `{ revalidate }`, which opts this
+ * one GET into Next's server data cache for at most that many seconds. The cached form sends `next.revalidate` and no
+ * `cache` option, because Next ignores both, and silently stores nothing, when `no-store` and `revalidate` are combined.
+ */
+export type ApiCache = 'no-store' | { revalidate: number };
+
+export type ApiRequestOptions = {
+  cache?: ApiCache;
+  /** The operation timeout for this call; defaults to 10 s. */
+  timeoutMs?: number;
+};
+
+/**
+ * Sends one API request and reads its response, both within one operation timeout. The request is uncached unless
+ * `options.cache` opts it into Next's server data cache. A caller's `init.signal` also cancels it; a cancelled request
+ * rejects with `requestFailure()`.
  */
 export async function apiRequest<T>(
   fetcher: ApiFetch,
   url: URL,
   init: RequestInit,
   readResponse: ResponseReader<T>,
+  options: ApiRequestOptions = {},
 ): Promise<T> {
   const controller = new AbortController();
   const caller = init.signal ?? null;
   const cancel = () => controller.abort();
   if (caller?.aborted) controller.abort();
   else caller?.addEventListener('abort', cancel, { once: true });
-  const timeout = setTimeout(cancel, operationTimeoutMs);
+  const timeout = setTimeout(cancel, options.timeoutMs ?? operationTimeoutMs);
+  const caching = options.cache ?? 'no-store';
+  const requestInit: RequestInit = { ...init, redirect: 'error', signal: controller.signal };
+  delete requestInit.cache;
+  delete requestInit.next;
+  if (caching === 'no-store') requestInit.cache = 'no-store';
+  else requestInit.next = { revalidate: caching.revalidate };
   try {
     let response: Response;
     try {
-      response = await fetcher(url, { ...init, cache: 'no-store', redirect: 'error', signal: controller.signal });
+      response = await fetcher(url, requestInit);
     } catch {
       throw requestFailure();
     }

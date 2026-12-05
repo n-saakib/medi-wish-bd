@@ -1,5 +1,8 @@
 import 'server-only';
-import { boundedError, boundedText, invalidResponse, isRecord, readJsonResponse, apiRequest, endpoint, type ApiFetch } from './api';
+import {
+  ApiError, boundedError, boundedText, invalidResponse, isRecord, readJsonResponse, apiRequest, endpoint, operationTimeoutMs,
+  requestFailure, type ApiCache, type ApiFetch,
+} from './api';
 import {
   nonNegativeInteger, nullableText, projectCard, projectImage, projectPrice, publicCatalogMaxJsonBytes, publicIdPattern,
   type PublicCard, type PublicImage, type PublicPrice,
@@ -19,6 +22,52 @@ export type PublicProductDetails = {
 };
 
 const defaultApiUrl = 'http://127.0.0.1:8080';
+
+/** The catalog version read gives up after 2 s, so a hung API delays a page by at most that before it renders uncached. */
+export const catalogVersionTimeoutMs = 2_000;
+/** Backstop lifetime of a cached public catalog read; the catalog key, not this, makes edits visible at once. */
+export const catalogRevalidateSeconds = 600;
+
+const isoDatePattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isIsoDate(value: unknown): value is string {
+  const match = typeof value === 'string' ? isoDatePattern.exec(value) : null;
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The catalog key `{generation}.{version}.{businessDate}` from a `GET /api/catalog/version` body, or undefined when any
+ * field is missing or malformed: `generation` a lower-case UUID, `version` 1–19 digits, `businessDate` an ISO date.
+ */
+export function projectCatalogKey(value: unknown): string | undefined {
+  if (!isRecord(value) || typeof value.generation !== 'string' || !publicIdPattern.test(value.generation)
+    || typeof value.version !== 'string' || !/^\d{1,19}$/.test(value.version) || !isIsoDate(value.businessDate)) {
+    return undefined;
+  }
+  return `${value.generation}.${value.version}.${value.businessDate}`;
+}
+
+const idSegment = publicIdPattern.source.slice(1, -1);
+const cachedReadPaths = [
+  /^\/api\/categories$/,
+  new RegExp(`^/api/categories/${idSegment}/products$`),
+  new RegExp(`^/api/products/${idSegment}$`),
+  /^\/api\/discounted-products$/,
+];
+
+/**
+ * Keeps anything private out of the shared server data cache: a cached read must be one of the four public catalog
+ * paths, without credentials, `Authorization` or `Cookie`. Throws in every environment; it is a programming error.
+ */
+export function assertPublicCatalogRead(url: URL, init: RequestInit): void {
+  const headers = new Headers(init.headers);
+  if (init.credentials !== 'omit' || headers.has('Authorization') || headers.has('Cookie')
+    || !cachedReadPaths.some((path) => path.test(url.pathname))) {
+    throw new Error('Only anonymous public catalog reads may use the shared data cache');
+  }
+}
 
 function projectCategory(value: unknown): PublicCategory | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || !publicIdPattern.test(value.id) || !boundedText(value.name, 80)) return undefined;
@@ -102,13 +151,49 @@ async function readPublicResponse<T>(response: Response, project: (body: unknown
   return result;
 }
 
-export function createStorefrontClient(options: { baseUrl?: string; fetch?: ApiFetch } = {}) {
+/**
+ * The public catalog reads. With a `cacheKey` (from `GET /api/catalog/version`) the four reads are kept in Next's
+ * server data cache under a URL carrying `cv={cacheKey}`; without one they are uncached, as are all other calls.
+ */
+export function createStorefrontClient(options: { baseUrl?: string; fetch?: ApiFetch; cacheKey?: string } = {}) {
   const baseUrl = options.baseUrl ?? serverApiBaseUrl();
   const fetcher = options.fetch ?? fetch;
-  const get = <T>(path: string, project: (body: unknown) => T | undefined) =>
-    apiRequest(fetcher, endpoint(path, baseUrl), { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } },
-      (response) => readPublicResponse(response, project));
+  const { cacheKey } = options;
+  const init = (): RequestInit => ({ method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } });
+  const request = <T>(
+    url: URL, requestInit: RequestInit, project: (body: unknown) => T | undefined, cache: ApiCache, timeoutMs?: number,
+  ) => apiRequest(fetcher, url, requestInit, (response) => readPublicResponse(response, project), { cache, timeoutMs });
+  const get = async <T>(path: string, project: (body: unknown) => T | undefined) => {
+    const url = endpoint(path, baseUrl);
+    const requestInit = init();
+    if (cacheKey === undefined) return request(url, requestInit, project, 'no-store');
+    url.searchParams.set('cv', cacheKey);
+    // The guard checks the very init both attempts send.
+    assertPublicCatalogRead(url, requestInit);
+    const deadline = Date.now() + operationTimeoutMs;
+    try {
+      return await request(url, requestInit, project, { revalidate: catalogRevalidateSeconds }, operationTimeoutMs);
+    } catch (reason) {
+      // Next stores every 200 before it is validated; a bad one is never shown, and this request reads around it.
+      // Only a 200 can have come from the cache, so other statuses, even with an INVALID_RESPONSE body, are final.
+      if (!(reason instanceof ApiError) || reason.code !== 'INVALID_RESPONSE' || reason.status !== 200) throw reason;
+      // The retry gets only what is left of the one 10 s operation timeout, so a read never blocks for longer.
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) throw requestFailure();
+      return request(url, requestInit, project, 'no-store', remainingMs);
+    }
+  };
   return {
+    /** The current catalog key, read uncached within 2 s; rejects on any non-200 or malformed body. */
+    catalogVersion: () => apiRequest(fetcher, endpoint('/api/catalog/version', baseUrl), init(), async (response) => {
+      if (response.status !== 200) {
+        if (!response.ok) throw await boundedError(response);
+        throw invalidResponse(response.status);
+      }
+      const key = projectCatalogKey(await readJsonResponse(response));
+      if (key === undefined) throw invalidResponse(response.status);
+      return key;
+    }, { timeoutMs: catalogVersionTimeoutMs }),
     categories: () => get('/api/categories', projectPublicCategories),
     categoryPage: (id: string, apiPage: number) => get(
       `/api/categories/${encodeURIComponent(id)}/products?page=${apiPage}`,

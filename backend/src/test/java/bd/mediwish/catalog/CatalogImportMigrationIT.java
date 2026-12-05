@@ -7,7 +7,9 @@ import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
+import jakarta.persistence.Column;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -24,7 +26,7 @@ class CatalogImportMigrationIT {
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void emptyAndOccupiedSchemasUpgradeWithImportConstraints(boolean occupied) throws Exception {
         try (var database = TestDatabase.create()) {
-            migrate(database, true);
+            migrate(database, "021-catalog-imports");
             assertThat(database.single("select count(*) from information_schema.tables where table_schema=? and table_name='catalog_imports'",
                     Long.class, database.schema())).isZero();
             UUID category = UUID.randomUUID(), product = UUID.randomUUID();
@@ -33,7 +35,7 @@ class CatalogImportMigrationIT {
                 seed(database, category, product);
                 before = database.single("select to_jsonb(p)::text from products p where id=?", String.class, product);
             }
-            migrate(database, false);
+            migrate(database, null);
             if (occupied) {
                 assertThat(database.single("select to_jsonb(p)::text from products p where id=?", String.class, product))
                         .isEqualTo(before);
@@ -60,6 +62,36 @@ class CatalogImportMigrationIT {
         }
     }
 
+    /** IT-M1 (Ticket 22.01 E7): an applied Ticket 21 import survives the upgrade and counts no derived cells. */
+    @Test
+    void anAppliedImportGainsAZeroDerivedCountAndTheCountIsBounded() throws Exception {
+        try (var database = TestDatabase.create()) {
+            migrate(database, "022-catalog-import-derived-cells");
+            assertThat(database.single("select count(*) from information_schema.columns where table_schema=? "
+                    + "and table_name='catalog_imports' and column_name='derived_cells_ignored'", Long.class,
+                    database.schema())).isZero();
+            UUID applied = UUID.randomUUID();
+            database.update("insert into catalog_imports(id,file_sha256,occurred_at,created_count,updated_count,"
+                    + "unchanged_count,price_cells_ignored) values(?,?,now(),1,2,3,1)", applied, HASH);
+            String before = database.single("select to_jsonb(i)::text from catalog_imports i where id=?",
+                    String.class, applied);
+
+            migrate(database, null);
+
+            assertThat(database.single("select (to_jsonb(i) - 'derived_cells_ignored')::text from catalog_imports i "
+                    + "where id=?", String.class, applied)).isEqualTo(before);
+            assertThat(database.single("select derived_cells_ignored from catalog_imports where id=?",
+                    Integer.class, applied)).isZero();
+            reject(database, applied, "derived_cells_ignored=-1", "ck_catalog_imports_derived_cells", "23514");
+            reject(database, applied, "derived_cells_ignored=1001", "ck_catalog_imports_derived_cells", "23514");
+            database.update("update catalog_imports set derived_cells_ignored=1000 where id=?", applied);
+            Column column = CatalogImport.class.getDeclaredField("derivedCellsIgnored").getAnnotation(Column.class);
+            assertThat(column.name()).isEqualTo("derived_cells_ignored");
+            assertThat(column.updatable()).isFalse();
+            assertThat(column.nullable()).isFalse();
+        }
+    }
+
     private static UUID insert(TestDatabase database, String hash, int created) throws SQLException {
         UUID id = UUID.randomUUID();
         database.update("insert into catalog_imports(id,file_sha256,occurred_at,created_count) values(?,?,now(),?)",
@@ -78,7 +110,8 @@ class CatalogImportMigrationIT {
         database.update("insert into products(id,kind,name,generic_name,dosage_form,sale_unit,category_id,created_at,updated_at) values(?,'MEDICINE','Synthetic import product','Synthetic generic','Tablet','Strip',?,now(),now())", product, category);
     }
 
-    private static void migrate(TestDatabase database, boolean previous) throws Exception {
+    /** Runs every changeset before {@code stopBefore}, or all of them when it is null. */
+    private static void migrate(TestDatabase database, String stopBefore) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(Thread.currentThread().getContextClassLoader());
              var connection = database.connect()) {
             var db = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
@@ -86,11 +119,14 @@ class CatalogImportMigrationIT {
             db.setLiquibaseSchemaName(database.schema());
             var liquibase = new Liquibase("db/changelog/db.changelog-master.yaml", resources, db);
             var changes = liquibase.getDatabaseChangeLog().getChangeSets();
+            if (stopBefore == null) {
+                liquibase.update(new Contexts(), new LabelExpression());
+                return;
+            }
             int position = -1;
-            for (int i = 0; i < changes.size(); i++) if ("021-catalog-imports".equals(changes.get(i).getId())) position = i;
+            for (int i = 0; i < changes.size(); i++) if (stopBefore.equals(changes.get(i).getId())) position = i;
             assertThat(position).isPositive();
-            if (previous) liquibase.update(position, new Contexts(), new LabelExpression());
-            else liquibase.update(new Contexts(), new LabelExpression());
+            liquibase.update(position, new Contexts(), new LabelExpression());
         }
     }
 }

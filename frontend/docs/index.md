@@ -215,6 +215,7 @@ The setup owns a unique local storage namespace, allocates its role/grant/schema
 | [`tests/ProductImage.test.tsx`](../tests/ProductImage.test.tsx) | [`tests/ProductImage.test.tsx.md`](tests/ProductImage.test.tsx.md) |
 | [`tests/ProductImages.test.tsx`](../tests/ProductImages.test.tsx) | [`tests/ProductImages.test.tsx.md`](tests/ProductImages.test.tsx.md) |
 | [`tests/imageConfig.test.ts`](../tests/imageConfig.test.ts) | [`tests/imageConfig.test.ts.md`](tests/imageConfig.test.ts.md) |
+| [`tests/nextConfig.test.ts`](../tests/nextConfig.test.ts) | [`tests/nextConfig.test.ts.md`](tests/nextConfig.test.ts.md) |
 | [`tests/productImages.test.ts`](../tests/productImages.test.ts) | [`tests/productImages.test.ts.md`](tests/productImages.test.ts.md) |
 
 ## Ticket 16 acceptance tests
@@ -360,7 +361,7 @@ The header search box with live suggestions and the `/search` results page (acce
 
 ## Ticket 17 storefront implementation
 
-The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls (Ticket 23 adds them later, see [the guest cart](#ticket-23-guest-cart-implementation)), stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
+The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list (per request; since [Ticket 20](#ticket-20-catalog-data-cache-implementation) the data also comes from Next's in-memory server data cache under the current catalog version, while store routes stay dynamic) and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls (Ticket 23 adds them later, see [the guest cart](#ticket-23-guest-cart-implementation)), stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
 
 | Source | Documentation |
 | --- | --- |
@@ -473,12 +474,60 @@ The Products page **Export** button opens a dialog that downloads every Product 
 | `src/app/globals.css` | [src/app/globals.css](src/app/globals.css.md) — dialog fieldset reset |
 | `tests/catalogExport.test.ts` | [tests/catalogExport.test.ts](tests/catalogExport.test.ts.md) — F-1–F-7 |
 | `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-8–F-14 |
-| `tests/catalogExportSupport.test.ts` | [tests/catalogExportSupport.test.ts](tests/catalogExportSupport.test.ts.md) — P-1–P-4 |
+| `tests/catalogExportSupport.test.ts` | [tests/catalogExportSupport.test.ts](tests/catalogExportSupport.test.ts.md) — P-1–P-7 |
 | `tests/catalogExport.integration.test.ts` | [tests/catalogExport.integration.test.ts](tests/catalogExport.integration.test.ts.md) — anonymous 401 probe |
 | `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — helpers, not a spec |
 | `tests/browser/catalogExportApi.spec.ts` | [tests/browser/catalogExportApi.spec.ts](tests/browser/catalogExportApi.spec.ts.md) — E2E-22-01–19 |
 | `tests/browser/catalogExportUi.spec.ts` | [tests/browser/catalogExportUi.spec.ts](tests/browser/catalogExportUi.spec.ts.md) — E2E-22-20–29 |
 | `tests/browser/catalogExchange.spec.ts` | [tests/browser/catalogExchange.spec.ts](tests/browser/catalogExchange.spec.ts.md) — E2E-22-30–32, export then re-import unchanged (with Ticket 21) |
+
+## Ticket 22.01 derived export columns
+
+The export gains five `derived.*` price and Discount columns that the import ignores; the export hint names derived prices and the Import page notes rows with edited derived cells. Browser tests were written first. See the [development contract and status](ticket-22.01-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `messages/en.json` | [messages/en.json](messages/en.json.md) — new `catalog.exportHint`, `catalogImport.derivedNotice` |
+| `src/lib/catalogImport.ts` | [src/lib/catalogImport.ts](src/lib/catalogImport.ts.md) — `derivedCellsIgnored` in the report projection |
+| `src/catalog/CatalogImport.tsx` | [src/catalog/CatalogImport.tsx](src/catalog/CatalogImport.tsx.md) — muted derived note in the preview and with the result |
+| `tests/catalogImport.test.ts` | [tests/catalogImport.test.ts](tests/catalogImport.test.ts.md) — U-F1 |
+| `tests/CatalogImport.test.tsx` | [tests/CatalogImport.test.tsx](tests/CatalogImport.test.tsx.md) — U-F2 |
+| `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-9 hint text |
+| `tests/browser/catalogExportDerivedSupport.ts` | [tests/browser/catalogExportDerivedSupport.ts](tests/browser/catalogExportDerivedSupport.ts.md) — fixture F4, snapshots, tamper and rebuild helpers, not a spec |
+| `tests/browser/catalogExportDerivedApi.spec.ts` | [tests/browser/catalogExportDerivedApi.spec.ts](tests/browser/catalogExportDerivedApi.spec.ts.md) — E2E-2201-01–19 |
+| `tests/browser/catalogExportDerivedUi.spec.ts` | [tests/browser/catalogExportDerivedUi.spec.ts](tests/browser/catalogExportDerivedUi.spec.ts.md) — E2E-2201-20–25 |
+| `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — 20-name `HEADERS`, `expectedDerived`, `cellOf`, `fileRows` |
+| `tests/browser/catalogImportSupport.ts` | [tests/browser/catalogImportSupport.ts](tests/browser/catalogImportSupport.ts.md) — `derivedCellsIgnored` report key and the derived note |
+| `tests/catalogExportSupport.test.ts` | [tests/catalogExportSupport.test.ts](tests/catalogExportSupport.test.ts.md) — P-5–P-7 |
+
+## Ticket 20 catalog data cache implementation
+
+The four public catalog reads (categories, category pages, Product details, homepage offers) are kept in Next's in-memory server data cache under a key carrying the catalog version and Dhaka business date, read once per document request from `GET /api/catalog/version`; a failed version read renders uncached with one WARN per transition. Store HTML stays dynamic; search, price, version and every private call stay `no-store`. No UI or message change. See [architecture](code-architecture.md#ticket-20-catalog-data-cache).
+
+| Source | Documentation |
+| --- | --- |
+| `src/lib/api.ts` | [Cache option and per-call timeout](src/lib/api.ts.md#ticket-20-cache-option-and-per-call-timeout) |
+| `src/lib/storefront.ts` | [Catalog version and cached reads](src/lib/storefront.ts.md#ticket-20-catalog-version-and-cached-reads) |
+| `src/storefront/catalogVersion.ts` | [Per-request catalog key](src/storefront/catalogVersion.ts.md) |
+| `src/storefront/loaders.ts` | [Catalog key in the loaders](src/storefront/loaders.ts.md#ticket-20-catalog-key) |
+| `next.config.ts` | [Memory-only fetch cache](next.config.ts.md#ticket-20-memory-only-fetch-cache) |
+| `tests/storefront.test.ts` | [Cache classification units](tests/storefront.test.ts.md) |
+| `tests/catalogVersion.test.ts` | [Catalog key and loader units](tests/catalogVersion.test.ts.md) |
+
+## Ticket 20 acceptance tests
+
+Written test-first on 2026-12-04 and passing against the Ticket 20 implementation since T5. See [contract, commands and results](ticket-20-e2e.md). Changed existing helpers: [test API](tests/browser/testApi.ts.md) (`cachedSitePort`/`cachedSiteUrl` and CORS for the cached site on 3118), [Offers helpers](tests/browser/homeOffersSupport.ts.md) and [search helpers](tests/browser/searchSupport.ts.md) (bump the catalog version after SQL writes), [second site](tests/browser/storefrontServer.ts.md) (`pid`, full output and a per-start log file), [storefront pages](tests/browser/storefrontPages.spec.ts.md) (E2E-17-05 read budget) and [Offers outage](tests/browser/homeOffersOutage.spec.ts.md) (bumps the catalog version on each adapter mode switch).
+
+| Source | Documentation |
+| --- | --- |
+| `tests/browser/catalogCacheSupport.ts` | [tests/browser/catalogCacheSupport.ts](tests/browser/catalogCacheSupport.ts.md) — helpers, counting adapter and cached site, not a spec |
+| `tests/catalogCacheSupport.test.ts` | [tests/catalogCacheSupport.test.ts](tests/catalogCacheSupport.test.ts.md) — helper and adapter units |
+| `tests/browser/catalogCacheApi.spec.ts` | [tests/browser/catalogCacheApi.spec.ts](tests/browser/catalogCacheApi.spec.ts.md) — E2E-20-01–06 |
+| `tests/browser/catalogCachePages.spec.ts` | [tests/browser/catalogCachePages.spec.ts](tests/browser/catalogCachePages.spec.ts.md) — E2E-20-07–15 |
+| `tests/browser/catalogCacheOutage.spec.ts` | [tests/browser/catalogCacheOutage.spec.ts](tests/browser/catalogCacheOutage.spec.ts.md) — E2E-20-16–18, 28–30 |
+| `tests/browser/catalogCacheRegression.spec.ts` | [tests/browser/catalogCacheRegression.spec.ts](tests/browser/catalogCacheRegression.spec.ts.md) — E2E-20-19–24 |
+| `tests/browser/catalogCacheSmoke.spec.ts` | [tests/browser/catalogCacheSmoke.spec.ts](tests/browser/catalogCacheSmoke.spec.ts.md) — E2E-20-25, 26 |
+| `tests/browser/catalogCacheFreshness.spec.ts` | [tests/browser/catalogCacheFreshness.spec.ts](tests/browser/catalogCacheFreshness.spec.ts.md) — E2E-20-27, 31 |
 
 ## Ticket 23 guest cart acceptance tests
 

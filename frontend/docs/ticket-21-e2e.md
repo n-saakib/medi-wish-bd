@@ -38,3 +38,5 @@ The unit tests (`npm run test:unit`) need `TEST_DB_HOST`/`TEST_DB_PORT` set to a
 ## Status
 
 2026-12-01, uncommitted working tree on `00accb4` (branch `ticket-21-catalog-import`): the T3 page and client exist and `npm run verify` passes; the browser specs have not been run against them here. Results of browser runs are recorded in the ticket evidence.
+
+Since Ticket 22.01 the exact report key list (`reportKeys`) includes `derivedCellsIgnored`, and `importCopy.derivedNotice` / `importPage().derivedNote` cover the Import page's derived-columns note. See [ticket-22.01-e2e.md](ticket-22.01-e2e.md).

@@ -53,8 +53,7 @@ class CatalogExportControllerTest {
     void aCsvExportStreamsTheFileWithDownloadHeadersAndDeletesIt() throws Exception {
         signIn(UserRole.MODERATOR);
         Path file = file("csv");
-        when(exports.export(CatalogExportFormat.CSV, null, null, null, false)).thenReturn(file);
-        when(exports.fileName(CatalogExportFormat.CSV)).thenReturn("medi-wish-catalog-20200115.csv");
+        when(exports.export(CatalogExportFormat.CSV, null, null, null, false)).thenReturn(export(file, "csv"));
 
         mvc.perform(get("/api/staff/products/export").param("format", "csv"))
                 .andExpect(status().isOk())
@@ -73,8 +72,7 @@ class CatalogExportControllerTest {
     void anXlsxExportUsesTheSpreadsheetTypeAndExtension() throws Exception {
         signIn(UserRole.ADMIN);
         Path file = file("xlsx");
-        when(exports.export(CatalogExportFormat.XLSX, null, null, null, false)).thenReturn(file);
-        when(exports.fileName(CatalogExportFormat.XLSX)).thenReturn("medi-wish-catalog-20200115.xlsx");
+        when(exports.export(CatalogExportFormat.XLSX, null, null, null, false)).thenReturn(export(file, "xlsx"));
 
         mvc.perform(get("/api/staff/products/export").param("format", "xlsx"))
                 .andExpect(status().isOk())
@@ -105,8 +103,7 @@ class CatalogExportControllerTest {
     @Test
     void theListFiltersArePassedThrough() throws Exception {
         signIn(UserRole.ADMIN);
-        when(exports.export(any(), any(), any(), any(), anyBoolean())).thenReturn(file("csv"));
-        when(exports.fileName(CatalogExportFormat.CSV)).thenReturn("medi-wish-catalog-20200115.csv");
+        when(exports.export(any(), any(), any(), any(), anyBoolean())).thenReturn(export(file("csv"), "csv"));
 
         mvc.perform(get("/api/staff/products/export").param("format", "csv").param("q", "na pa")
                         .param("categoryId", CATEGORY_ID.toString()).param("status", "NEEDS_PRICE")
@@ -138,9 +135,11 @@ class CatalogExportControllerTest {
     void aFailureAfterTheFileIsWrittenStillDeletesIt() throws Exception {
         signIn(UserRole.ADMIN);
         Path file = file("csv");
-        when(exports.export(CatalogExportFormat.CSV, null, null, null, false)).thenReturn(file);
+        var export = mock(CatalogExportService.CatalogExport.class);
+        when(export.file()).thenReturn(file);
         var failure = new IllegalStateException("synthetic");
-        when(exports.fileName(CatalogExportFormat.CSV)).thenThrow(failure);
+        when(export.fileName()).thenThrow(failure);
+        when(exports.export(CatalogExportFormat.CSV, null, null, null, false)).thenReturn(export);
 
         // Standalone MockMvc has no fallback handler, so the unmapped failure surfaces as the servlet exception.
         assertThatThrownBy(() -> mvc.perform(get("/api/staff/products/export").param("format", "csv")))
@@ -161,6 +160,11 @@ class CatalogExportControllerTest {
                 .andExpect(header().doesNotExist("Content-Disposition"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("PRIVATE_DETAIL");
+    }
+
+    /** U-D10: the controller sends the service's name as it is; it never reads a date itself. */
+    private static CatalogExportService.CatalogExport export(Path file, String extension) {
+        return new CatalogExportService.CatalogExport(file, "medi-wish-catalog-20200115." + extension);
     }
 
     private Path file(String extension) throws IOException {

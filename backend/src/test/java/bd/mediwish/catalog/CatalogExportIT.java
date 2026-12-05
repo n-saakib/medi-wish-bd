@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.json;
@@ -31,6 +32,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CatalogExportIT {
     static final String EXPORT = "/api/staff/products/export";
     static final String XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    /** The five Ticket 22.01 derived headers, hard-coded from the contract (P1), not read from production code. */
+    static final List<String> DERIVED_HEADERS = List.of("derived.effectivePrice", "derived.discountTargetType",
+            "derived.discountKind", "derived.discountValue", "derived.discountSaving");
+    /** The exchange schema as the contract states it: the 15 stored columns, then the five derived ones. */
+    static final List<String> HEADER_NAMES = Stream.concat(Stream.of("id", "version", "kind", "name",
+            "brandName", "genericName", "dosageForm", "manufacturer", "category", "saleUnit", "description",
+            "requireValidation", "active", "sellingPrice", "mrp"), DERIVED_HEADERS.stream()).toList();
+    /** Zero-based index of the first derived column; columns before it are the stored ones. */
+    static final int DERIVED = 15;
 
     @Test
     @Tag("sanity")
@@ -50,7 +60,7 @@ class CatalogExportIT {
             assertFile(response, "csv");
             assertThat(Arrays.copyOf(response.body(), 3)).containsExactly(0xEF, 0xBB, 0xBF);
             var rows = csv(response.body());
-            assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS);
+            assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS).isEqualTo(HEADER_NAMES);
             List<List<String>> expected = new ArrayList<>();
             for (var product : products) expected.add(expectedRow(api.get(admin, product.get("id"))));
             // Created out of name order; the file follows lower(name), proving the route is not GET /{id}.
@@ -105,7 +115,9 @@ class CatalogExportIT {
             assertThat(csvRow.get(CatalogImportRules.CATEGORY)).isEqualTo("'=Escaping category");
             assertThat(csvRow.get(CatalogImportRules.SALE_UNIT)).isEqualTo("'-C");
             assertThat(csvRow.get(CatalogImportRules.DESCRIPTION)).isEqualTo("'" + description);
-            assertThat(csvRow).hasSize(15);
+            // The 15 stored columns, then five empty derived cells: the Product is unpriced.
+            assertThat(csvRow).hasSize(20);
+            assertThat(csvRow.subList(DERIVED, 20)).containsOnly("");
 
             var xlsxRows = xlsx(api.download(admin, EXPORT + "?format=xlsx").body());
             assertThat(xlsxRows).hasSize(2);
@@ -214,6 +226,10 @@ class CatalogExportIT {
         }
     }
 
+    /**
+     * IT-9, updated by Ticket 22.01: the stored {@code sellingPrice} and {@code mrp} stay the stored values, and the
+     * Discount shows only in the derived columns.
+     */
     @Test
     void anActiveDiscountLeavesTheStoredSellingPriceAndColumnsUnchanged() throws Exception {
         try (var api = start()) {
@@ -230,10 +246,15 @@ class CatalogExportIT {
 
             for (String format : List.of("csv", "xlsx")) {
                 var rows = parse(format, api.download(admin, EXPORT + "?format=" + format).body());
-                assertThat(rows.getFirst()).isEqualTo(CatalogExportRows.HEADERS).hasSize(15);
-                assertThat(rows.get(1)).hasSize(15).startsWith((String) product.get("id"));
+                assertThat(rows.getFirst()).isEqualTo(HEADER_NAMES).hasSize(20);
+                assertThat(rows.get(1)).hasSize(20).startsWith((String) product.get("id"));
+                assertThat(rows.get(1).subList(0, DERIVED))
+                        .isEqualTo(storedRow(api.get(admin, product.get("id"))));
                 assertThat(rows.get(1).get(CatalogImportRules.PRICE)).isEqualTo("11.50");
                 assertThat(rows.get(1).get(CatalogImportRules.MRP)).isEqualTo("12.00");
+                // 11.50 × 10 % = 1.15; hard-coded, not computed.
+                assertThat(rows.get(1).subList(DERIVED, 20))
+                        .containsExactly("10.35", "PRODUCT", "PERCENTAGE", "10", "1.15");
             }
         }
     }
@@ -292,13 +313,46 @@ class CatalogExportIT {
                 """.formatted(nameSql), category, count);
     }
 
+    /**
+     * Ticket 22.01 priced variant (IT-D5, Q-1, Q-2, R-D5): the same synthetic equipment, priced at {@code price} with no
+     * MRP, so {@code CurrentPrices} really prices it. Inactive, so the public catalog is untouched.
+     */
+    static void insertPricedProducts(CatalogTestApi api, UUID category, int count, String nameSql, String price)
+            throws Exception {
+        api.database().update("""
+                INSERT INTO products (id, kind, name, sale_unit, description, category_id, selling_price, active,
+                    require_validation, version, created_at, updated_at)
+                SELECT gen_random_uuid(), 'EQUIPMENT', %s, '1 piece',
+                    'Synthetic bulk description ' || n, ?, ?, false, false, 0, now(), now()
+                FROM generate_series(1, ?) n
+                """.formatted(nameSql), category, new java.math.BigDecimal(price), count);
+    }
+
     /** The exported cells for a Product, from its staff detail view (unguarded, as XLSX stores them). */
     static List<String> expectedRow(Map<String, Object> view) {
+        var row = new ArrayList<>(storedRow(view));
+        row.addAll(derivedOf(view));
+        return List.copyOf(row);
+    }
+
+    /** The 15 stored cells for a Product, from its staff detail view (unguarded): the Ticket 22 row. */
+    static List<String> storedRow(Map<String, Object> view) {
         return List.of(text(view.get("id")), text(view.get("version")), text(view.get("kind")), text(view.get("name")),
                 text(view.get("brandName")), text(view.get("genericName")), text(view.get("dosageForm")),
                 text(view.get("manufacturer")), text(view.get("categoryName")), text(view.get("saleUnit")),
                 text(view.get("description")), text(view.get("requireValidation")), text(view.get("active")),
                 text(view.get("sellingPrice")), text(view.get("mrp")));
+    }
+
+    /**
+     * The five derived cells of a staff list item or detail view: {@code effectivePrice} and the {@code
+     * appliedDiscount} target type, kind, value and saving, each empty where the API shows null (contract 4.2).
+     */
+    static List<String> derivedOf(Map<String, Object> view) {
+        var applied = (Map<?, ?>) view.get("appliedDiscount");
+        if (applied == null) return List.of(text(view.get("effectivePrice")), "", "", "", "");
+        return List.of(text(view.get("effectivePrice")), text(applied.get("targetType")), text(applied.get("kind")),
+                text(applied.get("value")), text(applied.get("saving")));
     }
 
     /** The section 4.3 success headers, with Tomcat's optional space before {@code charset}. */
@@ -324,7 +378,7 @@ class CatalogExportIT {
         }
     }
 
-    /** Every sheet row as 15 strings; a cell without a value reads as empty, like an empty CSV field. */
+    /** Every sheet row as 20 strings; a cell without a value reads as empty, like an empty CSV field. */
     static List<List<String>> xlsx(byte[] bytes) throws IOException {
         try (var workbook = new ReadableWorkbook(new ByteArrayInputStream(bytes))) {
             List<List<String>> rows = new ArrayList<>();
@@ -346,16 +400,23 @@ class CatalogExportIT {
     }
 
     static List<String> listIds(CatalogTestApi api, CatalogTestApi.Actor actor, String filter) throws Exception {
-        List<String> ids = new ArrayList<>();
+        return listItems(api, actor, filter).stream().map(item -> (String) item.get("id")).toList();
+    }
+
+    /** Every staff list item for the filter, across all pages, in list order. */
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> listItems(CatalogTestApi api, CatalogTestApi.Actor actor, String filter)
+            throws Exception {
+        List<Map<String, Object>> found = new ArrayList<>();
         for (int page = 0; ; page++) {
             var response = api.send("GET", "/api/staff/products?size=50&page=" + page + "&" + filter, actor, null);
             assertThat(response.statusCode()).isEqualTo(200);
             var body = json(response);
             var items = (List<?>) body.get("items");
-            for (Object item : items) ids.add((String) ((Map<?, ?>) item).get("id"));
+            for (Object item : items) found.add((Map<String, Object>) item);
             long total = ((Number) body.get("totalItems")).longValue();
-            if (ids.size() >= total) return ids;
-            assertThat(items).as("page %d ended the list at %d of %d ids", page, ids.size(), total).isNotEmpty();
+            if (found.size() >= total) return found;
+            assertThat(items).as("page %d ended the list at %d of %d ids", page, found.size(), total).isNotEmpty();
         }
     }
 

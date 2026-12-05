@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
+import { bumpCatalogVersion } from './catalogCacheSupport';
 import { ApiActor, createCategory, expect, test, token, type Product } from './catalogSupport';
 import { discountApi, discountDraft } from './discountSupport';
 import { homeOffers, offerProduct, resetOffers, startOffersAdapter } from './homeOffersSupport';
@@ -42,6 +43,16 @@ test.afterAll(async () => {
   }
 });
 
+/**
+ * Switches the adapter's mode, then bumps the catalog version (Ticket 20) so the next load cannot be answered from an
+ * offers read cached before the switch. The bump runs SQL (`psql`); it is a no-op before the `catalog_version` table
+ * exists. Never called from a `finally`, so a bump failure cannot hide an earlier one.
+ */
+function switchMode(mode: Parameters<NonNullable<typeof adapter>['mode']>[0]): void {
+  adapter!.mode(mode);
+  bumpCatalogVersion();
+}
+
 /** Opens `/` on the port-3117 server and returns the document status. */
 async function open(page: Page): Promise<number> {
   const response = await page.goto(`${site!.origin}/`);
@@ -53,14 +64,14 @@ test('E2E-18-19 when only the offers read fails, home answers 200 with Categorie
   async ({ page }) => {
     const view = storefront(page);
     const offers = homeOffers(page);
-    adapter!.mode('pass');
+    switchMode('pass');
     expect(await open(page)).toBe(200);
     await expect(offers.card(only.name).locator('.price')).toHaveText('৳90.00');
     expect(adapter!.offersReads(), 'the Next server read the offers').toBeGreaterThan(0);
 
     for (const mode of ['500', '404', 'malformed', 'wrong-shape'] as const) {
       const before = adapter!.offersReads();
-      adapter!.mode(mode);
+      switchMode(mode);
       expect((await page.reload())?.status(), mode).toBe(200);
       await expect(offers.section, mode).toHaveCount(0);
       await expect(view.homeCategories).toBeVisible();
@@ -71,7 +82,7 @@ test('E2E-18-19 when only the offers read fails, home answers 200 with Categorie
       expect(adapter!.offersReads(), `the ${mode} read reached the adapter`).toBeGreaterThan(before);
     }
 
-    adapter!.mode('pass');
+    switchMode('pass');
     expect((await page.reload())?.status()).toBe(200);
     await expect(offers.card(only.name).locator('.price')).toHaveText('৳90.00');
   });
@@ -80,12 +91,12 @@ test('E2E-18-20 when the whole API goes down, home still answers 200 without Off
   async ({ page }) => {
     const view = storefront(page);
     const offers = homeOffers(page);
-    adapter!.mode('pass');
+    switchMode('pass');
     expect(await open(page)).toBe(200);
     await expect(offers.card(only.name).locator('.price')).toHaveText('৳90.00');
     await expect(view.homeCategories).toBeVisible();
 
-    adapter!.mode('down');
+    switchMode('down');
     expect((await page.reload())?.status()).toBe(200);
     await expect(offers.section).toHaveCount(0);
     await expect(view.categoryNav).toHaveCount(0);
@@ -93,7 +104,7 @@ test('E2E-18-20 when the whole API goes down, home still answers 200 without Off
     await expect(view.errorTitle).toHaveCount(0);
     await expect(view.heading).toHaveText('Medi Wish');
 
-    adapter!.mode('pass');
+    switchMode('pass');
     expect((await page.reload())?.status()).toBe(200);
     await expect(offers.card(only.name).locator('.price')).toHaveText('৳90.00');
     await expect(view.homeCategories).toBeVisible();

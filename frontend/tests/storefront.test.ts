@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { ApiError, type ApiFetch } from '../src/lib/api';
+import { ApiError, apiRequest, type ApiFetch } from '../src/lib/api';
+import { searchProducts } from '../src/lib/productSearch';
 import {
+  assertPublicCatalogRead,
+  catalogVersionTimeoutMs,
   createStorefrontClient,
+  projectCatalogKey,
   projectPublicCategories,
   projectPublicCategoryPage,
   projectPublicDiscountedProducts,
@@ -46,7 +50,10 @@ const productDetails = {
   price: { sellingPrice: '150.00', mrp: '160.00', price: '135.00', saving: '15.00', discount: { targetType: 'CATEGORY', kind: 'PERCENTAGE', value: '10' } },
 };
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe('public catalog projections', () => {
   it('projects each accepted API example into public fields only', () => {
@@ -253,5 +260,271 @@ describe('discounted Products (Ticket 18)', () => {
       fetch: async () => Response.json({ items: 'x' }),
     });
     await expect(malformed.discountedProducts()).rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
+  });
+});
+
+const generation = '7c0e6a52-3f0b-4d55-9a51-1b2f0c3d4e5f';
+const versionBody = { generation, version: '42', businessDate: '2026-12-04' };
+const catalogKey = `${generation}.42.2026-12-04`;
+const baseUrl = 'https://api.example.test';
+
+/** A fetch that answers each path from `answers` (a body for 200, or a function), recording every call. */
+function recordingFetch(answer: (url: URL) => Response) {
+  return vi.fn<ApiFetch>(async (url) => answer(url));
+}
+
+/** Answers every public read with a valid body for its path. */
+function catalogAnswer(url: URL): Response {
+  if (url.pathname === '/api/catalog/version') return Response.json(versionBody);
+  if (url.pathname === '/api/categories') return Response.json({ categories: [category] });
+  if (url.pathname.endsWith('/products')) return Response.json({ ...categoryPage, page: Number(url.searchParams.get('page')) });
+  if (url.pathname === '/api/discounted-products') return Response.json({ items: [offerCard(1)] });
+  return Response.json(productDetails);
+}
+
+/** A fetch that never answers until its signal aborts. */
+const hangingFetch = vi.fn<ApiFetch>((_url, init) => new Promise((_resolve, reject) => {
+  init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+}));
+
+describe('catalog cache classification (Ticket 20 U1)', () => {
+  const cachedReads = [
+    ['categories', (c: ReturnType<typeof createStorefrontClient>) => c.categories(), `/api/categories?cv=${catalogKey}`],
+    ['category page', (c: ReturnType<typeof createStorefrontClient>) => c.categoryPage(categoryId, 2),
+      `/api/categories/${categoryId}/products?page=2&cv=${catalogKey}`],
+    ['Product details', (c: ReturnType<typeof createStorefrontClient>) => c.product(productDetails.id),
+      `/api/products/${productDetails.id}?cv=${catalogKey}`],
+    ['homepage offers', (c: ReturnType<typeof createStorefrontClient>) => c.discountedProducts(),
+      `/api/discounted-products?cv=${catalogKey}`],
+  ] as const;
+
+  it.each(cachedReads)('keys and caches %s with exactly the fixed init and no cache option', async (_name, read, path) => {
+    const fetcher = recordingFetch(catalogAnswer);
+    await read(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url.toString()).toBe(`${baseUrl}${path}`);
+    expect(init).toStrictEqual({
+      method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }, redirect: 'error',
+      next: { revalidate: 600 }, signal: expect.any(AbortSignal),
+    });
+    expect('cache' in init).toBe(false);
+  });
+
+  it.each(cachedReads)('reads %s uncached, without cv, when there is no catalog key', async (_name, read, path) => {
+    const fetcher = recordingFetch(catalogAnswer);
+    await read(createStorefrontClient({ baseUrl, fetch: fetcher }));
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url.searchParams.has('cv')).toBe(false);
+    expect(url.toString()).toBe(`${baseUrl}${path.replace(/[?&]cv=.*$/, '')}`);
+    expect(init).toMatchObject({ cache: 'no-store', redirect: 'error', credentials: 'omit' });
+    expect('next' in init).toBe(false);
+  });
+
+  it('reads the catalog version uncached and without credentials', async () => {
+    const fetcher = recordingFetch(catalogAnswer);
+    await expect(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).catalogVersion())
+      .resolves.toBe(catalogKey);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url.toString()).toBe(`${baseUrl}/api/catalog/version`);
+    expect(init).toStrictEqual({
+      method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }, redirect: 'error', cache: 'no-store',
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('keeps search and every apiRequest caller without a cache option on no-store, never next', async () => {
+    const fetcher = recordingFetch(() => Response.json({ items: [], page: 0, size: 24, totalItems: 0 }));
+    await searchProducts({ q: 'para', categoryId: null, price: 'ANY', sort: 'BEST_MATCH', page: 0 },
+      new AbortController().signal, { baseUrl, fetch: fetcher });
+    // Session, account and staff clients call apiRequest without options; a caller-supplied cache or next is replaced.
+    await apiRequest(fetcher, new URL('/api/user/me', baseUrl),
+      { method: 'GET', credentials: 'include', cache: 'force-cache', next: { revalidate: 600 } }, async () => null);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetcher.mock.calls) {
+      expect(init.cache).toBe('no-store');
+      expect('next' in init).toBe(false);
+    }
+  });
+
+  it.each([
+    ['generation', { ...versionBody, generation: '8d1f7b63-4a1c-4e66-8b62-2c3d4e5f6a7b' }],
+    ['version', { ...versionBody, version: '43' }],
+    ['business date', { ...versionBody, businessDate: '2026-12-05' }],
+  ])('a different %s gives a different cached URL; the same version gives the same URL', async (_name, changed) => {
+    const urlFor = async (body: object) => {
+      const fetcher = recordingFetch((url) => url.pathname === '/api/catalog/version' ? Response.json(body) : catalogAnswer(url));
+      const cacheKey = await createStorefrontClient({ baseUrl, fetch: fetcher }).catalogVersion();
+      await createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey }).product(productDetails.id);
+      return fetcher.mock.calls[1][0].toString();
+    };
+    expect(await urlFor(versionBody)).toBe(await urlFor({ ...versionBody }));
+    expect(await urlFor(changed)).not.toBe(await urlFor(versionBody));
+  });
+
+  it.each([
+    ['missing generation', { ...versionBody, generation: undefined }],
+    ['upper-case generation', { ...versionBody, generation: generation.toUpperCase() }],
+    ['non-UUID generation', { ...versionBody, generation: 'gen-1' }],
+    ['numeric version', { ...versionBody, version: 42 }],
+    ['negative version', { ...versionBody, version: '-1' }],
+    ['20-digit version', { ...versionBody, version: '1'.repeat(20) }],
+    ['empty version', { ...versionBody, version: '' }],
+    ['non-ISO date', { ...versionBody, businessDate: '04/12/2026' }],
+    ['impossible date', { ...versionBody, businessDate: '2026-02-30' }],
+    ['date with time', { ...versionBody, businessDate: '2026-12-04T00:00:00Z' }],
+    ['not an object', 'version'],
+  ])('projects no catalog key from a malformed version body: %s', (_name, body) => {
+    expect(projectCatalogKey(body)).toBeUndefined();
+  });
+
+  it('projects the frozen contract example and accepts a 19-digit version', () => {
+    expect(projectCatalogKey(versionBody)).toBe(catalogKey);
+    expect(projectCatalogKey({ ...versionBody, version: '9'.repeat(19) })).toBe(`${generation}.${'9'.repeat(19)}.2026-12-04`);
+  });
+
+  it.each([
+    ['a malformed body', () => Response.json({ ...versionBody, version: 'x' })],
+    ['a non-JSON body', () => new Response('<html>proxy</html>', { status: 200 })],
+    ['a 404', () => Response.json({ code: 'NOT_FOUND', message: 'x', requestId: generation }, { status: 404 })],
+    ['a 500', () => Response.json({ code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 })],
+    ['a 503', () => new Response('down', { status: 503 })],
+    ['a 204', () => new Response(null, { status: 204 })],
+    ['a network error', () => { throw new TypeError('offline'); }],
+  ])('rejects the version read on %s', async (_name, answer) => {
+    const client = createStorefrontClient({ baseUrl, fetch: recordingFetch(answer) });
+    await expect(client.catalogVersion()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('aborts a version read after 2 s while data reads keep the 10 s timeout', async () => {
+    vi.useFakeTimers();
+    const client = createStorefrontClient({ baseUrl, fetch: hangingFetch });
+    expect(catalogVersionTimeoutMs).toBe(2_000);
+    const version = client.catalogVersion().then(() => 'answered', (reason: ApiError) => reason.code);
+    const data = client.categories().then(() => 'answered', (reason: ApiError) => reason.code);
+    let versionResult: string | undefined;
+    let dataResult: string | undefined;
+    void version.then((value) => { versionResult = value; });
+    void data.then((value) => { dataResult = value; });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(versionResult).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(versionResult).toBe('REQUEST_FAILED');
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(dataResult).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dataResult).toBe('REQUEST_FAILED');
+  });
+
+  const publicInit: RequestInit = { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } };
+  it.each([
+    ['credentials include', new URL('/api/categories', baseUrl), { ...publicInit, credentials: 'include' }],
+    ['credentials same-origin', new URL('/api/categories', baseUrl), { ...publicInit, credentials: 'same-origin' }],
+    ['default credentials', new URL('/api/categories', baseUrl), { ...publicInit, credentials: undefined }],
+    ['an Authorization header', new URL('/api/categories', baseUrl), { ...publicInit, headers: { Authorization: 'Bearer x' } }],
+    ['a Cookie header', new URL('/api/categories', baseUrl), { ...publicInit, headers: { Cookie: 'refresh=x' } }],
+    ['a private path', new URL('/api/user/me', baseUrl), publicInit],
+    ['the price path', new URL(`/api/products/${productId}/price`, baseUrl), publicInit],
+    ['the search path', new URL('/api/products/search', baseUrl), publicInit],
+    ['a non-UUID Product id', new URL('/api/products/abc', baseUrl), publicInit],
+    ['a staff path', new URL('/api/staff/products', baseUrl), publicInit],
+  ] as const)('the private-exclusion guard throws for %s', (_name, url, init) => {
+    expect(() => assertPublicCatalogRead(url, init as RequestInit)).toThrow(Error);
+  });
+
+  it('the guard accepts the four public catalog reads', () => {
+    for (const path of ['/api/categories', `/api/categories/${categoryId}/products`, `/api/products/${productId}`,
+      '/api/discounted-products']) {
+      expect(() => assertPublicCatalogRead(new URL(`${path}?cv=${catalogKey}`, baseUrl), publicInit)).not.toThrow();
+    }
+  });
+
+  it('a keyed read of a non-UUID id is refused by the guard before any fetch', async () => {
+    const fetcher = recordingFetch(catalogAnswer);
+    await expect(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).product('abc')).rejects.toThrow(Error);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a non-JSON body', () => new Response('not json', { status: 200 })],
+    ['a wrong-shape body', () => Response.json({ ...productDetails, id: categoryId })],
+  ])('retries a cached read that returned %s once with no-store and uses the retry', async (_name, bad) => {
+    const answers = [bad, () => Response.json(productDetails)];
+    const fetcher = recordingFetch(() => answers.shift()!());
+    const client = createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey });
+    await expect(client.product(productDetails.id)).resolves.toEqual(productDetails);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[0][1]).toMatchObject({ next: { revalidate: 600 } });
+    expect(fetcher.mock.calls[1][0].toString()).toBe(fetcher.mock.calls[0][0].toString());
+    expect(fetcher.mock.calls[1][1]).toMatchObject({ cache: 'no-store' });
+    expect('next' in fetcher.mock.calls[1][1]).toBe(false);
+  });
+
+  it('fails with INVALID_RESPONSE when the no-store retry is invalid too', async () => {
+    const fetcher = recordingFetch(() => new Response('not json', { status: 200 }));
+    const client = createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey });
+    await expect(client.categories()).rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a cached read that failed for another reason', async () => {
+    for (const answer of [
+      () => Response.json({ code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 }),
+      () => { throw new TypeError('offline'); },
+    ]) {
+      const fetcher = recordingFetch(answer);
+      await expect(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).categories())
+        .rejects.toBeInstanceOf(ApiError);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each([
+    ['a 204', () => new Response(null, { status: 204 })],
+    ['a 500 whose body carries INVALID_RESPONSE', () => Response.json({ code: 'INVALID_RESPONSE', message: 'x' }, { status: 500 })],
+    ['a 503 whose body carries INVALID_RESPONSE', () => Response.json({ code: 'INVALID_RESPONSE', message: 'x' }, { status: 503 })],
+  ])('does not retry a cached read that answered %s, because Next caches only 200s', async (_name, answer) => {
+    const fetcher = recordingFetch(answer);
+    await expect(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).categories())
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the no-store retry only the time left from the first attempt, so one read stays within 10 s', async () => {
+    vi.useFakeTimers();
+    let attempts = 0;
+    const fetcher = vi.fn<ApiFetch>((url, init) => (attempts += 1) === 1
+      ? new Promise((resolve) => { setTimeout(() => resolve(new Response('not json', { status: 200 })), 9_000); })
+      : hangingFetch(url, init));
+    let result: string | undefined;
+    void createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).categories()
+      .then(() => 'answered', (reason: ApiError) => `${reason.code} ${reason.status}`)
+      .then((value) => { result = value; });
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toBe('REQUEST_FAILED 0');
+  });
+
+  it('fails with the bounded timeout error, without a retry, when the first attempt used the whole 10 s', async () => {
+    vi.useFakeTimers();
+    const answers = [() => new Response('not json', { status: 200 }), () => Response.json({ categories: [category] })];
+    const fetcher = recordingFetch(() => {
+      vi.setSystemTime(Date.now() + 10_000);
+      return answers.shift()!();
+    });
+    await expect(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).categories())
+      .rejects.toMatchObject({ code: 'REQUEST_FAILED', status: 0 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null for a correlated 404 of a keyed read without retrying', async () => {
+    const fetcher = recordingFetch(() => Response.json(
+      { code: 'NOT_FOUND', message: 'bounded', requestId: productId }, { status: 404, headers: { 'X-Request-ID': productId } },
+    ));
+    await expect(createStorefrontClient({ baseUrl, fetch: fetcher, cacheKey: catalogKey }).product(productId)).resolves.toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
