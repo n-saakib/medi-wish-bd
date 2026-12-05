@@ -48,6 +48,19 @@ class AccountRecoveryRegressionIT {
     }
 
     @Test
+    void r1_01_theSuperAdminActsAsAnAdmin() throws Exception {
+        var customer = api.registered();
+        UUID id = api.userId(customer);
+        var overview = api.recoveryOverview(superAdmin.token(), id);
+        assertThat(overview.statusCode()).isEqualTo(200);
+        assertThat(json(overview)).containsEntry("eligibility", "ELIGIBLE");
+        assertThat(api.recordRecoveryCheck(superAdmin.token(), id, UUID.randomUUID(), "IN_PERSON", "NOT_VERIFIED",
+                superAdmin.user().password()).statusCode()).isEqualTo(200);
+        assertThat(api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ? "
+                + "AND actor_user_id = ?", Long.class, id, api.userId(superAdmin.user()))).isOne();
+    }
+
+    @Test
     void r1_02_staffAndSelfTargetsAreRefusedBeforeThePasswordIsChecked() throws Exception {
         var admin = api.signedInAdmin();
         var moderator = api.registered();

@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,10 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -47,6 +50,22 @@ class AccountRecoverySecurityTest {
             for (UserRole role : UserRole.values()) {
                 when(users.authenticate("actor")).thenReturn(actor(role));
                 check(mvc, "actor", role == UserRole.ADMIN ? 200 : 403, "ACCESS_DENIED", READ, CHECK);
+            }
+        }
+    }
+
+    /** Pins the Admin recovery rule to exactly READ and CHECK, so a widened matcher fails here and not only in R1-01. */
+    @Test
+    void theAdminRecoveryRuleMatchesExactlyTheTwoAdminRoutes() {
+        for (HttpMethod method : HttpMethod.values()) {
+            boolean adminRoute = method.equals(HttpMethod.GET) || method.equals(HttpMethod.POST);
+            assertThat(SecurityConfiguration.ADMIN_ACCOUNT_RECOVERY.matches(new MockHttpServletRequest(method.name(), READ.path())))
+                    .as(method.name()).isEqualTo(adminRoute);
+        }
+        for (String path : List.of(READ.path() + "/complete", "/api/admin/users/account-recovery", COMPLETE.path())) {
+            for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.POST)) {
+                assertThat(SecurityConfiguration.ADMIN_ACCOUNT_RECOVERY.matches(new MockHttpServletRequest(method.name(), path)))
+                        .as(method + " " + path).isFalse();
             }
         }
     }
