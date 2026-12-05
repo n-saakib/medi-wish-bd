@@ -178,7 +178,10 @@ test.describe('E2E-24-02 the account cart on every purchasing surface', () => {
         await loadWithAccountCart(page, () => openStorefront(page, `/products/${d.id}`));
         const form = productCart(page, d.name);
         await expect(form.add, 'Add to cart once the account cart has loaded').toBeEnabled();
+        // The row commits before the answer arrives, so wait for this answer before watching for the next command.
+        const first = cartResponseWhere(page, isLineCommand);
         await addFromProductPage(page, d.name, 2);
+        expect((await first).request().postDataJSON()).toEqual({ quantity: 2 });
         await expect(form.message(cartCopy.added)).toBeVisible();
         await expect.poll(account.quantities).toEqual({ ...expected, [d.id]: 2 });
         const summed = cartResponseWhere(page, isLineCommand);
@@ -616,7 +619,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
         });
 
         await test.step('Add on a card is refused with the reason under the control; the card stays Add', async () => {
-          await openStorefront(page, `/categories/${category.id}`);
+          await loadWithAccountCart(page, () => openStorefront(page, `/categories/${category.id}`));
           const card = storefront(page).card(b.name);
           const controls = cardCart(card, b.name);
           await expect(controls.add).toBeEnabled();

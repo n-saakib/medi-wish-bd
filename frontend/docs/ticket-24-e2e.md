@@ -1,6 +1,6 @@
 # Ticket 24 E2E development contract
 
-Account cart and merge of a guest cart at sign-in, branch `ticket-24-account-cart` based on `d2840bb`. The browser tests were written first (T1) on 2026-12-05; the feature (T2–T5) is not implemented yet, so the specs are red. Commit, merge, push and deployment are separate.
+Account cart and merge of a guest cart at sign-in, branch `ticket-24-account-cart` based on `d2840bb`. The browser tests were written first (T1, `8f725e8`) and ran red; the feature followed in `08fb043` and the specs are green (see Verification). Merge, push and deployment are separate.
 
 ## Accepted behavior
 
@@ -82,6 +82,26 @@ Manual check in the in-app browser, against the test API and site. Seeded with s
 4. Sign-out left an empty guest cart.
 5. On a closing account, the cart was read-only with its notice, and **+** changed nothing in the database.
 6. Customer L, signed in on the same tab, saw an empty cart and none of K's lines.
+
+### Final cumulative run
+
+Recorded 2026-12-05/06 at `08fb043` plus the T5/T7 test additions and the fixes below, on Chrome and Microsoft Edge.
+
+| Check | Result |
+| --- | --- |
+| `npx playwright test` (full, 1,722 tests) | 1,709 passed, 1 failed, 12 skipped (opt-in demos). The failure was a test defect in E2E-24-07, fixed below. |
+| The six `accountCart*.spec.ts` files, `--repeat-each 3` | 252 of 252 passed |
+| `cartPages`, `cartRegression`, `cartSmoke`, `cartA11y`, `journey`, `catalogImportUi` | 132 of 132 passed |
+| `npm run test:integration` and `npm run probe` against the test API | 14 files, 24 passed; probe up |
+| Backend `verify` and `-Pcompatibility verify` | 1,378 unit and 535 ITs each, 0 failures |
+
+More test defects, fixed in test code only:
+
+- **A read from the previous page.** `loadWithAccountCart` accepted any cart read answered during the load. A read sent by the previous page could count, so **Add** was pressed before the new page was ready. It now checks the new document's own Resource Timing.
+- **A late answer.** In E2E-24-02 the row commits before its answer reaches the browser. The test now waits for the first Product-page answer before it watches for the summed command.
+- **An early press.** The E2E-24-08 card step now waits for the cart read.
+
+A second full run was stopped partway because its test code changed mid-run. A focused run that started inside the Ticket 16 midnight guard window (17:55–18:05 UTC) was refused and rerun at 18:06 UTC.
 
 ## Open points
 

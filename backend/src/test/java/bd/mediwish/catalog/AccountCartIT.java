@@ -37,7 +37,7 @@ import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 24 T5 IT-1 to IT-11: the signed-in account cart over real HTTP and PostgreSQL. Each case registers its own
+ * Ticket 24 T5 IT-1 to IT-11 and the T7 sanity method: the signed-in account cart over real HTTP and PostgreSQL. Each case registers its own
  * Users and Products, so no case depends on another's rows or on method order.
  */
 @Tag("integration")
@@ -471,6 +471,20 @@ class AccountCartIT {
         // Recorded 2026-12-05: 7 = the Bearer filter's own session and User reads (3) + the 4 cart read statements.
         assertThat(single).as("Bearer session check plus lines, Products, Discounts, images")
                 .isBetween(EXPECTED_READ_STATEMENTS, EXPECTED_READ_STATEMENTS + 3);
+    }
+
+    // T7 sanity
+    @Test
+    @Tag("sanity")
+    void sanityACustomerKeepsOneLineAtTheApiPriceAndNoTokenIsRefused() throws Exception {
+        var customer = api.actor("CUSTOMER");
+        String p = product("30.00");
+        assertThat(lineIds(cart(carts.put(customer, p, 2)))).containsExactly(p);
+        var line = lines(cart(carts.get(customer)));
+        assertThat(line).hasSize(1);
+        assertThat(line.getFirst()).containsEntry("quantity", 2).containsEntry("lineTotal", "60.00");
+        assertThat(object(line.getFirst().get("price"))).isEqualTo(PublicCatalogIT.priceRoute(api, p));
+        assertError(send("GET", CART, null, null), 401, "AUTHENTICATION_REQUIRED");
     }
 
     /** A JSON request with an optional raw Bearer token. */

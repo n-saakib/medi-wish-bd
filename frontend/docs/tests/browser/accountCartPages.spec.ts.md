@@ -12,7 +12,7 @@ Ticket 24 T5 account-cart pages against the real jar, PostgreSQL and the built N
 - **E2E-24-06** (`@cross-02-24`): registering through the form with a guest cart sends one merge; the new account holds the guest lines and the guest key is removed.
 - **E2E-24-08** (`@cross-11-24`, `@security`): (a) a `CLOSURE_REQUESTED` Customer signs in with a guest cart: the merge answers `409 ACCOUNT_CLOSING`, `/cart` shows the account lines with the closing alert and disabled controls, the guest lines and their `mergeId` stay in the tab, no row or merge id is written; back to `ACTIVE`, a reload merges the same selection once. (b) An account that starts closing mid-visit is refused at the next change on `/cart`, on a card and on the Product page; the quantity returns to the server value and nothing becomes a guest line.
 
-Account-mode **Add** and the header count after a reload are checked only after that page load's account cart read ([`loadWithAccountCart`](cartSupport.ts.md)); before the session restores, **Add** is a guest control by design (E4).
+Account-mode **Add** and the header count after a reload are checked only after that page load's account cart read ([`loadWithAccountCart`](cartSupport.ts.md)); before the session restores, **Add** is a guest control by design (E4). This includes the closing-account card step of E2E-24-08. A command's row commits before its answer arrives, so E2E-24-02 waits for the first Product-page answer before it watches for the summed command.
 
 Tags: `@t24`, `@t24-T5`, `@t24-ui`. Written test-first on 2026-12-05, before the feature: each test fails where it first seeds through the account-cart API or where sign-in should have removed the guest cart.
 

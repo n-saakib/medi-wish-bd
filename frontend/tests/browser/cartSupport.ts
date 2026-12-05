@@ -985,12 +985,22 @@ export async function signInWithCart(page: Page, customer: Customer): Promise<Re
 /**
  * Runs `load` (a full page load while signed in) and waits for that load's account cart read. Until the session has
  * restored, **Add** is a guest control by design (a press then is merged later), so a test of account-mode Add waits.
+ * The new document's own Resource Timing is asked, so a read the previous page sent and that is answered during the
+ * load does not count. That read happens only once the session has restored; a test then waits for **Add** to be enabled.
  */
 export async function loadWithAccountCart(page: Page, load: () => Promise<unknown>): Promise<void> {
-  const read = cartResponseWhere(page, isCartRead);
+  if (!pagesWithTimingBuffer.has(page)) {
+    pagesWithTimingBuffer.add(page);
+    // The default buffer of 250 entries can fill on a page with many images before the cart read ends.
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(5_000));
+  }
   await load();
-  await read;
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
+    .some((entry) => new URL(entry.name).pathname === '/api/user/me/cart')),
+  { message: 'this page load read the account cart', timeout: cartAnswerWait.timeout }).toBe(true);
 }
+
+const pagesWithTimingBuffer = new WeakSet<Page>();
 
 /** Signs out with the **Sign out** button of `/account`; the page ends on `/`. */
 export async function signOutOfAccount(page: Page): Promise<void> {

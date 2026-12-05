@@ -616,6 +616,7 @@ The signed-in cart (24.T3): while a Customer is signed in, every cart control, t
 | `src/app/globals.css` | [Shared styles](src/app/globals.css.md) — sign-in prompt, `aria-disabled` controls |
 | `messages/en.json` | [English strings](messages/en.json.md) — account cart strings |
 | `tests/accountCart.test.ts` | [Account cart client units](tests/accountCart.test.ts.md) — T24 U-F6–U-F9 |
+| `tests/accountCart.integration.test.ts` | [Account cart client against the real API](tests/accountCart.integration.test.ts.md) — T5 anonymous `401` and signed-in empty cart |
 | `tests/accountCartStore.test.ts` | [Account cart store units](tests/accountCartStore.test.ts.md) — T24 U-F10–U-F20 |
 | `tests/mergeNotice.test.ts` | [Merge notice units](tests/mergeNotice.test.ts.md) — T24 U-F21–U-F23 |
 | `tests/useCart.test.tsx` | [Active cart and sync units](tests/useCart.test.tsx.md) — T24 U-F24–U-F28 |

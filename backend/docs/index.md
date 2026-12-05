@@ -591,7 +591,8 @@ The signed-in User's server cart and the guest-cart merge on sign-in (implementa
 | Controller MockMvc tests U-B26, U-B27 | [`AccountCartControllerTest.java.md`](src/test/java/bd/mediwish/cart/AccountCartControllerTest.java.md) |
 | Route security and deny-by-default probes | [`AccountCartSecurityTest.java.md`](src/test/java/bd/mediwish/web/AccountCartSecurityTest.java.md) |
 | Changeset M-1-M-4 | [`AccountCartMigrationIT.java.md`](src/test/java/bd/mediwish/cart/AccountCartMigrationIT.java.md) |
-| HTTP and PostgreSQL contract IT-1-IT-11 | [`AccountCartIT.java.md`](src/test/java/bd/mediwish/catalog/AccountCartIT.java.md), helper [`AccountCartApi.java.md`](src/test/java/bd/mediwish/catalog/AccountCartApi.java.md) |
+| HTTP and PostgreSQL contract IT-1-IT-11 and the T7 sanity method | [`AccountCartIT.java.md`](src/test/java/bd/mediwish/catalog/AccountCartIT.java.md), helper [`AccountCartApi.java.md`](src/test/java/bd/mediwish/catalog/AccountCartApi.java.md) |
+| T7 statement counts (V4), worst-case response size and latency record | [`AccountCartPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/AccountCartPerformanceIT.java.md) |
 | Concurrency C-1-C-3 (IT-12, V3) and recovery Rec-1 | [`ConcurrentAccountCartIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentAccountCartIT.java.md) |
 | Regression R-1, security S-1-S-4, recovery Rec-2 (restart) and Rec-3 (database outage) | [`AccountCartRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/AccountCartRegressionIT.java.md) |
 | Shared quote fixtures for unit tests | [`PublicCartQuoteFixtures.java.md`](src/test/java/bd/mediwish/catalog/PublicCartQuoteFixtures.java.md) |
