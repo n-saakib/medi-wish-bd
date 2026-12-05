@@ -43,3 +43,5 @@ npm run test:browser -- --grep "@smoke"
 ## Remaining obligations
 
 None for this story: the backend tasks, the full Chrome and Edge browser run (29 Ticket 22 cases) and the T8 demonstration passed on 2026-12-01 and are recorded in the ticket's tracker evidence. The manual check in desktop Excel was not done. Import (Ticket 21), derived price and Discount columns (Ticket 22.01) and object-storage delivery (Ticket 57) are out of scope.
+
+Ticket 22.01 changes the shared helpers: `HEADERS` now has 20 names (the 15 stored ones, then five `derived.*`), `expectedRow` adds the derived cells, and E2E-22-17 is renamed to "a Discount changes the derived columns, not the stored price". See [ticket-22.01-e2e.md](ticket-22.01-e2e.md).

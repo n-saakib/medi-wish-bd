@@ -799,7 +799,7 @@ describe('catalog lists', () => {
         expect(requiredElement(dialog, 'fieldset legend').textContent).toBe('Format');
         expect([...dialog.querySelectorAll('label.choice')].map((label) => [label.textContent, label.className,
           label.querySelector('input')!.checked])).toEqual([['CSV', 'choice is-selected', true], ['Excel (.xlsx)', 'choice', false]]);
-        expect(requiredElement(dialog, '.hint').textContent).toBe('Exports catalog fields only; no customer or order data.');
+        expect(requiredElement(dialog, '.hint').textContent).toBe("Exports catalog fields and today's derived prices; no customer or order data.");
         expect(downloadButton(page).textContent).toBe('Download export');
         expect(requiredElement(dialog, '[role="status"]').textContent).toBe('');
       });

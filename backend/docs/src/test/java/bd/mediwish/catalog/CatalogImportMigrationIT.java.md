@@ -1,3 +1,5 @@
 # CatalogImportMigrationIT.java
 
 Upgrades empty and occupied schemas from changeset 020 to `021-catalog-imports` on real PostgreSQL 18 through Liquibase in a guarded disposable schema. Existing Product rows are identical after the upgrade. Checks `ck_catalog_imports_sha256` and `ck_catalog_imports_counts` refusals (SQLState 23514), the `uk_catalog_imports_creating_file` duplicate refusal (23505), and that repeated hashes with zero created Products are allowed.
+
+`anAppliedImportGainsAZeroDerivedCountAndTheCountIsBounded` (IT-M1, Ticket 22.01) migrates up to `022-catalog-import-derived-cells` (the column is absent), inserts an applied import, then migrates the rest: the row is identical apart from the new `derived_cells_ignored` = 0, `-1` and `1001` are refused by `ck_catalog_imports_derived_cells` (23514) while 1000 is accepted, and the `CatalogImport.derivedCellsIgnored` mapping is `derived_cells_ignored`, not nullable and not updatable. The private `migrate(database, stopBefore)` runs every changeset before the named one, or all when it is null.

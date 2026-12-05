@@ -4,23 +4,32 @@ import { inflateRawSync } from 'node:zlib';
 import type { APIRequestContext, APIResponse, Page } from '@playwright/test';
 import {
   activeProduct, createCategory, createProduct, equipmentDraft, expect, getProduct, medicineDraft, priceProduct, sendJson,
-  token, type ApiActor, type Category, type Product,
+  token, type ApiActor, type Category, type Product, type ProductSummary,
 } from './catalogSupport';
 import { checkedTarget, psql, removeRole } from './testApi';
 
 /**
- * Ticket 22 (catalog export) end-to-end helpers: the 15-column exchange schema, the export request, a CSV and an XLSX
- * reader written for these tests (no extra dependency), the expected row of a Product, the export dialog's locators and
- * SQL helpers that change an issued token's role or session. Not a spec.
+ * Tickets 22 and 22.01 (catalog export) end-to-end helpers: the 20-column exchange schema (15 stored, 5 derived), the
+ * export request, a CSV and an XLSX reader written for these tests (no extra dependency), the expected row of a Product,
+ * the export dialog's locators and SQL helpers that change an issued token's role or session. Not a spec.
  */
 
 export type ExportFormat = 'csv' | 'xlsx';
 
 /** The 15 import template columns (Ticket 21 plan §4.0.1), in order: export and import share one schema. */
-export const HEADERS = [
+export const STORED_HEADERS = [
   'id', 'version', 'kind', 'name', 'brandName', 'genericName', 'dosageForm', 'manufacturer', 'category', 'saleUnit',
   'description', 'requireValidation', 'active', 'sellingPrice', 'mrp',
 ];
+
+/** The five derived columns of Ticket 22.01 (implementation plan P1), appended after `mrp`; the import never reads them. */
+export const DERIVED_HEADERS = [
+  'derived.effectivePrice', 'derived.discountTargetType', 'derived.discountKind', 'derived.discountValue',
+  'derived.discountSaving',
+];
+
+/** The 20 export columns: the stored ones, then the derived ones. */
+export const HEADERS = [...STORED_HEADERS, ...DERIVED_HEADERS];
 
 /** The eight text columns that get the CSV formula guard. */
 export const TEXT_HEADERS = [
@@ -41,7 +50,7 @@ export const exportCopy = {
   format: 'Format',
   csv: 'CSV',
   xlsx: 'Excel (.xlsx)',
-  hint: 'Exports catalog fields only; no customer or order data.',
+  hint: "Exports catalog fields and today's derived prices; no customer or order data.",
   download: 'Download export',
   preparing: 'Preparing export…',
   done: 'Export downloaded.',
@@ -279,8 +288,18 @@ export function parseXlsx(bytes: Buffer): ParsedXlsx {
 const guardedStart = new Set(['=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋', '－', '＠', "'"]);
 
 /**
- * The 15 expected cells of `product` (a staff detail response): `null` → `''`; for `csv` one `'` before a text-column
- * value that starts with a guarded character; for `xlsx` raw values.
+ * The five expected derived cells of a staff list or detail entry, in `DERIVED_HEADERS` order: the effective price and
+ * the applied Discount's target type, kind, value and saving, `''` when absent. Never guarded: these are not text columns.
+ */
+export function expectedDerived(item: ProductSummary): string[] {
+  const discount = item.appliedDiscount;
+  return [item.effectivePrice ?? '', discount?.targetType ?? '', discount?.kind ?? '', discount?.value ?? '',
+    discount?.saving ?? ''];
+}
+
+/**
+ * The 20 expected cells of `product` (a staff detail response): the 15 stored cells (`null` → `''`; for `csv` one `'`
+ * before a text-column value that starts with a guarded character; for `xlsx` raw values), then `expectedDerived`.
  */
 export function expectedRow(product: Product, format: ExportFormat): string[] {
   const cells: (string | number | boolean | null)[] = [
@@ -288,25 +307,43 @@ export function expectedRow(product: Product, format: ExportFormat): string[] {
     product.dosageForm, product.manufacturer, product.categoryName, product.saleUnit, product.description,
     product.requireValidation, product.active, product.sellingPrice, product.mrp,
   ];
-  return cells.map((cell, index) => {
+  const stored = cells.map((cell, index) => {
     const text = cell === null ? '' : String(cell);
-    const guarded = format === 'csv' && TEXT_HEADERS.includes(HEADERS[index]) && guardedStart.has(text.charAt(0));
+    const guarded = format === 'csv' && TEXT_HEADERS.includes(STORED_HEADERS[index]) && guardedStart.has(text.charAt(0));
     return guarded ? `'${text}` : text;
   });
+  return [...stored, ...expectedDerived(product)];
 }
 
-/** Parses an export response body with the format's reader; `byId` maps the `id` cell to its row. */
-export async function rowsOf(response: APIResponse, format: ExportFormat):
-  Promise<{ header: string[]; rows: string[][]; byId: Map<string, string[]> }> {
-  const bytes = await response.body();
+/** The five derived cells of an exported row (columns 16–20). */
+export function derivedOf(row: string[]): string[] {
+  return row.slice(STORED_HEADERS.length, HEADERS.length);
+}
+
+/** The cell of `row` under the header named `name`; throws when the header has no such column. */
+export function cellOf(header: string[], row: string[], name: string): string {
+  const index = header.indexOf(name);
+  if (index < 0) throw new Error(`The header has no ${name} column`);
+  return row[index];
+}
+
+export type ExportedRows = { header: string[]; rows: string[][]; byId: Map<string, string[]> };
+
+/** Parses export bytes with the format's reader; `byId` maps the `id` cell to its row. */
+export function fileRows(bytes: Buffer, format: ExportFormat): ExportedRows {
   const all = format === 'csv' ? parseCsv(bytes) : parseXlsx(bytes).rows;
   const [header = [], ...rows] = all;
   return { header, rows, byId: new Map(rows.map((row) => [row[0], row])) };
 }
 
+/** Parses an export response body with the format's reader; `byId` maps the `id` cell to its row. */
+export async function rowsOf(response: APIResponse, format: ExportFormat): Promise<ExportedRows> {
+  return fileRows(await response.body(), format);
+}
+
 /**
- * The fail-first positive control (test plan §3): an export by `actor` in `format` answers `200` and its first row is
- * the 15-column header. Returns the parsed file.
+ * The fail-first positive control (test plan §3; 22.01 plan §3.2): an export by `actor` in `format` answers `200` and
+ * its first row is the 20-column header. Returns the parsed file.
  */
 export async function expectExportWorks(actor: ApiActor, query: Record<string, string> = {}, format: ExportFormat = 'csv') {
   const response = await exportFile(actor, format, query);
@@ -352,6 +389,8 @@ export function exportDialog(page: Page) {
     // The button's text changes to "Preparing export…" while busy, so one locator matches both names.
     download: dialog.getByRole('button', { name: new RegExp(`^(?:${exportCopy.download}|${exportCopy.preparing})$`) }),
     cancel: dialog.getByRole('button', { name: exportCopy.cancel, exact: true }),
+    /** The dialog's one-line description of the file's content (`exportHint`). */
+    hint: dialog.locator('.hint'),
     alert: dialog.getByRole('alert'),
     preparing: dialog.getByRole('status'),
     downloaded: page.getByRole('status').filter({ hasText: exportCopy.done }),

@@ -62,10 +62,10 @@ class StaffCatalogImportIT {
                     requestId)).containsExactly("CATALOG_UPDATED/" + moderator.userId(),
                     "CREATED/" + moderator.userId(), "CREATED/" + moderator.userId());
             assertThat(api.database().query("SELECT request_id, actor_user_id, created_count, updated_count, "
-                    + "unchanged_count, price_cells_ignored FROM catalog_imports WHERE id = ?",
+                    + "unchanged_count, price_cells_ignored, derived_cells_ignored FROM catalog_imports WHERE id = ?",
                     row -> List.of(row.getString(1), row.getObject(2), row.getInt(3), row.getInt(4), row.getInt(5),
-                            row.getInt(6)), i1))
-                    .containsExactly(List.of(requestId, moderator.userId(), 2, 1, 0, 1));
+                            row.getInt(6), row.getInt(7)), i1))
+                    .containsExactly(List.of(requestId, moderator.userId(), 2, 1, 0, 1, 0));
             var afterApply = imports.counts();
             assertThat(afterApply).isEqualTo(List.of(before.get(0) + 2, before.get(1) + 3, before.get(2) + 1));
 
@@ -262,8 +262,15 @@ class StaffCatalogImportIT {
         }
     }
 
+    /** A problem-free report of a file without derived columns: {@code derivedCellsIgnored} is 0 (Ticket 22.01). */
     static Map<String, Object> expected(boolean applied, int rows, int created, int updated, int unchanged,
             int priceCellsIgnored) {
+        return expected(applied, rows, created, updated, unchanged, priceCellsIgnored, 0);
+    }
+
+    /** A problem-free report with all nine keys, including Ticket 22.01's {@code derivedCellsIgnored}. */
+    static Map<String, Object> expected(boolean applied, int rows, int created, int updated, int unchanged,
+            int priceCellsIgnored, int derivedCellsIgnored) {
         var report = new LinkedHashMap<String, Object>();
         report.put("applied", applied);
         report.put("rows", rows);
@@ -271,6 +278,7 @@ class StaffCatalogImportIT {
         report.put("updated", updated);
         report.put("unchanged", unchanged);
         report.put("priceCellsIgnored", priceCellsIgnored);
+        report.put("derivedCellsIgnored", derivedCellsIgnored);
         report.put("problemRows", 0);
         report.put("problems", List.of());
         return report;

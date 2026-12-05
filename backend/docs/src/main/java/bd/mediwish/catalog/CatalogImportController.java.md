@@ -2,7 +2,7 @@
 
 Source: [CatalogImportController.java](../../../../../../../src/main/java/bd/mediwish/catalog/CatalogImportController.java)
 
-Servlet-only staff routes of the catalog import (Ticket 21). Both consume `multipart/form-data` only (JSON is `415 INVALID_REQUEST`) and return `CatalogImportReport` with the fields `applied`, `rows`, `created`, `updated`, `unchanged`, `priceCellsIgnored`, `problemRows` and `problems` (`row`, `column`, `code`, `product`).
+Servlet-only staff routes of the catalog import (Ticket 21). Both consume `multipart/form-data` only (JSON is `415 INVALID_REQUEST`) and return `CatalogImportReport` with the fields `applied`, `rows`, `created`, `updated`, `unchanged`, `priceCellsIgnored`, `derivedCellsIgnored`, `problemRows` and `problems` (`row`, `column`, `code`, `product`).
 
 | Route | Parts | Service call |
 | --- | --- | --- |

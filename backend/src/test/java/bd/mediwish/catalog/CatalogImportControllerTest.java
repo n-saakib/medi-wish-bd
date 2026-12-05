@@ -37,22 +37,24 @@ class CatalogImportControllerTest {
 
     @Test void previewAndApplyReturnTheReportWithExactFieldNames() throws Exception {
         var actor = signIn(UserRole.MODERATOR);
-        var report = new CatalogImportReport(false, 3, 1, 1, 0, 1, 1,
+        var report = new CatalogImportReport(false, 3, 1, 1, 0, 1, 2, 1,
                 List.of(new CatalogImportReport.Problem(3, "saleUnit", "REQUIRED", "Synthetic 50"),
                         new CatalogImportReport.Problem(4, null, "REQUIRED", null)));
         when(service.preview(any(byte[].class), eq("products.csv"), eq(actor))).thenReturn(report);
         mvc.perform(multipart(PREVIEW).file(file("products.csv"))).andExpect(status().isOk()).andExpect(content().json("""
-                {"applied":false,"rows":3,"created":1,"updated":1,"unchanged":0,"priceCellsIgnored":1,"problemRows":1,
+                {"applied":false,"rows":3,"created":1,"updated":1,"unchanged":0,"priceCellsIgnored":1,"derivedCellsIgnored":2,
+                 "problemRows":1,
                  "problems":[{"row":3,"column":"saleUnit","code":"REQUIRED","product":"Synthetic 50"},
                              {"row":4,"column":null,"code":"REQUIRED","product":null}]}
                 """, JsonCompareMode.STRICT));
         verify(service).preview(BYTES, "products.csv", actor);
 
         when(service.apply(eq(ID), any(byte[].class), eq("products.xlsx"), eq(actor)))
-                .thenReturn(new CatalogImportReport(true, 2, 1, 1, 0, 0, 0, List.of()));
+                .thenReturn(new CatalogImportReport(true, 2, 1, 1, 0, 0, 0, 0, List.of()));
         mvc.perform(multipart(APPLY).file(file("products.xlsx")).part(part("id", ID.toString())))
                 .andExpect(status().isOk()).andExpect(content().json("""
-                {"applied":true,"rows":2,"created":1,"updated":1,"unchanged":0,"priceCellsIgnored":0,"problemRows":0,"problems":[]}
+                {"applied":true,"rows":2,"created":1,"updated":1,"unchanged":0,"priceCellsIgnored":0,"derivedCellsIgnored":0,"problemRows":0,
+                 "problems":[]}
                 """, JsonCompareMode.STRICT));
         verify(service).apply(ID, BYTES, "products.xlsx", actor);
     }

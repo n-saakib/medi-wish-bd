@@ -473,12 +473,31 @@ The Products page **Export** button opens a dialog that downloads every Product 
 | `src/app/globals.css` | [src/app/globals.css](src/app/globals.css.md) — dialog fieldset reset |
 | `tests/catalogExport.test.ts` | [tests/catalogExport.test.ts](tests/catalogExport.test.ts.md) — F-1–F-7 |
 | `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-8–F-14 |
-| `tests/catalogExportSupport.test.ts` | [tests/catalogExportSupport.test.ts](tests/catalogExportSupport.test.ts.md) — P-1–P-4 |
+| `tests/catalogExportSupport.test.ts` | [tests/catalogExportSupport.test.ts](tests/catalogExportSupport.test.ts.md) — P-1–P-7 |
 | `tests/catalogExport.integration.test.ts` | [tests/catalogExport.integration.test.ts](tests/catalogExport.integration.test.ts.md) — anonymous 401 probe |
 | `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — helpers, not a spec |
 | `tests/browser/catalogExportApi.spec.ts` | [tests/browser/catalogExportApi.spec.ts](tests/browser/catalogExportApi.spec.ts.md) — E2E-22-01–19 |
 | `tests/browser/catalogExportUi.spec.ts` | [tests/browser/catalogExportUi.spec.ts](tests/browser/catalogExportUi.spec.ts.md) — E2E-22-20–29 |
 | `tests/browser/catalogExchange.spec.ts` | [tests/browser/catalogExchange.spec.ts](tests/browser/catalogExchange.spec.ts.md) — E2E-22-30–32, export then re-import unchanged (with Ticket 21) |
+
+## Ticket 22.01 derived export columns
+
+The export gains five `derived.*` price and Discount columns that the import ignores; the export hint names derived prices and the Import page notes rows with edited derived cells. Browser tests were written first. See the [development contract and status](ticket-22.01-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `messages/en.json` | [messages/en.json](messages/en.json.md) — new `catalog.exportHint`, `catalogImport.derivedNotice` |
+| `src/lib/catalogImport.ts` | [src/lib/catalogImport.ts](src/lib/catalogImport.ts.md) — `derivedCellsIgnored` in the report projection |
+| `src/catalog/CatalogImport.tsx` | [src/catalog/CatalogImport.tsx](src/catalog/CatalogImport.tsx.md) — muted derived note in the preview and with the result |
+| `tests/catalogImport.test.ts` | [tests/catalogImport.test.ts](tests/catalogImport.test.ts.md) — U-F1 |
+| `tests/CatalogImport.test.tsx` | [tests/CatalogImport.test.tsx](tests/CatalogImport.test.tsx.md) — U-F2 |
+| `tests/catalogPages.test.ts` | [tests/catalogPages.test.ts](tests/catalogPages.test.ts.md#ticket-22) — F-9 hint text |
+| `tests/browser/catalogExportDerivedSupport.ts` | [tests/browser/catalogExportDerivedSupport.ts](tests/browser/catalogExportDerivedSupport.ts.md) — fixture F4, snapshots, tamper and rebuild helpers, not a spec |
+| `tests/browser/catalogExportDerivedApi.spec.ts` | [tests/browser/catalogExportDerivedApi.spec.ts](tests/browser/catalogExportDerivedApi.spec.ts.md) — E2E-2201-01–19 |
+| `tests/browser/catalogExportDerivedUi.spec.ts` | [tests/browser/catalogExportDerivedUi.spec.ts](tests/browser/catalogExportDerivedUi.spec.ts.md) — E2E-2201-20–25 |
+| `tests/browser/catalogExportSupport.ts` | [tests/browser/catalogExportSupport.ts](tests/browser/catalogExportSupport.ts.md) — 20-name `HEADERS`, `expectedDerived`, `cellOf`, `fileRows` |
+| `tests/browser/catalogImportSupport.ts` | [tests/browser/catalogImportSupport.ts](tests/browser/catalogImportSupport.ts.md) — `derivedCellsIgnored` report key and the derived note |
+| `tests/catalogExportSupport.test.ts` | [tests/catalogExportSupport.test.ts](tests/catalogExportSupport.test.ts.md) — P-5–P-7 |
 
 ## Ticket 20 catalog data cache implementation
 

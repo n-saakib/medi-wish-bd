@@ -29,13 +29,14 @@ class CatalogExportController {
                 @AuthenticationPrincipal CurrentUser current, HttpServletResponse response) throws IOException {
         CatalogAuthorization.require(current, CatalogArea.CATALOG);
         CatalogExportFormat type = CatalogExportFormat.parse(format);
-        Path file = exports.export(type, CatalogRequests.query(q),
+        var export = exports.export(type, CatalogRequests.query(q),
                 categoryId == null ? null : CatalogRequests.uuid(categoryId), CatalogRequests.status(status),
                 CatalogRequests.queryBoolean(reviewRequired, false));
+        Path file = export.file();
         try {
             response.setContentType(type.contentType());
             response.setContentLengthLong(Files.size(file));
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + exports.fileName(type) + "\"");
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + export.fileName() + "\"");
             response.setHeader("X-Content-Type-Options", "nosniff");
             Files.copy(file, response.getOutputStream());
         } finally {

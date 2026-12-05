@@ -228,6 +228,7 @@ test('E2E-22-25 a Moderator exports from the page and gets the Admin API file', 
     const fromAdmin = await exportFile(admin, 'csv', { categoryId: category.id });
     expect(fromAdmin.status()).toBe(200);
     const { header, rows } = await rowsOf(fromAdmin, 'csv');
+    expect(header).toEqual(HEADERS);
     expect(parseCsv(file.bytes)).toEqual([header, ...rows]);
   });
 
@@ -271,7 +272,7 @@ test('E2E-22-27 one click sends one request and saves one file', { tag: ['@t22',
 
   await delayExports(page, 1_500);
   await exporter.open.click();
-  await downloadFrom(page, async () => {
+  const file = await downloadFrom(page, async () => {
     await exporter.download.click();
     // A plain second click would wait for the disabled button; `force` sends it at once.
     await exporter.download.click({ force: true });
@@ -281,6 +282,7 @@ test('E2E-22-27 one click sends one request and saves one file', { tag: ['@t22',
   await expect(exporter.dialog).toBeHidden();
   expect(requests).toHaveLength(1);
   expect(downloads).toBe(1);
+  expect(parseCsv(file.bytes)[0]).toEqual(HEADERS);
 });
 
 test('E2E-22-28 a refused export tells the user and saves nothing', { tag: ['@t22', '@t22-T6', '@security', '@cross-08-22'] },
