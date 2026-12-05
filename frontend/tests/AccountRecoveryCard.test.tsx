@@ -91,6 +91,7 @@ describe('AccountRecoveryCard', () => {
     expect(button(page, 'Start recovery check')).toBeUndefined();
     await act(async () => button(page, 'Retry')?.click());
     await settle();
+    expect(document.activeElement).toBe(requiredElement(page, '#account-recovery-heading'));
     expect(calls).toBe(2);
     expect(page.querySelector('[role="alert"]')).toBeNull();
     expect(button(page, 'Start recovery check')).toBeDefined();

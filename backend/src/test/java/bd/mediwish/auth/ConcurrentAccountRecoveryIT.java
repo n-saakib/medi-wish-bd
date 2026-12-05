@@ -5,15 +5,24 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.auth.AccountRecoveryIT.audits;
 import static bd.mediwish.testsupport.ApiAssertions.*;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Ticket 07 races released together through {@link AuthApi#race}, three rounds each: the code works once, a repeated
- * command never issues a second code, one live code per Customer, and role changes or sign-ins never outlive recovery.
+ * Ticket 07 races, three rounds each: C-01 to C-03 release both requests together through {@link AuthApi#race}; C-04
+ * and C-05 queue both on the Customer's row lock in a fixed order, so the order the lock must handle always runs. The
+ * code works once, a repeated command never issues a second code, one live code per Customer, and role changes or
+ * sign-ins never outlive recovery.
  */
 @Tag("integration")
 @Tag("concurrency")
@@ -101,54 +110,81 @@ class ConcurrentAccountRecoveryIT {
     }
 
     @RepeatedTest(3)
-    void c_04_aRoleChangeRacingCompletionNeverLeavesARecoveredDeliveryPerson() throws Exception {
+    void c_04_aRoleChangeQueuedBeforeCompletionLeavesNoRecoveredDeliveryPerson() throws Exception {
         var customer = api.registered();
         UUID id = api.userId(customer);
         String code = api.issueRecoveryCode(admin, customer);
         String password = api.newPassword();
 
-        var responses = AuthApi.race(() -> api.completeAccountRecovery(customer.username(), code, password),
-                () -> api.putRole(otherAdmin.token(), id, "DELIVERY_PERSON", 0));
+        var responses = queuedOnUserRow(id, () -> api.putRole(otherAdmin.token(), id, "DELIVERY_PERSON", 0),
+                () -> api.completeAccountRecovery(customer.username(), code, password));
 
-        assertThat(responses.get(1).statusCode()).isEqualTo(200);
+        assertThat(responses.get(0).statusCode()).isEqualTo(200);
+        assertError(responses.get(1), 400, "RECOVERY_CODE_INVALID");
         assertThat(api.database().single("SELECT role FROM user_roles WHERE user_id = ?", String.class, id))
                 .isEqualTo("DELIVERY_PERSON");
-        if (responses.get(0).statusCode() == 204) {
-            var completed = api.database().single("SELECT completed_at FROM account_recovery_checks WHERE "
-                    + "target_user_id = ?", java.time.OffsetDateTime.class, id);
-            var promoted = api.database().single("SELECT occurred_at FROM user_role_changes WHERE target_user_id = ?",
-                    java.time.OffsetDateTime.class, id);
-            assertThat(completed).as("recovered as a Customer, then promoted").isBeforeOrEqualTo(promoted);
-            assertThat(api.login(customer.username(), password).statusCode()).isEqualTo(200);
-        } else {
-            assertError(responses.get(0), 400, "RECOVERY_CODE_INVALID");
-            assertThat(api.login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
-            assertThat(audits(api, customer, "ACCOUNT_RECOVERY_COMPLETED")).isZero();
-        }
+        assertThat(api.login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
+        assertThat(audits(api, customer, "ACCOUNT_RECOVERY_COMPLETED")).isZero();
     }
 
+    /** Rounds 1 and 3 queue the sign-in first (the completion lock is tested), round 2 the completion first (the hash recheck). */
     @RepeatedTest(3)
-    void c_05_anOldPasswordSignInRacingCompletionEndsRevokedOrFails() throws Exception {
+    void c_05_anOldPasswordSignInQueuedWithCompletionEndsRevokedOrFails(RepetitionInfo round) throws Exception {
         var customer = api.registered();
         UUID id = api.userId(customer);
         String code = api.issueRecoveryCode(admin, customer);
         String password = api.newPassword();
+        Callable<HttpResponse<String>> complete = () -> api.completeAccountRecovery(customer.username(), code, password);
+        Callable<HttpResponse<String>> signIn = () -> api.login(customer.username(), customer.password());
 
-        var responses = AuthApi.race(() -> api.completeAccountRecovery(customer.username(), code, password),
-                () -> api.login(customer.username(), customer.password()));
+        boolean signInFirst = round.getCurrentRepetition() != 2;
+        var responses = signInFirst ? queuedOnUserRow(id, signIn, complete) : queuedOnUserRow(id, complete, signIn);
 
-        assertThat(responses.get(0).statusCode()).isEqualTo(204);
-        var signIn = responses.get(1);
-        if (signIn.statusCode() == 200) {
-            var session = api.session(signIn);
+        assertThat(responses.get(signInFirst ? 1 : 0).statusCode()).isEqualTo(204);
+        var oldSignIn = responses.get(signInFirst ? 0 : 1);
+        if (signInFirst) {
+            assertThat(oldSignIn.statusCode()).isEqualTo(200);
+            var session = api.session(oldSignIn);
             assertError(api.profile(session.accessToken()), 401, "AUTHENTICATION_REQUIRED");
             assertError(api.refresh(session.refreshToken()), 401, "AUTHENTICATION_REQUIRED");
         } else {
-            assertError(signIn, 401, "AUTHENTICATION_FAILED");
+            assertError(oldSignIn, 401, "AUTHENTICATION_FAILED");
         }
         assertThat(api.database().single("SELECT count(*) FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL",
                 Long.class, id)).isZero();
         assertError(api.login(customer.username(), customer.password()), 401, "AUTHENTICATION_FAILED");
         assertThat(api.login(customer.username(), password).statusCode()).isEqualTo(200);
+    }
+
+    /**
+     * Holds the User's row from a test connection, sends {@code first}, waits until it queues on a lock, sends
+     * {@code second}, waits again, then releases. Both requests are then past Argon2 and take the row in that order.
+     * Returns the responses in argument order.
+     */
+    private List<HttpResponse<String>> queuedOnUserRow(UUID userId, Callable<HttpResponse<String>> first,
+                                                       Callable<HttpResponse<String>> second) throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); Connection holder = api.database().connect()) {
+            holder.setAutoCommit(false);
+            try (var lock = holder.prepareStatement("SELECT 1 FROM users WHERE id = ? FOR UPDATE")) {
+                lock.setObject(1, userId);
+                lock.executeQuery().close();
+            }
+            Future<HttpResponse<String>> firstResponse = executor.submit(first);
+            awaitLockWaiters(1);
+            Future<HttpResponse<String>> secondResponse = executor.submit(second);
+            awaitLockWaiters(2);
+            holder.commit();
+            return List.of(firstResponse.get(20, TimeUnit.SECONDS), secondResponse.get(20, TimeUnit.SECONDS));
+        }
+    }
+
+    /** Polls from fresh connections: pg_stat_activity is a snapshot per transaction. */
+    private void awaitLockWaiters(long count) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (api.database().single("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                + "AND usename = current_user AND wait_event_type = 'Lock'", Long.class) < count) {
+            if (System.nanoTime() > deadline) fail("expected " + count + " request(s) waiting on the User row");
+            Thread.sleep(10);
+        }
     }
 }

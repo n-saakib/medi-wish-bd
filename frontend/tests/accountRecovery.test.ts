@@ -92,6 +92,9 @@ describe('projectRecoveryCheck', () => {
       .toBeUndefined();
     expect(projectRecoveryCheck({ ...issued, replayed: true })).toBeUndefined();
   });
+  it('rejects a confirmed check that is not a replay but carries no code', () => {
+    expect(projectRecoveryCheck({ ...issued, recoveryCode: null, codeExpiresAt: null })).toBeUndefined();
+  });
 });
 
 describe('Admin recovery requests', () => {

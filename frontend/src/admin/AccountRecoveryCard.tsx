@@ -22,6 +22,7 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
   const [reloads, setReloads] = useState(0);
   const [checking, setChecking] = useState(false);
   const start = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!staffSession) return;
@@ -41,7 +42,8 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
     setChecking(false);
     if (reload) setReloads((value) => value + 1);
   }, []);
-  function retry() { setLoaded(null); setReloads((value) => value + 1); }
+  // Retry unmounts its own button, so focus moves to the heading instead of the page body.
+  function retry() { heading.current?.focus(); setLoaded(null); setReloads((value) => value + 1); }
 
   if (!staffSession) return null;
   const current = loaded?.id === userId ? loaded : null;
@@ -49,7 +51,7 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
   const data = current?.data;
   return <section className="card" aria-labelledby="account-recovery-heading">
     <div className="card-head row-between">
-      <h2 id="account-recovery-heading">{t('heading')}</h2>
+      <h2 ref={heading} id="account-recovery-heading" tabIndex={-1}>{t('heading')}</h2>
       {data?.eligibility === 'ELIGIBLE' && data.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt) })}</span>}
     </div>
     <div className="card-body stack">

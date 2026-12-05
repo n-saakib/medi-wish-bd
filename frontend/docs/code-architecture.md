@@ -52,6 +52,7 @@ flowchart TD
         REDIRECT[sessionRedirect.ts<br/>browser redirect rules]
         SIGNIN[SignInForm.tsx]
         REGISTER[RegistrationForm.tsx]
+        RECOVERFORM[AccountRecoveryForm.tsx]
         NOTICE[SignOutNotice.tsx]
     end
 
@@ -151,6 +152,7 @@ flowchart TD
     AUTH --> AUTHHEADER
     AUTH --> SIGNINPAGE
     AUTH --> REGISTERPAGE
+    AUTH --> RECOVERPAGE
     LAYOUT --> STAFFGROUP
     STAFFGROUP --> STAFFHEADER
     STAFFGROUP --> STAFFPAGE
@@ -178,6 +180,8 @@ flowchart TD
     ACCOUNTPAGE --> SUMMARY
     SIGNINPAGE --> SIGNIN
     REGISTERPAGE --> REGISTER
+    RECOVERPAGE --> RECOVERFORM
+    RECOVERFORM --> RECOVERYLIB
     SITEHEADER --> PARTS
     AUTHHEADER --> PARTS
     SIGNIN --> REDIRECT
@@ -348,7 +352,7 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | `src/catalog/` | Products table and filters, Product new/edit forms, image management, separate Admin pricing form, inline Categories manager and Admin Discounts. | Client UI; every route waits for a staff session and uses the catalog, image or discount client through the provider. |
 | `src/admin/` | Roles-default User pages, explicit Profiles search, read-only Profile/Addresses cards and the Account recovery card with its check dialog. | Staff client guard; current Admin authorization remains enforced by the API; pending sign-out hides profile search/detail data immediately. |
 | `src/storefront/` | Anonymous catalog views, Category navigation, Product details/gallery, server loaders and the per-request catalog key (`catalogVersion.ts`). | Server catalog reads with bounded failure/not-found behavior; no authenticated profile data. |
-| `src/shell/` | Store, auth and staff headers, logo, decorative icons and the alert component. | Presentation; `SiteHeader` reads session state. |
+| `src/shell/` | Store, auth and staff headers, logo, decorative icons, the alert component and the shared dialog focus trap (`trapFocus`). | Presentation; `SiteHeader` reads session state. |
 | `src/lib/api.ts` | Base URL, request defaults (`no-store` unless a caller opts into `{ revalidate }`), 10-second timeout with a per-call override, 16 KiB default JSON bound with a caller-specified larger success bound, `ApiError` and error-code-to-copy key. | Shared HTTP boundary for the API clients. |
 | `src/lib/session.ts` | Login, CSRF bootstrap, role-derived staff access, memory-only access token, cross-tab cookie-mutation Web Lock, refresh single-flight, restore (`204` none, `401` expired), Bearer requests with one refresh and retry, epoch invalidation and logout. | Injectable browser session seam; refresh credentials remain cookie-backed. |
 | `src/lib/user.ts` | Registration (any `201` succeeds) and the `GET /api/user/me` profile through `authenticatedFetch`, with field projection. | Network seam to the backend; no credential persistence. |

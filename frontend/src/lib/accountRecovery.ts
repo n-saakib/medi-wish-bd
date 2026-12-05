@@ -64,7 +64,10 @@ export function projectRecoveryOverview(body: unknown): RecoveryOverview | undef
     checks: checks.filter((check): check is RecoveryHistoryEntry => !!check) };
 }
 
-/** A code is accepted only in the `XXXX-XXXX-XXXX` shape, with its expiry, on a confirmed check that is not a replay. */
+/**
+ * A code is accepted only in the `XXXX-XXXX-XXXX` shape, with its expiry, on a confirmed check that is not a replay;
+ * a confirmed check that is not a replay must carry one.
+ */
 export function projectRecoveryCheck(body: unknown): RecoveryCheck | undefined {
   if (!isRecord(body) || !isUserId(body.checkId) || !isInstant(body.recordedAt) || !isMethod(body.method)
     || !isOutcome(body.outcome) || !boundedText(body.username, 50) || typeof body.replayed !== 'boolean') return;
@@ -72,7 +75,7 @@ export function projectRecoveryCheck(body: unknown): RecoveryCheck | undefined {
   const expiry = body.codeExpiresAt;
   const issued = typeof code === 'string' && displayedCode.test(code) && isInstant(expiry)
     && body.outcome === 'VERIFIED' && !body.replayed;
-  if (!issued && (code !== null || expiry !== null)) return;
+  if (!issued && (code !== null || expiry !== null || (body.outcome === 'VERIFIED' && !body.replayed))) return;
   return { checkId: body.checkId, recordedAt: body.recordedAt, method: body.method, outcome: body.outcome,
     username: body.username, recoveryCode: issued ? code : null, codeExpiresAt: issued ? expiry : null, replayed: body.replayed };
 }

@@ -40,6 +40,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
   const element = useRef<HTMLDialogElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const doneButton = useRef<HTMLButtonElement>(null);
+  const issuedHeading = useRef<HTMLHeadingElement>(null);
   const flight = useRef(false);
   // Set when a save may have reached the server without its answer arriving, so Cancel still reloads the card.
   const unknownOutcome = useRef(false);
@@ -58,7 +59,8 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
     return () => { if (dialog?.open) dialog.close(); returnFocus(); };
   }, [returnFocus]);
   useEffect(() => { if (error === 'passwordWrong') passwordInput.current?.focus(); }, [error]);
-  useEffect(() => { if (result) doneButton.current?.focus(); }, [result]);
+  // An issued code puts focus on its heading, so a stray Enter or Space does not hit Done and discard it unseen.
+  useEffect(() => { if (result) (issuedHeading.current ?? doneButton.current)?.focus(); }, [result]);
 
   /** Ignored while saving, so an issued code is never dropped unseen. */
   function close() { if (!flight.current) onClose(result !== null || unknownOutcome.current); }
@@ -94,7 +96,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
       <h2 id="account-recovery-dialog-title">{t('dialogTitle')}</h2>
       {result ? <>
         {result.recoveryCode && result.codeExpiresAt ? <>
-          <h3 className="mb-0">{t('issuedHeading')}</h3>
+          <h3 ref={issuedHeading} className="mb-0" tabIndex={-1}>{t('issuedHeading')}</h3>
           <div><div className="small muted">{t('username')}</div><p className="mb-0"><strong>{result.username}</strong></p></div>
           <div><div className="small muted">{t('code')}</div><div className="secret-value"><code>{result.recoveryCode}</code></div></div>
           <p className="small muted">{t('issuedText', { time: formatDateTime(result.codeExpiresAt) })}</p>

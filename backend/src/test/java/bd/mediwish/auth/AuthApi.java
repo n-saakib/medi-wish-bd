@@ -416,12 +416,17 @@ final class AuthApi implements AutoCloseable {
         return recordRecoveryCheck(token, id, recoveryCheck(commandId, method, outcome, password));
     }
 
-    /** A confirmed check by {@code admin}; returns the displayed code, tracked so it can never leak elsewhere. */
+    /**
+     * A confirmed check by {@code admin}; returns the displayed code. Both it and the server's normalized form are
+     * tracked, so neither can leak elsewhere.
+     */
     String issueRecoveryCode(StaffSession admin, User customer) throws Exception {
         var response = recordRecoveryCheck(admin.token(), userId(customer), UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
                 admin.user().password());
         assertThat(response.statusCode()).isEqualTo(200);
-        return track((String) json(response).get("recoveryCode"));
+        String code = track((String) json(response).get("recoveryCode"));
+        track(code.replace("-", ""));
+        return code;
     }
 
     /** The public completion route: CSRF-exempt like sign-in, so JSON only. */

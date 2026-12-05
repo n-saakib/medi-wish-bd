@@ -92,7 +92,10 @@ class SessionService {
         });
     }
 
-    /** Revokes every active session of a User; for first-Admin provisioning, role changes and later account closure. */
+    /**
+     * Revokes every active session of a User; for first-Admin provisioning, role changes, account-recovery completion
+     * and later account closure.
+     */
     @Transactional
     void revokeAllForUser(UUID userId, RevocationReason reason) {
         revokeAll(sessions.findActiveByUserIdForUpdate(userId), reason);

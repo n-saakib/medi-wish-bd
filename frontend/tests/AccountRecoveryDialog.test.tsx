@@ -170,6 +170,21 @@ describe('AccountRecoveryDialog form', () => {
     expect(dialog.textContent).not.toContain('private-server-text');
   });
 
+  it('wraps Tab between the real first and last tab stops when a radio is checked', async () => {
+    const page = await renderCard(checkApi());
+    const dialog = await open(page);
+    await fill(dialog, ['IN_PERSON', 'VERIFIED']);
+    const tab = (shiftKey: boolean) => act(async () => {
+      (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+    });
+    const inPerson = requiredElement<HTMLInputElement>(dialog, 'input[value="IN_PERSON"]');
+    inPerson.focus();
+    await tab(true);
+    expect(document.activeElement).toBe(saveButton(dialog));
+    await tab(false);
+    expect(document.activeElement).toBe(inPerson);
+  });
+
   it('closes on Cancel or Escape without a reload and returns focus to the Start button', async () => {
     const api = checkApi();
     const page = await renderCard(api);
@@ -257,7 +272,10 @@ describe('AccountRecoveryDialog results', () => {
     expect(dialog.textContent).toContain('It works once and expires at 5 Dec 2026, 4:20 pm. It won’t be shown again.');
     expect(dialog.querySelector('form')).toBeNull();
     expect(dialog.querySelector('[role="status"], [aria-live]')).toBeNull();
-    expect(document.activeElement).toBe(button(dialog, 'Done'));
+    // Focus lands on the heading, not on Done, so a stray Enter does not discard the code unseen.
+    const heading = requiredElement(dialog, 'h3');
+    expect(heading.textContent).toBe('Read this to the customer');
+    expect(document.activeElement).toBe(heading);
     await click(dialog, 'Done');
     expect(page.querySelector('dialog')).toBeNull();
     expect(page.innerHTML).not.toContain(code);
@@ -296,6 +314,7 @@ describe('AccountRecoveryDialog results', () => {
       expect(dialog.textContent).toContain(text);
       expect(dialog.querySelector('.secret-value')).toBeNull();
       expect(dialog.textContent).not.toMatch(/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/);
+      expect(document.activeElement).toBe(button(dialog, 'Done'));
       if (close === 'Done') await click(dialog, 'Done'); else await escape(dialog);
       expect(page.querySelector('dialog')).toBeNull();
     }

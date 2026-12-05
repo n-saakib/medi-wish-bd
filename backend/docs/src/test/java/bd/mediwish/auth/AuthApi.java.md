@@ -10,7 +10,7 @@ It creates unique synthetic Users (digit-only `017` mobiles), registers and sign
 
 Staff helpers: `staffMe`, `grantRole`/`removeRole` (replace the only stored role by SQL, preserving the per-request authorization fixture intent), `signedInAdmin()` (a registered User given `ADMIN` in the database, then signed in by password) and `signedInSuperAdmin()` (the real provisioning transaction, once per owned schema, then a password sign-in). Both return `StaffSession(user, session)`. `adminUsers` sends filters only in POST JSON; `adminUser` and `putRole` identify by UUID. `profileSearch` and `adminProfile` call the Admin profile routes; tests track their actual search strings before sending them.
 
-Every password, token and cookie it sees is tracked; 204 and error responses, and the captured logs (`assertLogsOmitSecrets`), must omit every tracked value. Database helpers read sessions, generations and revocation reasons (`revoked(user, reason)`), resolve a User by immutable username (`userId`), set `accountState`, and install `failCommitsWhere`, a deferred constraint trigger that makes a matching commit fail. `race` releases two requests at once and returns their responses in argument order.
+Every password, token and cookie it sees is tracked; 204 and error responses, and the captured logs (`assertLogsOmitSecrets`), must omit every tracked value. Database helpers read sessions, generations and revocation reasons (`revoked(user, reason)`), resolve a User by immutable username (`userId`), set `accountState`, and install `failCommitsWhere`, a deferred constraint trigger that makes a matching commit fail. `race` releases two requests at once and returns their responses in argument order (C-04 and C-05 order theirs with their own row-lock gate instead).
 
 ## Profile and contact helpers
 
@@ -22,7 +22,7 @@ Address/newAddress track synthetic delivery fields; addressBody/addressEdit seri
 
 ## Account recovery helpers (Ticket 07)
 
-`recoveryOverview` reads the Admin recovery card; `recordRecoveryCheck` sends a raw body or the exact four-key body built by static `recoveryCheck(commandId, method, outcome, password)`; `issueRecoveryCode(admin, customer)` records a `VIDEO_CALL` `VERIFIED` check with the Admin's password and returns the displayed code, tracked as a secret. `completeAccountRecovery` posts a raw body or the three-key body to the public, CSRF-exempt completion route with JSON only. `newPassword()` returns a tracked synthetic password inside the 6–30 rule; `rowsText(table)` returns every row of a table as text so tests can scan stored values for secrets.
+`recoveryOverview` reads the Admin recovery card; `recordRecoveryCheck` sends a raw body or the exact four-key body built by static `recoveryCheck(commandId, method, outcome, password)`; `issueRecoveryCode(admin, customer)` records a `VIDEO_CALL` `VERIFIED` check with the Admin's password and returns the displayed code; both it and its normalized 12-symbol form (the one the server works on) are tracked as secrets. `completeAccountRecovery` posts a raw body or the three-key body to the public, CSRF-exempt completion route with JSON only. `newPassword()` returns a tracked synthetic password inside the 6–30 rule; `rowsText(table)` returns every row of a table as text so tests can scan stored values for secrets.
 
 ## Verification
 

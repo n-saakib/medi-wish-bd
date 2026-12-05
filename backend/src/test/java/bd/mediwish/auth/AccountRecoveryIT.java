@@ -347,6 +347,9 @@ class AccountRecoveryIT {
         var customer = api.registered();
         UUID id = api.userId(customer);
         String code = api.issueRecoveryCode(admin, customer);
+        api.database().update("INSERT INTO account_recovery_checks(id, command_id, occurred_at, target_user_id, method, "
+                + "outcome) VALUES (?, ?, now() - interval '1 minute', ?, 'IN_PERSON', 'NOT_VERIFIED')",
+                UUID.randomUUID(), UUID.randomUUID(), id);
         long accessRows = api.database().single("SELECT count(*) FROM admin_profile_access_events WHERE subject_user_id = ?",
                 Long.class, id);
 
@@ -361,6 +364,8 @@ class AccountRecoveryIT {
         assertThat(json(profile)).containsOnlyKeys(AdminProfileIT.DETAIL);
         assertThat(recovery.statusCode()).isEqualTo(200);
         assertThat(json(recovery)).containsOnlyKeys(OVERVIEW);
+        assertThat(checks(json(recovery))).extracting(row -> row.get("actorUsername"))
+                .as("a deleted actor's check stays listed").containsExactly(admin.user().username(), null);
         for (var response : List.of(role, profile, recovery)) {
             assertOmits(response, List.of(code, code.replace("-", "")));
         }

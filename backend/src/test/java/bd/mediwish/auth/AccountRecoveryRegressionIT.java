@@ -161,6 +161,7 @@ class AccountRecoveryRegressionIT {
                 completion(customer.username(), code, "p".repeat(31)),
                 completion(" ", code, password),
                 completion("u".repeat(51), code, password),
+                completion("user\\u0000name", code, password),
                 "{\"username\":\"" + customer.username() + "\",\"recoveryCode\":\"" + code + "\"}",
                 "{\"username\":\"" + customer.username() + "\",\"recoveryCode\":\"" + code + "\",\"newPassword\":\""
                         + password + "\",\"extra\":\"x\"}",
