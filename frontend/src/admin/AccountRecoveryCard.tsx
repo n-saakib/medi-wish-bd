@@ -28,7 +28,12 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
     if (!staffSession) return;
     let current = true;
     loadRecoveryOverview({ authenticatedFetch }, userId).then(
-      (data) => { if (current) setLoaded({ data }); },
+      (data) => {
+        if (!current) return;
+        // A reload that drops the focused Start button moves focus to the heading instead of the page body.
+        if (data.eligibility !== 'ELIGIBLE' && document.activeElement === start.current) heading.current?.focus();
+        setLoaded({ data });
+      },
       (reason: unknown) => {
         if (current) setLoaded({ failure: reason instanceof ApiError && reason.code === 'ACCESS_DENIED' ? 'accessDenied' : 'loadError' });
       },

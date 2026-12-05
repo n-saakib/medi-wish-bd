@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountRecoveryCard } from '../src/admin/AccountRecoveryCard';
+import { useSession } from '../src/auth/SessionProvider';
 import { createSessionClient } from '../src/lib/session';
 import { adminUser, apiRoutes, deferred, installFakeLocks, sessionBody } from './fakeApi';
 import { renderWithSession, requiredElement, setInputValue, settle, unmountAll } from './renderWithSession';
@@ -112,6 +113,16 @@ describe('AccountRecoveryDialog form', () => {
     expect(saveButton(dialog).disabled).toBe(true);
     setInputValue(dialog, '#account-recovery-password', 'admin-secret');
     expect(saveButton(dialog).disabled).toBe(false);
+  });
+
+  it('keeps Save check disabled and sends nothing for a whitespace-only password', async () => {
+    const api = checkApi();
+    const page = await renderCard(api);
+    const dialog = await open(page);
+    await fill(dialog, ['VIDEO_CALL', 'VERIFIED'], '   ');
+    expect(saveButton(dialog).disabled).toBe(true);
+    await save(dialog);
+    expect(api.bodies).toEqual([]);
   });
 
   it('sends one commandId per opening, reuses it on a retry and makes a new one on reopening', async () => {
@@ -366,5 +377,28 @@ describe('AccountRecoveryDialog results', () => {
     expect(page.querySelector('dialog')).toBeNull();
     expect(page.innerHTML).not.toContain(code);
     expect(api.reads()).toBe(2);
+  });
+
+  it('removes the card and an issued code as soon as sign-out starts', async () => {
+    const logout = deferred<Response>();
+    const api = apiRoutes({
+      '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
+      '/api/auth/logout': () => logout.promise,
+      [path]: (request) => request.method === 'POST' ? Response.json(issued) : Response.json(overview),
+    });
+    function SignOut() { const session = useSession(); return createElement('button', { onClick: () => void session.signOut() }, 'Test sign out'); }
+    const page = await renderWithSession(createElement(Fragment, null, createElement(SignOut), createElement(AccountRecoveryCard, { userId: id })),
+      createSessionClient({ fetch: api.fetch }));
+    await settle();
+    const dialog = await open(page);
+    await fill(dialog);
+    await save(dialog);
+    expect(dialog.textContent).toContain(code);
+    await click(page, 'Test sign out');
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(page.querySelector('#account-recovery-heading')).toBeNull();
+    expect(page.innerHTML).not.toContain(code);
+    await act(async () => logout.resolve(new Response(null, { status: 204 })));
+    await settle();
   });
 });

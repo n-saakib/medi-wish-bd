@@ -136,6 +136,28 @@ describe('AccountRecoveryCard', () => {
     expect(requiredElement(page, 'details li').textContent).toContain('Couldn’t confirm');
     expect(button(page, 'Start recovery check')).toBe(start);
   });
+
+  it('moves focus to the heading when the reload after Done removes the Start button', async () => {
+    let calls = 0;
+    const api = recoveryApi({
+      [path]: (request) => request.method === 'POST'
+        ? Response.json({ checkId: entry.checkId, recordedAt: entry.recordedAt, method: 'VIDEO_CALL', outcome: 'NOT_VERIFIED',
+          username: 'demo.customer', recoveryCode: null, codeExpiresAt: null, replayed: false })
+        : Response.json(++calls === 1 ? overview : { ...overview, eligibility: 'NOT_CUSTOMER' }),
+    });
+    const page = await renderCard(api);
+    await act(async () => button(page, 'Start recovery check')?.click());
+    const dialog = requiredElement(page, 'dialog');
+    for (const value of ['VIDEO_CALL', 'NOT_VERIFIED']) await act(async () => requiredElement<HTMLInputElement>(dialog, `input[value="${value}"]`).click());
+    setInputValue(dialog, '#account-recovery-password', 'admin-secret');
+    await act(async () => requiredElement(dialog, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await settle();
+    await act(async () => button(page, 'Done')?.click());
+    await settle();
+    expect(page.textContent).toContain('Only customer accounts can be recovered here.');
+    expect(button(page, 'Start recovery check')).toBeUndefined();
+    expect(document.activeElement).toBe(requiredElement(page, '#account-recovery-heading'));
+  });
 });
 
 describe('AccountRecoveryCard on the User page', () => {

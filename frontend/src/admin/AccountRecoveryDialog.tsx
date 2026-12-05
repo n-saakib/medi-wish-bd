@@ -67,7 +67,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (flight.current || !method || !outcome || !password) return;
+    if (flight.current || !method || !outcome || !password.trim()) return;
     flight.current = true;
     setBusy(true);
     setError(null);
@@ -135,7 +135,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
         </div>
         <div className="profile-actions">
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{t('cancel')}</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !method || !outcome || !password}>
+          <button type="submit" className="btn btn-primary" disabled={busy || !method || !outcome || !password.trim()}>
             {t(busy ? 'saving' : 'save')}
           </button>
         </div>
