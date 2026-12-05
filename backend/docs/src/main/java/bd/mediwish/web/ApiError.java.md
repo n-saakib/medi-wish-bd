@@ -46,3 +46,5 @@ Ticket 12 adds ADDRESS_BOOK_FULL and ADDRESS_CHANGE_LIMIT_REACHED (409), with ex
 
 CURRENT_PASSWORD_INVALID (400) is returned when an email or mobile change has a missing or wrong current password; TOO_MANY_ATTEMPTS (429) when wrong attempts exceed the limit.
 Ticket 21 adds IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID and IMPORT_TOO_MANY_ROWS (400) and IMPORT_ALREADY_APPLIED (409) for the catalog import routes, each with an externalized message.
+
+Ticket 24 adds CART_FULL (409) for a new account cart line beyond 50 Products, with an externalized message.

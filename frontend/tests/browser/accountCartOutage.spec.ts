@@ -2,7 +2,7 @@ import { createCategory, expect, token } from './catalogSupport';
 import {
   accountCartApi, accountCartPaths, accountCartUi, addFromCard, cardCart, cartCopy, cartQuantities, cartResponseWhere,
   cartUi, expectAccountCartShows, expectHeaderCount, expectNoGuestCart, failAccountCart, failMerge, holdAccountCart,
-  isCartMerge, isCartRead, isLineCommand, openCart, productCart, recordAccountCart, seedCartProduct, signInWithCart,
+  isCartMerge, isCartRead, isLineCommand, loadWithAccountCart, loseAccountCartAnswer, openCart, productCart, recordAccountCart, seedCartProduct, signInWithCart,
   storedAccountCart, storedMergeId, storedQuantities, test, type AccountCart,
 } from './cartSupport';
 import { assertAwayFromDhakaMidnight } from './discountSupport';
@@ -103,15 +103,15 @@ test.describe('E2E-24-07 failures keep the cart and offer a retry', () => {
       const mergeId = (await storedMergeId(page))!;
       const ui = cartUi(page);
 
-      // The request reaches the server and is applied; its answer is held, then the page is reloaded so it is lost.
-      const held = await holdAccountCart(page, isCartMerge);
+      // The request reaches the server and is applied; the page then sees a dropped connection instead of the answer.
+      const lost = await loseAccountCartAnswer(page, isCartMerge);
       try {
         await signIn(page, customer.username, customer.password);
         await expect(page).toHaveURL('/account');
-        await held.arrived(1);
+        await lost.arrived(1);
         await expect.poll(() => storedAccountCart(customer.username)).toEqual({ lines: [[a.id, 3]], merges: 1 });
         expect(await storedMergeId(page), 'unanswered, so the guest cart is still stored').toBe(mergeId);
-        await held.stop();
+        await lost.stop();
         const replayed = cartResponseWhere(page, isCartMerge);
         await page.goto('/cart');
         const body = await (await replayed).json() as AccountCart;
@@ -120,7 +120,7 @@ test.describe('E2E-24-07 failures keep the cart and offer a retry', () => {
         await expect.poll(() => ui.count(a.name), 'still 3, not 4').toBe(3);
         expect(storedAccountCart(customer.username)).toEqual({ lines: [[a.id, 3]], merges: 1 });
       } finally {
-        held.release();
+        await lost.stop();
       }
     });
 
@@ -197,7 +197,7 @@ test.describe('E2E-24-07 failures keep the cart and offer a retry', () => {
       });
 
       await test.step('Add on a card and on the Product page fail the same way; nothing becomes a guest line', async () => {
-        await openStorefront(page, `/categories/${category.id}`);
+        await loadWithAccountCart(page, () => openStorefront(page, `/categories/${category.id}`));
         const card = storefront(page).card(b.name);
         const controls = cardCart(card, b.name);
         await expect(controls.add).toBeEnabled();
@@ -205,7 +205,7 @@ test.describe('E2E-24-07 failures keep the cart and offer a retry', () => {
         await expect(card).toContainText(copyText(cartCopy.updateFailed));
         await expect(controls.stepper).toHaveCount(0);
         await expect(controls.add).toBeEnabled();
-        await openStorefront(page, `/products/${b.id}`);
+        await loadWithAccountCart(page, () => openStorefront(page, `/products/${b.id}`));
         const form = productCart(page, b.name);
         await expect(form.add).toBeEnabled();
         await form.add.click();

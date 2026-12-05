@@ -27,6 +27,8 @@ The published `generation` starts at zero and increments on successful restore, 
 
 The provider is the only React owner of session state; forms, the header and the account page read it through `useSession` and do not call `src/lib/session.ts` directly. Protected requests go through its `authenticatedFetch` so an expired session always reaches the UI. Error details from the session client are not copied into state. Ending a session (sign-out, an expired restore, a protected request still `401`) also forgets the medicine search in memory and in `sessionStorage`, so the next person on a shared device does not see it; sign-in, an empty restore and other failures keep it.
 
+**Ticket 24.** Sign-out also clears the [merge notice](../cart/mergeNotice.ts.md), as do an expired session found by a protected request and a restore that finds an expired session (the guest cart is kept in those two cases, as before). `useOptionalSession()` returns the session or `null` outside the provider, for the cart components that also render without one. The account cart itself is started and reset by [`AccountCartSync`](../cart/AccountCartSync.tsx.md), not here.
+
 ## Verification
 
 [`tests/SessionProvider.test.ts`](../../tests/SessionProvider.test.ts.md) covers restore outcomes (including a real client whose refresh answers `401`), sign-in and sign-out actions, the `staff` flag from restore and sign-in, a protected request that expires or fails otherwise, a request that finishes after sign-out or a newer sign-in, reducer stale-result guards, notice lifetime, the redirect rules, and which session endings clear the search.

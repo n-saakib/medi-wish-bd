@@ -55,6 +55,34 @@ Recorded 2026-12-05 at revision `d2840bb` plus the uncommitted test changes, bef
 
 Failure reasons, all from the missing feature: the account-cart routes answer `401` (or `403` from the CSRF filter for the merge), no merge or cart read follows sign-in, the `cart_lines` and `cart_merges` tables do not exist, guest storage is still `v: 1` without a `mergeId` and keeps its key after sign-in, the sign-in prompt is absent, and the journey sees no cart read. The run found two test defects, both fixed: response waits without a bound ran to the test timeout (now 30 s), and the route test expected only `404` or `405` outside the exact routes, where the existing deny-all rule answers `401` and the CSRF filter `403` with its `XSRF-TOKEN` cookie. Microsoft Edge was not run; the full two-browser and cumulative runs belong to the green run after T2–T5.
 
+### Green run after the feature
+
+Recorded 2026-12-05 at revision `8f725e8` plus the uncommitted Ticket 24 implementation, on Chrome and Microsoft Edge.
+
+| Check | Result |
+| --- | --- |
+| `npx playwright test accountCart cart storefront homeOffers search matrix journey privacy addresses` (both projects) | 1,698 passed, 12 failed, 12 skipped; every failure was a test defect, fixed below |
+| `npx playwright test accountCart cart storefront homeOffers search catalogUi` (after the first fix) | 1,707 passed, 3 failed: two were E4, failing because of a product change that broke the accepted behavior (reverted), and one was the E2E-24-04 reload timing (fixed below) |
+| `npx playwright test accountCart catalogUi` (after both fixes) | 124 of 124 passed |
+| `npm run verify` | passed: 71 files, 1,736 unit tests, lint, types and build |
+| Backend `.\mvnw.cmd -o verify`, with the T6 ITs added (`AccountCartRegressionIT`: R-1, S-1–S-4, Rec-2, Rec-3; `ConcurrentAccountCartIT`: C-2 a–c, C-3/IT-12) | BUILD SUCCESS: 1,378 unit tests and 531 ITs, 0 failures, 1 skipped (the usual `DependencyCompatibilityIT`) |
+
+Test defects that were fixed:
+
+- **Pager collision:** a category named "Next …" also matched the loose `Next` pager locator in `catalogUi` (8 failures). It is now named "Handover …".
+- **Pressing too early:** account-mode **Add** and the header count after a reload were checked before that page load's account-cart read had answered. Until the session restores, **Add** is a guest control, so the press became a merged guest line, which E4 accepts. These checks now wait through `loadWithAccountCart`.
+- **Unrelated answer:** the E2E-24-08 merge wait matched an unrelated `POST`. It now waits on `isCartMerge` and `isCartRead`.
+- **Lost answer in the replay test:** the E2E-24-07 replay test held the merge answer across a navigation. It now drops the answer after the server has applied the merge (`loseAccountCartAnswer`).
+
+Manual check in the in-app browser, against the test API and site. Seeded with synthetic data through a temporary harness spec, which was then deleted.
+
+1. A guest added four Products, then one of them was deactivated.
+2. Sign-in as Customer K merged the cart: a sum, a cap at 99 with its notice, and an unavailable Product named and not added. The guest cart was removed and the header showed 3.
+3. A reprice showed "now ৳40.00 (was ৳30.00)". **+** saved to the database, and seen prices updated.
+4. Sign-out left an empty guest cart.
+5. On a closing account, the cart was read-only with its notice, and **+** changed nothing in the database.
+6. Customer L, signed in on the same tab, saw an empty cart and none of K's lines.
+
 ## Open points
 
 - **Closing state is not visible before a refused write.** Neither the session nor the cart response carries the account state, so a closing account that signs in without a guest cart cannot show the closing alert or disabled controls on first opening `/cart`, as plan 4.8 describes. The tests cover the two provable cases (a refused merge at sign-in, a refused command mid-visit). Recommended: add the account state to the cart response; then add the direct case.

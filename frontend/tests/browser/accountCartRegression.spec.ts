@@ -95,7 +95,7 @@ test('R-2 the next Customer in the same tab never sees the previous Customer\'s 
   t6('@security', '@cross-03-24'), async ({ page, actors, api }) => {
     test.setTimeout(180_000);
     const admin = await actors('admin');
-    const category = await createCategory(admin, `Next ${token()}`);
+    const category = await createCategory(admin, `Handover ${token()}`);
     const kOnly = await seedCartProduct(admin, category.id, `${word()} first`, '30.00');
     const lOnly = await seedCartProduct(admin, category.id, `${word()} second`, '135.00');
     const k = await registerThroughApi(api);

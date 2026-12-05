@@ -3,8 +3,8 @@ import { createCategory, expect, token } from './catalogSupport';
 import {
   accountCartApi, accountCartPaths, accountCartUi, addFromCard, addFromProductPage, cardCart, cartCopy, cartQuantities,
   cartResponseWhere, cartStorageKey, cartUi, deactivateProduct, expectAccountCartShows, expectHeaderCount, expectNoGuestCart,
-  isLineCommand, isSeenPrices, mergeNoticeKey, openCart, productCart, recordAccountCart, repriceProduct, reservationWords,
-  returnToTab,
+  isCartMerge, isCartRead, isLineCommand, isSeenPrices, mergeNoticeKey, openCart, productCart, recordAccountCart, repriceProduct, reservationWords,
+  loadWithAccountCart, returnToTab,
   seedCartProduct, signInWithCart, signOutOfAccount, storedAccountCart, storedCart, storedMergeId, storedQuantities, storedRaw,
   summaryRow, test, watchStorageWrites, webStorageText, type AccountCart,
 } from './cartSupport';
@@ -161,7 +161,7 @@ test.describe('E2E-24-02 the account cart on every purchasing surface', () => {
       ];
       const expected: Record<string, number> = {};
       for (const [surface, open, controls, id] of surfaces) {
-        await open();
+        await loadWithAccountCart(page, open);
         await expect(controls().add, `${surface}: Add once the account cart has loaded`).toBeEnabled();
         await controls().add.click();
         await expect(controls().increase, `${surface}: focus moves to Increase`).toBeFocused();
@@ -175,7 +175,7 @@ test.describe('E2E-24-02 the account cart on every purchasing surface', () => {
       }
 
       await test.step('the Product page adds the absolute sum to an existing line', async () => {
-        await openStorefront(page, `/products/${d.id}`);
+        await loadWithAccountCart(page, () => openStorefront(page, `/products/${d.id}`));
         const form = productCart(page, d.name);
         await expect(form.add, 'Add to cart once the account cart has loaded').toBeEnabled();
         await addFromProductPage(page, d.name, 2);
@@ -342,7 +342,7 @@ test.describe('E2E-24-04 merge conflicts are shown, never hidden', () => {
 
       await test.step('the notice survives a reload before /cart is first opened (E12)', async () => {
         await openStorefront(page, '/');
-        await page.reload();
+        await loadWithAccountCart(page, () => page.reload());
         await expectHeaderCount(page, 50);
         expect(await storedRaw(page, mergeNoticeKey), 'the outcome is kept for /cart').not.toBeNull();
       });
@@ -432,7 +432,7 @@ test.describe('E2E-24-05 current prices and availability', () => {
 
       await test.step('a deactivated Product keeps its known name, offers only Remove and leaves the totals', async () => {
         await deactivateProduct(admin, b.id);
-        const reloaded = cartResponseWhere(page, (request) => request.method() === 'GET');
+        const reloaded = cartResponseWhere(page, isCartRead);
         await returnToTab(page);
         expect((await reloaded).status(), 'returning to the tab reloads the account cart (E11)').toBe(200);
         await expect(ui.unavailable(b.name)).toBeVisible();
@@ -541,7 +541,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
 
       try {
         await test.step('the merge is refused; the account lines show read-only with the reason in text (P4)', async () => {
-          const refused = cartResponseWhere(page, (request) => request.method() === 'POST');
+          const refused = cartResponseWhere(page, isCartMerge);
           await signInWithCart(page, customer);
           expect((await refused).status(), 'the merge answers 409').toBe(409);
           expect((await (await refused).json() as { code: string }).code).toBe('ACCOUNT_CLOSING');
@@ -569,7 +569,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
 
         await test.step('once the account is active again the same selection merges exactly once', async () => {
           setAccountState(customer.username, 'ACTIVE');
-          const merged = cartResponseWhere(page, (request) => request.method() === 'POST');
+          const merged = cartResponseWhere(page, isCartMerge);
           await page.reload();
           const body = await (await merged).json() as AccountCart;
           expect(body.merge).toMatchObject({ mergeId, replayed: false, merged: [a.id, b.id] });

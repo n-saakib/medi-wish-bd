@@ -20,6 +20,8 @@ The async default layout loads the configured messages with `getMessages` and re
 
 Every route passes through this shell, which makes it the place for document metadata, global CSS, the client translation context and the single session provider. Because the provider sits above both route groups, the session is restored once per page load and survives client-side navigation between the home, account, sign-in and registration pages. The layout itself holds no session state and makes no API calls; the provider and the feature components own those concerns. Route-group layouts ([`(store)`]((store)/layout.tsx.md) and [`(auth)`]((auth)/layout.tsx.md)) add the page headers.
 
+**Ticket 24.** [`AccountCartSync`](../cart/AccountCartSync.tsx.md) is rendered inside `SessionProvider` before the route groups, so the account cart starts (and a guest cart is merged) once per session on every page.
+
 ## Verification
 
 TypeScript checking verifies the `Metadata` shape and readonly children contract. On 2026-09-26 `npm run build` compiled the layout and produced static `/`, `/account`, `/register` and `/sign-in` routes. The provider's behavior is covered by [`tests/SessionProvider.test.ts`](../../tests/SessionProvider.test.ts.md); browser verification of the rendered titles and pages is recorded in the Ticket 03.01 evidence.

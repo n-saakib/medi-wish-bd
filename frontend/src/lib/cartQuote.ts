@@ -1,7 +1,8 @@
 import { apiRequest, boundedError, boundedText, endpoint, invalidResponse, isRecord, readJsonResponse, type ApiClientOptions } from './api';
 import { isCalendarDate } from './discounts';
 import {
-  nonNegativeInteger, nullableText, projectImage, projectPrice, publicCatalogMaxJsonBytes, type PublicImage, type PublicPrice,
+  nonNegativeInteger, nullableText, projectImage, projectPrice, publicCatalogMaxJsonBytes, publicIdPattern, type PublicImage,
+  type PublicPrice,
 } from './publicCards';
 
 /**
@@ -33,33 +34,44 @@ function projectProduct(value: unknown): CartProduct | undefined {
   return { name: value.name, genericName: value.genericName, saleUnit: value.saleUnit, image };
 }
 
-function projectLine(value: unknown, requested: QuoteRequestLine): QuoteLine | undefined {
-  if (!isRecord(value) || value.productId !== requested.productId.toLowerCase() || value.quantity !== requested.quantity) return undefined;
-  const { productId, quantity } = requested;
+function projectLine(value: unknown): QuoteLine | undefined {
+  if (!isRecord(value) || typeof value.productId !== 'string' || !publicIdPattern.test(value.productId)
+    || !Number.isInteger(value.quantity) || (value.quantity as number) < 1 || (value.quantity as number) > 99) return undefined;
+  const productId = value.productId;
+  const quantity = value.quantity as number;
   if (value.status === 'UNAVAILABLE') {
     if (value.product !== null || value.price !== null || value.lineTotal !== null || value.lineSaving !== null) return undefined;
-    return { productId: productId.toLowerCase(), quantity, status: 'UNAVAILABLE', product: null, price: null, lineTotal: null, lineSaving: null };
+    return { productId, quantity, status: 'UNAVAILABLE', product: null, price: null, lineTotal: null, lineSaving: null };
   }
   if (value.status !== 'AVAILABLE' || !total(value.lineTotal) || !total(value.lineSaving)) return undefined;
   const product = projectProduct(value.product);
   const price = projectPrice(value.price);
   if (!product || !price) return undefined;
-  return {
-    productId: productId.toLowerCase(), quantity, status: 'AVAILABLE', product, price, lineTotal: value.lineTotal, lineSaving: value.lineSaving,
-  };
+  return { productId, quantity, status: 'AVAILABLE', product, price, lineTotal: value.lineTotal, lineSaving: value.lineSaving };
 }
 
-/** The quote when it is well formed and its lines match `requested` in length, order, id and quantity. */
-export function projectCartQuote(value: unknown, requested: QuoteRequestLine[]): CartQuote | undefined {
-  if (!isRecord(value) || !Array.isArray(value.lines) || value.lines.length !== requested.length
+/**
+ * A well-formed cart of at most 50 lines with distinct lower-case ids, quantities 1–99 and a summary that counts them;
+ * shared by the guest quote and the account cart.
+ */
+export function projectCartLines(value: unknown): CartQuote | undefined {
+  if (!isRecord(value) || !Array.isArray(value.lines) || value.lines.length > 50
     || !isCalendarDate(value.pricedOn) || !isRecord(value.summary)) return undefined;
-  const lines = value.lines.map((line, index) => projectLine(line, requested[index]));
-  if (lines.some((line) => !line)) return undefined;
+  const lines = value.lines.map(projectLine);
+  if (lines.some((line) => !line) || new Set(lines.map((line) => line!.productId)).size !== lines.length) return undefined;
   const { items, saving, availableLines, unavailableLines } = value.summary;
   const available = lines.filter((line) => line!.status === 'AVAILABLE').length;
   if (!total(items) || !total(saving) || !nonNegativeInteger(availableLines) || !nonNegativeInteger(unavailableLines)
     || availableLines !== available || unavailableLines !== lines.length - available) return undefined;
   return { lines: lines as QuoteLine[], summary: { items, saving, availableLines, unavailableLines }, pricedOn: value.pricedOn };
+}
+
+/** The quote when it is well formed and its lines match `requested` in length, order, id and quantity. */
+export function projectCartQuote(value: unknown, requested: QuoteRequestLine[]): CartQuote | undefined {
+  const quote = projectCartLines(value);
+  if (!quote || quote.lines.length !== requested.length || quote.lines.some((line, index) =>
+    line.productId !== requested[index].productId.toLowerCase() || line.quantity !== requested[index].quantity)) return undefined;
+  return quote;
 }
 
 /** Prices the cart lines; only each line's id and quantity leave the browser. */

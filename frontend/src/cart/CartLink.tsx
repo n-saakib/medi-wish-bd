@@ -3,16 +3,16 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Icon } from '../shell/Icon';
-import { useCartCount } from './cartStore';
+import { useActiveCart } from './useCart';
 
 /**
  * The header's cart link: the cart icon, a visible "Cart" text that stays at every width, and a count dot for the
  * number of Products (lines) once there is at least one, drawn on the icon's top-right corner so it never covers the
- * text. Its accessible name carries the count.
+ * text. Its accessible name carries the count. Signed in it counts the account cart, 0 until that has loaded.
  */
 export function CartLink() {
   const t = useTranslations('cart');
-  const count = useCartCount();
+  const { count } = useActiveCart();
   return (
     <Link className="header-link cart-link" href="/cart" aria-label={t('headerCount', { count })}>
       <span className="cart-icon">

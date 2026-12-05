@@ -4,8 +4,11 @@ import tools.jackson.databind.JsonNode;
 import java.util.Set;
 import java.util.UUID;
 
-/** Strict request shapes local to catalog: unrelated authentication JSON retains its existing contract. */
-final class CatalogRequests {
+/**
+ * Strict request shapes local to catalog: unrelated authentication JSON retains its existing contract. {@link #object},
+ * {@link #string} and {@link #uuid} are public for the account cart (Ticket 24), which shares the catalog body rules.
+ */
+public final class CatalogRequests {
     private CatalogRequests() {}
     record CategoryCreate(UUID id, String name) {}
     record CategoryUpdate(String name, boolean active, long version) {}
@@ -66,14 +69,14 @@ final class CatalogRequests {
         return new CategoryCreate(uuid(string(body, "id", true)), string(body, "name", true));
     }
 
-    static void object(JsonNode body, Set<String> allowed) {
+    public static void object(JsonNode body, Set<String> allowed) {
         if (body == null || !body.isObject()
                 || body.properties().stream().anyMatch(property -> !allowed.contains(property.getKey()))) {
             throw new InvalidCatalogException("body");
         }
     }
 
-    static String string(JsonNode body, String name, boolean required) {
+    public static String string(JsonNode body, String name, boolean required) {
         JsonNode value = body.get(name);
         if (value == null || value.isNull()) {
             if (required) throw new InvalidCatalogException(name);
@@ -114,7 +117,7 @@ final class CatalogRequests {
         catch (IllegalArgumentException exception) { throw new InvalidCatalogException("status"); }
     }
 
-    static UUID uuid(String value) {
+    public static UUID uuid(String value) {
         if (value == null || !value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
             throw new InvalidCatalogException("id");
         }

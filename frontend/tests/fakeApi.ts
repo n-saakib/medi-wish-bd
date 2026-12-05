@@ -166,3 +166,96 @@ export function cartQuoteRoute(catalog: () => Record<string, FakeCartProduct>, p
     return Response.json(cartQuoteBody(body.lines, catalog(), pricedOn()));
   };
 }
+
+/** An account cart line held by the fake server: the seen price is `null` until the prices are marked seen. */
+export type FakeAccountLine = { productId: string; quantity: number; seenPrice: string | null };
+type FakeMerge = { merged: string[]; capped: string[]; notMerged: { productId: string; reason: 'UNAVAILABLE' | 'CART_FULL' }[] };
+
+/** The `200` body of every `/api/user/me/cart` route (§4.2 of the Ticket 24 plan). */
+export function accountCartBody(lines: FakeAccountLine[], catalog: Record<string, FakeCartProduct>,
+  merge: (FakeMerge & { mergeId: string; replayed: boolean }) | null = null, pricedOn = '2026-12-04') {
+  return {
+    cart: cartQuoteBody(lines, catalog, pricedOn),
+    seenPrices: lines.filter((line) => line.seenPrice !== null).map((line) => ({ productId: line.productId, price: line.seenPrice })),
+    merge,
+  };
+}
+
+const errorBody = (status: number, code: string) => Response.json({ code, message: 'Synthetic', requestId: 'request-1' }, { status });
+
+/**
+ * A fake account-cart server behind an `authenticatedFetch` with the session client's signature. It keeps the lines,
+ * applies the merge rules once per merge id, refuses writes while `closing`, and records every request. `intercept`
+ * may answer a request first (a failure or a held response); returning `undefined` lets the server answer.
+ */
+export function accountCartRoutes(options: { lines?: FakeAccountLine[]; catalog?: Record<string, FakeCartProduct>; pricedOn?: string } = {}) {
+  const server = {
+    lines: [...(options.lines ?? [])],
+    catalog: { ...(options.catalog ?? {}) },
+    pricedOn: options.pricedOn ?? '2026-12-04',
+    closing: false,
+    merges: new Map<string, FakeMerge>(),
+    requests: [] as { method: string; path: string; body: unknown }[],
+    intercept: undefined as undefined | ((method: string, path: string, body: unknown) => Response | Promise<Response> | undefined),
+    calls: (method?: string) => server.requests.filter((request) => !method || request.method === method),
+    answer(method: string, path: string, body: unknown): Response {
+      const ok = (merge: ReturnType<typeof accountCartBody>['merge'] = null) =>
+        Response.json(accountCartBody(server.lines, server.catalog, merge, server.pricedOn));
+      if (path === '/api/user/me/cart' && method === 'GET') return ok();
+      if (method !== 'GET' && server.closing) return errorBody(409, 'ACCOUNT_CLOSING');
+      const line = /^\/api\/user\/me\/cart\/lines\/([0-9a-f-]{36})$/.exec(path);
+      if (line && method === 'PUT') {
+        const quantity = (body as { quantity: number }).quantity;
+        const held = server.lines.find((item) => item.productId === line[1]);
+        if (held) held.quantity = quantity;
+        else if (!server.catalog[line[1]]) return errorBody(404, 'NOT_FOUND');
+        else if (server.lines.length >= 50) return errorBody(409, 'CART_FULL');
+        else server.lines.push({ productId: line[1], quantity, seenPrice: null });
+        return ok();
+      }
+      if (line && method === 'DELETE') {
+        server.lines = server.lines.filter((item) => item.productId !== line[1]);
+        return ok();
+      }
+      if (path === '/api/user/me/cart/seen-prices' && method === 'PUT') {
+        for (const item of server.lines) if (server.catalog[item.productId]) item.seenPrice = server.catalog[item.productId].price;
+        return ok();
+      }
+      if (path === '/api/user/me/cart/merges' && method === 'POST') {
+        const { mergeId, lines } = body as { mergeId: string; lines: { productId: string; quantity: number }[] };
+        const stored = server.merges.get(mergeId);
+        if (stored) return ok({ mergeId, replayed: true, ...stored });
+        const outcome: FakeMerge = { merged: [], capped: [], notMerged: [] };
+        for (const guest of lines) {
+          const id = guest.productId.toLowerCase();
+          const held = server.lines.find((item) => item.productId === id);
+          if (!server.catalog[id]) outcome.notMerged.push({ productId: id, reason: 'UNAVAILABLE' });
+          else if (held) {
+            if (held.quantity + guest.quantity > 99) outcome.capped.push(id);
+            held.quantity = Math.min(99, held.quantity + guest.quantity);
+            outcome.merged.push(id);
+          } else if (server.lines.length < 50) {
+            server.lines.push({ productId: id, quantity: guest.quantity, seenPrice: null });
+            outcome.merged.push(id);
+          } else outcome.notMerged.push({ productId: id, reason: 'CART_FULL' });
+        }
+        server.merges.set(mergeId, outcome);
+        return ok({ mergeId, replayed: false, ...outcome });
+      }
+      return errorBody(404, 'NOT_FOUND');
+    },
+    async authenticatedFetch<T>(path: string, init: RequestInit, readResponse: (response: Response) => Promise<T>): Promise<T> {
+      const method = init.method ?? 'GET';
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) as unknown : undefined;
+      server.requests.push({ method, path, body });
+      const response = (await server.intercept?.(method, path, body)) ?? server.answer(method, path, body);
+      return readResponse(response);
+    },
+  };
+  return server;
+}
+
+/** An error answer in the API envelope. */
+export function apiErrorResponse(status: number, code: string): Response {
+  return errorBody(status, code);
+}

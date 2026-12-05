@@ -12,6 +12,8 @@ Browser client for `POST /api/cart/quote` (Ticket 23, §4.2). `requestCartQuote(
 
 Exports the types `QuoteRequestLine`, `CartProduct`, `QuoteLine` and `CartQuote`.
 
+**Ticket 24.** The line and summary checks are shared with the account cart: `projectCartLines(value)` validates a cart body on its own (at most 50 lines, unique lower-case ids, quantities 1–99, summary counts matching the lines), and `projectCartQuote(value, requested)` adds the line-for-line match with the request. [`accountCart.ts`](accountCart.ts.md) uses `projectCartLines`.
+
 ## Verification
 
 [`cartQuote.test.ts`](../../tests/cartQuote.test.ts.md) (U-F17–U-F23).

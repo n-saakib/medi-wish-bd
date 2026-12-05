@@ -13,10 +13,10 @@ import java.util.UUID;
 /**
  * The stateless guest cart quote (Ticket 23): prices a submitted list from {@link CurrentPrices} in one read-only
  * snapshot and stores nothing. Unknown, inactive and unpriced Products take the same path to an UNAVAILABLE line.
- * Never logs the cart.
+ * Never logs the cart. Public for the account cart (Ticket 24), which prices its stored lines through the same quote.
  */
 @Service
-class PublicCartService {
+public class PublicCartService {
     private final ProductRepository products;
     private final ProductImageRepository images;
     private final CurrentPrices currentPrices;
@@ -31,7 +31,7 @@ class PublicCartService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    PublicCartQuote quote(List<PublicCartRequests.Line> lines) {
+    public PublicCartQuote quote(List<PublicCartRequests.Line> lines) {
         LocalDate today = calendar.today();
         if (lines.isEmpty()) return new PublicCartQuote(List.of(), PublicCartViews.summary(List.of()), today);
 

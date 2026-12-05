@@ -12,4 +12,6 @@ Ticket 24 T6 browser regressions. The backend halves, S-1, S-3, S-4, C-1 to C-3 
 - **E4** (`@cross-03-24`): a Product added while the session restore is still held is a guest line, then merged once the session exists.
 - **E13**: five rapid Increase presses send only absolute, rising quantities and end at the pressed value; while a command is held the summary is busy, shows no stale total and no second command is sent; − at 1 sends a `DELETE`, never quantity 0.
 
+Category names avoid the catalog pager's words: the run shares one schema, and a "Next …" category row would also match the categories page's loose `Next` button locator in `catalogUi`.
+
 Tags: `@t24`, `@t24-T6`, `@regression`. Written test-first on 2026-12-05.

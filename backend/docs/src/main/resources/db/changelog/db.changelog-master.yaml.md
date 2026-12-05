@@ -76,3 +76,12 @@ The existing migration history is unchanged. The schema is additive and forward-
 ## Ticket 20 catalog version (022)
 
 `022-catalog-version` creates `catalog_version` (`id SMALLINT` primary key with `ck_catalog_version_singleton CHECK (id = 1)`, `generation UUID NOT NULL DEFAULT gen_random_uuid()`, `version BIGINT NOT NULL` with `ck_catalog_version_non_negative CHECK (version >= 0)`, `updated_at TIMESTAMPTZ NOT NULL DEFAULT now()`) and seeds the one row `(1, gen_random_uuid(), 0)`. No grant and no rollback block, like the other changesets. Existing tables are unchanged. A later data changeset that changes `products`, `product_categories`, `discounts` or `product_images` must also bump the version (`UPDATE catalog_version SET version = version + 1, updated_at = now() WHERE id = 1`). `CatalogVersionMigrationIT` proves the empty and upgrade paths and the constraints.
+
+## Ticket 24 account cart (023)
+
+`023-account-cart` (raw SQL, after `022-catalog-version`) creates:
+
+- `cart_lines`: `user_id UUID`, `product_id UUID`, `quantity INTEGER`, `position INTEGER`, `seen_price NUMERIC(9,2)` (nullable; the same type as `products.selling_price`), `created_at` and `updated_at TIMESTAMPTZ`; primary key `pk_cart_lines (user_id, product_id)`, `fk_cart_lines_user` to `users`, `fk_cart_lines_product` to `products`, `ck_cart_lines_quantity CHECK (quantity BETWEEN 1 AND 99)`, `ck_cart_lines_seen_price CHECK (seen_price IS NULL OR seen_price > 0)` and `uk_cart_lines_position UNIQUE (user_id, position)`.
+- `cart_merges`: `user_id UUID`, `merge_id UUID`, `outcome JSONB` (Product ids and reasons only), `applied_at TIMESTAMPTZ`; primary key `pk_cart_merges (user_id, merge_id)` and `fk_cart_merges_user`.
+
+All columns except `seen_price` are `NOT NULL`. The 50-line limit is enforced by the service under the User lock (a row-count CHECK is not possible). No catalog table changes, so the catalog version is not bumped. `AccountCartMigrationIT` proves the empty and upgrade paths, the constraints and a no-op rerun.

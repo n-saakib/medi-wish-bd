@@ -21,6 +21,8 @@ Shared fakes for the unit and mounted tests, so each suite describes only the AP
 
 Used by `session.test.ts`, `user.test.ts`, `testApi.test.ts`, `SessionProvider.test.ts`, `SignInForm.test.ts`, `RegistrationForm.test.ts`, `SiteHeader.test.ts`, `AccountSummary.test.ts`, `ProfileForm.test.tsx`, `AddressBook.test.tsx`, `StaffHome.test.ts`, `UserList.test.ts`, `UserRoleForm.test.ts`, `UserProfileCards.test.ts`, `ProfileSearch.test.ts`, `DiscountManager.test.ts`, `ProductImages.test.tsx`, `catalogPages.test.ts` and [`renderWithSession`](renderWithSession.ts.md). Mounted tests pass `apiRoutes(...).fetch` to a real `createSessionClient`, so their sessions expire and restore through the same code as the browser.
 
+**Ticket 24.** `accountCartBody(lines, catalog, merge?, pricedOn?)` builds the `/api/user/me/cart` answer; `accountCartRoutes({lines, catalog, pricedOn})` is a fake account-cart server with an `authenticatedFetch` of the session client's signature: it keeps lines, applies each merge id once (replays return the stored outcome), answers `CART_FULL`, `NOT_FOUND` and `ACCOUNT_CLOSING` (`closing`), marks seen prices, records every request, and lets `intercept` answer first. `apiErrorResponse(status, code)` returns an API error envelope.
+
 ## Verification
 
 Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.

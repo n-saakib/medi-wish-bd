@@ -4,8 +4,8 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  acknowledgePrices, addToCart, cartStorageKey, clearCart, parseStoredCart, readCart, removeFromCart, resetCartForTests,
-  setCartQuantity, subscribeCart, useCartCount, type CartLine,
+  acknowledgePrices, addToCart, cartStorageKey, clearCart, ensureMergeId, parseStoredCart, readCart, readMergeId, removeFromCart,
+  resetCartForTests, setCartQuantity, subscribeCart, useCartCount, type CartLine,
 } from '../src/cart/cartStore';
 import { projectCartQuote } from '../src/lib/cartQuote';
 import { cartQuoteBody } from './fakeApi';
@@ -17,7 +17,7 @@ const line = (productId: string, quantity = 1, extra: Record<string, unknown> = 
   ({ productId, quantity, seenPrice: '27.00', name: 'Cetrizol 10', saleUnit: 'Strip of 10 tablets', ...extra });
 const idFor = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
 const raw = () => sessionStorage.getItem(cartStorageKey);
-const stored = () => JSON.parse(raw() ?? 'null') as { v: number; lines: CartLine[] } | null;
+const stored = () => JSON.parse(raw() ?? 'null') as { v: number; mergeId: string; lines: CartLine[] } | null;
 const store = (value: unknown) => {
   sessionStorage.setItem(cartStorageKey, typeof value === 'string' ? value : JSON.stringify(value));
   resetCartForTests();
@@ -156,7 +156,7 @@ describe('parseStoredCart', () => {
 
   it.each([
     ['nothing', null],
-    ['v 2', JSON.stringify({ v: 2, lines: [valid] })],
+    ['v 3 (Ticket 24: v 2 is now read)', JSON.stringify({ v: 3, mergeId: idB, lines: [valid] })],
     ['no version', JSON.stringify({ lines: [valid] })],
     ['bad JSON', '{"v":1,'],
     ['a number', '5'],
@@ -179,13 +179,15 @@ describe('cart store persistence', () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(raw()).toBe(tampered);
     setCartQuantity(idA, 2);
-    expect(stored()).toEqual({ v: 1, lines: [line(idA, 2)] });
+    // Ticket 24 (E3): every write is version 2 with a merge identity; this case expected `v: 1` before.
+    expect(stored()).toEqual({ v: 2, mergeId: expect.any(String), lines: [line(idA, 2)] });
     expect(raw()).not.toContain('price"');
   });
 
   it('U-F12 a change is written to sessionStorage only and read back after a reload', () => {
     addToCart(idA, 2, shown());
-    expect(stored()).toEqual({ v: 1, lines: [line(idA, 2)] });
+    // Ticket 24 (E3): written as version 2; this case expected `v: 1` before.
+    expect(stored()).toEqual({ v: 2, mergeId: expect.any(String), lines: [line(idA, 2)] });
     expect(localStorage.length).toBe(0);
     expect(document.cookie).toBe('');
     resetCartForTests();
@@ -276,6 +278,87 @@ describe('acknowledgePrices', () => {
     acknowledgePrices(quoteFor(readCart(), { [idA]: '27.00' }));
     expect(readCart()).toBe(before);
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('Ticket 24 storage version 2 and merge identity', () => {
+  const mergeA = '3f2b8c1d-6e4a-4b9f-8c2d-1a2b3c4d5e6f';
+
+  it('T24 U-F1 reads a version 1 cart with no merge identity, without writing', () => {
+    const value = JSON.stringify({ v: 1, lines: [line(idA, 2)] });
+    store(value);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    expect(readCart()).toEqual([line(idA, 2)]);
+    expect(readMergeId()).toBeNull();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(raw()).toBe(value);
+  });
+
+  it('T24 U-F2 reads version 2 lines and merge identity; a malformed identity is absent and the lines stay', () => {
+    store({ v: 2, mergeId: mergeA.toUpperCase(), lines: [line(idA)] });
+    expect(readCart()).toEqual([line(idA)]);
+    expect(readMergeId()).toBe(mergeA);
+    for (const bad of ['abc', 5, null, undefined]) {
+      store({ v: 2, mergeId: bad, lines: [line(idA)] });
+      expect(readCart()).toEqual([line(idA)]);
+      expect(readMergeId()).toBeNull();
+    }
+  });
+
+  it('T24 U-F3 an unknown version or bad JSON is an empty cart with no identity', () => {
+    for (const value of [JSON.stringify({ v: 3, mergeId: mergeA, lines: [line(idA)] }), '{"v":2,']) {
+      store(value);
+      expect(readCart()).toEqual([]);
+      expect(readMergeId()).toBeNull();
+    }
+  });
+
+  it('T24 U-F4 add, set quantity and remove write version 2 with a new identity; prices and no-ops keep it', () => {
+    const ids: string[] = [];
+    addToCart(idA, 1, shown());
+    ids.push(stored()!.mergeId);
+    addToCart(idB, 1, shown('Napa'));
+    ids.push(stored()!.mergeId);
+    setCartQuantity(idA, 4);
+    ids.push(stored()!.mergeId);
+    removeFromCart(idB);
+    ids.push(stored()!.mergeId);
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(stored()!.v).toBe(2);
+    const kept = readMergeId();
+    setCartQuantity(idA, 4);
+    removeFromCart(idB);
+    setCartQuantity(idB, 2);
+    const quote = projectCartQuote(cartQuoteBody(readCart(), { [idA]: { name: 'Cetrizol 10', saleUnit: 'Strip of 10 tablets', price: '30.00' } }), readCart())!;
+    acknowledgePrices(quote);
+    expect(stored()).toEqual({ v: 2, mergeId: kept, lines: [line(idA, 4, { seenPrice: '30.00' })] });
+  });
+
+  it('T24 U-F5 ensureMergeId returns the stored id, or generates and saves one first; stable when storage is blocked', () => {
+    store({ v: 2, mergeId: mergeA, lines: [line(idA)] });
+    expect(ensureMergeId()).toBe(mergeA);
+    store({ v: 1, lines: [line(idA)] });
+    const generated = ensureMergeId();
+    expect(generated).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(stored()).toEqual({ v: 2, mergeId: generated, lines: [line(idA)] });
+    expect(ensureMergeId()).toBe(generated);
+    resetCartForTests();
+    expect(ensureMergeId()).toBe(generated);
+
+    const blocked = () => { throw new DOMException('Storage is blocked', 'SecurityError'); };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    resetCartForTests();
+    const memory = ensureMergeId();
+    expect(ensureMergeId()).toBe(memory);
+    expect(memory).not.toBe(generated);
+  });
+
+  it('T24 clearCart forgets the merge identity', () => {
+    addToCart(idA, 1, shown());
+    clearCart();
+    expect(readMergeId()).toBeNull();
   });
 });
 

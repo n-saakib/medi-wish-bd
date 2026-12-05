@@ -877,6 +877,29 @@ export async function holdAccountCart(page: Page, match: CartRequestMatch = isAc
 }
 
 /**
+ * Loses the answer of every account-cart request of the page that satisfies `match` until `stop()`: the request reaches
+ * the server and is applied, then the page sees a network error, as when a connection drops after the commit. `lost`
+ * counts the answers withheld.
+ */
+export async function loseAccountCartAnswer(page: Page, match: CartRequestMatch = isAccountCartRequest) {
+  const state = { lost: 0 };
+  await page.route(accountCartGlob, async (route) => {
+    if (!match(route.request())) {
+      await route.continue();
+      return;
+    }
+    await route.fetch();
+    state.lost += 1;
+    await route.abort('connectionreset');
+  });
+  return {
+    lost: () => state.lost,
+    arrived: (count = 1) => expect.poll(() => state.lost, `${count} lost cart answer(s)`).toBeGreaterThanOrEqual(count),
+    stop: () => page.unroute(accountCartGlob),
+  };
+}
+
+/**
  * Fails every account-cart request of the page that satisfies `match` as a network error until `stop()`, which removes
  * the route. `failed` counts the aborted attempts.
  */
@@ -957,6 +980,16 @@ export async function signInWithCart(page: Page, customer: Customer): Promise<Re
   await signIn(page, customer.username, customer.password);
   await expect(page).toHaveURL('/account');
   return synced;
+}
+
+/**
+ * Runs `load` (a full page load while signed in) and waits for that load's account cart read. Until the session has
+ * restored, **Add** is a guest control by design (a press then is merged later), so a test of account-mode Add waits.
+ */
+export async function loadWithAccountCart(page: Page, load: () => Promise<unknown>): Promise<void> {
+  const read = cartResponseWhere(page, isCartRead);
+  await load();
+  await read;
 }
 
 /** Signs out with the **Sign out** button of `/account`; the page ends on `/`. */

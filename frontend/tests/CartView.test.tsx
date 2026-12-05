@@ -196,7 +196,8 @@ describe('CartView prices', () => {
     const img = lineOf('Cetrizol 10')?.querySelector('img');
     expect(img?.getAttribute('src')).toContain('2e7a9c11-5b3d-4f8e-a0c2-9d8e7f6a5b01.png');
     expect(img?.getAttribute('alt')).toBe('Front of Cetrizol');
-    expect(text()).not.toMatch(/Checkout|Delivery|Total|Sign in/);
+    // Ticket 24 (E18) adds the guest prompt "Sign in to save your cart"; before it this case refused "Sign in" too.
+    expect(text()).not.toMatch(/Checkout|Delivery|Total/);
   });
 
   it('U-F37 a price change notice stays for the visit, keeps the first "was", saves seenPrice and goes with its line', async () => {
