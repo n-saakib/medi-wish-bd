@@ -543,3 +543,28 @@ The storefront caches the four public catalog reads keyed by the committed catal
 | Statement counts | [`CatalogQueryCountIT.java.md`](src/test/java/bd/mediwish/catalog/CatalogQueryCountIT.java.md) |
 | Counter excluded from unrelated-table fingerprints, +3 asserted (changed) | [`DiscountRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
 | `raceUnderLock` and `awaitBlocked` shared (changed) | [`ConcurrentCatalogIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCatalogIT.java.md) |
+
+## Ticket 23: guest cart quote
+
+The stateless `POST /api/cart/quote` (implementation plan T2/T4) and its tests. The three integration classes (T5-T7) read the raw JSON over real HTTP and PostgreSQL, so they compiled and ran red before any production cart class existed. Coverage, tags and how to run them: [ticket-23-e2e.md](ticket-23-e2e.md).
+
+| Area | Mirror |
+| --- | --- |
+| Contract and security IT-1-IT-10, T7 sanity smoke and 50-line payload bound | [`PublicCartQuoteIT.java.md`](src/test/java/bd/mediwish/catalog/PublicCartQuoteIT.java.md) |
+| Regression, security and recovery R-1-R-3, S-1, S-2, Rec-1, Rec-2 | [`PublicCartRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/PublicCartRegressionIT.java.md) |
+| One snapshot across an atomic price and Discount commit C-1 | [`ConcurrentCartQuoteIT.java.md`](src/test/java/bd/mediwish/catalog/ConcurrentCartQuoteIT.java.md) |
+| Connection-loss proxy made public for Rec-2 (changed) | [`DisconnectableTcpProxy.java.md`](src/test/java/bd/mediwish/health/DisconnectableTcpProxy.java.md) |
+| Strict quote body parser (T2) | [`PublicCartRequests.java.md`](src/main/java/bd/mediwish/catalog/PublicCartRequests.java.md) |
+| Stateless quote service: one snapshot, `CurrentPrices`, batched images (T2) | [`PublicCartService.java.md`](src/main/java/bd/mediwish/catalog/PublicCartService.java.md) |
+| Quote records, explicit-null UNAVAILABLE line and exact money (T2) | [`PublicCartViews.java.md`](src/main/java/bd/mediwish/catalog/PublicCartViews.java.md) |
+| `POST /api/cart/quote` route (T4) | [`PublicCartController.java.md`](src/main/java/bd/mediwish/catalog/PublicCartController.java.md) |
+| Parser unit tests U-B1-U-B10 | [`PublicCartRequestsTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartRequestsTest.java.md) |
+| View unit tests U-B11-U-B15 (and U-B22 views half) | [`PublicCartViewsTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartViewsTest.java.md) |
+| Service Mockito tests U-B16-U-B22 | [`PublicCartServiceTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartServiceTest.java.md) |
+| Controller MockMvc contract tests (T4) | [`PublicCartControllerTest.java.md`](src/test/java/bd/mediwish/catalog/PublicCartControllerTest.java.md) |
+
+Written test-first on 2026-12-04 over `70521c5`. Red run the same day before any production cart class: 20 tests, 20 failures, each on its first quote status (`403 ACCESS_DENIED` from the CSRF filter until T4 exempts the route; a `GET` answers `401 AUTHENTICATION_REQUIRED`).
+
+Changed for Ticket 23 T2/T4 (sections appended to the existing mirrors): [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`PUBLIC_CART_QUOTE`: CSRF ignore list, public body limit, `permitAll` for `POST` only), [CatalogSecurityTest](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md), [ProductRepository](src/main/java/bd/mediwish/catalog/ProductRepository.java.md) (Javadoc: the cart quote is a second reader of `findWithCategoryByIdIn`), [AuthRequestBodyLimitFilter](src/main/java/bd/mediwish/web/AuthRequestBodyLimitFilter.java.md), [CurrentPrices](src/main/java/bd/mediwish/catalog/CurrentPrices.java.md), [EffectivePrice](src/main/java/bd/mediwish/catalog/EffectivePrice.java.md), [ConcurrentDiscountIT](src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java.md) (its `PausedPrices` pause point is shared with `ConcurrentCartQuoteIT`) and [code-architecture](code-architecture.md#ticket-23-guest-cart-quote) (boundary and the deliberate `catalog` packaging exception, plan E5). No schema change, no new error code, no log statement.
+
+T2/T4 unit verification on 2026-12-04, working changes over `70521c5`: red first (`.\mvnw.cmd -o test "-Dtest=PublicCart*Test"` with throwing skeletons: 25 tests, 8 failures, 17 errors; then `PublicCartControllerTest,CatalogSecurityTest` before wiring: the anonymous quote got `403`), then `.\mvnw.cmd -o test` passed all 1,287 unit tests (0 failures, errors or skips; 28 cart unit tests plus 2 new `CatalogSecurityTest` cases). The same day `.\mvnw.cmd -o test-compile failsafe:integration-test failsafe:verify "-Dit.test=PublicCartQuoteIT,PublicCartRegressionIT,ConcurrentCartQuoteIT"` passed 20 of 20 integration tests.

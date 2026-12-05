@@ -1,0 +1,574 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type APIRequestContext, type APIResponse, type Locator, type Page, type Request, type Response } from '@playwright/test';
+import {
+  activeProduct, apiMessages, getProduct, medicineDraft, priceProduct, sendJson, test as catalogTest, updateProduct,
+  type ApiActor, type Product,
+} from './catalogSupport';
+import { escaped, word } from './searchSupport';
+import {
+  expectPublicImage, expectPublicJson, expectPublicPrice, lowerUuid, taka, type PublicCard, type PublicImage,
+  type PublicPriceView,
+} from './storefrontSupport';
+import { apiUrl } from './testApi';
+
+/**
+ * Ticket 23 (guest cart) end-to-end helpers: the test-owned quote contract of `POST /api/cart/quote` (plan §4.1–4.2), its
+ * guards, a raw anonymous quote client, the stored-cart format `mediwish.cart` (E7), quote barriers and recorders, and
+ * page locators for the card stepper, the Product page form, the header cart link and `/cart` (plan §4.6–4.7).
+ * Independent of production code, so a drift fails here. Not a spec.
+ *
+ * Privacy: Product ids, names and request bodies never go into a title, log line or URL built here.
+ */
+
+export const cartRoute = '/api/cart/quote';
+export const cartPath = '/cart';
+export const cartStorageKey = 'mediwish.cart';
+/** D2: Sale Units per line and lines per cart. */
+export const maxQuantity = 99;
+export const maxLines = 50;
+/** E14: the public JSON body limit the quote shares with search. */
+export const bodyLimitBytes = 16 * 1024;
+
+/** The English copy of namespace `cart` in `messages/en.json` (plan §4.7). Match apostrophes with `copyText`. */
+export const cartCopy = {
+  title: 'Cart',
+  add: 'Add',
+  addLabel: (name: string) => `Add ${name} to cart`,
+  addToCart: 'Add to cart',
+  added: 'Added to cart.',
+  viewCart: 'View cart',
+  quantity: 'Quantity',
+  quantityInvalid: 'Enter a quantity from 1 to 99.',
+  decrease: (name: string) => `Decrease quantity of ${name}`,
+  increase: (name: string) => `Increase quantity of ${name}`,
+  remove: (name: string) => `Remove ${name}`,
+  capped: (saleUnit: string) => `You can add up to 99 of ${saleUnit}.`,
+  full: 'Your cart can have up to 50 different Products.',
+  empty: 'Your cart is empty',
+  startShopping: 'Start shopping',
+  loading: 'Updating prices…',
+  quoteFailed: 'We couldn\'t update prices. Try again.',
+  retry: 'Try again',
+  priceChanged: (name: string, price: string, previous: string) => `${name} is now ${price} (was ${previous}).`,
+  unavailable: 'This Product is no longer available. Remove it from your cart.',
+  items: 'Items',
+  youSave: 'You save',
+  unitPrice: (saleUnit: string, price: string) => `${saleUnit} · ${price}`,
+  headerLink: 'Cart',
+  headerCount: (count: number) => `Cart, ${count === 1 ? '1 Product' : `${count} Products`}`,
+} as const;
+
+/** Wording the cart must never show (no stock, reservation or holding of Products; U-F46). */
+export const reservationWords = /stock|reserve|hold/i;
+
+export type QuoteRequestLine = { productId: string; quantity: number };
+export type CartProduct = { name: string; genericName: string | null; saleUnit: string; image: PublicImage | null };
+export type CartLine = {
+  productId: string; quantity: number; status: 'AVAILABLE' | 'UNAVAILABLE'; product: CartProduct | null;
+  price: PublicPriceView | null; lineTotal: string | null; lineSaving: string | null;
+};
+export type CartSummary = { items: string; saving: string; availableLines: number; unavailableLines: number };
+export type CartQuote = { lines: CartLine[]; summary: CartSummary; pricedOn: string };
+export type StoredLine = { productId: string; quantity: number; seenPrice: string; name: string; saleUnit: string };
+export type StoredCart = { v: 1; lines: StoredLine[] };
+
+/** Exact sorted key sets of §4.2; an UNAVAILABLE line keeps every key with an explicit `null`. */
+export const cartQuoteKeys = ['lines', 'pricedOn', 'summary'];
+export const cartLineKeys = ['lineSaving', 'lineTotal', 'price', 'product', 'productId', 'quantity', 'status'];
+export const cartProductKeys = ['genericName', 'image', 'name', 'saleUnit'];
+export const cartSummaryKeys = ['availableLines', 'items', 'saving', 'unavailableLines'];
+export const storedLineKeys = ['name', 'productId', 'quantity', 'saleUnit', 'seenPrice'];
+
+/** E11: line and summary money may exceed the 7-digit unit-price limit (up to 12 integer digits). */
+const wideMoney = /^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$/;
+const unitMoney = /^(?:0|[1-9][0-9]{0,6})\.[0-9]{2}$/;
+
+function widePaisa(value: string | null): bigint {
+  expect(value, 'wide canonical money').toMatch(wideMoney);
+  return BigInt(value!.replace('.', ''));
+}
+
+/**
+ * Asserts a quote against §4.2 for the `requested` lines: exact keys, request order with lower-case ids, AVAILABLE lines
+ * with a public product (no id) and price and `lineTotal = price × quantity`, `lineSaving = saving × quantity`;
+ * UNAVAILABLE lines with explicit nulls; a summary over AVAILABLE lines only; a `YYYY-MM-DD` `pricedOn`.
+ */
+export function expectCartQuote(quote: CartQuote, requested: QuoteRequestLine[]): void {
+  expect(Object.keys(quote).sort(), 'quote keys').toEqual(cartQuoteKeys);
+  expect(quote.pricedOn, 'pricedOn').toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(Array.isArray(quote.lines)).toBe(true);
+  expect(quote.lines.map((line) => [line.productId, line.quantity]), 'one line per request line, in order')
+    .toEqual(requested.map((line) => [line.productId.toLowerCase(), line.quantity]));
+  let items = 0n;
+  let saving = 0n;
+  let available = 0;
+  for (const line of quote.lines) {
+    expect(Object.keys(line).sort(), 'quote line keys').toEqual(cartLineKeys);
+    expect(line.productId).toMatch(lowerUuid);
+    if (line.status === 'AVAILABLE') {
+      available += 1;
+      expect(Object.keys(line.product ?? {}).sort(), 'cart product keys (no id)').toEqual(cartProductKeys);
+      const product = line.product!;
+      expect(product.name.length).toBeGreaterThan(0);
+      expect(product.name.length).toBeLessThanOrEqual(160);
+      expect(product.saleUnit.length).toBeGreaterThan(0);
+      expect(product.saleUnit.length).toBeLessThanOrEqual(80);
+      expect(product.genericName === null || typeof product.genericName === 'string').toBe(true);
+      if (product.image !== null) expectPublicImage(product.image);
+      expect(line.price).not.toBeNull();
+      expectPublicPrice(line.price!);
+      expect(line.price!.price).toMatch(unitMoney);
+      const quantity = BigInt(line.quantity);
+      expect(widePaisa(line.lineTotal), 'lineTotal = price × quantity').toBe(widePaisa(line.price!.price) * quantity);
+      expect(widePaisa(line.lineSaving), 'lineSaving = saving × quantity').toBe(widePaisa(line.price!.saving) * quantity);
+      items += widePaisa(line.lineTotal);
+      saving += widePaisa(line.lineSaving);
+    } else {
+      expect(line.status, 'status').toBe('UNAVAILABLE');
+      expect([line.product, line.price, line.lineTotal, line.lineSaving], 'explicit nulls').toEqual([null, null, null, null]);
+    }
+  }
+  expect(Object.keys(quote.summary).sort(), 'summary keys').toEqual(cartSummaryKeys);
+  expect(widePaisa(quote.summary.items), 'items = Σ lineTotal').toBe(items);
+  expect(widePaisa(quote.summary.saving), 'saving = Σ lineSaving').toBe(saving);
+  expect(quote.summary.availableLines).toBe(available);
+  expect(quote.summary.unavailableLines).toBe(quote.lines.length - available);
+}
+
+/**
+ * Asserts the bounded quote rejection: `status` (400, or 415 for a non-JSON type) with exactly `code`, `message`,
+ * `requestId` (equal to the header), `INVALID_REQUEST`, `no-store`, no cookie, a short body and none of `secrets` echoed.
+ * Messages never print the body.
+ */
+export async function expectCartRejected(response: APIResponse, secrets: string[] = [], status = 400): Promise<void> {
+  expect(response.status(), `a rejected quote answers ${status}`).toBe(status);
+  const headers = response.headers();
+  const text = await response.text();
+  expect(text.length, 'the error body stays short').toBeLessThan(512);
+  const body = JSON.parse(text) as Record<string, unknown>;
+  expect(Object.keys(body).sort(), 'error keys').toEqual(['code', 'message', 'requestId']);
+  expect(body.code).toBe('INVALID_REQUEST');
+  expect(body.message).toBe(apiMessages.INVALID_REQUEST);
+  expect(headers['x-request-id'], 'X-Request-ID').toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  expect(body.requestId).toBe(headers['x-request-id']);
+  expect(headers['cache-control'], 'Cache-Control').toBe('no-store');
+  expect(headers['set-cookie'], 'a rejected quote never sets a cookie').toBeUndefined();
+  const headerText = JSON.stringify(headers);
+  for (const [index, secret] of secrets.entries()) {
+    expect(text.includes(secret), `secret ${index} is not echoed in the body`).toBe(false);
+    expect(headerText.includes(secret), `secret ${index} is not echoed in a header`).toBe(false);
+  }
+}
+
+/** Raw and validated anonymous quotes; a string body is sent exactly as written (for malformed JSON). */
+export function cartApi(http: APIRequestContext) {
+  const raw = (body: unknown, headers: Record<string, string> = {}) => sendJson(http, 'POST', cartRoute, body, headers);
+  return {
+    raw,
+    async quote(lines: QuoteRequestLine[], headers: Record<string, string> = {}): Promise<CartQuote> {
+      const body = await expectPublicJson<CartQuote>(await raw({ lines }, headers));
+      expectCartQuote(body, lines);
+      return body;
+    },
+  };
+}
+
+/** `count` request lines for fresh UUIDs that name nothing (quantity 1). */
+export function unknownLines(count: number): QuoteRequestLine[] {
+  return Array.from({ length: count }, () => ({ productId: randomUUID(), quantity: 1 }));
+}
+
+/**
+ * `JSON.stringify(body)` with spaces inserted after the opening brace or bracket until the text is exactly `bytes` UTF-8
+ * bytes long: the same JSON value, padded only with whitespace (as `PublicSearchIT` does for the body limit).
+ */
+export function paddedJson(body: object, bytes: number): string {
+  const text = JSON.stringify(body);
+  const length = Buffer.byteLength(text, 'utf8');
+  if (!Number.isInteger(bytes) || bytes < length) throw new Error('paddedJson cannot shrink a body');
+  return text[0] + ' '.repeat(bytes - length) + text.slice(1);
+}
+
+/** The stored line the pages write when a visitor adds `card` (E7): the shown current price becomes `seenPrice`. */
+export function storedLine(card: Pick<PublicCard, 'id' | 'name' | 'saleUnit' | 'price'>, quantity = 1): StoredLine {
+  return { productId: card.id, quantity, seenPrice: card.price.price, name: card.name, saleUnit: card.saleUnit };
+}
+
+/** The request lines a stored cart is quoted with: only `productId` and `quantity` (E2). */
+export function requestLines(cart: Pick<StoredCart, 'lines'>): QuoteRequestLine[] {
+  return cart.lines.map(({ productId, quantity }) => ({ productId, quantity }));
+}
+
+/** One active, priced Medicine with neutral brand, generic and manufacturer words, so no other search matches it. */
+export function seedCartProduct(admin: ApiActor, categoryId: string, name: string, sellingPrice: string,
+                                mrp: string | null = null, fields: Record<string, unknown> = {}): Promise<Product> {
+  return activeProduct(admin, medicineDraft(categoryId, {
+    name, brandName: `Brand ${word()}`, genericName: `Salt ${word()}`, manufacturer: `Maker ${word()}`, ...fields,
+  }), sellingPrice, mrp);
+}
+
+/** Staff change a Product's prices through the real pricing route (re-reads its version first). */
+export async function repriceProduct(admin: ApiActor, id: string, sellingPrice: string, mrp: string | null = null):
+  Promise<Product> {
+  return priceProduct(admin, await getProduct(admin, id), sellingPrice, mrp);
+}
+
+/** Staff deactivate a Product through the real catalog route (re-reads its version first). */
+export async function deactivateProduct(admin: ApiActor, id: string): Promise<Product> {
+  return updateProduct(admin, await getProduct(admin, id), { active: false });
+}
+
+function isQuotePost(request: Request): boolean {
+  return request.method() === 'POST' && request.url() === apiUrl + cartRoute;
+}
+
+/** The JSON body of a quote request, or `null` when it has none or it is not JSON. */
+export function quoteBody(request: Request): Record<string, unknown> | null {
+  try {
+    const body: unknown = request.postDataJSON();
+    return body !== null && typeof body === 'object' ? body as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The request lines of a quote request body, or `null` when it has no `lines` array. */
+export function quotedLines(body: Record<string, unknown> | null): QuoteRequestLine[] | null {
+  return body !== null && Array.isArray(body.lines) ? body.lines as QuoteRequestLine[] : null;
+}
+
+/**
+ * Waits for the response to a quote POST whose request lines satisfy `match` (any quote by default). Start it before
+ * the action that sends it.
+ */
+export function quoteResponseWhere(page: Page, match: (lines: QuoteRequestLine[]) => boolean = () => true):
+  Promise<Response> {
+  return page.waitForResponse((response) => {
+    const request = response.request();
+    const lines = isQuotePost(request) ? quotedLines(quoteBody(request)) : null;
+    return lines !== null && match(lines);
+  });
+}
+
+/** Whether `lines` carries exactly these `productId → quantity` pairs (ids compared in lower case). */
+export function hasQuantities(lines: QuoteRequestLine[], expected: Record<string, number>): boolean {
+  const actual = Object.fromEntries(lines.map((line) => [String(line.productId).toLowerCase(), line.quantity]));
+  const wanted = Object.fromEntries(Object.entries(expected).map(([id, quantity]) => [id.toLowerCase(), quantity]));
+  return JSON.stringify(Object.entries(actual).sort()) === JSON.stringify(Object.entries(wanted).sort());
+}
+
+export type RecordedQuote = { body: Record<string, unknown> | null };
+
+/** Records every quote POST the page sends (preflights excluded). */
+export function recordQuotes(page: Page): RecordedQuote[] {
+  const requests: RecordedQuote[] = [];
+  page.on('request', (request) => {
+    if (isQuotePost(request)) requests.push({ body: quoteBody(request) });
+  });
+  return requests;
+}
+
+export type QuoteBarrier = { held: Promise<void>; release: () => void; settled: Promise<void> };
+
+/**
+ * Holds every quote POST until `release()`, then forwards it and fulfils the page with the real response if the page
+ * still wants it (copied from `holdSearch`). `held` resolves when a request reached the barrier, `settled` when its
+ * handler finished. Call `release()` in `finally`, and `page.unroute(apiUrl + cartRoute)` before another route.
+ */
+export async function holdQuote(page: Page): Promise<QuoteBarrier> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let reached!: () => void;
+  const held = new Promise<void>((resolve) => { reached = resolve; });
+  let finished!: () => void;
+  const settled = new Promise<void>((resolve) => { finished = resolve; });
+  await page.route(apiUrl + cartRoute, async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    reached();
+    await gate;
+    try {
+      const response = await route.fetch();
+      await route.fulfill({ response });
+    } catch {
+      // The page cancelled the request while it was held.
+    }
+    finished();
+  });
+  return { held, release, settled };
+}
+
+/** Fails the next `times` quote POSTs as a network error, then lets later ones through (copied from `failSearch`). */
+export async function failQuote(page: Page, times: number): Promise<void> {
+  let remaining = times;
+  await page.route(apiUrl + cartRoute, async (route) => {
+    if (route.request().method() === 'POST' && remaining > 0) {
+      remaining -= 1;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+}
+
+/** The parsed `sessionStorage['mediwish.cart']`, or `null` when absent. The page must be on the site origin. */
+export function storedCart(page: Page): Promise<StoredCart | null> {
+  return page.evaluate((key) => {
+    const raw = sessionStorage.getItem(key);
+    return raw === null ? null : JSON.parse(raw) as StoredCart;
+  }, cartStorageKey);
+}
+
+/** The stored `productId → quantity` pairs; `{}` when nothing is stored. Use with `expect.poll` before a reload. */
+export async function storedQuantities(page: Page): Promise<Record<string, number>> {
+  const cart = await storedCart(page);
+  return Object.fromEntries((cart?.lines ?? []).map((line) => [line.productId, line.quantity]));
+}
+
+/** Writes `value` as the stored cart (a string is written verbatim); the caller reloads, since the store caches. */
+export async function writeStoredCart(page: Page, value: unknown): Promise<void> {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  await page.evaluate(([key, raw]) => sessionStorage.setItem(key, raw), [cartStorageKey, text] as const);
+}
+
+/**
+ * Fails on hydration problems as the production build reports them (`next build && next start` prints no development
+ * warning): minified React errors #418, #423 and #425 or any "hydrat…" text in a page error or console error. Other
+ * console errors (for example `net::ERR_FAILED` from `failQuote`) are ignored. Only the matched words are kept.
+ */
+export function watchHydration(page: Page): { expectNone: () => void } {
+  const pattern = /Minified React error #(418|423|425)|hydrat/i;
+  const seen: string[] = [];
+  page.on('pageerror', (error) => {
+    const match = pattern.exec(`${error.name} ${error.message}`);
+    if (match) seen.push(match[0]);
+  });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const match = pattern.exec(message.text());
+    if (match) seen.push(match[0]);
+  });
+  return { expectNone: () => expect(seen, 'no hydration error').toEqual([]) };
+}
+
+/**
+ * The catalog `test` with an automatic hydration guard: every test that uses `page` fails on a production hydration
+ * error (`watchHydration`), as plan T5 requires of every cart page spec. `cartApi.spec.ts` keeps the plain `test`.
+ */
+export const test = catalogTest.extend<{ hydrationGuard: void }>({
+  hydrationGuard: [async ({ page }, use) => {
+    const hydration = watchHydration(page);
+    await use();
+    hydration.expectNone();
+  }, { auto: true }],
+});
+
+/** Collects every uncaught page error name (never its message) for the blocked-storage check. */
+export function watchPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.name));
+  return errors;
+}
+
+/** Makes every `window.sessionStorage` access throw `SecurityError`, as a browser that blocks storage does (T7). */
+export async function blockSessionStorage(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      configurable: true,
+      get() { throw new DOMException('Storage is blocked', 'SecurityError'); },
+    });
+  });
+}
+
+/** Fires `visibilitychange` twice, hidden then visible, as when the visitor returns to the tab (D7). */
+export function returnToTab(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const show = (state: 'hidden' | 'visible') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    show('hidden');
+    show('visible');
+  });
+}
+
+/**
+ * The number shown in the centre of the stepper inside `scope` (its text outside the buttons and inputs), or `null`
+ * when `scope` holds no single stepper. The centre is the count, not a button (R-3).
+ */
+export async function stepperCount(scope: Locator): Promise<number | null> {
+  const stepper = scope.locator('.stepper');
+  if (await stepper.count() !== 1) return null;
+  const text = await stepper.evaluate((element) => Array.from(element.childNodes)
+    .filter((node) => !(node instanceof HTMLButtonElement) && !(node instanceof HTMLInputElement))
+    .map((node) => node.textContent ?? '').join('').trim());
+  // Tolerates screen-reader-only words around the number (e.g. "Quantity 3"), never two numbers.
+  const match = /^\D*(\d+)\D*$/.exec(text);
+  return match ? Number(match[1]) : null;
+}
+
+/** The cart controls of one product card (home offers, category listing or search result) for the Product `name`. */
+export function cardCart(card: Locator, name: string) {
+  return {
+    add: card.getByRole('button', { name: cartCopy.addLabel(name), exact: true }),
+    decrease: card.getByRole('button', { name: cartCopy.decrease(name), exact: true }),
+    increase: card.getByRole('button', { name: cartCopy.increase(name), exact: true }),
+    stepper: card.locator('.stepper'),
+    /** The card's own polite live region (no `role="status"`, §4.6). */
+    live: card.locator('[aria-live="polite"]'),
+    /** The visible `full` text below the button (E9), outside the screen-reader-only live region. */
+    full: card.locator(`xpath=.//*[not(ancestor-or-self::*[@aria-live])][normalize-space(.)="${cartCopy.full}"]`).last(),
+    count: () => stepperCount(card),
+  };
+}
+
+/**
+ * Presses **Add** on `card` and asserts the design behaviour (E9, U-F24): the stepper shows 1 and focus is on
+ * **Increase**. The first assertion is the visible Add button, the predictable red reason before the feature exists.
+ */
+export async function addFromCard(card: Locator, name: string): Promise<void> {
+  const controls = cardCart(card, name);
+  await expect(controls.add, 'the card has an Add button').toBeVisible();
+  await controls.add.click();
+  await expect(controls.increase).toBeFocused();
+  await expect.poll(controls.count).toBe(1);
+  await expect(controls.add).toHaveCount(0);
+}
+
+/** The Product page form (`AddToCartForm`) of the Product `name`. */
+export function productCart(page: Page, name: string) {
+  const main = page.getByRole('main');
+  return {
+    quantity: main.getByLabel(cartCopy.quantity, { exact: true }),
+    add: main.getByRole('button', { name: cartCopy.addToCart, exact: true }),
+    decrease: main.getByRole('button', { name: cartCopy.decrease(name), exact: true }),
+    increase: main.getByRole('button', { name: cartCopy.increase(name), exact: true }),
+    viewCart: main.getByRole('link', { name: cartCopy.viewCart, exact: true }),
+    message: (text: string) => main.getByText(text, { exact: true }).first(),
+  };
+}
+
+/**
+ * Waits until React has claimed `element` during hydration, so typing into a controlled input or clicking a client
+ * button is not lost (precedent `hydrated`, storefrontPages.spec.ts:44; the fiber key is a React internal).
+ */
+export async function waitForHydration(element: Locator): Promise<void> {
+  await expect.poll(() => element.evaluate((node) => Object.keys(node).some((key) => key.startsWith('__reactFiber$'))),
+    'React hydrated the element').toBe(true);
+}
+
+/** Sets the Product page quantity to `quantity` and presses **Add to cart**; asserts the form exists first. */
+export async function addFromProductPage(page: Page, name: string, quantity: number): Promise<void> {
+  const form = productCart(page, name);
+  await expect(form.add, 'the Product page has an Add to cart button').toBeVisible();
+  await waitForHydration(form.quantity);
+  await form.quantity.fill(String(quantity));
+  await form.add.click();
+}
+
+/** Header cart link and `/cart` page locators (plan §4.6; lines are the design's `.line-item`, the summary `.totals`). */
+export function cartUi(page: Page) {
+  const main = page.getByRole('main');
+  const headerLink = page.getByRole('banner').locator(`a[href="${cartPath}"]`);
+  const lines = main.locator('.line-item');
+  const line = (name: string) => lines.filter({ has: page.getByText(name, { exact: true }) });
+  return {
+    main,
+    headerLink,
+    countDot: headerLink.locator('.count-dot'),
+    heading: main.getByRole('heading', { level: 1, name: cartCopy.title, exact: true }),
+    lines,
+    line,
+    lineLink: (name: string) => line(name).getByRole('link', { name, exact: true }),
+    lineImage: (name: string) => line(name).locator('img'),
+    remove: (name: string) => main.getByRole('button', { name: cartCopy.remove(name), exact: true }),
+    decrease: (name: string) => main.getByRole('button', { name: cartCopy.decrease(name), exact: true }),
+    increase: (name: string) => main.getByRole('button', { name: cartCopy.increase(name), exact: true }),
+    count: (name: string) => stepperCount(line(name)),
+    unavailable: (name: string) => line(name).getByText(cartCopy.unavailable, { exact: true }),
+    notice: (name: string, price: string, previous: string) =>
+      main.getByText(cartCopy.priceChanged(name, taka(price), taka(previous)), { exact: true }),
+    notices: main.locator('.alert-warn'),
+    summary: main.locator('.totals'),
+    busy: main.locator('[aria-busy="true"]'),
+    loading: main.getByText(cartCopy.loading, { exact: true }).first(),
+    alert: main.getByRole('alert'),
+    tryAgain: main.getByRole('button', { name: cartCopy.retry, exact: true }),
+    empty: main.getByRole('heading', { name: cartCopy.empty, exact: true }),
+    startShopping: main.getByRole('link', { name: cartCopy.startShopping, exact: true }),
+  };
+}
+
+/** Opens `/cart` and asserts the document status and the `Cart` h1 (the predictable red reason before the route exists). */
+export async function openCart(page: Page): Promise<void> {
+  const response = await page.goto(cartPath);
+  expect(response, 'a response for /cart').not.toBeNull();
+  expect(response!.status(), 'HTTP status of /cart').toBe(200);
+  await expect(cartUi(page).heading).toBeVisible();
+}
+
+/**
+ * The header cart link shows its visible "Cart" label (never icon-only) and the line count: the count dot is hidden at
+ * 0; otherwise it shows `count` and the link's accessible name contains `cart.headerCount`.
+ */
+export async function expectHeaderCount(page: Page, count: number): Promise<void> {
+  const { headerLink, countDot } = cartUi(page);
+  await expect(headerLink, 'the header cart link').toBeVisible();
+  await expect(headerLink).toContainText(cartCopy.headerLink);
+  if (count === 0) {
+    await expect(countDot).toBeHidden();
+    return;
+  }
+  await expect(countDot).toHaveText(String(count));
+  await expect(headerLink).toHaveAccessibleName(new RegExp(`${escaped(cartCopy.headerCount(count))}(?![a-z])`));
+}
+
+/** `label` followed by `amount` (formatted as `৳1,234.50`) somewhere in the summary text. */
+export function summaryRow(label: string, amount: string): RegExp {
+  return new RegExp(`${escaped(label)}\\s*${escaped(taka(amount))}`);
+}
+
+/**
+ * The `/cart` page shows `quote` (I1): each AVAILABLE line by name with "Sale Unit · unit price", its line total and its
+ * quantity, and a summary of **Items** and **You save** equal to the quote. No client arithmetic is assumed.
+ */
+export async function expectCartShows(page: Page, quote: CartQuote): Promise<void> {
+  const ui = cartUi(page);
+  await expect(ui.lines).toHaveCount(quote.lines.length);
+  for (const line of quote.lines) {
+    if (line.status !== 'AVAILABLE') continue;
+    const row = ui.line(line.product!.name);
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(cartCopy.unitPrice(line.product!.saleUnit, taka(line.price!.price)));
+    await expect(row).toContainText(taka(line.lineTotal!));
+    await expect.poll(() => stepperCount(row)).toBe(line.quantity);
+  }
+  await expect(ui.summary).toHaveText(summaryRow(cartCopy.items, quote.summary.items));
+  await expect(ui.summary).toHaveText(summaryRow(cartCopy.youSave, quote.summary.saving));
+}
+
+/** Every locator is visible and at least `minimum` px tall and wide (44 px targets of the frontend guide). */
+export async function expectTargets(controls: Locator[], minimum = 44): Promise<void> {
+  for (const [index, control] of controls.entries()) {
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+    expect(box, `a measurable target ${index}`).not.toBeNull();
+    expect(box!.height, `target ${index} height`).toBeGreaterThanOrEqual(minimum);
+    expect(box!.width, `target ${index} width`).toBeGreaterThanOrEqual(minimum);
+  }
+}
+
+/** Whether `inner`'s box lies entirely inside `outer`'s box (1 px tolerance). */
+export async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
+  const [a, b] = [await inner.boundingBox(), await outer.boundingBox()];
+  if (!a || !b) return false;
+  return a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
+}
+
+/** The document scrolls horizontally by this many pixels (0 when it fits). */
+export function horizontalOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}

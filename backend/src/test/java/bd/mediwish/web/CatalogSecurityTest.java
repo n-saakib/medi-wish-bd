@@ -214,6 +214,64 @@ class CatalogSecurityTest {
     }
 
     @Test
+    void publicCartQuoteMatcherMatchesOnlyPostOnTheExactRouteAndNoBearerRoute() {
+        var quote = new MockHttpServletRequest("POST", "/api/cart/quote");
+        assertThat(SecurityConfiguration.PUBLIC_CART_QUOTE.matches(quote)).isTrue();
+        for (String method : new String[]{"GET", "PUT", "DELETE", "PATCH", "HEAD"}) {
+            assertThat(SecurityConfiguration.PUBLIC_CART_QUOTE.matches(
+                    new MockHttpServletRequest(method, "/api/cart/quote"))).as(method).isFalse();
+        }
+        for (String path : new String[]{"/api/cart/quote/x", "/api/cart", "/api/cart/" + ID, "/api/carts/quote",
+                "/api/user/cart/quote"}) {
+            assertThat(SecurityConfiguration.PUBLIC_CART_QUOTE.matches(new MockHttpServletRequest("POST", path)))
+                    .as(path).isFalse();
+        }
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(quote)).isFalse();
+        assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(quote)).isFalse();
+        assertThat(SecurityConfiguration.CREDENTIAL_ROUTES.matches(quote)).isFalse();
+        assertThat(SecurityConfiguration.PUBLIC_PRODUCT_SEARCH.matches(quote)).isFalse();
+        assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(quote)).isFalse();
+    }
+
+    @Test
+    void publicCartQuoteIsAnonymousWithoutCsrfIgnoresBearerHeadersBoundsTheBodyAndRefusesOtherMethods()
+            throws Exception {
+        try (var context = context()) {
+            var mvc = mvc(context);
+            var users = context.getBean(CurrentUserAuthentication.class);
+            when(users.authenticate("actor")).thenReturn(actor("ADMIN"));
+            for (String bearer : new String[]{"", "Bearer invalid", "Bearer actor"}) {
+                var command = request(HttpMethod.POST, "/api/cart/quote").contentType("application/json")
+                        .content("{\"lines\":[]}");
+                if (!bearer.isEmpty()) command.header("Authorization", bearer);
+                mvc.perform(command).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.accepted").value(true))
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(header().exists("X-Request-ID"))
+                        .andExpect(header().doesNotExist("Set-Cookie"))
+                        .andExpect(header().doesNotExist("WWW-Authenticate"));
+            }
+            org.mockito.Mockito.verifyNoInteractions(users);
+            mvc.perform(request(HttpMethod.POST, "/api/cart/quote").contentType("application/json")
+                            .content("{\"lines\":[]" + " ".repeat(17 * 1024) + "}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                    .andExpect(header().string("Cache-Control", "no-store"));
+            // E4: GET/HEAD fall to deny-by-default; PUT/DELETE/PATCH meet the CSRF filter first.
+            for (var method : new HttpMethod[]{HttpMethod.GET, HttpMethod.HEAD})
+                mvc.perform(request(method, "/api/cart/quote")).andExpect(status().isUnauthorized())
+                        .andExpect(header().string("WWW-Authenticate", "Bearer"));
+            mvc.perform(request(HttpMethod.GET, "/api/cart/quote"))
+                    .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+            for (var method : new HttpMethod[]{HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH})
+                mvc.perform(request(method, "/api/cart/quote").contentType("application/json")
+                                .content("{\"lines\":[]}"))
+                        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                        .andExpect(header().doesNotExist("WWW-Authenticate"));
+            org.mockito.Mockito.verifyNoInteractions(users);
+        }
+    }
+
+    @Test
     void imageRoutesAuthorizeEveryActorBeforeReadingBodiesAndOnlyPublicGetHeadAreAllowed() throws Exception {
         try (var context = context()) {
             var mvc = mvc(context); var users = context.getBean(CurrentUserAuthentication.class);
@@ -335,5 +393,8 @@ class CatalogSecurityTest {
 
         @RequestMapping("/api/products/search")
         Map<String, Boolean> searched() { return Map.of("accepted", true); }
+
+        @RequestMapping("/api/cart/quote")
+        Map<String, Boolean> quoted() { return Map.of("accepted", true); }
     }
 }

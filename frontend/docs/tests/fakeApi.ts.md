@@ -14,6 +14,7 @@ Shared fakes for the unit and mounted tests, so each suite describes only the AP
 - `stalledRoute` — a route that never answers and rejects once the request is aborted, for the operation-timeout tests.
 - `deferred()` — a promise with external `resolve`/`reject`, used to hold a request or response open mid-test.
 - `flushTasks()` — waits one macrotask so every pending promise callback runs.
+- `FakeCartProduct`, `cartQuoteBody(lines, catalog, pricedOn?)` and `cartQuoteRoute(catalog, pricedOn?)` (Ticket 23) — the `200` body of `POST /api/cart/quote` built from a synthetic catalog (exact paisa arithmetic, lower-case ids, UNAVAILABLE lines with explicit nulls, a summary over AVAILABLE lines), and a route that answers each request with it.
 - `installFakeLocks()` — shadows `navigator.locks` (jsdom has none) with a recording exclusive lock that grants requests in order; `names`, `held()` and `restore()` let a test check the lock name, whether a request ran inside it, and put the original back.
 
 ## Use cases

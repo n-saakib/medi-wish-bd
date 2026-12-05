@@ -2,7 +2,7 @@
 
 Source: [`src/storefront/ProductDetailsView.tsx`](../../../src/storefront/ProductDetailsView.tsx)
 
-Server-rendered Product details composition: category breadcrumb, selectable gallery, projected price, Sale Unit, conditional review note and About section. It includes no purchase controls, usage/safety tabs or related row. The route supplies only the strict public projection, and this component adds no local product policy.
+Server-rendered Product details composition: category breadcrumb, selectable gallery, projected price, Sale Unit, the Ticket 23 [`AddToCartForm`](../cart/AddToCartForm.tsx.md) (quantity, **Add to cart**, at the shown price), conditional review note and About section. It includes no usage/safety tabs or related row. The route supplies only the strict public projection, and this component adds no local product policy.
 
 The review note appears whenever `requireValidation` is set, for medicines and Equipment alike, so its `storefront.reviewNote` copy names a "product" rather than a "medicine". This owner decision (2026-10-22) replaces the plan's and `ui-design/product.html`'s medicine-specific wording; it is recorded as a design deviation in the [Ticket 17 E2E report](<../../ticket-17-e2e.md#review-follow-up-2026-10-22>).
 

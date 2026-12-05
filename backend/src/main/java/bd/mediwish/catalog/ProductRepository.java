@@ -43,7 +43,10 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             + "and (d.endsOn is null or d.endsOn >= :today) and (d.productId = p.id or d.categoryId = c.id))")
     List<Product> findDiscountCandidates(@Param("today") LocalDate today);
 
-    /** Search cards: the Products of one result page with their category, so building a card loads nothing lazily. */
+    /**
+     * The listed ids' Products with their category, so building a card loads nothing lazily. Read by search cards
+     * (one result page) and by the guest cart quote, which also needs the inactive and unpriced ones it is sent.
+     */
     @Query("select p from Product p join fetch p.category where p.id in :ids")
     List<Product> findWithCategoryByIdIn(@Param("ids") Collection<UUID> ids);
 

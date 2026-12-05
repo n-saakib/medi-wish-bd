@@ -14,7 +14,7 @@ the editable customer profile with password-confirmed mobile and email changes (
 the saved-address book (Ticket 12), the
 Admin Users and roles pages (Ticket 08), including read-only Admin profile search/detail (Ticket 13) and the staff Product and Category
 catalog pages (Ticket 14), including the existing Product image editor (Ticket 15)
-and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17). Storefront search, cart, orders, the staff
+and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17), storefront search (Ticket 19) and the guest cart (Ticket 23). Orders, the staff
 dashboard and OAuth screens are not implemented in this slice. OTP, emailed
 one-time codes, password reset, email verification and the staff authenticator
 (TOTP MFA and backup codes) are not in the first release.
@@ -378,7 +378,7 @@ One in-flight marker excludes competing profile commands. The provider publishes
 Update this page whenever a route, route group, server/client boundary,
 component, library API, message namespace, network contract or test/tool
 boundary changes. Keep the diagrams aligned with the current source and tested
-behavior. Add future OTP, storefront search, cart or order nodes only when their
+behavior. Add future OTP or order nodes only when their
 implementation and contract are actually introduced.
 
 ## Ticket 15 image flow
@@ -420,7 +420,7 @@ Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.m
 | Class | Calls | Cached |
 | --- | --- | --- |
 | Public catalog data | `GET /api/categories`, `/api/categories/{id}/products?page=`, `/api/products/{id}`, `/api/discounted-products` | Next server data cache, memory only, versioned key, 600 s backstop |
-| Public, always fresh | `GET /api/catalog/version`, `POST /api/products/search`, `GET /api/products/{id}/price` | No (`no-store`) |
+| Public, always fresh | `GET /api/catalog/version`, `POST /api/products/search`, `GET /api/products/{id}/price`, `POST /api/cart/quote` (Ticket 23, sent from the browser) | No (`no-store`) |
 | Public image | `/api/public/product-images/*` | Existing `public, max-age=60` and the image optimizer (unchanged) |
 | Private | `/api/auth/*`, `/api/user/*`, `/api/staff/*`, `/api/admin/*`, future cart/checkout routes | No (`no-store`) |
 | HTML/RSC pages | every site route | No (dynamic; `no-store` header on `/staff`, `/admin`) |
@@ -438,3 +438,9 @@ Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.m
 - Per-key lock: on a miss Next holds an in-process lock per key until the body is read and stored, so concurrent first requests share one upstream read, but if that read is slow every waiter for the key waits (and times out) with it.
 
 **Logging pattern (E9).** `catalogVersion.ts` logs `console.warn('catalog version unavailable; serving uncached')` once per available-to-unavailable transition, held in one module flag; the text is a constant with nothing appended. Next's own `Failed to set fetch cache` warning, printed when an upstream body fails part-way, includes the full fetch URL (with `cv`); it is a framework line outside this rule.
+
+## Ticket 23 guest cart flow
+
+Card or Product page → store → `/cart` → quote. [`cartStore`](src/cart/cartStore.ts.md) is a module-level store read through `useSyncExternalStore` (server snapshot `null`) and mirrored in one `sessionStorage` entry, `mediwish.cart`, holding per line the Product id, quantity and the price, name and Sale Unit last shown. [`ProductCard`](src/storefront/ProductCard.tsx.md) is a shared component without a `'use client'` directive (server pages render it, and so does the client `SearchResults`) and renders the client island [`AddToCartButton`](src/cart/AddToCartButton.tsx.md) with serializable props; [`ProductDetailsView`](src/storefront/ProductDetailsView.tsx.md) renders [`AddToCartForm`](src/cart/AddToCartForm.tsx.md); [`SiteHeader`](src/shell/SiteHeader.tsx.md) renders [`CartLink`](src/cart/CartLink.tsx.md). None of them calls the API.
+
+[`CartView`](src/cart/CartView.tsx.md) on `/cart` sends only ids and quantities through [`cartQuote.ts`](src/lib/cartQuote.ts.md) (anonymous `POST /api/cart/quote`, `credentials: 'omit'`, 256 KiB bound), 300 ms after the lines change, on tab visibility and 5 s after the Asia/Dhaka midnight after `pricedOn` (retried each minute, at most 10 times, while the API still answers the old date); a newer request aborts the older one, and each request has its own generation, so only the answer to the latest one settles the page. The quote must answer the request line for line. All amounts shown are the quote's; `acknowledgePrices` then stores the quoted prices so a change is reported once, and the notice stays for the visit. [`SessionProvider`](src/auth/SessionProvider.tsx.md) calls `clearCart` next to `clearSearch` at sign-out only; an expired session keeps the cart.

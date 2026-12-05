@@ -8,13 +8,13 @@ This directory mirrors the checked-in frontend source and build files. Each page
 
 ## Current frontend flow
 
-Next.js loads `src/app/layout.tsx` as the document shell. It mounts the `next-intl` provider and one `SessionProvider` around three route groups that add no URL segment: `(store)` renders the store header (with the search box) above the home page (`/`), the category directory (`/categories`), Category pages (`/categories/[categoryId]`), Product details (`/products/[productId]`), the Ticket 19 search results page (`/search`), the account page (`/account`), the profile editor (`/account/profile`) and the saved-address book (`/account/addresses`), `(auth)` renders a reduced header above the sign-in (`/sign-in`) and registration (`/register`) pages, and `(staff)` renders the staff header above `/staff`, `/admin/users`, `/admin/users/[userId]` and the Ticket 14 `/staff/products`, `/staff/products/new`, `/staff/products/[productId]`, `/staff/categories` and `/staff/discounts` pages, and the Ticket 21 `/staff/products/import` page. `src/i18n/request.ts` supplies the English messages. Feature code is grouped by feature: `src/auth/` (session provider, redirect rules, sign-in and registration forms, sign-out notice), `src/account/` (account summary, profile editor and saved-address book), `src/staff/` (staff landing), `src/admin/` (role assignment and read-only Admin profile search/detail), `src/catalog/` (Products table, Product editor, image management and pricing, Categories manager and Admin Discounts) and `src/shell/` (headers, logo, icons, alerts, pager focus). `src/lib/api.ts` is the shared HTTP boundary (request defaults, 10-second timeout, bounded `ApiError`) under `src/lib/session.ts`, `src/lib/user.ts`, `src/lib/staff.ts`, `src/lib/adminUsers.ts`, `src/lib/adminProfiles.ts`, `src/lib/profile.ts` and `src/lib/catalog.ts`. `src/lib/health.ts` is the small API health boundary used by the unit tests, the real-backend integration test, and `tools/health-probe.ts`; a controlled-fixture integration test exercises the CLI process and exit-code contract.
+Next.js loads `src/app/layout.tsx` as the document shell. It mounts the `next-intl` provider and one `SessionProvider` around three route groups that add no URL segment: `(store)` renders the store header (with the search box) above the home page (`/`), the category directory (`/categories`), Category pages (`/categories/[categoryId]`), Product details (`/products/[productId]`), the Ticket 19 search results page (`/search`), the Ticket 23 cart (`/cart`), the account page (`/account`), the profile editor (`/account/profile`) and the saved-address book (`/account/addresses`), `(auth)` renders a reduced header above the sign-in (`/sign-in`) and registration (`/register`) pages, and `(staff)` renders the staff header above `/staff`, `/admin/users`, `/admin/users/[userId]` and the Ticket 14 `/staff/products`, `/staff/products/new`, `/staff/products/[productId]`, `/staff/categories` and `/staff/discounts` pages, and the Ticket 21 `/staff/products/import` page. `src/i18n/request.ts` supplies the English messages. Feature code is grouped by feature: `src/auth/` (session provider, redirect rules, sign-in and registration forms, sign-out notice), `src/account/` (account summary, profile editor and saved-address book), `src/cart/` (the Ticket 23 guest cart store, card and Product page controls, header link and `/cart` view), `src/staff/` (staff landing), `src/admin/` (role assignment and read-only Admin profile search/detail), `src/catalog/` (Products table, Product editor, image management and pricing, Categories manager and Admin Discounts) and `src/shell/` (headers, logo, icons, alerts, pager focus). `src/lib/api.ts` is the shared HTTP boundary (request defaults, 10-second timeout, bounded `ApiError`) under `src/lib/session.ts`, `src/lib/user.ts`, `src/lib/staff.ts`, `src/lib/adminUsers.ts`, `src/lib/adminProfiles.ts`, `src/lib/profile.ts` and `src/lib/catalog.ts`. `src/lib/health.ts` is the small API health boundary used by the unit tests, the real-backend integration test, and `tools/health-probe.ts`; a controlled-fixture integration test exercises the CLI process and exit-code contract.
 
 The public store routes render at request time through `connection()` and anonymous catalog reads; auth and staff entry shells are statically generated, while UUID detail routes are dynamic. User data and authorization still resolve through the API in the browser. The access token stays memory-only in `src/lib/session.ts` and the refresh credential is an HttpOnly cookie on the API origin, so the signed-in state is known only in the browser: the provider restores the session once per page load, and `sessionRedirect` holds every redirect until that restore finishes. A refresh `204` means no session and a `401` an expired one, which the sign-in page announces. `/account` sends signed-out visitors to `/sign-in`, but to `/` right after a sign-out, and stays put while sign-out is pending; `/sign-in` and `/register` send a signed-in user to `/staff` when the session has staff access and to `/account` otherwise. Staff access follows the `role` in each sign-in and restore session (`MODERATOR` or `ADMIN` is staff; `CUSTOMER` or `DELIVERY_PERSON` is not), and a session without a known role fails with `INVALID_RESPONSE`. The staff pages send Customer sessions to `/account` and signed-out visitors to `/sign-in`; `/account` also admits a staff session. The store header shows no account link until the restore finishes, then either `Sign in` or the username.
 
 Sign-in and registration keep credentials out of URLs and show bounded error copy; account and staff pages continue through the shared session provider. The staff catalog pages load only for a staff session and use authenticated requests. Admin and Moderator may manage catalog fields and categories; only Admin sees editable Product pricing. The Products page filters and pages summaries with right-aligned numeric money columns and exports every Product matching the applied filters as one CSV or Excel file (Ticket 22); both list pagers use actual returned rows and provide truthful empty-page states with Previous navigation; the editor separates catalog and pricing commands, disables both forms during either save to protect submitted drafts, keeps existing inactive category assignments, handles stale versions and shows change history. The Categories page manages names and active status inline, guards its editor during saves, and replaces outdated rows and paging with loading while the post-save page reloads. Unset amounts use “Not set”; filter and history copy distinguish price requirements and review-flag direction. Catalog grids shrink around maximum-length category options, and table headings anchor their accessible hidden labels so tables scroll within the card at 375 px. The Admin Discounts page manages Product and Category discounts, while Product lists and editors show the server-selected greatest saving and derived history. Each page's mirror describes its behavior and design details.
 
-The session client keeps the access token in memory, refuses off-origin Bearer requests, refreshes and retries one `401`, and serializes cookie mutations. Every API call has a 10-second bound. Staff sign in with a password only and land on `/staff`. Catalog responses project each field and validate required values by history action before rendering, keeping money as decimal strings; a 256 KiB success-body bound accommodates the largest permitted page while error bodies keep the normal 16 KiB bound. Cart and orders remain outside this slice. Emailed codes, password reset, email verification and the staff authenticator are not in the first release.
+The session client keeps the access token in memory, refuses off-origin Bearer requests, refreshes and retries one `401`, and serializes cookie mutations. Every API call has a 10-second bound. Staff sign in with a password only and land on `/staff`. Catalog responses project each field and validate required values by history action before rendering, keeping money as decimal strings; a 256 KiB success-body bound accommodates the largest permitted page while error bodies keep the normal 16 KiB bound. Orders remain outside this slice; the Ticket 23 guest cart lives only in the browser tab and reads its prices from an anonymous quote. Emailed codes, password reset, email verification and the staff authenticator are not in the first release.
 
 `/account/profile` uses the same account guard and loads the caller-owned seven-field profile through `src/lib/profile.ts`. It saves Full name, Email, Mobile, Date of birth and the loaded version, plus the current password, which the form asks for only when the normalized email or the trimmed mobile changes; a mobile change applies immediately. Wrong passwords mark the password field, duplicate and rate-limit errors use bounded alerts, stale saves offer Reload, and closure makes every command read-only. A reducer-owned session generation hides old profile data and ignores late answers from earlier sessions. Email and Date of birth labels explicitly show `(optional)`. Registration uses the accepted username 3–20, mobile 11 and email 254-character input bounds; existing profiles remain readable under the wider legacy response bounds.
 
@@ -350,6 +350,7 @@ The header search box with live suggestions and the `/search` results page (acce
 | `tests/publicCards.test.ts` | [Card projection units](tests/publicCards.test.ts.md) |
 | `tests/productSearch.test.ts` | [Search client units](tests/productSearch.test.ts.md) |
 | `tests/productSearch.integration.test.ts` | [Search client against the real API](tests/productSearch.integration.test.ts.md) |
+| `tests/cartQuote.integration.test.ts` | [Cart quote client against the real API](tests/cartQuote.integration.test.ts.md) |
 | `tests/searchState.test.ts` | [Search store units](tests/searchState.test.ts.md) |
 | `tests/useProductSearch.test.tsx` | [Search hook units](tests/useProductSearch.test.tsx.md) |
 | `tests/HeaderSearch.test.tsx` | [Header box units](tests/HeaderSearch.test.tsx.md) |
@@ -360,7 +361,7 @@ The header search box with live suggestions and the `/search` results page (acce
 
 ## Ticket 17 storefront implementation
 
-The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list (per request; since [Ticket 20](#ticket-20-catalog-data-cache-implementation) the data also comes from Next's in-memory server data cache under the current catalog version, while store routes stay dynamic) and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls, stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
+The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list (per request; since [Ticket 20](#ticket-20-catalog-data-cache-implementation) the data also comes from Next's in-memory server data cache under the current catalog version, while store routes stay dynamic) and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls (Ticket 23 adds them later, see [the guest cart](#ticket-23-guest-cart-implementation)), stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
 
 | Source | Documentation |
 | --- | --- |
@@ -527,3 +528,54 @@ Written test-first on 2026-12-04 and passing against the Ticket 20 implementatio
 | `tests/browser/catalogCacheRegression.spec.ts` | [tests/browser/catalogCacheRegression.spec.ts](tests/browser/catalogCacheRegression.spec.ts.md) — E2E-20-19–24 |
 | `tests/browser/catalogCacheSmoke.spec.ts` | [tests/browser/catalogCacheSmoke.spec.ts](tests/browser/catalogCacheSmoke.spec.ts.md) — E2E-20-25, 26 |
 | `tests/browser/catalogCacheFreshness.spec.ts` | [tests/browser/catalogCacheFreshness.spec.ts](tests/browser/catalogCacheFreshness.spec.ts.md) — E2E-20-27, 31 |
+
+## Ticket 23 guest cart acceptance tests
+
+Browser and helper tests for the anonymous guest cart (`POST /api/cart/quote`, the card and Product page cart actions, the header cart link and `/cart`), written test-first before the feature. The implementation rows are in [Ticket 23 guest cart implementation](#ticket-23-guest-cart-implementation). Coverage, commands and status: [ticket-23-e2e.md](ticket-23-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/cartSupport.test.ts` | [tests/cartSupport.test.ts](tests/cartSupport.test.ts.md) — unit checks of `paddedJson`, stored and request lines, header count copy |
+| `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote contract, storage, barriers and page locators, not a spec |
+| `tests/browser/cartPages.spec.ts` | [tests/browser/cartPages.spec.ts](tests/browser/cartPages.spec.ts.md) — E2E-23-01–04, 07–10 |
+| `tests/browser/cartApi.spec.ts` | [tests/browser/cartApi.spec.ts](tests/browser/cartApi.spec.ts.md) — E2E-23-05 quote contract |
+| `tests/browser/cartOutage.spec.ts` | [tests/browser/cartOutage.spec.ts](tests/browser/cartOutage.spec.ts.md) — E2E-23-06 loading, failure and Try again |
+| `tests/browser/cartRegression.spec.ts` | [tests/browser/cartRegression.spec.ts](tests/browser/cartRegression.spec.ts.md) — R-1–R-5 |
+| `tests/browser/cartSmoke.spec.ts` | [tests/browser/cartSmoke.spec.ts](tests/browser/cartSmoke.spec.ts.md) — T7 smoke |
+| `tests/browser/cartA11y.spec.ts` | [tests/browser/cartA11y.spec.ts](tests/browser/cartA11y.spec.ts.md) — T7 accessibility and blocked storage |
+
+## Ticket 23 guest cart implementation
+
+The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.
+
+| Project file | Documentation |
+| --- | --- |
+| `src/cart/cartStore.ts` | [Cart store](src/cart/cartStore.ts.md) |
+| `src/cart/AddToCartButton.tsx` | [Card Add and stepper](src/cart/AddToCartButton.tsx.md) |
+| `src/cart/AddToCartForm.tsx` | [Product page cart form](src/cart/AddToCartForm.tsx.md) |
+| `src/cart/CartLink.tsx` | [Header cart link](src/cart/CartLink.tsx.md) |
+| `src/cart/CartView.tsx` | [Cart page view](src/cart/CartView.tsx.md) |
+| `src/lib/cartQuote.ts` | [Quote client and projection](src/lib/cartQuote.ts.md) |
+| `src/app/(store)/cart/page.tsx` | [Cart route](<src/app/(store)/cart/page.tsx.md>) |
+| `src/lib/publicCards.ts` | [Browser-safe card projection](src/lib/publicCards.ts.md) — `moneyPattern` exported |
+| `src/storefront/ProductCard.tsx` | [Product card](src/storefront/ProductCard.tsx.md) — Add control |
+| `src/storefront/ProductDetailsView.tsx` | [Details view](src/storefront/ProductDetailsView.tsx.md) — cart form |
+| `src/storefront/HomeOffers.tsx` | [Home offers](src/storefront/HomeOffers.tsx.md) — Add through the card, no source change |
+| `src/storefront/SearchResults.tsx` | [Search results](src/storefront/SearchResults.tsx.md) — Add through the card, no source change |
+| `src/app/(store)/categories/[categoryId]/page.tsx` | [Category page](<src/app/(store)/categories/[categoryId]/page.tsx.md>) — Add through the card, no source change |
+| `src/shell/SiteHeader.tsx` | [Store header](src/shell/SiteHeader.tsx.md) — cart link |
+| `src/auth/SessionProvider.tsx` | [Session provider](src/auth/SessionProvider.tsx.md) — `clearCart` at sign-out |
+| `src/shell/Icon.tsx` | [Shared SVG icons](src/shell/Icon.tsx.md) — `cart`, `minus`, `trash` |
+| `src/app/globals.css` | [Shared styles](src/app/globals.css.md) — cart styles |
+| `messages/en.json` | [English strings](messages/en.json.md) — `cart` namespace, `header.accountNav` |
+| `tests/cartStore.test.ts` | [Cart store units](tests/cartStore.test.ts.md) — U-F1–U-F16 |
+| `tests/cartQuote.test.ts` | [Quote client units](tests/cartQuote.test.ts.md) — U-F17–U-F23 |
+| `tests/AddToCartButton.test.tsx` | [Card control units](tests/AddToCartButton.test.tsx.md) — U-F24–U-F29, U-F49 |
+| `tests/AddToCartForm.test.tsx` | [Product form units](tests/AddToCartForm.test.tsx.md) — U-F30–U-F33 |
+| `tests/CartView.test.tsx` | [Cart page units](tests/CartView.test.tsx.md) — U-F34–U-F46, U-F50–U-F52 |
+| `tests/CartLink.test.tsx` | [Header link units](tests/CartLink.test.tsx.md) — U-F47 |
+| `tests/SessionProvider.test.ts` | [Session provider units](tests/SessionProvider.test.ts.md) — U-F48 |
+| `tests/SiteHeader.test.ts` | [Header units](tests/SiteHeader.test.ts.md) — cart link while restoring |
+| `tests/StorefrontComponents.test.tsx` | [Mounted storefront units](tests/StorefrontComponents.test.tsx.md) — the card's Add button |
+| `tests/HomeOffers.test.tsx` | [Home offers units](tests/HomeOffers.test.tsx.md) — FU-09 Add buttons |
+| `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — fake cart quote |

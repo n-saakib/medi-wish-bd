@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { clearCart } from '../cart/cartStore';
 import { ApiError } from '../lib/api';
 import { authenticatedFetch, restoreSession, signIn, signOut, type SessionClient, type SessionUser } from '../lib/session';
 import { clearSearch } from '../storefront/searchState';
@@ -154,8 +155,10 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
 
   const signOutOfSession = useCallback(async () => {
     sessionChanges.current += 1;
-    // The local session ends whether or not the server confirms, so its search goes now.
+    // The local session ends whether or not the server confirms, so its search and the cart go now. An expired
+    // session keeps the cart: only signing out clears it.
     clearSearch();
+    clearCart();
     dispatch({ type: 'signout-start' });
     try {
       await source.signOut();

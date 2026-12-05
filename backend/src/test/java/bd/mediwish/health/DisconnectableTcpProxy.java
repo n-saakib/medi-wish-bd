@@ -13,8 +13,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Disconnects this test's sessions without stopping the shared PostgreSQL server. */
-final class DisconnectableTcpProxy implements AutoCloseable {
+/**
+ * Disconnects this test's sessions without stopping the shared PostgreSQL server. Public so that integration tests
+ * in other packages (the Ticket 23 cart recovery test) can route an application's database through it.
+ */
+public final class DisconnectableTcpProxy implements AutoCloseable {
     private final String upstreamHost;
     private final int upstreamPort;
     private final ServerSocket listener;
@@ -24,7 +27,7 @@ final class DisconnectableTcpProxy implements AutoCloseable {
     private boolean connected = true;
     private boolean closed;
 
-    DisconnectableTcpProxy(String host, int port) throws IOException {
+    public DisconnectableTcpProxy(String host, int port) throws IOException {
         this(host, port, new ServerSocket(0, 32, InetAddress.getLoopbackAddress()));
     }
 
@@ -38,15 +41,15 @@ final class DisconnectableTcpProxy implements AutoCloseable {
         });
     }
 
-    int port() { return listener.getLocalPort(); }
+    public int port() { return listener.getLocalPort(); }
 
-    synchronized void disconnect() {
+    public synchronized void disconnect() {
         connected = false;
         sockets.forEach(DisconnectableTcpProxy::closeSocket);
         sockets.clear();
     }
 
-    synchronized void reconnect() { connected = true; }
+    public synchronized void reconnect() { connected = true; }
 
     private void acceptConnections() throws IOException {
         while (!listener.isClosed()) {

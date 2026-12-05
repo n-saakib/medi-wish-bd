@@ -42,9 +42,9 @@ test.afterAll(async () => {
   await http?.dispose();
 });
 
-type Stop = { inOffers: boolean; index: number; isName: boolean; isTile: boolean; visibleFocus: boolean };
+type Stop = { inOffers: boolean; index: number; isName: boolean; isAdd: boolean; isTile: boolean; visibleFocus: boolean };
 
-test('E2E-18-16 Tab reaches each Offers card once, in order, with visible focus; Enter opens the Product; no purchase control',
+test('E2E-18-16 Tab reaches each Offers card once, in order, with visible focus; Enter opens the Product; only the one Add',
   t7, async ({ page }) => {
     const view = storefront(page);
     const offers = homeOffers(page);
@@ -62,17 +62,21 @@ test('E2E-18-16 Tab reaches each Offers card once, in order, with visible focus;
           inOffers: element?.closest('section#offers') != null,
           index: card ? Array.from(document.querySelectorAll('section#offers article')).indexOf(card) : -1,
           isName: element?.matches('a.name') ?? false,
+          isAdd: (element?.matches('button') ?? false) && /^Add .+ to cart$/.test(element?.getAttribute('aria-label') ?? ''),
           isTile: element?.matches('.cat-tile') ?? false,
           visibleFocus: style !== null && style.outlineStyle === 'solid' && Number.parseFloat(style.outlineWidth) >= 3
             && style.outlineColor === 'rgb(227, 155, 46)',
         };
       });
       recorded.push(stop);
-      if (stop.inOffers && stop.index === 4) break;
+      if (stop.inOffers && stop.index === 4 && stop.isAdd) break;
     }
     const stops = recorded.filter((stop) => stop.inOffers);
-    expect(stops.map((stop) => stop.index), 'each Offers card once, in order').toEqual([0, 1, 2, 3, 4]);
-    for (const stop of stops) expect(stop, 'the name link with visible focus').toMatchObject({ isName: true, visibleFocus: true });
+    // Ticket 23: each card has two stops, its name link and then its Add button (D3/E10).
+    expect(stops.map((stop) => [stop.index, stop.isName ? 'name' : stop.isAdd ? 'add' : 'other']),
+      'each Offers card once, in order: its name link, then its Add button').toEqual(
+      [0, 1, 2, 3, 4].flatMap((index) => [[index, 'name'], [index, 'add']]));
+    for (const stop of stops) expect(stop.visibleFocus, 'visible focus on every Offers stop').toBe(true);
     const firstOffer = recorded.findIndex((stop) => stop.inOffers);
     expect(recorded.slice(firstOffer).some((stop) => stop.isTile), 'every category tile before the Offers').toBe(false);
 
@@ -90,7 +94,11 @@ test('E2E-18-16 Tab reaches each Offers card once, in order, with visible focus;
 
     await openStorefront(page, '/');
     await expect(offers.cards).toHaveCount(5);
-    await expect(offers.section.locator('button, input, select, textarea')).toHaveCount(0);
+    const offerButtons = await offers.section.locator('button').evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute('aria-label')));
+    expect(offerButtons, 'exactly one Add per offer card, in order').toEqual(
+      products.map((product) => `Add ${product.name} to cart`));
+    await expect(offers.section.locator('input, select, textarea')).toHaveCount(0);
     await expect(offers.section.getByRole('link', { name: /add to cart|buy now|checkout|purchase/i })).toHaveCount(0);
     await expect(offers.section.locator('a[href*="/cart"], a[href*="/checkout"]')).toHaveCount(0);
     expect(await offers.section.innerText()).not.toMatch(/stock|availab|add to cart/i);

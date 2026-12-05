@@ -3,11 +3,15 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
+import { CartLink } from '../cart/CartLink';
 import { HeaderSearch } from '../storefront/HeaderSearch';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 
-/** Store header: logo, the search box, then a Sign in link, or the signed-in username linking to the account page. */
+/**
+ * Store header: logo, the search box, then a Sign in link, or the signed-in username linking to the account page, and
+ * the cart link, which shows even while the session restores.
+ */
 export function SiteHeader() {
   const t = useTranslations('header');
   const { profile, restoring } = useSession();
@@ -22,6 +26,7 @@ export function SiteHeader() {
               <Icon name="user" /><span className="label-text">{profile ? profile.username : t('signIn')}</span>
             </Link>
           )}
+          <CartLink />
         </nav>
       </div>
     </header>

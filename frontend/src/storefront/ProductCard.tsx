@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { AddToCartButton } from '../cart/AddToCartButton';
 import { formatTaka } from '../lib/catalog';
 import { imageAlt, productImageSrc } from '../lib/productImages';
 import type { PublicCard } from '../lib/storefront';
@@ -30,6 +31,7 @@ export function ProductCard({ product }: { product: PublicCard }) {
       {product.genericName && <span className="generic">{product.genericName}</span>}
       <span className="unit">{product.saleUnit}</span>
       <PriceBlock price={product.price} size="card" showBadge={false} />
+      <AddToCartButton productId={product.id} name={product.name} saleUnit={product.saleUnit} price={product.price.price} />
     </article>
   );
 }
