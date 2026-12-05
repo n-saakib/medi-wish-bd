@@ -17,11 +17,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 20 changeset {@code 022-catalog-version} on an empty schema and as an upgrade from {@code 021-catalog-imports}. */
+/** Ticket 20 changeset {@code 022-catalog-version} on an empty schema and as an upgrade from {@code 022-catalog-import-derived-cells} (Ticket 22.01), the changeset before it. */
 @Tag("integration") @Tag("migration")
 class CatalogVersionMigrationIT {
     static final String CHANGESET = "022-catalog-version";
-    static final String PREVIOUS = "021-catalog-imports";
+    static final String PREVIOUS = "022-catalog-import-derived-cells";
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void emptyAndOccupiedSchemasGetOneVersionRowAtZero(boolean occupied) throws Exception {
