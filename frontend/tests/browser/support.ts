@@ -35,10 +35,14 @@ export function unauthorizedLine(path: string): string {
  * Records what a page writes to the developer console and what it is answered: console errors as `path text`, and as
  * `status METHOD path` every API response (CORS preflights left out) plus any other response with status 400 or
  * higher. `expectSeen` waits until exactly the expected entries were recorded, then clears them for the next step.
+ *
+ * Responses whose path satisfies `apart` are kept in their own list, compared with `expected.apart` (none when
+ * omitted). Use it for a request that runs beside the ones under test, so its position among them is not fixed.
  */
-export function watchPage(page: Page) {
+export function watchPage(page: Page, apart: (path: string) => boolean = () => false) {
   const consoleErrors: string[] = [];
   const responses: string[] = [];
+  const aside: string[] = [];
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const { url } = message.location();
@@ -47,13 +51,15 @@ export function watchPage(page: Page) {
   page.on('response', (response) => {
     const method = response.request().method();
     if (method === 'OPTIONS' || (!response.url().startsWith(apiUrl) && response.status() < 400)) return;
-    responses.push(`${response.status()} ${method} ${new URL(response.url()).pathname}`);
+    const path = new URL(response.url()).pathname;
+    (apart(path) ? aside : responses).push(`${response.status()} ${method} ${path}`);
   });
   return {
-    async expectSeen(expected: { consoleErrors: string[]; responses: string[] }): Promise<void> {
-      await expect.poll(() => ({ consoleErrors, responses })).toEqual(expected);
+    async expectSeen(expected: { consoleErrors: string[]; responses: string[]; apart?: string[] }): Promise<void> {
+      await expect.poll(() => ({ consoleErrors, responses, apart: aside })).toEqual({ apart: [], ...expected });
       consoleErrors.length = 0;
       responses.length = 0;
+      aside.length = 0;
     },
   };
 }

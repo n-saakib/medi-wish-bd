@@ -350,6 +350,12 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .cart-error, .cart-notices { display: grid; gap: 10px; margin-bottom: 16px; }
 .cart-notices:empty { margin-bottom: 0; }
 .cart-error .btn { justify-self: start; }
+.cart-notices .alert p { overflow-wrap: anywhere; }
+/* A closing account's controls stay focusable (aria-disabled) and look disabled. */
+.stepper button[aria-disabled="true"], .icon-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.btn[aria-busy="true"] { cursor: progress; }
+.cart-prompt { margin-top: 4px; }
+.cart-prompt a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .split { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
 .sticky { position: sticky; top: 88px; }
 .line-item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }

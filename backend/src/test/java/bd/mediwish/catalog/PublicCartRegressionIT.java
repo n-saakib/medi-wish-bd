@@ -94,6 +94,7 @@ class PublicCartRegressionIT {
             quote(api, valid);                                                                   // status first
 
             String before = fingerprints(api);
+            assertThat(cartRows(api)).as("account cart rows before").isZero();
             quote(api, valid);
             quote(api, cart(List.of()));
             var invalid = new ArrayList<Object>(invalidBodies(v, word()));
@@ -101,11 +102,14 @@ class PublicCartRegressionIT {
             for (Object body : invalid) assertError(post(api, body), 400, "INVALID_REQUEST");
             assertError(postTextPlain(api, valid), 415, "INVALID_REQUEST");
             assertThat(fingerprints(api)).as("no table changed").isEqualTo(before);
-            // E1: the API stores no cart. Ticket 24 adds an account cart table and must narrow this check to the
-            // guest quote (recorded in 23-deferred-work.md).
-            assertThat(api.database().single("SELECT count(*) FROM information_schema.tables "
-                    + "WHERE table_schema = current_schema() AND table_name LIKE '%cart%'", Long.class)).isZero();
+            // E1: the guest quote stores no cart. Ticket 24's account cart tables exist but stay empty.
+            assertThat(cartRows(api)).as("account cart rows after").isZero();
         }
+    }
+
+    private static long cartRows(DiscountTestApi api) throws Exception {
+        return api.database().single("SELECT (SELECT count(*) FROM cart_lines) + (SELECT count(*) FROM cart_merges)",
+                Long.class);
     }
 
     // R-3

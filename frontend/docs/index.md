@@ -8,13 +8,13 @@ This directory mirrors the checked-in frontend source and build files. Each page
 
 ## Current frontend flow
 
-Next.js loads `src/app/layout.tsx` as the document shell. It mounts the `next-intl` provider and one `SessionProvider` around three route groups that add no URL segment: `(store)` renders the store header (with the search box) above the home page (`/`), the category directory (`/categories`), Category pages (`/categories/[categoryId]`), Product details (`/products/[productId]`), the Ticket 19 search results page (`/search`), the Ticket 23 cart (`/cart`), the account page (`/account`), the profile editor (`/account/profile`) and the saved-address book (`/account/addresses`), `(auth)` renders a reduced header above the sign-in (`/sign-in`) and registration (`/register`) pages, and `(staff)` renders the staff header above `/staff`, `/admin/users`, `/admin/users/[userId]` and the Ticket 14 `/staff/products`, `/staff/products/new`, `/staff/products/[productId]`, `/staff/categories` and `/staff/discounts` pages, and the Ticket 21 `/staff/products/import` page. `src/i18n/request.ts` supplies the English messages. Feature code is grouped by feature: `src/auth/` (session provider, redirect rules, sign-in and registration forms, sign-out notice), `src/account/` (account summary, profile editor and saved-address book), `src/cart/` (the Ticket 23 guest cart store, card and Product page controls, header link and `/cart` view), `src/staff/` (staff landing), `src/admin/` (role assignment and read-only Admin profile search/detail), `src/catalog/` (Products table, Product editor, image management and pricing, Categories manager and Admin Discounts) and `src/shell/` (headers, logo, icons, alerts, pager focus). `src/lib/api.ts` is the shared HTTP boundary (request defaults, 10-second timeout, bounded `ApiError`) under `src/lib/session.ts`, `src/lib/user.ts`, `src/lib/staff.ts`, `src/lib/adminUsers.ts`, `src/lib/adminProfiles.ts`, `src/lib/profile.ts` and `src/lib/catalog.ts`. `src/lib/health.ts` is the small API health boundary used by the unit tests, the real-backend integration test, and `tools/health-probe.ts`; a controlled-fixture integration test exercises the CLI process and exit-code contract.
+Next.js loads `src/app/layout.tsx` as the document shell. It mounts the `next-intl` provider and one `SessionProvider` around three route groups that add no URL segment: `(store)` renders the store header (with the search box) above the home page (`/`), the category directory (`/categories`), Category pages (`/categories/[categoryId]`), Product details (`/products/[productId]`), the Ticket 19 search results page (`/search`), the Ticket 23 cart (`/cart`), the account page (`/account`), the profile editor (`/account/profile`) and the saved-address book (`/account/addresses`), `(auth)` renders a reduced header above the sign-in (`/sign-in`) and registration (`/register`) pages, and `(staff)` renders the staff header above `/staff`, `/admin/users`, `/admin/users/[userId]` and the Ticket 14 `/staff/products`, `/staff/products/new`, `/staff/products/[productId]`, `/staff/categories` and `/staff/discounts` pages, and the Ticket 21 `/staff/products/import` page. `src/i18n/request.ts` supplies the English messages. Feature code is grouped by feature: `src/auth/` (session provider, redirect rules, sign-in and registration forms, sign-out notice), `src/account/` (account summary, profile editor and saved-address book), `src/cart/` (the Ticket 23 guest cart store, the Ticket 24 account cart store, its sync and merge notice, card and Product page controls, header link and `/cart` view), `src/staff/` (staff landing), `src/admin/` (role assignment and read-only Admin profile search/detail), `src/catalog/` (Products table, Product editor, image management and pricing, Categories manager and Admin Discounts) and `src/shell/` (headers, logo, icons, alerts, pager focus). `src/lib/api.ts` is the shared HTTP boundary (request defaults, 10-second timeout, bounded `ApiError`) under `src/lib/session.ts`, `src/lib/user.ts`, `src/lib/staff.ts`, `src/lib/adminUsers.ts`, `src/lib/adminProfiles.ts`, `src/lib/profile.ts` and `src/lib/catalog.ts`. `src/lib/health.ts` is the small API health boundary used by the unit tests, the real-backend integration test, and `tools/health-probe.ts`; a controlled-fixture integration test exercises the CLI process and exit-code contract.
 
 The public store routes render at request time through `connection()` and anonymous catalog reads; auth and staff entry shells are statically generated, while UUID detail routes are dynamic. User data and authorization still resolve through the API in the browser. The access token stays memory-only in `src/lib/session.ts` and the refresh credential is an HttpOnly cookie on the API origin, so the signed-in state is known only in the browser: the provider restores the session once per page load, and `sessionRedirect` holds every redirect until that restore finishes. A refresh `204` means no session and a `401` an expired one, which the sign-in page announces. `/account` sends signed-out visitors to `/sign-in`, but to `/` right after a sign-out, and stays put while sign-out is pending; `/sign-in` and `/register` send a signed-in user to `/staff` when the session has staff access and to `/account` otherwise. Staff access follows the `role` in each sign-in and restore session (`MODERATOR` or `ADMIN` is staff; `CUSTOMER` or `DELIVERY_PERSON` is not), and a session without a known role fails with `INVALID_RESPONSE`. The staff pages send Customer sessions to `/account` and signed-out visitors to `/sign-in`; `/account` also admits a staff session. The store header shows no account link until the restore finishes, then either `Sign in` or the username.
 
 Sign-in and registration keep credentials out of URLs and show bounded error copy; account and staff pages continue through the shared session provider. The staff catalog pages load only for a staff session and use authenticated requests. Admin and Moderator may manage catalog fields and categories; only Admin sees editable Product pricing. The Products page filters and pages summaries with right-aligned numeric money columns and exports every Product matching the applied filters as one CSV or Excel file (Ticket 22); both list pagers use actual returned rows and provide truthful empty-page states with Previous navigation; the editor separates catalog and pricing commands, disables both forms during either save to protect submitted drafts, keeps existing inactive category assignments, handles stale versions and shows change history. The Categories page manages names and active status inline, guards its editor during saves, and replaces outdated rows and paging with loading while the post-save page reloads. Unset amounts use “Not set”; filter and history copy distinguish price requirements and review-flag direction. Catalog grids shrink around maximum-length category options, and table headings anchor their accessible hidden labels so tables scroll within the card at 375 px. The Admin Discounts page manages Product and Category discounts, while Product lists and editors show the server-selected greatest saving and derived history. Each page's mirror describes its behavior and design details.
 
-The session client keeps the access token in memory, refuses off-origin Bearer requests, refreshes and retries one `401`, and serializes cookie mutations. Every API call has a 10-second bound. Staff sign in with a password only and land on `/staff`. Catalog responses project each field and validate required values by history action before rendering, keeping money as decimal strings; a 256 KiB success-body bound accommodates the largest permitted page while error bodies keep the normal 16 KiB bound. Orders remain outside this slice; the Ticket 23 guest cart lives only in the browser tab and reads its prices from an anonymous quote. Emailed codes, password reset, email verification and the staff authenticator are not in the first release.
+The session client keeps the access token in memory, refuses off-origin Bearer requests, refreshes and retries one `401`, and serializes cookie mutations. Every API call has a 10-second bound. Staff sign in with a password only and land on `/staff`. Catalog responses project each field and validate required values by history action before rendering, keeping money as decimal strings; a 256 KiB success-body bound accommodates the largest permitted page while error bodies keep the normal 16 KiB bound. Orders remain outside this slice; the Ticket 23 guest cart lives only in the browser tab and reads its prices from an anonymous quote, and since Ticket 24 a signed-in Customer uses the account cart on the API, into which the tab's guest cart is merged once at sign-in. Emailed codes, password reset, email verification and the staff authenticator are not in the first release.
 
 `/account/profile` uses the same account guard and loads the caller-owned seven-field profile through `src/lib/profile.ts`. It saves Full name, Email, Mobile, Date of birth and the loaded version, plus the current password, which the form asks for only when the normalized email or the trimmed mobile changes; a mobile change applies immediately. Wrong passwords mark the password field, duplicate and rate-limit errors use bounded alerts, stale saves offer Reload, and closure makes every command read-only. A reducer-owned session generation hides old profile data and ignores late answers from earlier sessions. Email and Date of birth labels explicitly show `(optional)`. Registration uses the accepted username 3–20, mobile 11 and email 254-character input bounds; existing profiles remain readable under the wider legacy response bounds.
 
@@ -361,7 +361,7 @@ The header search box with live suggestions and the `/search` results page (acce
 
 ## Ticket 17 storefront implementation
 
-The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list (per request; since [Ticket 20](#ticket-20-catalog-data-cache-implementation) the data also comes from Next's in-memory server data cache under the current catalog version, while store routes stay dynamic) and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls (Ticket 23 adds them later, see [the guest cart](#ticket-23-guest-cart-implementation)), stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
+The server-rendered storefront uses the anonymous public catalog API. Category navigation and the home grid share one request-cached list (per request; since [Ticket 20](#ticket-20-catalog-data-cache-implementation) the data also comes from Next's in-memory server data cache under the current catalog version, while store routes stay dynamic) and hide on failure; the category directory, category pages and Product details propagate API failures to the generic retry boundary. It adds no cart controls (Ticket 23 adds them later, see [the guest cart](#ticket-23-guest-cart-implementation) and [the account cart](#ticket-24-account-cart-implementation)), stock claims, related Products or medicine-use guidance; the homepage Offers section is [Ticket 18](#ticket-18-homepage-offers-implementation).
 
 | Source | Documentation |
 | --- | --- |
@@ -535,14 +535,28 @@ Browser and helper tests for the anonymous guest cart (`POST /api/cart/quote`, t
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/cartSupport.test.ts` | [tests/cartSupport.test.ts](tests/cartSupport.test.ts.md) — unit checks of `paddedJson`, stored and request lines, header count copy |
-| `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote contract, storage, barriers and page locators, not a spec |
+| `tests/cartSupport.test.ts` | [tests/cartSupport.test.ts](tests/cartSupport.test.ts.md) — unit checks of `paddedJson`, stored and request lines, header count copy and the Ticket 24 helpers |
+| `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote and account-cart contracts, storage, barriers and page locators, not a spec |
 | `tests/browser/cartPages.spec.ts` | [tests/browser/cartPages.spec.ts](tests/browser/cartPages.spec.ts.md) — E2E-23-01–04, 07–10 |
 | `tests/browser/cartApi.spec.ts` | [tests/browser/cartApi.spec.ts](tests/browser/cartApi.spec.ts.md) — E2E-23-05 quote contract |
 | `tests/browser/cartOutage.spec.ts` | [tests/browser/cartOutage.spec.ts](tests/browser/cartOutage.spec.ts.md) — E2E-23-06 loading, failure and Try again |
 | `tests/browser/cartRegression.spec.ts` | [tests/browser/cartRegression.spec.ts](tests/browser/cartRegression.spec.ts.md) — R-1–R-5 |
 | `tests/browser/cartSmoke.spec.ts` | [tests/browser/cartSmoke.spec.ts](tests/browser/cartSmoke.spec.ts.md) — T7 smoke |
 | `tests/browser/cartA11y.spec.ts` | [tests/browser/cartA11y.spec.ts](tests/browser/cartA11y.spec.ts.md) — T7 accessibility and blocked storage |
+
+## Ticket 24 account cart acceptance tests
+
+Browser and helper tests for the account cart (`/api/user/me/cart`) and the merge of a guest cart at sign-in, written test-first on 2026-12-05 before the feature. Helpers are in `tests/browser/cartSupport.ts` and their unit checks in `tests/cartSupport.test.ts` (rows above). Coverage, commands and status: [ticket-24-e2e.md](ticket-24-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/browser/accountCartPages.spec.ts` | [tests/browser/accountCartPages.spec.ts](tests/browser/accountCartPages.spec.ts.md) — E2E-24-01–06, 08 |
+| `tests/browser/accountCartOutage.spec.ts` | [tests/browser/accountCartOutage.spec.ts](tests/browser/accountCartOutage.spec.ts.md) — E2E-24-07 failures, retry and loading |
+| `tests/browser/accountCartApi.spec.ts` | [tests/browser/accountCartApi.spec.ts](tests/browser/accountCartApi.spec.ts.md) — E2E-24-09 contract |
+| `tests/browser/accountCartRegression.spec.ts` | [tests/browser/accountCartRegression.spec.ts](tests/browser/accountCartRegression.spec.ts.md) — R-1–R-3, S-2, Rec-4, E4, E13 |
+| `tests/browser/accountCartSmoke.spec.ts` | [tests/browser/accountCartSmoke.spec.ts](tests/browser/accountCartSmoke.spec.ts.md) — T7 smoke |
+| `tests/browser/accountCartA11y.spec.ts` | [tests/browser/accountCartA11y.spec.ts](tests/browser/accountCartA11y.spec.ts.md) — T7 accessibility and blocked storage |
+| `docs/ticket-24-e2e.md` | [ticket-24-e2e.md](ticket-24-e2e.md) — coverage map, commands, red-run record and open points |
 
 ## Ticket 23 guest cart implementation
 
@@ -579,3 +593,35 @@ The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add
 | `tests/StorefrontComponents.test.tsx` | [Mounted storefront units](tests/StorefrontComponents.test.tsx.md) — the card's Add button |
 | `tests/HomeOffers.test.tsx` | [Home offers units](tests/HomeOffers.test.tsx.md) — FU-09 Add buttons |
 | `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — fake cart quote |
+
+## Ticket 24 account cart implementation
+
+The signed-in cart (24.T3): while a Customer is signed in, every cart control, the header count and `/cart` use the account cart on `/api/user/me/cart`; the tab's guest cart is merged into it once per session at sign-in, and the outcome is shown once on `/cart` ([flow](code-architecture.md#ticket-24-account-cart-flow)). Signed out, the Ticket 23 guest cart is unchanged apart from a **Sign in** prompt under the `/cart` summary.
+
+| Source | Documentation |
+|---|---|
+| `src/cart/accountCartStore.ts` | [Account cart store](src/cart/accountCartStore.ts.md) |
+| `src/cart/AccountCartSync.tsx` | [Account cart sync](src/cart/AccountCartSync.tsx.md) |
+| `src/cart/useCart.ts` | [Active cart hook](src/cart/useCart.ts.md) |
+| `src/cart/mergeNotice.ts` | [Merge notice](src/cart/mergeNotice.ts.md) |
+| `src/lib/accountCart.ts` | [Account cart client and projection](src/lib/accountCart.ts.md) |
+| `src/cart/cartStore.ts` | [Cart store](src/cart/cartStore.ts.md) — storage version 2 and merge id |
+| `src/cart/CartView.tsx` | [Cart page view](src/cart/CartView.tsx.md) — account view, sign-in prompt |
+| `src/cart/AddToCartButton.tsx` | [Card Add and stepper](src/cart/AddToCartButton.tsx.md) — active cart, failure note |
+| `src/cart/AddToCartForm.tsx` | [Product page cart form](src/cart/AddToCartForm.tsx.md) — active cart, failure reason |
+| `src/cart/CartLink.tsx` | [Header cart link](src/cart/CartLink.tsx.md) — active cart count |
+| `src/lib/cartQuote.ts` | [Quote client and projection](src/lib/cartQuote.ts.md) — `projectCartLines` |
+| `src/auth/SessionProvider.tsx` | [Session provider](src/auth/SessionProvider.tsx.md) — merge notice cleared, `useOptionalSession` |
+| `src/app/layout.tsx` | [Root layout](src/app/layout.tsx.md) — `AccountCartSync` |
+| `src/app/globals.css` | [Shared styles](src/app/globals.css.md) — sign-in prompt, `aria-disabled` controls |
+| `messages/en.json` | [English strings](messages/en.json.md) — account cart strings |
+| `tests/accountCart.test.ts` | [Account cart client units](tests/accountCart.test.ts.md) — T24 U-F6–U-F9 |
+| `tests/accountCart.integration.test.ts` | [Account cart client against the real API](tests/accountCart.integration.test.ts.md) — T5 anonymous `401` and signed-in empty cart |
+| `tests/accountCartStore.test.ts` | [Account cart store units](tests/accountCartStore.test.ts.md) — T24 U-F10–U-F20 |
+| `tests/mergeNotice.test.ts` | [Merge notice units](tests/mergeNotice.test.ts.md) — T24 U-F21–U-F23 |
+| `tests/useCart.test.tsx` | [Active cart and sync units](tests/useCart.test.tsx.md) — T24 U-F24–U-F28 |
+| `tests/accountCartView.test.tsx` | [Signed-in cart UI units](tests/accountCartView.test.tsx.md) — T24 U-F29–U-F40 |
+| `tests/cartStore.test.ts` | [Cart store units](tests/cartStore.test.ts.md) — T24 U-F1–U-F5 |
+| `tests/CartView.test.tsx` | [Cart page units](tests/CartView.test.tsx.md) — sign-in prompt |
+| `tests/SessionProvider.test.ts` | [Session provider units](tests/SessionProvider.test.ts.md) — T24 U-F41 |
+| `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — fake account cart server |

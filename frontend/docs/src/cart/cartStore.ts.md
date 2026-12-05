@@ -18,6 +18,8 @@ The guest cart (Ticket 23, D1, D2, E7): one module-level client store kept in me
 
 Exports also `cartStorageKey`, `maxCartLines` (50), `maxLineQuantity` (99) and the types `CartLine`, `ShownProduct`, `AddOutcome`.
 
+**Ticket 24 (E2, E3).** The entry is now saved as `{"v":2,"mergeId","lines"}`; a version 1 value is still read (with no merge id) and another version is an empty cart. `readMergeId()` returns the stored id or `null` (a malformed one reads as `null`); `ensureMergeId()` creates one with `crypto.randomUUID()` and saves it before returning, so a merge is never sent with an unsaved id. Adding, changing or removing a line saves a new id (the selection changed); `acknowledgePrices` keeps it. `clearCart()` and `resetCartForTests()` forget it. Signed in, the controls use the [account cart](accountCartStore.ts.md) instead, through [`useActiveCart`](useCart.ts.md); this store keeps the guest lines until they are merged.
+
 ## Verification
 
 [`cartStore.test.ts`](../../tests/cartStore.test.ts.md) (U-F1–U-F16).

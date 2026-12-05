@@ -116,6 +116,29 @@ class PublicCartRequestsTest {
         assertInvalid(lines("{\"productId\":\"" + ID + "\",\"quantity\":null}"));
     }
 
+    // Ticket 24 E14: the extracted statics the account cart shares apply the same rules as parse.
+    @Test
+    void extractedLinesAndQuantityApplyTheQuoteRules() {
+        assertThat(PublicCartRequests.lines(json.readTree("[" + line(ID.toUpperCase(Locale.ROOT), 4) + "]")))
+                .containsExactly(new PublicCartRequests.Line(UUID.fromString(ID), 4));
+        assertThat(PublicCartRequests.lines(json.readTree("[]"))).isEmpty();
+        for (String lines : new String[]{"null", "{}", "\"x\"", "[" + line(ID, 1) + "," + line(ID, 2) + "]",
+                "[{\"productId\":\"" + ID + "\",\"quantity\":1,\"price\":\"1.00\"}]"}) {
+            assertThat(catchThrowableOfType(InvalidCatalogException.class,
+                    () -> PublicCartRequests.lines(json.readTree(lines)))).as(lines).isNotNull();
+        }
+        assertThat(catchThrowableOfType(InvalidCatalogException.class, () -> PublicCartRequests.lines(null)))
+                .isNotNull();
+        assertThat(PublicCartRequests.quantity(json.readTree("{\"quantity\":99}"))).isEqualTo(99);
+        for (String quantity : new String[]{"0", "100", "\"2\"", "2.0", "null"}) {
+            assertThat(catchThrowableOfType(InvalidCatalogException.class,
+                    () -> PublicCartRequests.quantity(json.readTree("{\"quantity\":" + quantity + "}"))))
+                    .as(quantity).isNotNull();
+        }
+        assertThat(catchThrowableOfType(InvalidCatalogException.class,
+                () -> PublicCartRequests.quantity(json.readTree("{}")))).isNotNull();
+    }
+
     @Test
     void failuresNeverCarryTheInput() {
         String secret = "Secretmedicine";

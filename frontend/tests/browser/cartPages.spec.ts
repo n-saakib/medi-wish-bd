@@ -12,7 +12,7 @@ import { homeOffers, resetOffers } from './homeOffersSupport';
 import { validPng } from './imageFixtures';
 import { uploadImage } from './productImageSupport';
 import { openSearch, searchResponse, searchUi, seedSearchCatalog, settle, typeQuery, word } from './searchSupport';
-import { openStorefront, pageTitle, publicCatalog, serverHtml, storefront, taka } from './storefrontSupport';
+import { lowerUuid, openStorefront, pageTitle, publicCatalog, serverHtml, storefront, taka } from './storefrontSupport';
 import { apiUrl, frontendUrl, tableFingerprints } from './testApi';
 
 /**
@@ -79,7 +79,8 @@ test.describe('E2E-23-01 one cart action on every purchasing surface', () => {
 
       await expect.poll(() => storedQuantities(page)).toEqual({ [a.id]: 1, [b.id]: 1, [c.id]: 1, [d.id]: 2 });
       const stored = await cartOf(page);
-      expect(stored.v).toBe(1);
+      expect(stored.v, 'every write is v2 (Ticket 24 E3)').toBe(2);
+      expect(stored.mergeId, 'with the merge id of this selection (Ticket 24 E2)').toMatch(lowerUuid);
       expect(stored.lines).toEqual([
         { productId: a.id, quantity: 1, seenPrice: '27.00', name: a.name, saleUnit: 'Strip of 10 tablets' },
         { productId: b.id, quantity: 1, seenPrice: '1150.00', name: b.name, saleUnit: 'Box of 50 strips' },

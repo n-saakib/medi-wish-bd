@@ -2,7 +2,6 @@ package bd.mediwish.catalog;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,11 +43,6 @@ final class PublicCartViews {
     static String money(BigDecimal value) {
         return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
-}
-
-/** Lines in request order; {@code pricedOn} is the Asia/Dhaka date every price was computed for. */
-record PublicCartQuote(List<PublicCartLine> lines, PublicCartSummary summary, LocalDate pricedOn) {
-    PublicCartQuote { lines = List.copyOf(lines); }
 }
 
 /** {@code product}, {@code price}, {@code lineTotal} and {@code lineSaving} are {@code null} on an UNAVAILABLE line. */

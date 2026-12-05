@@ -44,3 +44,5 @@ Ticket 12 maps five address domain exceptions to bounded INVALID_REQUEST, NOT_FO
 
 No submitted values enter responses.
 Ticket 21 maps the four catalog import exceptions to IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID, IMPORT_TOO_MANY_ROWS (400) and IMPORT_ALREADY_APPLIED (409). In the persistence branch, SQL state `23505` on `uk_catalog_imports_creating_file` (a concurrent second import of the same creating file) is also IMPORT_ALREADY_APPLIED. An oversized import upload stays INVALID_REQUEST, because only the exact image upload route uses IMAGE_INVALID.
+
+Ticket 24 maps `bd.mediwish.cart.CartFullException` to 409 CART_FULL with the bounded three-field envelope. Account cart parsing failures reuse InvalidCatalogException (400 INVALID_REQUEST), unlisted Products CatalogNotFoundException (404 NOT_FOUND) and a closing account AccountClosingException (409 ACCOUNT_CLOSING).

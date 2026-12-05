@@ -16,6 +16,8 @@ The cart control at the foot of every [`ProductCard`](../storefront/ProductCard.
 
 Also exports `focusOtherStepperButton(button)`, used by every stepper (`AddToCartForm`, `CartView`): when `button` has the focus, it focuses the other button of the same stepper, so a button about to become `disabled` does not drop keyboard focus to the page.
 
+**Ticket 24.** The control uses [`useActiveCart`](useCart.ts.md), so signed in it edits the account cart. **Add** is disabled and `aria-busy` while the account cart loads and disabled after a failed read. A refused or failed edit for this Product after the last press (`full`, `closing`, `updateFailed`) shows its reason in `.cart-note` and in the live region, and the card returns to what the server holds; a closing account makes **Add** answer `closing` without a request.
+
 ## Verification
 
 [`AddToCartButton.test.tsx`](../../tests/AddToCartButton.test.tsx.md) (U-F24–U-F29, U-F49, the refused-values case); browser specs `cartPages`, `cartA11y`.

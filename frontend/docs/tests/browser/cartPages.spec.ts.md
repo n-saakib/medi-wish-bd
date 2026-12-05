@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/cartPages.spec.ts`](../../../tests/browser/cart
 
 Ticket 23 T5 guest-cart pages against the real jar, PostgreSQL and the built Next server. Every test checks for production hydration errors through the `test` fixture of `cartSupport.ts`.
 
-- **E2E-23-01** (`@cross-17-23`, `@cross-18-23`, `@cross-19-23`, `@cross-16-23`, `@cross-15-23`): Add on a home offer card, a category card, a search result and the Product page (quantity 2); header count 4; the stored cart holds name, Sale Unit and the shown price; `/cart` lines, line image, unit prices, totals (`৳1,336.00`, saving `৳3.00`) equal the API quote for the same lines.
+- **E2E-23-01** (`@cross-17-23`, `@cross-18-23`, `@cross-19-23`, `@cross-16-23`, `@cross-15-23`): Add on a home offer card, a category card, a search result and the Product page (quantity 2); header count 4; the stored cart is `v: 2` with a UUID `mergeId` (Ticket 24 E2, E3) and holds name, Sale Unit and the shown price; `/cart` lines, line image, unit prices, totals (`৳1,336.00`, saving `৳3.00`) equal the API quote for the same lines.
 - **E2E-23-02**: reload keeps the lines; Increase and Remove persist across reloads; the header count follows.
 - **E2E-23-03** (`@cross-14-23`, `@cross-16-23`): a staff price change shows "{name} is now ৳36.00 (was ৳27.00)."; lines and summary equal the API quote; the notice stays after editing another line (D5); after `seenPrice` is saved a reload shows none.
 - **E2E-23-04** (`@cross-14-23`): a deactivated Product keeps its name and Sale Unit without a link, shows the unavailable text and only Remove; totals exclude it; no substitute; Remove lowers the header count.

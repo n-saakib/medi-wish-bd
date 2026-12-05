@@ -6,6 +6,8 @@ Source: [`tests/SessionProvider.test.ts`](../../tests/SessionProvider.test.ts)
 
 Unit coverage for [`SessionProvider`](../src/auth/SessionProvider.tsx.md), its reducer and the pure [`sessionRedirect`](../src/auth/sessionRedirect.ts.md) rules. It runs under jsdom with a probe component mounted through [`renderWithSession`](renderWithSession.ts.md) and an injected session source, or a real session client over the [`fakeApi`](fakeApi.ts.md) routes. [`installFakeLocks`](fakeApi.ts.md) gives the real session client the cross-tab lock of a secure context, which jsdom lacks.
 
+**Ticket 24 (T24 U-F41).** The merge notice is cleared on sign-out, on an expired protected request and on an expired restore, and kept across a sign-in. "Keeps the cart across sign-in" is unchanged: the provider keeps the guest cart; the account cart sync merges and then removes it.
+
 ## Verification
 
 - **Restore:** a restored profile is shared; an empty restore stays quietly signed out; a real client whose refresh answers `401` sets `sessionExpired`; an unexpected error or a non-401 `ApiError` sets `restoreError` without exposing its detail.

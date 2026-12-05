@@ -2,15 +2,15 @@ import type { Page } from '@playwright/test';
 import { sessionTables } from './catalogImportSupport';
 import { createCategory, expect, token } from './catalogSupport';
 import {
-  addFromCard, addFromProductPage, cardCart, cartApi, cartCopy, cartUi, expectCartShows, expectHeaderCount, failQuote,
-  hasQuantities, openCart, quoteBody, quoteResponseWhere, recordQuotes, seedCartProduct, stepperCount, storedCart, storedQuantities,
-  writeStoredCart, test,
+  addFromCard, addFromProductPage, cardCart, cartApi, cartCopy, cartTableCounts, cartUi, expectCartShows, expectHeaderCount,
+  expectNoGuestCart, failMerge, failQuote, hasQuantities, openCart, quoteBody, quoteResponseWhere, recordQuotes, seedCartProduct,
+  signInWithCart, signOutOfAccount, stepperCount, storedAccountCart, storedCart, storedQuantities, writeStoredCart, test,
 } from './cartSupport';
 import { assertAwayFromDhakaMidnight } from './discountSupport';
 import { openSearch, searchResponse, settle, storedSearch, typeQuery, word } from './searchSupport';
 import { openStorefront, storefront, taka } from './storefrontSupport';
 import { registerThroughApi, signIn } from './support';
-import { apiUrl, checkedTarget, psql, tableFingerprints } from './testApi';
+import { apiUrl, tableFingerprints } from './testApi';
 
 /**
  * Ticket 23 T6 browser regressions (R-1…R-5): no pack conversion, no stock change, no duplicate add, no cart leaking
@@ -129,12 +129,13 @@ test.describe('R-3 no duplicate add', () => {
     });
 });
 
-test('R-4 the cart never leaks across tabs, sign-out or the server; expiry keeps it', t6('@security', '@cross-03-23'),
-  async ({ page, actors, request, playwright }) => {
+test('R-4 the guest cart never leaks across tabs or the server; sign-in moves it to the account, expiry keeps it',
+  t6('@security', '@cross-03-23', '@cross-23-24'), async ({ page, actors, request, playwright }) => {
     const admin = await actors('admin');
     const category = await createCategory(admin, `Leak ${token()}`);
     const p = await seedCartProduct(admin, category.id, `${word()} leak`, '30.00');
     const customer = await registerThroughApi(request);
+    const cartRows = cartTableCounts();
     const addOnCategory = async () => {
       await openStorefront(page, `/categories/${category.id}`);
       await addFromCard(storefront(page).card(p.name), p.name);
@@ -147,9 +148,12 @@ test('R-4 the cart never leaks across tabs, sign-out or the server; expiry keeps
       await settle(page);
       expect(await storedSearch(page)).toMatchObject({ q: text });
     };
+    const accountLink = page.getByRole('banner').locator('a[href="/account"]');
 
-    await test.step('a tab opened separately starts with an empty cart (D1)', async () => {
+    await test.step('a tab opened separately starts with an empty cart (D1); a guest writes no cart row or cookie', async () => {
       await addOnCategory();
+      await openCart(page);
+      await expect(cartUi(page).lines).toHaveCount(1);
       const other = await page.context().newPage();
       try {
         await openStorefront(other, '/');
@@ -158,29 +162,45 @@ test('R-4 the cart never leaks across tabs, sign-out or the server; expiry keeps
       } finally {
         await other.close();
       }
+      expect(cartTableCounts(), 'the guest journey wrote no account-cart row (Ticket 24 R-4)').toEqual(cartRows);
+      const names = (await page.context().cookies()).map((cookie) => cookie.name);
+      expect(names.filter((name) => /cart/i.test(name)), 'no cart cookie').toEqual([]);
     });
 
-    await test.step('signing in keeps the cart; signing out through the UI clears cart and search (D4)', async () => {
-      await signIn(page, customer.username, customer.password);
-      await expect(page).toHaveURL('/account');
+    await test.step('signing in moves the guest cart into the account; signing out leaves an empty guest cart (D4, 24 P3)', async () => {
+      await signInWithCart(page, customer);
+      await expectNoGuestCart(page);
+      expect(storedAccountCart(customer.username)).toEqual({ lines: [[p.id, 1]], merges: 1 });
+      await openStorefront(page, '/');
       await expectHeaderCount(page, 1);
-      expect(await storedQuantities(page)).toEqual({ [p.id]: 1 });
+      // The account cart belongs to the session, not the tab: a separately opened tab shows it too.
+      const other = await page.context().newPage();
+      try {
+        await openStorefront(other, '/');
+        await expectHeaderCount(other, 1);
+        expect(await storedCart(other), 'and stores nothing').toBeNull();
+      } finally {
+        await other.close();
+      }
       await searchSomething();
-      await page.goto('/account');
-      await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-      await expect(page).toHaveURL('/');
+      await signOutOfAccount(page);
       await expectHeaderCount(page, 0);
-      expect(await storedCart(page), 'sign-out clears the cart').toBeNull();
+      expect(await storedCart(page), 'sign-out leaves no guest cart').toBeNull();
       expect(await storedSearch(page), 'sign-out clears the search').toBeNull();
+      expect(storedAccountCart(customer.username).lines, 'sign-out keeps the account cart').toEqual([[p.id, 1]]);
     });
 
-    await test.step('a session revoked elsewhere fails its restore with 401; the cart stays, the search goes', async () => {
+    await test.step('a session revoked elsewhere fails its restore with 401; unmerged guest lines stay, the search goes', async () => {
+      // A failed merge is the one state in which a signed-in tab still holds guest lines (Ticket 24 E5).
+      await addOnCategory();
+      const outage = await failMerge(page);
       await signIn(page, customer.username, customer.password);
       await expect(page).toHaveURL('/account');
-      await addOnCategory();
+      await expect.poll(outage.failed).toBeGreaterThanOrEqual(1);
       await searchSomething();
+      expect(await storedQuantities(page), 'a failed merge keeps the guest lines').toEqual({ [p.id]: 1 });
       // The account link renders only after the session restore finished, so MW_REFRESH is no longer being rotated.
-      await expect(page.getByRole('banner').locator('a[href="/account"]')).toBeVisible();
+      await expect(accountLink).toBeVisible();
       const cookies = (await page.context().cookies(`${apiUrl}/api/auth/refresh`)).filter(({ name }) => name === 'MW_REFRESH');
       expect(cookies).toHaveLength(1);
       const other = await playwright.request.newContext({ baseURL: apiUrl, storageState: { cookies, origins: [] } });
@@ -190,41 +210,47 @@ test('R-4 the cart never leaks across tabs, sign-out or the server; expiry keeps
       } finally {
         await other.dispose();
       }
+      await outage.stop();
       const refresh = page.waitForResponse((response) => response.url() === `${apiUrl}/api/auth/refresh`
         && response.request().method() === 'POST');
       await page.reload();
       expect((await refresh).status(), 'the browser still presents its revoked cookie').toBe(401);
       await expect.poll(() => storedSearch(page), 'expiry clears the search').toBeNull();
-      expect(await storedQuantities(page), 'expiry keeps the cart').toEqual({ [p.id]: 1 });
+      expect(await storedQuantities(page), 'expiry keeps the guest cart').toEqual({ [p.id]: 1 });
       await expectHeaderCount(page, 1);
+      expect(storedAccountCart(customer.username), 'nothing was merged for the ended session')
+        .toEqual({ lines: [[p.id, 1]], merges: 1 });
     });
 
-    await test.step('a session that ends mid-visit sends the visitor to sign in; the cart stays', async () => {
-      await signIn(page, customer.username, customer.password);
-      await expect(page).toHaveURL('/account');
+    await test.step('a session that ends mid-visit sends the visitor to sign in and hides the account cart', async () => {
+      await signInWithCart(page, customer);
+      await expectNoGuestCart(page);
+      expect(storedAccountCart(customer.username), 'the kept guest line merged at the next sign-in')
+        .toEqual({ lines: [[p.id, 2]], merges: 2 });
       await openStorefront(page, '/');
       await expectHeaderCount(page, 1);
       // Wait for the restore's refresh to finish before logging out, or the two race over MW_REFRESH.
-      await expect(page.getByRole('banner').locator('a[href="/account"]')).toBeVisible();
+      await expect(accountLink).toBeVisible();
       const { csrfToken } = await (await page.request.get(`${apiUrl}/api/auth/csrf`)).json() as { csrfToken: string };
       expect((await page.request.post(`${apiUrl}/api/auth/logout`, { headers: { 'X-XSRF-TOKEN': csrfToken } })).status())
         .toBe(204);
-      await page.getByRole('banner').locator('a[href="/account"]').click();
+      await accountLink.click();
       await expect(page).toHaveURL('/sign-in');
       await expect(page.getByRole('status').filter({ hasText: 'Your session has expired. Please sign in again.' }))
         .toBeVisible();
-      expect(await storedQuantities(page), 'mid-visit expiry keeps the cart').toEqual({ [p.id]: 1 });
+      expect(await storedCart(page), 'the account cart is never copied into the tab').toBeNull();
       // /sign-in renders AuthHeader, which has no cart link (plan §4.6); check the count back on the storefront.
       await openStorefront(page, '/');
-      await expectHeaderCount(page, 1);
+      await expectHeaderCount(page, 0);
+      await openCart(page);
+      await expect(cartUi(page).empty, 'a visitor without a session sees an empty guest cart').toBeVisible();
     });
 
-    await test.step('the API holds no cart state', async () => {
+    await test.step('the only cart state on the server is this Customer\'s account cart', async () => {
       const names = (await page.context().cookies()).map((cookie) => cookie.name);
       expect(names.filter((name) => /cart/i.test(name)), 'no cart cookie').toEqual([]);
-      const schema = checkedTarget('cartTables');
-      expect(psql(`SELECT count(*) FROM information_schema.tables WHERE table_schema = '${schema}'`
-        + " AND table_name LIKE '%cart%';"), 'no cart table').toBe('0');
+      expect(storedAccountCart(customer.username)).toEqual({ lines: [[p.id, 2]], merges: 2 });
+      expect(cartTableCounts(), 'no other row was written').toEqual({ lines: cartRows.lines + 1, merges: cartRows.merges + 2 });
     });
   });
 

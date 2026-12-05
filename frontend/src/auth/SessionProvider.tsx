@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { clearCart } from '../cart/cartStore';
+import { clearMergeNotice } from '../cart/mergeNotice';
 import { ApiError } from '../lib/api';
 import { authenticatedFetch, restoreSession, signIn, signOut, type SessionClient, type SessionUser } from '../lib/session';
 import { clearSearch } from '../storefront/searchState';
@@ -130,8 +131,11 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
       },
       (reason: unknown) => {
         if (!mounted) return;
-        // An expired session's search belongs to whoever used it, not to the next visitor.
-        if (isSessionExpired(reason)) clearSearch();
+        // An expired session's search and merge notice belong to whoever used it, not to the next visitor.
+        if (isSessionExpired(reason)) {
+          clearSearch();
+          clearMergeNotice();
+        }
         dispatch({ type: 'restore-error', notice: isSessionExpired(reason) ? 'sessionExpired' : 'restoreError' });
       },
     );
@@ -155,10 +159,11 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
 
   const signOutOfSession = useCallback(async () => {
     sessionChanges.current += 1;
-    // The local session ends whether or not the server confirms, so its search and the cart go now. An expired
-    // session keeps the cart: only signing out clears it.
+    // The local session ends whether or not the server confirms, so its search, the tab cart and a merge notice go now.
+    // An expired session keeps the tab cart: only signing out clears it.
     clearSearch();
     clearCart();
+    clearMergeNotice();
     dispatch({ type: 'signout-start' });
     try {
       await source.signOut();
@@ -174,6 +179,7 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
     return request().catch((reason: unknown) => {
       if (isSessionExpired(reason) && sessionChanges.current === changesAtStart) {
         clearSearch();
+        clearMergeNotice();
         dispatch({ type: 'expire' });
       }
       throw reason;
@@ -202,4 +208,9 @@ export function useSession(): SessionContextValue {
   const session = useContext(SessionContext);
   if (!session) throw new Error('useSession must be used inside SessionProvider');
   return session;
+}
+
+/** The session, or `null` outside `SessionProvider` (a component that also works without one, such as the cart). */
+export function useOptionalSession(): SessionContextValue | null {
+  return useContext(SessionContext);
 }
