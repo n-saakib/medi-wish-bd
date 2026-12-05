@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import {
@@ -9,6 +9,7 @@ import {
 import { ApiError } from '../lib/api';
 import { formatDateTime } from '../lib/dateTime';
 import { Alert } from '../shell/Alert';
+import { trapFocus } from '../shell/trapFocus';
 
 type CheckError = 'passwordWrong' | 'tooManyAttempts' | 'refused' | 'conflict' | 'accessDenied' | 'saveFailed';
 function checkError(reason: unknown): CheckError {
@@ -40,6 +41,8 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
   const passwordInput = useRef<HTMLInputElement>(null);
   const doneButton = useRef<HTMLButtonElement>(null);
   const flight = useRef(false);
+  // Set when a save may have reached the server without its answer arriving, so Cancel still reloads the card.
+  const unknownOutcome = useRef(false);
   // Every retry in this opening resends the same id, so a lost answer is replayed instead of issuing a second code.
   const [commandId] = useState(() => crypto.randomUUID());
   const [method, setMethod] = useState<RecoveryMethod | null>(null);
@@ -58,7 +61,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
   useEffect(() => { if (result) doneButton.current?.focus(); }, [result]);
 
   /** Ignored while saving, so an issued code is never dropped unseen. */
-  function close() { if (!flight.current) onClose(result !== null); }
+  function close() { if (!flight.current) onClose(result !== null || unknownOutcome.current); }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,21 +73,11 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
       setResult(await recordRecoveryCheck({ authenticatedFetch }, userId, { commandId, method, outcome, password }));
     } catch (reason) {
       setError(checkError(reason));
+      if (!(reason instanceof ApiError) || reason.status === 0 || reason.status >= 500 || reason.code === 'INVALID_RESPONSE') unknownOutcome.current = true;
     } finally {
       flight.current = false;
       setBusy(false);
       setPassword('');
-    }
-  }
-
-  function trapFocus(event: KeyboardEvent<HTMLDialogElement>) {
-    if (event.key !== 'Tab') return;
-    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)')];
-    const first = controls[0];
-    const last = controls.at(-1);
-    if ((!event.shiftKey && document.activeElement === last) || (event.shiftKey && document.activeElement === first)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
     }
   }
 
@@ -105,7 +98,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
           <div><div className="small muted">{t('username')}</div><p className="mb-0"><strong>{result.username}</strong></p></div>
           <div><div className="small muted">{t('code')}</div><div className="secret-value"><code>{result.recoveryCode}</code></div></div>
           <p className="small muted">{t('issuedText', { time: formatDateTime(result.codeExpiresAt) })}</p>
-        </> : <p>{t(result.replayed ? 'replayed' : 'notVerified')}</p>}
+        </> : <p>{t(result.replayed && result.outcome === 'VERIFIED' ? 'replayed' : 'notVerified')}</p>}
         <div className="profile-actions">
           <button ref={doneButton} type="button" className="btn btn-primary" onClick={close}>{t('done')}</button>
         </div>

@@ -394,6 +394,57 @@ final class AuthApi implements AutoCloseable {
                 JSON.writeValueAsString(Map.of("role", role, "rolesVersion", version)));
     }
 
+    /** Ticket 07: the Admin recovery card read; no password, no code. */
+    HttpResponse<String> recoveryOverview(String token, UUID id) throws Exception {
+        return send("GET", "/api/admin/users/" + id + "/account-recovery", bearer(token), null);
+    }
+
+    /** The exact four-key recovery command body. */
+    static String recoveryCheck(UUID commandId, String method, String outcome, String password) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("commandId", commandId.toString()); fields.put("method", method);
+        fields.put("outcome", outcome); fields.put("password", password);
+        return JSON.writeValueAsString(fields);
+    }
+
+    HttpResponse<String> recordRecoveryCheck(String token, UUID id, String body) throws Exception {
+        return post("/api/admin/users/" + id + "/account-recovery", bearerJson(token), body);
+    }
+
+    HttpResponse<String> recordRecoveryCheck(String token, UUID id, UUID commandId, String method, String outcome,
+                                             String password) throws Exception {
+        return recordRecoveryCheck(token, id, recoveryCheck(commandId, method, outcome, password));
+    }
+
+    /** A confirmed check by {@code admin}; returns the displayed code, tracked so it can never leak elsewhere. */
+    String issueRecoveryCode(StaffSession admin, User customer) throws Exception {
+        var response = recordRecoveryCheck(admin.token(), userId(customer), UUID.randomUUID(), "VIDEO_CALL", "VERIFIED",
+                admin.user().password());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return track((String) json(response).get("recoveryCode"));
+    }
+
+    /** The public completion route: CSRF-exempt like sign-in, so JSON only. */
+    HttpResponse<String> completeAccountRecovery(String body) throws Exception {
+        return post("/api/auth/account-recovery/complete", JSON_CONTENT, body);
+    }
+
+    HttpResponse<String> completeAccountRecovery(String username, String code, String newPassword) throws Exception {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("username", username); fields.put("recoveryCode", code); fields.put("newPassword", newPassword);
+        return completeAccountRecovery(JSON.writeValueAsString(fields));
+    }
+
+    /** A tracked synthetic password inside registration's 6–30 rule. */
+    String newPassword() {
+        return track("recovered-pw-" + random(4));
+    }
+
+    /** Every row of a table as text, to scan stored values for secrets. */
+    String rowsText(String table) throws SQLException {
+        return database.single("SELECT coalesce(string_agg(t::text, '|'), '') FROM " + table + " t", String.class);
+    }
+
     record StaffSession(User user, Session session) {
         String token() { return session.accessToken(); }
     }

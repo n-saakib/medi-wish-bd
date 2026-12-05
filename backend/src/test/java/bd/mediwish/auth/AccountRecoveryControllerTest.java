@@ -26,6 +26,7 @@ class AccountRecoveryControllerTest {
                 VALID.replace("\"recover_demo\"", "42"), VALID.replace("\"recover_demo\"", "null"),
                 VALID.replace("\"recover_demo\"", "\"\""), VALID.replace("\"recover_demo\"", "\"   \""),
                 VALID.replace("recover_demo", "u".repeat(51)),
+                VALID.replace("recover_demo", "recover\\u0000demo"), VALID.replace("recover_demo", "recover\\u0007demo"),
                 VALID.replace("\"7KQ2-M9XD-4HTR\"", "123456789012"), VALID.replace("7KQ2-M9XD-4HTR", "7KQ2-M9XD-4HT"),
                 VALID.replace("7KQ2-M9XD-4HTR", "7KQ2-M9XD-4HTRA"), VALID.replace("7KQ2-M9XD-4HTR", "UKQ2-M9XD-4HTR"),
                 VALID.replace("\"new-secret\"", "[\"new-secret\"]"), VALID.replace("new-secret", "p".repeat(5)),

@@ -20,6 +20,10 @@ Every password, token and cookie it sees is tracked; 204 and error responses, an
 
 Address/newAddress track synthetic delivery fields; addressBody/addressEdit serialize exact create/update contracts with nullable labels. addresses/postAddress/putAddress/deleteAddress call owner routes through the normal HTTP client. changeRows and changeTimes read committed change counts and microsecond timestamps in the owned schema. These helpers add no public test route and do not change authentication time.
 
+## Account recovery helpers (Ticket 07)
+
+`recoveryOverview` reads the Admin recovery card; `recordRecoveryCheck` sends a raw body or the exact four-key body built by static `recoveryCheck(commandId, method, outcome, password)`; `issueRecoveryCode(admin, customer)` records a `VIDEO_CALL` `VERIFIED` check with the Admin's password and returns the displayed code, tracked as a secret. `completeAccountRecovery` posts a raw body or the three-key body to the public, CSRF-exempt completion route with JSON only. `newPassword()` returns a tracked synthetic password inside the 6–30 rule; `rowsText(table)` returns every row of a table as text so tests can scan stored values for secrets.
+
 ## Verification
 
 Exercised by every auth integration test.

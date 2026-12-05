@@ -415,4 +415,11 @@ A task's gate is its `@t07-T<n>` tag plus every earlier gate of this ticket. Unt
 
 ## Verification
 
-None yet. Record per task: revision, date, command, counts per file and browser, and any environment block, then the T8 cumulative run.
+Record per task: revision, date, command, counts per file and browser, and any environment block, then the T8 cumulative run.
+
+**T5 frontend gate, 2026-12-06**, on `81641cc` plus the uncommitted `tests/accountRecovery.integration.test.ts`; cluster 55433, API 18115, site 3115, jar built 03:52 that day.
+- `npm run verify` passed: lint, typecheck, 71 unit files / 1,759 tests, build. It needs `TEST_DB_HOST`/`TEST_DB_PORT` set; without them 6 cases in the existing `tests/addressSupport.test.ts` fail on the database-target guard (not a Ticket 07 change).
+- Under the test API harness, `npm run test:integration` passed 14 files / 24 tests (both new Ticket 07 cases) and `npm run probe` reported up/up.
+- `npm run test:browser -- --grep "@t07"`: 23 passed, 1 skipped (opt-in demo E2E-07-40) per browser; 46 passed on Chrome and Edge in 4.4 min.
+- `matrix.spec.ts` (5), `staffRoles.spec.ts` (24) and `adminProfiles.spec.ts` (12) per browser: 82 passed in 3.5 min.
+- No feature, spec or helper change was needed.

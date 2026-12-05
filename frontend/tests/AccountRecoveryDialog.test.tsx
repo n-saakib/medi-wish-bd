@@ -68,6 +68,11 @@ async function escape(dialog: HTMLElement) {
   await act(async () => dialog.dispatchEvent(new Event('cancel', { cancelable: true })));
   await settle();
 }
+/** A browser may close a modal on Escape without a `cancel` event; only `close` then fires. */
+async function forcedClose(dialog: HTMLDialogElement) {
+  await act(async () => { dialog.close(); dialog.dispatchEvent(new Event('close')); });
+  await settle();
+}
 const passwordField = (dialog: HTMLElement) => requiredElement<HTMLInputElement>(dialog, '#account-recovery-password');
 const saveButton = (dialog: HTMLElement) => requiredElement<HTMLButtonElement>(dialog, 'button[type="submit"]');
 const failure = (code: string, status: number): Answer => () => Response.json({ code, message: 'private-server-text' }, { status });
@@ -198,6 +203,45 @@ describe('AccountRecoveryDialog form', () => {
     await settle();
     expect(dialog.textContent).toContain(code);
   });
+
+  it('reopens a dialog the browser closes while saving, so the issued code still shows', async () => {
+    const held = deferred<Response>();
+    const page = await renderCard(checkApi(() => held.promise));
+    const dialog = await open(page);
+    await fill(dialog);
+    await save(dialog);
+    await forcedClose(dialog);
+    expect(page.querySelector('dialog')).toBe(dialog);
+    expect(dialog.hasAttribute('open')).toBe(true);
+    await act(async () => held.resolve(Response.json(issued)));
+    await settle();
+    expect(dialog.textContent).toContain(code);
+  });
+
+  it('closes the form view on a browser close without a reload', async () => {
+    const api = checkApi();
+    const page = await renderCard(api);
+    await forcedClose(await open(page));
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(api.reads()).toBe(1);
+    expect(document.activeElement).toBe(button(page, 'Start recovery check'));
+  });
+
+  it.each([
+    ['a lost answer', (() => { throw new Error('network'); }) as Answer, 2],
+    ['a server error', failure('INTERNAL_ERROR', 500), 2],
+    ['an invalid answer', (() => Response.json({ ...issued, recoveryCode: 'bad' })) as Answer, 2],
+    ['a definite refusal', failure('TOO_MANY_ATTEMPTS', 429), 1],
+  ])('after %s, Cancel reloads the card only if the check may have been saved', async (_, answer, reads) => {
+    const api = checkApi(answer);
+    const page = await renderCard(api);
+    const dialog = await open(page);
+    await fill(dialog);
+    await save(dialog);
+    await click(dialog, 'Cancel');
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(api.reads()).toBe(reads);
+  });
 });
 
 describe('AccountRecoveryDialog results', () => {
@@ -256,5 +300,27 @@ describe('AccountRecoveryDialog results', () => {
       expect(page.querySelector('dialog')).toBeNull();
     }
     expect(api.reads()).toBe(3);
+  });
+
+  it('shows a replayed Couldn’t confirm check as saved without a code, not as a code that can’t be shown', async () => {
+    const page = await renderCard(checkApi(() => Response.json({ ...notVerified, replayed: true })));
+    const dialog = await open(page);
+    await fill(dialog, ['VIDEO_CALL', 'NOT_VERIFIED']);
+    await save(dialog);
+    expect(dialog.textContent).toContain('Check saved. No code was issued.');
+    expect(dialog.textContent).not.toContain('Its code can’t be shown again.');
+  });
+
+  it('closes the issued view on a browser close exactly as Done', async () => {
+    const api = checkApi();
+    const page = await renderCard(api);
+    const dialog = await open(page);
+    await fill(dialog);
+    await save(dialog);
+    expect(dialog.textContent).toContain(code);
+    await forcedClose(dialog);
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(page.innerHTML).not.toContain(code);
+    expect(api.reads()).toBe(2);
   });
 });

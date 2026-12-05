@@ -269,6 +269,7 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .section-title h1, .section-title h2 { margin-bottom: 0; }
 .section-title > a { display: inline-flex; align-items: center; min-height: 44px; }
+.field-link { display: inline-flex; align-items: center; min-height: 44px; }
 .storefront-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 44px; }
 .storefront-breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
 .catnav { background: var(--surface); border-bottom: 1px solid var(--line); }

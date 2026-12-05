@@ -68,11 +68,13 @@ describe('AccountRecoveryCard', () => {
   });
 
   it.each([['SELF', 'You can’t recover your own account.'], ['NOT_CUSTOMER', 'Only customer accounts can be recovered here.']])(
-    'explains a %s target without an action', async (eligibility, line) => {
-      const page = await renderCard(recoveryApi({ [path]: () => Response.json({ ...overview, eligibility, checks: [entry] }) }));
+    'explains a %s target without an action or a pending chip', async (eligibility, line) => {
+      const page = await renderCard(recoveryApi({ [path]: () => Response.json({ ...overview, eligibility,
+        pendingCodeExpiresAt: '2026-12-05T10:20:00Z', checks: [entry] }) }));
       expect(page.textContent).toContain(line);
       expect(page.textContent).not.toContain('Check their identity first.');
       expect(button(page, 'Start recovery check')).toBeUndefined();
+      expect(page.querySelector('.chip')).toBeNull();
       expect(page.querySelector('details')).not.toBeNull();
     });
 

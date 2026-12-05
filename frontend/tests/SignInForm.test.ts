@@ -48,6 +48,8 @@ describe('SignInForm', () => {
     const form = await renderWithSession(createElement(SignInForm));
     const forgot = requiredElement(form, 'a[href="/recover-access"]');
     expect(forgot.textContent).toBe('Forgot?');
+    // globals.css gives `.field-link` a 44 px target.
+    expect(forgot.classList.contains('field-link')).toBe(true);
     const order = [...form.querySelectorAll('input, a')].map((element) => element.id || element.getAttribute('href'));
     expect(order.slice(0, 3)).toEqual(['sign-in-identifier', '/recover-access', 'sign-in-password']);
   });

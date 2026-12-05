@@ -15,7 +15,8 @@ import java.util.Set;
 
 /**
  * Public account-recovery completion. Every body check runs before any lookup, so a malformed request counts nothing;
- * the username is normalized like sign-in but not format-checked, so older usernames still work.
+ * the username is normalized like sign-in but not format-checked, so older usernames still work. Control characters are
+ * refused here because PostgreSQL rejects a NUL byte in a query parameter, which would otherwise answer 500.
  */
 @RestController
 @RequestMapping("/api/auth/account-recovery")
@@ -39,7 +40,8 @@ class AccountRecoveryController {
         String username = identifiers.username(text(body.get("username")));
         String code = AccountRecoveryRules.normalize(text(body.get("recoveryCode")));
         String newPassword = text(body.get("newPassword"));
-        if (username.isEmpty() || username.length() > MAX_USERNAME_LENGTH || code == null
+        if (username.isEmpty() || username.length() > MAX_USERNAME_LENGTH
+                || username.chars().anyMatch(Character::isISOControl) || code == null
                 || !UserService.isAcceptablePassword(newPassword)) {
             throw new InvalidRequestException();
         }

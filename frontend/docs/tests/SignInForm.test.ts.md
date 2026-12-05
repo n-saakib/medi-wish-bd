@@ -18,4 +18,4 @@ Mounted jsdom coverage for [`SignInForm`](../src/auth/SignInForm.tsx.md) through
 
 On 2026-09-27 this suite passed as part of `npm run test:unit`. It does not replace the browser journey against the running API.
 
-Ticket 07: the form has two links, and the `Forgot?` link to `/recover-access` sits between the identifier and password fields in DOM order.
+Ticket 07: the form has two links, and the `Forgot?` link to `/recover-access` sits between the identifier and password fields in DOM order and carries the 44 px `.field-link` class.

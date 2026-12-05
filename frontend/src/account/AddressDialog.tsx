@@ -1,9 +1,10 @@
 'use client';
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import type { AddressDraft, ChangeAllowance, SavedAddress } from '../lib/addresses';
 import { Alert } from '../shell/Alert';
+import { trapFocus } from '../shell/trapFocus';
 type Props = { address?: SavedAddress; first: boolean; allowance: ChangeAllowance; disabled: boolean; onClose: (unknownOutcome?: boolean) => void; returnFocus: () => void; onSubmit: (draft: AddressDraft, remove: boolean) => Promise<void>; onReload: () => Promise<SavedAddress | undefined> };
 const limits = { label: 40, recipientName: 100, mobile: 11, addressLine: 200, city: 60 };
 type Field = keyof typeof limits;
@@ -55,16 +56,6 @@ export function AddressDialog({ address, first, allowance, disabled, onClose, re
     catch (reason) { if (mounted.current) setError(errorMessageKey(reason));
       if (reason instanceof ApiError && reason.code === 'STALE_UPDATE') setStale(true); }
     finally { flight.current = false; if (mounted.current) setBusy(false); }
-  }
-  function trapFocus(event: KeyboardEvent<HTMLDialogElement>) {
-    if (event.key !== 'Tab') return;
-    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled), [tabindex="0"]')];
-    const first = controls[0];
-    const last = controls.at(-1);
-    if ((!event.shiftKey && document.activeElement === last) || (event.shiftKey && document.activeElement === first)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
-    }
   }
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void run(false); }
   return <dialog ref={element} className="profile-dialog" aria-labelledby="address-dialog-title" aria-describedby="address-change-notice"

@@ -50,7 +50,7 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
   return <section className="card" aria-labelledby="account-recovery-heading">
     <div className="card-head row-between">
       <h2 id="account-recovery-heading">{t('heading')}</h2>
-      {data?.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt) })}</span>}
+      {data?.eligibility === 'ELIGIBLE' && data.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt) })}</span>}
     </div>
     <div className="card-body stack">
       {current?.failure ? <Alert tone="danger">{t('loadError')}{' '}

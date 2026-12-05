@@ -149,11 +149,14 @@ class AccountRecoveryServiceTest {
     }
 
     @Test
-    void aWrongAdminPasswordWritesNoCheckAndIssuesNoCode() {
+    void aWrongAdminPasswordOrAnExhaustedWindowWritesNoCheckAndIssuesNoCode() {
         locked(admin, customer);
-        doThrow(CurrentPasswordInvalidException.class).when(currentPassword).confirm(admin, "admin-secret");
-        assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(Outcome.VERIFIED)))
-                .isInstanceOf(CurrentPasswordInvalidException.class);
+        for (var refusal : List.<Class<? extends RuntimeException>>of(CurrentPasswordInvalidException.class,
+                TooManyAttemptsException.class)) {
+            doThrow(refusal).when(currentPassword).confirm(admin, "admin-secret");
+            assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(Outcome.VERIFIED)))
+                    .isInstanceOf(refusal);
+        }
         verify(checks, never()).findByCommandId(any());
         verify(checks, never()).save(any());
         verify(checks, never()).endLiveCodes(any());
@@ -185,6 +188,10 @@ class AccountRecoveryServiceTest {
         doThrow(AuthenticationRequiredException.class).when(sessions).requireActive(principal.sessionId(), admin.id(), NOW);
         assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(Outcome.VERIFIED)))
                 .isInstanceOf(AccessDeniedException.class);
+        when(users.findAllByIdForUpdate(anyCollection())).thenReturn(List.of(admin));
+        assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(Outcome.VERIFIED)))
+                .as("the session is checked before the target's existence").isInstanceOf(AccessDeniedException.class);
+        locked(admin, customer);
         reset(sessions);
 
         admin.replaceRole(UserRole.MODERATOR);
@@ -224,6 +231,31 @@ class AccountRecoveryServiceTest {
         assertThat(service.overview(principal, admin.id()).eligibility()).isEqualTo(AccountRecoveryRules.Decision.SELF);
         when(users.findById(any())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.overview(principal, UUID.randomUUID())).isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void theOverviewMapsHistoryRowsLabelsStaffAndDeniesANonAdmin() {
+        var row = mock(AccountRecoveryCheckRepository.History.class);
+        var checkId = UUID.randomUUID();
+        when(row.getCheckId()).thenReturn(checkId);
+        when(row.getRecordedAt()).thenReturn(NOW.minusSeconds(600));
+        when(row.getActorUsername()).thenReturn(null);
+        when(row.getMethod()).thenReturn(Method.IN_PERSON);
+        when(row.getOutcome()).thenReturn(Outcome.VERIFIED);
+        when(row.getCompletedAt()).thenReturn(NOW.minusSeconds(60));
+        when(users.findById(customer.id())).thenReturn(Optional.of(customer));
+        when(checks.findLatestForTarget(eq(customer.id()), any())).thenReturn(List.of(row));
+        assertThat(service.overview(principal, customer.id()).checks()).containsExactly(new AccountRecoveryService.CheckSummary(
+                checkId, NOW.minusSeconds(600), null, Method.IN_PERSON, Outcome.VERIFIED, NOW.minusSeconds(60)));
+
+        var moderator = new User("moderator.test", "01744444444", null, "hash");
+        moderator.replaceRole(UserRole.MODERATOR);
+        when(users.findById(moderator.id())).thenReturn(Optional.of(moderator));
+        assertThat(service.overview(principal, moderator.id()).eligibility()).isEqualTo(AccountRecoveryRules.Decision.NOT_CUSTOMER);
+
+        var moderatorActor = new CurrentUser(moderator.id(), UUID.randomUUID(), UserProfile.from(moderator),
+                Set.of(UserRole.MODERATOR), Set.of("ROLE_MODERATOR"));
+        assertThatThrownBy(() -> service.overview(moderatorActor, customer.id())).isInstanceOf(AccessDeniedException.class);
     }
 
     // ---- complete ----
@@ -272,7 +304,7 @@ class AccountRecoveryServiceTest {
     }
 
     @Test
-    void anExpiredOrVoidedCodeIsEndedWithoutCountingAndRefused() {
+    void anExpiredCodeIsEndedWithoutCountingCommittedAndRefused() {
         var expired = new AccountRecoveryCheck(UUID.randomUUID(), NOW.minusSeconds(1800), admin.id(), customer.id(),
                 Method.VIDEO_CALL, Outcome.VERIFIED, null, AccountRecoveryRules.verifier(CODE), NOW);
         when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
@@ -281,8 +313,29 @@ class AccountRecoveryServiceTest {
                 .isInstanceOf(RecoveryCodeInvalidException.class);
         assertThat(expired.codeHash()).isNull();
         assertThat(expired.wrongCodes()).isZero();
+        verify(transactions).commit(any());
         verifyNoInteractions(audit);
         assertUnchanged(expired);
+    }
+
+    @Test
+    void theFifthWrongCodeIsAuditedCommittedAndVoidsTheCodeSoTheRightCodeIsThenRefused() {
+        var check = liveCheck();
+        for (int wrong = 0; wrong < 4; wrong++) check.countWrongCode();
+        when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
+        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
+        assertThatThrownBy(() -> service.complete("customer.test", "7KQ2M9XD4HTS", "new-secret"))
+                .isInstanceOf(RecoveryCodeInvalidException.class);
+        assertThat(check.wrongCodes()).isEqualTo(5);
+        assertThat(check.codeHash()).isNull();
+        verify(audit).record(SecurityAuditEvent.Type.ACCOUNT_RECOVERY_CODE_FAILED, customer.id(), null);
+        verify(transactions).commit(any());
+
+        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.complete("customer.test", CODE, "new-secret"))
+                .isInstanceOf(RecoveryCodeInvalidException.class);
+        verifyNoMoreInteractions(audit);
+        assertUnchanged(check);
     }
 
     @Test

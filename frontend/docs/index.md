@@ -599,7 +599,9 @@ The end-to-end test plan for support-assisted Customer recovery: an Admin recove
 | `src/admin/AccountRecoveryDialog.tsx` | [src/admin/AccountRecoveryDialog.tsx](src/admin/AccountRecoveryDialog.tsx.md) — recovery check dialog with password re-entry and the one-time code view |
 | `src/auth/AccountRecoveryForm.tsx` | [src/auth/AccountRecoveryForm.tsx](src/auth/AccountRecoveryForm.tsx.md) — public code and new-password form |
 | `src/lib/accountRecovery.ts` | [src/lib/accountRecovery.ts](src/lib/accountRecovery.ts.md) — recovery API boundary and strict projections |
+| `src/shell/trapFocus.ts` | [src/shell/trapFocus.ts](src/shell/trapFocus.ts.md) — shared Tab/Shift+Tab focus trap for modal dialogs (Address and recovery dialogs) |
 | `tests/accountRecovery.test.ts` | [tests/accountRecovery.test.ts](tests/accountRecovery.test.ts.md) |
 | `tests/AccountRecoveryCard.test.tsx` | [tests/AccountRecoveryCard.test.tsx](tests/AccountRecoveryCard.test.tsx.md) |
 | `tests/AccountRecoveryDialog.test.tsx` | [tests/AccountRecoveryDialog.test.tsx](tests/AccountRecoveryDialog.test.tsx.md) |
 | `tests/AccountRecoveryForm.test.tsx` | [tests/AccountRecoveryForm.test.tsx](tests/AccountRecoveryForm.test.tsx.md) |
+| `tests/accountRecovery.integration.test.ts` | [tests/accountRecovery.integration.test.ts](tests/accountRecovery.integration.test.ts.md) — real-backend recovery overview, check and completion (the Admin journey runs under the test API harness) |

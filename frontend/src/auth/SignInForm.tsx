@@ -51,7 +51,7 @@ export function SignInForm() {
         <div className="field">
           <div className="row-between">
             <label className="label" htmlFor="sign-in-password">{t('password')}</label>
-            <Link className="small" href="/recover-access">{t('forgot')}</Link>
+            <Link className="small field-link" href="/recover-access">{t('forgot')}</Link>
           </div>
           <input className="input" id="sign-in-password" name="password" type="password" autoComplete="current-password"
             required value={password} onChange={(event) => { setPassword(event.target.value); setError(null); }} />

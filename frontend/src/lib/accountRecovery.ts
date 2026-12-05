@@ -1,6 +1,6 @@
 import { ApiError, apiRequest, boundedError, boundedText, endpoint, invalidResponse, isRecord, readJsonResponse,
   type ApiClientOptions } from './api';
-import { isUserId } from './adminUsers';
+import { isInstant, isUserId } from './adminUsers';
 import type { SessionClient } from './session';
 
 export const recoveryMethods = ['VIDEO_CALL', 'IN_PERSON'] as const;
@@ -35,9 +35,6 @@ export function normalizeRecoveryCode(input: string): string | null {
   return normalizedCode.test(code) ? code : null;
 }
 
-function isInstant(value: unknown): value is string {
-  return boundedText(value, 64) && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
-}
 function isMethod(value: unknown): value is RecoveryMethod {
   return recoveryMethods.includes(value as RecoveryMethod);
 }

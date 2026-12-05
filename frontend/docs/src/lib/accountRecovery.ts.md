@@ -4,7 +4,7 @@ Source: [source](<../../../src/lib/accountRecovery.ts>).
 
 ## Purpose
 
-The Ticket 07 client for support-assisted Customer account recovery: the Admin's overview and check commands through `authenticatedFetch`, and the public completion through `apiRequest`. Responses are projected strictly; nothing is stored.
+The Ticket 07 client for support-assisted Customer account recovery: the Admin's overview and check commands through `authenticatedFetch`, and the public completion through `apiRequest`. Responses are projected strictly (UUID and instant checks reuse `isUserId` and `isInstant` from [`adminUsers`](adminUsers.ts.md)); nothing is stored.
 
 ## Exports
 
