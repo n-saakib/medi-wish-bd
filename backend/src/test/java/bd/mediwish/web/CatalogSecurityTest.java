@@ -149,6 +149,42 @@ class CatalogSecurityTest {
     }
 
     @Test
+    void catalogVersionIsAnonymousOnExactlyItsOwnGetRoute() throws Exception {
+        var version = new MockHttpServletRequest("GET", "/api/catalog/version");
+        assertThat(SecurityConfiguration.PUBLIC_CATALOG_VERSION.matches(version)).isTrue();
+        for (String method : new String[]{"POST", "PUT", "DELETE", "PATCH"}) {
+            assertThat(SecurityConfiguration.PUBLIC_CATALOG_VERSION.matches(
+                    new MockHttpServletRequest(method, "/api/catalog/version"))).as(method).isFalse();
+        }
+        for (String path : new String[]{"/api/catalog", "/api/catalog/", "/api/catalog/other",
+                "/api/catalog/version/x", "/api/staff/catalog/version"}) {
+            assertThat(SecurityConfiguration.PUBLIC_CATALOG_VERSION.matches(new MockHttpServletRequest("GET", path)))
+                    .as(path).isFalse();
+        }
+        // The always-fresh version and the cacheable catalog reads stay separate classes.
+        assertThat(SecurityConfiguration.PUBLIC_CATALOG_READS.matches(version)).isFalse();
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(version)).isFalse();
+        try (var context = context()) {
+            var mvc = mvc(context);
+            var users = context.getBean(CurrentUserAuthentication.class);
+            for (String bearer : new String[]{"", "Bearer invalid", "Bearer actor"}) {
+                var command = request(HttpMethod.GET, "/api/catalog/version");
+                if (!bearer.isEmpty()) command.header("Authorization", bearer);
+                mvc.perform(command).andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(header().exists("X-Request-ID"))
+                        .andExpect(header().doesNotExist("Set-Cookie"))
+                        .andExpect(header().doesNotExist("WWW-Authenticate"));
+            }
+            org.mockito.Mockito.verifyNoInteractions(users);
+            for (var method : new HttpMethod[]{HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE})
+                mvc.perform(request(method, "/api/catalog/version")).andExpect(status().isForbidden());
+            for (String path : new String[]{"/api/catalog/other", "/api/catalog/version/x"})
+                mvc.perform(request(HttpMethod.GET, path)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
     void publicSearchIsAnonymousWithoutCsrfIgnoresBearerHeadersAndBoundsTheBody() throws Exception {
         try (var context = context()) {
             var mvc = mvc(context);
@@ -293,7 +329,8 @@ class CatalogSecurityTest {
                 "/api/staff/products/{id}", "/api/staff/products/{id}/pricing", "/api/staff/products/{id}/images",
                 "/api/staff/products/{id}/images/{imageId}", "/api/staff/products/{id}/image-order", "/api/public/product-images/{fileName}",
                 "/api/categories", "/api/categories/{id}/products", "/api/products/{id}", "/api/discounted-products",
-                "/api/staff/catalog-imports/preview", "/api/staff/catalog-imports"})
+                "/api/staff/catalog-imports/preview", "/api/staff/catalog-imports", "/api/catalog/version",
+                "/api/catalog/other", "/api/catalog/version/x"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
 
         @RequestMapping("/api/products/search")

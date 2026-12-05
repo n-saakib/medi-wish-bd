@@ -404,7 +404,11 @@ test('E2E-16-14 selling-price edits recompute while Discounts preserve Product h
   await expectImagesUnchanged();
   const priceEvent = changed.history.find((entry) => entry.changeType === 'PRICE_CHANGED');
   expect(priceEvent).toMatchObject({ oldSellingPrice: '100.00', newSellingPrice: '200.00', oldMrp: '200.00', newMrp: '200.00', discount: null });
-  const before = tableFingerprints(['discounts', 'discount_changes', 'user_sessions', 'user_session_refresh_tokens']);
+  // Ticket 20: every written Discount command bumps the catalog version once (U1), so it is checked by value, not
+  // fingerprinted with the tables a Discount command must leave untouched.
+  const versionBefore = catalogVersionInDatabase();
+  const before = tableFingerprints(['discounts', 'discount_changes', 'user_sessions', 'user_session_refresh_tokens',
+    'catalog_version']);
   const edited = await discounts.update(discount, { value: '20' });
   expect((await publicPrice(api, product.id)).price).toBe('160.00');
   await expectImagesUnchanged();
@@ -412,8 +416,15 @@ test('E2E-16-14 selling-price edits recompute while Discounts preserve Product h
   expect((await publicPrice(api, product.id)).price).toBe('200.00');
   await expectImagesUnchanged();
   expect(snapshot).toMatchObject({ price: '90.00', saving: '10.00', discount: { value: '10' } });
-  expect(tableFingerprints(['discounts', 'discount_changes', 'user_sessions', 'user_session_refresh_tokens'])).toEqual(before);
+  expect(tableFingerprints(['discounts', 'discount_changes', 'user_sessions', 'user_session_refresh_tokens',
+    'catalog_version'])).toEqual(before);
+  expect(catalogVersionInDatabase() - versionBefore, 'update and end each bump the catalog version once').toBe(BigInt(2));
 });
+
+/** The Ticket 20 catalog version counter, read directly from this run's schema. */
+function catalogVersionInDatabase(): bigint {
+  return BigInt(psql(`SELECT version FROM ${checkedTarget('catalog version')}.catalog_version WHERE id = 1;`));
+}
 
 test('discount API percentage HALF_UP rounding and eligibility boundaries', { tag: ['@t16', '@t16-T4'] }, async ({ actors, api }) => {
   const admin = await actors('admin');

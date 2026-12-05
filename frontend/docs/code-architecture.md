@@ -199,7 +199,7 @@ flowchart TD
 ```
 
 `layout.tsx`, the route-group layouts, the page files, `request.ts` and message
-loading run on the server side of the Next.js boundary, with store routes rendered at request time through `connection()`; auth and staff entry shells are statically generated, and UUID detail routes remain dynamic. `AuthHeader` and `Logo` have no client directive and
+loading run on the server side of the Next.js boundary, with store routes rendered at request time through `connection()` (their HTML is never cached; since Ticket 20 the four public catalog reads behind them are, see [Ticket 20 catalog data cache](#ticket-20-catalog-data-cache)); auth and staff entry shells are statically generated, and UUID detail routes remain dynamic. `AuthHeader` and `Logo` have no client directive and
 render on the server inside the auth layout. `SessionProvider`, the forms,
 `SignOutNotice`, `AccountSummary`, `SiteHeader`,
 `StaffHome`, `StaffHeader`, `ProductList`, `ProductEditor`, `CategoryManager` and `Alert` are client components
@@ -289,7 +289,8 @@ calls the API.
 `src/lib/session.ts` is the only browser holder of access credentials. It
 keeps the access JWT in module memory, never in storage, URLs or logs, and
 reaches the API through `src/lib/api.ts`, which gives every request
-`no-store`, `redirect: 'error'`, a 10-second operation timeout and a bounded
+`no-store` (only the storefront's four cached catalog reads opt out, Ticket 20),
+`redirect: 'error'`, a 10-second operation timeout and a bounded
 `ApiError` (code and status only). Sign-in, refresh and logout hold one
 same-origin exclusive Web Lock from the CSRF bootstrap until the response is
 read, so tabs apply refresh-cookie rotations in order. Web Locks exist only in
@@ -338,9 +339,9 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | `src/staff/` | Staff landing: loads `GET /api/staff/me` for a staff session and shows the username, role, Super Admin label and role-appropriate links (Users and roles for Admins; Products and Categories for Admins and Moderators). | Client UI; the call goes through `staff.ts` and the provider. |
 | `src/catalog/` | Products table and filters, Product new/edit forms, image management, separate Admin pricing form, inline Categories manager and Admin Discounts. | Client UI; every route waits for a staff session and uses the catalog, image or discount client through the provider. |
 | `src/admin/` | Roles-default User pages, explicit Profiles search and read-only Profile/Addresses cards. | Staff client guard; current Admin authorization remains enforced by the API; pending sign-out hides profile search/detail data immediately. |
-| `src/storefront/` | Anonymous catalog views, Category navigation, Product details/gallery and server loaders. | Server catalog reads with bounded failure/not-found behavior; no authenticated profile data. |
+| `src/storefront/` | Anonymous catalog views, Category navigation, Product details/gallery, server loaders and the per-request catalog key (`catalogVersion.ts`). | Server catalog reads with bounded failure/not-found behavior; no authenticated profile data. |
 | `src/shell/` | Store, auth and staff headers, logo, decorative icons and the alert component. | Presentation; `SiteHeader` reads session state. |
-| `src/lib/api.ts` | Base URL, request defaults, 10-second timeout, 16 KiB default JSON bound with a caller-specified larger success bound, `ApiError` and error-code-to-copy key. | Shared HTTP boundary for the API clients. |
+| `src/lib/api.ts` | Base URL, request defaults (`no-store` unless a caller opts into `{ revalidate }`), 10-second timeout with a per-call override, 16 KiB default JSON bound with a caller-specified larger success bound, `ApiError` and error-code-to-copy key. | Shared HTTP boundary for the API clients. |
 | `src/lib/session.ts` | Login, CSRF bootstrap, role-derived staff access, memory-only access token, cross-tab cookie-mutation Web Lock, refresh single-flight, restore (`204` none, `401` expired), Bearer requests with one refresh and retry, epoch invalidation and logout. | Injectable browser session seam; refresh credentials remain cookie-backed. |
 | `src/lib/user.ts` | Registration (any `201` succeeds) and the `GET /api/user/me` profile through `authenticatedFetch`, with field projection. | Network seam to the backend; no credential persistence. |
 | `src/lib/profile.ts` | Seven-field profile projection and GET/PUT profile with strict expected statuses; PUT carries the mobile and an optional current password. | Caller-owned authenticated network seam; no identifier URLs. |
@@ -364,6 +365,13 @@ One in-flight marker excludes competing profile commands. The provider publishes
   integration/browser checks.
 - Keep all user-visible strings in `messages/`, render alerts only when they
   occur, and move focus to notices that replace the page's context.
+- Log only fixed text. The one log line in frontend source is the Ticket 20
+  WARN `catalog version unavailable; serving uncached` (a constant, one per
+  available-to-unavailable transition, never per request); a new log line must
+  likewise carry no URL, query, cache key, id, search text, token or error detail.
+- Only the four public catalog reads may use Next's shared data cache, and only
+  through `createStorefrontClient({ cacheKey })`; never cache an authenticated,
+  account, staff, search, price or version call.
 
 ## Update checklist
 
@@ -402,3 +410,31 @@ Ticket 12: /account/addresses uses AddressBook and AddressDialog in src/account 
 Header box → store → debounced hook → `POST` → cards. [`HeaderSearch`](src/storefront/HeaderSearch.tsx.md) (a client component in the store header, searching only while its input has focus) writes the raw text to [`searchState`](src/storefront/searchState.ts.md), a module-level store read through `useSyncExternalStore` and mirrored in one `sessionStorage` entry, `mediwish.search`, so a reload keeps the query, filters and page while a new tab starts empty. [`SessionProvider`](src/auth/SessionProvider.tsx.md) calls `clearSearch` when a session ends (sign-out start, an expired restore, a protected request still `401`), so the next person on a shared device starts empty. [`SearchResults`](src/storefront/SearchResults.tsx.md) on `/search` reads the same store, so the header text, the selects and the pager all drive one request. [`useProductSearch`](src/storefront/useProductSearch.ts.md) waits 250 ms, sends nothing below 2 characters, aborts the request in flight on a new input and drops any answer that is not for the latest input. [`productSearch.ts`](src/lib/productSearch.ts.md) sends the text only in the JSON body of an anonymous `POST /api/products/search` (`credentials: 'omit'`) and validates the page with the browser-safe card guards in [`publicCards.ts`](src/lib/publicCards.ts.md); `apiRequest` links the caller's signal to its own timeout controller.
 
 Nothing is in the URL (accepted decision S1): the text is a medicine search, so it stays out of page and request URLs, links, history, cookies, `localStorage`, logs and errors. `/search` is always exactly that path, has `noindex`, uses Previous/Next buttons, and its server part only loads the listable categories. The cost is that searches cannot be shared as links and need JavaScript.
+
+## Ticket 20 catalog data cache
+
+Store pages stay dynamic (`connection()`, `private, no-cache, no-store` HTML); only their **data** is cached, in Next's server data cache with the previous caching model (`fetch(url, { next: { revalidate: 600 } })`; no Cache Components, `'use cache'`, `unstable_cache`, tags, route handlers or CDN headers).
+
+Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.md) (React `cache()`, one uncached `GET /api/catalog/version` per document request, 2 s timeout) → `createStorefrontClient({ cacheKey })` → the four reads with `?cv={generation}.{version}.{businessDate}`. Every committed catalog command increments the version in its own transaction and the Dhaka business date is in the key, so an edit, deactivation, Discount, image or Category change is visible on the next page request and a Discount starting at midnight on the first request after it. Each link prefetch of a Product page runs `generateMetadata` and so adds one version read and one cached data read (accepted, U7).
+
+| Class | Calls | Cached |
+| --- | --- | --- |
+| Public catalog data | `GET /api/categories`, `/api/categories/{id}/products?page=`, `/api/products/{id}`, `/api/discounted-products` | Next server data cache, memory only, versioned key, 600 s backstop |
+| Public, always fresh | `GET /api/catalog/version`, `POST /api/products/search`, `GET /api/products/{id}/price` | No (`no-store`) |
+| Public image | `/api/public/product-images/*` | Existing `public, max-age=60` and the image optimizer (unchanged) |
+| Private | `/api/auth/*`, `/api/user/*`, `/api/staff/*`, `/api/admin/*`, future cart/checkout routes | No (`no-store`) |
+| HTML/RSC pages | every site route | No (dynamic; `no-store` header on `/staff`, `/admin`) |
+
+**Lifetimes.** A catalog entry is used until its key changes (catalog command, new business date, new database generation). `revalidate: 600` is only a backstop for a write path that forgot to bump the version: an entry has no hard expiry, and once older than 600 s it is still served until the first request after that finishes a background refresh. Version, search and price reads: 0 s. Images: 60 s (D12). Pages already open in a browser keep what they show until reloaded or navigated; client-side link navigation re-renders on the server (`staleTimes.dynamic` 0), back/forward reuses the router cache.
+
+**Memory only (U5).** `next.config.ts` sets `experimental.isrFlushToDisk: false`, an experimental flag that is undocumented in Next 16.3.6 (only `config-schema.js` accepts it). Entries live in the per-process LRU (`cacheMaxMemorySize`, default 50 MB, counted as JSON with a base64 body) and a restart empties it. Old-version entries leave only when the LRU is full, so resident memory grows toward the 50 MB limit and stays there by design; that is not a leak. An entry larger than the limit is skipped with a Next warning. Each instance has its own cache (more misses, never stale).
+
+**Exact init and guard.** Next's fetch-cache key covers URL, method, every header except trace headers, `mode`, `redirect`, `credentials` and `cache`, so the cached init is fixed (`Accept` only, `redirect: 'error'`, `credentials: 'omit'`, no `cache`) and `no-store` is never combined with `revalidate` (Next would ignore both). Next would cache a fetch carrying `Authorization` or `Cookie`, so `assertPublicCatalogRead` throws in every environment unless the read is anonymous and one of the four paths (E7). A cached 200 replays its stored headers, including an old `X-Request-ID`; nothing may rely on it.
+
+**Failure semantics.**
+- Next stores only status 200, so a 404 (e.g. a deactivated Product) or 5xx is never reused.
+- E8: Next stores every 200 before the client's 256 KiB bound and projection run. A cached read that fails with `INVALID_RESPONSE` is retried once with `no-store` and the retry is used; the bad entry stays at its key until the next version, date or the 600 s backstop, and each request meanwhile pays one extra upstream read. A background refresh of a stale entry runs without our abort signal, so it has no timeout, size limit or validation and can store a bad 200 nobody saw; the same retry covers the next request.
+- E9: any version-read failure (non-200 including 404, network, timeout, malformed body) gives no key and the request renders uncached (today's behaviour). The 2 s timeout bounds a hung API; data reads keep 10 s.
+- Per-key lock: on a miss Next holds an in-process lock per key until the body is read and stored, so concurrent first requests share one upstream read, but if that read is slow every waiter for the key waits (and times out) with it.
+
+**Logging pattern (E9).** `catalogVersion.ts` logs `console.warn('catalog version unavailable; serving uncached')` once per available-to-unavailable transition, held in one module flag; the text is a constant with nothing appended. Next's own `Failed to set fetch cache` warning, printed when an upstream body fails part-way, includes the full fetch URL (with `cv`); it is a framework line outside this rule.

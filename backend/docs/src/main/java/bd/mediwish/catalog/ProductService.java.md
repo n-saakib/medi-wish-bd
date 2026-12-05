@@ -15,3 +15,5 @@ Ticket 21 splits each command into a private method that returns the `Product` e
 Ticket 22 extracts the list search expression into package-visible `static searchPattern(query)`: `null` for null or blank text, otherwise the lower-cased value with `!`, `%` and `_` escaped by `!` and wrapped in `%`. `list` and `CatalogExportService` share it, so the export matches the list's literal search. List behavior is unchanged.
 
 Ticket 22.01 moves the private applied-Discount mapping of list and detail views to `AppliedDiscount.of` (see `DiscountViews`), whose value formatting the export's derived columns also use, so list, detail and export cannot drift apart. Responses are unchanged.
+
+Ticket 20 takes `CatalogVersion` as the last constructor argument and calls `markChanged()` only where a Product row was written: after a successful insert in create (`inserted == 1`, so a same-id replay does not bump) and after the flushes of a non-empty catalog or pricing diff (identical values, stale versions and refusals do not). The calls sit in the private write bodies, so the import variants bump through the same points, once per import transaction.

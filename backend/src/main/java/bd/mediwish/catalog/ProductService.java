@@ -27,10 +27,12 @@ public class ProductService {
     private final CurrentPrices prices;
     private final DiscountHistory discountHistory;
     private final DiscountCalendar calendar;
+    private final CatalogVersion catalogVersion;
 
     ProductService(ProductRepository products, CategoryRepository categories,
                    ProductChangeRepository changes, UserRepository users, Clock clock,
-                   CurrentPrices prices, DiscountHistory discountHistory, DiscountCalendar calendar) {
+                   CurrentPrices prices, DiscountHistory discountHistory, DiscountCalendar calendar,
+                   CatalogVersion catalogVersion) {
         this.products = products;
         this.categories = categories;
         this.changes = changes;
@@ -39,6 +41,7 @@ public class ProductService {
         this.prices = prices;
         this.discountHistory = discountHistory;
         this.calendar = calendar;
+        this.catalogVersion = catalogVersion;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -122,6 +125,7 @@ public class ProductService {
             record(stored.id(), now, current, ProductChangeType.CREATED,
                     null, null, null, null, null, fields.requireValidation());
             changes.flush();
+            catalogVersion.markChanged();
         }
         return new CatalogCreation<>(stored, inserted == 1);
     }
@@ -156,6 +160,7 @@ public class ProductService {
         }
         products.flush();
         changes.flush();
+        catalogVersion.markChanged();
         return stored;
     }
 
@@ -176,6 +181,7 @@ public class ProductService {
                 before.requireValidation(), before.requireValidation());
         products.flush();
         changes.flush();
+        catalogVersion.markChanged();
         return stored;
     }
 

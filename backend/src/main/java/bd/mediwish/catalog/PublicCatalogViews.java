@@ -15,7 +15,15 @@ final class PublicCatalogViews {
                 current.mrp() == null ? null : current.mrp().toString(), current.price().toString(),
                 current.saving().toPlainString(), discount);
     }
+
+    /** The version as a decimal string (safe in JavaScript) and the business date as ISO {@code yyyy-MM-dd}. */
+    static CatalogVersionView version(CatalogVersion.Current current) {
+        return new CatalogVersionView(current.generation().toString(), Long.toString(current.version()),
+                current.businessDate().toString());
+    }
 }
+
+record CatalogVersionView(String generation, String version, String businessDate) {}
 
 record PublicCategory(UUID id, String name) {}
 

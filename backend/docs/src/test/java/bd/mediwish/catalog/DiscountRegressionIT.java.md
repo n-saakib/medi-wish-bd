@@ -13,3 +13,5 @@ Persisted Admin demotion is checked with the original bearer against list, valid
 Every denied demoted-token response (list/create/update/end) is checked for bounded errors and privacy; shared sentinels include all successful and denied distinctive discount values, base price, Product name and bearer token. The same sentinels are checked in captured output.
 
 The direct CurrentPrices snapshot regression independently pins all initial and fresh-after-edit component values: Product identity, selling/MRP/effective price, saving, Discount ID/target/kind/value and pricing date. End clears every Discount metadata component, restores the base price and zero saving, while the original captured tuple remains unchanged. Saving and Discount value compare numerically to avoid imposing BigDecimal scale normalization.
+
+Ticket 20 excludes `catalog_version` from the unrelated-table fingerprints, because every Discount create, update and end bumps it by design, and asserts instead that the three commands raised it by exactly 3.

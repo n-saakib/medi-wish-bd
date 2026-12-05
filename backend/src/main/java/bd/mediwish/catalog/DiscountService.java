@@ -34,8 +34,11 @@ public class DiscountService {
 
     private final Clock clock;
 
+    private final CatalogVersion catalogVersion;
+
     DiscountService(DiscountRepository discounts, DiscountChangeRepository changes, ProductRepository products,
-            CategoryRepository categories, UserRepository users, DiscountCalendar calendar, Clock clock) {
+            CategoryRepository categories, UserRepository users, DiscountCalendar calendar, Clock clock,
+            CatalogVersion catalogVersion) {
         this.discounts = discounts;
         this.changes = changes;
         this.products = products;
@@ -43,6 +46,7 @@ public class DiscountService {
         this.users = users;
         this.calendar = calendar;
         this.clock = clock;
+        this.catalogVersion = catalogVersion;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -93,6 +97,7 @@ public class DiscountService {
             changes.save(new DiscountChange(stored, now, current.userId(), DiscountChangeType.CREATED,
                     MDC.get("requestId")));
             changes.flush();
+            catalogVersion.markChanged();
         }
         return new CatalogCreation<>(view(stored, today), inserted == 1);
     }
@@ -115,6 +120,7 @@ public class DiscountService {
             .save(new DiscountChange(stored, now, current.userId(), DiscountChangeType.UPDATED, MDC.get("requestId")));
         discounts.flush();
         changes.flush();
+        catalogVersion.markChanged();
         return view(stored, today);
     }
 
@@ -132,6 +138,7 @@ public class DiscountService {
         changes.save(new DiscountChange(stored, now, current.userId(), DiscountChangeType.ENDED, MDC.get("requestId")));
         discounts.flush();
         changes.flush();
+        catalogVersion.markChanged();
         return view(stored, today);
     }
 

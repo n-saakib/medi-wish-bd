@@ -1,4 +1,5 @@
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+import { bumpCatalogVersion } from './catalogCacheSupport';
 import { ApiActor, createCategory, expect, test, token, updateCategory, updateProduct } from './catalogSupport';
 import { assertAwayFromDhakaMidnight, discountApi, discountDraft, publicPrice } from './discountSupport';
 import { publicImage, uploadImage, type ImageView, type UploadOptions } from './productImageSupport';
@@ -175,19 +176,21 @@ test.describe('a listed category of 25 discounted Products', () => {
       });
     });
 
-  test('E2E-17-05 one server-rendered details page costs two API reads (V-7)', t5(), async ({ request }, testInfo) => {
+  test('E2E-17-05 one server-rendered details page costs three API reads (V-7)', t5(), async ({ request }, testInfo) => {
     const product = fixture.products[1];
+    // Ticket 20: a fresh catalog version makes the details read cold even if an earlier test warmed it.
+    bumpCatalogVersion();
     const before = apiResponseCount();
     const response = await request.get(`/products/${product.id}`, { maxRedirects: 0 });
     expect(response.status()).toBe(200);
-    await expect.poll(() => apiResponseCount() - before, { message: 'the category list and the Product were read' })
-      .toBeGreaterThanOrEqual(2);
+    await expect.poll(() => apiResponseCount() - before, { message: 'the catalog version, the category list and the Product were read' })
+      .toBeGreaterThanOrEqual(3);
     const reads = apiResponseCount() - before;
     await testInfo.attach('v7-api-reads.json', {
-      body: JSON.stringify({ page: '/products/{id}', expected: 2, reads }), contentType: 'application/json',
+      body: JSON.stringify({ page: '/products/{id}', expected: 3, reads }), contentType: 'application/json',
     });
-    if (reads > 2) {
-      testInfo.annotations.push({ type: 'V-7 cost', description: `${reads} API reads for one details page (2 expected)` });
+    if (reads > 3) {
+      testInfo.annotations.push({ type: 'V-7 cost', description: `${reads} API reads for one details page (3 expected)` });
     }
   });
 

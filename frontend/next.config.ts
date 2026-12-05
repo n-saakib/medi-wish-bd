@@ -6,6 +6,10 @@ const withNextIntl = createNextIntlPlugin();
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  // Cached catalog reads live only in Next's in-memory LRU (cacheMaxMemorySize, 50 MB by default): every catalog
+  // version orphans the entries before it, and Next never deletes fetch-cache files, so a disk cache would grow without
+  // bound. The flag is experimental and undocumented (accepted, Ticket 20 U5); a site restart empties the cache.
+  experimental: { isrFlushToDisk: false },
   images: {
     localPatterns: [],
     remotePatterns: [productImagePattern(process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://127.0.0.1:8080')],

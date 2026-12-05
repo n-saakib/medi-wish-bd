@@ -31,8 +31,9 @@ class DiscountServiceTest {
     private final LocalDate today = LocalDate.of(2026, 10, 9);
     private final UUID categoryId = UUID.randomUUID();
     private final UUID id = UUID.randomUUID();
+    private final CatalogVersion catalogVersion = mock(CatalogVersion.class);
     private final DiscountService service = new DiscountService(discounts, changes, products, categories,
-            users, calendar, Clock.fixed(now, ZoneOffset.UTC));
+            users, calendar, Clock.fixed(now, ZoneOffset.UTC), catalogVersion);
     private CurrentUser actor(UserRole role) {
         return new CurrentUser(UUID.randomUUID(), UUID.randomUUID(),
                 new UserProfile("synthetic.staff", "01700000000", null, role), Set.of(role), Set.of());
@@ -155,5 +156,44 @@ class DiscountServiceTest {
         }
         verify(discounts, times(3)).countActiveAndScheduled(today);
         verify(calendar, times(3)).today();
+    }
+
+    // ---- Ticket 20 catalog version fan-out ----
+    @Test void createUpdateAndEndMarkTheCatalogChanged() {
+        var category = mock(Category.class);
+        when(category.active()).thenReturn(true);
+        when(categories.findById(categoryId)).thenReturn(Optional.of(category));
+        when(calendar.today()).thenReturn(today);
+        when(discounts.findById(id)).thenReturn(Optional.empty(), Optional.of(stored()));
+        when(discounts.insertIfAbsent(eq(id), anyString(), isNull(), eq(categoryId), anyString(),
+                any(), isNull(), eq(today), isNull(), any(), any())).thenReturn(1);
+        service.create(create(), actor(UserRole.ADMIN));
+        verify(catalogVersion, times(1)).markChanged();
+        when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(stored()));
+        service.update(id, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE, new BigDecimal("11"), today,
+                null, 0), actor(UserRole.ADMIN));
+        verify(catalogVersion, times(2)).markChanged();
+        when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(stored()));
+        service.end(id, 0, actor(UserRole.ADMIN));
+        verify(catalogVersion, times(3)).markChanged();
+    }
+    @Test void replaysNoOpsEndedAndRejectedDiscountCommandsDoNotMarkTheCatalogChanged() {
+        when(calendar.today()).thenReturn(today);
+        when(discounts.findById(id)).thenReturn(Optional.of(stored()));
+        service.create(create(), actor(UserRole.ADMIN));
+        when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(stored()));
+        service.update(id, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE, BigDecimal.TEN, today, null, 99),
+                actor(UserRole.ADMIN));
+        assertThatThrownBy(() -> service.update(id, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE,
+                new BigDecimal("11"), today, null, 99), actor(UserRole.ADMIN))).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.update(id, new DiscountRequests.DiscountUpdate(DiscountKind.PERCENTAGE,
+                new BigDecimal("101"), today, null, 0), actor(UserRole.ADMIN))).isInstanceOf(InvalidCatalogException.class);
+        assertThatThrownBy(() -> service.end(id, 0, actor(UserRole.MODERATOR)))
+                .isInstanceOf(CatalogAccessDeniedException.class);
+        var ended = stored();
+        ended.end(null, now);
+        when(discounts.findByIdForUpdate(id)).thenReturn(Optional.of(ended));
+        service.end(id, 99, actor(UserRole.ADMIN));
+        verifyNoInteractions(catalogVersion);
     }
 }
