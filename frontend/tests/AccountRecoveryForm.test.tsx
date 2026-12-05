@@ -86,6 +86,7 @@ describe('AccountRecoveryForm', () => {
     expect(fieldError(page, 'code')).toBeTruthy();
     expect(fieldError(page, 'username')).toBeNull();
     expect(document.activeElement).toBe(field(page, 'code'));
+    expect(page.querySelector('[role="alert"]')).toBeNull();
     expect(api.bodies).toEqual([]);
   });
 
@@ -116,6 +117,8 @@ describe('AccountRecoveryForm', () => {
     const page = await renderForm(recoveryApi(() => Response.json({ code: 'RECOVERY_CODE_INVALID', message: 'private' }, { status: 400 })));
     await fillAndSubmit(page);
     expect(fieldError(page, 'code')).toBe('That code is wrong or has expired. Ask support for a new code.');
+    // An alert, so it is heard even when focus is already in the code field (Enter pressed there).
+    expect(requiredElement(page, '#recover-access-code-error').getAttribute('role')).toBe('alert');
     expect(field(page, 'code').value).toBe('');
     expect(field(page, 'password').value).toBe('');
     expect(field(page, 'username').value).toBe('Recover_Demo ');

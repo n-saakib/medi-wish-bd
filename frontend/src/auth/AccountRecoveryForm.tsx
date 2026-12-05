@@ -82,7 +82,9 @@ export function AccountRecoveryForm() {
     return fieldErrors[field] ? `recover-access-${field}-error` : hint;
   }
   function errorText(field: Field) {
-    return fieldErrors[field] && <span id={`recover-access-${field}-error`} className="field-error">{fieldErrors[field]}</span>;
+    // The server's wrong-code message is an alert: focus may already be in the code field, so the move announces nothing.
+    const alert = fieldErrors[field] === t('codeInvalid') ? 'alert' : undefined;
+    return fieldErrors[field] && <span id={`recover-access-${field}-error`} className="field-error" role={alert}>{fieldErrors[field]}</span>;
   }
 
   if (done) {

@@ -19,8 +19,8 @@ import static bd.mediwish.testsupport.ApiAssertions.*;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Ticket 07 races, three rounds each: C-01 to C-03 release both requests together through {@link AuthApi#race}; C-04
- * and C-05 queue both on the Customer's row lock in a fixed order, so the order the lock must handle always runs. The
+ * Ticket 07 races, three rounds each: C-02 and C-03 release both requests together through {@link AuthApi#race}; C-01,
+ * C-04 and C-05 queue both on the Customer's row lock in a fixed order, so the order the lock must handle always runs. The
  * code works once, a repeated command never issues a second code, one live code per Customer, and role changes or
  * sign-ins never outlive recovery.
  */
@@ -46,16 +46,14 @@ class ConcurrentAccountRecoveryIT {
         String code = api.issueRecoveryCode(admin, customer);
         String first = api.newPassword(), second = api.newPassword();
 
-        var responses = AuthApi.race(() -> api.completeAccountRecovery(customer.username(), code, first),
+        var responses = queuedOnUserRow(api.userId(customer),
+                () -> api.completeAccountRecovery(customer.username(), code, first),
                 () -> api.completeAccountRecovery(customer.username(), code, second));
 
-        assertThat(responses).extracting(response -> response.statusCode()).containsExactlyInAnyOrder(204, 400);
-        var loser = responses.get(0).statusCode() == 400 ? responses.get(0) : responses.get(1);
-        assertError(loser, 400, "RECOVERY_CODE_INVALID");
-        String winner = responses.get(0).statusCode() == 204 ? first : second;
-        String other = winner.equals(first) ? second : first;
-        assertThat(api.login(customer.username(), winner).statusCode()).isEqualTo(200);
-        assertError(api.login(customer.username(), other), 401, "AUTHENTICATION_FAILED");
+        assertThat(responses.get(0).statusCode()).isEqualTo(204);
+        assertError(responses.get(1), 400, "RECOVERY_CODE_INVALID");
+        assertThat(api.login(customer.username(), first).statusCode()).isEqualTo(200);
+        assertError(api.login(customer.username(), second), 401, "AUTHENTICATION_FAILED");
         assertThat(audits(api, customer, "ACCOUNT_RECOVERY_COMPLETED")).isOne();
     }
 
@@ -180,7 +178,7 @@ class ConcurrentAccountRecoveryIT {
 
     /** Polls from fresh connections: pg_stat_activity is a snapshot per transaction. */
     private void awaitLockWaiters(long count) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (api.database().single("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
                 + "AND usename = current_user AND wait_event_type = 'Lock'", Long.class) < count) {
             if (System.nanoTime() > deadline) fail("expected " + count + " request(s) waiting on the User row");

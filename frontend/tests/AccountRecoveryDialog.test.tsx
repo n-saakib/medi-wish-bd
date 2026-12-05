@@ -76,6 +76,12 @@ async function forcedClose(dialog: HTMLDialogElement) {
 const passwordField = (dialog: HTMLElement) => requiredElement<HTMLInputElement>(dialog, '#account-recovery-password');
 const saveButton = (dialog: HTMLElement) => requiredElement<HTMLButtonElement>(dialog, 'button[type="submit"]');
 const failure = (code: string, status: number): Answer => () => Response.json({ code, message: 'private-server-text' }, { status });
+/** Presses Tab (or Shift+Tab) on the focused element; returns whether the dialog took over the move. */
+async function tab(shiftKey = false) {
+  const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+  await act(async () => { (document.activeElement as HTMLElement).dispatchEvent(event); });
+  return event.defaultPrevented;
+}
 
 describe('AccountRecoveryDialog form', () => {
   it('opens a labelled modal with guidance, two unselected radio groups and an empty password', async () => {
@@ -174,15 +180,25 @@ describe('AccountRecoveryDialog form', () => {
     const page = await renderCard(checkApi());
     const dialog = await open(page);
     await fill(dialog, ['IN_PERSON', 'VERIFIED']);
-    const tab = (shiftKey: boolean) => act(async () => {
-      (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
-    });
     const inPerson = requiredElement<HTMLInputElement>(dialog, 'input[value="IN_PERSON"]');
     inPerson.focus();
     await tab(true);
     expect(document.activeElement).toBe(saveButton(dialog));
     await tab(false);
     expect(document.activeElement).toBe(inPerson);
+  });
+
+  it('wraps Shift+Tab from any radio of an unchecked first group, where the browser enters it backwards', async () => {
+    const page = await renderCard(checkApi());
+    const dialog = await open(page);
+    const inPerson = requiredElement<HTMLInputElement>(dialog, 'input[value="IN_PERSON"]');
+    inPerson.focus();
+    expect(await tab(true)).toBe(true);
+    expect(document.activeElement).toBe(button(dialog, 'Cancel'));
+    expect(await tab(false)).toBe(true);
+    expect(document.activeElement).toBe(requiredElement(dialog, 'input[value="VIDEO_CALL"]'));
+    inPerson.focus();
+    expect(await tab(false)).toBe(false);
   });
 
   it('closes on Cancel or Escape without a reload and returns focus to the Start button', async () => {
@@ -276,6 +292,12 @@ describe('AccountRecoveryDialog results', () => {
     const heading = requiredElement(dialog, 'h3');
     expect(heading.textContent).toBe('Read this to the customer');
     expect(document.activeElement).toBe(heading);
+    // Tab from the heading reaches Done; Shift+Tab from it and Tab from Done stay in the dialog, on Done.
+    expect(await tab(false)).toBe(false);
+    expect(await tab(true)).toBe(true);
+    expect(document.activeElement).toBe(button(dialog, 'Done'));
+    expect(await tab(false)).toBe(true);
+    expect(document.activeElement).toBe(button(dialog, 'Done'));
     await click(dialog, 'Done');
     expect(page.querySelector('dialog')).toBeNull();
     expect(page.innerHTML).not.toContain(code);
@@ -314,7 +336,10 @@ describe('AccountRecoveryDialog results', () => {
       expect(dialog.textContent).toContain(text);
       expect(dialog.querySelector('.secret-value')).toBeNull();
       expect(dialog.textContent).not.toMatch(/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/);
-      expect(document.activeElement).toBe(button(dialog, 'Done'));
+      const done = button(dialog, 'Done')!;
+      expect(document.activeElement).toBe(done);
+      // Focus lands on Done, so the result text is its description and is read with it.
+      expect(requiredElement(dialog, `#${done.getAttribute('aria-describedby')}`).textContent).toBe(text);
       if (close === 'Done') await click(dialog, 'Done'); else await escape(dialog);
       expect(page.querySelector('dialog')).toBeNull();
     }

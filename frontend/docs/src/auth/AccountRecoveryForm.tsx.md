@@ -11,7 +11,7 @@ The public `/recover-access` form (plan §4.8, `agent-docs/ui-design/forgot-pass
 - Signed-in visitors are sent to their area by `useSessionRedirect('guest')`.
 - The form posts natively (`method="post"`, so nothing reaches the URL before hydration) and uses `noValidate`, so every refused field is named at once: a blank username, a code that does not normalize to 12 symbols (spaces, `-`, lower case and `O`/`I`/`L` look-alikes are accepted) and a new password that is blank or outside 6–30 characters. Errors sit under their fields, the password error replaces its hint, and the first refused field is focused. Nothing is sent.
 - It sends the trimmed username, the normalized code and the password through [`completeAccountRecovery`](../lib/accountRecovery.ts.md). The button reads `Changing…` and a second submit is ignored while sending.
-- `RECOVERY_CODE_INVALID` is a field error under the code; the code is cleared and focused. Other failures are one focused danger alert with the shared `errors` copy and keep the username and code. The password is cleared after every sent attempt.
+- `RECOVERY_CODE_INVALID` is a field error under the code with `role="alert"` (focus may already be in the code field, so the focus move alone would announce nothing); the code is cleared and focused. Client-check errors stay plain field errors, as in `RegistrationForm`. Other failures are one focused danger alert with the shared `errors` copy and keep the username and code. The password is cleared after every sent attempt.
 - Success replaces the form with `Your password is changed.`, the sign-in-again sentence and a single **Sign in** link; no typed value remains in state or the DOM.
 
 ## Verification

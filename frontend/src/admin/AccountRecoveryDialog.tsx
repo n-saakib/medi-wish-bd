@@ -100,9 +100,11 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
           <div><div className="small muted">{t('username')}</div><p className="mb-0"><strong>{result.username}</strong></p></div>
           <div><div className="small muted">{t('code')}</div><div className="secret-value"><code>{result.recoveryCode}</code></div></div>
           <p className="small muted">{t('issuedText', { time: formatDateTime(result.codeExpiresAt) })}</p>
-        </> : <p>{t(result.replayed && result.outcome === 'VERIFIED' ? 'replayed' : 'notVerified')}</p>}
+        </> : <p id="account-recovery-result">{t(result.replayed && result.outcome === 'VERIFIED' ? 'replayed' : 'notVerified')}</p>}
         <div className="profile-actions">
-          <button ref={doneButton} type="button" className="btn btn-primary" onClick={close}>{t('done')}</button>
+          {/* Without a code, focus lands on Done, so it carries the result text as its description. */}
+          <button ref={doneButton} type="button" className="btn btn-primary" onClick={close}
+            aria-describedby={result.recoveryCode ? undefined : 'account-recovery-result'}>{t('done')}</button>
         </div>
       </> : <form className="stack" noValidate onSubmit={(event) => void submit(event)}>
         <p className="muted mb-0">{t('guidance')}</p>
