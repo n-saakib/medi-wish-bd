@@ -535,14 +535,28 @@ Browser and helper tests for the anonymous guest cart (`POST /api/cart/quote`, t
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/cartSupport.test.ts` | [tests/cartSupport.test.ts](tests/cartSupport.test.ts.md) — unit checks of `paddedJson`, stored and request lines, header count copy |
-| `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote contract, storage, barriers and page locators, not a spec |
+| `tests/cartSupport.test.ts` | [tests/cartSupport.test.ts](tests/cartSupport.test.ts.md) — unit checks of `paddedJson`, stored and request lines, header count copy and the Ticket 24 helpers |
+| `tests/browser/cartSupport.ts` | [tests/browser/cartSupport.ts](tests/browser/cartSupport.ts.md) — quote and account-cart contracts, storage, barriers and page locators, not a spec |
 | `tests/browser/cartPages.spec.ts` | [tests/browser/cartPages.spec.ts](tests/browser/cartPages.spec.ts.md) — E2E-23-01–04, 07–10 |
 | `tests/browser/cartApi.spec.ts` | [tests/browser/cartApi.spec.ts](tests/browser/cartApi.spec.ts.md) — E2E-23-05 quote contract |
 | `tests/browser/cartOutage.spec.ts` | [tests/browser/cartOutage.spec.ts](tests/browser/cartOutage.spec.ts.md) — E2E-23-06 loading, failure and Try again |
 | `tests/browser/cartRegression.spec.ts` | [tests/browser/cartRegression.spec.ts](tests/browser/cartRegression.spec.ts.md) — R-1–R-5 |
 | `tests/browser/cartSmoke.spec.ts` | [tests/browser/cartSmoke.spec.ts](tests/browser/cartSmoke.spec.ts.md) — T7 smoke |
 | `tests/browser/cartA11y.spec.ts` | [tests/browser/cartA11y.spec.ts](tests/browser/cartA11y.spec.ts.md) — T7 accessibility and blocked storage |
+
+## Ticket 24 account cart acceptance tests
+
+Browser and helper tests for the account cart (`/api/user/me/cart`) and the merge of a guest cart at sign-in, written test-first on 2026-12-05 before the feature. Helpers are in `tests/browser/cartSupport.ts` and their unit checks in `tests/cartSupport.test.ts` (rows above). Coverage, commands and status: [ticket-24-e2e.md](ticket-24-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/browser/accountCartPages.spec.ts` | [tests/browser/accountCartPages.spec.ts](tests/browser/accountCartPages.spec.ts.md) — E2E-24-01–06, 08 |
+| `tests/browser/accountCartOutage.spec.ts` | [tests/browser/accountCartOutage.spec.ts](tests/browser/accountCartOutage.spec.ts.md) — E2E-24-07 failures, retry and loading |
+| `tests/browser/accountCartApi.spec.ts` | [tests/browser/accountCartApi.spec.ts](tests/browser/accountCartApi.spec.ts.md) — E2E-24-09 contract |
+| `tests/browser/accountCartRegression.spec.ts` | [tests/browser/accountCartRegression.spec.ts](tests/browser/accountCartRegression.spec.ts.md) — R-1–R-3, S-2, Rec-4, E4, E13 |
+| `tests/browser/accountCartSmoke.spec.ts` | [tests/browser/accountCartSmoke.spec.ts](tests/browser/accountCartSmoke.spec.ts.md) — T7 smoke |
+| `tests/browser/accountCartA11y.spec.ts` | [tests/browser/accountCartA11y.spec.ts](tests/browser/accountCartA11y.spec.ts.md) — T7 accessibility and blocked storage |
+| `docs/ticket-24-e2e.md` | [ticket-24-e2e.md](ticket-24-e2e.md) — coverage map, commands, red-run record and open points |
 
 ## Ticket 23 guest cart implementation
 

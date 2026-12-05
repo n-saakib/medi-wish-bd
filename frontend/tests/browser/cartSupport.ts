@@ -4,14 +4,18 @@ import {
   activeProduct, apiMessages, getProduct, medicineDraft, priceProduct, sendJson, test as catalogTest, updateProduct,
   type ApiActor, type Product,
 } from './catalogSupport';
-import { escaped, word } from './searchSupport';
+import { ProfileApi } from './profileSupport';
+import { copyText, escaped, word } from './searchSupport';
 import {
   expectPublicImage, expectPublicJson, expectPublicPrice, lowerUuid, taka, type PublicCard, type PublicImage,
   type PublicPriceView,
 } from './storefrontSupport';
-import { apiUrl } from './testApi';
+import { signIn, type Customer } from './support';
+import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
+ * Ticket 24 (account cart) helpers are in the second half of this file, from `accountCartRoute` on.
+ *
  * Ticket 23 (guest cart) end-to-end helpers: the test-owned quote contract of `POST /api/cart/quote` (plan §4.1–4.2), its
  * guards, a raw anonymous quote client, the stored-cart format `mediwish.cart` (E7), quote barriers and recorders, and
  * page locators for the card stepper, the Product page form, the header cart link and `/cart` (plan §4.6–4.7).
@@ -56,6 +60,17 @@ export const cartCopy = {
   unitPrice: (saleUnit: string, price: string) => `${saleUnit} · ${price}`,
   headerLink: 'Cart',
   headerCount: (count: number) => `Cart, ${count === 1 ? '1 Product' : `${count} Products`}`,
+  // Ticket 24 (plan §4.8). Match the strings with an apostrophe through `copyText`.
+  signInToSave: 'Sign in to save your cart',
+  signInLink: 'Sign in',
+  loadFailed: 'We couldn\'t load your cart. Try again.',
+  updateFailed: 'We couldn\'t update your cart. Try again.',
+  mergeFailed: 'We couldn\'t add the Products from this device to your cart. Try again.',
+  mergeCapped: (saleUnit: string, name: string) => `You can have up to 99 of ${saleUnit}, so ${name} is now 99.`,
+  mergeFull: (name: string) => `Your cart is full, so ${name} was not added.`,
+  mergeUnavailable: (name: string) => `${name} is no longer available and was not added.`,
+  closing: 'Your account is closing, so your cart can\'t be changed.',
+  unknownProduct: 'A Product in your cart',
 } as const;
 
 /** Wording the cart must never show (no stock, reservation or holding of Products; U-F46). */
@@ -70,7 +85,8 @@ export type CartLine = {
 export type CartSummary = { items: string; saving: string; availableLines: number; unavailableLines: number };
 export type CartQuote = { lines: CartLine[]; summary: CartSummary; pricedOn: string };
 export type StoredLine = { productId: string; quantity: number; seenPrice: string; name: string; saleUnit: string };
-export type StoredCart = { v: 1; lines: StoredLine[] };
+/** Ticket 24 E3: every write is `v: 2` with a `mergeId`; a `v: 1` value (no `mergeId`) is still read. */
+export type StoredCart = { v: 1 | 2; mergeId?: string; lines: StoredLine[] };
 
 /** Exact sorted key sets of §4.2; an UNAVAILABLE line keeps every key with an explicit `null`. */
 export const cartQuoteKeys = ['lines', 'pricedOn', 'summary'];
@@ -571,4 +587,408 @@ export async function isInside(inner: Locator, outer: Locator): Promise<boolean>
 /** The document scrolls horizontally by this many pixels (0 when it fits). */
 export function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+// ───────────────────────────────── Ticket 24: account cart and guest-cart merge ─────────────────────────────────
+//
+// The test-owned contract of `/api/user/me/cart` (Ticket 24 plan §4.1–4.4), an API client for one Customer, recorders,
+// barriers and failures for the browser's account-cart requests, storage probes and the `/cart` locators of §4.8.
+// The test API issues 10-second access tokens, so the browser may repeat a request after a `401`; recorders therefore
+// keep the status of every attempt and `applied` leaves the `401` attempts out.
+
+export const accountCartRoute = '/api/user/me/cart';
+export const accountCartPaths = {
+  cart: accountCartRoute,
+  line: (productId: string) => `${accountCartRoute}/lines/${productId}`,
+  merges: `${accountCartRoute}/merges`,
+  seenPrices: `${accountCartRoute}/seen-prices`,
+} as const;
+/** E12: the merge outcome kept for `/cart`; public catalog text only. */
+export const mergeNoticeKey = 'mediwish.cartMerge';
+
+/** The messages of the two error codes the cart routes add to the shared ones (`messages.properties`). */
+export const accountCartMessages = {
+  ...apiMessages,
+  CART_FULL: 'Your cart can have up to 50 different Products.',
+  ACCOUNT_CLOSING: 'This account is closing, so it can\'t be changed.',
+} as const;
+export type AccountCartErrorCode = keyof typeof accountCartMessages;
+
+export type MergeReason = 'UNAVAILABLE' | 'CART_FULL';
+export type MergeOutcome = {
+  mergeId: string; replayed: boolean; merged: string[]; capped: string[];
+  notMerged: { productId: string; reason: MergeReason }[];
+};
+export type SeenPrice = { productId: string; price: string };
+export type AccountCart = { cart: CartQuote; seenPrices: SeenPrice[]; merge: MergeOutcome | null };
+
+export const accountCartKeys = ['cart', 'merge', 'seenPrices'];
+export const mergeOutcomeKeys = ['capped', 'merged', 'mergeId', 'notMerged', 'replayed'];
+
+/** The `[productId, quantity]` pairs of a cart, in line order. */
+export function cartQuantities(body: Pick<AccountCart, 'cart'>): [string, number][] {
+  return body.cart.lines.map((line) => [line.productId, line.quantity]);
+}
+
+/**
+ * Asserts a cart response against §4.2: exactly `cart`, `seenPrices`, `merge`; `cart` is a valid quote of its own lines
+ * (at most 50, unique ids); `seenPrices` names cart lines in line order with unit money; `merge` is `null` or the
+ * outcome, whose lists are disjoint as specified (`capped ⊆ merged`, nothing both merged and not merged) and whose
+ * merged ids are cart lines. Pure, so `tests/cartSupport.test.ts` checks it.
+ */
+export function expectAccountCart(body: AccountCart): void {
+  expect(Object.keys(body).sort(), 'cart response keys').toEqual(accountCartKeys);
+  expectCartQuote(body.cart, body.cart.lines.map(({ productId, quantity }) => ({ productId, quantity })));
+  const ids = body.cart.lines.map((line) => line.productId);
+  expect(ids.length, 'at most 50 lines').toBeLessThanOrEqual(maxLines);
+  expect(new Set(ids).size, 'one line per Product').toBe(ids.length);
+  for (const line of body.cart.lines) {
+    expect(line.quantity, 'a stored quantity is 1–99').toBeGreaterThanOrEqual(1);
+    expect(line.quantity).toBeLessThanOrEqual(maxQuantity);
+  }
+  expect(Array.isArray(body.seenPrices), 'seenPrices is an array').toBe(true);
+  for (const seen of body.seenPrices) {
+    expect(Object.keys(seen).sort(), 'seen price keys').toEqual(['price', 'productId']);
+    expect(seen.price, 'a seen price is unit money').toMatch(unitMoney);
+    expect(ids, 'a seen price names a cart line').toContain(seen.productId);
+  }
+  const seenIds = body.seenPrices.map((seen) => seen.productId);
+  expect(seenIds, 'seen prices follow line order, one per line').toEqual(ids.filter((id) => seenIds.includes(id)));
+  if (body.merge === null) return;
+  const merge = body.merge;
+  expect(Object.keys(merge).sort(), 'merge keys').toEqual([...mergeOutcomeKeys].sort());
+  expect(merge.mergeId).toMatch(lowerUuid);
+  expect(typeof merge.replayed).toBe('boolean');
+  const notMerged = merge.notMerged.map((entry) => entry.productId);
+  for (const entry of merge.notMerged) {
+    expect(Object.keys(entry).sort(), 'notMerged keys').toEqual(['productId', 'reason']);
+    expect(['UNAVAILABLE', 'CART_FULL'], 'a known reason').toContain(entry.reason);
+  }
+  const guest = [...merge.merged, ...notMerged];
+  for (const id of guest) expect(id).toMatch(lowerUuid);
+  expect(new Set(guest).size, 'each guest line is merged or not merged, never both').toBe(guest.length);
+  for (const id of merge.capped) expect(merge.merged, 'capped ⊆ merged').toContain(id);
+  expect(new Set(merge.capped).size, 'capped has no duplicate').toBe(merge.capped.length);
+  // A replay returns the stored lists beside the current cart, where a merged line may since have been removed.
+  if (!merge.replayed) for (const id of merge.merged) expect(ids, 'a merged Product is a cart line').toContain(id);
+}
+
+/**
+ * Asserts the bounded cart error: `status` with exactly `code`, `message`, `requestId` (equal to the header),
+ * `no-store`, no cookie, a short body, none of `secrets` echoed, and `WWW-Authenticate: Bearer` on a `401` only.
+ */
+export async function expectAccountCartError(response: APIResponse, status: number, code: AccountCartErrorCode,
+                                             secrets: string[] = []): Promise<void> {
+  const text = await response.text();
+  expect(response.status(), `the cart route answers ${status} ${code}`).toBe(status);
+  expect(text.length, 'the error body stays short').toBeLessThan(512);
+  const body = JSON.parse(text) as Record<string, unknown>;
+  const headers = response.headers();
+  expect(Object.keys(body).sort(), 'error keys').toEqual(['code', 'message', 'requestId']);
+  expect(body.code).toBe(code);
+  expect(body.message).toBe(accountCartMessages[code]);
+  expect(headers['x-request-id'], 'X-Request-ID').toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  expect(body.requestId).toBe(headers['x-request-id']);
+  expect(headers['cache-control'], 'Cache-Control').toBe('no-store');
+  expect(headers['set-cookie'], 'a cart error never sets a cookie').toBeUndefined();
+  expect(headers['www-authenticate'], 'WWW-Authenticate').toBe(status === 401 ? 'Bearer' : undefined);
+  const headerText = JSON.stringify(headers);
+  for (const [index, secret] of secrets.entries()) {
+    expect(text.includes(secret), `secret ${index} is not echoed in the body`).toBe(false);
+    expect(headerText.includes(secret), `secret ${index} is not echoed in a header`).toBe(false);
+  }
+}
+
+/** Asserts a successful cart response (`200`, `no-store`, a request id, no cookie) and returns its validated body. */
+export async function expectAccountCartOk(response: APIResponse): Promise<AccountCart> {
+  expect(response.status(), `a cart response; got ${response.status()}`).toBe(200);
+  const headers = response.headers();
+  expect(headers['cache-control'], 'Cache-Control').toBe('no-store');
+  expect(headers['x-request-id'], 'X-Request-ID').toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  expect(headers['set-cookie'], 'a cart response never sets a cookie').toBeUndefined();
+  const body = await response.json() as AccountCart;
+  expectAccountCart(body);
+  return body;
+}
+
+/**
+ * The account cart of one existing password User through the real API. `raw*` return the response as it is; the other
+ * methods assert a `200` and the §4.2 shape. The Bearer token is renewed by signing in again (`ProfileApi.forUser`), so
+ * the client works across the 10-second token lifetime and never touches a browser's refresh cookie.
+ */
+export function accountCartApi(http: APIRequestContext, customer: Customer) {
+  const auth = ProfileApi.forUser(http, customer);
+  const send = async (method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown,
+                      contentType = 'application/json') => http.fetch(`${apiUrl}${path}`, {
+    method,
+    headers: await auth.headers(body === undefined ? {} : { 'Content-Type': contentType }),
+    ...(body === undefined ? {} : { data: typeof body === 'string' ? body : JSON.stringify(body) }),
+  });
+  const api = {
+    user: customer,
+    raw: send,
+    rawGet: () => send('GET', accountCartPaths.cart),
+    rawPut: (productId: string, body: unknown, contentType?: string) =>
+      send('PUT', accountCartPaths.line(productId), body, contentType),
+    rawDelete: (productId: string) => send('DELETE', accountCartPaths.line(productId)),
+    rawMerge: (body: unknown, contentType?: string) => send('POST', accountCartPaths.merges, body, contentType),
+    rawSeen: () => send('PUT', accountCartPaths.seenPrices),
+    get: async () => expectAccountCartOk(await api.rawGet()),
+    put: async (productId: string, quantity: number) => expectAccountCartOk(await api.rawPut(productId, { quantity })),
+    remove: async (productId: string) => expectAccountCartOk(await api.rawDelete(productId)),
+    merge: async (mergeId: string, lines: QuoteRequestLine[]) => expectAccountCartOk(await api.rawMerge({ mergeId, lines })),
+    seen: async () => expectAccountCartOk(await api.rawSeen()),
+    /** Sets each line in order through `PUT`, so the cart holds them in that order; returns the last response. */
+    async seed(lines: QuoteRequestLine[]): Promise<AccountCart> {
+      let last = await api.get();
+      for (const line of lines) last = await api.put(line.productId, line.quantity);
+      return last;
+    },
+    /** The current `productId → quantity` pairs; use with `expect.poll` after a browser action. */
+    quantities: async (): Promise<Record<string, number>> => Object.fromEntries(cartQuantities(await api.get())),
+  };
+  return api;
+}
+export type AccountCartApi = ReturnType<typeof accountCartApi>;
+
+/**
+ * What `cart_lines` and `cart_merges` hold for a synthetic User: the lines as `[productId, quantity]` in `position`
+ * order and the number of recorded merges. Checked SQL in this run's schema.
+ */
+export function storedAccountCart(username: string): { lines: [string, number][]; merges: number } {
+  const schema = checkedTarget('storedAccountCart', username);
+  const user = `(SELECT id FROM ${schema}.users WHERE username = '${username}')`;
+  return JSON.parse(psql('SELECT json_build_object(\'lines\', (SELECT coalesce(json_agg(json_build_array(product_id, quantity)'
+    + ` ORDER BY position), '[]'::json) FROM ${schema}.cart_lines WHERE user_id = ${user}),`
+    + ` 'merges', (SELECT count(*) FROM ${schema}.cart_merges WHERE user_id = ${user}));`)) as
+    { lines: [string, number][]; merges: number };
+}
+
+/** The total row counts of both cart tables in this run's schema (every User), for "a guest writes no cart row". */
+export function cartTableCounts(): { lines: number; merges: number } {
+  const schema = checkedTarget('cartTableCounts');
+  return JSON.parse(psql(`SELECT json_build_object('lines', (SELECT count(*) FROM ${schema}.cart_lines),`
+    + ` 'merges', (SELECT count(*) FROM ${schema}.cart_merges));`)) as { lines: number; merges: number };
+}
+
+/** The path of an account-cart request below `accountCartRoute` (`''`, `/lines/<id>`, `/merges`, `/seen-prices`), or `null`. */
+export function accountCartSuffix(url: string): string | null {
+  if (!url.startsWith(apiUrl)) return null;
+  const path = new URL(url).pathname;
+  if (path !== accountCartRoute && !path.startsWith(`${accountCartRoute}/`)) return null;
+  return path.slice(accountCartRoute.length);
+}
+
+export type CartRequestMatch = (request: Request) => boolean;
+
+const cartRequest = (method: string | null, suffix: (path: string) => boolean): CartRequestMatch => (request) => {
+  const path = accountCartSuffix(request.url());
+  return path !== null && request.method() !== 'OPTIONS' && (method === null || request.method() === method)
+    && suffix(path);
+};
+/** Any account-cart request (preflights excluded). */
+export const isAccountCartRequest = cartRequest(null, () => true);
+/** `GET /api/user/me/cart`. */
+export const isCartRead = cartRequest('GET', (path) => path === '');
+/** `POST /api/user/me/cart/merges`. */
+export const isCartMerge = cartRequest('POST', (path) => path === '/merges');
+/** `PUT` or `DELETE` of a line. */
+export const isLineCommand: CartRequestMatch = (request) => request.method() !== 'GET'
+  && cartRequest(null, (path) => path.startsWith('/lines/'))(request);
+/** `PUT /api/user/me/cart/seen-prices`. */
+export const isSeenPrices = cartRequest('PUT', (path) => path === '/seen-prices');
+
+/** One attempt of an account-cart request; `status` is `0` when it failed before any response. */
+export type CartCall = { status: number; method: string; path: string; body: Record<string, unknown> | null };
+
+/** The attempts that were answered with something other than `401` (a `401` is repeated once after a token refresh). */
+export function appliedCalls(calls: CartCall[], method?: string, path?: string): CartCall[] {
+  return calls.filter((call) => call.status !== 401 && call.status !== 0 && (method === undefined || call.method === method)
+    && (path === undefined || call.path === path));
+}
+
+/**
+ * Records every account-cart request attempt of the page with its status. `merges()` are the merge attempts that were
+ * answered (not `401`), `sent(method, path)` every attempt including failed ones.
+ */
+export function recordAccountCart(page: Page) {
+  const calls: CartCall[] = [];
+  const note = (request: Request, status: number) => {
+    const path = accountCartSuffix(request.url());
+    if (path === null || request.method() === 'OPTIONS') return;
+    calls.push({ status, method: request.method(), path: accountCartRoute + path, body: quoteBody(request) });
+  };
+  page.on('response', (response) => note(response.request(), response.status()));
+  page.on('requestfailed', (request) => note(request, 0));
+  return {
+    calls,
+    applied: (method?: string, path?: string) => appliedCalls(calls, method, path),
+    sent: (method: string, path: string) => calls.filter((call) => call.method === method && call.path === path),
+    merges: () => appliedCalls(calls, 'POST', accountCartPaths.merges),
+  };
+}
+
+/** `recordAccountCart(page).merges`: the answered merge attempts of the page (plan T5 helper name). */
+export function recordMerges(page: Page): () => CartCall[] {
+  return recordAccountCart(page).merges;
+}
+
+const accountCartGlob = `${apiUrl}${accountCartRoute}**`;
+
+export type HeldCartRequest = { method: string; path: string; release: () => void; settled: Promise<void> };
+
+/**
+ * Holds the page's account-cart requests that satisfy `match`. Each request is **forwarded at once** and only its
+ * answer is held, so the server has already applied it and a held read is a snapshot of that moment (what an
+ * overlapping, late answer is). `requests` lists them in arrival order with their own `release`; `arrived(n)` waits
+ * for the n-th; `release()` lets every held and later answer through; `stop()` removes the route. Call `release()` in
+ * `finally`.
+ */
+export async function holdAccountCart(page: Page, match: CartRequestMatch = isAccountCartRequest) {
+  const requests: HeldCartRequest[] = [];
+  let open = false;
+  await page.route(accountCartGlob, async (route) => {
+    const request = route.request();
+    if (open || !match(request)) {
+      await route.continue();
+      return;
+    }
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let finished!: () => void;
+    const settled = new Promise<void>((resolve) => { finished = resolve; });
+    requests.push({ method: request.method(), path: new URL(request.url()).pathname, release, settled });
+    try {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    } catch {
+      // The page cancelled the request while it was held.
+    }
+    finished();
+  });
+  return {
+    requests,
+    arrived: (count = 1) => expect.poll(() => requests.length, `${count} held cart request(s)`).toBeGreaterThanOrEqual(count),
+    release: () => { open = true; for (const held of requests) held.release(); },
+    settled: () => Promise.all(requests.map((held) => held.settled)).then(() => undefined),
+    stop: () => page.unroute(accountCartGlob),
+  };
+}
+
+/**
+ * Fails every account-cart request of the page that satisfies `match` as a network error until `stop()`, which removes
+ * the route. `failed` counts the aborted attempts.
+ */
+export async function failAccountCart(page: Page, match: CartRequestMatch = isAccountCartRequest) {
+  const state = { failed: 0 };
+  await page.route(accountCartGlob, async (route) => {
+    if (!match(route.request())) {
+      await route.continue();
+      return;
+    }
+    state.failed += 1;
+    await route.abort('failed');
+  });
+  return { failed: () => state.failed, stop: () => page.unroute(accountCartGlob) };
+}
+
+/** `holdAccountCart` for the merge request only (plan T5 helper name). */
+export function holdMerge(page: Page) { return holdAccountCart(page, isCartMerge); }
+/** `failAccountCart` for the merge request only (plan T5 helper name). */
+export function failMerge(page: Page) { return failAccountCart(page, isCartMerge); }
+
+/** Waits for the next answered (not `401`) account-cart response that satisfies `match`. Start it before the action. */
+export function cartResponseWhere(page: Page, match: CartRequestMatch = isAccountCartRequest): Promise<Response> {
+  return page.waitForResponse((response) => response.status() !== 401 && match(response.request()), cartAnswerWait);
+}
+
+/** The stored guest cart's `mergeId` (E2), or `null` when there is no cart or it has none (a `v: 1` value). */
+export async function storedMergeId(page: Page): Promise<string | null> {
+  return (await storedCart(page))?.mergeId ?? null;
+}
+
+/** The raw `sessionStorage` value under `key`, or `null`. */
+export function storedRaw(page: Page, key: string): Promise<string | null> {
+  return page.evaluate((name) => sessionStorage.getItem(name), key);
+}
+
+/** The guest cart key is absent from the tab's storage (polled: the merge answer removes it). */
+export async function expectNoGuestCart(page: Page): Promise<void> {
+  await expect.poll(() => storedRaw(page, cartStorageKey), 'the guest cart key is removed').toBeNull();
+}
+
+/** Every `sessionStorage` and `localStorage` entry of the page as one text, to prove what web storage never holds. */
+export function webStorageText(page: Page): Promise<string> {
+  return page.evaluate(() => JSON.stringify([sessionStorage, localStorage].map((area) =>
+    Array.from({ length: area.length }, (_, index) => [area.key(index), area.getItem(area.key(index)!)]))));
+}
+
+export type StorageWrite = { key: string; value: string };
+
+/**
+ * Records every `setItem` on web storage in this page, across navigations (an init script reports to an exposed
+ * binding). Call before the first navigation. Proves a key was **never** written, which a final read cannot.
+ */
+export async function watchStorageWrites(page: Page): Promise<StorageWrite[]> {
+  const writes: StorageWrite[] = [];
+  await page.exposeFunction('__mwStorageWrite', (key: string, value: string) => { writes.push({ key, value }); });
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function setItem(key: string, value: string) {
+      void (window as unknown as { __mwStorageWrite: (k: string, v: string) => Promise<void> })
+        .__mwStorageWrite(String(key), String(value));
+      original.call(this, key, value);
+    };
+  });
+  return writes;
+}
+
+/** Bound on waiting for an account-cart answer: longer than a token renewal, far shorter than the test timeout. */
+const cartAnswerWait = { timeout: 30_000 };
+
+/**
+ * Signs in through `/sign-in` as a Customer and waits for `/account` and for the first answered account-cart sync of
+ * the new session (the merge when the tab holds guest lines, else the cart read), which it returns.
+ */
+export async function signInWithCart(page: Page, customer: Customer): Promise<Response> {
+  const synced = page.waitForResponse((response) => response.status() !== 401
+    && (isCartMerge(response.request()) || isCartRead(response.request())), cartAnswerWait);
+  await signIn(page, customer.username, customer.password);
+  await expect(page).toHaveURL('/account');
+  return synced;
+}
+
+/** Signs out with the **Sign out** button of `/account`; the page ends on `/`. */
+export async function signOutOfAccount(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname !== '/account') await page.goto('/account');
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL('/');
+}
+
+/** `/cart` locators for the Ticket 24 states (plan §4.8); the Ticket 23 ones stay in `cartUi`. */
+export function accountCartUi(page: Page) {
+  const main = page.getByRole('main');
+  const notices = main.locator('.cart-notices');
+  const text = (value: string) => main.getByText(copyText(value));
+  return {
+    /** The one live region every notice is announced through. */
+    notices,
+    signInToSave: main.getByText(cartCopy.signInToSave, { exact: true }),
+    signInLink: main.getByRole('link', { name: cartCopy.signInLink, exact: true }),
+    loadFailed: main.getByRole('alert').filter({ hasText: copyText(cartCopy.loadFailed) }),
+    mergeFailed: main.getByRole('alert').filter({ hasText: copyText(cartCopy.mergeFailed) }),
+    updateFailed: text(cartCopy.updateFailed),
+    closing: text(cartCopy.closing),
+    mergeCapped: (saleUnit: string, name: string) => notices.getByText(cartCopy.mergeCapped(saleUnit, name), { exact: true }),
+    mergeFull: (name: string) => notices.getByText(cartCopy.mergeFull(name), { exact: true }),
+    mergeUnavailable: (name: string) => notices.getByText(cartCopy.mergeUnavailable(name), { exact: true }),
+    /** Every merge-outcome notice, whatever its Product. */
+    mergeNotices: notices.locator('.alert').filter({ hasText: /is now 99\.|was not added\./ }),
+  };
+}
+
+/** The `/cart` page shows the account cart `body` exactly as the API returned it (lines, prices, totals). */
+export function expectAccountCartShows(page: Page, body: AccountCart): Promise<void> {
+  return expectCartShows(page, body.cart);
 }

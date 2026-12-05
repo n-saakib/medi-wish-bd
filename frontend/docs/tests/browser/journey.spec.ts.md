@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/journey.spec.ts`](../../../tests/browser/journe
 
 ## Purpose
 
-This is the Ticket 03.02 T5 journey, run once on each channel. It closes Ticket 02.T5 (a real browser registration and sign-in) and Ticket 03 AC6 (the refresh-and-retry demonstration). Each step asserts its complete console errors and API responses through `watchPage`.
+This is the Ticket 03.02 T5 journey, run once on each channel. It closes Ticket 02.T5 (a real browser registration and sign-in) and Ticket 03 AC6 (the refresh-and-retry demonstration). Each step asserts its complete console errors and API responses through `watchPage`. Since Ticket 24 the account-cart requests are counted apart: exactly one `200 GET /api/user/me/cart` after registration, after a restoring reload and after sign-in, and none while signed out, after a token renewal, at sign-out or on a failed restore.
 
 ## Steps
 
