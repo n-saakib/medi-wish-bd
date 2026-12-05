@@ -4,6 +4,7 @@ import bd.mediwish.catalog.CatalogImportReport.Problem;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +30,21 @@ final class CatalogImportRules {
     /** The free-text columns: a CSV export prefixes one {@code '} to guard them, and a CSV import removes it. */
     static final Set<Integer> TEXT_COLUMNS = Set.of(NAME, BRAND, GENERIC, DOSAGE, MANUFACTURER, CATEGORY,
             SALE_UNIT, DESCRIPTION);
+    /**
+     * The export's derived columns (Ticket 22.01 P1). A file may carry any of them; the import never reads them
+     * into a price, field or Discount, and only counts rows whose derived cells differ from today's derived values
+     * ({@link #derivedChanged}).
+     */
+    static final List<String> DERIVED_COLUMNS = List.of("derived.effectivePrice", "derived.discountTargetType",
+            "derived.discountKind", "derived.discountValue", "derived.discountSaving");
+    /** Positions in {@link #DERIVED_COLUMNS} of the derived columns compared as numbers; the others are enum names. */
+    private static final Set<Integer> DERIVED_NUMBERS = Set.of(DERIVED_COLUMNS.indexOf("derived.effectivePrice"),
+            DERIVED_COLUMNS.indexOf("derived.discountValue"), DERIVED_COLUMNS.indexOf("derived.discountSaving"));
+    /**
+     * Longer derived number text is counted as differing without being parsed: every value the export writes is far
+     * shorter, and parsing a huge digit string costs time that grows faster than its length.
+     */
+    private static final int MAX_DERIVED_NUMBER = 32;
     private static final Pattern UUID_TEXT =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Pattern VERSION_TEXT = Pattern.compile("[0-9]{1,18}");
@@ -39,9 +55,18 @@ final class CatalogImportRules {
 
     enum Outcome { CREATE, UPDATE, UNCHANGED, PROBLEM }
 
-    /** One data row: its sheet row number and its cells in template column order, stripped, blank as null. */
-    record RowInput(int row, List<ImportSheet.Cell> cells) {
-        RowInput { cells = List.copyOf(cells); }
+    /**
+     * One data row: its sheet row number and its cells in template column order, stripped, blank as null. {@code
+     * derived} holds the row's derived cells in {@link #DERIVED_COLUMNS} order, null where the header lacks the
+     * column; {@link #evaluate} never reads them.
+     */
+    record RowInput(int row, List<ImportSheet.Cell> cells, List<ImportSheet.Cell> derived) {
+        RowInput {
+            cells = List.copyOf(cells);
+            if (derived.size() != DERIVED_COLUMNS.size()) throw new IllegalArgumentException("derived");
+            derived = Collections.unmodifiableList(new ArrayList<>(derived));
+        }
+
         ImportSheet.Cell cell(int column) { return cells.get(column); }
         String text(int column) { return cells.get(column).text(); }
     }
@@ -53,12 +78,16 @@ final class CatalogImportRules {
     record RowOutcome(Outcome outcome, UUID id, ProductKind kind, Long version, ProductRules.CatalogFields fields,
                       boolean pricing, Money price, Money mrp, List<Problem> problems, boolean priceCellIgnored) {}
 
-    /** Maps each template column to its position in the file, or refuses the header. */
+    /**
+     * Maps each template column, and each derived column the file has, to its position in the file, or refuses the
+     * header. Every template column must be present; derived columns are optional. Each column appears at most once.
+     */
     static Map<String, Integer> columns(List<ImportSheet.Cell> header) {
         int width = header.size();
         while (width > 0 && header.get(width - 1).blank()) width--;
         var byLowerName = new HashMap<String, String>();
         for (String column : COLUMNS) byLowerName.put(column.toLowerCase(Locale.ROOT), column);
+        for (String column : DERIVED_COLUMNS) byLowerName.put(column.toLowerCase(Locale.ROOT), column);
         var positions = new HashMap<String, Integer>();
         for (int i = 0; i < width; i++) {
             var cell = header.get(i);
@@ -66,7 +95,7 @@ final class CatalogImportRules {
                     : byLowerName.get(cell.text().strip().toLowerCase(Locale.ROOT));
             if (column == null || positions.put(column, i) != null) throw new ImportColumnsInvalidException();
         }
-        if (positions.size() != COLUMNS.size()) throw new ImportColumnsInvalidException();
+        if (!positions.keySet().containsAll(COLUMNS)) throw new ImportColumnsInvalidException();
         return Map.copyOf(positions);
     }
 
@@ -84,6 +113,7 @@ final class CatalogImportRules {
         if (sheet.rows().isEmpty()) throw new InvalidImportFileException();
         var positions = columns(sheet.rows().getFirst());
         int[] position = COLUMNS.stream().mapToInt(positions::get).toArray();
+        var derivedPosition = DERIVED_COLUMNS.stream().map(positions::get).toList();
         var used = Set.copyOf(positions.values());
         int dataRows = sheet.rows().size() - 1;
         if (dataRows == 0) throw new InvalidImportFileException();
@@ -101,7 +131,12 @@ final class CatalogImportRules {
                 var cell = p < cells.size() ? normalize(cells.get(p)) : ImportSheet.Cell.MISSING;
                 ordered.add(csv && TEXT_COLUMNS.contains(column) ? unguard(cell) : cell);
             }
-            inputs.add(new RowInput(sheet.rowNumbers().get(r), ordered));
+            // Derived cells are not text columns: the export never guards them, so the import never unguards them.
+            var derived = new ArrayList<ImportSheet.Cell>(DERIVED_COLUMNS.size());
+            for (Integer p : derivedPosition) {
+                derived.add(p == null ? null : p < cells.size() ? normalize(cells.get(p)) : ImportSheet.Cell.MISSING);
+            }
+            inputs.add(new RowInput(sheet.rowNumbers().get(r), ordered, derived));
         }
         return inputs;
     }
@@ -246,6 +281,39 @@ final class CatalogImportRules {
         }
         return new RowOutcome(Outcome.UPDATE, id, kind, version, fields, pricing, price, mrp, List.of(),
                 priceCellIgnored);
+    }
+
+    /**
+     * Whether any derived cell of the row differs from {@code expected}, the five strings the export would write for
+     * the row's stored Product today ({@code ""} for an empty cell). A column the header lacks is not compared.
+     * Numbers compare by value, so {@code 10}, {@code 10.0} and {@code 10.00} are equal; enum names ignore case. A
+     * blank cell where a value is expected, a value where none is, a formula, an error cell and number text longer than
+     * {@value #MAX_DERIVED_NUMBER} characters all differ.
+     */
+    static boolean derivedChanged(RowInput input, List<String> expected) {
+        for (int i = 0; i < DERIVED_COLUMNS.size(); i++) {
+            var cell = input.derived().get(i);
+            if (cell == null) continue;
+            String want = expected.get(i);
+            if (cell.formula() || cell.error()) return true;
+            if (cell.blank()) {
+                if (!want.isEmpty()) return true;
+                continue;
+            }
+            if (want.isEmpty()) return true;
+            String text = cell.text();
+            if (DERIVED_NUMBERS.contains(i)) {
+                if (text.length() > MAX_DERIVED_NUMBER) return true;
+                try {
+                    if (new BigDecimal(text).compareTo(new BigDecimal(want)) != 0) return true;
+                } catch (NumberFormatException notANumber) {
+                    return true;
+                }
+            } else if (!text.equalsIgnoreCase(want)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The UUID in an {@code id} cell's text, or null when the text is not a UUID in its canonical form. */

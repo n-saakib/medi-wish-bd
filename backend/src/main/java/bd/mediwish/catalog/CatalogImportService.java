@@ -10,6 +10,7 @@ import org.slf4j.MDC;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
@@ -44,10 +45,12 @@ class CatalogImportService {
     private final TransactionTemplate transaction;
     private final TransactionTemplate read;
     private final EntityManager entities;
+    private final CurrentPrices prices;
+    private final DiscountCalendar calendar;
 
     CatalogImportService(ProductService service, ProductRepository products, CategoryRepository categories,
                          CatalogImportRepository imports, Clock clock, PlatformTransactionManager manager,
-                         EntityManager entities) {
+                         EntityManager entities, CurrentPrices prices, DiscountCalendar calendar) {
         this.service = service;
         this.products = products;
         this.categories = categories;
@@ -56,7 +59,11 @@ class CatalogImportService {
         transaction = new TransactionTemplate(manager);
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
+        // One snapshot: the preview's derived count compares Products and Discounts read at the same moment.
+        read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.entities = entities;
+        this.prices = prices;
+        this.calendar = calendar;
     }
 
     CatalogImportReport preview(byte[] bytes, String filename, CurrentUser current) {
@@ -83,7 +90,7 @@ class CatalogImportService {
                 return new CatalogImportReport(true,
                         stored.createdCount() + stored.updatedCount() + stored.unchangedCount(),
                         stored.createdCount(), stored.updatedCount(), stored.unchangedCount(),
-                        stored.priceCellsIgnored(), 0, List.of());
+                        stored.priceCellsIgnored(), stored.derivedCellsIgnored(), 0, List.of());
             }
             if (imports.existsCreatingImport(sha256)) throw new ImportAlreadyAppliedException();
             // Lock first, in ascending id order: these are the first loads of the Products in this transaction.
@@ -112,7 +119,7 @@ class CatalogImportService {
             evaluation.outcomes().stream().filter(outcome -> outcome.outcome() == Outcome.CREATE)
                     .forEach(outcome -> { create(outcome, current); release(); });
             imports.complete(id, evaluation.created(), evaluation.updated(), evaluation.unchanged(),
-                    evaluation.priceCellsIgnored());
+                    evaluation.priceCellsIgnored(), evaluation.derivedCellsIgnored());
             return evaluation.report(true);
         });
     }
@@ -148,19 +155,26 @@ class CatalogImportService {
         for (var category : categories.findPage(false, Pageable.unpaged()).getContent()) {
             activeCategories.put(category.name().toLowerCase(Locale.ROOT), category.id());
         }
+        // Today's derived values of the stored Products, before this import writes anything: an edited derived cell
+        // is one that differs from them. No query when no stored Product is priced.
+        var current = prices.forProducts(stored.values(), calendar.today());
         var earlierIds = new HashSet<UUID>();
         var outcomes = new ArrayList<RowOutcome>(rows.size());
+        int derivedChanged = 0;
         for (var row : rows) {
             UUID id = productId(row);
-            var outcome = CatalogImportRules.evaluate(row, id == null ? null : stored.get(id), activeCategories,
-                    admin, earlierIds);
+            Product product = id == null ? null : stored.get(id);
+            var outcome = CatalogImportRules.evaluate(row, product, activeCategories, admin, earlierIds);
             if (id != null) earlierIds.add(id);
             outcomes.add(outcome);
+            // A row naming no stored Product expects five empty cells, as for an unpriced one.
+            var expected = CatalogExportRows.derived(product == null ? null : current.get(product.id()));
+            if (CatalogImportRules.derivedChanged(row, expected)) derivedChanged++;
         }
-        return new Evaluation(rows.size(), outcomes);
+        return new Evaluation(rows.size(), outcomes, derivedChanged);
     }
 
-    private record Evaluation(int rows, List<RowOutcome> outcomes) {
+    private record Evaluation(int rows, List<RowOutcome> outcomes, int derivedCellsIgnored) {
         int count(Outcome kind) { return (int) outcomes.stream().filter(o -> o.outcome() == kind).count(); }
         int created() { return count(Outcome.CREATE); }
         int updated() { return count(Outcome.UPDATE); }
@@ -171,7 +185,7 @@ class CatalogImportService {
         CatalogImportReport report(boolean applied) {
             var problems = outcomes.stream().flatMap(o -> o.problems().stream()).limit(MAX_PROBLEMS).toList();
             return new CatalogImportReport(applied, rows, created(), updated(), unchanged(), priceCellsIgnored(),
-                    problemRows(), problems);
+                    derivedCellsIgnored, problemRows(), problems);
         }
     }
 

@@ -14,9 +14,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,7 +48,9 @@ class CatalogImportServiceTest {
     private static final UUID P1 = UUID.fromString("10000000-0000-4000-8000-000000000001");
     private static final UUID P2 = UUID.fromString("20000000-0000-4000-8000-000000000002");
     private static final UUID IMPORT = UUID.fromString("3c000000-0000-4000-8000-000000000003");
+    private static final UUID P3 = UUID.fromString("30000000-0000-4000-8000-000000000003");
     private static final Instant NOW = Instant.parse("2026-12-01T00:00:00.123456Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
 
     private final ProductService service = mock(ProductService.class);
     private final ProductRepository products = mock(ProductRepository.class);
@@ -54,9 +58,13 @@ class CatalogImportServiceTest {
     private final CatalogImportRepository imports = mock(CatalogImportRepository.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final EntityManager entities = mock(EntityManager.class);
+    private final CurrentPrices prices = mock(CurrentPrices.class);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-01T00:00:00.123456789Z"), ZoneOffset.UTC);
     private final CatalogImportService importer = new CatalogImportService(service, products, categories, imports,
-            Clock.fixed(Instant.parse("2026-12-01T00:00:00.123456789Z"), ZoneOffset.UTC), manager, entities);
+            clock, manager, entities, prices, new DiscountCalendar(clock));
     private final Map<UUID, Product> stored = new HashMap<>();
+    /** Today's effective prices that the stubbed {@link CurrentPrices} returns for the Products it is given. */
+    private final Map<UUID, EffectivePrice> current = new HashMap<>();
 
     CatalogImportServiceTest() {
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
@@ -71,6 +79,12 @@ class CatalogImportServiceTest {
             for (UUID id : i.<Iterable<UUID>>getArgument(0)) if (stored.containsKey(id)) found.add(stored.get(id));
             return found;
         });
+        when(prices.forProducts(any(), any(LocalDate.class))).thenAnswer(i -> {
+            var found = new HashMap<UUID, EffectivePrice>();
+            for (Product product : i.<java.util.Collection<Product>>getArgument(0))
+                if (current.containsKey(product.id())) found.put(product.id(), current.get(product.id()));
+            return found;
+        });
     }
 
     @AfterEach
@@ -83,7 +97,7 @@ class CatalogImportServiceTest {
 
         var report = contract(importer.preview(file, "products.csv", staff(UserRole.MODERATOR)));
 
-        assertThat(report).isEqualTo(new CatalogImportReport(false, 2, 1, 1, 0, 1, 0, List.of()));
+        assertThat(report).isEqualTo(new CatalogImportReport(false, 2, 1, 1, 0, 1, 0, 0, List.of()));
         verify(products).findAllById(argThat(ids -> List.copyOf((java.util.Collection<UUID>) ids).equals(List.of(P1))));
         verify(products, never()).findByIdForUpdate(any());
         verifyNoInteractions(service, imports);
@@ -122,7 +136,7 @@ class CatalogImportServiceTest {
         assertThat(report.problems()).containsExactly(new CatalogImportReport.Problem(3, "saleUnit", "REQUIRED", "Broken"));
         assertThat(committed().isRollbackOnly()).isTrue();
         verifyNoInteractions(service);
-        verify(imports, never()).complete(any(), anyInt(), anyInt(), anyInt(), anyInt());
+        verify(imports, never()).complete(any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt());
     }
 
     @Test
@@ -137,13 +151,13 @@ class CatalogImportServiceTest {
 
         var report = contract(importer.apply(IMPORT, file, "products.csv", moderator));
 
-        assertThat(report).isEqualTo(new CatalogImportReport(true, 4, 2, 2, 0, 0, 0, List.of()));
+        assertThat(report).isEqualTo(new CatalogImportReport(true, 4, 2, 2, 0, 0, 0, 0, List.of()));
         var fields = ArgumentCaptor.forClass(ProductRules.CatalogFields.class);
         var order = inOrder(service, imports);
         order.verify(service).updateCatalogForImport(eq(P1), any(), eq(5L), eq(moderator));
         order.verify(service).updateCatalogForImport(eq(P2), any(), eq(5L), eq(moderator));
         order.verify(service, org.mockito.Mockito.times(2)).createForImport(any(), eq(ProductKind.MEDICINE), fields.capture(), eq(moderator));
-        order.verify(imports).complete(IMPORT, 2, 2, 0, 0);
+        order.verify(imports).complete(IMPORT, 2, 2, 0, 0, 0);
         assertThat(fields.getAllValues()).extracting(ProductRules.CatalogFields::name).containsExactly("Alpha", "Beta");
         assertThat(fields.getAllValues()).extracting(ProductRules.CatalogFields::active).containsOnly(false);
         verify(imports).insertIfAbsent(IMPORT, sha256(file), moderator.userId(), NOW, "request-21");
@@ -184,8 +198,8 @@ class CatalogImportServiceTest {
 
         var report = contract(importer.apply(IMPORT, file, "products.csv", staff(UserRole.MODERATOR)));
 
-        assertThat(report).isEqualTo(new CatalogImportReport(true, 6, 2, 3, 1, 1, 0, List.of()));
-        verifyNoInteractions(service);
+        assertThat(report).isEqualTo(new CatalogImportReport(true, 6, 2, 3, 1, 1, 4, 0, List.of()));
+        verifyNoInteractions(service, prices);
         verify(products, never()).findByIdForUpdate(any());
         verify(imports, never()).existsCreatingImport(any());
     }
@@ -262,6 +276,114 @@ class CatalogImportServiceTest {
         verifyNoInteractions(service, imports, products, categories, manager);
     }
 
+    /** U-I10: preview, apply and the rolled-back report count the rows whose derived cells were edited. */
+    @Test
+    void everyPathCountsTheRowsWithEditedDerivedCellsAgainstThePricesBeforeTheImport() {
+        product(P1, "10.00");
+        product(P2, null);
+        product(P3, "10.00");
+        discounted(P1, "10.00", "10", "1.00");
+        undiscounted(P3, "10.00");
+        var untouched = derived(update(P1, "Napa", "10.00"), "9.00", "PRODUCT", "PERCENTAGE", "10", "1.00");
+        var unpricedEdited = derived(update(P2, "Napa", ""), "1.00", "", "", "", "");
+        var savingEdited = derived(update(P3, "Napa renamed", "10.00"), "10.00", "", "", "", "0.50");
+        byte[] file = csv20(untouched, unpricedEdited, savingEdited);
+        var moderator = staff(UserRole.MODERATOR);
+
+        var preview = contract(importer.preview(file, "products.csv", moderator));
+        assertThat(preview.derivedCellsIgnored()).isEqualTo(2);
+        verify(prices).forProducts(argThat(found -> ids(found).equals(Set.of(P1, P2, P3))), eq(TODAY));
+
+        var applied = contract(importer.apply(IMPORT, file, "products.csv", moderator));
+        assertThat(applied.applied()).isTrue();
+        assertThat(applied.derivedCellsIgnored()).isEqualTo(2);
+        var order = inOrder(products, prices, service, imports);
+        order.verify(products).findByIdForUpdate(P3);
+        order.verify(prices).forProducts(argThat(found -> ids(found).equals(Set.of(P1, P2, P3))), eq(TODAY));
+        order.verify(service).updateCatalogForImport(eq(P3), any(), eq(5L), eq(moderator));
+        order.verify(imports).complete(eq(IMPORT), anyInt(), anyInt(), anyInt(), anyInt(), eq(2));
+
+        var broken = create("Broken");
+        broken.remove("saleUnit");
+        var rolledBack = contract(importer.apply(UUID.randomUUID(), csv20(untouched, unpricedEdited, savingEdited,
+                broken), "products.csv", moderator));
+        assertThat(rolledBack.applied()).isFalse();
+        assertThat(rolledBack.derivedCellsIgnored()).isEqualTo(2);
+    }
+
+    /** U-I10: a file without derived columns compares nothing. */
+    @Test
+    void aFifteenColumnFileCountsNoDerivedCells() {
+        product(P1, "10.00");
+        discounted(P1, "10.00", "10", "1.00");
+
+        var report = contract(importer.preview(csv(update(P1, "Renamed", "10.00")), "products.csv",
+                staff(UserRole.ADMIN)));
+
+        assertThat(report.derivedCellsIgnored()).isZero();
+    }
+
+    /** U-I11: the baseline is the stored Product before the import, never the file's new price. */
+    @Test
+    void theBaselineIsThePreImportPriceAndNewOrUnknownRowsExpectEmptyCells() {
+        product(P1, "100.00");
+        discounted(P1, "100.00", "10", "10.00");
+        var repriced = derived(update(P1, "Napa", "200.00"), "90.00", "PRODUCT", "PERCENTAGE", "10", "10.00");
+
+        var admin = contract(importer.preview(csv20(repriced), "products.csv", staff(UserRole.ADMIN)));
+        assertThat(admin.updated()).isOne();
+        assertThat(admin.derivedCellsIgnored()).isZero();
+
+        var moderator = contract(importer.preview(csv20(repriced), "products.csv", staff(UserRole.MODERATOR)));
+        assertThat(moderator.priceCellsIgnored()).isOne();
+        assertThat(moderator.derivedCellsIgnored()).isZero();
+
+        var filledNew = derived(create("Fresh"), "5.00", "", "", "", "");
+        var emptyNew = derived(create("Empty"), "", "", "", "", "");
+        var unknownEmpty = derived(update(UUID.fromString("90000000-0000-4000-8000-000000000009"), "Gone", ""),
+                "", "", "", "", "");
+        var unknownFilled = derived(update(UUID.fromString("90000000-0000-4000-8000-000000000008"), "Gone", ""),
+                "", "CATEGORY", "", "", "");
+        var mixed = contract(importer.preview(csv20(filledNew, emptyNew, unknownEmpty, unknownFilled),
+                "products.csv", staff(UserRole.ADMIN)));
+        assertThat(mixed.derivedCellsIgnored()).isEqualTo(2);
+    }
+
+    private void discounted(UUID id, String selling, String percent, String saving) {
+        var price = Money.parse(selling).value().subtract(new BigDecimal(saving));
+        current.put(id, new EffectivePrice(id, Money.parse(selling), null, Money.parse(price.toPlainString()),
+                new BigDecimal(saving), UUID.fromString("d0000000-0000-4000-8000-00000000000d"),
+                DiscountTargetType.PRODUCT, DiscountKind.PERCENTAGE, new BigDecimal(percent), TODAY));
+    }
+
+    private void undiscounted(UUID id, String selling) {
+        current.put(id, new EffectivePrice(id, Money.parse(selling), null, Money.parse(selling),
+                new BigDecimal("0.00"), null, null, null, null, TODAY));
+    }
+
+    private static Set<UUID> ids(java.util.Collection<Product> found) {
+        var ids = new java.util.HashSet<UUID>();
+        for (var product : found) ids.add(product.id());
+        return ids;
+    }
+
+    /** Puts the five derived cells, in {@link CatalogImportRules#DERIVED_COLUMNS} order, into a row. */
+    private static Map<String, String> derived(Map<String, String> row, String... cells) {
+        for (int i = 0; i < cells.length; i++) row.put(CatalogImportRules.DERIVED_COLUMNS.get(i), cells[i]);
+        return row;
+    }
+
+    /** A CSV with the export's 20 columns. */
+    @SafeVarargs
+    private static byte[] csv20(Map<String, String>... rows) {
+        var lines = new ArrayList<String>();
+        lines.add(String.join(",", CatalogExportRows.HEADERS));
+        for (var row : rows) {
+            lines.add(String.join(",", CatalogExportRows.HEADERS.stream().map(c -> row.getOrDefault(c, "")).toList()));
+        }
+        return ImportFixtures.csv(lines.toArray(String[]::new));
+    }
+
     private TransactionStatus committed() {
         var status = ArgumentCaptor.forClass(TransactionStatus.class);
         verify(manager).commit(status.capture());
@@ -290,6 +412,7 @@ class CatalogImportServiceTest {
         assertThat(report.created() + report.updated() + report.unchanged() + report.problemRows())
                 .isEqualTo(report.rows());
         assertThat(report.priceCellsIgnored()).isBetween(0, report.rows());
+        assertThat(report.derivedCellsIgnored()).isBetween(0, report.rows());
         if (report.applied()) {
             assertThat(report.problemRows()).isZero();
             assertThat(report.problems()).isEmpty();
@@ -304,6 +427,7 @@ class CatalogImportServiceTest {
         when(previous.updatedCount()).thenReturn(3);
         when(previous.unchangedCount()).thenReturn(1);
         when(previous.priceCellsIgnored()).thenReturn(1);
+        when(previous.derivedCellsIgnored()).thenReturn(4);
         return previous;
     }
 

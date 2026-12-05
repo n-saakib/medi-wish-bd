@@ -382,7 +382,7 @@ test('E2E-22-16 the whole-catalog file holds catalog data only', { tag: ['@t22',
     }
   });
 
-test('E2E-22-17 a Discount changes nothing in the file', { tag: ['@t22', '@t22-T6', '@regression', '@cross-16-22'] },
+test('E2E-22-17 a Discount changes the derived columns, not the stored price', { tag: ['@t22', '@t22-T6', '@regression', '@cross-16-22'] },
   async ({ actors }) => {
     assertAwayFromDhakaMidnight();
     const admin = await actors('admin');
@@ -398,6 +398,7 @@ test('E2E-22-17 a Discount changes nothing in the file', { tag: ['@t22', '@t22-T
       const { header, byId } = await rowsOf(response, format);
       expect(header).toEqual(HEADERS);
       expect(byId.get(a.id)![HEADERS.indexOf('sellingPrice')]).toBe('11.50');
+      expect(byId.get(a.id)![HEADERS.indexOf('derived.effectivePrice')]).toBe(discounted.effectivePrice);
       expect(byId.get(a.id)).toEqual(expectedRow(discounted, format));
     }
   });

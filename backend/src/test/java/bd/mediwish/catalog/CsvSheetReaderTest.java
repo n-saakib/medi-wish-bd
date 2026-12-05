@@ -26,6 +26,19 @@ class CsvSheetReaderTest {
         assertThat(sheet.rows().get(1)).noneMatch(cell -> cell.formula() || cell.error());
     }
 
+    /** V4 (Ticket 22.01): a 20-column export CSV is read whole and its derived cells stay apart. */
+    @Test
+    void aTwentyColumnExportFileIsReadAndParsed() {
+        var sheet = CsvSheetReader.read(csv(String.join(",", CatalogExportRows.HEADERS),
+                ROW + ",90.00,PRODUCT,PERCENTAGE,10,10.00"));
+
+        assertThat(sheet.rows()).allSatisfy(row -> assertThat(row).hasSize(20));
+        var input = CatalogImportRules.parse(sheet, true).getFirst();
+        assertThat(texts(input.cells())).isEqualTo(texts(CatalogImportRules.parse(
+                CsvSheetReader.read(csv(headerLine(), ROW)), true).getFirst().cells()));
+        assertThat(texts(input.derived())).containsExactly("90.00", "PRODUCT", "PERCENTAGE", "10", "10.00");
+    }
+
     @Test
     void quotedCommaAndQuotedLineBreakStayInOneField() {
         var sheet = CsvSheetReader.read(csv(headerLine(),

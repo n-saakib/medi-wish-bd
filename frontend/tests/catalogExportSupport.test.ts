@@ -1,7 +1,10 @@
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { Product } from './browser/catalogSupport';
-import { expectedRow, HEADERS, parseCsv, parseXlsx, TEXT_HEADERS } from './browser/catalogExportSupport';
+import type { Product, ProductSummary } from './browser/catalogSupport';
+import {
+  cellOf, DERIVED_HEADERS, derivedOf, expectedDerived, expectedRow, HEADERS, parseCsv, parseXlsx, STORED_HEADERS,
+  TEXT_HEADERS,
+} from './browser/catalogExportSupport';
 
 const bom = Buffer.from([0xef, 0xbb, 0xbf]);
 
@@ -114,11 +117,11 @@ describe('Ticket 22 expected row', () => {
   it('P-4 guards exactly the trigger characters in text columns and never the typed columns', () => {
     expect(expectedRow(product, 'csv')).toEqual([
       '00000000-0000-4000-8000-000000000022', '7', 'MEDICINE', "'=1+1", "'+A", "''D", 'Tablet 500 mg', "'@B",
-      "'＝Pain", "'-C", "'\tTab first", 'true', 'false', '-11.50', '',
+      "'＝Pain", "'-C", "'\tTab first", 'true', 'false', '-11.50', '', '', '', '', '', '',
     ]);
     expect(expectedRow(product, 'xlsx')).toEqual([
       '00000000-0000-4000-8000-000000000022', '7', 'MEDICINE', '=1+1', '+A', "'D", 'Tablet 500 mg', '@B', '＝Pain',
-      '-C', '\tTab first', 'true', 'false', '-11.50', '',
+      '-C', '\tTab first', 'true', 'false', '-11.50', '', '', '', '', '', '',
     ]);
     for (const [start, guarded] of [
       ['=', true], ['+', true], ['-', true], ['@', true], ['\t', true], ['\r', true], ['\n', true],
@@ -130,5 +133,53 @@ describe('Ticket 22 expected row', () => {
     }
     expect(expectedRow({ ...product, brandName: null } as Product, 'csv')[HEADERS.indexOf('brandName')]).toBe('');
     expect(TEXT_HEADERS.map((header) => HEADERS.indexOf(header))).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('P-7 never guards a derived cell, even one that starts with a trigger character; text columns stay guarded', () => {
+    const hostile = {
+      ...product, effectivePrice: '-1.00',
+      appliedDiscount: { id: 'x', targetType: '=PRODUCT', targetName: 'y', kind: '+FLAT', value: '@5.00', saving: '-1.00' },
+    } as unknown as Product;
+    const row = expectedRow(hostile, 'csv');
+    expect(row).toHaveLength(20);
+    expect(derivedOf(row)).toEqual(['-1.00', '=PRODUCT', '+FLAT', '@5.00', '-1.00']);
+    expect(derivedOf(row)).toEqual(derivedOf(expectedRow(hostile, 'xlsx')));
+    expect(cellOf(HEADERS, row, 'name')).toBe("'=1+1");
+    expect(cellOf(HEADERS, row, 'derived.discountKind')).toBe('+FLAT');
+    expect(() => cellOf(STORED_HEADERS, row, 'derived.effectivePrice')).toThrow('The header has no derived.effectivePrice column');
+  });
+});
+
+describe('Ticket 22.01 derived columns', () => {
+  it('P-5 HEADERS is the 15 stored names then the 5 derived names, without duplicates', () => {
+    expect(STORED_HEADERS).toEqual([
+      'id', 'version', 'kind', 'name', 'brandName', 'genericName', 'dosageForm', 'manufacturer', 'category', 'saleUnit',
+      'description', 'requireValidation', 'active', 'sellingPrice', 'mrp',
+    ]);
+    expect(DERIVED_HEADERS).toEqual([
+      'derived.effectivePrice', 'derived.discountTargetType', 'derived.discountKind', 'derived.discountValue',
+      'derived.discountSaving',
+    ]);
+    expect(HEADERS).toEqual([...STORED_HEADERS, ...DERIVED_HEADERS]);
+    expect(HEADERS).toHaveLength(20);
+    expect(new Set(HEADERS).size).toBe(20);
+  });
+
+  it('P-6 expectedDerived gives the list strings, empty cells for absent values and never "null"', () => {
+    const summary = (effectivePrice: string | null, appliedDiscount: ProductSummary['appliedDiscount']) =>
+      ({ effectivePrice, appliedDiscount }) as ProductSummary;
+    const cases: [ProductSummary, string[]][] = [
+      [summary(null, null), ['', '', '', '', '']],
+      [summary('80.00', null), ['80.00', '', '', '', '']],
+      [summary('90.00', { id: 'd1', targetType: 'PRODUCT', targetName: 'A', kind: 'PERCENTAGE', value: '10', saving: '10.00' }),
+        ['90.00', 'PRODUCT', 'PERCENTAGE', '10', '10.00']],
+      [summary('45.00', { id: 'd2', targetType: 'CATEGORY', targetName: 'P', kind: 'FLAT', value: '5.00', saving: '5.00' }),
+        ['45.00', 'CATEGORY', 'FLAT', '5.00', '5.00']],
+    ];
+    for (const [item, expected] of cases) {
+      const derived = expectedDerived(item);
+      expect(derived).toEqual(expected);
+      for (const cell of derived) expect(['null', 'undefined']).not.toContain(cell);
+    }
   });
 });

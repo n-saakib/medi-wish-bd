@@ -22,7 +22,8 @@ public interface CatalogImportRepository extends JpaRepository<CatalogImport, UU
     /** Records the counts; with created > 0 the partial unique index refuses a second creating import of a file. */
     @Modifying
     @Query(value = "update catalog_imports set created_count = :created, updated_count = :updated, "
-            + "unchanged_count = :unchanged, price_cells_ignored = :ignored where id = :id", nativeQuery = true)
+            + "unchanged_count = :unchanged, price_cells_ignored = :ignored, derived_cells_ignored = :derived "
+            + "where id = :id", nativeQuery = true)
     int complete(@Param("id") UUID id, @Param("created") int created, @Param("updated") int updated,
-                 @Param("unchanged") int unchanged, @Param("ignored") int ignored);
+                 @Param("unchanged") int unchanged, @Param("ignored") int ignored, @Param("derived") int derived);
 }
