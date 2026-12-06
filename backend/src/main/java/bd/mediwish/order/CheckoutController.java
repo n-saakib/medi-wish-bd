@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -30,16 +30,18 @@ import java.util.UUID;
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class CheckoutController {
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-
     private final CheckoutService checkout;
     private final DeliveryFee deliveryFee;
     private final GuestCheckoutCookie guestCookie;
+    private final ObjectMapper json;
 
-    CheckoutController(CheckoutService checkout, DeliveryFee deliveryFee, GuestCheckoutCookie guestCookie) {
+    /** {@code json} is the application's mapper, the one Spring uses for {@code @RequestBody} on the account route. */
+    CheckoutController(CheckoutService checkout, DeliveryFee deliveryFee, GuestCheckoutCookie guestCookie,
+                       ObjectMapper json) {
         this.checkout = checkout;
         this.deliveryFee = deliveryFee;
         this.guestCookie = guestCookie;
+        this.json = json;
     }
 
     @GetMapping("/api/checkout/delivery-fee")
@@ -69,10 +71,10 @@ class CheckoutController {
         return answer(checkout.placeForAccount(userId, placement));
     }
 
-    private static JsonNode json(byte[] body) {
+    private JsonNode json(byte[] body) {
         if (body == null || body.length == 0) throw new InvalidRequestException();
         try {
-            return JSON.readTree(body);
+            return json.readTree(body);
         } catch (JacksonException malformed) {
             throw new InvalidRequestException();
         }

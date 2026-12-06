@@ -31,6 +31,7 @@ class GuestCheckoutCookieTest {
         String existing = "AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB";
         assertThat(value(bind(secure, request(new Cookie(GuestCheckoutCookie.NAME, existing))))).isEqualTo(existing);
         assertThat(value(bind(secure, request(new Cookie(GuestCheckoutCookie.NAME, " "))))).isNotBlank().isNotEqualTo(" ");
+        assertThat(value(bind(secure, request(new Cookie(GuestCheckoutCookie.NAME, "a"))))).hasSize(43);
         assertThat(value(bind(secure, request(new Cookie(GuestCheckoutCookie.NAME, existing),
                 new Cookie(GuestCheckoutCookie.NAME, existing))))).isNotEqualTo(existing);
     }
@@ -47,11 +48,14 @@ class GuestCheckoutCookieTest {
                 request(new Cookie("OTHER", value)),
                 request(new Cookie(GuestCheckoutCookie.NAME, "")),
                 request(new Cookie(GuestCheckoutCookie.NAME, "   ")),
-                request(new Cookie(GuestCheckoutCookie.NAME, "a".repeat(65))),
+                request(new Cookie(GuestCheckoutCookie.NAME, "a")),
+                request(new Cookie(GuestCheckoutCookie.NAME, "a".repeat(42))),
+                request(new Cookie(GuestCheckoutCookie.NAME, "a".repeat(44))),
+                request(new Cookie(GuestCheckoutCookie.NAME, "a".repeat(42) + "=")),
                 request(new Cookie(GuestCheckoutCookie.NAME, value), new Cookie(GuestCheckoutCookie.NAME, value))}) {
             assertThatThrownBy(() -> secure.requireScope(request)).isInstanceOf(GuestCheckoutBindingException.class);
         }
-        assertThat(secure.requireScope(request(new Cookie(GuestCheckoutCookie.NAME, "a".repeat(64))))).hasSize(64);
+        assertThat(secure.requireScope(request(new Cookie(GuestCheckoutCookie.NAME, "a".repeat(43))))).hasSize(64);
     }
 
     private static String bind(GuestCheckoutCookie cookie, MockHttpServletRequest request) {

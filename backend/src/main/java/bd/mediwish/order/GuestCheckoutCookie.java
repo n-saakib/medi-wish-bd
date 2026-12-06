@@ -22,8 +22,9 @@ import java.util.regex.Pattern;
 @Component
 class GuestCheckoutCookie {
     static final String NAME = "MW_GUEST_CHECKOUT";
-    static final int MAX_VALUE_LENGTH = 64;
-    private static final Pattern USABLE = Pattern.compile("[A-Za-z0-9_-]{1," + MAX_VALUE_LENGTH + "}");
+    /** 32 bytes as unpadded Base64url: the only value length the server issues. */
+    static final int VALUE_LENGTH = 43;
+    private static final Pattern USABLE = Pattern.compile("[A-Za-z0-9_-]{" + VALUE_LENGTH + "}");
 
     private final boolean secure;
     private final SecureRandom random;
@@ -33,7 +34,7 @@ class GuestCheckoutCookie {
         this.random = random;
     }
 
-    /** Re-sets one usable binding unchanged; otherwise (none, blank, oversized or duplicated) issues a new value. */
+    /** Re-sets one usable binding unchanged; otherwise (none, duplicated or not of the issued shape) issues a new value. */
     void bind(HttpServletRequest request, HttpServletResponse response) {
         List<String> values = values(request);
         String value = values.size() == 1 && usable(values.getFirst()) ? values.getFirst() : newValue();
@@ -69,7 +70,10 @@ class GuestCheckoutCookie {
         return Arrays.stream(cookies).filter(cookie -> NAME.equals(cookie.getName())).map(Cookie::getValue).toList();
     }
 
-    /** Not blank, at most 64 characters, and only Base64url symbols, so it is always safe to send back unchanged. */
+    /**
+     * Exactly the issued shape (43 Base64url symbols), so a short, guessable value planted by another origin is never
+     * kept as a placement scope, and every value sent back unchanged is header-safe.
+     */
     private static boolean usable(String value) {
         return USABLE.matcher(value).matches();
     }

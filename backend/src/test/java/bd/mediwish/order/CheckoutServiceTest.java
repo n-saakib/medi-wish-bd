@@ -270,13 +270,15 @@ class CheckoutServiceTest {
 
         // Lookup, then a REPEATABLE_READ read-only pricing snapshot, then Argon2 with no transaction open, then the
         // READ_COMMITTED write (plan E6, 2.2).
-        var steps = inOrder(transactions, passwords, orders);
+        var steps = inOrder(transactions, passwords, orders, products, prices);
         steps.verify(transactions).getTransaction(argThat(definition -> definition.isReadOnly()
                 && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_DEFAULT));
         steps.verify(orders).findPlacementByGuest(BINDING, placementId);
         steps.verify(transactions).commit(status);
         steps.verify(transactions).getTransaction(argThat(definition -> definition.isReadOnly()
                 && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_REPEATABLE_READ));
+        steps.verify(products).findWithCategoryByIdIn(List.of(a));
+        steps.verify(prices).forProducts(any());
         steps.verify(transactions).commit(status);
         steps.verify(passwords).encode(anyString());
         steps.verify(transactions).getTransaction(argThat(definition -> !definition.isReadOnly()

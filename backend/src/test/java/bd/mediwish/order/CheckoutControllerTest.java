@@ -55,7 +55,7 @@ class CheckoutControllerTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
         mvc = WebTestFixtures.catalogMvc(new CheckoutController(checkout, new DeliveryFee("17.25"),
-                new GuestCheckoutCookie(TestAuthSettings.properties(true), new SecureRandom())));
+                new GuestCheckoutCookie(TestAuthSettings.properties(true), new SecureRandom()), JSON));
     }
 
     @AfterEach
