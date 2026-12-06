@@ -14,7 +14,9 @@ export type MergeOutcome = {
   mergeId: string; replayed: boolean; merged: string[]; capped: string[];
   notMerged: { productId: string; reason: NotMergedReason }[];
 };
-export type AccountCart = { cart: CartQuote; seenPrices: SeenPrice[]; merge: MergeOutcome | null };
+/** The owner's account state; `CLOSURE_REQUESTED` makes the cart read-only (P4). */
+export type CartAccountState = 'ACTIVE' | 'CLOSURE_REQUESTED';
+export type AccountCart = { cart: CartQuote; seenPrices: SeenPrice[]; accountState: CartAccountState; merge: MergeOutcome | null };
 
 type AuthenticatedSession = Pick<SessionClient, 'authenticatedFetch'>;
 const cartPath = '/api/user/me/cart';
@@ -41,9 +43,11 @@ function projectMerge(value: unknown): MergeOutcome | null | undefined {
   return { mergeId: value.mergeId, replayed: value.replayed, merged: [...value.merged], capped: [...value.capped], notMerged };
 }
 
-/** The cart answer when it is well formed: a valid cart, seen prices only for its lines, and a `merge` key. */
+/** The cart answer when it is well formed: a valid cart, seen prices only for its lines, a known account state, and a `merge` key. */
 export function projectAccountCart(value: unknown): AccountCart | undefined {
   if (!isRecord(value) || !('merge' in value) || !Array.isArray(value.seenPrices)) return undefined;
+  const accountState = value.accountState;
+  if (accountState !== 'ACTIVE' && accountState !== 'CLOSURE_REQUESTED') return undefined;
   const cart = projectCartLines(value.cart);
   if (!cart) return undefined;
   const lineIds = new Set(cart.lines.map((line) => line.productId));
@@ -56,7 +60,7 @@ export function projectAccountCart(value: unknown): AccountCart | undefined {
   }
   const merge = projectMerge(value.merge);
   if (merge === undefined) return undefined;
-  return { cart, seenPrices, merge };
+  return { cart, seenPrices, accountState, merge };
 }
 
 async function readCart(response: Response): Promise<AccountCart> {

@@ -45,8 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountCartIT {
-    /** V4: cart lines, then the quote's Products, Discount candidates and main images. */
-    private static final long EXPECTED_READ_STATEMENTS = 4;
+    /** V4: the owner's account state (added 2026-12-06), cart lines, then the quote's Products, Discount candidates and main images. */
+    private static final long EXPECTED_READ_STATEMENTS = 5;
 
     private DiscountTestApi api;
     private AccountCartApi carts;
@@ -339,10 +339,14 @@ class AccountCartIT {
         cart(carts.put(customer, a, 1));
         var before = carts.fingerprint(customer.userId());
         var read = cart(carts.get(customer));
+        assertThat(read.get("accountState")).isEqualTo("ACTIVE");
         assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
                 customer.userId())).isOne();
         try {
-            assertThat(cart(carts.get(customer))).isEqualTo(read);
+            // The read itself says the account is closing (accepted 2026-12-06), so the cart is read-only at once.
+            var closing = new LinkedHashMap<>(read);
+            closing.put("accountState", "CLOSURE_REQUESTED");
+            assertThat(cart(carts.get(customer))).isEqualTo(closing);
             UUID mergeId = UUID.randomUUID();
             for (var response : List.of(carts.put(customer, a, 3), carts.put(customer, b, 1),
                     carts.put(customer, UUID.randomUUID(), 1), carts.delete(customer, a),
@@ -355,7 +359,9 @@ class AccountCartIT {
         } finally {
             api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.userId());
         }
-        assertThat(lineIds(cart(carts.merge(customer, UUID.randomUUID(), List.of(line(b, 1)))))).containsExactly(a, b);
+        var reopened = cart(carts.merge(customer, UUID.randomUUID(), List.of(line(b, 1))));
+        assertThat(lineIds(reopened)).containsExactly(a, b);
+        assertThat(reopened.get("accountState")).isEqualTo("ACTIVE");
     }
 
     // IT-9
@@ -468,7 +474,7 @@ class AccountCartIT {
         long all = statistics.getPrepareStatementCount();
 
         assertThat(all).as("fifty lines cost the same as one").isEqualTo(single);
-        // Recorded 2026-12-05: 7 = the Bearer filter's own session and User reads (3) + the 4 cart read statements.
+        // Recorded 2026-12-06: 8 = the Bearer filter's own session and User reads (3) + the 5 cart read statements.
         assertThat(single).as("Bearer session check plus lines, Products, Discounts, images")
                 .isBetween(EXPECTED_READ_STATEMENTS, EXPECTED_READ_STATEMENTS + 3);
     }

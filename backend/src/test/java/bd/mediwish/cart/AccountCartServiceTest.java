@@ -276,24 +276,50 @@ class AccountCartServiceTest {
         PublicCartQuote quote = PublicCartQuoteFixtures.sample(b, a, TODAY);
         when(quotes.quote(List.of(new Line(b, 3), new Line(a, 1)))).thenReturn(quote);
         var merge = new AccountCartViews.MergeOutcome(UUID.randomUUID(), false, List.of(), List.of(), List.of());
+        when(users.findById(owner)).thenReturn(Optional.of(user));
 
         var response = carts.read(owner, merge);
 
         assertThat(response.cart()).isSameAs(quote);
         assertThat(response.seenPrices()).containsExactly(new AccountCartViews.SeenPrice(b, "27.50"));
         assertThat(response.merge()).isSameAs(merge);
+        assertThat(response.accountState()).isEqualTo(AccountState.ACTIVE);
         verify(quotes).quote(List.of(new Line(b, 3), new Line(a, 1)));
-        verifyNoInteractions(users, products, prices);
+        verify(users).findById(owner);
+        verifyNoMoreInteractions(users);
+        verifyNoInteractions(products, prices);
     }
 
     @Test
     void readOfAnEmptyCartQuotesAnEmptyList() {
+        when(users.findById(owner)).thenReturn(Optional.of(user));
         when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of());
         when(quotes.quote(List.of())).thenReturn(PublicCartQuoteFixtures.empty(TODAY));
         var response = carts.read(owner, null);
         assertThat(response.seenPrices()).isEmpty();
         assertThat(response.merge()).isNull();
         assertThat(response.cart().lines()).isEmpty();
+    }
+
+    // Accepted 2026-12-06: the read carries the account state, so a closing account is read-only from the first answer.
+    @Test
+    void readOfAClosingAccountCarriesItsStateWithoutTakingTheLock() {
+        ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
+        when(users.findById(owner)).thenReturn(Optional.of(user));
+        when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of());
+        when(quotes.quote(List.of())).thenReturn(PublicCartQuoteFixtures.empty(TODAY));
+
+        var response = carts.read(owner, null);
+
+        assertThat(response.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
+        verify(users, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void readOfAMissingUserIsAnAuthenticationFailure() {
+        when(users.findById(owner)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> carts.read(owner, null)).isInstanceOf(AuthenticationRequiredException.class);
+        verifyNoInteractions(lines, quotes);
     }
 
     @Test

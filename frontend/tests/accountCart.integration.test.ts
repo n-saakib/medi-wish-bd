@@ -82,6 +82,7 @@ it('ticket 24: a signed-in Customer reads, merges into and commands an empty acc
   const loaded = await loadAccountCart(session);
   emptyCart(loaded.cart);
   expect(loaded.seenPrices).toEqual([]);
+  expect(loaded.accountState).toBe('ACTIVE');
   expect(loaded.merge).toBeNull();
 
   const unlisted = randomUUID();

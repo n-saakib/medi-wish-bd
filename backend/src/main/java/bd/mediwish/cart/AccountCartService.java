@@ -49,15 +49,19 @@ class AccountCartService {
         this.clock = clock;
     }
 
-    /** The stored lines in order, quoted now, with the acknowledged prices and the given merge outcome (or null). */
+    /**
+     * The stored lines in order, quoted now, with the acknowledged prices, the owner's current account state (read
+     * without the write lock, in the same snapshot) and the given merge outcome (or null).
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     AccountCartViews.AccountCartResponse read(UUID userId, AccountCartViews.MergeOutcome merge) {
+        AccountState state = users.findById(userId).orElseThrow(AuthenticationRequiredException::new).accountState();
         List<CartLine> stored = lines.findByUserIdOrderByPosition(userId);
         var quote = quotes.quote(stored.stream()
                 .map(line -> new PublicCartRequests.Line(line.productId(), line.quantity())).toList());
         var seen = stored.stream().filter(line -> line.seenPrice() != null)
                 .map(line -> AccountCartViews.SeenPrice.of(line.productId(), line.seenPrice())).toList();
-        return new AccountCartViews.AccountCartResponse(quote, seen, merge);
+        return new AccountCartViews.AccountCartResponse(quote, seen, state, merge);
     }
 
     /** An absolute quantity: changes an existing line, or adds a listed Product as the last line (at most 50). */

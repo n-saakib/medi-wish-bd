@@ -171,12 +171,14 @@ export function cartQuoteRoute(catalog: () => Record<string, FakeCartProduct>, p
 export type FakeAccountLine = { productId: string; quantity: number; seenPrice: string | null };
 type FakeMerge = { merged: string[]; capped: string[]; notMerged: { productId: string; reason: 'UNAVAILABLE' | 'CART_FULL' }[] };
 
-/** The `200` body of every `/api/user/me/cart` route (§4.2 of the Ticket 24 plan). */
+/** The `200` body of every `/api/user/me/cart` route (§4.2 of the Ticket 24 plan, plus `accountState`). */
 export function accountCartBody(lines: FakeAccountLine[], catalog: Record<string, FakeCartProduct>,
-  merge: (FakeMerge & { mergeId: string; replayed: boolean }) | null = null, pricedOn = '2026-12-04') {
+  merge: (FakeMerge & { mergeId: string; replayed: boolean }) | null = null, pricedOn = '2026-12-04',
+  accountState: 'ACTIVE' | 'CLOSURE_REQUESTED' = 'ACTIVE') {
   return {
     cart: cartQuoteBody(lines, catalog, pricedOn),
     seenPrices: lines.filter((line) => line.seenPrice !== null).map((line) => ({ productId: line.productId, price: line.seenPrice })),
+    accountState,
     merge,
   };
 }
@@ -200,7 +202,8 @@ export function accountCartRoutes(options: { lines?: FakeAccountLine[]; catalog?
     calls: (method?: string) => server.requests.filter((request) => !method || request.method === method),
     answer(method: string, path: string, body: unknown): Response {
       const ok = (merge: ReturnType<typeof accountCartBody>['merge'] = null) =>
-        Response.json(accountCartBody(server.lines, server.catalog, merge, server.pricedOn));
+        Response.json(accountCartBody(server.lines, server.catalog, merge, server.pricedOn,
+          server.closing ? 'CLOSURE_REQUESTED' : 'ACTIVE'));
       if (path === '/api/user/me/cart' && method === 'GET') return ok();
       if (method !== 'GET' && server.closing) return errorBody(409, 'ACCOUNT_CLOSING');
       const line = /^\/api\/user\/me\/cart\/lines\/([0-9a-f-]{36})$/.exec(path);

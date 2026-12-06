@@ -587,6 +587,52 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
       }
     });
 
+  test('E2E-24-08 a closing account without a guest cart is read-only on first opening /cart, before any refused write',
+    t5('@cross-11-24', '@security'), async ({ page, actors, api }) => {
+      const admin = await actors('admin');
+      const category = await createCategory(admin, `Direct ${token()}`);
+      const a = await seedCartProduct(admin, category.id, `${word()} kept`, '30.00');
+      const b = await seedCartProduct(admin, category.id, `${word()} untouched`, '135.00');
+      const customer = await registerThroughApi(api);
+      const account = accountCartApi(api, customer);
+      await account.seed([{ productId: a.id, quantity: 2 }]);
+      setAccountState(customer.username, 'CLOSURE_REQUESTED');
+      const calls = recordAccountCart(page);
+      const ui = cartUi(page);
+      const more = accountCartUi(page);
+
+      try {
+        await test.step('the read says CLOSURE_REQUESTED; the alert and disabled controls show at once', async () => {
+          const read = cartResponseWhere(page, isCartRead);
+          await signInWithCart(page, customer);
+          const body = await (await read).json() as AccountCart;
+          expect(body.accountState, 'the cart read carries the account state').toBe('CLOSURE_REQUESTED');
+          await openCart(page);
+          await expect(more.closing).toBeVisible();
+          await expect.poll(() => ui.count(a.name)).toBe(2);
+          for (const control of [ui.increase(a.name), ui.decrease(a.name), ui.remove(a.name)]) {
+            await expect(control, 'read-only before any press').toBeDisabled();
+          }
+          await ui.increase(a.name).click({ force: true });
+          await expect.poll(() => ui.count(a.name), 'a press changes nothing').toBe(2);
+        });
+
+        await test.step('Add on a card shows the reason without sending a command', async () => {
+          await loadWithAccountCart(page, () => openStorefront(page, `/categories/${category.id}`));
+          const card = storefront(page).card(b.name);
+          const controls = cardCart(card, b.name);
+          await controls.add.click();
+          await expect(card).toContainText(copyText(cartCopy.closing));
+          await expect(controls.stepper).toHaveCount(0);
+        });
+
+        expect(calls.applied().filter((call) => call.method !== 'GET'), 'no write was even attempted').toEqual([]);
+        expect(storedAccountCart(customer.username)).toEqual({ lines: [[a.id, 2]], merges: 0 });
+      } finally {
+        setAccountState(customer.username, 'ACTIVE');
+      }
+    });
+
   test('E2E-24-08 an account that starts closing mid-visit is refused at the next change, on /cart and on a card',
     t5('@cross-11-24', '@security'), async ({ page, actors, api }) => {
       const admin = await actors('admin');
@@ -618,7 +664,8 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
           await expect(more.updateFailed, 'a refusal is not shown as a failure').toHaveCount(0);
         });
 
-        await test.step('Add on a card is refused with the reason under the control; the card stays Add', async () => {
+        // A new page load reads CLOSURE_REQUESTED, so the card and the Product page refuse in the browser without a 409.
+        await test.step('after a new page load, Add on a card shows the reason under the control; the card stays Add', async () => {
           await loadWithAccountCart(page, () => openStorefront(page, `/categories/${category.id}`));
           const card = storefront(page).card(b.name);
           const controls = cardCart(card, b.name);
@@ -630,7 +677,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
           await expectHeaderCount(page, 1);
         });
 
-        await test.step('the Product page form is refused the same way', async () => {
+        await test.step('the Product page form shows the same reason', async () => {
           await openStorefront(page, `/products/${b.id}`);
           await expect(productCart(page, b.name).add).toBeEnabled();
           await addFromProductPage(page, b.name, 1);

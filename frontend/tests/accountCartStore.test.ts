@@ -125,6 +125,52 @@ describe('sync (T24 U-F10–U-F16)', () => {
     expect(server.calls('GET')).toHaveLength(2);
   });
 
+  it('a closing account with no guest lines is read-only from its first read, and sends no write', async () => {
+    server.closing = true;
+    syncAccountCart(server, 1);
+    await flushTasks();
+    expect(readAccountCart()).toMatchObject({ status: 'ready', closing: true, failure: null });
+    expect(quantities()).toEqual({ [idA]: 2 });
+    setAccountQuantity(idA, 3);
+    markAccountPricesSeen('changed');
+    await flushTasks();
+    expect(server.requests.map((request) => request.method)).toEqual(['GET']);
+    expect(readAccountCart().failure).toMatchObject({ productId: idA, reason: 'closing' });
+    expect(quantities()).toEqual({ [idA]: 2 });
+  });
+
+  it('a read that answers ACTIVE again lifts the closing state', async () => {
+    server.closing = true;
+    syncAccountCart(server, 1);
+    await flushTasks();
+    server.closing = false;
+    reloadAccountCart();
+    await flushTasks();
+    expect(readAccountCart().closing).toBe(false);
+    setAccountQuantity(idA, 3);
+    await flushTasks();
+    expect(server.calls('PUT')).toHaveLength(1);
+    expect(quantities()).toEqual({ [idA]: 3 });
+  });
+
+  it('a read sent before a refused write cannot lift the closing state when it answers ACTIVE late', async () => {
+    syncAccountCart(server, 1);
+    await flushTasks();
+    const late = deferred<Response>();
+    server.intercept = (method) => (method === 'GET' ? late.promise : undefined);
+    reloadAccountCart();
+    server.intercept = undefined;
+    const active = server.answer('GET', '/api/user/me/cart', undefined);
+    server.closing = true;
+    setAccountQuantity(idA, 3);
+    await flushTasks();
+    expect(readAccountCart().closing).toBe(true);
+    late.resolve(active);
+    await flushTasks();
+    expect(readAccountCart().closing, 'the older ACTIVE answer is dropped').toBe(true);
+    expect(quantities()).toEqual({ [idA]: 2 });
+  });
+
   it('T24 U-F15 an answer for an earlier session is dropped', async () => {
     addToCart(idB, 1, shown('Napa', '12.00'));
     const held = deferred<Response>();
@@ -267,7 +313,7 @@ describe('commands (T24 U-F17–U-F20)', () => {
     expect(quantities()).toEqual({ [idA]: 8 });
     first.resolve(Response.json({
       cart: { lines: [], summary: { items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 }, pricedOn: '2026-12-04' },
-      seenPrices: [], merge: null,
+      seenPrices: [], accountState: 'ACTIVE', merge: null,
     }));
     await flushTasks();
     expect(quantities()).toEqual({ [idA]: 8 });
