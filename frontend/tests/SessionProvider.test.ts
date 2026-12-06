@@ -24,6 +24,7 @@ import {
   signedInUser,
 } from './fakeApi';
 import { addToCart, cartStorageKey, readCart, resetCartForTests } from '../src/cart/cartStore';
+import { mergeNoticeKey, readMergeNotice, resetMergeNoticeForTests, writeMergeNotice } from '../src/cart/mergeNotice';
 import { emptySearch, readSearch, resetSearchForTests, searchStorageKey, writeSearch } from '../src/storefront/searchState';
 import { createSessionSource, renderWithSession, unmountAll } from './renderWithSession';
 
@@ -443,7 +444,50 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
   it('keeps the cart across sign-in', async () => {
     filled();
     const session = await mountProvider(createSessionSource());
+    // The provider keeps it; since Ticket 24 the account cart sync merges it into the account and then removes it.
     await act(async () => { await session.current().signIn('customer@example.test', 'synthetic-password'); });
     expectKept();
+  });
+});
+
+describe('SessionProvider forgets the merge notice when a session ends (T24 U-F41)', () => {
+  const notice = [{ kind: 'unavailable', name: 'Cetrizol 10' }] as const;
+  const expectCleared = () => {
+    expect(sessionStorage.getItem(mergeNoticeKey)).toBeNull();
+    expect(readMergeNotice()).toBeNull();
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    resetMergeNoticeForTests();
+    writeMergeNotice([...notice]);
+  });
+
+  it('on sign-out', async () => {
+    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }));
+    await act(async () => session.current().signOut());
+    expectCleared();
+  });
+
+  it('when a protected request is still unauthorized', async () => {
+    const session = await mountProvider(createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
+      authenticatedFetch: vi.fn().mockRejectedValue(expired),
+    }));
+    await act(async () => {
+      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toBe(expired);
+    });
+    expectCleared();
+  });
+
+  it('when the restore finds an expired session', async () => {
+    await mountProvider(createSessionSource({ restoreSession: vi.fn().mockRejectedValue(expired) }));
+    expectCleared();
+  });
+
+  it('but keeps it across a sign-in and a restored session', async () => {
+    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }));
+    await act(async () => { await session.current().signIn('customer@example.test', 'synthetic-password'); });
+    expect(readMergeNotice()).toEqual(notice);
   });
 });

@@ -3,6 +3,7 @@ package bd.mediwish.web;
 import bd.mediwish.address.*;
 import bd.mediwish.auth.AccountRecoveryRefusedException;
 import bd.mediwish.auth.AuthenticationFailedException;
+import bd.mediwish.cart.CartFullException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
@@ -70,6 +71,11 @@ class ApiExceptionHandler {
     @ExceptionHandler(AccountClosingException.class)
     ResponseEntity<ApiErrors.Body> accountClosing(HttpServletRequest request) {
         return error(ApiError.ACCOUNT_CLOSING, request);
+    }
+
+    @ExceptionHandler(CartFullException.class)
+    ResponseEntity<ApiErrors.Body> cartFull(HttpServletRequest request) {
+        return error(ApiError.CART_FULL, request);
     }
 
     @ExceptionHandler(UserService.DuplicateUserException.class)

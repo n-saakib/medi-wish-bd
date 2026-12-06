@@ -813,6 +813,36 @@ databaseChangeLog:
               );
               INSERT INTO catalog_version (id, generation, version) VALUES (1, gen_random_uuid(), 0);
   - changeSet:
+      id: 023-account-cart
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE cart_lines (
+                user_id UUID NOT NULL,
+                product_id UUID NOT NULL,
+                quantity INTEGER NOT NULL,
+                position INTEGER NOT NULL,
+                seen_price NUMERIC(9,2),
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_cart_lines PRIMARY KEY (user_id, product_id),
+                CONSTRAINT fk_cart_lines_user FOREIGN KEY (user_id) REFERENCES users(id),
+                CONSTRAINT fk_cart_lines_product FOREIGN KEY (product_id) REFERENCES products(id),
+                CONSTRAINT ck_cart_lines_quantity CHECK (quantity BETWEEN 1 AND 99),
+                CONSTRAINT ck_cart_lines_seen_price CHECK (seen_price IS NULL OR seen_price > 0),
+                CONSTRAINT uk_cart_lines_position UNIQUE (user_id, position)
+              );
+              CREATE TABLE cart_merges (
+                user_id UUID NOT NULL,
+                merge_id UUID NOT NULL,
+                outcome JSONB NOT NULL,
+                applied_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_cart_merges PRIMARY KEY (user_id, merge_id),
+                CONSTRAINT fk_cart_merges_user FOREIGN KEY (user_id) REFERENCES users(id)
+              );
+  - changeSet:
       id: 024-account-recovery
       author: medi-wish
       changes:

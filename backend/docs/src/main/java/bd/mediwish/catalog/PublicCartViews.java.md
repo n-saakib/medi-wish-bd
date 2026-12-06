@@ -16,3 +16,7 @@ The guest cart quote projection (Ticket 23, plan E11 and section 4.2).
 Totals may exceed the 7-digit `Money` limit (up to 50 x 99 x 9,999,999.99 = 49,499,999,950.50), so they stay plain `BigDecimal` strings and are never wrapped in `Money`.
 
 Verification: `PublicCartViewsTest` (U-B11 to U-B15 and the views half of U-B22, 7 tests).
+
+## Ticket 24 change (E14)
+
+The `PublicCartQuote` record moved to its own public file [`PublicCartQuote.java`](PublicCartQuote.java.md) so the account cart in `bd.mediwish.cart` can return it; its JSON is unchanged. The component records stay package-private here.

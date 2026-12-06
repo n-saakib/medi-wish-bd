@@ -141,7 +141,10 @@ class UserProfileIT {
         assertThat(profileMappings).containsExactlyInAnyOrder("GET /api/user/me", "GET /api/user/me/profile",
                 "PUT /api/user/me/profile",
                 "GET /api/user/me/addresses", "POST /api/user/me/addresses",
-                "PUT /api/user/me/addresses/{id}", "DELETE /api/user/me/addresses/{id}");
+                "PUT /api/user/me/addresses/{id}", "DELETE /api/user/me/addresses/{id}",
+                "GET /api/user/me/cart", "PUT /api/user/me/cart/lines/{productId}",
+                "DELETE /api/user/me/cart/lines/{productId}", "POST /api/user/me/cart/merges",
+                "PUT /api/user/me/cart/seen-prices");
         assertThat(mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream())
                 .filter(path -> path.contains("mobile")).toList()).isEmpty();
     }

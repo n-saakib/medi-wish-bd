@@ -4,10 +4,14 @@ import { accessTokenLifetimeMs, apiUrl } from './testApi';
 
 const restored = ['200 GET /api/auth/csrf', '200 POST /api/auth/refresh'];
 const signedOutLoad = ['200 GET /api/auth/csrf', '204 POST /api/auth/refresh'];
+// Ticket 24: every new session reads the account cart once, beside the profile request, so it is counted apart. A
+// signed-out page and a token renewal send no cart request.
+const cartPath = '/api/user/me/cart';
+const cartRead = [`200 GET ${cartPath}`];
 
 test('a Customer registers, keeps, renews, ends and restarts a password session', async ({ page, context }) => {
   const customer = syntheticCustomer();
-  const watch = watchPage(page);
+  const watch = watchPage(page, (path) => path === cartPath || path.startsWith(`${cartPath}/`));
   const header = page.getByRole('navigation', { name: 'Account' });
 
   await test.step('the console listener catches a 401 line (positive control)', async () => {
@@ -29,13 +33,14 @@ test('a Customer registers, keeps, renews, ends and restarts a password session'
     await watch.expectSeen({
       consoleErrors: [],
       responses: [...signedOutLoad, '201 POST /api/auth/register', '200 POST /api/auth/login', '200 GET /api/user/me'],
+      apart: cartRead,
     });
   });
 
   await test.step('3. a reload restores the session', async () => {
     await page.reload();
     await expect(page.getByText(customer.mobile, { exact: true })).toBeVisible();
-    await watch.expectSeen({ consoleErrors: [], responses: [...restored, '200 GET /api/user/me'] });
+    await watch.expectSeen({ consoleErrors: [], responses: [...restored, '200 GET /api/user/me'], apart: cartRead });
   });
 
   await test.step('4. after the access token expires, /account refreshes once and retries once', async () => {
@@ -81,7 +86,9 @@ test('a Customer registers, keeps, renews, ends and restarts a password session'
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/account');
     await expect(page.getByText(customer.mobile, { exact: true })).toBeVisible();
-    await watch.expectSeen({ consoleErrors: [], responses: ['200 POST /api/auth/login', '200 GET /api/user/me'] });
+    await watch.expectSeen({
+      consoleErrors: [], responses: ['200 POST /api/auth/login', '200 GET /api/user/me'], apart: cartRead,
+    });
   });
 
   await test.step('9. a refresh cookie replayed elsewhere expires the session once', async () => {

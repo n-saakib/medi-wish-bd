@@ -660,6 +660,15 @@
     "summary": "Summary",
     "unitPrice": "{saleUnit} · {price}",
     "headerLink": "Cart",
-    "headerCount": "Cart, {count, plural, one {# Product} other {# Products}}"
+    "headerCount": "Cart, {count, plural, one {# Product} other {# Products}}",
+    "signInToSave": "<link>Sign in</link> to save your cart",
+    "loadFailed": "We couldn't load your cart. Try again.",
+    "updateFailed": "We couldn't update your cart. Try again.",
+    "mergeFailed": "We couldn't add the Products from this device to your cart. Try again.",
+    "mergeCapped": "You can have up to 99 of {saleUnit}, so {name} is now 99.",
+    "mergeFull": "Your cart is full, so {name} was not added.",
+    "mergeUnavailable": "{name} is no longer available and was not added.",
+    "closing": "Your account is closing, so your cart can't be changed.",
+    "unknownProduct": "A Product in your cart"
   }
 }

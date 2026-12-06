@@ -20,6 +20,8 @@ The English catalog supplies all user-visible text through `next-intl`. Server r
 
 Only English is configured.
 
+**Ticket 24 `cart` strings.** `signInToSave` (rich text with a `<link>`), `loadFailed`, `updateFailed`, `mergeFailed`, `mergeCapped`, `mergeFull`, `mergeUnavailable`, `closing` and `unknownProduct`.
+
 ## Verification
 
 Mounted tests assert catalog labels and bounded alerts. The production build resolves metadata and component keys. Ticket 11 browser checks assert the accepted copy and profile accessibility.

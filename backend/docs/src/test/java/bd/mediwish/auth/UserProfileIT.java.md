@@ -9,7 +9,7 @@ Real owner-only profile API journeys on a guarded PostgreSQL schema exercise nor
 - Saved fields and a password-confirmed mobile change survive restart; the profile has exactly the seven keys `username`, `fullName`, `mobile`, `email`, `dateOfBirth`, `accountState` and `version`, and `/api/user/me` keeps its three keys.
 - Normalized retries are no-ops; different stale values and writes from a closing account (including a mobile change) are refused.
 - A User's token reads and changes only that User's profile.
-- `RequestMappingHandlerMapping` exposes exactly the me route, the two profile routes and the four address routes; no mobile-change, email-verification or mobile activation route exists.
+- `RequestMappingHandlerMapping` exposes exactly the me route, the two profile routes, the four address routes and the five Ticket 24 account cart routes; no mobile-change, email-verification or mobile activation route exists.
 - A direct `ProfileService` read uses at most two prepared statements; only numeric counts are printed.
 
 Captured logs must omit tracked profile values and credentials. The class owns its restarting application and schema.

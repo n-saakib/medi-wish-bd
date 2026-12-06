@@ -25,3 +25,7 @@ Ticket 23 T6 backend regression, security and recovery guards for `POST /api/car
 ## Verification
 
 Red run 2026-12-04 14:08-14:10 at `70521c5` (test files uncommitted), before any production cart class: `.\mvnw.cmd -o test-compile failsafe:integration-test failsafe:verify "-Dit.test=PublicCartQuoteIT,PublicCartRegressionIT,ConcurrentCartQuoteIT"` ran 20 tests with 20 failures, each `[quote status] expected: 200 but was: 403` (the CSRF filter answers `403 ACCESS_DENIED` until T4 exempts the route; a GET answers `401 AUTHENTICATION_REQUIRED`). The green run after T4 is recorded in the ticket's T5/T6 evidence.
+
+## Ticket 24 change
+
+R-2 no longer asserts that no table named like `cart` exists: Ticket 24 adds `cart_lines` and `cart_merges`. It now asserts both tables hold zero rows before and after the guest quotes and rejected quotes, so the guest quote still stores no cart (E1). Run 2026-12-05 with the Ticket 24 working changes: 7 of 7 passed.
