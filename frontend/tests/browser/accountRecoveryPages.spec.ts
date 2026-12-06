@@ -563,8 +563,10 @@ test('E2E-07-07 The code is shown once and never again', { tag: t5 }, async ({ p
   }
   const overviews = recorder.calls.filter((call) => call.method === 'GET' && isRecoveryRoute(call.path)
     && call.status === 200);
-  expect(overviews.length, 'the card loaded overviews').toBeGreaterThan(0);
-  for (const overview of overviews) {
+  // A reload or Back can abort a body read mid-flight; the recorder then keeps an empty text, which proves nothing.
+  const readOverviews = overviews.filter((call) => call.text !== '');
+  expect(readOverviews.length, 'the card loaded overviews').toBeGreaterThan(0);
+  for (const overview of readOverviews) {
     const body = JSON.parse(overview.text) as { checks: Record<string, unknown>[] };
     expect(Object.keys(body).sort(), 'overview keys').toEqual(overviewKeys);
     for (const check of body.checks) expect(Object.keys(check).sort(), 'history row keys').toEqual(historyKeys);

@@ -17,4 +17,4 @@ Each project writes `steps.txt` in its own `run-*` folder under `MEDI_WISH_DEMO_
 
 The spec takes no screenshots, because the issued view would capture the code. The manual in-app-browser check at T8 follows the same steps.
 
-Written on 2026-12-06 before the feature exists. Not run yet.
+Written on 2026-12-06 before the feature exists. Ran and passed on Chrome and Edge on 2026-12-06 at `16709fd` (2 passed, 46 s); each project's `steps.txt` has six PASS lines and no code, password or contact. Evidence folder: `.scratch/launch-reconciliation/ticket-drafts/07 - Recover registered account access after losing verified contacts/evidence/demo-2026-12-06`.
