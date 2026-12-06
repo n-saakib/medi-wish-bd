@@ -101,7 +101,23 @@ describe('Order placed view (U-F11)', () => {
     await act(async () => { requiredElement<HTMLButtonElement>(container, '.secret-value button').click(); });
     await settle();
     expect(writeText).toHaveBeenCalledWith(order.trackingNumber);
-    expect(text()).toContain('Copied.');
+    expect(requiredElement(container, '[aria-live="polite"]').textContent).toBe('Tracking Number copied.');
+  });
+
+  it('names each Copy button by its value and announces which value was copied', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await mount({ kind: 'placed', order, guestPassword: password }, true);
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.secret-value button')];
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Copy Tracking Number', 'Copy Password']);
+    const status = requiredElement(container, '[aria-live="polite"]');
+    await act(async () => { buttons[0].click(); });
+    await settle();
+    expect(status.textContent).toBe('Tracking Number copied.');
+    await act(async () => { buttons[1].click(); });
+    await settle();
+    expect(writeText).toHaveBeenLastCalledWith(password);
+    expect(status.textContent).toBe('Password copied.');
   });
 });
 

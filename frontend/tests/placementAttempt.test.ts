@@ -45,9 +45,16 @@ describe('placementAttempt (U-F4)', () => {
     storePlacementId('guest', idB);
     expect(readPlacementId('account')).toBeNull();
     expect(readPlacementId('guest')).toBe(idB);
-    clearPlacementId();
+    clearPlacementId(idB);
     expect(readPlacementId('guest')).toBeNull();
     expect(window.sessionStorage.getItem(placementStorageKey)).toBeNull();
+  });
+
+  it('keeps a record that holds another id than the answered one', () => {
+    storePlacementId('account', idA);
+    storePlacementId('guest', idB);
+    clearPlacementId(idA);
+    expect(readPlacementId('guest')).toBe(idB);
   });
 
   it('keeps a stable in-memory id when storage refuses the write', () => {
@@ -55,7 +62,9 @@ describe('placementAttempt (U-F4)', () => {
     storePlacementId('guest', idA);
     expect(readPlacementId('guest')).toBe(idA);
     expect(readPlacementId('guest')).toBe(idA);
-    clearPlacementId();
+    clearPlacementId(idB);
+    expect(readPlacementId('guest')).toBe(idA);
+    clearPlacementId(idA);
     expect(readPlacementId('guest')).toBeNull();
   });
 });

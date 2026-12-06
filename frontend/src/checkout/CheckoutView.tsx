@@ -202,7 +202,9 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     items: quote.summary.items, saving: quote.summary.saving, fee: fee.fee, total: checkoutTotal(quote.summary.items, fee.fee),
   } : null;
   const totals = locked ? frozen!.totals : live!;
-  const blocked = locked || closing || unavailable || totals.count === 0;
+  // After `CHECKOUT_CHANGED`, the alert and Place order wait for the fee and a guest's re-quote (not the account cart: §12).
+  const refreshing = notice?.kind === 'changed' && (fee.loading || (!account && guestQuote?.attempt !== quoteAttempt));
+  const blocked = locked || closing || unavailable || refreshing || totals.count === 0;
 
   const place = async (prepared: Prepared | null) => {
     if (flight.current) return;
@@ -239,12 +241,14 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
           placementId = minted;
         }
         body = { placementId, ...submission.request } as PlacementBody;
+        // Read before the request counts as sent: a failed CSRF read sends nothing, so it locks nothing.
+        if (!account && token === null) token = await guestToken();
         sent.current = { prepared: submission, body };
       }
       const result = account
         ? await placeAccountOrder({ authenticatedFetch: authenticatedFetch! }, body!)
         : await placeGuestOrder(token ?? await guestToken(), body!, options);
-      clearPlacementId();
+      clearPlacementId(body!.placementId);
       let cartBefore: CartQuote | null = null;
       if (account) {
         cartBefore = readAccountCart().cart;
@@ -265,6 +269,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
       const status = reason instanceof ApiError ? reason.status : 0;
       if (account && status === 401) {
         // The session's expiry path takes over: the form starts again for the next session; the record stays.
+        sent.current = null;
         setFrozen(null);
         setPhase('idle');
         return;
@@ -274,12 +279,13 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
         setPhase('unknown');
         return;
       }
+      const answered = sent.current.body.placementId;
       sent.current = null;
       setFrozen(null);
       setPhase('idle');
       const code = reason instanceof ApiError ? reason.code : '';
       if (!account && status === 403) {
-        clearPlacementId();
+        clearPlacementId(answered);
         setNotice({ kind: 'failed' });
       } else if (code === 'CHECKOUT_CHANGED') {
         setNotice({ kind: 'changed', from: account ? readAccountCart().cart : latestGuestQuote.current });
@@ -334,7 +340,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
   if (!locked) {
     if (closing) alerts.push(<Alert key="closing" tone="danger">{t('closing')}</Alert>);
     if (notice?.kind === 'checkDetails') alerts.push(<Alert key="details" tone="danger">{tErrors('checkDetails')}</Alert>);
-    if (notice?.kind === 'changed' && quote !== notice.from && live) {
+    if (notice?.kind === 'changed' && !refreshing && quote !== notice.from && live) {
       alerts.push(<Alert key="changed" tone="warn">{t('changed', { total: taka(live.total) })}</Alert>);
     }
     if (unavailable) {

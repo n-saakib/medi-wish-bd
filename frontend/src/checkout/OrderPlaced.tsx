@@ -33,7 +33,8 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
   const tStore = useTranslations('storefront');
   const heading = useRef<HTMLHeadingElement>(null);
   const [password, setPassword] = useState(result.kind === 'placed' ? result.guestPassword : null);
-  const [copied, setCopied] = useState(false);
+  /** The label of the value copied last, announced as "{label} copied.". */
+  const [copied, setCopied] = useState<string | null>(null);
   const store = useAccountCart();
 
   useEffect(() => {
@@ -48,14 +49,20 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
   const already = result.kind !== 'placed';
   const viewCart = cartBefore !== undefined && store.cart !== null && store.cart !== cartBefore && store.cart.lines.length > 0;
 
-  const copy = async (value: string) => {
+  // The status line is emptied first so that each copy is announced again, even of the same value.
+  const copy = async (value: string, label: string) => {
+    setCopied(null);
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
+      setCopied(label);
     } catch {
       // The value stays on screen as selectable text.
     }
   };
+  const copyButton = (value: string, label: string) => (
+    <button type="button" className="btn btn-secondary btn-sm" aria-label={t('copyValue', { label })}
+      onClick={() => void copy(value, label)}>{t('copy')}</button>
+  );
 
   return (
     <main className="container page narrow-s stack">
@@ -72,18 +79,18 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
         <div className="small muted mt-16">{t('trackingNumber')}</div>
         <div className="secret-value">
           <code>{trackingNumber}</code>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copy(trackingNumber)}>{t('copy')}</button>
+          {copyButton(trackingNumber, t('trackingNumber'))}
         </div>
         {password && (
           <>
             <div className="small muted">{t('password')}</div>
             <div className="secret-value">
               <code>{password}</code>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copy(password)}>{t('copy')}</button>
+              {copyButton(password, t('password'))}
             </div>
           </>
         )}
-        <p className="small muted mb-0" aria-live="polite">{copied ? t('copied') : ''}</p>
+        <p className="small muted mb-0" aria-live="polite">{copied ? t('copied', { label: copied }) : ''}</p>
       </section>
       {saveDraft && <SaveAddress draft={saveDraft} />}
       <div className="row placed-actions">

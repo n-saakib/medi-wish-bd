@@ -54,8 +54,12 @@ export function storePlacementId(mode: CheckoutMode, placementId: string): void 
   }
 }
 
-/** Forgets the record: an Order for its id is known (or, for a guest, nothing was placed with it). */
-export function clearPlacementId(): void {
+/**
+ * Forgets the record when it holds `placementId`: an Order for that id is known (or, for a guest, nothing was placed
+ * with it). A record replaced since then (another checkout of this tab) is left as it is.
+ */
+export function clearPlacementId(placementId: string): void {
+  if (readRecord()?.placementId !== placementId) return;
   fallback = null;
   try {
     window.sessionStorage.removeItem(placementStorageKey);

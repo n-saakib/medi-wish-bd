@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession, type SessionSource } from '../src/auth/SessionProvider';
 import { AccountCartSync } from '../src/cart/AccountCartSync';
 import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
-import { cartStorageKey, readCart, resetCartForTests, type CartLine } from '../src/cart/cartStore';
+import { cartStorageKey, readCart, resetCartForTests, setCartQuantity, type CartLine } from '../src/cart/cartStore';
 import { CheckoutView } from '../src/checkout/CheckoutView';
 import { placementStorageKey, resetPlacementAttemptForTests } from '../src/checkout/placementAttempt';
 import {
@@ -37,6 +37,8 @@ const bookBody = (items: ReturnType<typeof saved>[]) => ({
 type Route = (request: Request) => Response | Promise<Response>;
 let catalog: Record<string, FakeCartProduct>;
 let bindAnswer: Route;
+let csrfAnswer: Route;
+let feeAnswer: Route;
 let guestAnswer: Route;
 let guestBodies: unknown[];
 let api: ReturnType<typeof apiRoutes>;
@@ -56,9 +58,12 @@ beforeEach(() => {
   };
   guestBodies = [];
   bindAnswer = () => new Response(null, { status: 204 });
+  csrfAnswer = () => Response.json({ csrfToken: 'csrf' });
+  feeAnswer = () => Response.json({ deliveryFee: '17.25' });
   guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
   api = apiRoutes({
-    '/api/checkout/delivery-fee': () => Response.json({ deliveryFee: '17.25' }),
+    '/api/auth/csrf': (request) => csrfAnswer(request),
+    '/api/checkout/delivery-fee': (request) => feeAnswer(request),
     '/api/cart/quote': cartQuoteRoute(() => catalog),
     '/api/checkout/guest-binding': (request) => bindAnswer(request),
     '/api/checkout/guest-orders': async (request) => {
@@ -404,6 +409,53 @@ describe('placement attempts (U-F8)', () => {
     expect(stored()?.placementId).not.toBe(storedId);
   });
 
+  it('locks the form on a 5xx answer, keeping the id', async () => {
+    guestAnswer = () => apiErrorResponse(503, 'UNAVAILABLE');
+    await mountGuest();
+    fill();
+    await click(placeButton());
+    expect(stored()).not.toBeNull();
+    expect(requiredElement<HTMLInputElement>(container, '#checkout-city').disabled).toBe(true);
+    expect(tryAgain()).toBeTruthy();
+  });
+
+  it('keeps the frozen Summary and body when the guest cart is re-quoted during the lock', async () => {
+    const held = deferred<Response>();
+    guestAnswer = () => held.promise;
+    await mountGuest();
+    fill();
+    await click(placeButton());
+    await act(async () => { setCartQuantity(idA, 2); });
+    await settle();
+    expect(count('/api/cart/quote')).toBe(2);
+    expect(requiredElement(container, '.totals .grand').textContent).toBe('Total৳44.25');
+    held.reject(new TypeError('Failed to fetch'));
+    await settle();
+    expect(requiredElement(container, '.totals .grand').textContent).toBe('Total৳44.25');
+    guestAnswer = () => Response.json({ order, replayed: true });
+    await click(tryAgain());
+    expect(guestBodies[1]).toEqual(guestBodies[0]);
+  });
+
+  it('a failed CSRF read with a stored guest id sends nothing and locks nothing', async () => {
+    guestAnswer = () => apiErrorResponse(400, 'VALIDATION_FAILED');
+    await mountGuest();
+    fill();
+    await click(placeButton());
+    const id = stored()?.placementId;
+    csrfAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
+    await click(placeButton());
+    expect(guestBodies).toHaveLength(1);
+    expect(text()).toContain("We couldn't confirm your order.");
+    expect(requiredElement<HTMLInputElement>(container, '#checkout-city').disabled).toBe(false);
+    expect(placeButton()?.disabled).toBe(false);
+    csrfAnswer = () => Response.json({ csrfToken: 'csrf' });
+    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+    await click(tryAgain());
+    expect((guestBodies[1] as { placementId: string }).placementId).toBe(id);
+    expect(count('/api/checkout/guest-binding')).toBe(1);
+  });
+
   it('stores nothing when binding fails; the next press binds again', async () => {
     sessionStorage.setItem(placementStorageKey, JSON.stringify({ v: 1, placementId: storedId, mode: 'account' }));
     bindAnswer = () => apiErrorResponse(503, 'UNAVAILABLE');
@@ -435,6 +487,34 @@ describe('placement answers (U-F9)', () => {
     guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
     await click(placeButton());
     expect(guestBodies[1]).toMatchObject({ placementId: id, expectedTotal: '47.25' });
+  });
+
+  it('CHECKOUT_CHANGED holds the alert and Place order until the reloaded fee arrives', async () => {
+    const heldFee = deferred<Response>();
+    guestAnswer = () => {
+      feeAnswer = () => heldFee.promise;
+      return apiErrorResponse(409, 'CHECKOUT_CHANGED');
+    };
+    await mountGuest();
+    fill();
+    await click(placeButton());
+    expect(count('/api/cart/quote')).toBe(2);
+    expect(text()).not.toContain('New total');
+    expect(placeButton()?.disabled).toBe(true);
+    heldFee.resolve(Response.json({ deliveryFee: '20.00' }));
+    await settle();
+    expect(text()).toContain('New total ৳47.00');
+    expect(placeButton()?.disabled).toBe(false);
+  });
+
+  it('ACCOUNT_CLOSING shows the closing alert, disables Place order and keeps the id', async () => {
+    orderAnswer = () => apiErrorResponse(409, 'ACCOUNT_CLOSING');
+    await mountAccount();
+    await click(placeButton());
+    expect(text()).toContain("This account is closing and can't place new orders.");
+    expect(placeButton()?.disabled).toBe(true);
+    expect(stored()?.mode).toBe('account');
+    expect(tryAgain()).toBeUndefined();
   });
 
   it('PLACEMENT_CONFLICT shows the existing Order, empties the guest cart and forgets the id', async () => {

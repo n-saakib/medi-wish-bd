@@ -9,6 +9,8 @@ export type DeliveryFee = {
   fee: string | null;
   /** The latest read failed and no other is on its way. */
   failed: boolean;
+  /** A read is on its way (the first one, or a reload); `fee` is then the last fee read. */
+  loading: boolean;
   /** Reads the fee again (**Try again**, or a refused placement). */
   reload(): void;
 };
@@ -40,5 +42,7 @@ export function useDeliveryFee(api: ApiClientOptions | undefined, enabled = true
   }, [enabled, attempt, baseUrl, fetcher]);
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
-  return { fee: outcome.fee, failed: outcome.failed && outcome.attempt === attempt, reload };
+  return {
+    fee: outcome.fee, failed: outcome.failed && outcome.attempt === attempt, loading: enabled && outcome.attempt !== attempt, reload,
+  };
 }

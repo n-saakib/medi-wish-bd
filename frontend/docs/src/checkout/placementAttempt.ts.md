@@ -10,7 +10,7 @@ The checkout retry memory (Ticket 25 plan E9): the current `placementId` and the
 
 - `readPlacementId(mode)` — the stored id when the record was made in `mode`; a record of the other mode reads as absent and stays stored.
 - `storePlacementId(mode, id)` — replaces any record. When storage throws (blocked or full) the record is kept in module memory for this page view and wins over storage until cleared.
-- `clearPlacementId()` — forgets the record (an Order for its id is known, or for a guest nothing was placed with it).
+- `clearPlacementId(placementId)` — forgets the record when it holds `placementId` (an Order for that id is known, or for a guest nothing was placed with it); a record replaced since then by another checkout of the tab stays.
 - A malformed record (not JSON, wrong version, extra keys, upper-case id, unknown mode) reads as absent.
 - `placementStorageKey`, `resetPlacementAttemptForTests()`.
 
