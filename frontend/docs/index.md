@@ -558,6 +558,21 @@ Browser and helper tests for the account cart (`/api/user/me/cart`) and the merg
 | `tests/browser/accountCartA11y.spec.ts` | [tests/browser/accountCartA11y.spec.ts](tests/browser/accountCartA11y.spec.ts.md) — T7 accessibility and blocked storage |
 | `docs/ticket-24-e2e.md` | [ticket-24-e2e.md](ticket-24-e2e.md) — coverage map, commands, red-run record and open points |
 
+## Ticket 25 COD checkout acceptance tests
+
+Browser and helper tests for COD checkout (`/checkout`, the `/cart` Delivery, Total and **Checkout** additions, guest and account placement), written test-first on 2026-12-06 before the feature. Existing cart, address and matrix specs gained `@cross-NN-25` checks (rows above, in their own sections). Coverage, commands and status: [ticket-25-e2e.md](ticket-25-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/checkoutSupport.test.ts` | [tests/checkoutSupport.test.ts](tests/checkoutSupport.test.ts.md) — unit checks of the patterns, money, placement body, storage, SQL scope and matchers |
+| `tests/browser/checkoutSupport.ts` | [tests/browser/checkoutSupport.ts](tests/browser/checkoutSupport.ts.md) — placement contracts, network control, Order readers and page locators, not a spec |
+| `tests/browser/checkoutPages.spec.ts` | [tests/browser/checkoutPages.spec.ts](tests/browser/checkoutPages.spec.ts.md) — E2E-25-01–07, 13 |
+| `tests/browser/checkoutRecovery.spec.ts` | [tests/browser/checkoutRecovery.spec.ts](tests/browser/checkoutRecovery.spec.ts.md) — E2E-25-08a, 08b, 09 |
+| `tests/browser/checkoutRegression.spec.ts` | [tests/browser/checkoutRegression.spec.ts](tests/browser/checkoutRegression.spec.ts.md) — E2E-25-10 password hygiene |
+| `tests/browser/checkoutSmoke.spec.ts` | [tests/browser/checkoutSmoke.spec.ts](tests/browser/checkoutSmoke.spec.ts.md) — E2E-25-11 smoke |
+| `tests/browser/checkoutA11y.spec.ts` | [tests/browser/checkoutA11y.spec.ts](tests/browser/checkoutA11y.spec.ts.md) — E2E-25-12 accessibility and layout |
+| `docs/ticket-25-e2e.md` | [ticket-25-e2e.md](ticket-25-e2e.md) — coverage map, commands and open points |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.

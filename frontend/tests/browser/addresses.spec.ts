@@ -9,6 +9,9 @@ import {
   encodedForms, registerByApi, setAccountState, storedProfile, syntheticFullName, syntheticMobile,
   urlScanText,
 } from './profileSupport';
+import { seedCartProduct } from './cartSupport';
+import { ApiActor, createCategory, token } from './catalogSupport';
+import { placeAccountOrderThroughApi, storedOrders, syntheticRecipient } from './checkoutSupport';
 import { register, signIn, syntheticCustomer, signedInAdmin, signedInModerator, type Customer } from './support';
 import { apiLogPath, apiUrl, grantRole, tableFingerprints } from './testApi';
 
@@ -553,8 +556,23 @@ test('E2E-12-08 a closing account retains a readable book and has no mutation ac
   expect(storedAddresses(api.user.username)).toEqual(before);
 });
 
-test('E2E-12-14 browser add/edit/remove changes only the address book and counted-change tables', t6, async ({ page, request }) => {
+test('E2E-12-14 browser add/edit/remove changes only the address book and counted-change tables', {
+  tag: [...t6.tag, '@cross-12-25'],
+}, async ({ page, request, playwright }) => {
   const api = await seeded(request, ['Seeded']);
+  // Ticket 25: an Order of this Customer is present, so the fingerprint covers orders, order_lines and outbox_events
+  // with rows in them; an address change must not touch the Order (its address is a snapshot).
+  const http = await playwright.request.newContext({ baseURL: apiUrl });
+  try {
+    const admin = await ApiActor.open(http, 'admin');
+    const category = await createCategory(admin, `Snapshot ${token()}`);
+    const product = await seedCartProduct(admin, category.id, `${token()} snapshot`, '21.00');
+    const placed = await placeAccountOrderThroughApi(http, api.user, [{ productId: product.id, quantity: 1 }],
+      syntheticRecipient());
+    expect(storedOrders({ trackingNumbers: [placed.order.trackingNumber] }), 'positive control: the Order fixture').toHaveLength(1);
+  } finally {
+    await http.dispose();
+  }
   await openAddresses(page, api.user);
   const excluded = ['user_sessions', 'user_session_refresh_tokens', 'databasechangelog', 'databasechangeloglock'];
   const fingerprints = tableFingerprints(excluded);

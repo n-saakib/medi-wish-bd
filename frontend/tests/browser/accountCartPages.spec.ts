@@ -8,6 +8,7 @@ import {
   seedCartProduct, signInWithCart, signOutOfAccount, storedAccountCart, storedCart, storedMergeId, storedQuantities, storedRaw,
   summaryRow, test, watchStorageWrites, webStorageText, type AccountCart,
 } from './cartSupport';
+import { cartCheckout, expectCartCheckout } from './checkoutSupport';
 import { assertAwayFromDhakaMidnight, dhakaToday, discountApi, discountDraft } from './discountSupport';
 import { homeOffers, resetOffers } from './homeOffersSupport';
 import { validPng } from './imageFixtures';
@@ -39,7 +40,7 @@ async function searchFor(page: Page, text: string): Promise<void> {
 
 test.describe('E2E-24-01 the guest cart merges once into the account cart', () => {
   test('E2E-24-01 sign-in adds the guest lines to the account cart, empties guest storage and replays without doubling',
-    t5('@cross-23-24', '@cross-03-24', '@cross-15-24', '@cross-16-24'), async ({ page, actors, api, browser }) => {
+    t5('@cross-23-24', '@cross-03-24', '@cross-15-24', '@cross-16-24', '@cross-24-25'), async ({ page, actors, api, browser }) => {
       const admin = await actors('admin');
       const category = await createCategory(admin, `Merge ${token()}`);
       const a = await seedCartProduct(admin, category.id, `${word()} Cetrizol`, '30.00', '45.00');
@@ -87,6 +88,8 @@ test.describe('E2E-24-01 the guest cart merges once into the account cart', () =
         expect(server.cart.summary).toEqual({ items: '1366.00', saving: '9.00', availableLines: 3, unavailableLines: 0 });
         await openCart(page);
         await expectAccountCartShows(page, server);
+        // Ticket 25 (plan 7.1): Delivery, Total and the Checkout link, the same for an account as for a guest.
+        await expectCartCheckout(page, server.cart.summary.items);
         const ui = cartUi(page);
         await expect(accountCartUi(page).mergeNotices, 'a clean merge shows nothing (E12)').toHaveCount(0);
         expect(await storedRaw(page, mergeNoticeKey), 'and keeps no notice').toBeNull();
@@ -524,7 +527,7 @@ test.describe('E2E-24-06 registration', () => {
 
 test.describe('E2E-24-08 a closing account can read its cart but not change it', () => {
   test('E2E-24-08 a guest cart is not merged into a closing account; it merges once the account is active again',
-    t5('@cross-11-24', '@security'), async ({ page, actors, api }) => {
+    t5('@cross-11-24', '@security', '@cross-24-25'), async ({ page, actors, api }) => {
       const admin = await actors('admin');
       const category = await createCategory(admin, `Closing ${token()}`);
       const a = await seedCartProduct(admin, category.id, `${word()} saved`, '30.00');
@@ -550,6 +553,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
           expect((await (await refused).json() as { code: string }).code).toBe('ACCOUNT_CLOSING');
           await openCart(page);
           await expect(more.closing).toBeVisible();
+          await expect(cartCheckout(page).anyCheckoutLink, 'a closing cart offers no Checkout (Ticket 25 plan 7.1)').toHaveCount(0);
           await expect(ui.lines).toHaveCount(1);
           await expect.poll(() => ui.count(a.name)).toBe(2);
           await expect(ui.line(b.name), 'the guest line is not shown as saved').toHaveCount(0);
@@ -588,7 +592,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
     });
 
   test('E2E-24-08 a closing account without a guest cart is read-only on first opening /cart, before any refused write',
-    t5('@cross-11-24', '@security'), async ({ page, actors, api }) => {
+    t5('@cross-11-24', '@security', '@cross-24-25'), async ({ page, actors, api }) => {
       const admin = await actors('admin');
       const category = await createCategory(admin, `Direct ${token()}`);
       const a = await seedCartProduct(admin, category.id, `${word()} kept`, '30.00');
@@ -609,6 +613,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
           expect(body.accountState, 'the cart read carries the account state').toBe('CLOSURE_REQUESTED');
           await openCart(page);
           await expect(more.closing).toBeVisible();
+          await expect(cartCheckout(page).anyCheckoutLink, 'a closing cart offers no Checkout (Ticket 25 plan 7.1)').toHaveCount(0);
           await expect.poll(() => ui.count(a.name)).toBe(2);
           for (const control of [ui.increase(a.name), ui.decrease(a.name), ui.remove(a.name)]) {
             await expect(control, 'read-only before any press').toBeDisabled();
@@ -634,7 +639,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
     });
 
   test('E2E-24-08 an account that starts closing mid-visit is refused at the next change, on /cart and on a card',
-    t5('@cross-11-24', '@security'), async ({ page, actors, api }) => {
+    t5('@cross-11-24', '@security', '@cross-24-25'), async ({ page, actors, api }) => {
       const admin = await actors('admin');
       const category = await createCategory(admin, `Midway ${token()}`);
       const a = await seedCartProduct(admin, category.id, `${word()} held`, '30.00');
@@ -648,6 +653,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
       await openCart(page);
       await expect.poll(() => ui.count(a.name)).toBe(2);
       await expect(ui.increase(a.name)).toBeEnabled();
+      await expect(cartCheckout(page).checkout, 'positive control: an active cart offers Checkout').toBeVisible();
 
       setAccountState(customer.username, 'CLOSURE_REQUESTED');
       try {
@@ -656,6 +662,7 @@ test.describe('E2E-24-08 a closing account can read its cart but not change it',
           await ui.increase(a.name).click();
           expect((await refused).status()).toBe(409);
           await expect(more.closing).toBeVisible();
+          await expect(cartCheckout(page).anyCheckoutLink, 'a closing cart offers no Checkout (Ticket 25 plan 7.1)').toHaveCount(0);
           await expect.poll(() => ui.count(a.name), 'the optimistic change is undone').toBe(2);
           for (const control of [ui.increase(a.name), ui.decrease(a.name), ui.remove(a.name)]) {
             await expect(control).toBeDisabled();

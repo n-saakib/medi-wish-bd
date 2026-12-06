@@ -15,3 +15,5 @@ Ticket 24 T6 browser regressions. The backend halves, S-1, S-3, S-4, C-1 to C-3 
 Category names avoid the catalog pager's words: the run shares one schema, and a "Next …" category row would also match the categories page's loose `Next` button locator in `catalogUi`.
 
 Tags: `@t24`, `@t24-T6`, `@regression`. Written test-first on 2026-12-05.
+
+Ticket 25 (`@cross-24-25`, added 2026-12-06): R-1 ends by placing an Order with a typed address from `/cart` → **Checkout**; the account cart is then empty with still one merge; after a reload that reads the account cart again, `/checkout` shows the empty cart and the header 0, no further merge request is sent and no guest cart reappears. Fails until Ticket 25 exists.

@@ -6,6 +6,7 @@ import {
   expectNoGuestCart, failMerge, failQuote, hasQuantities, openCart, quoteBody, quoteResponseWhere, recordQuotes, seedCartProduct,
   signInWithCart, signOutOfAccount, stepperCount, storedAccountCart, storedCart, storedQuantities, writeStoredCart, test,
 } from './cartSupport';
+import { orderTableCounts } from './checkoutSupport';
 import { assertAwayFromDhakaMidnight } from './discountSupport';
 import { openSearch, searchResponse, settle, storedSearch, typeQuery, word } from './searchSupport';
 import { openStorefront, storefront, taka } from './storefrontSupport';
@@ -130,12 +131,14 @@ test.describe('R-3 no duplicate add', () => {
 });
 
 test('R-4 the guest cart never leaks across tabs or the server; sign-in moves it to the account, expiry keeps it',
-  t6('@security', '@cross-03-23', '@cross-23-24'), async ({ page, actors, request, playwright }) => {
+  t6('@security', '@cross-03-23', '@cross-23-24', '@cross-23-25'), async ({ page, actors, request, playwright }) => {
     const admin = await actors('admin');
     const category = await createCategory(admin, `Leak ${token()}`);
     const p = await seedCartProduct(admin, category.id, `${word()} leak`, '30.00');
     const customer = await registerThroughApi(request);
     const cartRows = cartTableCounts();
+    // Ticket 25: compared before and after (delta 0), never against 0: every spec of a run shares one schema.
+    const orderRows = orderTableCounts();
     const addOnCategory = async () => {
       await openStorefront(page, `/categories/${category.id}`);
       await addFromCard(storefront(page).card(p.name), p.name);
@@ -163,6 +166,7 @@ test('R-4 the guest cart never leaks across tabs or the server; sign-in moves it
         await other.close();
       }
       expect(cartTableCounts(), 'the guest journey wrote no account-cart row (Ticket 24 R-4)').toEqual(cartRows);
+      expect(orderTableCounts(), 'the guest journey wrote no Order, line or outbox row (Ticket 25)').toEqual(orderRows);
       const names = (await page.context().cookies()).map((cookie) => cookie.name);
       expect(names.filter((name) => /cart/i.test(name)), 'no cart cookie').toEqual([]);
     });

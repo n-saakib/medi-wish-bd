@@ -13,3 +13,5 @@ Ticket 23 T7 accessibility and compatibility (the plan gives these no test ids):
 - `@compat`: with `sessionStorage` blocked the visitor can still add within the page, without a page error.
 
 Tags: `@t23`, `@t23-T7`, `@a11y`. Written test-first on 2026-12-04: fails on the missing Add button or header cart link.
+
+Ticket 25 (`@cross-23-25`, added 2026-12-06): the summary-layout test also checks, at both widths, that the **Checkout** link is a 44 px target reached by Tab with the focus ring. Fails until Ticket 25 adds the link.

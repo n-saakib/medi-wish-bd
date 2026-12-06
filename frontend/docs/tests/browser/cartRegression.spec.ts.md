@@ -11,3 +11,5 @@ Ticket 23 T6 browser regressions; the backend halves, S-1, S-2, C-1, Rec-1 and R
 - **R-5** (`@security`): tampered storage with a `price` key, quantity 500, a bad id and an unknown UUID quotes only the two valid lines without a price, shows the unknown one as unavailable by its stored name, and the next change saves a cleaned value.
 
 Tags: `@t23`, `@t23-T6`, `@regression`. Written test-first on 2026-12-04: each test fails on the missing Add button, Product page form or quote route.
+
+Ticket 25 (`@cross-23-25`, added 2026-12-06): R-4 also requires the guest journey to leave `orders`, `order_lines` and `outbox_events` unchanged (`orderTableCounts`). Fails until Ticket 25's changeset creates those tables.

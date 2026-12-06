@@ -14,3 +14,5 @@ Ticket 23 T5 guest-cart pages against the real jar, PostgreSQL and the built Nex
 - **E2E-23-10** (`@cross-14-23`): with `/cart` open, a price change appears after the tab becomes visible again, without a reload (D7).
 
 Tags: `@t23`, `@t23-T5`, `@t23-ui`. Written test-first on 2026-12-04: each test fails on the missing Add button, Product page form, header cart link or `/cart` route.
+
+Ticket 25 (`@cross-23-25`, added 2026-12-06): E2E-23-01 also checks the `/cart` Summary's Delivery (the illustrative fee 17.25) and Total (items + fee) and the **Checkout** link (`expectCartCheckout`). Fails until Ticket 25 adds them.

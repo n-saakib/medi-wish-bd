@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/testApi.ts`](../../../tests/browser/testApi.ts)
 
 ## Purpose
 
-This is the Playwright global setup, and the documented way to start the test API in the locked test environment. It also exports `apiEnvironment`, the shared SQL helpers below, `testSchemaVariable` and the shared constants: `apiUrl` (`http://127.0.0.1:18115`), `frontendUrl` (`http://127.0.0.1:3115`), `outageSitePort` (3116, Ticket 17), `homeOffersOutagePort` (3117, Ticket 18), `cachedSitePort` (3118) and `cachedSiteUrl` (`http://127.0.0.1:3118`, Ticket 20's cached second site), `accessTokenLifetimeMs` (10 000), `testStorageVariable` (`MEDI_WISH_TEST_STORAGE_DIR`) and `apiLogPath` (`frontend/test-api.log`).
+This is the Playwright global setup, and the documented way to start the test API in the locked test environment. It also exports `apiEnvironment`, the shared SQL helpers below, `testSchemaVariable` and the shared constants: `apiUrl` (`http://127.0.0.1:18115`), `frontendUrl` (`http://127.0.0.1:3115`), `outageSitePort` (3116, Ticket 17), `homeOffersOutagePort` (3117, Ticket 18), `cachedSitePort` (3118) and `cachedSiteUrl` (`http://127.0.0.1:3118`, Ticket 20's cached second site), `accessTokenLifetimeMs` (10 000), `testStorageVariable` (`MEDI_WISH_TEST_STORAGE_DIR`), `apiLogPath` (`frontend/test-api.log`) and `illustrativeDeliveryFee` (`17.25`, Ticket 25).
 
 The ports above are the defaults. `MEDI_WISH_TEST_PORT_SHIFT` (exported parser `portShift`; a whole number from 0 to 1000, default 0) adds the same amount to all five, so a second checkout can run browser tests while another run holds the defaults: with `100` the API is on 18215, the site on 3215 and the second sites on 3216–3218. Any other value stops the run. Playwright's web server, the frontend build, the API's port and its CORS list all read these constants, so they move together. The shift is set in the shell that starts Playwright.
 
@@ -18,6 +18,7 @@ The ports above are the defaults. `MEDI_WISH_TEST_PORT_SHIFT` (exported parser `
    - a random 32-byte JWT secret;
    - non-Secure cookies, which the `test` profile allows;
    - `APP_AUTH_ACCESS_TOKEN_LIFETIME=PT10S`;
+   - `APP_CHECKOUT_DELIVERY_FEE` set to `illustrativeDeliveryFee` (17.25), the fixed COD Delivery Fee the Ticket 25 specs expect (a value unlike any default, so a hard-coded fee fails);
    - CORS allowed only for `frontendUrl` (`http://127.0.0.1:3115` unshifted) and, for Ticket 20, the cached second site `cachedSiteUrl` (its pages sign in from that origin); `catalogCacheSupport.ts` imports the port from here, and this file imports no test helper, so there is no import cycle;
    - `APP_STORAGE_PROVIDER=local`, an absolute `backend/target/test-object-storage` root, and a unique `test-browser-<12 hex>` namespace tied to the run role. It creates only that namespace, which is available to worker-side image assertions through `MEDI_WISH_TEST_STORAGE_DIR`. Inherited storage settings are filtered out.
 

@@ -17,3 +17,5 @@ Account-mode **Add** and the header count after a reload are checked only after 
 Tags: `@t24`, `@t24-T5`, `@t24-ui`. Written test-first on 2026-12-05, before the feature: each test fails where it first seeds through the account-cart API or where sign-in should have removed the guest cart.
 
 The former known limit (a closing account without a guest cart learnt its state only at the first refused write) is resolved: the cart response carries `accountState`, and (b) covers the direct case; see [`ticket-24-e2e.md`](../../ticket-24-e2e.md).
+
+Ticket 25 (`@cross-24-25`, added 2026-12-06): E2E-24-01 also checks the `/cart` Delivery, Total and **Checkout** link after the merge; the three E2E-24-08 tests require that a closing account's `/cart` shows no link to `/checkout` (the mid-visit test first sees the link while the account is active). Fail until Ticket 25 adds the link.

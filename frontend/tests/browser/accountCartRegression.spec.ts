@@ -2,12 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { createCategory, expect, token } from './catalogSupport';
 import {
-  accountCartApi, accountCartPaths, accountCartUi, addFromCard, cardCart, cartQuantities, cartResponseWhere, cartStorageKey,
+  accountCartApi, accountCartPaths, accountCartUi, addFromCard, cardCart, cartCopy, cartQuantities, cartResponseWhere, cartStorageKey,
   cartUi, expectAccountCartShows, expectHeaderCount, expectNoGuestCart, holdAccountCart, horizontalOverflow, isCartMerge, isCartRead,
-  isLineCommand, mergeNoticeKey, openCart, recordAccountCart, returnToTab, seedCartProduct, signInWithCart,
+  isLineCommand, loadWithAccountCart, mergeNoticeKey, openCart, recordAccountCart, returnToTab, seedCartProduct, signInWithCart,
   signOutOfAccount, storedAccountCart, storedMergeId, storedQuantities, storedRaw, test, watchPageErrors, webStorageText,
   writeStoredCart, type AccountCart,
 } from './cartSupport';
+import {
+  checkoutUi, expectPlacementResponse, fillRecipient, openCheckoutByLink, placementResponseWhere, ready, syntheticRecipient,
+} from './checkoutSupport';
 import { assertAwayFromDhakaMidnight } from './discountSupport';
 import { word } from './searchSupport';
 import { lowerUuid, openStorefront, storefront, taka } from './storefrontSupport';
@@ -37,7 +40,7 @@ async function endSessionElsewhere(page: Page): Promise<void> {
 }
 
 test('R-1 reloads, token refreshes, returning to the tab and signing in again never merge twice',
-  t6('@cross-03-24', '@cross-23-24'), async ({ page, actors, api }) => {
+  t6('@cross-03-24', '@cross-23-24', '@cross-24-25'), async ({ page, actors, api }) => {
     test.setTimeout(240_000);
     const admin = await actors('admin');
     const category = await createCategory(admin, `Once ${token()}`);
@@ -89,6 +92,25 @@ test('R-1 reloads, token refreshes, returning to the tab and signing in again ne
     for (const call of calls.sent('POST', accountCartPaths.merges)) {
       expect(call.body?.mergeId, 'every attempt, a 401 included, carried one merge id').toBe(calls.merges()[0].body?.mergeId);
     }
+
+    await test.step('Ticket 25: placing an Order with a typed address empties the cart and never merges again', async () => {
+      const checkout = checkoutUi(page);
+      await openCheckoutByLink(page);
+      await ready(checkout, { account: true, items: '225.00' });
+      await expect(checkout.radios, 'no saved address: the four fields').toHaveCount(0);
+      await fillRecipient(checkout, syntheticRecipient());
+      const answered = placementResponseWhere(page);
+      await checkout.placeOrder.click();
+      await expectPlacementResponse(await answered, { status: 201, guest: false });
+      await expect(checkout.placedHeading).toBeVisible();
+      expect(storedAccountCart(customer.username), 'the Order emptied the account cart').toEqual({ lines: [], merges: 1 });
+      await loadWithAccountCart(page, () => page.reload());
+      await expect(checkout.main.getByRole('heading', { name: cartCopy.empty, exact: true }), 'the restored cart is empty')
+        .toBeVisible();
+      await expectHeaderCount(page, 0);
+      expect(calls.merges(), 'still one merge request after the Order').toHaveLength(1);
+      expect(await storedRaw(page, cartStorageKey), 'no guest cart reappears').toBeNull();
+    });
   });
 
 test('R-2 the next Customer in the same tab never sees the previous Customer\'s cart, even while theirs loads',

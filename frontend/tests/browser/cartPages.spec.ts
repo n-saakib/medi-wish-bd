@@ -7,6 +7,7 @@ import {
   requestLines, reservationWords, returnToTab, seedCartProduct, stepperCount, storedCart, storedLine, storedQuantities,
   summaryRow, writeStoredCart, type StoredCart, test, waitForHydration,
 } from './cartSupport';
+import { expectCartCheckout } from './checkoutSupport';
 import { assertAwayFromDhakaMidnight, dhakaToday, discountApi, discountDraft } from './discountSupport';
 import { homeOffers, resetOffers } from './homeOffersSupport';
 import { validPng } from './imageFixtures';
@@ -41,7 +42,7 @@ async function cartOf(page: Page): Promise<StoredCart> {
 
 test.describe('E2E-23-01 one cart action on every purchasing surface', () => {
   test('E2E-23-01 Add on a home offer, a category card, a search result and the Product page; /cart equals the API quote',
-    t5('@t23-ui', '@cross-17-23', '@cross-18-23', '@cross-19-23', '@cross-16-23', '@cross-15-23'),
+    t5('@t23-ui', '@cross-17-23', '@cross-18-23', '@cross-19-23', '@cross-16-23', '@cross-15-23', '@cross-23-25'),
     async ({ page, actors, api }) => {
       const admin = await actors('admin');
       await resetOffers(admin);
@@ -95,6 +96,8 @@ test.describe('E2E-23-01 one cart action on every purchasing surface', () => {
       await openCart(page);
       expect(await (await priced).json(), 'the page priced the same lines as the API quote').toEqual(quote);
       await expectCartShows(page, quote);
+      // Ticket 25 (plan 7.1): Delivery is the fixed fee, Total = items + fee, and the Checkout link opens /checkout.
+      await expectCartCheckout(page, quote.summary.items);
       const ui = cartUi(page);
       await expect(ui.lineLink(a.name)).toHaveAttribute('href', `/products/${a.id}`);
       await expect(ui.lineImage(a.name)).toHaveAttribute('src', new RegExp(imageId));

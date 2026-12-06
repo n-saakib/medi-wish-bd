@@ -144,7 +144,7 @@ test('E2E-12-DEMO ten-step address-book reviewer journey with screenshots and pr
     expect(psql(`SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.confrelid
       JOIN pg_namespace n ON n.oid = t.relnamespace WHERE c.contype = 'f'
       AND n.nspname = '${schema}' AND t.relname = 'saved_addresses';`)).toBe('0');
-    await record(9, 'Address-only writes and absence of incoming address foreign keys protect the Ticket 25 boundary; Order journeys remain deferred.');
+    await record(9, 'Address-only writes and absence of incoming address foreign keys protect the Ticket 25 boundary; an Order keeps its own address snapshot (Ticket 25 checkout specs).');
 
     const other = await AddressApi.register(request);
     const target = (await owner.book()).items[0];
