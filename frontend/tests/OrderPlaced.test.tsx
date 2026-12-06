@@ -134,6 +134,7 @@ describe('save the typed address (U-F12)', () => {
       method: 'POST', path: '/api/user/me/addresses', body: { label: null, ...draft, isDefault: false, id: expect.any(String) },
     });
     expect(text()).toContain('Address saved.');
+    expect(text()).not.toMatch(/week/);
   });
 
   it('is not offered without a draft, for a guest, or when the book is full', async () => {

@@ -139,7 +139,7 @@ function SaveAddress({ draft }: { draft: CheckoutAddress }) {
   return (
     <section className="card card-pad stack-s">
       <p className="strong mb-0">{t('saveAddressPrompt')}</p>
-      <p className="small muted mb-0">{tAddresses('changeNotice', book.changeAllowance)}</p>
+      {state !== 'saved' && <p className="small muted mb-0">{tAddresses('changeNotice', book.changeAllowance)}</p>}
       {state === 'saved' && <Alert tone="success">{t('addressSaved')}</Alert>}
       {state !== 'idle' && state !== 'saving' && state !== 'saved' && <Alert tone="danger">{tErrors(state)}</Alert>}
       {state !== 'saved' && (
