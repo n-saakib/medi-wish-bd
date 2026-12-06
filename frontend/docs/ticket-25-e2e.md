@@ -266,7 +266,7 @@ Not browser cases (the plan's 8.1 and 8.2 own them; the browser run would only r
 | `checkoutSmoke.spec.ts` | 11 |
 | `checkoutA11y.spec.ts` | 12 |
 
-**Other frontend tests:** the Vitest integration test `tests/checkout.integration.test.ts` runs in plain Node (no cookie jar), so it checks through the real client against the real API only what needs no cookie: the fee read; one account placement mapping through `placeAccountOrder` with a Bearer session (Customer registered and signed in as in `session.integration.test.ts`, cart filled as in `accountCart.integration.test.ts`): `201` shape, then the same request → `200` replay without `guestPassword`; and the bounded error envelope (`401` without Bearer, `403` on the guest binding without CSRF). The guest binding and guest placement mapping stay with browser 01 and 11. Unit tests cover `checkoutSupport.ts`.
+**Other frontend tests:** the Vitest integration test `tests/checkout.integration.test.ts` runs in plain Node (no cookie jar), so it checks through the real client against the real API only what needs no cookie: the fee read; one account placement mapping through `placeAccountOrder` with a Bearer session (Customer registered and signed in as in `session.integration.test.ts`, cart filled as in `accountCart.integration.test.ts`): `201` shape, then the same request → `200` replay without `guestPassword`; and the bounded error envelope (`401` without Bearer, `403` on the guest binding without CSRF). The guest binding and guest placement mapping stay with browser 01 and 11. Unit tests cover `checkoutSupport.ts`. As written (follow-up of 2026-12-06): the placement case needs a priced, active Product, which only staff routes create, so it grants an Admin with `grantRole` and is skipped when `MEDI_WISH_TEST_SCHEMA` is unset, like the Admin case of `accountRecovery.integration.test.ts`; the fee read and the `401`/`403` envelopes run against any API ([page](tests/checkout.integration.test.ts.md)).
 
 **Existing specs to extend or update.** Never delete coverage, and record each change.
 
@@ -347,7 +347,11 @@ npx playwright test checkout cartPages cartA11y cartApi cartRegression cartOutag
 
 Static checks, 2026-12-06, base `2f35477` plus the uncommitted test changes, in `frontend/`: `npx tsc --noEmit` exit 0; `npm run lint` exit 0; `npx vitest run tests/testApi.test.ts tests/checkoutSupport.test.ts` 2 files, 89 passed; `npx playwright test --list --grep "@t25"` 30 tests in 5 files (15 per browser). The `has`-locator, `ready()` and radio-name locators were checked against a static HTML page on Chrome (throwaway script). The browser suite was not run: the red run is still to be recorded.
 
-Record the red run, the green run and the final cumulative run here. Give each the revision, date, commands and counts, and keep environment blocks separate from failures.
+Final cumulative run, 2026-12-06 at `8e001a2` (the merge into `dev`): browser `@t25` 30 of 30 on Chrome and Edge inside the full run (1,788 passed, 14 opt-in skips); integration 15 files / 26 passed; probe up. Full commands and counts are in the Ticket 25 evidence `evidence/2026-12-06-final.md`. That run had no `checkout.integration.test.ts`; no red run of the browser specs was recorded.
+
+Node integration test, green run, 2026-12-06 at `8e001a2` plus the uncommitted `tests/checkout.integration.test.ts` and its docs (branch `ticket-25-checkout-integration-test`), in `frontend/`: `npx tsc --noEmit` exit 0; `npx eslint tests/checkout.integration.test.ts --max-warnings 0` exit 0; with `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433`, `TEST_DB_ADMIN=postgres` and `PSQL`, the harness command of `browser/testApi.ts` (own test API from `backend/target/medi-wish.jar` on 18115, fee `17.25`, run-owned `mw_browser_*` schema) ran `npm run test:integration`: **16 files, 28 passed, 0 skipped** (the earlier 15 files / 26 plus this file's 2), then `npm run probe`: `{"liveness":"up","readiness":"up"}`. The harness dropped its role and schema; no process was left running.
+
+Record later runs here. Give each the revision, date, commands and counts, and keep environment blocks separate from failures.
 
 ## Open items
 
