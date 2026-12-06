@@ -663,6 +663,7 @@ COD checkout (25.T3): `/cart` gains Delivery, Total and **Checkout**; `/checkout
 | `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — U-F11–U-F12 |
 | `tests/CartView.test.tsx` | [Cart page units](tests/CartView.test.tsx.md) — U-F13 |
 | `tests/accountCartView.test.tsx` | [Signed-in cart UI units](tests/accountCartView.test.tsx.md) — U-F13 |
+| `tests/checkout.integration.test.ts` | [Checkout client against the real API](tests/checkout.integration.test.ts.md) — fee read, `401`/`403` envelopes, account `201` then `200` replay (the placement runs under the test API harness) |
 
 ## Ticket 07 assisted account recovery
 
