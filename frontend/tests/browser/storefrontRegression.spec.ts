@@ -7,7 +7,7 @@ import { assertAwayFromDhakaMidnight, discountApi, discountDraft, dhakaTomorrow,
 import { validJpeg, validPng } from './imageFixtures';
 import { uploadImage } from './productImageSupport';
 import {
-  aboutRows, apiLog, expectPublicJson, expectPublicNotFound, firstCategories, injection, malformedIds,
+  aboutRows, apiLog, expectPublicJson, expectPublicNotFound, firstCategories, hasStatusLog, injection, malformedIds,
   normalizedText, openStorefront, pageTitle, productCount, publicApi, publicCatalog, seedCategory, serverHtml, storefront,
   storefrontCopy, taka, unknownId, watchForInjection,
 } from './storefrontSupport';
@@ -425,10 +425,7 @@ test('E2E-17-16 the API log holds none of the catalog text this worker seeded, i
   let log = '';
   await expect.poll(() => {
     log = apiLog();
-    return log.split(/\r?\n/).filter((line) => line.startsWith('{')).some((line) => {
-      const record = JSON.parse(line) as { requestId?: string; message?: string };
-      return record.requestId === requestId && record.message === 'HTTP response status=200';
-    });
+    return hasStatusLog(log, requestId, 200);
   }, { message: 'the last public read has its correlated status log', timeout: 10_000 }).toBe(true);
   for (const text of seededText) expect(log.includes(text), 'seeded catalog text in the API log').toBe(false);
 });

@@ -439,6 +439,19 @@ export function apiLog(): string {
   return readFileSync(apiLogPath, 'utf8');
 }
 
+/** `log` up to its last newline: the API may be mid-way through writing the final line, which is left for a later read. */
+export function completeLogLines(log: string): string {
+  return log.slice(0, log.lastIndexOf('\n') + 1);
+}
+
+/** Whether a complete JSON line of `log` is the correlated `HTTP response status=<status>` record of `requestId`. */
+export function hasStatusLog(log: string, requestId: string, status: number): boolean {
+  return completeLogLines(log).split(/\r?\n/).filter((line) => line.startsWith('{')).some((line) => {
+    const record = JSON.parse(line) as { requestId?: string; message?: string };
+    return record.requestId === requestId && record.message === `HTTP response status=${status}`;
+  });
+}
+
 /** Storefront locators by role and accessible name (plan §4.0.5); CSS classes only where the plan fixes them. */
 export function storefront(page: Page) {
   const main = page.getByRole('main');
