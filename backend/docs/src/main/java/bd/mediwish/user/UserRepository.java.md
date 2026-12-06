@@ -11,9 +11,10 @@ Spring Data repository for shared User persistence. Controllers and web adapters
 | `findByUsername`, `findByMobile`, `findByEmailIgnoreCase` | Exact username, exact mobile and case-insensitive email lookups for `AuthenticationService`. Email is unique ignoring case (changeset `009-unique-user-email`), so the email lookup returns at most one User; the service never calls it with `null`, which Spring Data would turn into `email IS NULL`. |
 | `findProfileById(id)` | Projects `ProfileView` in one read without loading eager roles. |
 | `existsByRole(role)` | Whether any User holds the role; `FirstAdminProvisioningService` refuses when an `ADMIN` exists. |
+| `findByUsernameForUpdate(username)` | `PESSIMISTIC_WRITE` lock by exact normalized username; account-recovery completion takes it before the code lock. |
 | `findByIdForUpdate(id)` | `PESSIMISTIC_WRITE` row lock; profile edits and first-Admin provisioning use it. |
 | `findByIdForShare(id)` | `PESSIMISTIC_READ` (FOR SHARE) lock taken before password session creation and bearer authentication. |
-| `findAllByIdForUpdate(ids)` | Locks actor and target in UUID order before a role assignment. |
+| `findAllByIdForUpdate(ids)` | Locks actor and target in UUID order before a role assignment or an account-recovery command. |
 | `search(prefix, role, pageable)` | Bounded Admin User search with a matching count. The caller supplies a LIKE-escaped prefix with its trailing wildcard, or `null`; role is an exact enum name or `null`. SQL orders usernames with C collation and uses an explicit backslash escape. |
 | `findUsernamesById(ids)` | Batched username-only projection for staff Discount editor and history names, avoiding full personal profiles. |
 

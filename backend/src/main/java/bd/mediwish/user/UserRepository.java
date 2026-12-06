@@ -35,6 +35,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select user from User user where user.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") UUID id);
 
+    /** Account-recovery completion: one locking read by username, so no stale managed User needs refreshing. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select user from User user where user.username = :username")
+    Optional<User> findByUsernameForUpdate(@Param("username") String username);
+
     /** Password sign-in locks the current User before creating a session. */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select user from User user where user.id = :id")

@@ -8,8 +8,8 @@ direction and the observable request boundaries.
 **Current scope:** health baseline, shared User profile/roles, Ticket 03
 password sessions with Bearer, CSRF, CORS and refresh-cookie adapters, and
 Ticket 06 first-Admin provisioning, security audit events and the staff route,
-Ticket 11 profile editing with password-confirmed email and mobile changes, Ticket 12 saved addresses, Ticket 14 staff catalog, Ticket 15 Product images, Ticket 16 Discounts, Ticket 17 public catalog reads and Ticket 13 audited Admin profile search/detail.
-**Not in the first release:** one-time codes (mobile or email), staff authenticator MFA, password reset, email verification and outbound mail or SMS. Staff management beyond the current role workflow and deployment remain later work.
+Ticket 11 profile editing with password-confirmed email and mobile changes, Ticket 12 saved addresses, Ticket 14 staff catalog, Ticket 15 Product images, Ticket 16 Discounts, Ticket 17 public catalog reads, Ticket 13 audited Admin profile search/detail and Ticket 07 support-assisted Customer account recovery.
+**Not in the first release:** one-time codes (mobile or email), staff authenticator MFA, self-service or emailed password reset, email verification and outbound mail or SMS. Staff management beyond the current role workflow and deployment remain later work.
 
 Ticket08 adds `bd.mediwish.admin.AdminUserController`: strict JSON commands and UUID reads. It calls `auth.RoleAssignmentService`, which owns the role policy, bounded projections, audit persistence and atomic revocation because it shares the package-private SessionService. The User aggregate exposes one role and rolesVersion over the retained private role collection; PostgreSQL enforces exactly-one at commit. The Spring role hierarchy expands the single authority only at authorization. Password session creation locks the User FOR SHARE, rejects a password hash changed since verification, reads the current role, then writes sessions; bearer authentication holds the same User share lock while reading the current session and role in one transaction, releasing it before route handling; role commands lock actor/target in UUID order before sessions.
 
@@ -151,7 +151,8 @@ flowchart LR
 - `bd.mediwish.auth` owns the `/api/auth` routes, the refresh cookie, session
   state, access tokens, the Argon2 encoder bean, `AuthProperties`, first-Admin
   provisioning, the `staff_bootstrap` singleton, the security audit log and the
-  current-password confirmation used by profile contact changes. Only
+  current-password confirmation used by profile contact changes and Admin
+  account-recovery commands, and support-assisted account recovery. Only
   `AuthController` uses `RefreshCookieAdapter`; session services never see
   cookie policy.
 - `StaffAccessPolicy` grants `ROLE_<role>` for the User's one current role and
@@ -356,3 +357,12 @@ A signed-in User's cart is stored on the server in the new `bd.mediwish.cart` fe
 - **Security:** `web.SecurityConfiguration` adds `USER_CART_READ`/`USER_CART_COMMANDS` to the protected Bearer routes for all four roles. Commands are CSRF-exempt as Bearer commands and bounded to 16 KiB. Any other method or path under the prefix stays denied by default (unsafe methods `403 ACCESS_DENIED`, `GET` `401 AUTHENTICATION_REQUIRED`). `RequestCorrelationFilter` adds `no-store`; nothing about the cart is logged.
 
 Public catalog API (plan E14): to reuse the guest rules without copying them, `catalog` now exposes `CatalogRequests.object`/`string`/`uuid`, `PublicCartRequests.lines`/`quantity`/`Line`/limits, `PublicCartService.quote` and the `PublicCartQuote` record (moved out of `PublicCartViews`). The guest quote's behaviour and JSON are unchanged. `cart` depends on `catalog` and `user`; `catalog` does not depend on `cart`.
+
+## Ticket 07 support-assisted account recovery
+
+`bd.mediwish.auth` owns the recovery: pure `AccountRecoveryRules` (who may recover whom, the 12-symbol Crockford code, 30-minute expiry, five wrong codes), the `AccountRecoveryCheck` mapping and repository, and `AccountRecoveryService`. HTTP is split by audience: `admin.AdminAccountRecoveryController` serves `GET` and `POST /api/admin/users/{userId}/account-recovery` (current `ADMIN` role, Bearer, CSRF-exempt, 16 KiB before authorization); `auth.AccountRecoveryController` serves the public `POST /api/auth/account-recovery/complete` (a `CREDENTIAL_ROUTES` member: CSRF-exempt, 16 KiB, Bearer ignored). Both parse a strict `JsonNode` body.
+
+- **Command:** lock actor and target Users in UUID order, recheck the actor's session and current `ADMIN` role and the target (`CUSTOMER`, not self) on the locked rows, then confirm the Admin's own password with the shared `CurrentPasswordConfirmation` counter. A repeated `commandId` replays the metadata without the code; a changed one is `409 ID_CONFLICT`. `VERIFIED` ends the target's live code and stores only the SHA-256 verifier of a new one, returned once (`no-store`). `NOT_VERIFIED` only records the check.
+- **Completion:** Argon2 runs before any lock. One transaction locks the User by username, then the live code. A wrong code is counted (the fifth ends it) and audited; an expired code is ended. A right code replaces only the password hash, completes the code, revokes every session (`account-recovery`) and is audited. Every failure is the same `400 RECOVERY_CODE_INVALID`, thrown after the outcome commits.
+- **Lock order:** `users`, then `current_password_attempt_limits`, then `account_recovery_checks`, then `user_sessions`.
+- **Privacy:** no code, password or contact is logged, audited or returned outside the one command response. Role, contacts, profile version and account state (closure included) are unchanged.

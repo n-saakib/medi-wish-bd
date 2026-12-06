@@ -64,6 +64,7 @@
     "title": "Sign in",
     "identifier": "Mobile, email or username",
     "password": "Password",
+    "forgot": "Forgot?",
     "submit": "Sign in",
     "submitting": "Signing in…",
     "newHere": "New here?",
@@ -71,6 +72,24 @@
     "sessionExpired": "Your session has expired. Please sign in again.",
     "restoreError": "Your session could not be restored. Please sign in again.",
     "accountCreated": "Your account was created. Please sign in."
+  },
+  "recoverAccess": {
+    "title": "Recover your account",
+    "intro": "Contact Medi Wish support. After checking your identity, they’ll give you a recovery code.",
+    "username": "Username",
+    "usernameRequired": "Enter your username.",
+    "code": "Recovery code",
+    "codePlaceholder": "XXXX-XXXX-XXXX",
+    "codeFormat": "Enter the 12-character code from support, like XXXX-XXXX-XXXX.",
+    "newPassword": "New password",
+    "passwordHint": "6 to 30 characters.",
+    "passwordInvalid": "Enter a new password of 6 to 30 characters.",
+    "submit": "Change password",
+    "submitting": "Changing…",
+    "codeInvalid": "That code is wrong or has expired. Ask support for a new code.",
+    "success": "Your password is changed.",
+    "successText": "Sign in with your new password. You’re signed out on every device.",
+    "signIn": "Sign in"
   },
   "register": {
     "title": "Create an account",
@@ -444,6 +463,53 @@
     "noAddresses": "No saved addresses.",
     "default": "Default",
     "loadingProfile": "Loading profile…"
+  },
+  "accountRecovery": {
+    "heading": "Account recovery",
+    "hint": "For a customer who can’t sign in. Check their identity first.",
+    "start": "Start recovery check",
+    "pendingCode": "Code issued · expires {time}",
+    "self": "You can’t recover your own account.",
+    "notCustomer": "Only customer accounts can be recovered here.",
+    "history": "Previous checks",
+    "empty": "No recovery checks yet.",
+    "historyDetails": "{time} · {actor} · {method}",
+    "deletedActor": "Deleted account",
+    "codeUsed": "Code used {time}",
+    "loading": "Loading recovery details…",
+    "loadError": "Recovery details couldn’t load.",
+    "retry": "Retry",
+    "methods": {
+      "VIDEO_CALL": "Video call",
+      "IN_PERSON": "In person"
+    },
+    "outcomes": {
+      "VERIFIED": "Identity confirmed",
+      "NOT_VERIFIED": "Couldn’t confirm"
+    },
+    "dialogTitle": "Recovery check",
+    "guidance": "Check government photo ID against the profile name and date of birth. Ask for the registered mobile number and one saved delivery address. Don’t record ID numbers.",
+    "methodLegend": "How did you check?",
+    "resultLegend": "Result",
+    "password": "Your password",
+    "cancel": "Cancel",
+    "save": "Save check",
+    "saving": "Saving…",
+    "errors": {
+      "passwordWrong": "Your password is wrong.",
+      "tooManyAttempts": "Too many wrong passwords. Try again later.",
+      "refused": "This account can’t be recovered here.",
+      "conflict": "This check changed. Close it and start again.",
+      "accessDenied": "You no longer have access to this.",
+      "saveFailed": "We couldn’t save the check. Try again."
+    },
+    "issuedHeading": "Read this to the customer",
+    "username": "Username",
+    "code": "Recovery code",
+    "issuedText": "It works once and expires at {time}. It won’t be shown again.",
+    "notVerified": "Check saved. No code was issued.",
+    "replayed": "This check was already saved. Its code can’t be shown again. Start a new check if the customer still needs one.",
+    "done": "Done"
   },
   "discounts": {
     "title": "Discounts",

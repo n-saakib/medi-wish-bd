@@ -820,7 +820,8 @@ test('E2E-08-46 an Admin sets Moderator from the Users and roles page, and a Cus
 /**
  * From a ready page, deliberately reloaded and awaited again: no horizontal scroll; every input and select labelled;
  * every control in `main` a target of at least 44 px (a radio through its label row); and Tab visiting each tab stop
- * in page order with a focus ring. A radio group is one tab stop: its checked radio.
+ * in page order with a focus ring. A radio group is one tab stop: its checked radio. A `<summary>` (Ticket 07's
+ * "Previous checks" disclosure on the detail page) is a tab stop too.
  */
 async function expectAccessiblePage(page: Page, ready: Locator): Promise<void> {
   // Let session restoration finish before deliberately replacing the document.
@@ -830,7 +831,7 @@ async function expectAccessiblePage(page: Page, ready: Locator): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   expect(await page.locator('input, select').evaluateAll((inputs) =>
     inputs.filter((input) => (input as HTMLInputElement).labels?.length === 0).length)).toBe(0);
-  const small = await page.locator('main').evaluate((main) => [...main.querySelectorAll('a[href], button, input, select')]
+  const small = await page.locator('main').evaluate((main) => [...main.querySelectorAll('a[href], button, input, select, summary')]
     .filter((element) => element.getClientRects().length > 0)
     .map((element) => {
       const target = element instanceof HTMLInputElement && element.type === 'radio' ? element.closest('label') ?? element : element;
@@ -841,7 +842,7 @@ async function expectAccessiblePage(page: Page, ready: Locator): Promise<void> {
   expect(small).toEqual([]);
 
   const controls = await page.locator('a[href], button:not([disabled]), input:not([disabled]):not([type="radio"]),'
-    + ' input[type="radio"]:checked:not([disabled]), select').evaluateAll(
+    + ' input[type="radio"]:checked:not([disabled]), select, summary').evaluateAll(
     (elements) => elements.filter((element) => element.getClientRects().length > 0).map((element) => element.outerHTML));
   for (const control of controls) {
     await page.keyboard.press('Tab');
@@ -871,7 +872,9 @@ for (const [id, width] of [['47', 375], ['48', 1280]] as const) {
         await open.focus();
         await page.keyboard.press('Enter');
         await expect(page.getByRole('heading', { level: 1, name: customer.username })).toBeVisible();
-        await expectAccessiblePage(page, roleCard(page));
+        // Ticket 07: the Account recovery card loads after the Role card; its button is the page's last control to appear.
+        await expectAccessiblePage(page, page.getByRole('button', { name: 'Start recovery check', exact: true }));
+        await expect(roleCard(page)).toBeVisible();
         await expect(roleOption(page, 'Admin')).toHaveAccessibleDescription(adminNote);
         // The checked radio is the group's tab stop; the arrow keys move through the enabled options in order.
         await roleOption(page, 'Customer').focus();

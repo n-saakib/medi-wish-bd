@@ -84,6 +84,14 @@ for (const width of [320, 375, 768, 1280]) {
       await page.goto('/sign-in');
       await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
       await expectAccessibleLayout(page);
+      // Ticket 07: the "Forgot?" link beside the Password label is the Tab stop between the two fields.
+      const forgot = page.getByRole('link', { name: 'Forgot?', exact: true });
+      await expect(forgot).toHaveAttribute('href', '/recover-access');
+      await page.getByLabel('Mobile, email or username').focus();
+      await page.keyboard.press('Tab');
+      await expect(forgot).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.getByLabel('Password')).toBeFocused();
       await page.getByLabel('Mobile, email or username').fill(customer.username);
       await page.getByLabel('Password').fill(`${customer.password}-wrong`);
       const signIn = await holdNext(page, '/api/auth/login');

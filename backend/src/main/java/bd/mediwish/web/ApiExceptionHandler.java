@@ -1,12 +1,15 @@
 package bd.mediwish.web;
 
 import bd.mediwish.address.*;
+import bd.mediwish.auth.AccountRecoveryRefusedException;
 import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.cart.CartFullException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
 import bd.mediwish.auth.TooManyAttemptsException;
+import bd.mediwish.auth.RecoveryCodeInvalidException;
+import bd.mediwish.auth.RecoveryCommandConflictException;
 import bd.mediwish.auth.RoleChangeRefusedException;
 import bd.mediwish.auth.UserNotFoundException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -187,6 +190,15 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(RoleChangeRefusedException.class)
     ResponseEntity<ApiErrors.Body> refusedRole(HttpServletRequest request) { return error(ApiError.ROLE_CHANGE_REFUSED, request); }
+
+    @ExceptionHandler(AccountRecoveryRefusedException.class)
+    ResponseEntity<ApiErrors.Body> recoveryRefused(HttpServletRequest request) { return error(ApiError.RECOVERY_REFUSED, request); }
+
+    @ExceptionHandler(RecoveryCodeInvalidException.class)
+    ResponseEntity<ApiErrors.Body> recoveryCodeInvalid(HttpServletRequest request) { return error(ApiError.RECOVERY_CODE_INVALID, request); }
+
+    @ExceptionHandler(RecoveryCommandConflictException.class)
+    ResponseEntity<ApiErrors.Body> recoveryCommandConflict(HttpServletRequest request) { return error(ApiError.ID_CONFLICT, request); }
 
     @ExceptionHandler(UserNotFoundException.class)
     ResponseEntity<ApiErrors.Body> userNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }

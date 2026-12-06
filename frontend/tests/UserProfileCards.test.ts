@@ -21,7 +21,9 @@ const detail = { id, username: 'demo.customer', fullName: 'Demo Customer', role:
   email: 'demo@example.test', dateOfBirth: '1995-02-28', profileVersion: 0, addresses: [address] };
 function profileApi(routes: Parameters<typeof apiRoutes>[0] = {}) {
   return apiRoutes({ '/api/auth/refresh': () => Response.json(sessionBody('verified', adminUser)),
-    [`/api/admin/users/${id}/profile`]: () => Response.json(detail), ...routes });
+    [`/api/admin/users/${id}/profile`]: () => Response.json(detail),
+    [`/api/admin/users/${id}/account-recovery`]: () => Response.json({ eligibility: 'ELIGIBLE', pendingCodeExpiresAt: null, checks: [] }),
+    ...routes });
 }
 function region(page: HTMLElement, label: string) {
   return [...page.querySelectorAll<HTMLElement>('section[aria-labelledby]')].find((section) =>
@@ -129,11 +131,13 @@ describe('UserProfileCards accepted states', () => {
 const rolesDetail = { id, username: 'demo.customer', role: 'CUSTOMER', superAdmin: false,
   createdAt: detail.createdAt, rolesVersion: 0, self: false, assignableRoles: ['CUSTOMER', 'DELIVERY_PERSON', 'MODERATOR'], roleChanges: [] };
 describe('UserRolePage profile composition', () => {
-  it('places independently loaded Profile and Addresses cards above the existing Role section', async () => {
+  it('places independently loaded Profile, Addresses and Account recovery cards above the existing Role section', async () => {
     const api = profileApi({ [`/api/admin/users/${id}`]: () => Response.json(rolesDetail) });
     const page = await renderWithSession(createElement(UserRolePage), createSessionClient({ fetch: api.fetch })); await settle();
-    expect([...page.querySelectorAll('section h2')].map((heading) => heading.textContent)).toEqual(['Profile', 'Addresses', 'Role', 'Change history']);
+    expect([...page.querySelectorAll('section h2')].map((heading) => heading.textContent))
+      .toEqual(['Profile', 'Addresses', 'Account recovery', 'Role', 'Change history']);
     expect(api.paths().filter((path) => path.endsWith('/profile'))).toHaveLength(1);
+    expect(api.paths().filter((path) => path.endsWith('/account-recovery'))).toHaveLength(1);
   });
 });
 

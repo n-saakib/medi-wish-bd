@@ -842,3 +842,31 @@ databaseChangeLog:
                 CONSTRAINT pk_cart_merges PRIMARY KEY (user_id, merge_id),
                 CONSTRAINT fk_cart_merges_user FOREIGN KEY (user_id) REFERENCES users(id)
               );
+  - changeSet:
+      id: 024-account-recovery
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE account_recovery_checks (
+                id UUID PRIMARY KEY,
+                command_id UUID NOT NULL CONSTRAINT uq_account_recovery_checks_command UNIQUE,
+                occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                target_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                method VARCHAR(16) NOT NULL CONSTRAINT ck_account_recovery_checks_method CHECK (method IN ('VIDEO_CALL', 'IN_PERSON')),
+                outcome VARCHAR(16) NOT NULL CONSTRAINT ck_account_recovery_checks_outcome CHECK (outcome IN ('VERIFIED', 'NOT_VERIFIED')),
+                request_id VARCHAR(64),
+                code_hash CHAR(64) CONSTRAINT ck_account_recovery_checks_hash CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+                code_expires_at TIMESTAMP WITH TIME ZONE,
+                wrong_codes SMALLINT NOT NULL DEFAULT 0 CONSTRAINT ck_account_recovery_checks_wrong CHECK (wrong_codes BETWEEN 0 AND 5),
+                completed_at TIMESTAMP WITH TIME ZONE,
+                CONSTRAINT ck_account_recovery_checks_not_self CHECK (actor_user_id IS NULL OR target_user_id IS NULL OR actor_user_id <> target_user_id),
+                CONSTRAINT ck_account_recovery_checks_unverified CHECK (outcome = 'VERIFIED'
+                  OR (code_hash IS NULL AND code_expires_at IS NULL AND completed_at IS NULL AND wrong_codes = 0)),
+                CONSTRAINT ck_account_recovery_checks_verified CHECK (outcome <> 'VERIFIED' OR (code_expires_at IS NOT NULL AND code_expires_at > occurred_at)),
+                CONSTRAINT ck_account_recovery_checks_completed CHECK (completed_at IS NULL OR (code_hash IS NULL AND completed_at >= occurred_at))
+              );
+              CREATE UNIQUE INDEX uq_account_recovery_checks_live_code ON account_recovery_checks (target_user_id) WHERE code_hash IS NOT NULL;
+              CREATE INDEX ix_account_recovery_checks_target ON account_recovery_checks (target_user_id, occurred_at DESC);

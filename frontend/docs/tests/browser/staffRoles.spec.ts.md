@@ -13,6 +13,15 @@ Ticket 08's end-to-end browser tests: the **Users and roles** pages (`/admin/use
 - **`@t08-T7`** (`E2E-08-46`–`48`): the `@smoke` test (an Admin sets Moderator; a Customer opening `/admin/users` lands on `/account`), and at 375 px and 1280 px, waits for the ready page before deliberately reloading and awaiting it again (so an in-flight bootstrap refresh is not interrupted), then checks no horizontal scroll, labelled inputs, a focus ring on every Tab stop (the radio group is one stop), 44 px targets in `main`, the Admin reason as the radio's description, and keyboard-only search, open, choice with the arrow keys and save.
 - **`@t08-T8`** (`E2E-08-49`): the plan §1 demo script in two browsers, ending with a Moderator's `PUT` refused with `403 ACCESS_DENIED`.
 
+## Ticket 07 amendment
+
+E2E-08-47/48 (2026-12-06, test-first) cover the Account recovery card on the detail page:
+
+- On the detail page, `expectAccessiblePage` waits for **Start recovery check**, the card that loads after the Role card, before and after its reload, then checks that the Role card is visible.
+- The 44 px check and the Tab walk include `summary`, so the card's "Previous checks" disclosure counts as a tab stop and a target.
+
+These tests fail until the card exists.
+
 ## Running
 
 Build the backend jar first, then run one gate at a time, for example `npm run test:browser -- --grep @t08-T5`. `npx playwright test --grep @smoke` runs `E2E-08-46` with the Ticket 06 smoke test.

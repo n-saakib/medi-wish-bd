@@ -8,7 +8,8 @@ enum RevocationReason {
     STAFF_PROVISIONED("staff-provisioned"),
     ROLE_CHANGED("role-changed"),
     EMAIL_CHANGED("email-changed"),
-    MOBILE_CHANGED("mobile-changed");
+    MOBILE_CHANGED("mobile-changed"),
+    ACCOUNT_RECOVERY("account-recovery");
 
     final String code;
 

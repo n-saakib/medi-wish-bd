@@ -14,6 +14,8 @@ On `/`, `/register`, `/account` and `/sign-in`, `expectAccessibleLayout` asserts
 - every input has a label;
 - from a freshly loaded page, Tab visits every visible link, enabled button and input in page order, each with a visible outline.
 
+On `/sign-in` the spec also checks the Ticket 07 **Forgot?** link: it points to `/recover-access`, and Tab from the identifier field reaches it before the Password field. This was added test-first on 2026-12-06, so it fails until the link exists.
+
 Only links that are both `aria-hidden="true"` and `tabindex="-1"` are left out of that walk: the shared product card's decorative image link, duplicated by the name link beside it, which appears on `/` once the homepage shows Offers (Ticket 18). Any other link with `tabindex="-1"` stays in the walk, so a real link taken out of the Tab order still fails.
 
 `holdNext` holds one API request so the spec can observe, then lets it continue or fail as a network error:

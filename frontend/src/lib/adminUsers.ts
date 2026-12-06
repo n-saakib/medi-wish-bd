@@ -16,7 +16,7 @@ export function isUserId(value: unknown): value is string {
 export function isUserRole(value: unknown): value is UserRole {
   return typeof value === 'string' && userRoles.some((role) => role === value);
 }
-function isInstant(value: unknown): value is string {
+export function isInstant(value: unknown): value is string {
   return boundedText(value, 64) && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
 }
 function isCount(value: unknown): value is number {

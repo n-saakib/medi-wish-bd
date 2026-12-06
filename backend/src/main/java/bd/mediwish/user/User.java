@@ -92,6 +92,8 @@ public class User {
         this.dateOfBirth = dateOfBirth;
     }
     public void bumpProfileVersion() { profileVersion += 1; }
+    /** Support-assisted recovery's new verifier; registration's constructor is the only other writer. */
+    public void replacePasswordHash(String passwordHash) { this.passwordHash = java.util.Objects.requireNonNull(passwordHash); }
 
     /** Replaces the one assignment; a repeated assignment does not dirty the collection. */
     public void replaceRole(UserRole role) {

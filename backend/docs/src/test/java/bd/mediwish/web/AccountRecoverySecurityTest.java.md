@@ -1,0 +1,5 @@
+# `AccountRecoverySecurityTest.java`
+
+Source: [`src/test/java/bd/mediwish/web/AccountRecoverySecurityTest.java`](../../../../../../../src/test/java/bd/mediwish/web/AccountRecoverySecurityTest.java)
+
+Runs the production `SecurityConfiguration` chain with a probe controller for the Ticket 07 routes. Both Admin routes answer `401` anonymously, `200` for `ADMIN` and `403 ACCESS_DENIED` for every other role; the same token loses access once its current role changes. A matcher test pins `SecurityConfiguration.ADMIN_ACCOUNT_RECOVERY` to exactly `GET` and `POST /api/admin/users/{id}/account-recovery`: every other method on that path, a deeper path, the id-less path and the completion path do not match, so a widened rule fails here. The Super Admin is an `ADMIN` at this layer; the real Super Admin actor is covered by `AccountRecoveryRegressionIT` R1-01. Completion is public, needs no CSRF token and never authenticates a Bearer header. 17 KiB bodies are refused with `400` on the command (with and without a token) and on completion.

@@ -140,6 +140,18 @@ p { margin: 0 0 .75rem; }
 .profile-dialog h2 { font-size: 1.25rem; }
 .profile-actions { justify-content: flex-end; }
 
+/* Account recovery: the issued code, and the history timeline behind a 44 px disclosure */
+.secret-value { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid #f1d9a8; border-radius: var(--radius-s); padding: 12px 16px; margin: 12px 0; }
+.secret-value code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 1.45rem; font-weight: 700; letter-spacing: .12em; color: var(--ink); }
+.recovery-history summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { position: relative; padding: 0 0 18px 28px; }
+.timeline li::before { content: ''; position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand-600); }
+.timeline li::after { content: ''; position: absolute; left: 10px; top: 20px; bottom: 0; width: 2px; background: var(--line); }
+.timeline li:last-child::after { display: none; }
+.timeline li.is-muted::before { background: var(--line-strong); }
+.timeline time, .timeline li > span { display: block; font-size: .78rem; color: var(--muted); }
+
 /* Alerts: every alert carries an icon and text, never color alone */
 .alert { display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--radius-s); border: 1px solid; font-size: .92rem; }
 .alert .icon { margin-top: 1px; }
@@ -257,6 +269,7 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .section-title h1, .section-title h2 { margin-bottom: 0; }
 .section-title > a { display: inline-flex; align-items: center; min-height: 44px; }
+.field-link { display: inline-flex; align-items: center; min-height: 44px; }
 .storefront-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-height: 44px; }
 .storefront-breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
 .catnav { background: var(--surface); border-bottom: 1px solid var(--line); }

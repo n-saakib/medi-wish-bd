@@ -2,7 +2,7 @@
 
 Source: [AuthRequestBodyLimitFilter.java](../../../../../../../src/main/java/bd/mediwish/web/AuthRequestBodyLimitFilter.java)
 
-Package-private filter bounds JSON command bodies of the supplied route matcher to MAX_BODY_BYTES (16 KiB) before MVC/Jackson. SecurityConfiguration creates two instances: one right after CORS for the credential routes, the public Product search (`POST /api/products/search`) and guest cart quote (`POST /api/cart/quote`) routes, and the Admin User search, role, profile and address commands, and one after authorization for the staff catalog commands and pricing, so a denied catalog request keeps its authentication or authorization error whatever its body size or syntax.
+Package-private filter bounds JSON command bodies of the supplied route matcher to MAX_BODY_BYTES (16 KiB) before MVC/Jackson. SecurityConfiguration creates two instances: one right after CORS for the credential routes, the public Product search (`POST /api/products/search`) and guest cart quote (`POST /api/cart/quote`) routes, and the Admin User search, role, profile, address and account-recovery check commands, and one after authorization for the staff catalog commands and pricing, so a denied catalog request keeps its authentication or authorization error whatever its body size or syntax.
 
 A declared oversize is refused before reading; otherwise the filter reads at most one byte beyond the limit, covering chunked/under-declared bodies. Valid JSON content types include application/*+json. Accepted bytes are replayed through a request wrapper; nonmatching/non-JSON requests continue to MVC. Rejections use the bounded INVALID_REQUEST envelope and log no body.
 

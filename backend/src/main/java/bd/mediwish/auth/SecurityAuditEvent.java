@@ -18,7 +18,9 @@ public class SecurityAuditEvent {
         FIRST_ADMIN_PROVISIONED,
         EMAIL_CHANGED,
         MOBILE_CHANGED,
-        CURRENT_PASSWORD_FAILED
+        CURRENT_PASSWORD_FAILED,
+        ACCOUNT_RECOVERY_CODE_FAILED,
+        ACCOUNT_RECOVERY_COMPLETED
     }
 
     @Id

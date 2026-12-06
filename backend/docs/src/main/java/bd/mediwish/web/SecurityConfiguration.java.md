@@ -10,10 +10,11 @@ The static RoleHierarchy bean declares ADMIN > MODERATOR > DELIVERY_PERSON > CUS
 
 | Matcher | Routes and use |
 | --- | --- |
-| `CREDENTIAL_ROUTES` | `POST /api/auth/register` and `POST /api/auth/login`: public, CSRF-exempt and body-limited. Percent-encoded spellings match as Spring MVC routes them. |
+| `CREDENTIAL_ROUTES` | `POST /api/auth/register`, `POST /api/auth/login` and `POST /api/auth/account-recovery/complete` (Ticket 07): public, CSRF-exempt and body-limited. Percent-encoded spellings match as Spring MVC routes them. |
 | `USER_PROFILE_READ`, `USER_PROFILE_COMMANDS` | `GET /api/user/me/profile`; `PUT /api/user/me/profile`. |
 | `USER_ADDRESSES_READ`, `USER_ADDRESS_COMMANDS` | The caller's own address book (Ticket 12). |
 | `ADMIN_USER_SEARCH`, `ADMIN_USER_DETAIL`, `ADMIN_ROLE_CHANGE` | `POST /api/admin/users/search`, `GET /api/admin/users/*` and `PUT /api/admin/users/*/roles`. |
+| `ADMIN_ACCOUNT_RECOVERY`, `ADMIN_ACCOUNT_RECOVERY_CHECK` | `GET` and `POST /api/admin/users/*/account-recovery` (Ticket 07); the check matcher is the `POST` alone. |
 | `ADMIN_PROFILE_SEARCH`, `ADMIN_PROFILE_DETAIL` | `POST /api/admin/users/profile-search` and `GET /api/admin/users/*/profile` (Ticket 13). The one-segment detail matcher cannot capture the profile route. |
 | `STAFF_CATALOG_READS`, `STAFF_CATALOG_COMMANDS`, `STAFF_PRICING` | `GET` categories, products and products/*; `POST` categories/products and `PUT` categories/* and products/*; `PUT /api/staff/products/*/pricing`. The catalog `PUT` wildcard matches one segment, so it never captures pricing. |
 | `STAFF_PRODUCT_IMAGE_READS`, `STAFF_PRODUCT_IMAGE_COMMANDS` | Staff image reads and commands (Ticket 15). Multipart uploads bypass the JSON limiter and are bounded globally at 3 MiB per file and 4 MiB per request. |
@@ -21,20 +22,20 @@ The static RoleHierarchy bean declares ADMIN > MODERATOR > DELIVERY_PERSON > CUS
 | `PUBLIC_PRODUCT_PRICE`, `PUBLIC_PRODUCT_IMAGES`, `PUBLIC_CATALOG_READS` | Anonymous GET reads (`/api/products/*/price`, public images, `/api/categories`, `/api/categories/*/products`, `/api/products/*`, and since Ticket 18 `/api/discounted-products`). They stay outside `PROTECTED_ROUTES`, so even an invalid Authorization header is ignored. |
 | `PUBLIC_PRODUCT_SEARCH`, `PUBLIC_CART_QUOTE` | `POST /api/products/search` (Ticket 19) and `POST /api/cart/quote` (Ticket 23): anonymous JSON reads sent as `POST`, so they are CSRF-exempt, bounded to 16 KiB by the first body-limit filter and permitted; outside `PROTECTED_ROUTES`, so a Bearer header is ignored. Only `POST` matches; other methods fall to deny-by-default (GET/HEAD 401) or the CSRF filter (PUT/DELETE/PATCH 403). |
 | `STAFF_CATALOG_IMPORT` | `POST /api/staff/catalog-imports/preview` and `POST /api/staff/catalog-imports` (Ticket 21). Multipart, so outside both JSON body-limit filters; bounded by the global multipart limits. |
-| `BEARER_COMMAND_ROUTES` | Admin search and role changes, Admin profile search, the profile and address commands, catalog commands, pricing, image commands, discount commands and catalog imports. CSRF-exempt because a cross-site page cannot supply the in-memory Bearer header. The JSON commands among them are bounded to 16 KiB. |
+| `BEARER_COMMAND_ROUTES` | Admin search and role changes, Admin account-recovery checks, Admin profile search, the profile and address commands, catalog commands, pricing, image commands, discount commands and catalog imports. CSRF-exempt because a cross-site page cannot supply the in-memory Bearer header. The JSON commands among them are bounded to 16 KiB. |
 | `PROTECTED_ROUTES` | Every route that needs a Bearer token: `GET /api/user/me`, `GET /api/staff/me`, the profile, address, Admin and staff routes. `BearerAccessTokenFilter` uses it. |
 
 - **CSRF:** `CookieCsrfTokenRepository` with a script-readable `XSRF-TOKEN` cookie at `/api`, `SameSite=Lax`, Secure per the cookie setting, and the raw `X-XSRF-TOKEN` header handler. CSRF is ignored only for `CREDENTIAL_ROUTES`, `BEARER_COMMAND_ROUTES`, `PUBLIC_PRODUCT_SEARCH` and `PUBLIC_CART_QUOTE`; refresh, logout and every other unsafe request need the token.
-- **Filters:** `BoundedCorsFilter` before `SecurityContextHolderFilter`; one `AuthRequestBodyLimitFilter` after it, bounding the credential, public search and cart quote, Admin User search, role, profile and address commands at 16 KiB; `BearerAccessTokenFilter` after `LogoutFilter`; and a second `AuthRequestBodyLimitFilter` after `AuthorizationFilter` for catalog, pricing, image JSON, discount and Admin profile search commands, so a denied request keeps its 401/403 whatever its body size or syntax. All are constructed here, not registered as beans.
+- **Filters:** `BoundedCorsFilter` before `SecurityContextHolderFilter`; one `AuthRequestBodyLimitFilter` after it, bounding the credential (recovery completion included), public search and cart quote, Admin User search, role, Admin account-recovery check, profile and address commands at 16 KiB; `BearerAccessTokenFilter` after `LogoutFilter`; and a second `AuthRequestBodyLimitFilter` after `AuthorizationFilter` for catalog, pricing, image JSON, discount and Admin profile search commands, so a denied request keeps its 401/403 whatever its body size or syntax. All are constructed here, not registered as beans.
 - **Authorization:** authorities are `ROLE_<role>` from `StaffAccessPolicy` through the bearer filter.
 
   | Request | Rule |
   | --- | --- |
-  | ERROR dispatches, `GET`/`HEAD` liveness and readiness, public catalog/price/image reads, `POST /api/products/search`, `POST /api/cart/quote`, `POST /api/auth/register\|login\|refresh\|logout`, `GET /api/auth/csrf` | permitted |
+  | ERROR dispatches, `GET`/`HEAD` liveness and readiness, public catalog/price/image reads, `POST /api/products/search`, `POST /api/cart/quote`, `POST /api/auth/register\|login\|refresh\|logout`, `POST /api/auth/account-recovery/complete`, `GET /api/auth/csrf` | permitted |
   | `GET /api/staff/me` | role `MODERATOR` or higher |
   | `GET /api/user/me` | role `CUSTOMER` or higher |
   | profile and address routes | explicitly `CUSTOMER`, `DELIVERY_PERSON`, `MODERATOR` or `ADMIN` (correct with or without the hierarchy) |
-  | Admin User search, detail, role change, profile search and profile detail | role `ADMIN` |
+  | Admin User search, detail, role change, profile search, profile detail and account recovery | role `ADMIN` |
   | `STAFF_PRICING`, discount routes | role `ADMIN` |
   | catalog, staff image and catalog import routes | explicitly `ADMIN` or `MODERATOR` |
   | anything else | denied |
