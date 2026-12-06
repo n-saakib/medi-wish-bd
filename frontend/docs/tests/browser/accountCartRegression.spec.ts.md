@@ -10,7 +10,7 @@ Ticket 24 T6 browser regressions. The backend halves, S-1, S-3, S-4, C-1 to C-3 
 - **S-2** (`@security`): a tampered `mediwish.cart` (`price` key, quantity 500, bad id, unknown UUID, malformed `mergeId`, a `userId`) sends a fresh UUID and only the valid `productId`/`quantity` lines; `/cart` shows server prices and names the unknown Product as not added. A tampered `mediwish.cartMerge` is never executed or turned into elements; malformed values are not shown; no forged text is sent to the API.
 - **Rec-4** (`@cross-03-24`): of two cart reads answered out of order the newer is shown; a read answered after a newer command does not undo it; a command answered after sign-out shows and stores nothing.
 - **E4** (`@cross-03-24`): a Product added while the session restore is still held is a guest line, then merged once the session exists.
-- **E13**: five rapid Increase presses send only absolute, rising quantities and end at the pressed value; while a command is held the summary is busy, shows no stale total and no second command is sent; − at 1 sends a `DELETE`, never quantity 0.
+- **E13**: five rapid Increase presses send only absolute, rising quantities and end at the pressed value; while a command is held the summary is busy, shows no stale total and no second command is sent; − at 1 sends a `DELETE`, never quantity 0 (the recorded `DELETE` is polled: the server read can see the commit before the page's `response` event arrives).
 
 Category names avoid the catalog pager's words: the run shares one schema, and a "Next …" category row would also match the categories page's loose `Next` button locator in `catalogUi`.
 

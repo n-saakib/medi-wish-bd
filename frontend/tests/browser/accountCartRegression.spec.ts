@@ -528,7 +528,9 @@ test('E13 rapid stepper presses send absolute quantities one at a time and end o
       await ui.decrease(b.name).click();
       await expect(ui.line(b.name)).toHaveCount(0);
       await expect.poll(account.quantities).toEqual({ [a.id]: 8 });
-      expect(calls.applied('DELETE', accountCartPaths.line(b.id)).length, 'a removal is a DELETE, not quantity 0').toBeGreaterThanOrEqual(1);
+      // The server read can see the commit before the page's `response` event for the DELETE is recorded.
+      await expect.poll(() => calls.applied('DELETE', accountCartPaths.line(b.id)).length, 'a removal is a DELETE, not quantity 0')
+        .toBeGreaterThanOrEqual(1);
       for (const put of calls.applied('PUT')) expect(put.body?.quantity, 'quantity 0 is never sent').not.toBe(0);
       await expectHeaderCount(page, 1);
     });
