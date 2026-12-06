@@ -62,8 +62,8 @@ describe('AccountRecoveryForm', () => {
       .toEqual(['Username', 'Recovery code', 'New password']);
     expect(field(page, 'code').placeholder).toBe('XXXX-XXXX-XXXX');
     const password = field(page, 'password');
-    expect([password.type, password.autocomplete, password.required, password.minLength, password.maxLength])
-      .toEqual(['password', 'new-password', true, 6, 30]);
+    expect([password.type, password.autocomplete, password.required, password.minLength, password.hasAttribute('maxlength')])
+      .toEqual(['password', 'new-password', true, 6, false]);
     expect(password.getAttribute('aria-describedby')).toBe('recover-access-password-hint');
     expect(requiredElement(page, '#recover-access-password-hint').textContent).toBe('6 to 30 characters.');
     expect(requiredElement(page, 'button[type="submit"]').textContent).toBe('Change password');
@@ -90,7 +90,7 @@ describe('AccountRecoveryForm', () => {
     expect(api.bodies).toEqual([]);
   });
 
-  it.each(['short', '      ', 'x'.repeat(31)])('refuses the new password %j', async (password) => {
+  it.each(['short', '      '])('refuses the new password %j', async (password) => {
     const api = recoveryApi();
     const page = await renderForm(api);
     await fillAndSubmit(page, { password });
@@ -111,6 +111,27 @@ describe('AccountRecoveryForm', () => {
     expect(api.bodies).toEqual([{ username: 'Recover_Demo', recoveryCode: '7KQ2M9XD4HTR', newPassword: 'new-secret' }]);
     await act(async () => held.resolve(new Response(null, { status: 204 })));
     await settle();
+  });
+
+  it('clears a new password longer than 30 characters with an alert and sends nothing', async () => {
+    const api = recoveryApi();
+    const page = await renderForm(api);
+    setInputValue(page, '#recover-access-password', 'x'.repeat(30));
+    expect(field(page, 'password').value).toBe('x'.repeat(30));
+    expect(fieldError(page, 'password')).toBeNull();
+    setInputValue(page, '#recover-access-password', 'x'.repeat(31));
+    expect(field(page, 'password').value).toBe('');
+    expect(fieldError(page, 'password')).toBe('That password is longer than 30 characters, so it was cleared. Enter 6 to 30 characters.');
+    // An alert, because focus stays in the password field and nothing else announces the change.
+    expect(requiredElement(page, '#recover-access-password-error').getAttribute('role')).toBe('alert');
+    expect(page.querySelector('#recover-access-password-hint')).toBeNull();
+    await submitForm(page);
+    expect(fieldError(page, 'password')).toBe('Enter a new password of 6 to 30 characters.');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    setInputValue(page, '#recover-access-password', 'new-secret');
+    expect(field(page, 'password').value).toBe('new-secret');
+    expect(fieldError(page, 'password')).toBeNull();
+    expect(api.bodies).toEqual([]);
   });
 
   it('shows a wrong code under the code field, clears code and password and focuses the code', async () => {

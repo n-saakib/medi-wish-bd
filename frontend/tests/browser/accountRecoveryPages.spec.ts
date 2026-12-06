@@ -626,10 +626,12 @@ test('E2E-07-08 `/recover-access` validates, explains failures and recovers', { 
     await form.password.fill('Short');
     await form.submit.click();
     await expectFieldError(form.password);
-    await expect(form.password).toHaveAttribute('maxlength', '30');
-    await form.password.fill('');
-    await form.password.pressSequentially('x'.repeat(31));
-    await expect(form.password).toHaveValue('x'.repeat(30));
+    // A longer new password is cleared with a warning, not cut (owner decision 2026-12-06).
+    await expect(form.password).not.toHaveAttribute('maxlength');
+    await form.password.fill('x'.repeat(31));
+    await expect(form.password).toHaveValue('');
+    await expectFieldError(form.password, recoveryCopy.page.passwordTooLong);
+    await expect(form.password).toBeFocused();
     expect(recorder.calls.some((call) => call.path === completionPath), 'client checks send no request').toBe(false);
 
     // Step 3: a well-formed wrong code.

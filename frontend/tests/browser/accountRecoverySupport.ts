@@ -73,6 +73,7 @@ export const recoveryCopy = {
     codePlaceholder: 'XXXX-XXXX-XXXX',
     newPassword: 'New password',
     passwordHint: '6 to 30 characters.',
+    passwordTooLong: 'That password is longer than 30 characters, so it was cleared. Enter 6 to 30 characters.',
     submit: 'Change password',
     submitting: 'Changing…',
     codeInvalid: 'That code is wrong or has expired. Ask support for a new code.',

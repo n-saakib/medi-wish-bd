@@ -287,7 +287,7 @@ Tags `@t07 @t07-T5`.
   6. In a separate `javaScriptEnabled: false` context (as `withServerPage` in `storefrontPages.spec.ts`), open `/recover-access`, fill the three fields with C2's username, C2's live code and a new password, and submit natively.
 - **Assert:**
   - Step 1 is sent away as `/sign-in` sends a signed-in Customer (`useSessionRedirect('guest')`).
-  - Step 2 shows field errors and sends no request (the form is `noValidate`, plan §4.8). The New password field has `maxlength` 30, as `RegistrationForm` (a 31-character value cannot be typed; the API case is E2E-07-21).
+  - Step 2 shows field errors and sends no request (the form is `noValidate`, plan §4.8). The New password field has no `maxlength`: a 31-character value is cleared, the field stays focused and shows "That password is longer than 30 characters, so it was cleared. Enter 6 to 30 characters." (owner decision 2026-12-06, so a pasted password is never cut silently; the API case is E2E-07-21).
   - Step 3 shows "That code is wrong or has expired. Ask support for a new code."; the code field is empty and focused, the password field is empty, and `liveCode(...).wrongCodes` is 1.
   - Step 4 shows the generic retry message; the username and code fields keep their values, the password field is empty, and the credentials are unchanged.
   - Step 5 shows the success text, no form, no field value left in the DOM and no OTP, email-code or authenticator control; the new password signs in.

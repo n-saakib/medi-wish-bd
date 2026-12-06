@@ -10,6 +10,7 @@ import { useSessionRedirect } from './sessionRedirect';
 
 const emptyFields = { username: '', code: '', password: '' };
 type Field = keyof typeof emptyFields;
+const passwordMax = 30;
 
 /**
  * Public completion of a support-assisted recovery: username, the code support read out and a new password. Success
@@ -35,8 +36,10 @@ export function AccountRecoveryForm() {
   }, [fieldErrors]);
 
   function update(field: Field, value: string) {
-    setFields((current) => ({ ...current, [field]: value }));
-    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+    // A longer password is cleared with a warning rather than cut, so a pasted or generated one is never changed silently.
+    const tooLong = field === 'password' && value.length > passwordMax;
+    setFields((current) => ({ ...current, [field]: tooLong ? '' : value }));
+    setFieldErrors((current) => ({ ...current, [field]: tooLong ? t('passwordTooLong') : undefined }));
     setError(null);
   }
 
@@ -55,7 +58,7 @@ export function AccountRecoveryForm() {
     const found: Partial<Record<Field, string>> = {};
     if (!username) found.username = t('usernameRequired');
     if (!recoveryCode) found.code = t('codeFormat');
-    if (!newPassword.trim() || newPassword.length < 6 || newPassword.length > 30) found.password = t('passwordInvalid');
+    if (!newPassword.trim() || newPassword.length < 6 || newPassword.length > passwordMax) found.password = t('passwordInvalid');
     refuse(found);
     if (!recoveryCode || Object.keys(found).length > 0) return;
     flight.current = true;
@@ -82,8 +85,8 @@ export function AccountRecoveryForm() {
     return fieldErrors[field] ? `recover-access-${field}-error` : hint;
   }
   function errorText(field: Field) {
-    // The server's wrong-code message is an alert: focus may already be in the code field, so the move announces nothing.
-    const alert = fieldErrors[field] === t('codeInvalid') ? 'alert' : undefined;
+    // These messages appear while focus may already be in the field, so a focus move would announce nothing.
+    const alert = fieldErrors[field] === t('codeInvalid') || fieldErrors[field] === t('passwordTooLong') ? 'alert' : undefined;
     return fieldErrors[field] && <span id={`recover-access-${field}-error`} className="field-error" role={alert}>{fieldErrors[field]}</span>;
   }
 
@@ -119,7 +122,7 @@ export function AccountRecoveryForm() {
       <div className="field">
         <label htmlFor="recover-access-password">{t('newPassword')}</label>
         <input className="input" id="recover-access-password" name="newPassword" type="password" autoComplete="new-password"
-          required minLength={6} maxLength={30} value={fields.password}
+          required minLength={6} value={fields.password}
           aria-invalid={fieldErrors.password ? true : undefined} aria-describedby={described('password', 'recover-access-password-hint')}
           onChange={(event) => update('password', event.target.value)} />
         {/* The error repeats the hint's rule, so it replaces the hint while shown. */}
