@@ -114,6 +114,11 @@ class CheckoutControllerTest {
         envelope(perform(post("/api/checkout/guest-orders").cookie(new Cookie(GuestCheckoutCookie.NAME, BINDING),
                 new Cookie(GuestCheckoutCookie.NAME, BINDING)).contentType(MediaType.APPLICATION_JSON).content(body())),
                 403, "ACCESS_DENIED", null);
+        // The binding is checked before the body is read: no binding plus an unreadable body is still 403.
+        for (String unreadable : new String[] {"", "{"}) {
+            envelope(perform(post("/api/checkout/guest-orders").contentType(MediaType.APPLICATION_JSON)
+                    .content(unreadable)), 403, "ACCESS_DENIED", null);
+        }
         var plain = perform(post("/api/user/me/orders").contentType(MediaType.TEXT_PLAIN).content(body()));
         assertThat(plain.getStatus()).isEqualTo(415);
         verifyNoInteractions(checkout);

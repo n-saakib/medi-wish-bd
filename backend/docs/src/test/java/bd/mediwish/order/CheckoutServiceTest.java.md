@@ -10,6 +10,6 @@ Ticket 25 U-B13 to U-B17 for [`CheckoutService`](../../../../../main/java/bd/med
 | U-B14 | The User row lock precedes every other write-step call (`InOrder`); a closing account, a changed cart or a foreign saved address writes nothing. |
 | U-B15 | A winner found inside the lock is replayed; a guest insert that loses to a parallel winner replays or conflicts without the password. |
 | U-B16 | A taken Tracking Number is retried; after five, `IllegalStateException` with no lines or outbox. |
-| U-B17 | An account Order inserts the Order, lines and one outbox row, then empties the cart; a guest Order stores the verifier of the shown password and touches no cart. |
+| U-B17 | An account Order inserts the Order, lines and one outbox row, then empties the cart; a guest Order stores the verifier of the shown password and touches no cart, and its steps run in order (`InOrder`): read-only lookup, read-only `REPEATABLE_READ` pricing, Argon2 with no transaction open, then the `READ_COMMITTED` write. |
 
 10 tests.

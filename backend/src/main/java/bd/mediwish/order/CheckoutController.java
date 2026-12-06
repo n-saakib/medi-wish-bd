@@ -1,5 +1,6 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.InvalidRequestException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -11,7 +12,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -27,6 +30,8 @@ import java.util.UUID;
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class CheckoutController {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final CheckoutService checkout;
     private final DeliveryFee deliveryFee;
     private final GuestCheckoutCookie guestCookie;
@@ -48,10 +53,12 @@ class CheckoutController {
         return ResponseEntity.noContent().build();
     }
 
+    /** The body arrives as bytes and is read only after the binding check, so a missing binding answers {@code 403}. */
     @PostMapping(value = "/api/checkout/guest-orders", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Map<String, Object>> placeGuest(HttpServletRequest request, @RequestBody JsonNode body) {
+    ResponseEntity<Map<String, Object>> placeGuest(HttpServletRequest request,
+                                                   @RequestBody(required = false) byte[] body) {
         String scope = guestCookie.requireScope(request);
-        var placement = CheckoutRequests.parse(CheckoutRequest.Mode.GUEST, body);
+        var placement = CheckoutRequests.parse(CheckoutRequest.Mode.GUEST, json(body));
         return answer(checkout.placeForGuest(scope, placement));
     }
 
@@ -60,6 +67,15 @@ class CheckoutController {
                                                      @RequestBody JsonNode body) {
         var placement = CheckoutRequests.parse(CheckoutRequest.Mode.ACCOUNT, body);
         return answer(checkout.placeForAccount(userId, placement));
+    }
+
+    private static JsonNode json(byte[] body) {
+        if (body == null || body.length == 0) throw new InvalidRequestException();
+        try {
+            return JSON.readTree(body);
+        } catch (JacksonException malformed) {
+            throw new InvalidRequestException();
+        }
     }
 
     private static ResponseEntity<Map<String, Object>> answer(PlacementOutcome outcome) {

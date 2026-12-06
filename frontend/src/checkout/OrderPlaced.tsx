@@ -20,7 +20,7 @@ type Props = {
    * (the reload after the answer) that still has lines.
    */
   cartBefore?: CartQuote | null;
-  /** Account only: the typed address of the Order, offered for the address book. Kept only in component state. */
+  /** Account only: the address typed for this placement, offered for the address book. Kept only in component state. */
   saveDraft?: CheckoutAddress | null;
 };
 

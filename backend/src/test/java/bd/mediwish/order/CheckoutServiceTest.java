@@ -24,6 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -262,7 +263,26 @@ class CheckoutServiceTest {
 
     @Test
     void aGuestOrderStoresTheVerifierOfTheOnceShownPasswordAndLeavesEveryCartAlone() {
+        var status = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+
         var outcome = checkout.placeForGuest(BINDING, manual);
+
+        // Lookup, then a REPEATABLE_READ read-only pricing snapshot, then Argon2 with no transaction open, then the
+        // READ_COMMITTED write (plan E6, 2.2).
+        var steps = inOrder(transactions, passwords, orders);
+        steps.verify(transactions).getTransaction(argThat(definition -> definition.isReadOnly()
+                && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_DEFAULT));
+        steps.verify(orders).findPlacementByGuest(BINDING, placementId);
+        steps.verify(transactions).commit(status);
+        steps.verify(transactions).getTransaction(argThat(definition -> definition.isReadOnly()
+                && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_REPEATABLE_READ));
+        steps.verify(transactions).commit(status);
+        steps.verify(passwords).encode(anyString());
+        steps.verify(transactions).getTransaction(argThat(definition -> !definition.isReadOnly()
+                && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_READ_COMMITTED));
+        steps.verify(orders).insertOrder(any(), anyString());
+        steps.verify(transactions).commit(status);
 
         assertThat(outcome.replayed()).isFalse();
         assertThat(outcome.guestPassword()).matches(GuestPasswords.FORMAT);

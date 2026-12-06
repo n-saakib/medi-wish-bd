@@ -255,6 +255,13 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
       setPhase('idle');
       setPlaced({ result, cartBefore, typed: account ? submission.typed : null });
     } catch (reason) {
+      if (sent.current === null) {
+        // It failed before a request was built (e.g. no `crypto.randomUUID`): nothing was sent, so nothing is locked.
+        setFrozen(null);
+        setPhase('idle');
+        setNotice({ kind: 'failed' });
+        return;
+      }
       const status = reason instanceof ApiError ? reason.status : 0;
       if (account && status === 401) {
         // The session's expiry path takes over: the form starts again for the next session; the record stays.

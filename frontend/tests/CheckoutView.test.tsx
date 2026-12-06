@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionSource } from '../src/auth/SessionProvider';
+import { useSession, type SessionSource } from '../src/auth/SessionProvider';
 import { AccountCartSync } from '../src/cart/AccountCartSync';
 import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
 import { cartStorageKey, readCart, resetCartForTests, type CartLine } from '../src/cart/cartStore';
@@ -333,6 +333,51 @@ describe('placement attempts (U-F8)', () => {
     expect(requiredElement(container, '.totals .grand').textContent).toBe('Total৳44.25');
     expect(tryAgain()).toBeTruthy();
     expect(text()).not.toContain('Your cart is empty');
+  });
+
+  it('keeps the lock and Try again when the account turns closing during the lock', async () => {
+    orderAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
+    await mountAccount();
+    await click(placeButton());
+    server.closing = true;
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect(readAccountCart().closing).toBe(true);
+    expect(text()).not.toContain("This account is closing and can't place new orders.");
+    expect(requiredElement(container, '.totals .grand').textContent).toBe('Total৳44.25');
+    expect(placeButton()?.disabled).toBe(true);
+    orderAnswer = () => Response.json({ order, replayed: true });
+    await click(tryAgain());
+    expect(accountPlacements()).toHaveLength(2);
+    expect(accountPlacements()[1].body).toEqual(accountPlacements()[0].body);
+  });
+
+  it('ends a lock on sign-out and starts the guest form, keeping the account record', async () => {
+    orderAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
+    function SignOut() { const session = useSession(); return createElement('button', { id: 'test-sign-out', onClick: () => void session.signOut() }, 'Test sign out'); }
+    const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: server.authenticatedFetch });
+    container = await renderWithSession(createElement(Fragment, null, createElement(SignOut), view()), source);
+    await settle();
+    await click(placeButton());
+    const record = stored();
+    expect(record?.mode).toBe('account');
+    expect(tryAgain()).toBeTruthy();
+    await click(requiredElement(container, '#test-sign-out'));
+    expect(tryAgain()).toBeUndefined();
+    expect(text()).toContain('Your cart is empty');
+    expect(stored()).toEqual(record);
+  });
+
+  it('a failure before any request is built shows the failure without a lock', async () => {
+    await mountAccount();
+    vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => { throw new Error('Not a secure context'); });
+    await click(placeButton());
+    expect(accountPlacements()).toHaveLength(0);
+    expect(text()).toContain("We couldn't confirm your order.");
+    expect(placeButton()?.disabled).toBe(false);
+    await click(tryAgain());
+    expect(accountPlacements()).toHaveLength(1);
+    expect(requiredElement(container, 'h1').textContent).toBe('Order placed');
   });
 
   it('takes the expiry path on an account 401 during Try again, keeping the account record', async () => {
