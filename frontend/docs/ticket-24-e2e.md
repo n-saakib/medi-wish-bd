@@ -1,6 +1,6 @@
 # Ticket 24 E2E development contract
 
-Account cart and merge of a guest cart at sign-in, branch `ticket-24-account-cart` based on `d2840bb`. The browser tests were written first (T1, `8f725e8`) and ran red; the feature followed in `08fb043` and the specs are green (see Verification). Merge, push and deployment are separate.
+Account cart and merge of a guest cart at sign-in, branch `ticket-24-account-cart` based on `d2840bb`. The browser tests were written first (T1, `8f725e8`) and ran red; the feature followed in `08fb043` and the specs are green (see Verification). The branch was merged into `dev` as `75f446f` on 2026-12-06 and then removed; push and deployment are separate.
 
 ## Accepted behavior
 
@@ -101,10 +101,10 @@ More test defects, fixed in test code only:
 - **A late answer.** In E2E-24-02 the row commits before its answer reaches the browser. The test now waits for the first Product-page answer before it watches for the summed command.
 - **An early press.** The E2E-24-08 card step now waits for the cart read.
 
-A second full run was stopped partway because its test code changed mid-run. A focused run that started inside the Ticket 16 midnight guard window (17:55–18:05 UTC) was refused and rerun at 18:06 UTC.
+A second full run was stopped partway because its test code changed mid-run. A focused run that started inside the Ticket 16 midnight guard window (17:55–18:05 UTC) was refused and rerun at 18:06 UTC. No uninterrupted full run was done after the last `loadWithAccountCart` change; that helper is used only by the Ticket 24 specs, which passed three times above.
 
 ## Open points
 
-- **Closing state is not visible before a refused write.** Neither the session nor the cart response carries the account state, so a closing account that signs in without a guest cart cannot show the closing alert or disabled controls on first opening `/cart`, as plan 4.8 describes. The tests cover the two provable cases (a refused merge at sign-in, a refused command mid-visit). Recommended: add the account state to the cart response; then add the direct case.
+- **Closing state is not visible before a refused write.** Neither the session nor the cart response carries the account state, so a closing account that signs in without a guest cart cannot show the closing alert or disabled controls on first opening `/cart`, as plan 4.8 describes. The tests cover the two provable cases (a refused merge at sign-in, a refused command mid-visit). Accepted 2026-12-06, not built yet: add the account state to the cart response, then add the direct case.
 - **Pinned where the plan is silent:** two visibility changes cause two reads (Rec-4); the header count is 0 and cards show no stepper while the account cart is loading or its read failed; a merge-time notice is gone after a reload once shown; an empty guest cart shows no sign-in prompt; a body over 16 KiB is a `400`; the merge-notice kind names are not asserted.
 - **Not covered in the browser** (unit and integration level in T2–T5): reload at the Asia/Dhaka midnight (E11), concurrent writers (C-1–C-3), log content (S-3), staff roles other than admin.
