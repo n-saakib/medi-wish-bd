@@ -573,6 +573,8 @@ Browser and helper tests for COD checkout (`/checkout`, the `/cart` Delivery, To
 | `tests/browser/checkoutA11y.spec.ts` | [tests/browser/checkoutA11y.spec.ts](tests/browser/checkoutA11y.spec.ts.md) — E2E-25-12 accessibility and layout |
 | `docs/ticket-25-e2e.md` | [ticket-25-e2e.md](ticket-25-e2e.md) — coverage map, commands and open points |
 
+Ticket 33 signed-in Order history and Order details: browser test plan (draft, no specs yet), with cases by sub-ticket, the AC and C-case map and commands: [ticket-33-e2e.md](ticket-33-e2e.md).
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.
