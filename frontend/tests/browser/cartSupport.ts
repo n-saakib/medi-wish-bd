@@ -620,9 +620,10 @@ export type MergeOutcome = {
   notMerged: { productId: string; reason: MergeReason }[];
 };
 export type SeenPrice = { productId: string; price: string };
-export type AccountCart = { cart: CartQuote; seenPrices: SeenPrice[]; merge: MergeOutcome | null };
+export type AccountState = 'ACTIVE' | 'CLOSURE_REQUESTED';
+export type AccountCart = { cart: CartQuote; seenPrices: SeenPrice[]; accountState: AccountState; merge: MergeOutcome | null };
 
-export const accountCartKeys = ['cart', 'merge', 'seenPrices'];
+export const accountCartKeys = ['accountState', 'cart', 'merge', 'seenPrices'];
 export const mergeOutcomeKeys = ['capped', 'merged', 'mergeId', 'notMerged', 'replayed'];
 
 /** The `[productId, quantity]` pairs of a cart, in line order. */
@@ -631,13 +632,15 @@ export function cartQuantities(body: Pick<AccountCart, 'cart'>): [string, number
 }
 
 /**
- * Asserts a cart response against §4.2: exactly `cart`, `seenPrices`, `merge`; `cart` is a valid quote of its own lines
+ * Asserts a cart response against §4.2: exactly `cart`, `seenPrices`, `accountState` (`ACTIVE` or `CLOSURE_REQUESTED`,
+ * added 2026-12-06), `merge`; `cart` is a valid quote of its own lines
  * (at most 50, unique ids); `seenPrices` names cart lines in line order with unit money; `merge` is `null` or the
  * outcome, whose lists are disjoint as specified (`capped ⊆ merged`, nothing both merged and not merged) and whose
  * merged ids are cart lines. Pure, so `tests/cartSupport.test.ts` checks it.
  */
 export function expectAccountCart(body: AccountCart): void {
   expect(Object.keys(body).sort(), 'cart response keys').toEqual(accountCartKeys);
+  expect(['ACTIVE', 'CLOSURE_REQUESTED'], 'a known account state').toContain(body.accountState);
   expectCartQuote(body.cart, body.cart.lines.map(({ productId, quantity }) => ({ productId, quantity })));
   const ids = body.cart.lines.map((line) => line.productId);
   expect(ids.length, 'at most 50 lines').toBeLessThanOrEqual(maxLines);

@@ -1,6 +1,7 @@
 package bd.mediwish.cart;
 
 import bd.mediwish.catalog.PublicCartQuote;
+import bd.mediwish.user.AccountState;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -10,14 +11,16 @@ import java.util.UUID;
 
 /**
  * The account cart response (plan section 4.2): the Ticket 23 quote of the stored lines, the prices the Customer has
- * acknowledged and, only on a merge, its outcome. Also the stored {@code cart_merges.outcome} JSON, Product ids only.
+ * acknowledged, the owner's account state (a closing account's cart is read-only) and, only on a merge, its outcome.
+ * Also the stored {@code cart_merges.outcome} JSON, Product ids only.
  */
 final class AccountCartViews {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private AccountCartViews() {}
 
-    record AccountCartResponse(PublicCartQuote cart, List<SeenPrice> seenPrices, MergeOutcome merge) {
+    record AccountCartResponse(PublicCartQuote cart, List<SeenPrice> seenPrices, AccountState accountState,
+                               MergeOutcome merge) {
         AccountCartResponse {
             seenPrices = List.copyOf(seenPrices);
         }

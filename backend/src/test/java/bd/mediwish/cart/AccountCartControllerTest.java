@@ -6,6 +6,7 @@ import bd.mediwish.catalog.PublicCartQuote;
 import bd.mediwish.catalog.PublicCartQuoteFixtures;
 import bd.mediwish.catalog.PublicCartRequests.Line;
 import bd.mediwish.user.AccountClosingException;
+import bd.mediwish.user.AccountState;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
 import bd.mediwish.web.WebTestFixtures;
@@ -72,10 +73,12 @@ class AccountCartControllerTest {
     @Test
     void everyRouteAnswersTheSection42ShapeForThePrincipalAfterItsWrite() throws Exception {
         var seen = List.of(new AccountCartViews.SeenPrice(a, "30.00"));
-        when(carts.read(owner, null)).thenReturn(new AccountCartViews.AccountCartResponse(quote, seen, null));
+        when(carts.read(owner, null)).thenReturn(
+                new AccountCartViews.AccountCartResponse(quote, seen, AccountState.CLOSURE_REQUESTED, null));
 
         JsonNode read = json(perform(get(CART)), 200);
-        assertThat(read.propertyNames()).containsExactly("cart", "seenPrices", "merge");
+        assertThat(read.propertyNames()).containsExactly("cart", "seenPrices", "accountState", "merge");
+        assertThat(read.get("accountState").asString()).isEqualTo("CLOSURE_REQUESTED");
         assertThat(read.get("cart")).isEqualTo(JSON.valueToTree(quote));
         assertThat(read.get("cart").get("lines").get(1).get("product").isNull()).isTrue();
         assertThat(read.get("seenPrices").toString())
@@ -100,7 +103,8 @@ class AccountCartControllerTest {
         var outcome = new AccountCartViews.MergeOutcome(mergeId, false, List.of(a), List.of(a),
                 List.of(new AccountCartViews.NotMergedView(b, CartMerge.Reason.UNAVAILABLE)));
         when(carts.merge(owner, mergeId, List.of(new Line(a, 2), new Line(b, 1)))).thenReturn(outcome);
-        when(carts.read(owner, outcome)).thenReturn(new AccountCartViews.AccountCartResponse(quote, seen, outcome));
+        when(carts.read(owner, outcome)).thenReturn(
+                new AccountCartViews.AccountCartResponse(quote, seen, AccountState.ACTIVE, outcome));
         JsonNode merged = json(perform(post(CART + "/merges").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"mergeId\":\"" + mergeId.toString().toUpperCase(Locale.ROOT) + "\",\"lines\":[{\"productId\":\""
                         + a + "\",\"quantity\":2},{\"productId\":\"" + b + "\",\"quantity\":1}]}")), 200);

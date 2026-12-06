@@ -2,6 +2,7 @@ package bd.mediwish.cart;
 
 import bd.mediwish.catalog.PublicCartQuoteFixtures;
 import bd.mediwish.catalog.PublicCartRequests.Line;
+import bd.mediwish.user.AccountState;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,9 +48,10 @@ class AccountCartViewsTest {
     @Test
     void theResponseKeepsExplicitNullsAndTwoDecimalSeenPrices() {
         var empty = new AccountCartViews.AccountCartResponse(PublicCartQuoteFixtures.empty(LocalDate.of(2026, 12, 5)),
-                List.of(), null);
+                List.of(), AccountState.ACTIVE, null);
         JsonNode tree = JSON.valueToTree(empty);
-        assertThat(tree.propertyNames()).containsExactly("cart", "seenPrices", "merge");
+        assertThat(tree.propertyNames()).containsExactly("cart", "seenPrices", "accountState", "merge");
+        assertThat(tree.get("accountState").asString()).isEqualTo("ACTIVE");
         assertThat(tree.get("merge").isNull()).isTrue();
         assertThat(tree.get("seenPrices").isEmpty()).isTrue();
 

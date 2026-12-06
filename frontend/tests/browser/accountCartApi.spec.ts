@@ -25,7 +25,7 @@ test.beforeEach(() => assertAwayFromDhakaMidnight());
 
 const emptyCart = () => ({
   cart: { lines: [], summary: { items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 }, pricedOn: dhakaToday() },
-  seenPrices: [], merge: null,
+  seenPrices: [], accountState: 'ACTIVE', merge: null,
 });
 
 test.describe('E2E-24-09 account cart contract', () => {

@@ -5,11 +5,28 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 import path from 'node:path';
 
-/** The locked test environment: the API origin the frontend is built against, and the frontend origin. */
-export const apiUrl = 'http://127.0.0.1:18115';
-export const frontendUrl = 'http://127.0.0.1:3115';
-/** Ticket 20's cached second site (3116 and 3117 belong to Tickets 17 and 18); the API's CORS list includes it. */
-export const cachedSitePort = 3118;
+/**
+ * `MEDI_WISH_TEST_PORT_SHIFT` (a whole number from 0 to 1000, default 0) moves every browser-test port by the same
+ * amount, so two checkouts can run their browser tests at the same time. Any other value stops the run.
+ */
+export function portShift(value: string | undefined): number {
+  if (value === undefined || value === '') return 0;
+  if (!/^\d{1,4}$/.test(value) || Number(value) > 1000) {
+    throw new Error('MEDI_WISH_TEST_PORT_SHIFT must be a whole number from 0 to 1000');
+  }
+  return Number(value);
+}
+const shift = portShift(process.env.MEDI_WISH_TEST_PORT_SHIFT);
+
+/** The locked test environment (shifted as above): the API origin the frontend is built against, and the frontend origin. */
+export const apiUrl = `http://127.0.0.1:${18115 + shift}`;
+export const frontendUrl = `http://127.0.0.1:${3115 + shift}`;
+/** Ticket 17's storefront outage site. */
+export const outageSitePort = 3116 + shift;
+/** Ticket 18's home-offers outage site. */
+export const homeOffersOutagePort = 3117 + shift;
+/** Ticket 20's cached second site; the API's CORS list includes it. */
+export const cachedSitePort = 3118 + shift;
 export const cachedSiteUrl = `http://127.0.0.1:${cachedSitePort}`;
 export const accessTokenLifetimeMs = 10_000;
 /** The API's log for this run, which the privacy spec scans for secrets. */

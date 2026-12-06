@@ -15,7 +15,7 @@ A signed-in Customer's cart is stored with the account (`/api/user/me/cart`) and
 | Merge rules: add and cap at 99, fill to 50 and list the rest, unavailable not merged, notices | E2E-24-05 (two tests), 24-06 |
 | Merge is idempotent; a lost answer is replayed; a failed merge keeps the guest lines | E2E-24-07, 24-09 merge and replay, R-3 |
 | Failure, **Try again** and loading states | E2E-24-07 (five tests), a11y alerts and busy **Add** |
-| Closing account is read only | E2E-24-08 (two tests), 24-09 `ACCOUNT_CLOSING`, a11y `aria-disabled` |
+| Closing account is read only | E2E-24-08 (three tests: a refused merge at sign-in, read-only on first opening `/cart` without a guest cart, refused mid-visit), 24-09 `ACCOUNT_CLOSING`, a11y `aria-disabled` |
 | API contract: 401, 400/415, 404, `CART_FULL`, body limit, ownership, methods | E2E-24-09 (ten tests) |
 | Seen prices and price-change notices follow the account | E2E-24-02, 24-09, R-1 |
 | No cart in web storage while signed in; nothing leaks between Customers or after sign-out | R-2 (two tests), R-4, S-2 |
@@ -23,7 +23,7 @@ A signed-in Customer's cart is stored with the account (`/api/user/me/cart`) and
 | Keyboard, narrow screens, one live region, blocked storage | `accountCartA11y.spec.ts` (eight tests) |
 | Earlier stories still hold | `journey.spec.ts` (cart read counted apart), E2E-23-01 (storage `v: 2` with `mergeId`), R-4 of Ticket 23 rewritten |
 
-Files: [`accountCartPages.spec.ts`](tests/browser/accountCartPages.spec.ts.md), [`accountCartOutage.spec.ts`](tests/browser/accountCartOutage.spec.ts.md), [`accountCartApi.spec.ts`](tests/browser/accountCartApi.spec.ts.md), [`accountCartRegression.spec.ts`](tests/browser/accountCartRegression.spec.ts.md), [`accountCartSmoke.spec.ts`](tests/browser/accountCartSmoke.spec.ts.md), [`accountCartA11y.spec.ts`](tests/browser/accountCartA11y.spec.ts.md); helpers [`cartSupport.ts`](tests/browser/cartSupport.ts.md) and their units [`cartSupport.test.ts`](tests/cartSupport.test.ts.md). 42 tests per browser (84 with Chrome and Edge), tagged `@t24` plus a task tag and one of `@t24-ui`, `@t24-api`, `@regression`, `@smoke`, `@a11y`.
+Files: [`accountCartPages.spec.ts`](tests/browser/accountCartPages.spec.ts.md), [`accountCartOutage.spec.ts`](tests/browser/accountCartOutage.spec.ts.md), [`accountCartApi.spec.ts`](tests/browser/accountCartApi.spec.ts.md), [`accountCartRegression.spec.ts`](tests/browser/accountCartRegression.spec.ts.md), [`accountCartSmoke.spec.ts`](tests/browser/accountCartSmoke.spec.ts.md), [`accountCartA11y.spec.ts`](tests/browser/accountCartA11y.spec.ts.md); helpers [`cartSupport.ts`](tests/browser/cartSupport.ts.md) and their units [`cartSupport.test.ts`](tests/cartSupport.test.ts.md). 43 tests per browser (86 with Chrome and Edge), tagged `@t24` plus a task tag and one of `@t24-ui`, `@t24-api`, `@regression`, `@smoke`, `@a11y`.
 
 Every test has a positive control that holds only once the feature exists (a `200` account-cart answer, a merge request, storage `v: 2`), so a refusal alone cannot pass.
 
@@ -38,7 +38,7 @@ npx tsc --noEmit
 npx eslint tests --max-warnings 0
 ```
 
-The browser run needs `backend/target/medi-wish.jar` and the test cluster; see [`testApi.ts`](tests/browser/testApi.ts.md).
+The browser run needs `backend/target/medi-wish.jar` and the test cluster; see [`testApi.ts`](tests/browser/testApi.ts.md). When another checkout's run holds 18115/3115, set `$env:MEDI_WISH_TEST_PORT_SHIFT='100'` first to run on 18215/3215 (and 3216–3218) instead.
 
 ## Verification
 
@@ -103,8 +103,22 @@ More test defects, fixed in test code only:
 
 A second full run was stopped partway because its test code changed mid-run. A focused run that started inside the Ticket 16 midnight guard window (17:55–18:05 UTC) was refused and rerun at 18:06 UTC. No uninterrupted full run was done after the last `loadWithAccountCart` change; that helper is used only by the Ticket 24 specs, which passed three times above.
 
+### Account state in the cart read
+
+Recorded 2026-12-06 on branch `ticket-24-cart-account-state` (from `9507db5`) plus the uncommitted change, with `MEDI_WISH_TEST_PORT_SHIFT=100` (API 18215, site 3215) because another checkout's run held the default ports.
+
+| Check | Result |
+| --- | --- |
+| Red before the change: the frontend units for the new state | 4 failed as intended |
+| Frontend focused units, `npx tsc --noEmit`, `npx eslint` | 70 passed (store, projection, support); `testApi.test.ts` 77 passed with the shift unset and with `100`; types and lint passed |
+| Backend cart units | 43 passed |
+| `AccountCart*IT` and `ConcurrentAccountCartIT` | 32 of 32 passed, after updating IT-11's statement count (4 to 5) and the S-4 closing read to the new field |
+| `accountCart cartPages cartRegression cartSmoke cartA11y journey`, Chrome and Edge | 142 of 142 passed (21.2 min) |
+
+Manual check in the in-app browser, seeded through a temporary harness spec that was then deleted: a closing Customer with one line (quantity 2) and no guest cart signed in and opened `/cart`. The read answered `accountState: CLOSURE_REQUESTED`, the closing notice showed at once, the controls were `aria-disabled`, and pressing **+** sent no command. After the row was set back to `ACTIVE` with SQL and the page was reloaded, the notice was gone, and **+** sent a `PUT` (`200`) and stored quantity 3.
+
 ## Open points
 
-- **Closing state is not visible before a refused write.** Neither the session nor the cart response carries the account state, so a closing account that signs in without a guest cart cannot show the closing alert or disabled controls on first opening `/cart`, as plan 4.8 describes. The tests cover the two provable cases (a refused merge at sign-in, a refused command mid-visit). Accepted 2026-12-06, not built yet: add the account state to the cart response, then add the direct case.
+- **Closing state before a refused write (resolved).** Accepted 2026-12-06 and now built: the cart response carries `accountState` (`ACTIVE` or `CLOSURE_REQUESTED`), so a closing account that signs in without a guest cart shows the closing alert and disabled controls on first opening `/cart`, as plan 4.8 describes. The direct case is covered by the new E2E-24-08 test, next to the refused merge at sign-in and the refused command mid-visit. After a new page load the mid-visit test's card and Product page steps now refuse in the browser (no `409`); the `409` path from those controls stays covered by unit tests. Deploy the backend before the frontend: the frontend rejects a cart answer without `accountState`.
 - **Pinned where the plan is silent:** two visibility changes cause two reads (Rec-4); the header count is 0 and cards show no stepper while the account cart is loading or its read failed; a merge-time notice is gone after a reload once shown; an empty guest cart shows no sign-in prompt; a body over 16 KiB is a `400`; the merge-notice kind names are not asserted.
 - **Not covered in the browser** (unit and integration level in T2–T5): reload at the Asia/Dhaka midnight (E11), concurrent writers (C-1–C-3), log content (S-3), staff roles other than admin.

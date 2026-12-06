@@ -52,10 +52,11 @@ describe('projectAccountCart (T24 U-F7, U-F8)', () => {
   it('T24 U-F7 accepts an empty cart, an UNAVAILABLE line, and merge null or full', () => {
     expect(projectAccountCart(accountCartBody([], {}))).toEqual({
       cart: { lines: [], summary: { items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 }, pricedOn: '2026-12-04' },
-      seenPrices: [], merge: null,
+      seenPrices: [], accountState: 'ACTIVE', merge: null,
     });
     const projected = projectAccountCart({ ...body(), merge: fullMerge })!;
     expect(projected.cart.lines.map((line) => line.status)).toEqual(['AVAILABLE', 'UNAVAILABLE']);
+    expect(projectAccountCart({ ...body(), accountState: 'CLOSURE_REQUESTED' })!.accountState).toBe('CLOSURE_REQUESTED');
     expect(projected.seenPrices).toEqual([{ productId: idA, price: '30.00' }]);
     expect(projected.merge).toEqual(fullMerge);
   });
@@ -79,6 +80,12 @@ describe('projectAccountCart (T24 U-F7, U-F8)', () => {
     ['a capped id not merged', () => ({ ...body(), merge: { ...fullMerge, capped: [idC] } })],
     ['an id both merged and not merged', () => ({ ...body(), merge: { ...fullMerge, notMerged: [{ productId: idA, reason: 'CART_FULL' }] } })],
     ['a bad merge id', () => ({ ...body(), merge: { ...fullMerge, mergeId: 'x' } })],
+    ['no account state', () => {
+      const value: Partial<ReturnType<typeof body>> = body();
+      delete value.accountState;
+      return value;
+    }],
+    ['an unknown account state', () => ({ ...body(), accountState: 'CLOSED' })],
     ['no merge key', () => {
       const value: Partial<ReturnType<typeof body>> = body();
       delete value.merge;

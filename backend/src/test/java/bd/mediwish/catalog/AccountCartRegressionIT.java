@@ -330,7 +330,10 @@ class AccountCartRegressionIT {
                 closing.userId())).isOne();
         try {
             String user = userRow(closing.userId());
-            assertThat(cart(carts.get(closing))).isEqualTo(read);
+            // The read carries the row's current state, not the token's: the same cart, now CLOSURE_REQUESTED.
+            var closingRead = new java.util.LinkedHashMap<>(read);
+            closingRead.put("accountState", "CLOSURE_REQUESTED");
+            assertThat(cart(carts.get(closing))).isEqualTo(closingRead);
             for (var response : List.of(carts.put(closing, a, 4), carts.put(closing, b, 1), carts.delete(closing, a),
                     carts.merge(closing, UUID.randomUUID(), List.of(line(b, 1))), carts.seen(closing))) {
                 assertError(response, 409, "ACCOUNT_CLOSING");

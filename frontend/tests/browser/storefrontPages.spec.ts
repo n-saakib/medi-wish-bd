@@ -89,7 +89,7 @@ test.describe('a listed category of 25 discounted Products', () => {
       const html = await serverHtml(browser, url());
       expect(html.status).toBe(200);
       expect(html.title).toBe(pageTitle(category.name));
-      expect(html.canonical).toBe(`http://127.0.0.1:3115/categories/${category.id}`);
+      expect(html.canonical).toBe(`${frontendUrl}/categories/${category.id}`);
       expect(html.canonical).toBe(canonical(url()));
       expect(html.metaDescription).toBe(`${category.name} at Medi Wish: ${productCount(25)}.`);
       expect(html.h1).toHaveLength(1);

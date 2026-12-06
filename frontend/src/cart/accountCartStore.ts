@@ -100,7 +100,10 @@ function isUnauthorized(reason: unknown): boolean {
   return reason instanceof ApiError && reason.status === 401;
 }
 
-/** Applies a cart answer when it is the newest so far; an older one is dropped. */
+/**
+ * Applies a cart answer when it is the newest so far; an older one is dropped. The answer's account state sets
+ * `closing`, so a closing account is read-only from its first read, before any refused write.
+ */
 function apply(result: AccountCart, request: number, patch: Partial<AccountCartState> = {}): void {
   if (request <= applied) {
     update(patch);
@@ -111,7 +114,19 @@ function apply(result: AccountCart, request: number, patch: Partial<AccountCartS
   for (const line of result.cart.lines) {
     if (line.product) names[line.productId] = { name: line.product.name, saleUnit: line.product.saleUnit };
   }
-  update({ ...patch, status: 'ready', cart: result.cart, seenPrices: result.seenPrices, names });
+  update({
+    ...patch, status: 'ready', cart: result.cart, seenPrices: result.seenPrices, names,
+    closing: result.accountState === 'CLOSURE_REQUESTED',
+  });
+}
+
+/**
+ * A write refused with `ACCOUNT_CLOSING`: the account is closing now. Answers sent before the refusal are dropped, so
+ * an older read that still saw `ACTIVE` cannot lift the read-only state again.
+ */
+function refusedAsClosing(request: number, patch: Partial<AccountCartState> = {}): void {
+  applied = Math.max(applied, request);
+  update({ ...patch, closing: true });
 }
 
 function fail(productId: string | null, reason: CartFailureReason): CartFailure {
@@ -152,7 +167,7 @@ function merge(): void {
     merging = false;
     if (isUnauthorized(reason)) return;
     // Closing: not merged and not retried this session (P4). Anything else is offered again with the same merge id.
-    if (isCode(reason, 'ACCOUNT_CLOSING')) update({ closing: true, mergeFailed: false });
+    if (isCode(reason, 'ACCOUNT_CLOSING')) refusedAsClosing(request, { mergeFailed: false });
     else update({ mergeFailed: true });
     load();
   });
@@ -216,7 +231,7 @@ function pump(): void {
       return;
     }
     if (isCode(reason, 'ACCOUNT_CLOSING')) {
-      update({ closing: true, failure: fail(productId, 'closing') });
+      refusedAsClosing(request, { failure: fail(productId, 'closing') });
       return;
     }
     update(isCode(reason, 'CART_FULL')
@@ -257,7 +272,7 @@ export function markAccountPricesSeen(key: string): void {
     if (started === epoch) apply(result, request);
   }, (reason: unknown) => {
     if (started !== epoch) return;
-    if (isCode(reason, 'ACCOUNT_CLOSING')) update({ closing: true });
+    if (isCode(reason, 'ACCOUNT_CLOSING')) refusedAsClosing(request);
     // Any other failure lets the next answer showing the same changed prices ask again.
     else if (seenKey === key) seenKey = null;
   });

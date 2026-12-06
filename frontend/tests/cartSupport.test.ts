@@ -64,6 +64,7 @@ describe('Ticket 24 account cart helpers', () => {
       pricedOn: '2026-12-05',
     },
     seenPrices: [{ productId: idA, price: '30.00' }, { productId: idB, price: '12.50' }],
+    accountState: 'ACTIVE',
     merge: { mergeId, replayed: false, merged: [idA], capped: [idA], notMerged: [{ productId: idC, reason: 'CART_FULL' }] },
     ...overrides,
   } as AccountCart);
@@ -71,6 +72,7 @@ describe('Ticket 24 account cart helpers', () => {
   it('accepts a valid cart response, with or without a merge outcome', () => {
     expect(() => expectAccountCart(cart())).not.toThrow();
     expect(() => expectAccountCart(cart({ merge: null, seenPrices: [] }))).not.toThrow();
+    expect(() => expectAccountCart(cart({ accountState: 'CLOSURE_REQUESTED' }))).not.toThrow();
     expect(cartQuantities(cart())).toEqual([[idA, 2], [idB, 1]]);
     // A replay may name a merged Product whose line was removed since.
     expect(() => expectAccountCart(cart({
@@ -80,7 +82,9 @@ describe('Ticket 24 account cart helpers', () => {
 
   it.each([
     ['an extra top-level key', { ...cart(), userId: 'u' }],
-    ['a missing merge key', { cart: cart().cart, seenPrices: cart().seenPrices }],
+    ['a missing merge key', { cart: cart().cart, seenPrices: cart().seenPrices, accountState: 'ACTIVE' }],
+    ['a missing account state', { cart: cart().cart, seenPrices: cart().seenPrices, merge: null }],
+    ['an unknown account state', cart({ accountState: 'CLOSED' as never })],
     ['a seen price for a Product that is not a line', cart({ seenPrices: [{ productId: idC, price: '1.00' }] })],
     ['a seen price that is not unit money', cart({ seenPrices: [{ productId: idA, price: '30' }] })],
     ['seen prices out of line order', cart({ seenPrices: [{ productId: idB, price: '12.50' }, { productId: idA, price: '30.00' }] })],

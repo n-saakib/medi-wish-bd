@@ -87,8 +87,9 @@ final class AccountCartApi {
     }
 
     /**
-     * A {@code 200} account cart: no-store, a request id, no cookie, exactly {@code cart}, {@code seenPrices} and
-     * {@code merge}, and a {@code cart} with the Ticket 23 quote shape.
+     * A {@code 200} account cart: no-store, a request id, no cookie, exactly {@code cart}, {@code seenPrices},
+     * {@code accountState} ({@code ACTIVE} or {@code CLOSURE_REQUESTED}) and {@code merge}, and a {@code cart} with the
+     * Ticket 23 quote shape.
      */
     static Map<String, Object> cart(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("account cart status").isEqualTo(200);
@@ -97,7 +98,8 @@ final class AccountCartApi {
                 .matches(TestApplication.UUID_PATTERN);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
-        assertThat(body.keySet()).containsExactlyInAnyOrder("cart", "seenPrices", "merge");
+        assertThat(body.keySet()).containsExactlyInAnyOrder("cart", "seenPrices", "accountState", "merge");
+        assertThat(body.get("accountState")).isIn("ACTIVE", "CLOSURE_REQUESTED");
         PublicCartQuoteIT.assertQuoteShape(DiscountTestApi.object(body.get("cart")));
         return body;
     }
