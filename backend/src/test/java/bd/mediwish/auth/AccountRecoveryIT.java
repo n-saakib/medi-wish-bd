@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * Ticket 07 support-assisted recovery through the real API and PostgreSQL: recorded checks, the one-time code, the
- * public completion, the frozen contract, restart durability and the cross-story journeys (Tickets 03, 08, 11, 13).
+ * public completion, the frozen contract, restart durability and the cross-story journeys (Tickets 03, 08, 11, 13, 24).
  */
 @Tag("integration")
 @Tag("contract")
@@ -373,7 +373,68 @@ class AccountRecoveryIT {
                 Long.class, id)).as("only the profile read is access-audited").isEqualTo(accessRows + 1);
     }
 
-    // X-24 (account cart unchanged by recovery) is not run: Ticket 24 is not on this branch.
+    @Test
+    void x_24_theAccountCartIsUnchangedByRecovery() throws Exception {
+        var admin = api.signedInAdmin();
+        var customer = api.registered();
+        String token = api.signIn(customer).accessToken();
+        UUID category = UUID.randomUUID();
+        assertThat(api.send("POST", "/api/staff/categories", bearerJson(admin.token()),
+                "{\"id\":\"%s\",\"name\":\"Recovery cart %s\"}".formatted(category, category)).statusCode())
+                .isEqualTo(201);
+        String first = listedProduct(admin, category, "25.00");
+        String second = listedProduct(admin, category, "40.00");
+        for (var line : List.of(Map.entry(second, 3), Map.entry(first, 2))) {
+            assertThat(api.send("PUT", "/api/user/me/cart/lines/" + line.getKey(), bearerJson(token),
+                    "{\"quantity\":" + line.getValue() + "}").statusCode()).isEqualTo(200);
+        }
+        var before = cartLines(token);
+        assertThat(before).containsExactly(second + "x3", first + "x2");
+        String rows = api.database().single("SELECT string_agg(c::text, '|' ORDER BY position) FROM cart_lines c "
+                + "WHERE user_id = ?", String.class, api.userId(customer));
+
+        String password = api.newPassword();
+        assertThat(api.completeAccountRecovery(customer.username(), api.issueRecoveryCode(admin, customer), password)
+                .statusCode()).isEqualTo(204);
+
+        String recovered = api.signIn(new AuthApi.User(customer.username(), customer.mobile(), customer.email(),
+                password)).accessToken();
+        assertThat(cartLines(recovered)).as("same Products, quantities and order").isEqualTo(before);
+        assertThat(api.database().single("SELECT string_agg(c::text, '|' ORDER BY position) FROM cart_lines c "
+                + "WHERE user_id = ?", String.class, api.userId(customer))).isEqualTo(rows);
+    }
+
+    /** An active, priced Equipment Product created through the staff routes; returns its id. */
+    private String listedProduct(AuthApi.StaffSession admin, UUID category, String price) throws Exception {
+        String id = UUID.randomUUID().toString();
+        String fields = "\"name\":\"Recovery cart item %s\",\"brandName\":null,\"genericName\":null,\"manufacturer\":null,"
+                .formatted(id) + "\"dosageForm\":null,\"saleUnit\":\"1 piece\",\"description\":null,\"categoryId\":\""
+                + category + "\",\"requireValidation\":false";
+        var draft = api.send("POST", "/api/staff/products", bearerJson(admin.token()),
+                "{\"id\":\"" + id + "\",\"kind\":\"EQUIPMENT\"," + fields + "}");
+        assertThat(draft.statusCode()).isEqualTo(201);
+        var priced = api.send("PUT", "/api/staff/products/" + id + "/pricing", bearerJson(admin.token()),
+                "{\"sellingPrice\":\"%s\",\"mrp\":null,\"version\":%s}".formatted(price, json(draft).get("version")));
+        assertThat(priced.statusCode()).isEqualTo(200);
+        var listed = api.send("PUT", "/api/staff/products/" + id, bearerJson(admin.token()),
+                "{" + fields + ",\"active\":true,\"version\":" + json(priced).get("version") + "}");
+        assertThat(listed.statusCode()).isEqualTo(200);
+        return id;
+    }
+
+    /** The account cart's lines as {@code productId x quantity}, in stored order. */
+    @SuppressWarnings("unchecked")
+    private List<String> cartLines(String token) throws Exception {
+        var response = api.send("GET", "/api/user/me/cart", Map.of("Authorization", "Bearer " + token), null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var cart = (Map<String, Object>) json(response).get("cart");
+        return ((List<Map<String, Object>>) cart.get("lines")).stream()
+                .map(line -> line.get("productId") + "x" + line.get("quantity")).toList();
+    }
+
+    private static Map<String, String> bearerJson(String token) {
+        return Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json");
+    }
 
     /** The whole users row as text: password verifier, contacts, versions and state. */
     static String userRow(AuthApi api, AuthApi.User user) throws Exception {

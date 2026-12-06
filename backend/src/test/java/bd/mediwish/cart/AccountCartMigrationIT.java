@@ -27,11 +27,11 @@ class AccountCartMigrationIT {
 
     // M-1
     @Test
-    void theWholeChangelogInstallsBothEmptyTablesLast() throws Exception {
+    void theWholeChangelogInstallsBothEmptyTables() throws Exception {
         try (var database = TestDatabase.create()) {
             migrate(database, false);
-            assertThat(database.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1",
-                    row -> row.getString(1))).containsExactly(CHANGESET);
+            assertThat(database.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET))
+                    .isOne();
             assertThat(database.single("SELECT count(*) FROM cart_lines", Long.class)).isZero();
             assertThat(database.single("SELECT count(*) FROM cart_merges", Long.class)).isZero();
             assertThat(database.query("SELECT column_name || ':' || data_type || ':' || is_nullable FROM "
