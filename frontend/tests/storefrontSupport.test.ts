@@ -2,7 +2,7 @@ import type { APIResponse } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import {
   badgeText, canonical, copyPattern, normalizedMain, publicDetailsKeys, publicProductKeys, expectPublicCard, expectPublicCategoryPage, expectPublicJson, expectPublicNotFound,
-  expectPublicPrice, expectPublicProduct, firstCategories, malformedIds, normalizedText, orderedNames, pageCount, pageOf,
+  completeLogLines, expectPublicPrice, expectPublicProduct, firstCategories, hasStatusLog, malformedIds, normalizedText, orderedNames, pageCount, pageOf,
   pageTitle, paisa, productCount, publicOrder, showsMrp, taka, withoutProductId, type PublicCard, type PublicPriceView,
   type PublicProduct,
 } from './browser/storefrontSupport';
@@ -163,5 +163,35 @@ describe('Ticket 17 public contract guards', () => {
     }
     await expect(expectPublicNotFound(reply({ ...body, detail: 'inactive' }, 404))).rejects.toThrow();
     await expect(expectPublicNotFound(reply(body, 400))).rejects.toThrow();
+  });
+});
+
+describe('API log reading', () => {
+  const line = (requestId: string, message: string) => JSON.stringify({ requestId, message, log: { level: 'INFO' } });
+  const done = line('req-1', 'HTTP response status=200');
+
+  it('keeps only complete lines', () => {
+    expect(completeLogLines('')).toBe('');
+    expect(completeLogLines('{"a":')).toBe('');
+    expect(completeLogLines(`${done}\n{"requestId":"req-2","mess`)).toBe(`${done}\n`);
+    expect(completeLogLines(`${done}\r\n`)).toBe(`${done}\r\n`);
+  });
+
+  it('finds the correlated status line once it is complete', () => {
+    expect(hasStatusLog(`Started\n${done}\n`, 'req-1', 200)).toBe(true);
+    expect(hasStatusLog(`${done}\r\n`, 'req-1', 200)).toBe(true);
+    // The last line is still being written: no parse error, and not counted until its newline arrives.
+    expect(hasStatusLog(`Started\n${done.slice(0, 20)}`, 'req-1', 200)).toBe(false);
+    expect(hasStatusLog(`Started\n${done}`, 'req-1', 200)).toBe(false);
+  });
+
+  it('requires the same request id and status', () => {
+    expect(hasStatusLog(`${done}\n`, 'req-2', 200)).toBe(false);
+    expect(hasStatusLog(`${done}\n`, 'req-1', 204)).toBe(false);
+    expect(hasStatusLog(`${line('req-1', 'HTTP request')}\n`, 'req-1', 200)).toBe(false);
+  });
+
+  it('still rejects a malformed complete JSON line', () => {
+    expect(() => hasStatusLog('{"requestId":\n', 'req-1', 200)).toThrow(SyntaxError);
   });
 });

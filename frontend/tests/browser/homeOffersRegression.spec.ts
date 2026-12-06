@@ -3,7 +3,7 @@ import { discountApi, discountDraft } from './discountSupport';
 import { discountedProducts, homeOffers, offerProduct, offersRead, resetOffers } from './homeOffersSupport';
 import {
   apiLog, expectPublicJson, expectPublicNotFound, injection, openStorefront, publicApi, serverHtml, storefront,
-  watchForInjection,
+  hasStatusLog, watchForInjection,
 } from './storefrontSupport';
 import { apiUrl } from './testApi';
 
@@ -127,10 +127,7 @@ test('E2E-18-15 the offers list and home HTML expose public fields only and trea
     let log = '';
     await expect.poll(() => {
       log = apiLog();
-      return log.split(/\r?\n/).filter((line) => line.startsWith('{')).some((line) => {
-        const record = JSON.parse(line) as { requestId?: string; message?: string };
-        return record.requestId === requestId && record.message === 'HTTP response status=200';
-      });
+      return hasStatusLog(log, requestId, 200);
     }, { message: 'the offers read has its correlated status log', timeout: 10_000 }).toBe(true);
     expect(log.includes(risky.name), 'the Product name in the API log').toBe(false);
     expect(log.includes(category.name), 'the Category name in the API log').toBe(false);

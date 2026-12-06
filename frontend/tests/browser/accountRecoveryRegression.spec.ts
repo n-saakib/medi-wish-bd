@@ -8,6 +8,7 @@ import {
 } from './accountRecoverySupport';
 import { ApiSession } from './apiSession';
 import { encodedForms, urlScanText } from './profileSupport';
+import { hasStatusLog } from './storefrontSupport';
 import { signIn, signedInAdmin, signedInModerator } from './support';
 import { apiLogPath, apiUrl } from './testApi';
 
@@ -121,10 +122,18 @@ test('E2E-07-11 codes, passwords and contacts stay out of logs, records, storage
       await adminRecord.settled();
       await customerRecord.settled();
       const calls = [...adminRecord.calls, ...customerRecord.calls];
-      const logText = readFileSync(apiLogPath).subarray(logOffset).toString('utf8');
+      const completion = completionPosts(calls).find((call) => call.status === 204);
+      expect(completion?.requestId, 'the completing POST carried an X-Request-ID').toBeTruthy();
+      let logText = '';
+      // Positive controls: each surface was really read, so an absence below means something. The API logs a
+      // request's status after answering it, so wait for the completion's correlated line. The whole log is
+      // searched because `logOffset` may fall inside a line; the request id is unique to this journey.
+      await expect.poll(() => {
+        const log = readFileSync(apiLogPath);
+        logText = log.subarray(logOffset).toString('utf8');
+        return hasStatusLog(log.toString('utf8'), completion!.requestId!, 204);
+      },{ message: 'the API log has the completion’s correlated status line', timeout: 10_000 }).toBe(true);
       const records = recordTablesText();
-      // Positive controls: each surface was really read, so an absence below means something.
-      expect(logText.length > 0, 'the API log has new lines').toBe(true);
       expect(['ACCOUNT_RECOVERY_CODE_FAILED', 'ACCOUNT_RECOVERY_COMPLETED'].every((type) => records.includes(type)),
         'the record text holds this journey’s audit rows').toBe(true);
       expect(stored.includes('MW_REFRESH='), 'browser storage holds the Admin refresh cookie').toBe(true);
