@@ -5,6 +5,7 @@ import {
   horizontalOverflow, isCartMerge, isCartRead, isLineCommand, openCart, productCart, recordAccountCart, repriceProduct,
   seedCartProduct, signInWithCart, storedAccountCart, storedQuantities, test, watchPageErrors,
 } from './cartSupport';
+import { cartCheckout } from './checkoutSupport';
 import { assertAwayFromDhakaMidnight } from './discountSupport';
 import { setAccountState } from './profileSupport';
 import { copyText, expectTallTargets, hasFocusRing, word } from './searchSupport';
@@ -22,7 +23,7 @@ const t7 = (...extra: string[]) => ({ tag: ['@t24', '@t24-T7', '@a11y', ...extra
 
 test.beforeEach(() => assertAwayFromDhakaMidnight());
 
-test('every notice fits at 320 px and 1280 px and is announced through one live region', t7('@t24-ui'),
+test('every notice fits at 320 px and 1280 px and is announced through one live region', t7('@t24-ui', '@cross-24-25'),
   async ({ page, actors, api }) => {
     const admin = await actors('admin');
     const category = await createCategory(admin, `Notices ${token()}`);
@@ -73,7 +74,8 @@ test('every notice fits at 320 px and 1280 px and is announced through one live 
         expect(box.x + box.width, `a notice ends inside the page at ${width} px`).toBeLessThanOrEqual(width + 1);
       }
       await expectTallTargets([ui.main]);
-      await expectTargets([ui.remove(capped.name), ui.decrease(capped.name), ui.increase(repriced.name)]);
+      await expectTargets([ui.remove(capped.name), ui.decrease(capped.name), ui.increase(repriced.name),
+        cartCheckout(page).checkout]);
     }
   });
 
@@ -139,7 +141,7 @@ test('a failed cart read and a failed merge are alerts whose Try again works by 
     });
   });
 
-test('a closing account\'s controls are aria-disabled, stay focusable and the reason is text', t7('@t24-ui', '@cross-11-24'),
+test('a closing account\'s controls are aria-disabled, stay focusable and the reason is text', t7('@t24-ui', '@cross-11-24', '@cross-24-25'),
   async ({ page, actors, api }) => {
     const admin = await actors('admin');
     const category = await createCategory(admin, `Closing ${token()}`);
@@ -152,10 +154,12 @@ test('a closing account\'s controls are aria-disabled, stay focusable and the re
     await page.setViewportSize({ width: 320, height: 800 });
     await openCart(page);
     await expect.poll(() => ui.count(a.name)).toBe(2);
+    await expect(cartCheckout(page).checkout, 'positive control: an active cart offers Checkout').toBeVisible();
     setAccountState(customer.username, 'CLOSURE_REQUESTED');
     try {
       await ui.increase(a.name).click();
       await expect(more.closing).toBeVisible();
+      await expect(cartCheckout(page).anyCheckoutLink, 'a closing cart offers no Checkout (Ticket 25 plan 7.1)').toHaveCount(0);
       const controls = [ui.decrease(a.name), ui.increase(a.name), ui.remove(a.name)];
       for (const control of controls) {
         await expect(control, 'the state is exposed to assistive technology').toHaveAttribute('aria-disabled', 'true');

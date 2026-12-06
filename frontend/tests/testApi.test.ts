@@ -5,7 +5,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import startTestApi, {
-  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, psql as executeSql, grantRole, makeSuperAdmin,
+  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, illustrativeDeliveryFee, psql as executeSql, grantRole, makeSuperAdmin,
   portShift, removeRole, rolledBackSql, sessionStates, tableFingerprints, testSchemaVariable, testStorageVariable,
 } from './browser/testApi';
 
@@ -269,6 +269,9 @@ describe('startTestApi', () => {
     expect(env?.APP_STORAGE_PROVIDER).toBe('local');
     expect(path.isAbsolute(String(env?.APP_STORAGE_LOCAL_ROOT))).toBe(true);
     expect(env?.APP_STORAGE_NAMESPACE).toBe(`test-browser-${String(role).slice('mw_browser_'.length)}`);
+    // Ticket 25: the API refuses to start without a Delivery Fee; the run sets only the illustrative one.
+    expect(illustrativeDeliveryFee).toBe('17.25');
+    expect(env?.APP_CHECKOUT_DELIVERY_FEE).toBe(illustrativeDeliveryFee);
     expect(directory).toBe(path.join(String(env?.APP_STORAGE_LOCAL_ROOT), String(env?.APP_STORAGE_NAMESPACE)));
     expect(env?.[testStorageVariable]).toBeUndefined();
     expect(mkdirSync).toHaveBeenCalledExactlyOnceWith(directory, { recursive: true });

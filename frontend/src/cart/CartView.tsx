@@ -5,10 +5,12 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOptionalSession } from '../auth/SessionProvider';
 import { ProductImage } from '../catalog/ProductImage';
+import { useDeliveryFee, type DeliveryFee } from '../checkout/useDeliveryFee';
 import type { SeenPrice } from '../lib/accountCart';
 import type { ApiClientOptions } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { nextDhakaMidnight, requestCartQuote, type CartQuote, type QuoteRequestLine } from '../lib/cartQuote';
+import { checkoutTotal } from '../lib/checkout';
 import { imageAlt } from '../lib/productImages';
 import type { PublicImage } from '../lib/publicCards';
 import { Alert } from '../shell/Alert';
@@ -66,7 +68,9 @@ export function CartView({ api }: { api?: ApiClientOptions }) {
   const account = session !== null && session.profile !== null && !session.signingOut;
   // While the session restores, an empty tab cart may belong to a signed-in Customer: show loading, not "empty".
   const restoring = session !== null && session.restoring;
-  return account ? <AccountCartView generation={session.generation} /> : <GuestCartView api={api} restoring={restoring} />;
+  return account
+    ? <AccountCartView generation={session.generation} api={api} />
+    : <GuestCartView api={api} restoring={restoring} />;
 }
 
 type StepperProps = {
@@ -135,10 +139,23 @@ function CartLineItem({ productId, name, meta, image, linked, total, unavailable
   );
 }
 
-function CartSummary({ totals, children }: { totals: { items: string; saving: string } | null; children?: ReactNode }) {
+type SummaryProps = {
+  totals: { items: string; saving: string } | null;
+  fee: DeliveryFee;
+  /** The cart may go to checkout: an available line, nothing pending, not closing. The fee must be loaded too. */
+  checkout: boolean;
+  children?: ReactNode;
+};
+
+/**
+ * Items, You save, Delivery and Total, then **Checkout** (Ticket 25 §7.1). Delivery, Total and **Checkout** show only
+ * with the items total; while the fee loads or after it failed, Delivery says so and Total and **Checkout** are absent.
+ */
+function CartSummary({ totals, fee, checkout, children }: SummaryProps) {
   const t = useTranslations('cart');
   const tStore = useTranslations('storefront');
   const currency = tStore('currency');
+  const deliveryFee = fee.failed ? null : fee.fee;
   return (
     <aside className="card sticky" aria-label={t('summary')}>
       <div className="card-body totals" aria-busy={totals ? undefined : true}>
@@ -146,6 +163,18 @@ function CartSummary({ totals, children }: { totals: { items: string; saving: st
           <>
             <div><span>{t('items')}</span><strong>{formatTaka(totals.items, currency)}</strong></div>
             <div className="save"><span>{t('youSave')}</span><span>{formatTaka(totals.saving, currency)}</span></div>
+            <div>
+              <span>{t('delivery')}</span>
+              {deliveryFee !== null
+                ? <span>{formatTaka(deliveryFee, currency)}</span>
+                : <span className="muted small">{t(fee.failed ? 'deliveryFailed' : 'loading')}</span>}
+            </div>
+            {deliveryFee !== null && (
+              <div className="grand"><span>{t('total')}</span><span>{formatTaka(checkoutTotal(totals.items, deliveryFee), currency)}</span></div>
+            )}
+            {deliveryFee !== null && checkout && (
+              <Link className="btn btn-primary btn-block mt-8" href="/checkout">{t('checkout')}</Link>
+            )}
           </>
         ) : <p className="muted mb-0">{t('loading')}</p>}
         {children}
@@ -219,6 +248,7 @@ function GuestCartView({ api, restoring = false }: { api?: ApiClientOptions; res
   const midnightRequote = useRef<{ pricedOn: string; retries: number } | null>(null);
 
   const hasLines = lines !== null && lines.length > 0;
+  const fee = useDeliveryFee(api, hasLines);
   const requestKey = hasLines ? JSON.stringify(lines.map(({ productId, quantity }) => ({ productId, quantity }))) : '';
   const key = requestKey === '' ? '' : `${attempt}:${requestKey}`;
   // Each change of key starts a new generation, even when the key returns to an earlier value.
@@ -356,7 +386,8 @@ function GuestCartView({ api, restoring = false }: { api?: ApiClientOptions; res
           </div>
         </section>
         {!failed && (
-          <CartSummary totals={settled && quote ? quote.summary : null}>
+          <CartSummary totals={settled && quote ? quote.summary : null} fee={fee}
+            checkout={settled && quote !== null && quote.summary.availableLines > 0}>
             <p className="cart-prompt small muted center mb-0">
               {t.rich('signInToSave', { link: (chunks) => <Link href="/sign-in">{chunks}</Link> })}
             </p>
@@ -392,10 +423,11 @@ function unseenKey(cart: CartQuote | null, seen: SeenPrice[]): string {
  * the one notice region. A line no longer sold keeps the name this page last saw (else a neutral name) and offers only
  * Remove. The cart is read again at the Asia/Dhaka midnight after its priced date.
  */
-function AccountCartView({ generation }: { generation: number }) {
+function AccountCartView({ generation, api }: { generation: number; api?: ApiClientOptions }) {
   const t = useTranslations('cart');
   const tStore = useTranslations('storefront');
   const store = useAccountCart();
+  const fee = useDeliveryFee(api, store.generation === generation && (store.lines?.length ?? 0) > 0);
   const merge = useMergeNotice();
   const [notices, setNotices] = useState<Record<string, Notice>>({});
   const [noticedCart, setNoticedCart] = useState<CartQuote | null>(null);
@@ -526,7 +558,8 @@ function AccountCartView({ generation }: { generation: number }) {
             })}
           </div>
         </section>
-        <CartSummary totals={store.pending ? null : cart.summary} />
+        <CartSummary totals={store.pending ? null : cart.summary} fee={fee}
+          checkout={!store.pending && !store.closing && cart.summary.availableLines > 0} />
       </div>
     </main>
   );

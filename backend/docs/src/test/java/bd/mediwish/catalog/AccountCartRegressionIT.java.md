@@ -14,4 +14,6 @@ Ticket 24 T6 backend regression, security and recovery guards for `/api/user/me/
 | Rec-2 | A cart with a seen price and a merge survives `restart()` on the same schema: the GET body is equal and the merge replays with `replayed: true` and the stored lists. |
 | Rec-3 | A second application reaches the schema through `health.DisconnectableTcpProxy`. While cut, GET and merge answer the bounded `500 INTERNAL_ERROR` (`no-store`, no cookie, no Product or merge id) and no merge is recorded; after reconnect the same merge id is retried until `200`, applies once (`replayed: false`, quantities once, one `cart_merges` row) and then replays. |
 
+Ticket 25 adds 3 tests (10 in all) for [`CheckoutCart`](../../../../../main/java/bd/mediwish/cart/CheckoutCart.java.md): an account placement empties the cart but keeps `cart_merges`, the addresses and the `users` row; `empty` inside a transaction removes only the given User's lines; and `lines`/`empty` without a transaction throw `IllegalTransactionStateException` (propagation `MANDATORY`).
+
 Concurrency (C-1 to C-3) and Rec-1 live in [`ConcurrentAccountCartIT`](ConcurrentAccountCartIT.java.md); the T5 contract in [`AccountCartIT`](AccountCartIT.java.md).

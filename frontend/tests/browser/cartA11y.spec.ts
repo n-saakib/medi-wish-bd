@@ -5,6 +5,7 @@ import {
   horizontalOverflow, isInside, openCart, productCart, quoteResponseWhere, seedCartProduct, storedQuantities,
   watchPageErrors, test, waitForHydration,
 } from './cartSupport';
+import { cartCheckout } from './checkoutSupport';
 import { assertAwayFromDhakaMidnight, discountApi, discountDraft } from './discountSupport';
 import { homeOffers, resetOffers } from './homeOffersSupport';
 import { copyText, expectTallTargets, hasFocusRing, openSearch, searchResponse, searchUi, typeQuery, word } from './searchSupport';
@@ -154,7 +155,7 @@ test('a failed quote is announced as an alert and Try again is reachable with a 
     await expectTargets([ui.headerLink]);
   });
 
-test('/cart puts the summary below the lines at 320 px and beside them at 1280 px', t7('@t23-ui'),
+test('/cart puts the summary below the lines at 320 px and beside them at 1280 px', t7('@t23-ui', '@cross-23-25'),
   async ({ page, actors }) => {
     const admin = await actors('admin');
     const category = await createCategory(admin, `Layout ${token()}`);
@@ -180,6 +181,11 @@ test('/cart puts the summary below the lines at 320 px and beside them at 1280 p
       }
       await expectTallTargets([ui.main]);
       await expectTargets([ui.remove(a.name), ui.decrease(b.name), ui.increase(b.name)]);
+      // Ticket 25 (plan 7.1): the Checkout link is a 44 px target, reachable by Tab, with the amber focus ring.
+      const checkout = cartCheckout(page).checkout;
+      await expectTargets([checkout]);
+      await tabTo(page, checkout);
+      expect(await hasFocusRing(checkout), 'amber focus ring on Checkout').toBe(true);
     }
   });
 

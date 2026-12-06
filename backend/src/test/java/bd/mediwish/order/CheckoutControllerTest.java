@@ -1,0 +1,181 @@
+package bd.mediwish.order;
+
+import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
+import bd.mediwish.testsupport.TestAuthSettings;
+import bd.mediwish.user.AccountClosingException;
+import bd.mediwish.user.UserProfile;
+import bd.mediwish.user.UserRole;
+import bd.mediwish.web.WebTestFixtures;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.List;
+import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+/** Ticket 25 U-B20 and U-B21: the four checkout routes over a mocked service (contract 4.1 to 4.4). */
+class CheckoutControllerTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String BINDING = "AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB";
+    private static final PlacementOutcome.OrderSummary ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
+            Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("189.00"), new BigDecimal("6.00"),
+            new BigDecimal("17.25"), new BigDecimal("206.25"));
+    private final UUID owner = UUID.randomUUID();
+    private final CheckoutService checkout = mock(CheckoutService.class);
+    private MockMvc mvc;
+
+    @BeforeEach
+    void start() {
+        var principal = new CurrentUser(owner, UUID.randomUUID(),
+                new UserProfile("synthetic", "01700000000", null, UserRole.MODERATOR), Set.of(UserRole.MODERATOR),
+                Set.of("ROLE_MODERATOR"));
+        SecurityContextHolder.getContext()
+                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        mvc = WebTestFixtures.catalogMvc(new CheckoutController(checkout, new DeliveryFee("17.25"),
+                new GuestCheckoutCookie(TestAuthSettings.properties(true), new SecureRandom()), JSON));
+    }
+
+    @AfterEach
+    void stop() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // U-B20
+    @Test
+    void newOrdersAnswer201ReplaysAnswer200AndOnlyANewGuestOrderShowsThePassword() throws Exception {
+        when(checkout.placeForGuest(eq(GuestCheckoutCookie.hash(BINDING)), any()))
+                .thenReturn(PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ"), PlacementOutcome.replayed(ORDER));
+        when(checkout.placeForAccount(eq(owner), any()))
+                .thenReturn(PlacementOutcome.created(ORDER), PlacementOutcome.replayed(ORDER));
+
+        JsonNode created = json(perform(guest(body())), 201, false);
+        assertThat(created.propertyNames()).containsExactly("order", "replayed", "guestPassword");
+        assertThat(created.get("order").toString()).isEqualTo("{\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\","
+                + "\"paymentMethod\":\"COD\",\"placedAt\":\"2026-12-06T09:15:30.123456Z\",\"summary\":{\"items\":\"189.00\","
+                + "\"saving\":\"6.00\",\"deliveryFee\":\"17.25\",\"total\":\"206.25\"}}");
+        assertThat(created.get("replayed").booleanValue()).isFalse();
+        assertThat(created.get("guestPassword").asString()).isEqualTo("H4F7-PQ2M-X9QZ");
+        JsonNode guestReplay = json(perform(guest(body())), 200, false);
+        assertThat(guestReplay.propertyNames()).containsExactly("order", "replayed");
+        assertThat(guestReplay.get("replayed").booleanValue()).isTrue();
+
+        JsonNode account = json(perform(account(body())), 201, false);
+        assertThat(account.propertyNames()).containsExactly("order", "replayed");
+        assertThat(account.get("order")).isEqualTo(created.get("order"));
+        assertThat(json(perform(account(body())), 200, false).get("replayed").booleanValue()).isTrue();
+    }
+
+    @Test
+    void theFeeReadAndTheBindingAnswerAsSpecified() throws Exception {
+        JsonNode fee = json(perform(get("/api/checkout/delivery-fee")), 200, false);
+        assertThat(fee.toString()).isEqualTo("{\"deliveryFee\":\"17.25\"}");
+
+        var binding = perform(post("/api/checkout/guest-binding"));
+        assertThat(binding.getStatus()).isEqualTo(204);
+        assertThat(binding.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(binding.getHeaders("Set-Cookie")).singleElement().asString()
+                .startsWith("MW_GUEST_CHECKOUT=").contains("HttpOnly", "Path=/api/checkout");
+        assertThat(binding.getContentAsString()).isEmpty();
+        verifyNoInteractions(checkout);
+    }
+
+    @Test
+    void badBodiesAndAMissingBindingAreRefusedBeforeTheService() throws Exception {
+        for (String body : new String[] {"", "{", "null", "[]", "{}", body().replace("\"COD\"", "\"ONLINE\""),
+                body().replace("}", ",\"price\":\"1.00\"}")}) {
+            envelope(perform(guest(body)), 400, "INVALID_REQUEST", null);
+            envelope(perform(account(body)), 400, "INVALID_REQUEST", null);
+        }
+        envelope(perform(post("/api/checkout/guest-orders").contentType(MediaType.APPLICATION_JSON).content(body())),
+                403, "ACCESS_DENIED", null);
+        envelope(perform(post("/api/checkout/guest-orders").cookie(new Cookie(GuestCheckoutCookie.NAME, BINDING),
+                new Cookie(GuestCheckoutCookie.NAME, BINDING)).contentType(MediaType.APPLICATION_JSON).content(body())),
+                403, "ACCESS_DENIED", null);
+        // The binding is checked before the body is read: no binding plus an unreadable body is still 403.
+        for (String unreadable : new String[] {"", "{"}) {
+            envelope(perform(post("/api/checkout/guest-orders").contentType(MediaType.APPLICATION_JSON)
+                    .content(unreadable)), 403, "ACCESS_DENIED", null);
+        }
+        var plain = perform(post("/api/user/me/orders").contentType(MediaType.TEXT_PLAIN).content(body()));
+        assertThat(plain.getStatus()).isEqualTo(415);
+        verifyNoInteractions(checkout);
+    }
+
+    // U-B21
+    @Test
+    void theNewRefusalsMapToTheirCodesAndOnlyTheConflictAddsTheTrackingNumber() throws Exception {
+        var messages = ResourceBundle.getBundle("messages");
+        when(checkout.placeForAccount(eq(owner), any())).thenThrow(new CheckoutChangedException(),
+                new PlacementConflictException("MW-7K3Q-92XD"), new AccountClosingException());
+
+        envelope(perform(account(body())), 409, "CHECKOUT_CHANGED", "Your cart changed: a price, offer or Product is "
+                + "different now. Review the total and place your order again.");
+        JsonNode conflict = json(perform(account(body())), 409, false);
+        assertThat(conflict.propertyNames()).containsExactly("code", "message", "requestId", "trackingNumber");
+        assertThat(conflict.get("code").asString()).isEqualTo("PLACEMENT_CONFLICT");
+        assertThat(conflict.get("message").asString())
+                .isEqualTo("This order request was already used with different details.");
+        assertThat(conflict.get("trackingNumber").asString()).isEqualTo("MW-7K3Q-92XD");
+        envelope(perform(account(body())), 409, "ACCOUNT_CLOSING", messages.getString("error.ACCOUNT_CLOSING"));
+        assertThat(messages.getString("error.PLACEMENT_CONFLICT"))
+                .isEqualTo("This order request was already used with different details.");
+    }
+
+    private static String body() {
+        return "{\"placementId\":\"6f1c2d1e-5b8a-4c51-9a55-0d3e7f2c9b10\",\"paymentMethod\":\"COD\","
+                + "\"lines\":[{\"productId\":\"0d7f6a1e-1b2c-4d3e-8f40-5a6b7c8d9ea1\",\"quantity\":2}],"
+                + "\"address\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01712345678\","
+                + "\"addressLine\":\"House 12\",\"city\":\"Dhaka\"},\"expectedTotal\":\"206.25\"}";
+    }
+
+    private static RequestBuilder guest(String body) {
+        return post("/api/checkout/guest-orders").cookie(new Cookie(GuestCheckoutCookie.NAME, BINDING))
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static RequestBuilder account(String body) {
+        return post("/api/user/me/orders").contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletResponse perform(RequestBuilder request) throws Exception {
+        return mvc.perform(request).andReturn().getResponse();
+    }
+
+    private static JsonNode json(MockHttpServletResponse response, int status, boolean cookie) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        if (!cookie) assertThat(response.getHeader("Set-Cookie")).isNull();
+        return JSON.readTree(response.getContentAsString());
+    }
+
+    private static void envelope(MockHttpServletResponse response, int status, String code, String message)
+            throws Exception {
+        JsonNode body = json(response, status, false);
+        assertThat(Set.copyOf(body.propertyNames())).containsExactlyInAnyOrder("code", "message", "requestId");
+        assertThat(body.get("code").asString()).isEqualTo(code);
+        if (message != null) assertThat(body.get("message").asString()).isEqualTo(message);
+    }
+}

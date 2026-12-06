@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public final class TestApplication implements AutoCloseable {
     public static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-    private final Map<String, Object> properties;
+    private Map<String, Object> properties;
     private final Class<?>[] sources;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private ConfigurableApplicationContext context;
@@ -46,6 +46,14 @@ public final class TestApplication implements AutoCloseable {
     public void restart() {
         context.close();
         run();
+    }
+
+    /** Restarts with some properties changed, as an operator would between deployments; the schema is kept. */
+    public void restart(Map<String, Object> changes) {
+        var changed = new java.util.HashMap<>(properties);
+        changed.putAll(changes);
+        properties = Map.copyOf(changed);
+        restart();
     }
 
     /**

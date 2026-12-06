@@ -43,3 +43,5 @@ E2E-12-06,20,53,55,56,65,73,94 use `captureAddressJson` to transparently forward
 E2E-12-73 and E2E-12-76 scope their application-wide alert counts to the union of main-content and dialog alerts. The union retains portal dialogs and deduplicates dialogs nested in main while excluding the framework route announcer. Exact bounded dialog errors and whole-body diagnostic scans remain required.
 
 E2E-12-73 clicks the stable dialog submit element natively while Reload is held, then submits the form directly. The submit locator remains available when the accessible name changes to Saving, so these attempts occur before the held read's timeout. Exactly one mutation intent and unchanged durable state remain required before releasing the read.
+
+Ticket 25 (`@cross-12-25`, added 2026-12-06): E2E-12-14 first places an Order for the Customer through the API (`placeAccountOrderThroughApi`), so the all-table fingerprint covers `orders`, `order_lines` and `outbox_events` with rows in them; adding, editing and removing addresses must leave them unchanged (the Order holds an address snapshot). Fails until Ticket 25 exists.

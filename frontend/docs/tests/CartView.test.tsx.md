@@ -13,4 +13,6 @@ Mounted jsdom coverage for [`CartView`](../src/cart/CartView.tsx.md) (Ticket 23)
 - U-F46 the Remove icon button and focus after Remove; the stepper bounds; a focused stepper button that disables itself hands focus to the other one.
 - U-F50 tab visibility and the Asia/Dhaka midnight (plus the 5 s margin) each re-quote once, and an empty cart adds no tab listener and arms no timer; a device clock 30 days behind the API arms no midnight re-quote; a midnight re-quote answering the same `pricedOn` retries each minute at most 10 times and stops once `pricedOn` moves; a `pricedOn` already past arms no timer; emptying the cart cancels the timer.
 
+**Ticket 25 U-F13.** A `/api/checkout/delivery-fee` route answers at once, is held, or fails. U-F36 now expects Delivery ৳17.25, the Total and the Checkout link; a separate group covers the ready summary, Total and Checkout hidden while the fee is held or failed and while the quote is pending, no link without an AVAILABLE line, and no fee read for an empty cart.
+
 **Ticket 24.** U-F36 now expects no checkout, delivery or total wording (`/Checkout|Delivery|Total/`) rather than no "Sign in", because the guest summary now offers **Sign in**. The signed-in view is covered in [`accountCartView.test.tsx`](accountCartView.test.tsx.md).

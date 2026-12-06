@@ -34,6 +34,9 @@ let pricedOn: string;
 /** auto: answer at once from `catalog`; held: queue each request until the test answers it; deaf: as held, but abort is ignored. */
 let mode: 'auto' | 'held' | 'deaf';
 let pending: Pending[];
+/** The Delivery Fee route (Ticket 25): answers at once, is held until `feeAnswer` settles, or fails. */
+let feeMode: 'auto' | 'held' | 'fail';
+let feeAnswer: ReturnType<typeof deferred<Response>>;
 let api: ReturnType<typeof apiRoutes>;
 let root: Root | undefined;
 let container: HTMLElement;
@@ -56,7 +59,14 @@ beforeEach(() => {
   pricedOn = '2026-12-04';
   mode = 'auto';
   pending = [];
+  feeMode = 'auto';
+  feeAnswer = deferred<Response>();
   api = apiRoutes({
+    '/api/checkout/delivery-fee': () => {
+      if (feeMode === 'auto') return Response.json({ deliveryFee: '17.25' });
+      if (feeMode === 'fail') return Response.json({ code: 'INTERNAL_ERROR', message: 'x', requestId: 'r' }, { status: 500 });
+      return feeAnswer.promise;
+    },
     '/api/cart/quote': async (request) => {
       const { lines } = await request.clone().json() as { lines: QuoteLines };
       if (mode === 'auto') return Response.json(cartQuoteBody(lines, catalog, pricedOn));
@@ -196,8 +206,10 @@ describe('CartView prices', () => {
     const img = lineOf('Cetrizol 10')?.querySelector('img');
     expect(img?.getAttribute('src')).toContain('2e7a9c11-5b3d-4f8e-a0c2-9d8e7f6a5b01.png');
     expect(img?.getAttribute('alt')).toBe('Front of Cetrizol');
-    // Ticket 24 (E18) adds the guest prompt "Sign in to save your cart"; before it this case refused "Sign in" too.
-    expect(text()).not.toMatch(/Checkout|Delivery|Total/);
+    // Ticket 25 adds Delivery (the fee read), Total (items + fee, in paisa) and the Checkout link.
+    expect(summary()?.textContent).toMatch(/Delivery\s*৳17\.25/);
+    expect(summary()?.querySelector('.grand')?.textContent).toMatch(/Total\s*৳2,239\.47/);
+    expect(summary()?.querySelector('a[href="/checkout"]')?.textContent).toBe('Checkout');
   });
 
   it('U-F37 a price change notice stays for the visit, keeps the first "was", saves seenPrice and goes with its line', async () => {
@@ -650,5 +662,76 @@ describe('CartView freshness (D7, U-F50)', () => {
     expect(vi.getTimerCount(), 'nothing armed for a midnight 30 days away').toBe(0);
     await advance(10 * 60 * 1000);
     expect(quoteCount()).toBe(1);
+  });
+});
+
+describe('CartView Delivery, Total and Checkout (Ticket 25 U-F13)', () => {
+  const grand = () => summary()?.querySelector('.grand') ?? null;
+  const checkoutLink = () => container.querySelector('a[href="/checkout"]');
+
+  it('U-F13 shows Delivery = the fee, Total = items + fee and the Checkout link once quote and fee are in', async () => {
+    setCart([cetrizol(2)]);
+    await render();
+    await advance(300);
+    expect(summary()?.textContent).toMatch(/Items\s*৳54\.00/);
+    expect(summary()?.textContent).toMatch(/Delivery\s*৳17\.25/);
+    expect(grand()?.textContent).toMatch(/Total\s*৳71\.25/);
+    expect(checkoutLink()?.textContent).toBe('Checkout');
+    expect(checkoutLink()?.className).toContain('btn-primary');
+    expect(container.querySelector('.cart-prompt'), 'the guest keeps the sign-in prompt').not.toBeNull();
+    expect(api.paths().filter((path) => path === '/api/checkout/delivery-fee')).toHaveLength(1);
+  });
+
+  it('U-F13 while the fee loads Delivery says so; Total and Checkout wait for it', async () => {
+    feeMode = 'held';
+    setCart([cetrizol()]);
+    await render();
+    await advance(300);
+    expect(summary()?.textContent).toMatch(/Delivery\s*Updating prices…/);
+    expect(grand()).toBeNull();
+    expect(checkoutLink()).toBeNull();
+    feeAnswer.resolve(Response.json({ deliveryFee: '17.25' }));
+    await flush();
+    expect(grand()?.textContent).toMatch(/Total\s*৳44\.25/);
+    expect(checkoutLink()).not.toBeNull();
+  });
+
+  it('U-F13 a failed fee read keeps Delivery with a failure line and no amount, Total or Checkout', async () => {
+    feeMode = 'fail';
+    setCart([cetrizol()]);
+    await render();
+    await advance(300);
+    expect(summary()?.textContent).toMatch(/Items\s*৳27\.00/);
+    expect(summary()?.textContent).toContain('Delivery');
+    expect(summary()?.textContent).toContain('Couldn\'t load the delivery fee.');
+    expect(summary()?.textContent).not.toContain('৳17.25');
+    expect(grand()).toBeNull();
+    expect(checkoutLink()).toBeNull();
+  });
+
+  it('U-F13 while a quote is pending neither Total nor Checkout shows', async () => {
+    setCart([cetrizol()]);
+    await render();
+    await advance(300);
+    expect(checkoutLink()).not.toBeNull();
+    mode = 'held';
+    await click(button('Increase quantity of Cetrizol 10'));
+    await flush();
+    expect(summary()?.getAttribute('aria-busy')).toBe('true');
+    expect(grand()).toBeNull();
+    expect(checkoutLink()).toBeNull();
+  });
+
+  it('U-F13 a cart with no available line offers no Checkout; an empty cart reads no fee', async () => {
+    delete catalog[idA];
+    setCart([cetrizol()]);
+    await render();
+    await advance(300);
+    expect(summary()?.textContent).toMatch(/Delivery\s*৳17\.25/);
+    expect(checkoutLink()).toBeNull();
+    await click(button('Remove Cetrizol 10'));
+    await flush();
+    expect(text()).toContain('Your cart is empty');
+    expect(api.paths().filter((path) => path === '/api/checkout/delivery-fee')).toHaveLength(1);
   });
 });

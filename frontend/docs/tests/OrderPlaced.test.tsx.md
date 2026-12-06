@@ -1,0 +1,10 @@
+# `tests/OrderPlaced.test.tsx`
+
+Source: [`tests/OrderPlaced.test.tsx`](../../tests/OrderPlaced.test.tsx)
+
+## Purpose
+
+Mounted jsdom coverage of [`OrderPlaced`](../src/checkout/OrderPlaced.tsx.md) inside the real providers.
+
+- U-F11 the heading receives focus; a new guest Order shows the Tracking Number and password each in one `<code>` inside a `.secret-value` with **Copy**, and no `setItem` call contains the password; an account Order has no password; a replay and a conflict show "already placed" as plain text with only the Tracking Number (guest: support line; conflict: "Your cart was emptied.", no amount); `pagehide` and unmount remove the password from the DOM; **Copy** writes the Tracking Number and says "Tracking Number copied."; the two guest Copy buttons are named "Copy Tracking Number" and "Copy Password", and copying the password then announces "Password copied.".
+- U-F12 the save prompt shows the change notice and posts `{id, label: null, …draft, isDefault: false}`, then "Address saved." with the stale change notice gone; it is absent without a draft, for a guest and for a full book; `ADDRESS_BOOK_FULL` and `ADDRESS_CHANGE_LIMIT_REACHED` show their messages while the Order stays shown.

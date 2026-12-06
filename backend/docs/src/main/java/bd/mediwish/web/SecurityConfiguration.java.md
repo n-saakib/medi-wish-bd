@@ -65,3 +65,11 @@ Ticket 22 adds `Content-Disposition` as the only CORS exposed header, so the cro
 ## Ticket 24 account cart
 
 `USER_CART_READ` matches `GET /api/user/me/cart`; `USER_CART_COMMANDS` matches `PUT`/`DELETE /api/user/me/cart/lines/*`, `POST /api/user/me/cart/merges` and `PUT /api/user/me/cart/seen-prices`. Both are in `PROTECTED_ROUTES` (Bearer access token required, session and role rechecked on every request); the commands are also in `BEARER_COMMAND_ROUTES` (CSRF-exempt: a cross-site page cannot send the in-memory token) and in the first `AuthRequestBodyLimitFilter` list (16 KiB JSON, like the address commands). Authorization: `hasAnyRole(CUSTOMER, ADMIN, MODERATOR, DELIVERY_PERSON)`, so every signed-in role has its own cart. No other method or path under `/api/user/me/cart` is opened; they keep the deny-by-default answers observed on 2026-12-05: unlisted `GET` paths `401 AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer` (not a protected route, so the request stays anonymous even with a valid token), unlisted unsafe methods `403 ACCESS_DENIED` from the CSRF filter. `AccountCartSecurityTest` covers the matchers and the chain; `AccountCartIT` IT-9 and IT-10 cover them over HTTP.
+
+## Ticket 25 checkout
+
+- `USER_ORDER_COMMANDS` matches `POST /api/user/me/orders`. It is in `PROTECTED_ROUTES`, `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the first 16 KiB body limit, with `hasAnyRole(CUSTOMER, ADMIN, MODERATOR, DELIVERY_PERSON)` (S6).
+- `CHECKOUT_FEE` matches `GET /api/checkout/delivery-fee`: `permitAll`, no body.
+- `GUEST_CHECKOUT_COMMANDS` matches `POST /api/checkout/guest-binding` and `POST /api/checkout/guest-orders`: `permitAll` but **not** CSRF-ignored, so they need the `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header; bounded by the first body limit, so an oversized body is `400` before anything else. They are not protected routes, so a Bearer header is ignored there.
+
+Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest` covers the matchers and the chain; `CheckoutSecurityIT` covers them over HTTP.

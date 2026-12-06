@@ -366,3 +366,19 @@ Public catalog API (plan E14): to reuse the guest rules without copying them, `c
 - **Completion:** Argon2 runs before any lock. One transaction locks the User by username, then the live code. A wrong code is counted (the fifth ends it) and audited; an expired code is ended. A right code replaces only the password hash, completes the code, revokes every session (`account-recovery`) and is audited. Every failure is the same `400 RECOVERY_CODE_INVALID`, thrown after the outcome commits.
 - **Lock order:** `users`, then `current_password_attempt_limits`, then `account_recovery_checks`, then `user_sessions`.
 - **Privacy:** no code, password or contact is logged, audited or returned outside the one command response. Role, contacts, profile version and account state (closure included) are unchanged.
+
+## Ticket 25 COD checkout
+
+The new `bd.mediwish.order` feature package places one durable COD Order per placement identity `(scope, placementId)`. The scope is the User id for an account, or the SHA-256 of the `MW_GUEST_CHECKOUT` cookie for a guest. `order` depends on `catalog` (Product reads, `CurrentPrices`, the shared `PublicCartRequests.lines` rules), `address` (`AddressRules`, saved address reads), `user` (row lock, account state) and `cart` through its one public seam `cart.CheckoutCart`. None of them depends on `order`; `web` only maps its exceptions and routes.
+
+`CheckoutController` serves `GET /api/checkout/delivery-fee`, `POST /api/checkout/guest-binding`, `POST /api/checkout/guest-orders` (anonymous, CSRF, binding cookie) and `POST /api/user/me/orders` (Bearer, any role). `CheckoutService` runs five steps:
+
+1. **Parse** (`CheckoutRequests`): strict keys, COD only, 1–50 lines, `expectedTotal` string, exactly one address source; `400` without echo.
+2. **Replay first:** a read of the placement; the same fingerprint (`PlacementFingerprint`) answers `200` with the stored summary, another is `409 PLACEMENT_CONFLICT` with its Tracking Number.
+3. **Price** in one read-only `REPEATABLE_READ` transaction (`CheckoutPricing`): line snapshots, items, saving, the configured `DeliveryFee`, total. A missing, inactive or unpriced Product or another total is `409 CHECKOUT_CHANGED`.
+4. **Guest password** (guest only): generated and Argon2id-hashed outside any transaction, so the four-connection pool is not held during hashing.
+5. **Write** in one `READ_COMMITTED` transaction: for an account, lock the User row, look the placement up again, require `ACTIVE`, require the stored cart to equal the requested lines, read the saved address by `(owner, id)`. Then insert the Order with a fresh Tracking Number (`ON CONFLICT DO NOTHING`; at most five attempts), the lines in one statement, one outbox row and, for an account, empty the cart.
+
+**Lock order:** `users` (account only), then `cart_lines`/`saved_addresses` reads, then the `orders` insert (unique-index waits), then `order_lines`, `outbox_events` and the `cart_lines` delete. A guest placement takes no row lock; the unique indexes settle concurrent requests and the loser answers the winner's Order as a replay without the password.
+
+**Security and privacy:** the guest routes need the CSRF pair and exactly one usable binding cookie (`403 ACCESS_DENIED`); the account route takes the owner from the principal only. Every command is bounded to 16 KiB before authorization. The plain guest password appears once in the `201` answer. Nothing in `order` logs; the request records' `toString` are redacted.

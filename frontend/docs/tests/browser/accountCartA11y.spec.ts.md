@@ -13,3 +13,5 @@ Ticket 24 T7 accessibility and compatibility, in Chrome and Edge. The project ha
 - **Blocked `sessionStorage`** (`@compat`): signed in, the account cart works fully with no page error; as a guest, the in-memory cart is merged at sign-in when reached by client-side navigation, exactly once.
 
 Tags: `@t24`, `@t24-T7`, `@a11y`. Written test-first on 2026-12-05.
+
+Ticket 25 (`@cross-24-25`, added 2026-12-06): the notices test also requires the **Checkout** link to be a 44 px target at both widths; the closing test sees the link while the account is active and none once the closing alert shows. Fail until Ticket 25 adds the link.

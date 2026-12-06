@@ -147,6 +147,9 @@ substitute.
 | `account_recovery_checks` | `bd.mediwish.auth.AccountRecoveryCheck` | UUID primary key; unique `command_id`; nullable actor/target User FKs (`ON DELETE SET NULL`); `method`, `outcome` checks; `code_hash` CHAR(64) lowercase hex; `wrong_codes` 0–5; not-self, unverified-is-code-free, verified-has-expiry and completed-has-no-hash checks; partial unique `uq_account_recovery_checks_live_code` on `target_user_id WHERE code_hash IS NOT NULL`; `ix_account_recovery_checks_target` | Ticket 07: one row per Admin identity check; a `VERIFIED` row with a hash is the Customer's one live recovery code. Only the code's SHA-256 is stored. |
 | `catalog_imports` | `bd.mediwish.catalog.CatalogImport` | Client UUID primary key; `file_sha256` CHAR(64) lowercase hex (`ck_catalog_imports_sha256`); `occurred_at`; nullable actor User FK ON DELETE SET NULL; nullable `request_id`; four counts 0–1000 (`ck_catalog_imports_counts`) and `derived_cells_ignored` 0–1000 (`ck_catalog_imports_derived_cells`, default 0); partial unique `uk_catalog_imports_creating_file` on `file_sha256` where `created_count > 0` | One row per applied catalog import (a replay reads it and inserts nothing); no file name, cell value or Product name. |
 | `catalog_version` | `bd.mediwish.catalog.CatalogVersion` (JDBC, no entity) | `SMALLINT` primary key with `ck_catalog_version_singleton` (`id = 1`); `generation` UUID default `gen_random_uuid()`; `version` BIGINT with `ck_catalog_version_non_negative`; `updated_at` | One row: the committed catalog version and its generation, used in storefront cache keys. Every catalog command that writes a catalog row increments it in its own transaction. |
+| `orders` | `bd.mediwish.order.OrderRepository` (native SQL, no entity) | UUID primary key; unique `tracking_number`; `PLACED`/`COD` checks; one owner (`ck_orders_actor`); partial unique placement indexes per account and per guest binding; copied address; `original_total = items_total + delivery_fee` | Ticket 25: one immutable COD Order per placement identity. |
+| `order_lines` | `OrderRepository` | Primary key `(order_id, line_number)`; unique `(order_id, item_type, item_id)`; quantity 1–99; unit, total and Discount checks | Ticket 25: the Product, price and Discount values copied at placement. |
+| `outbox_events` | `OrderRepository` | UUID primary key; `ORDER_PLACED` only; Order FK; unique `(order_id, event_type)` | Ticket 25: one event row per placed Order, written in the same transaction; no consumer yet. |
 | `DATABASECHANGELOG` | Liquibase | Tool-managed applied-change records | Migration history and checksum protection; not application domain data. |
 | `DATABASECHANGELOGLOCK` | Liquibase | Tool-managed migration lock | Prevents concurrent Liquibase updates; not application domain data. |
 
@@ -226,6 +229,7 @@ substitute.
 | `022-catalog-import-derived-cells` | Adds `catalog_imports.derived_cells_ignored` (NOT NULL, default 0, checked 0–1000). | Records the Ticket 22.01 count of rows whose derived export cells were edited, so a replay returns it; existing rows read 0. Additive and forward-only. |
 | `022-catalog-version` | Adds `catalog_version` with the singleton and non-negative checks and seeds the one row at version 0 with a random generation. | The storefront's cached catalog reads are keyed by this version, so an edit is visible on the next request after its commit; additive and forward-only. |
 | `024-account-recovery` | Adds `account_recovery_checks` with its checks, nullable `SET NULL` User FKs, the one-live-code partial unique index and the target/time index. | Ticket 07 support-assisted recovery; additive, existing tables unchanged. |
+| `025-orders` | Adds `orders` (two partial unique placement indexes, unique Tracking Number, owner and money checks), `order_lines` (snapshot lines, money and Discount checks) and `outbox_events` (one `ORDER_PLACED` per Order). | Ticket 25 durable COD Orders; additive, existing tables unchanged. |
 
 When a later ticket changes persistence, add a new append-only changeset and
 update this page in the same change. Do not rewrite an applied changeset to
@@ -326,3 +330,56 @@ Changeset `023-account-cart` adds two tables and changes no existing one. `cart_
 ## Ticket 07 account recovery
 
 Changeset `024-account-recovery` adds `account_recovery_checks`; no existing table changes. A row is append-only history (actor, target, method, outcome, time, request id); only `code_hash`, `wrong_codes` and `completed_at` ever change. The code is live while `code_hash` is set: a new `VERIFIED` check, the fifth wrong code, an expired attempt and completion all set it to null, and the partial unique index makes a second live code per target impossible. A new `VERIFIED` check ends the old code before inserting its own row. Completion locks `users`, then the live `account_recovery_checks` row, then `user_sessions`; the command takes `current_password_attempt_limits` between the User lock and the recovery row. Deleting a User keeps its recovery history with null references. `AccountRecoveryMigrationIT` covers fresh install, upgrade and every constraint.
+
+## Ticket 25 orders
+
+Changeset `025-orders` adds `orders`, `order_lines` and `outbox_events`; no existing table changes and the catalog version is not bumped. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-25-orders-025).
+
+```mermaid
+erDiagram
+    users |o--o{ orders : "places (account Orders only)"
+    orders ||--|{ order_lines : "1 to 50 snapshot lines"
+    orders ||--|| outbox_events : "one ORDER_PLACED"
+    orders {
+        UUID id PK
+        VARCHAR_12 tracking_number UK "MW-XXXX-XXXX Crockford"
+        VARCHAR_24 status "PLACED"
+        VARCHAR_16 payment_method "COD"
+        UUID customer_user_id FK "account owner, else null"
+        CHAR_64 guest_binding_hash "SHA-256 of the binding cookie"
+        VARCHAR_160 guest_password_verifier "argon2id"
+        UUID placement_id "unique per owner scope"
+        CHAR_64 request_fingerprint
+        VARCHAR recipient_name_mobile_address_line_city "copied address"
+        NUMERIC items_total_saving_total_delivery_fee_original_total
+        DATE priced_on
+        TIMESTAMPTZ placed_at
+    }
+    order_lines {
+        UUID order_id PK,FK
+        SMALLINT line_number PK "1..50"
+        VARCHAR_16 item_type "PRODUCT"
+        UUID item_id "no FK: evidence outlives catalog edits"
+        VARCHAR name_generic_name_sale_unit
+        INTEGER quantity "1..99"
+        NUMERIC selling_price_mrp_unit_price_unit_saving_line_total
+        UUID discount_id "with target type, kind, value: all or none"
+    }
+    outbox_events {
+        UUID id PK
+        VARCHAR_32 event_type "ORDER_PLACED"
+        UUID order_id FK
+        TIMESTAMPTZ created_at
+    }
+```
+
+Invariants:
+
+- **Owner:** exactly one of `customer_user_id`, or `guest_binding_hash` plus an `$argon2id$` verifier (`ck_orders_actor`). The raw binding cookie value and the plain guest password are never stored.
+- **Placement identity:** the partial unique indexes `uk_orders_account_placement (customer_user_id, placement_id)` and `uk_orders_guest_placement (guest_binding_hash, placement_id)` allow one Order per `(scope, placementId)`. The insert is `INSERT ... ON CONFLICT DO NOTHING` without a target, so a taken placement and a taken Tracking Number (`uk_orders_tracking`) both return 0 rows; the service tells them apart by looking the placement up again.
+- **Money:** `original_total = items_total + delivery_fee`; each line has `unit_price + unit_saving = selling_price` and `line_total = unit_price * quantity`. Lines copy the Product, price and Discount values at placement and have no FK to `products` or `discounts`, so later catalog edits never change an Order.
+- **Immutability:** nothing updates or deletes an Order, line or outbox row in this ticket. The outbox row is written in the placement transaction (`uk_outbox_events_order` per type); no consumer exists yet.
+- **Transactions and locks:** pricing reads Products and Discounts in one read-only `REPEATABLE_READ` snapshot; the write is `READ_COMMITTED`. An account placement locks `users` first, then reads `cart_lines` and `saved_addresses`, inserts `orders`, `order_lines` and `outbox_events`, and deletes the User's `cart_lines`. A guest placement takes no row lock; the unique indexes settle a race.
+- **Retention:** account Orders reference `users` without cascade; closure erasure belongs to Ticket 47.
+
+`OrderMigrationIT` proves the fresh and upgrade paths, a no-op rerun and every constraint.

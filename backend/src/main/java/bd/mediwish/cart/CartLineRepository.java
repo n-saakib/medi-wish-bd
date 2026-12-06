@@ -36,6 +36,11 @@ interface CartLineRepository extends JpaRepository<CartLine, CartLineId> {
     @Query("delete from CartLine line where line.userId = :userId and line.productId = :productId")
     int deleteLine(@Param("userId") UUID userId, @Param("productId") UUID productId);
 
+    /** Empties the User's cart in one bulk statement (Ticket 25 placement); merges are kept. */
+    @Modifying
+    @Query("delete from CartLine line where line.userId = :userId")
+    int deleteByUserId(@Param("userId") UUID userId);
+
     /** The stored outcome JSON of an applied merge, if this User already applied {@code mergeId}. */
     @Query(value = "SELECT CAST(outcome AS text) FROM cart_merges WHERE user_id = :userId AND merge_id = :mergeId",
             nativeQuery = true)

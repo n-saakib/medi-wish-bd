@@ -60,6 +60,9 @@ app:
     change-limits:
       per-week: 5
       per-month: 10
+  checkout:
+    # Fixed Delivery Fee in BDT; an operational input with no default (a web start refuses a missing value).
+    delivery-fee: ${APP_CHECKOUT_DELIVERY_FEE:}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   auth:

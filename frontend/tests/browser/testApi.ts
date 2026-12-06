@@ -29,6 +29,12 @@ export const homeOffersOutagePort = 3117 + shift;
 export const cachedSitePort = 3118 + shift;
 export const cachedSiteUrl = `http://127.0.0.1:${cachedSitePort}`;
 export const accessTokenLifetimeMs = 10_000;
+/**
+ * Ticket 25's unmistakably illustrative Delivery Fee (user decision O8, 2026-12-06), set as `APP_CHECKOUT_DELIVERY_FEE`
+ * on the test API; the API refuses to start without one. Never a launch fee: not for application defaults, `messages/`
+ * or docs. Defined here because this module is a leaf (it imports no `*Support.ts`); `checkoutSupport.ts` re-exports it.
+ */
+export const illustrativeDeliveryFee = '17.25';
 /** The API's log for this run, which the privacy spec scans for secrets. */
 export const apiLogPath = path.join(import.meta.dirname, '../../test-api.log');
 
@@ -285,6 +291,7 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_STORAGE_PROVIDER: 'local',
         APP_STORAGE_LOCAL_ROOT: storageRoot,
         APP_STORAGE_NAMESPACE: namespace,
+        APP_CHECKOUT_DELIVERY_FEE: illustrativeDeliveryFee,
       },
       stdio: ['ignore', log, log],
     });

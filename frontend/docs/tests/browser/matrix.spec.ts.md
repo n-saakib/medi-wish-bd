@@ -35,3 +35,5 @@ A CDP `Network` session observes the following. It attributes each request to it
 - the `403` answer to `GET /api/auth/csrf` from the same frontend opened as `http://localhost:3100`, an origin the API does not allow. A real loopback server is used because Chrome's local-network rules block requests from a page Playwright fulfils, which never reach the API.
 
 The spec prints the channel, browser version and every API response's status, method, path and encoded size (`size not reported` when Chromium sends no size, as for bodyless and blocked responses), as observations rather than limits.
+
+Ticket 25 (added 2026-12-06): after `/`, the layout walk opens `/checkout` as a guest with an empty cart, expects the empty-cart heading and runs the same no-scroll, labels and Tab-order checks. Fails until the `/checkout` route exists. The filled form is not walked here (it would need a seeded Product, which this spec has no admin fixture for); its labels and Tab order are covered at 320 px and 1280 px by E2E-25-12.
