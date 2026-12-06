@@ -117,6 +117,20 @@ Recorded 2026-12-06 on branch `ticket-24-cart-account-state` (from `9507db5`) pl
 
 Manual check in the in-app browser, seeded through a temporary harness spec that was then deleted: a closing Customer with one line (quantity 2) and no guest cart signed in and opened `/cart`. The read answered `accountState: CLOSURE_REQUESTED`, the closing notice showed at once, the controls were `aria-disabled`, and pressing **+** sent no command. After the row was set back to `ACTIVE` with SQL and the page was reloaded, the notice was gone, and **+** sent a `PUT` (`200`) and stored quantity 3.
 
+The change was merged into `dev` as `2f35477` (commits `74b1044` and `db71e9f`), and the cumulative run was done on `dev`, with the port shift at 100.
+
+| Check | Result |
+| --- | --- |
+| Backend `.\mvnw.cmd -o verify` at `2f35477` | BUILD SUCCESS: 1,416 unit tests and 574 ITs, 0 failures, 1 skipped (the usual `DependencyCompatibilityIT`) |
+| `npm ci` and `npm run verify` at `2f35477` | passed: 76 files, 1,903 unit tests, lint, types and build |
+| `npm run test:integration` and `npm run probe` at `2f35477` | 15 files, 26 passed; probe up |
+| `npx playwright test` (full, 1,772 tests, Chrome and Edge) at `2f35477` | 1,037 passed, 721 failed, 14 skipped (opt-in demos), in 4.6 h |
+| `npx playwright test --last-failed` at `11be801` | 721 of 721 passed (40.3 min) |
+| `accountRecovery storefrontRegression homeOffersRegression` at `11be801` (changed by Ticket 07 commits merged meanwhile) | 74 passed, 2 skipped |
+| `tests/storefrontSupport.test.ts tests/AccountRecoveryForm.test.tsx` at `11be801` | 37 of 37 passed |
+
+The 721 failures came in waves, with whole 15-minute windows failing. The machine was short of memory and other checkouts' runs overlapped this one. 545 of the failures were sign-ins that stayed on `/sign-in`, while the API answered no error. They all passed on the rerun, which ran without that load. No uninterrupted green full run exists for this revision.
+
 ## Open points
 
 - **Closing state before a refused write (resolved).** Accepted 2026-12-06 and now built: the cart response carries `accountState` (`ACTIVE` or `CLOSURE_REQUESTED`), so a closing account that signs in without a guest cart shows the closing alert and disabled controls on first opening `/cart`, as plan 4.8 describes. The direct case is covered by the new E2E-24-08 test, next to the refused merge at sign-in and the refused command mid-visit. After a new page load the mid-visit test's card and Product page steps now refuse in the browser (no `409`); the `409` path from those controls stays covered by unit tests. Deploy the backend before the frontend: the frontend rejects a cart answer without `accountState`.
