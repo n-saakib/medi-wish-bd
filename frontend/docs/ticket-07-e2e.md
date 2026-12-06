@@ -423,3 +423,8 @@ Record per task: revision, date, command, counts per file and browser, and any e
 - `npm run test:browser -- --grep "@t07"`: 23 passed, 1 skipped (opt-in demo E2E-07-40) per browser; 46 passed on Chrome and Edge in 4.4 min.
 - `matrix.spec.ts` (5), `staffRoles.spec.ts` (24) and `adminProfiles.spec.ts` (12) per browser: 82 passed in 3.5 min.
 - No feature, spec or helper change was needed.
+
+**Full frontend run, 2026-12-06**, frontend at `84f3825` (unchanged at `350d3ab`, which touches only backend tests and docs); API jar built at `ffaf486`; cluster 55433; `TEST_DB_HOST`, `TEST_DB_PORT` and `PSQL` set.
+- `npm run verify` passed: lint with 0 warnings, typecheck, 71 unit files / 1,773 tests, build.
+- Under the test API harness, `npm run test:integration` passed 14 files / 24 tests and `npm run probe` reported up/up.
+- `npm run test:browser` (whole suite, one worker, 1.1 h): 1,672 of 1,686 passed, 14 skipped, 0 failed. Chrome and Edge each had 836 passed and 7 skipped; the skips are the demos gated by `MEDI_WISH_DEMO_DIR`, including E2E-07-40. All 23 non-demo Ticket 07 cases passed on both browsers.
