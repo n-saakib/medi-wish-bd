@@ -396,3 +396,28 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 @media (max-width: 480px) {
   .cart-link { gap: 4px; padding: 8px 6px; }
 }
+
+/* Ticket 25 checkout (agent-docs/ui-design/checkout.html, order-confirmation.html). */
+.error-text { margin: 0; font-size: .8rem; color: var(--danger); }
+.form-grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid .full { grid-column: 1 / -1; }
+.totals .grand { font-size: 1.15rem; font-weight: 700; padding-top: 10px; border-top: 1px solid var(--line); }
+.narrow-s { max-width: 560px; margin-left: auto; margin-right: auto; }
+.secret { border: 2px dashed var(--accent); background: var(--accent-50); border-radius: var(--radius); padding: 20px; }
+.secret-title { font-size: 1.1rem; }
+.secret .secret-value { flex-wrap: wrap; margin-top: 4px; }
+.secret .secret-value code { overflow-wrap: anywhere; min-width: 0; }
+.checkout-head { margin-bottom: 16px; }
+.checkout-head a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.checkout-alerts { display: grid; gap: 10px; margin-bottom: 16px; }
+.checkout-alerts .alert p { overflow-wrap: anywhere; }
+.checkout-alerts .alert a { font-weight: 600; }
+.card-title { font-size: 1.1rem; }
+.choice-text { min-width: 0; overflow-wrap: anywhere; }
+.placed-actions { justify-content: center; }
+@media (max-width: 600px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .secret .secret-value code { font-size: 1.1rem; letter-spacing: .06em; }
+}

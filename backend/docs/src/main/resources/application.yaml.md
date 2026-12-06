@@ -35,3 +35,5 @@ The file supports local startup, packaged startup and health checks with the sam
 
 Ticket 15 configures servlet multipart at 3 MB file / 4 MB request and Tomcat swallow at 8 MB so oversized and unauthorized uploads yield readable bounded errors. Storage provider/root/namespace are mandatory runtime settings. The local adapter is confined to exclusively local/test serving profiles.
 app.addresses.change-limits.per-week and per-month configure successful address changes (5 and 10). Both values must be present integers at least one; service construction rejects invalid limits. Limits change through configuration and restart, with no schema change.
+
+Ticket 25 adds `app.checkout.delivery-fee: ${APP_CHECKOUT_DELIVERY_FEE:}`: the fixed Delivery Fee, with no default value. `DeliveryFee` refuses a blank or invalid value at servlet web startup; the non-web operator command does not create it. A changed fee applies to new placements after restart; stored Orders keep their own fee.

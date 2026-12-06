@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountCartSync } from '../src/cart/AccountCartSync';
 import { AddToCartButton } from '../src/cart/AddToCartButton';
 import { AddToCartForm } from '../src/cart/AddToCartForm';
-import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
+import { readAccountCart, reloadAccountCart, resetAccountCart } from '../src/cart/accountCartStore';
 import { CartLink } from '../src/cart/CartLink';
 import { CartView } from '../src/cart/CartView';
 import type { ApiFetch } from '../src/lib/api';
 import { addToCart, readMergeId, resetCartForTests } from '../src/cart/cartStore';
 import { resetMergeNoticeForTests } from '../src/cart/mergeNotice';
 import {
-  accountCartRoutes, apiErrorResponse, deferred, restoredCustomer, type FakeAccountLine, type FakeCartProduct,
+  accountCartRoutes, apiErrorResponse, deferred, restoredCustomer, restoredStaff, type FakeAccountLine, type FakeCartProduct,
 } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, setInputValue, settle, unmountAll } from './renderWithSession';
 
@@ -58,7 +58,9 @@ beforeEach(() => {
   resetCartForTests();
   resetMergeNoticeForTests();
   resetAccountCart();
-  quoteFetch = vi.fn<ApiFetch>();
+  // Ticket 25: the only anonymous request of the account /cart is the Delivery Fee read.
+  quoteFetch = vi.fn<ApiFetch>(async (url) => (url.pathname === '/api/checkout/delivery-fee'
+    ? Response.json({ deliveryFee: '17.25' }) : Response.json({}, { status: 500 })));
   serve([{ productId: idA, quantity: 1, seenPrice: '27.00' }]);
 });
 afterEach(async () => {
@@ -138,8 +140,38 @@ describe('signed-in /cart (T24 U-F32–U-F40)', () => {
     expect(text()).toContain('Cetrizol 10');
     expect(requiredElement(container, '.totals').getAttribute('aria-busy')).toBeNull();
     expect(container.querySelector('.cart-prompt')).toBeNull();
-    expect(quoteFetch).not.toHaveBeenCalled();
+    expect(quoteFetch.mock.calls.map(([url]) => url.pathname)).toEqual(['/api/checkout/delivery-fee']);
     expect(routes()).toEqual(['GET ']);
+  });
+
+  it('T25 U-F13 shows Delivery, Total and Checkout; none while an edit is pending; no Checkout while closing', async () => {
+    await mount(cartView());
+    expect(requiredElement(container, '.totals').textContent).toMatch(/Delivery\s*৳17\.25/);
+    expect(requiredElement(container, '.totals .grand').textContent).toMatch(/Total\s*৳44\.25/);
+    expect(requiredElement(container, 'a[href="/checkout"]').textContent).toBe('Checkout');
+    const held = deferred<Response>();
+    server.intercept = (method) => (method === 'PUT' ? held.promise : undefined);
+    await click(button('Increase quantity of Cetrizol 10'));
+    expect(container.querySelector('.totals .grand')).toBeNull();
+    expect(container.querySelector('a[href="/checkout"]')).toBeNull();
+    server.intercept = undefined;
+    held.resolve(server.answer('PUT', `/api/user/me/cart/lines/${idA}`, { quantity: 2 }));
+    await settle();
+    expect(container.querySelector('a[href="/checkout"]')).not.toBeNull();
+    server.closing = true;
+    await act(async () => { reloadAccountCart(); });
+    await settle();
+    expect(text()).toContain('Your account is closing');
+    expect(container.querySelector('a[href="/checkout"]')).toBeNull();
+  });
+
+  it('T25 U-F13 a staff session is offered Checkout too', async () => {
+    const source = createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredStaff), authenticatedFetch: server.authenticatedFetch,
+    });
+    container = await renderWithSession(createElement(Fragment, null, createElement(AccountCartSync), cartView()), source);
+    await settle();
+    expect(requiredElement(container, 'a[href="/checkout"]').textContent).toBe('Checkout');
   });
 
   it('T24 U-F33 − at 1 removes the line and shows the empty cart', async () => {

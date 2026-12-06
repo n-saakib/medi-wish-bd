@@ -32,3 +32,7 @@ Synthetic auth properties now include the recovery HMAC key. This unprofiled set
 ## Ticket 19 search extension
 
 Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functions installed once in `public` resolve while unqualified tables still go to the run schema (Liquibase, Hibernate and JobRunr keep their explicit run-schema settings). `create()` reads the schema of the `pg_trgm` extension after the database guard and `validateSearchExtension` stops with "Integration tests require pg_trgm in schema public; pre-install it once as a superuser" unless it is `public`. A run never installs the extension: a superuser pre-installs it once per cluster with `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public` on `medi_wish_test`.
+
+## Ticket 25 delivery fee
+
+`applicationProperties()` sets the illustrative `app.checkout.delivery-fee=17.25`, so every integration application starts with the required fee; a test overrides it to prove the startup refusal or a restart with another fee.

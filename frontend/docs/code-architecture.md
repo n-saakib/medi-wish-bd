@@ -14,7 +14,7 @@ the editable customer profile with password-confirmed mobile and email changes (
 the saved-address book (Ticket 12), the
 Admin Users and roles pages (Ticket 08), including read-only Admin profile search/detail (Ticket 13) and the staff Product and Category
 catalog pages (Ticket 14), including the existing Product image editor (Ticket 15)
-and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17), storefront search (Ticket 19), the guest cart (Ticket 23), the account cart (Ticket 24) and support-assisted Customer account recovery (Ticket 07: the Admin card and check dialog, and public `/recover-access`). Orders, the staff
+and Admin Discounts with current effective prices and derived history (Ticket 16), plus anonymous Category and Product browsing (Ticket 17), storefront search (Ticket 19), the guest cart (Ticket 23), the account cart (Ticket 24), COD checkout with the Order placed view (Ticket 25) and support-assisted Customer account recovery (Ticket 07: the Admin card and check dialog, and public `/recover-access`). Order history and tracking, the staff
 dashboard and OAuth screens are not implemented in this slice. OTP, emailed
 one-time codes, self-service (OTP or emailed) password reset, email verification and the staff authenticator
 (TOTP MFA and backup codes) are not in the first release.
@@ -97,6 +97,17 @@ flowchart TD
     RECOVERYCOMP --> RECOVERYLIB
     RECOVERYLIB --> SESSION
     RECOVERYLIB --> APIMOD
+    CHECKOUTPAGE["(store)/checkout/page.tsx<br/>/checkout"]
+    CHECKOUTVIEW[CheckoutView / OrderPlaced<br/>src/checkout]
+    PLACEMENT[placementAttempt.ts<br/>sessionStorage retry id]
+    CHECKOUTLIB[checkout.ts<br/>fee, binding, placement client]
+    STORE --> CHECKOUTPAGE
+    CHECKOUTPAGE --> CHECKOUTVIEW
+    CHECKOUTVIEW --> PROVIDER
+    CHECKOUTVIEW --> PLACEMENT
+    CHECKOUTVIEW --> CHECKOUTLIB
+    CHECKOUTLIB -->|authenticatedFetch, account| SESSION
+    CHECKOUTLIB --> APIMOD
 
     subgraph SHELL[src/shell]
         SITEHEADER[SiteHeader.tsx<br/>client]
@@ -342,11 +353,13 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | Module | Responsibility | Boundary |
 | --- | --- | --- |
 | `src/app/layout.tsx` | Root HTML shell, metadata title template, `NextIntlClientProvider` and the single `SessionProvider`. | Server component boundary. |
-| `src/app/(store)/*` | Store layout with `SiteHeader`; home page (`/`), Category directory/detail (`/categories`, `/categories/[categoryId]`), Product detail (`/products/[productId]`), account page (`/account`), profile editor (`/account/profile`) and address book (`/account/addresses`). | Public catalog routes load anonymous data on the server; account route files compose guarded client components. |
+| `src/app/(store)/*` | Store layout with `SiteHeader`; home page (`/`), Category directory/detail (`/categories`, `/categories/[categoryId]`), Product detail (`/products/[productId]`), cart (`/cart`), checkout (`/checkout`, Ticket 25), account page (`/account`), profile editor (`/account/profile`) and address book (`/account/addresses`). | Public catalog routes load anonymous data on the server; account route files compose guarded client components. |
 | `src/app/(auth)/*` | Auth layout with `AuthHeader` and centered card; sign-in (`/sign-in`), registration (`/register`) and support-assisted recovery completion (`/recover-access`) pages. | Server route files composing client components. |
 | `src/app/(staff)/*` | Staff layout with `StaffHeader`; `/staff`, Products list/new/edit and Categories routes. | Server route files compose client components; edit reads `useParams` in the browser. |
 | `src/app/globals.css` | Design tokens and component styles ported from `agent-docs/ui-design/assets/styles.css`, limited to the current pages. | Global stylesheet. |
 | `src/auth/` | Session provider and reducer, redirect rules, sign-in and registration forms, sign-out notice. | Client UI and state; network only through `src/lib`. |
+| `src/checkout/` | `/checkout` view (guest or account cart, saved or typed address, Summary, Place order with retry lock), Order placed view (Tracking Number, once-only guest password, save address), the Delivery Fee hook and the placement retry memory. | Client UI; requests only through `lib/checkout.ts`, `cartQuote.ts`, `addresses.ts` and the provider; only `{v, placementId, mode}` is stored. |
+| `src/lib/checkout.ts` | Delivery Fee read, guest binding, guest and account placement, strict placement projection, conflict reading and exact-paisa total. | Guest calls carry CSRF and the binding cookie; account calls go through `authenticatedFetch`; no body is logged or stored. |
 | `src/account/` | Account summary, editable profile and saved-address book; dirty drafts, optimistic versions, stale reload and closure state. | Client UI; calls use `user.ts`, `profile.ts` or `addresses.ts` through the provider. |
 | `src/staff/` | Staff landing: loads `GET /api/staff/me` for a staff session and shows the username, role, Super Admin label and role-appropriate links (Users and roles for Admins; Products and Categories for Admins and Moderators). | Client UI; the call goes through `staff.ts` and the provider. |
 | `src/catalog/` | Products table and filters, Product new/edit forms, image management, separate Admin pricing form, inline Categories manager and Admin Discounts. | Client UI; every route waits for a staff session and uses the catalog, image or discount client through the provider. |
@@ -369,7 +382,10 @@ One in-flight marker excludes competing profile commands. The provider publishes
 ## Frontend safety rules
 
 - Keep credentials, tokens, personal data and
-  order data out of browser storage, URLs, logs and ordinary error text.
+  order data out of browser storage, URLs, logs and ordinary error text. The one
+  checkout exception is `sessionStorage['mediwish.checkout']`, which holds only
+  `{v, placementId, mode}` so a lost answer can be retried without a second
+  Order; the guest password and Tracking Number live only in component state.
 - Keep backend errors bounded to a code and status, and show only the
   `messages/en.json` copy chosen for the code, never the API's message.
 - Keep `session.ts`, `user.ts`, `catalog.ts` and `health.ts` injectable through their fetch or
@@ -437,9 +453,9 @@ Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.m
 | Class | Calls | Cached |
 | --- | --- | --- |
 | Public catalog data | `GET /api/categories`, `/api/categories/{id}/products?page=`, `/api/products/{id}`, `/api/discounted-products` | Next server data cache, memory only, versioned key, 600 s backstop |
-| Public, always fresh | `GET /api/catalog/version`, `POST /api/products/search`, `GET /api/products/{id}/price`, `POST /api/cart/quote` (Ticket 23, sent from the browser) | No (`no-store`) |
+| Public, always fresh | `GET /api/catalog/version`, `POST /api/products/search`, `GET /api/products/{id}/price`, `POST /api/cart/quote` (Ticket 23, sent from the browser), `GET /api/checkout/delivery-fee` (Ticket 25, sent from the browser) | No (`no-store`) |
 | Public image | `/api/public/product-images/*` | Existing `public, max-age=60` and the image optimizer (unchanged) |
-| Private | `/api/auth/*`, `/api/user/*`, `/api/staff/*`, `/api/admin/*`, future cart/checkout routes | No (`no-store`) |
+| Private | `/api/auth/*`, `/api/user/*`, `/api/staff/*`, `/api/admin/*`, `/api/checkout/guest-binding` and `/api/checkout/guest-orders` (Ticket 25, CSRF and the binding cookie) | No (`no-store`) |
 | HTML/RSC pages | every site route | No (dynamic; `no-store` header on `/staff`, `/admin`) |
 
 **Lifetimes.** A catalog entry is used until its key changes (catalog command, new business date, new database generation). `revalidate: 600` is only a backstop for a write path that forgot to bump the version: an entry has no hard expiry, and once older than 600 s it is still served until the first request after that finishes a background refresh. Version, search and price reads: 0 s. Images: 60 s (D12). Pages already open in a browser keep what they show until reloaded or navigated; client-side link navigation re-renders on the server (`staleTimes.dynamic` 0), back/forward reuses the router cache.
@@ -469,3 +485,9 @@ Two stores, one hook (E1). The guest [`cartStore`](src/cart/cartStore.ts.md) now
 [`AccountCartSync`](src/cart/AccountCartSync.tsx.md), mounted once in the root layout inside `SessionProvider`, starts each new session generation: with guest lines it sends one `POST /api/user/me/cart/merges` (ids and quantities only) and, on success, clears the guest cart when its merge id is unchanged and stores the outcome as the [merge notice](src/cart/mergeNotice.ts.md) (`mediwish.cartMerge`, shown once on `/cart`); without guest lines, or after a failed merge, it reads `GET /api/user/me/cart`. It reads the cart again when the tab becomes visible; `/cart` also reads it at the Asia/Dhaka midnight after `pricedOn` (E11). Signing out resets the store and clears the guest cart and the merge notice; an expired session clears the merge notice only.
 
 Edits are optimistic and sent one at a time as absolute quantities (`PUT …/lines/{id}` `{quantity}`, `DELETE …/lines/{id}`; E6, E13). While one is pending, changed lines hide their totals and the summary is `aria-busy`. Each answer carries a request number and only one newer than the last applied is used (Rec-4). A failure drops queued edits: `ACCOUNT_CLOSING` locks the cart (controls `aria-disabled`, a notice on `/cart`), `CART_FULL` and any other failure reload the server copy, and the reason shows under the control that asked (on `/cart`, another failure is an update notice). Every applied answer's `accountState` sets the lock too (accepted 2026-12-06), so a closing account is read-only from its first read, before any refused write, and a later `ACTIVE` answer lifts it. `/cart` compares each AVAILABLE line's `price.price` with `seenPrices` (E10), announces a change for the visit and calls `PUT …/seen-prices` once per set of unseen prices. All calls go through the session's `authenticatedFetch` (one refresh and retry on `401`) through [`accountCart.ts`](src/lib/accountCart.ts.md), whose projection checks the whole answer before anything is shown. No cart content, Product id or merge id is logged.
+
+## Ticket 25 checkout flow
+
+`/cart` → `/checkout` → Order placed. [`CartView`](src/cart/CartView.tsx.md) reads the Delivery Fee in the browser through [`useDeliveryFee`](src/checkout/useDeliveryFee.ts.md) and shows Delivery, Total and **Checkout** once the cart has a settled AVAILABLE line. [`CheckoutView`](src/checkout/CheckoutView.tsx.md) waits for the session restore, then uses the tab's cart (quoted as on `/cart`) for a guest or the [account cart store](src/cart/accountCartStore.ts.md) for any signed-in role; the form is keyed by mode and session generation, so a session change starts it again.
+
+Place order sends the ids, quantities, address (typed, or a saved id) and the Total shown as `expectedTotal` through [`checkout.ts`](src/lib/checkout.ts.md). A guest first gets a CSRF token and the HttpOnly binding cookie (`POST /api/checkout/guest-binding`), then posts `/api/checkout/guest-orders`; an account posts `/api/user/me/orders` through `authenticatedFetch`. The `placementId` is kept by [`placementAttempt`](src/checkout/placementAttempt.ts.md) in `sessionStorage['mediwish.checkout']` (in memory when storage is blocked) until the API proves the outcome: `201`, `200` replay or `409 PLACEMENT_CONFLICT`. A network error, `5xx` or unreadable answer locks the form on the submitted body, and **Try again** resends exactly it. After an Order the guest cart is cleared and the account cart reloaded; [`OrderPlaced`](src/checkout/OrderPlaced.tsx.md) shows the Tracking Number and, for a new guest Order only, the password, held in component state and dropped on `pagehide` or unmount.

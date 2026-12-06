@@ -13,7 +13,8 @@ class AddressBookRegressionIT {
         UUID id=UUID.randomUUID(); assertThat(api.postAddress(token,AuthApi.addressBody(id,api.newAddress(),false)).statusCode()).isEqualTo(201); return id;
     }
     @Test void addressChangesWriteOnlyTheAddressTables() throws Exception {
-        var user=api.registered(); String token=api.signIn(user).accessToken(); var before=fingerprints();
+        var user=api.registered(); String token=api.signIn(user).accessToken(); order(user);
+        var before=fingerprints(); assertThat(before.get("orders")).startsWith("1:"); assertThat(before.get("order_lines")).startsWith("1:");
         UUID first=create(token), second=create(token); var book=api.addresses(token); var target=item(book,second);
         assertThat(api.putAddress(token,second,edit(target,api.newAddress(),true)).statusCode()).isEqualTo(200);
         assertThat(api.deleteAddress(token,first,version(item(api.addresses(token),first))).statusCode()).isEqualTo(200);
@@ -50,6 +51,18 @@ class AddressBookRegressionIT {
         assertError(api.deleteAddress(b,id,0),404,"NOT_FOUND");
         var response=api.postAddress(b,AuthApi.addressBody(id,fields(target),false)); assertThat(response.statusCode()).isEqualTo(201);
         assertThat(items(response)).hasSize(3); assertThat(fingerprint(api,owner)).isEqualTo(before); assertThat(items(api.addresses(a))).isEqualTo(original);
+    }
+    /** Ticket 25 (8.2): a placed account Order with one line and its outbox row, so address commands are seen to leave Orders alone. */
+    private void order(AuthApi.User user) throws Exception {
+        UUID userId=api.database().single("SELECT id FROM users WHERE username=?",UUID.class,user.username()), order=UUID.randomUUID();
+        api.database().update("INSERT INTO orders(id,tracking_number,status,payment_method,customer_user_id,placement_id,request_fingerprint,"
+                +"recipient_name,mobile,address_line,city,items_total,saving_total,delivery_fee,original_total,priced_on,placed_at) "
+                +"VALUES(?,'MW-0000-0001','PLACED','COD',?,?,?,'Recipient','01700000009','House 1','City',20.00,0.00,17.25,37.25,DATE '2020-01-15',now())",
+                order,userId,UUID.randomUUID(),"f".repeat(64));
+        api.database().update("INSERT INTO order_lines(order_id,line_number,item_type,item_id,name,sale_unit,require_validation,quantity,"
+                +"selling_price,unit_price,unit_saving,line_total) VALUES(?,1,'PRODUCT',?,'Synthetic','1 piece',false,2,10.00,10.00,0.00,20.00)",
+                order,UUID.randomUUID());
+        api.database().update("INSERT INTO outbox_events(id,event_type,order_id,created_at) VALUES(?,'ORDER_PLACED',?,now())",UUID.randomUUID(),order);
     }
     private Map<String,String> fingerprints() throws Exception {
         var tables=api.database().query("""

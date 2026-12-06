@@ -1,0 +1,88 @@
+package bd.mediwish.order;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Ticket 25 checkout routes: the public Delivery Fee, the guest binding, guest placement (binding cookie + CSRF) and
+ * account placement (Bearer; the principal is the only owner input). A new Order answers {@code 201}, a replay
+ * {@code 200}; only a new guest Order's answer holds the guest password.
+ */
+@RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class CheckoutController {
+    private final CheckoutService checkout;
+    private final DeliveryFee deliveryFee;
+    private final GuestCheckoutCookie guestCookie;
+
+    CheckoutController(CheckoutService checkout, DeliveryFee deliveryFee, GuestCheckoutCookie guestCookie) {
+        this.checkout = checkout;
+        this.deliveryFee = deliveryFee;
+        this.guestCookie = guestCookie;
+    }
+
+    @GetMapping("/api/checkout/delivery-fee")
+    Map<String, String> deliveryFee() {
+        return Map.of("deliveryFee", money(deliveryFee.current()));
+    }
+
+    @PostMapping("/api/checkout/guest-binding")
+    ResponseEntity<Void> bindGuest(HttpServletRequest request, HttpServletResponse response) {
+        guestCookie.bind(request, response);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/api/checkout/guest-orders", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, Object>> placeGuest(HttpServletRequest request, @RequestBody JsonNode body) {
+        String scope = guestCookie.requireScope(request);
+        var placement = CheckoutRequests.parse(CheckoutRequest.Mode.GUEST, body);
+        return answer(checkout.placeForGuest(scope, placement));
+    }
+
+    @PostMapping(value = "/api/user/me/orders", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Map<String, Object>> placeAccount(@AuthenticationPrincipal(expression = "userId") UUID userId,
+                                                     @RequestBody JsonNode body) {
+        var placement = CheckoutRequests.parse(CheckoutRequest.Mode.ACCOUNT, body);
+        return answer(checkout.placeForAccount(userId, placement));
+    }
+
+    private static ResponseEntity<Map<String, Object>> answer(PlacementOutcome outcome) {
+        var order = outcome.order();
+        var summary = new LinkedHashMap<String, Object>();
+        summary.put("items", money(order.items()));
+        summary.put("saving", money(order.saving()));
+        summary.put("deliveryFee", money(order.deliveryFee()));
+        summary.put("total", money(order.total()));
+        var view = new LinkedHashMap<String, Object>();
+        view.put("trackingNumber", order.trackingNumber());
+        view.put("status", "PLACED");
+        view.put("paymentMethod", "COD");
+        view.put("placedAt", order.placedAt().toString());
+        view.put("summary", summary);
+        var body = new LinkedHashMap<String, Object>();
+        body.put("order", view);
+        body.put("replayed", outcome.replayed());
+        if (outcome.guestPassword() != null) body.put("guestPassword", outcome.guestPassword());
+        return ResponseEntity.status(outcome.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(body);
+    }
+
+    private static String money(BigDecimal value) {
+        return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+}

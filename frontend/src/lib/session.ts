@@ -51,6 +51,8 @@ export type SessionClient = {
   authenticatedFetch<T>(path: string, init: RequestInit, readResponse: ResponseReader<T>): Promise<T>;
   /** Ends the in-memory session at once, then asks the API to revoke the refresh cookie. */
   signOut(): Promise<void>;
+  /** A fresh double-submit CSRF token (`GET /api/auth/csrf`) for a cookie-bound command, such as guest checkout. */
+  csrfToken(): Promise<string>;
 };
 
 const maxTokenLength = 4096;
@@ -242,7 +244,7 @@ export function createSessionClient(options: ApiClientOptions = {}): SessionClie
     });
   }
 
-  return { signIn, restoreSession, authenticatedFetch, signOut };
+  return { signIn, restoreSession, authenticatedFetch, signOut, csrfToken: bootstrapCsrf };
 }
 
-export const { signIn, restoreSession, authenticatedFetch, signOut } = createSessionClient();
+export const { signIn, restoreSession, authenticatedFetch, signOut, csrfToken } = createSessionClient();

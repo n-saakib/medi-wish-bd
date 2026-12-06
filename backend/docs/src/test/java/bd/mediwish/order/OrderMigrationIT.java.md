@@ -1,0 +1,5 @@
+# `OrderMigrationIT.java`
+
+Source: [`src/test/java/bd/mediwish/order/OrderMigrationIT.java`](../../../../../../../src/test/java/bd/mediwish/order/OrderMigrationIT.java)
+
+Ticket 25 IT-9 for changeset `025-orders`: the complete changelog installs on an empty schema and a rerun is a no-op; an upgrade from the changeset just before `025-orders` keeps every existing `users` and `saved_addresses` fixture row; every CHECK, unique index, primary key and the `outbox_events_order_id_fkey` foreign key refuses its invalid shape. 3 tests.

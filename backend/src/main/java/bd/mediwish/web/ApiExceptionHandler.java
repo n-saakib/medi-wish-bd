@@ -4,6 +4,9 @@ import bd.mediwish.address.*;
 import bd.mediwish.auth.AccountRecoveryRefusedException;
 import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.cart.CartFullException;
+import bd.mediwish.order.CheckoutChangedException;
+import bd.mediwish.order.GuestCheckoutBindingException;
+import bd.mediwish.order.PlacementConflictException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
@@ -76,6 +79,27 @@ class ApiExceptionHandler {
     @ExceptionHandler(CartFullException.class)
     ResponseEntity<ApiErrors.Body> cartFull(HttpServletRequest request) {
         return error(ApiError.CART_FULL, request);
+    }
+
+    @ExceptionHandler(CheckoutChangedException.class)
+    ResponseEntity<ApiErrors.Body> checkoutChanged(HttpServletRequest request) {
+        return error(ApiError.CHECKOUT_CHANGED, request);
+    }
+
+    /** The one envelope with an extra field: the caller's own existing Tracking Number for that placement. */
+    @ExceptionHandler(PlacementConflictException.class)
+    ResponseEntity<PlacementConflictBody> placementConflict(PlacementConflictException conflict,
+                                                            HttpServletRequest request) {
+        var body = errors.body(ApiError.PLACEMENT_CONFLICT, request);
+        return ResponseEntity.status(ApiError.PLACEMENT_CONFLICT.status).body(new PlacementConflictBody(body.code(),
+                body.message(), body.requestId(), conflict.trackingNumber()));
+    }
+
+    record PlacementConflictBody(ApiError code, String message, String requestId, String trackingNumber) {}
+
+    @ExceptionHandler(GuestCheckoutBindingException.class)
+    ResponseEntity<ApiErrors.Body> guestCheckoutBinding(HttpServletRequest request) {
+        return error(ApiError.ACCESS_DENIED, request);
     }
 
     @ExceptionHandler(UserService.DuplicateUserException.class)

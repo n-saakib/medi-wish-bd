@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.MapPropertySource;
@@ -94,8 +95,28 @@ class ConfigurationIT {
         }
     }
 
+    /** Ticket 25 E11: the Delivery Fee has no default; a web start refuses a blank one, the non-web command needs none. */
+    @Test
+    void aBlankDeliveryFeeFailsAWebStartButNotTheNonWebCommand(CapturedOutput output) throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            properties.put("app.checkout.delivery-fee", "");
+            assertThatThrownBy(() -> run(properties, "test"))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasRootCauseMessage("app.checkout.delivery-fee must be an amount from 0.00 to 9999999.99");
+            assertThatCode(() -> run(properties, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
+            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
+                    String.valueOf(properties.get("app.auth.jwt-secret")));
+        }
+    }
+
     private static void run(Map<String, Object> properties, String... profiles) {
+        run(properties, null, profiles);
+    }
+
+    private static void run(Map<String, Object> properties, WebApplicationType type, String... profiles) {
         var application = new SpringApplication(MediWishApplication.class);
+        if (type != null) application.setWebApplicationType(type);
         application.setAdditionalProfiles(profiles);
         application.addInitializers(context -> context.getEnvironment().getPropertySources().addFirst(
                 new MapPropertySource("configuration-test", properties)));

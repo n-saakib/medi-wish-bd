@@ -870,3 +870,72 @@ databaseChangeLog:
               );
               CREATE UNIQUE INDEX uq_account_recovery_checks_live_code ON account_recovery_checks (target_user_id) WHERE code_hash IS NOT NULL;
               CREATE INDEX ix_account_recovery_checks_target ON account_recovery_checks (target_user_id, occurred_at DESC);
+  - changeSet:
+      id: 025-orders
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE orders (
+                id UUID PRIMARY KEY,
+                tracking_number VARCHAR(12) NOT NULL CONSTRAINT ck_orders_tracking CHECK (tracking_number ~ '^MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'),
+                status VARCHAR(24) NOT NULL CONSTRAINT ck_orders_status CHECK (status IN ('PLACED')),
+                payment_method VARCHAR(16) NOT NULL CONSTRAINT ck_orders_payment CHECK (payment_method IN ('COD')),
+                customer_user_id UUID REFERENCES users(id),
+                guest_binding_hash CHAR(64),
+                guest_password_verifier VARCHAR(160),
+                placement_id UUID NOT NULL,
+                request_fingerprint CHAR(64) NOT NULL,
+                recipient_name VARCHAR(100) NOT NULL CONSTRAINT ck_orders_recipient CHECK (btrim(recipient_name) <> ''),
+                mobile VARCHAR(11) NOT NULL CONSTRAINT ck_orders_mobile CHECK (mobile ~ '^[0-9]{11}$'),
+                address_line VARCHAR(200) NOT NULL CONSTRAINT ck_orders_address CHECK (btrim(address_line) <> ''),
+                city VARCHAR(60) NOT NULL CONSTRAINT ck_orders_city CHECK (btrim(city) <> ''),
+                items_total NUMERIC(13,2) NOT NULL CONSTRAINT ck_orders_items CHECK (items_total > 0),
+                saving_total NUMERIC(13,2) NOT NULL CONSTRAINT ck_orders_saving CHECK (saving_total >= 0),
+                delivery_fee NUMERIC(9,2) NOT NULL CONSTRAINT ck_orders_fee CHECK (delivery_fee >= 0),
+                original_total NUMERIC(13,2) NOT NULL,
+                priced_on DATE NOT NULL,
+                placed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT uk_orders_tracking UNIQUE (tracking_number),
+                CONSTRAINT ck_orders_total CHECK (original_total = items_total + delivery_fee),
+                CONSTRAINT ck_orders_actor CHECK (
+                  (customer_user_id IS NOT NULL AND guest_binding_hash IS NULL AND guest_password_verifier IS NULL)
+                  OR (customer_user_id IS NULL AND guest_binding_hash IS NOT NULL AND guest_password_verifier IS NOT NULL
+                      AND guest_password_verifier LIKE '$argon2id$%'))
+              );
+              CREATE UNIQUE INDEX uk_orders_account_placement ON orders (customer_user_id, placement_id) WHERE customer_user_id IS NOT NULL;
+              CREATE UNIQUE INDEX uk_orders_guest_placement ON orders (guest_binding_hash, placement_id) WHERE guest_binding_hash IS NOT NULL;
+              CREATE TABLE order_lines (
+                order_id UUID NOT NULL REFERENCES orders(id),
+                line_number SMALLINT NOT NULL CONSTRAINT ck_order_lines_number CHECK (line_number BETWEEN 1 AND 50),
+                item_type VARCHAR(16) NOT NULL CONSTRAINT ck_order_lines_item_type CHECK (item_type IN ('PRODUCT')),
+                item_id UUID NOT NULL,
+                name VARCHAR(160) NOT NULL,
+                generic_name VARCHAR(200),
+                sale_unit VARCHAR(80) NOT NULL,
+                require_validation BOOLEAN NOT NULL,
+                quantity INTEGER NOT NULL CONSTRAINT ck_order_lines_quantity CHECK (quantity BETWEEN 1 AND 99),
+                selling_price NUMERIC(9,2) NOT NULL CONSTRAINT ck_order_lines_selling CHECK (selling_price > 0),
+                mrp NUMERIC(9,2),
+                unit_price NUMERIC(9,2) NOT NULL CONSTRAINT ck_order_lines_price CHECK (unit_price > 0),
+                unit_saving NUMERIC(9,2) NOT NULL CONSTRAINT ck_order_lines_saving CHECK (unit_saving >= 0),
+                discount_id UUID,
+                discount_target_type VARCHAR(16),
+                discount_kind VARCHAR(16),
+                discount_value NUMERIC(11,2),
+                line_total NUMERIC(11,2) NOT NULL,
+                CONSTRAINT pk_order_lines PRIMARY KEY (order_id, line_number),
+                CONSTRAINT uk_order_lines_item UNIQUE (order_id, item_type, item_id),
+                CONSTRAINT ck_order_lines_unit CHECK (unit_price + unit_saving = selling_price),
+                CONSTRAINT ck_order_lines_total CHECK (line_total = unit_price * quantity),
+                CONSTRAINT ck_order_lines_discount CHECK ((discount_id IS NULL) = (discount_kind IS NULL)
+                  AND (discount_id IS NULL) = (discount_target_type IS NULL) AND (discount_id IS NULL) = (discount_value IS NULL))
+              );
+              CREATE TABLE outbox_events (
+                id UUID PRIMARY KEY,
+                event_type VARCHAR(32) NOT NULL CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED')),
+                order_id UUID NOT NULL REFERENCES orders(id),
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT uk_outbox_events_order UNIQUE (order_id, event_type)
+              );

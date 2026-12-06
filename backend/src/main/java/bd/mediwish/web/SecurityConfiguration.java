@@ -51,6 +51,14 @@ class SecurityConfiguration {
             route(HttpMethod.DELETE, "/api/user/me/cart/lines/*"),
             route(HttpMethod.POST, "/api/user/me/cart/merges"),
             route(HttpMethod.PUT, "/api/user/me/cart/seen-prices"));
+    /** Ticket 25 account placement: Bearer-only JSON command of any signed-in User (S6). */
+    static final RequestMatcher USER_ORDER_COMMANDS = route(HttpMethod.POST, "/api/user/me/orders");
+    /** Anonymous Delivery Fee read for display (always fresh). */
+    static final RequestMatcher CHECKOUT_FEE = route(HttpMethod.GET, "/api/checkout/delivery-fee");
+    /** Guest binding and guest placement: public, bound to the HttpOnly binding cookie and CSRF-protected. */
+    static final RequestMatcher GUEST_CHECKOUT_COMMANDS = new OrRequestMatcher(
+            route(HttpMethod.POST, "/api/checkout/guest-binding"),
+            route(HttpMethod.POST, "/api/checkout/guest-orders"));
     private static final RequestMatcher STAFF_PROFILE = route(HttpMethod.GET, "/api/staff/me");
     static final RequestMatcher STAFF_CATALOG_READS = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/staff/categories"),
@@ -101,11 +109,11 @@ class SecurityConfiguration {
      * stay bounded.
      */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
-            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
+            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
-            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
+            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT);
     /**
@@ -168,7 +176,7 @@ class SecurityConfiguration {
                 // Public routes are bounded here; staff catalog and Admin profile-search commands after authorization below.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
                         PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_ACCOUNT_RECOVERY_CHECK, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS,
-                        USER_CART_COMMANDS), errors), BoundedCorsFilter.class)
+                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS), errors), BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
@@ -181,6 +189,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.HEAD, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                         .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_CATALOG_VERSION,
                                 PUBLIC_PRODUCT_SEARCH, PUBLIC_CART_QUOTE).permitAll()
+                        .requestMatchers(CHECKOUT_FEE, GUEST_CHECKOUT_COMMANDS).permitAll()
                         .requestMatchers(CREDENTIAL_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout").permitAll()
@@ -190,6 +199,7 @@ class SecurityConfiguration {
                         .requestMatchers(USER_PROFILE_READ, USER_PROFILE_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_CART_READ, USER_CART_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
+                        .requestMatchers(USER_ORDER_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
                                 ADMIN_ACCOUNT_RECOVERY).hasRole("ADMIN")
                         .requestMatchers(STAFF_PRICING, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS).hasRole("ADMIN")

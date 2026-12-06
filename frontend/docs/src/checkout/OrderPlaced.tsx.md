@@ -1,0 +1,18 @@
+# `src/checkout/OrderPlaced.tsx`
+
+Source: [`src/checkout/OrderPlaced.tsx`](../../../src/checkout/OrderPlaced.tsx)
+
+## Purpose and behavior
+
+The "Order placed" view (Ticket 25, plan §7.3, `agent-docs/ui-design/order-confirmation.html`), shown in place of the checkout form.
+
+- The h1 "Order placed" (`tabIndex={-1}`) receives focus on mount; "Pay ৳X in cash on delivery." shows unless the answer was a conflict.
+- A `.secret` panel "Save these to track your order" holds the Tracking Number in one `<code>` inside a `.secret-value` with its **Copy** button in every variant, and an `aria-live` "Copied." line.
+- New guest Order: "The password is shown only once." and the password in a second `.secret-value`. The password lives only in component state; it is removed on `pagehide` and on unmount and never written to storage, URLs or logs.
+- Replay or conflict: "Your order {trackingNumber} was already placed." as plain text, no password; for a guest also "Contact Medi Wish support to get a new password.", and for a guest conflict "Your cart was emptied.".
+- **Continue shopping** to `/`. Account only: **View cart** once the store holds a cart copy newer than the one at the answer (`cartBefore`) that still has lines, so a stale copy or a failed reload never offers it.
+- `SaveAddress` (account, typed New address only): reads the address book and, when it is ACTIVE with room, offers to save the address (`changeNotice` shown) with a stable `randomUUID`, `label: null`, `isDefault: false`; "Address saved." or the refusal (`errors.addressBookFull`, `errors.addressChangeLimit`, …) shows under it while the Order stays shown.
+
+## Verification
+
+[`OrderPlaced.test.tsx`](../../tests/OrderPlaced.test.tsx.md) (U-F11–U-F12); **View cart** in [`CheckoutView.test.tsx`](../../tests/CheckoutView.test.tsx.md).

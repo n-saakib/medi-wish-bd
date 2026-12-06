@@ -47,3 +47,5 @@ Ticket 16: error.DISCOUNT_ENDED = This discount has ended and can no longer be c
 Ticket 12 supplies the bounded full-book and change-limit English messages; neither includes address data or next-allowed dates.
 
 Ticket 24: error.CART_FULL = Your cart can have up to 50 different Products.
+
+Ticket 25: error.CHECKOUT_CHANGED = Your cart changed: a price, offer or Product is different now. Review the total and place your order again.; error.PLACEMENT_CONFLICT = This order request was already used with different details. Neither names a Product, price or Tracking Number.

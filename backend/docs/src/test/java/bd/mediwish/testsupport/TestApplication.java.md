@@ -18,3 +18,7 @@ Verified 2026-09-27 on the working tree over `bef3b76`: `./mvnw.cmd -o test` pas
 ## Ticket 05 recovery
 
 Profiled test startup defaults `app.mail.transport` to `memory` without overriding an explicit adapter choice. The capture adapter is scoped to the application context and used by recovery journeys.
+
+## Ticket 25 restart with changes
+
+`restart(Map<String, Object> changes)` merges the changes into the launch properties and restarts on the same schema, as an operator changing configuration between deployments would; the changed properties stay for later restarts. `CheckoutRecoveryIT` uses it to change the Delivery Fee and restore it.

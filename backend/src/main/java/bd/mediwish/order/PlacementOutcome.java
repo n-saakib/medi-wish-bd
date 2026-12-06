@@ -1,0 +1,38 @@
+package bd.mediwish.order;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * The answer to a placement: the Order summary, whether it was a replay and, only for a newly created guest Order, the
+ * once-only guest password. The factories are the only classification of which answers may hold the secret;
+ * {@code toString} never shows it.
+ */
+record PlacementOutcome(OrderSummary order, boolean replayed, String guestPassword) {
+
+    /** What a placement answer shows of an Order; every amount at scale 2. */
+    record OrderSummary(String trackingNumber, Instant placedAt, BigDecimal items, BigDecimal saving,
+                        BigDecimal deliveryFee, BigDecimal total) {}
+
+    PlacementOutcome {
+        if (guestPassword != null && replayed) throw new IllegalArgumentException("A replay never holds a password");
+    }
+
+    static PlacementOutcome created(OrderSummary order) {
+        return new PlacementOutcome(order, false, null);
+    }
+
+    static PlacementOutcome createdForGuest(OrderSummary order, String guestPassword) {
+        if (guestPassword == null) throw new IllegalArgumentException("A new guest Order has a password");
+        return new PlacementOutcome(order, false, guestPassword);
+    }
+
+    static PlacementOutcome replayed(OrderSummary order) {
+        return new PlacementOutcome(order, true, null);
+    }
+
+    @Override
+    public String toString() {
+        return "PlacementOutcome[replayed=" + replayed + "]";
+    }
+}

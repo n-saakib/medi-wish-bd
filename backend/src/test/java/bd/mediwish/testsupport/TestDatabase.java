@@ -245,6 +245,8 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("jobrunr.database.table-prefix", schema + ".");
         properties.putAll(syntheticAuthProperties());
         properties.putAll(syntheticStorageProperties(storageNamespace()));
+        // Illustrative Ticket 25 Delivery Fee; never a real-looking amount.
+        properties.put("app.checkout.delivery-fee", "17.25");
         return properties;
     }
 

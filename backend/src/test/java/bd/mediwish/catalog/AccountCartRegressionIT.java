@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.cart.CheckoutCart;
 import bd.mediwish.health.DisconnectableTcpProxy;
 import bd.mediwish.testsupport.ApiAssertions;
 import bd.mediwish.testsupport.TestApplication;
@@ -11,6 +12,9 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -47,6 +51,7 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 24 T6 backend regression, security and recovery guards for the account cart over real HTTP and PostgreSQL:
@@ -418,6 +423,71 @@ class AccountCartRegressionIT {
             assertThat(quantities(replay)).containsExactlyEntriesOf(ordered(a, 3, b, 1));
             assertThat(carts.merges(customer.userId())).isOne();
         }
+    }
+
+    // Ticket 25 (8.2): placement empties the cart and nothing else of the User.
+    @Test
+    void anAccountPlacementEmptiesTheCartAndKeepsMergesAddressesAndTheUserRow() throws Exception {
+        var checkout = new CheckoutApi(api);
+        var customer = api.actor("CUSTOMER");
+        String a = product("61.00");
+        String b = product("62.00");
+        cart(carts.merge(customer, UUID.randomUUID(), List.of(line(a, 2))));
+        cart(carts.put(customer, b, 1));
+        var address = new LinkedHashMap<String, Object>(CheckoutApi.address());
+        address.put("id", UUID.randomUUID());
+        address.put("label", "Home");
+        address.put("isDefault", true);
+        assertThat(api.send("POST", "/api/user/me/addresses", customer, address).statusCode()).isEqualTo(201);
+        var merges = api.database().query("SELECT merge_id, outcome::text, applied_at FROM cart_merges WHERE user_id = ?",
+                row -> row.getString(1) + "|" + row.getString(2) + "|" + row.getString(3), customer.userId());
+        String addresses = api.database().single("SELECT json_agg(s ORDER BY s.id)::text FROM saved_addresses s "
+                + "WHERE user_id = ?", String.class, customer.userId());
+        String user = userRow(customer.userId());
+
+        var body = checkout.body(UUID.randomUUID(), List.of(line(a, 2), line(b, 1)));
+        assertThat(checkout.placeAccount(customer, body).statusCode()).isEqualTo(201);
+
+        assertThat(lines(cart(carts.get(customer)))).isEmpty();
+        assertThat(api.database().query("SELECT merge_id, outcome::text, applied_at FROM cart_merges WHERE user_id = ?",
+                row -> row.getString(1) + "|" + row.getString(2) + "|" + row.getString(3), customer.userId()))
+                .isEqualTo(merges).hasSize(1);
+        assertThat(api.database().single("SELECT json_agg(s ORDER BY s.id)::text FROM saved_addresses s "
+                + "WHERE user_id = ?", String.class, customer.userId())).isEqualTo(addresses);
+        assertThat(userRow(customer.userId())).isEqualTo(user);
+    }
+
+    // Ticket 25 (8.2): CheckoutCart.empty leaves another User's lines.
+    @Test
+    void checkoutCartEmptyRemovesOnlyTheGivenUsersLines() throws Exception {
+        var owner = api.actor("CUSTOMER");
+        var other = api.actor("CUSTOMER");
+        String a = product("63.00");
+        cart(carts.put(owner, a, 2));
+        cart(carts.put(other, a, 3));
+        var otherRows = carts.fingerprint(other.userId());
+        var checkoutCart = api.application().bean(CheckoutCart.class);
+        var transactions = new TransactionTemplate(api.application().bean(PlatformTransactionManager.class));
+
+        var seen = transactions.execute(status -> checkoutCart.lines(owner.userId()));
+        assertThat(seen).containsExactly(Map.entry(UUID.fromString(a), 2));
+        transactions.executeWithoutResult(status -> checkoutCart.empty(owner.userId()));
+
+        assertThat(lines(cart(carts.get(owner)))).isEmpty();
+        assertThat(carts.fingerprint(other.userId())).isEqualTo(otherRows);
+    }
+
+    // Ticket 25 (8.2): CheckoutCart joins the caller's transaction and refuses to run without one.
+    @Test
+    void checkoutCartRefusesToRunWithoutATransaction() throws Exception {
+        var owner = api.actor("CUSTOMER");
+        cart(carts.put(owner, product("64.00"), 1));
+        var rows = carts.fingerprint(owner.userId());
+        var checkoutCart = api.application().bean(CheckoutCart.class);
+
+        assertThatThrownBy(() -> checkoutCart.lines(owner.userId())).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> checkoutCart.empty(owner.userId())).isInstanceOf(IllegalTransactionStateException.class);
+        assertThat(carts.fingerprint(owner.userId())).isEqualTo(rows);
     }
 
     /**

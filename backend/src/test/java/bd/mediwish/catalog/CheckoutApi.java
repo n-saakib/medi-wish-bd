@@ -1,0 +1,211 @@
+package bd.mediwish.catalog;
+
+import java.math.BigDecimal;
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
+
+import static bd.mediwish.catalog.DiscountTestApi.id;
+import static bd.mediwish.catalog.DiscountTestApi.object;
+import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
+import static bd.mediwish.catalog.PublicCatalogIT.category;
+import static bd.mediwish.catalog.PublicCatalogIT.draft;
+import static bd.mediwish.catalog.PublicCatalogIT.priceRoute;
+import static bd.mediwish.catalog.PublicCatalogIT.token;
+import static bd.mediwish.testsupport.ApiAssertions.json;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
+ * placement routes and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout
+ * logic of its own: expected totals come from the public price route plus the served Delivery Fee.
+ */
+final class CheckoutApi {
+    static final String FEE = "/api/checkout/delivery-fee";
+    static final String BINDING = "/api/checkout/guest-binding";
+    static final String GUEST_ORDERS = "/api/checkout/guest-orders";
+    static final String ACCOUNT_ORDERS = "/api/user/me/orders";
+    static final String TRACKING = "MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
+    static final String GUEST_PASSWORD = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
+    private static final Pattern BINDING_COOKIE = Pattern.compile("MW_GUEST_CHECKOUT=([A-Za-z0-9_-]+);");
+
+    private final DiscountTestApi api;
+    private final CatalogTestApi.Actor admin;
+    private final UUID shelf;
+
+    CheckoutApi(DiscountTestApi api) throws Exception {
+        this.api = api;
+        this.admin = api.actor("ADMIN");
+        this.shelf = id(category(api, admin, "Checkout shelf " + token()));
+    }
+
+    DiscountTestApi api() { return api; }
+    CatalogTestApi.Actor admin() { return admin; }
+
+    /** An active EQUIPMENT Product: no generic name, no MRP, no Discount (the typed-null line). Returns its id. */
+    String product(String sellingPrice) throws Exception {
+        return (String) listed("EQUIPMENT", sellingPrice, null).get("id");
+    }
+
+    /** An active Product priced through the staff route, optionally with an MRP; returns the staff view. */
+    Map<String, Object> listed(String kind, String sellingPrice, String mrp) throws Exception {
+        var product = draft(api, admin, kind, shelf, Map.of("name", "Checkout " + token()));
+        var pricing = new LinkedHashMap<String, Object>();
+        pricing.put("sellingPrice", sellingPrice);
+        pricing.put("mrp", mrp);
+        pricing.put("version", product.get("version"));
+        var priced = api.send("PUT", "/api/staff/products/" + product.get("id") + "/pricing", admin, pricing);
+        assertThat(priced.statusCode()).isEqualTo(200);
+        return api.edit(admin, json(priced), Map.of("active", true));
+    }
+
+    /** A browser session: the CSRF pair from the bootstrap route and the binding cookie from the binding route. */
+    record Guest(String csrf, String binding) {}
+
+    Guest guest() throws Exception {
+        var bootstrap = api.application().send("GET", "/api/auth/csrf", Map.of(), null);
+        assertThat(bootstrap.statusCode()).isEqualTo(200);
+        String csrf = (String) json(bootstrap).get("csrfToken");
+        var bound = api.application().send("POST", BINDING, csrfHeaders(csrf, null), null);
+        assertThat(bound.statusCode()).isEqualTo(204);
+        assertThat(bound.body()).isEmpty();
+        var cookies = bound.headers().allValues("Set-Cookie").stream().filter(c -> c.startsWith("MW_GUEST_CHECKOUT=")).toList();
+        assertThat(cookies).singleElement().asString().contains("HttpOnly", "SameSite=Lax", "Path=/api/checkout")
+                .doesNotContain("Max-Age", "Expires");
+        var matcher = BINDING_COOKIE.matcher(cookies.getFirst());
+        assertThat(matcher.find()).isTrue();
+        return new Guest(csrf, matcher.group(1));
+    }
+
+    HttpResponse<String> placeGuest(Guest guest, Object body) throws Exception {
+        var headers = csrfHeaders(guest.csrf(), guest.binding());
+        headers.put("Content-Type", "application/json");
+        return api.application().send("POST", GUEST_ORDERS, headers, encode(body));
+    }
+
+    /** Puts each line into the account cart, in order, through the real cart route. */
+    void fillCart(CatalogTestApi.Actor actor, List<Map<String, Object>> lines) throws Exception {
+        var carts = new AccountCartApi(api);
+        for (var line : lines) {
+            assertThat(carts.put(actor, line.get("productId"), (Integer) line.get("quantity")).statusCode())
+                    .as("cart line").isEqualTo(200);
+        }
+    }
+
+    HttpResponse<String> placeAccount(CatalogTestApi.Actor actor, Object body) throws Exception {
+        return api.send("POST", ACCOUNT_ORDERS, actor, body);
+    }
+
+    static Map<String, String> csrfHeaders(String csrf, String binding) {
+        var headers = new HashMap<String, String>();
+        headers.put("Cookie", "XSRF-TOKEN=" + csrf + (binding == null ? "" : "; MW_GUEST_CHECKOUT=" + binding));
+        headers.put("X-XSRF-TOKEN", csrf);
+        return headers;
+    }
+
+    String deliveryFee() throws Exception {
+        var response = api.send("GET", FEE, (CatalogTestApi.Actor) null, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var body = json(response);
+        assertThat(body.keySet()).containsExactly("deliveryFee");
+        return (String) body.get("deliveryFee");
+    }
+
+    /** The total the storefront shows: each line at its public effective price, plus the served Delivery Fee. */
+    String expectedTotal(List<Map<String, Object>> lines) throws Exception {
+        BigDecimal total = new BigDecimal(deliveryFee());
+        for (var line : lines) {
+            var price = new BigDecimal((String) priceRoute(api, line.get("productId")).get("price"));
+            total = total.add(price.multiply(BigDecimal.valueOf((Integer) line.get("quantity"))));
+        }
+        return total.toPlainString();
+    }
+
+    /** A manual-address placement body whose expected total is read from the public routes now. */
+    Map<String, Object> body(UUID placementId, List<Map<String, Object>> lines) throws Exception {
+        return body(placementId, lines, address(), expectedTotal(lines));
+    }
+
+    static Map<String, Object> body(UUID placementId, List<Map<String, Object>> lines, Map<String, Object> address,
+                                    String expectedTotal) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("placementId", placementId);
+        body.put("paymentMethod", "COD");
+        body.put("lines", lines);
+        body.put("address", address);
+        body.put("expectedTotal", expectedTotal);
+        return body;
+    }
+
+    /** The same body with the saved address id in place of the manual address. */
+    static Map<String, Object> withSavedAddress(Map<String, Object> body, Object savedAddressId) {
+        var saved = new LinkedHashMap<>(body);
+        saved.remove("address");
+        saved.put("savedAddressId", savedAddressId);
+        return saved;
+    }
+
+    static Map<String, Object> address() {
+        var address = new LinkedHashMap<String, Object>();
+        address.put("recipientName", "Recipient " + token());
+        address.put("mobile", "017" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000)));
+        address.put("addressLine", "House " + token());
+        address.put("city", "City " + token());
+        return address;
+    }
+
+    /**
+     * A successful placement: the status, no cookie, and exactly {@code order}, {@code replayed} and, for a new guest
+     * Order only, {@code guestPassword}.
+     */
+    static Map<String, Object> placed(HttpResponse<String> response, int status, boolean guestPassword) {
+        assertThat(response.statusCode()).as("placement status").isEqualTo(status);
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var body = json(response);
+        if (guestPassword) {
+            assertThat(body.keySet()).containsExactly("order", "replayed", "guestPassword");
+            assertThat((String) body.get("guestPassword")).matches(GUEST_PASSWORD);
+        } else assertThat(body.keySet()).containsExactly("order", "replayed");
+        assertThat(body.get("replayed")).isEqualTo(status == 200);
+        var order = object(body.get("order"));
+        assertThat(order.keySet()).containsExactly("trackingNumber", "status", "paymentMethod", "placedAt", "summary");
+        assertThat((String) order.get("trackingNumber")).matches(TRACKING);
+        assertThat(order).containsEntry("status", "PLACED").containsEntry("paymentMethod", "COD");
+        assertThat(object(order.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
+        return body;
+    }
+
+    static String trackingNumber(Map<String, Object> placed) {
+        return (String) object(placed.get("order")).get("trackingNumber");
+    }
+
+    /** Every row of the three Ticket 25 tables as text: equal fingerprints mean nothing was written. */
+    List<String> fingerprint() throws Exception {
+        var rows = new ArrayList<String>();
+        for (String table : List.of("orders", "order_lines", "outbox_events")) {
+            rows.addAll(api.database().query("SELECT '" + table + "|' || r::text FROM " + table + " r ORDER BY r::text",
+                    row -> row.getString(1)));
+        }
+        return rows;
+    }
+
+    /** The {@code orders} row of a Tracking Number, and its lines, as text. */
+    List<String> orderRows(String trackingNumber) throws Exception {
+        var rows = new ArrayList<String>(api.database().query("SELECT r::text FROM orders r WHERE tracking_number = ?",
+                row -> row.getString(1), trackingNumber));
+        rows.addAll(api.database().query("SELECT l::text FROM order_lines l JOIN orders o ON o.id = l.order_id "
+                + "WHERE o.tracking_number = ? ORDER BY l.line_number", row -> row.getString(1), trackingNumber));
+        return rows;
+    }
+
+    long count(String table) throws Exception {
+        return api.database().single("SELECT count(*) FROM " + table, Long.class);
+    }
+}

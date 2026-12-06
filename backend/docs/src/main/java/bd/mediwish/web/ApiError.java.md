@@ -51,3 +51,5 @@ CURRENT_PASSWORD_INVALID (400) is returned when an email or mobile change has a 
 Ticket 21 adds IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID and IMPORT_TOO_MANY_ROWS (400) and IMPORT_ALREADY_APPLIED (409) for the catalog import routes, each with an externalized message.
 
 Ticket 24 adds CART_FULL (409) for a new account cart line beyond 50 Products, with an externalized message.
+
+Ticket 25 adds CHECKOUT_CHANGED (409: a price, Discount, Product or account cart changed after review) and PLACEMENT_CONFLICT (409: a placement id reused with other details), each with an externalized message.

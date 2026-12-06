@@ -35,7 +35,6 @@ class AdminProfileSchemaGuardIT {
             if(search)assertThat(found).contains("users","user_roles");
             else assertThat(found).contains("users","user_roles","saved_addresses");
         }
-        assertThat(api.database().single("SELECT count(*) FROM information_schema.tables WHERE table_schema=? AND (table_name LIKE '%order%' OR table_name LIKE '%guest%')",Long.class,api.database().schema())).isZero();
     }
     private static Set<String> tables(List<String> statements) {
         var pattern=Pattern.compile("(?:from|join|into|update)\\s+(?:[a-z0-9_]+\\.)?([a-z0-9_]+)"); var tables=new HashSet<String>();
