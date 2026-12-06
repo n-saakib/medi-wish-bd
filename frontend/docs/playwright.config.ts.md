@@ -4,7 +4,7 @@ Source: [`../playwright.config.ts`](../playwright.config.ts)
 
 ## Purpose
 
-Runs the browser specs in `tests/browser/` on the installed stable Chrome (`chrome` project) and Edge (`msedge` project) against the locked test environment of Ticket 03.02: the built frontend on `127.0.0.1:3115` and the test API on `127.0.0.1:18115` (`frontendUrl` and `apiUrl` in [`tests/browser/testApi.ts`](tests/browser/testApi.ts.md)).
+Runs the browser specs in `tests/browser/` on the installed stable Chrome (`chrome` project) and Edge (`msedge` project) against the locked test environment of Ticket 03.02: the built frontend on `127.0.0.1:3115` and the test API on `127.0.0.1:18115` (`frontendUrl` and `apiUrl` in [`tests/browser/testApi.ts`](tests/browser/testApi.ts.md); `MEDI_WISH_TEST_PORT_SHIFT` moves both, for example to 3215 and 18215 with `100`).
 
 ## Configuration
 

@@ -5,8 +5,8 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import startTestApi, {
-  apiEnvironment, apiUrl, checkedTarget, psql as executeSql, grantRole, makeSuperAdmin, removeRole, rolledBackSql,
-  sessionStates, tableFingerprints, testSchemaVariable, testStorageVariable,
+  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, psql as executeSql, grantRole, makeSuperAdmin,
+  portShift, removeRole, rolledBackSql, sessionStates, tableFingerprints, testSchemaVariable, testStorageVariable,
 } from './browser/testApi';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
@@ -105,6 +105,28 @@ describe('apiEnvironment', () => {
     };
 
     expect(apiEnvironment(inherited)).toEqual({ PATH: 'C:\\bin', SystemRoot: 'C:\\Windows', JAVA_HOME: 'C:\\java' });
+  });
+});
+
+describe('portShift', () => {
+  it.each([[undefined, 0], ['', 0], ['0', 0], ['100', 100], ['1000', 1000]] as const)(
+    'reads %j as a shift of %i', (value, shift) => {
+      expect(portShift(value)).toBe(shift);
+    });
+
+  it.each(['-1', '1001', '1.5', '1e2', ' 100', 'abc', '99999'])('refuses %j', (value) => {
+    expect(() => portShift(value)).toThrow('MEDI_WISH_TEST_PORT_SHIFT must be a whole number from 0 to 1000');
+  });
+
+  it('gives the API the shifted port and allows the shifted sites in its CORS list', async () => {
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    const stop = await startTestApi();
+    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
+    expect(env?.SERVER_PORT).toBe(new URL(apiUrl).port);
+    expect(env?.APP_CORS_ALLOWED_ORIGINS).toBe(`${frontendUrl},${cachedSiteUrl}`);
+    await stop();
   });
 });
 

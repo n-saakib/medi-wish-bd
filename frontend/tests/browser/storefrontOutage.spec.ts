@@ -4,16 +4,17 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './catalogSupport';
 import { startStorefront } from './storefrontServer';
 import { copyPattern, storefront, storefrontCopy, unknownId } from './storefrontSupport';
+import { outageSitePort } from './testApi';
 
 /**
  * Ticket 17 T6 API outage (plan T6, E3, V-5, V-9): a second `next start` from the same production build, pointed at a
  * closed API port, must answer the catalog pages with a 5xx error page (never not-found, never an empty state) and keep
  * the home page working without the category bar or the Categories section. Needs the `.next` build the main
- * webServer made; uses port 3116. A final case restarts that owned server against an ephemeral loopback API adapter
+ * webServer made; uses port 3116 (shifted like every test port, see `testApi`). A final case restarts that owned server against an ephemeral loopback API adapter
  * returning correlated NOT_FOUND, proving the category collection cannot become a successful empty directory.
  */
 const t6 = { tag: ['@t17', '@t17-T6', '@t17-ui', '@regression'] };
-const outagePort = 3116;
+const outagePort = outageSitePort;
 const outageOrigin = `http://127.0.0.1:${outagePort}`;
 
 test.describe.configure({ mode: 'serial' });

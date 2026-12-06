@@ -5,10 +5,10 @@ import { discountApi, discountDraft } from './discountSupport';
 import { homeOffers, offerProduct, resetOffers, startOffersAdapter } from './homeOffersSupport';
 import { startStorefront } from './storefrontServer';
 import { storefront } from './storefrontSupport';
-import { apiUrl } from './testApi';
+import { apiUrl, homeOffersOutagePort } from './testApi';
 
 /**
- * Ticket 18 T6 failure cases (E2E-18-19, 20; D-7): a second `next start` from the main run's build on port 3117 reads
+ * Ticket 18 T6 failure cases (E2E-18-19, 20; D-7): a second `next start` from the main run's build on port 3117 (shifted like every test port, see `testApi`) reads
  * the API through a loopback adapter that can fail only the offers read or drop the whole API. Home must answer 200
  * without Offers and recover on the next reload. Serial: the server and adapter are shared by both tests.
  */
@@ -31,7 +31,7 @@ test.beforeAll(async ({ playwright }) => {
   only = await offerProduct(admin, category.id, `Outage ${mark} only`, '100.00');
   await discountApi(admin).create(discountDraft('PRODUCT', only.id));
   adapter = await startOffersAdapter();
-  site = await startStorefront(3117, adapter.origin);
+  site = await startStorefront(homeOffersOutagePort, adapter.origin);
 });
 
 test.afterAll(async () => {

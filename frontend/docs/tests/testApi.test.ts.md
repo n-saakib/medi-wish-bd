@@ -9,6 +9,7 @@ Unit coverage for the browser-test setup in [`tests/browser/testApi.ts`](browser
 ## Verification
 
 - **`apiEnvironment`:** inherited `SPRING_DATASOURCE_*`, a lower-case `spring_liquibase_url`, a dotted `spring.datasource.password`, `SPRING_APPLICATION_JSON`, `SPRING_CONFIG_ADDITIONAL_LOCATION`, `DB_*`, `APP_*` and the three JVM option variables are dropped; `PATH`, `SystemRoot` and `JAVA_HOME` are kept.
+- **`portShift`:** unset, empty, `0`, `100` and `1000` give 0, 0, 0, 100 and 1000; `-1`, `1001`, `1.5`, `1e2`, a leading space, letters and `99999` are refused with the setting's message. A normal start gives the API `SERVER_PORT` from `apiUrl` and the CORS list `frontendUrl,cachedSiteUrl`; the suite passes with the shift unset and with `MEDI_WISH_TEST_PORT_SHIFT=100`.
 - **Occupied port:** with a controlled successful socket connection to the configured host/port, setup rejects with "already in use" and never calls `psql` or starts Java.
 - **Normal start:** the API gets the run-owned `mw_browser_<12 hex>` role, `medi_wish_test` and the `test` profile; `APP_AUTH_JWT_SECRET` is 32 bytes of Base64; `MEDI_WISH_TEST_SCHEMA` holds the role in the setup's environment but not the API's; the last setup query is the Liquibase check on that role's schema; the teardown drops the role and clears the variable.
 - **Failed start:** when the API exits during startup, or is ready but has not migrated the run's schema, setup rejects with the matching message and drops the role.
