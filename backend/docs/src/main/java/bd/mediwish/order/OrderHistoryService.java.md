@@ -1,0 +1,10 @@
+# `OrderHistoryService.java`
+
+Source: [`src/main/java/bd/mediwish/order/OrderHistoryService.java`](../../../../../../../src/main/java/bd/mediwish/order/OrderHistoryService.java)
+
+Ticket 33 reads of the signed-in User's own Orders. Each method is one `readOnly`, `REPEATABLE_READ` transaction, so the count and the page (or the Order and its lines) come from one snapshot.
+
+- `page(userId, page)`: counts the owner's Orders, then reads one page of `PAGE_SIZE = 20`, newest first. The offset is computed as a `long` (page 999,999,999 is offset 19,999,999,980, past `int`). When the offset is at or past the count the page query is skipped and the answer is `items: []` with the real `totalItems` (`200`, not an error). Offset paging can repeat a row across pages while Orders are placed, but never skips an existing one (Orders are never deleted).
+- `detail(userId, orderId)`: reads the Order only when `userId` owns it; absent for any reason (foreign, guest, unknown) is `OrderNotFoundException` and no lines are read; otherwise the lines of that Order are added.
+
+The account state is not read: a `CLOSURE_REQUESTED` account reads exactly what an `ACTIVE` one does (OQ1); placement stays refused by Ticket 25. Covered by `OrderHistoryServiceTest` (U-B3) and the ITs.

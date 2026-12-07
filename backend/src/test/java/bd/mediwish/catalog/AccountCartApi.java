@@ -32,11 +32,17 @@ final class AccountCartApi {
 
     Account register(String role) throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        return register(role, "018" + String.format("%08d", RANDOM.nextInt(100_000_000)),
+                "cart." + suffix + "@example.test");
+    }
+
+    /** Ticket 33: a synthetic User with a chosen mobile and email (to share a guest Order's or another User's contact). */
+    Account register(String role, String mobile, String email) throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String username = "cart_" + suffix;
         String password = "Synthetic-" + suffix + "-1";
         var registration = api.send("POST", "/api/auth/register", null, Map.of("username", username,
-                "mobile", "018" + String.format("%08d", RANDOM.nextInt(100_000_000)),
-                "email", "cart." + suffix + "@example.test", "password", password));
+                "mobile", mobile, "email", email, "password", password));
         assertThat(registration.statusCode()).isEqualTo(201);
         UUID userId = api.database().single("SELECT id FROM users WHERE username = ?", UUID.class, username);
         if (!"CUSTOMER".equals(role)) {

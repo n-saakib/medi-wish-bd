@@ -8,7 +8,7 @@ The User API calls: public registration and the signed-in user's profile. Both r
 
 ## Exports
 
-- `registerUser(input, { baseUrl?, fetch? })` posts `{ username, mobile, email?, password }` as JSON to `POST /api/auth/register` and resolves with nothing on `201`, whatever the body. Any other status rejects with the response's bounded error code.
+- `registerUser(input, { baseUrl?, fetch? })` posts `{ username, mobile, email?, password }` as JSON to `POST /api/auth/register` and resolves with nothing on `201`, whatever the body; the unneeded `201` body is cancelled rather than left unread, so the request does not stay open. Any other status rejects with the response's bounded error code.
 - `loadUserProfile(session)` calls `GET /api/user/me` through the session's `authenticatedFetch`, so the request carries the Bearer token, stays on the session's API origin and gets the single refresh-and-retry. It resolves with the projected `SessionUser` (`username`, `mobile`, `email` and `role`); an error status rejects with its bounded code, and a malformed profile, including a missing or unknown role, with `INVALID_RESPONSE`.
 - `RegistrationInput` — the registration payload type.
 

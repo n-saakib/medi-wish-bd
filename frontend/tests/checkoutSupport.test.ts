@@ -1,11 +1,14 @@
-import type { Request } from '@playwright/test';
-import { afterEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import type { APIRequest, Request } from '@playwright/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   amountAfter, checkoutCopy, checkoutRouteOf, checkoutRoutes, checkoutTotal, containmentPattern, expectPlacementBody,
   guestPasswordPattern, illustrativeDeliveryFee, isDeliveryFeeRequest, isGuestBindingRequest, isPlacementRequest, moneyPlus,
-  orderScopeSql, parseStoredPlacement, secretForms, trackingNumberPattern,
+  orderIdOf, orderScopeSql, parseStoredPlacement, placeGuestOrderThroughApi, secretForms, trackingNumberPattern,
 } from './browser/checkoutSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
 
 // The Ticket 25 browser specs trust these helpers to tell a placed Order from a leak: a pattern that accepted the
 // wrong alphabet, a scan that missed a lower-cased password or a body check that allowed a replayed password would
@@ -135,5 +138,45 @@ describe('Ticket 25 checkout helpers', () => {
     expect(checkoutCopy.changeNotice({ perWeek: 5, perMonth: 10, remainingThisWeek: 4, remainingThisMonth: 9 })).toBe(
       'Adding or editing uses one change: 5 per week (Mon–Sun) and 10 per calendar month, Dhaka time. Removing is free.'
       + ' Left: 4 this week, 9 this month.');
+  });
+});
+
+describe('Ticket 33 checkout helpers', () => {
+  const schema = 'mw_browser_0123456789ab';
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+
+  it('reads an Order id only for a Tracking Number, before any SQL, and lower-cases it', () => {
+    vi.stubEnv(testSchemaVariable, schema);
+    for (const value of ["MW-7K3Q-92XD' OR '1'='1", 'MW-7K3Q-92XI', '']) {
+      expect(() => orderIdOf(value)).toThrow('orderIdOf accepts only a Tracking Number');
+    }
+    expect(execFileSync).not.toHaveBeenCalled();
+    vi.mocked(execFileSync).mockReturnValueOnce('9F6B2D1E-8A4C-4B7E-9D2F-0A1B2C3D4E5F').mockReturnValueOnce('');
+    expect(orderIdOf('MW-7K3Q-92XD')).toBe('9f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f');
+    expect((vi.mocked(execFileSync).mock.calls[0][2] as { input: string }).input)
+      .toBe(`SELECT id FROM ${schema}.orders WHERE tracking_number = 'MW-7K3Q-92XD';`);
+    expect(() => orderIdOf('MW-7K3Q-92XD')).toThrow('orderIdOf found no Order');
+  });
+
+  it('refuses to read an Order id without the schema of the run', () => {
+    vi.stubEnv(testSchemaVariable, '');
+    expect(() => orderIdOf('MW-7K3Q-92XD')).toThrow('orderIdOf needs the schema');
+    expect(execFileSync).not.toHaveBeenCalled();
+  });
+
+  it('places a guest Order on its own context and disposes it even when a step fails', async () => {
+    const post = vi.fn();
+    const dispose = vi.fn(async () => undefined);
+    const http = {
+      get: vi.fn(async () => ({ status: () => 503, json: async () => ({}) })), post, dispose,
+    };
+    const newContext = vi.fn(async () => http);
+    await expect(placeGuestOrderThroughApi({ request: { newContext } as unknown as APIRequest },
+      [{ productId: '9f6b2d1e-8a4c-4b7e-9d2f-0a1b2c3d4e5f', quantity: 1 }],
+      { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'House 1', city: 'Dhaka' })).rejects.toThrow();
+    expect(newContext).toHaveBeenCalledWith({ baseURL: apiUrl });
+    expect(http.get).toHaveBeenCalledWith(`${apiUrl}/api/auth/csrf`);
+    expect(post, 'nothing is posted after a failed step').not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });

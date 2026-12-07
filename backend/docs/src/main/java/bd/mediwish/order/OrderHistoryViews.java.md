@@ -1,0 +1,14 @@
+# `OrderHistoryViews.java`
+
+Source: [`src/main/java/bd/mediwish/order/OrderHistoryViews.java`](../../../../../../../src/main/java/bd/mediwish/order/OrderHistoryViews.java)
+
+The Ticket 33 Customer projection, as records Jackson serializes in declaration order (the JSON key order of contract 4.2 and 4.3):
+
+- `OrderPage(items, page, size, totalItems)` — the catalog page shape.
+- `OrderListItem(id, trackingNumber, status, placedAt, total)` — `total` is `original_total` (Ticket 39 adds a revised total).
+- `OrderDetail(id, trackingNumber, status, paymentMethod, placedAt, lines, summary, delivery)`; `withLines` adds the lines read after the Order.
+- `OrderLine(name, saleUnit, quantity, unitPrice, lineTotal)`.
+- `Summary(items, saving, deliveryFee, total)` — exactly the placement answer's `summary`.
+- `Delivery(recipientName, mobile, addressLine, city)` — the delivery snapshot, shown only in the owner's detail.
+
+Money is `setScale(2, UNNECESSARY).toPlainString()` (`money`); `placedAt` is `Instant.toString()` (0, 3 or 6 fraction digits). There is no `actions` field (OQ2). Covered by `OrderHistoryViewsTest` (U-B4).

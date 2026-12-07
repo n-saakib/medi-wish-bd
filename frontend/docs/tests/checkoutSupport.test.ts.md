@@ -11,4 +11,6 @@ Source: [`../../tests/checkoutSupport.test.ts`](../../tests/checkoutSupport.test
 - `parseStoredPlacement` returns the stored value and never echoes a malformed one; `orderScopeSql` checks placement ids, Tracking Numbers and usernames before they reach SQL.
 - The request matchers check method and exact path on the API origin; `amountAfter` reads Summary amounts after their labels; the copy templates fill as plan §7.2–7.3 states.
 
-12 tests; run with `npx vitest run tests/checkoutSupport.test.ts`. Written test-first on 2026-12-06.
+- Ticket 33 (2026-12-07; `node:child_process` is mocked for the file): `orderIdOf` refuses a non-Tracking Number before any SQL, refuses without the run's schema, sends the exact `SELECT` and lower-cases the id, and fails when no Order is found; `placeGuestOrderThroughApi` opens its own context on the API origin and disposes it when a step fails, posting nothing after the failed CSRF read.
+
+15 tests; run with `npx vitest run --project unit tests/checkoutSupport.test.ts`. Written test-first on 2026-12-06.

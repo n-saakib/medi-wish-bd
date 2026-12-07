@@ -33,6 +33,18 @@ describe('registration', () => {
     await expect(registerUser(registration, { fetch: api.fetch })).resolves.toBeUndefined();
   });
 
+  it('cancels an unread 201 body instead of leaving the request open', async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode('{"username":')); },
+      cancel() { cancelled = true; },
+    });
+    const api = apiRoutes({ '/api/auth/register': () => new Response(body, { status: 201 }) });
+
+    await expect(registerUser(registration, { fetch: api.fetch })).resolves.toBeUndefined();
+    expect(cancelled).toBe(true);
+  });
+
   it('rejects a success status other than 201', async () => {
     const api = apiRoutes({ '/api/auth/register': () => Response.json({}) });
 

@@ -7,10 +7,11 @@ export type AddressBook = { accountState: 'ACTIVE' | 'CLOSURE_REQUESTED'; limit:
 type Session = Pick<SessionClient, 'authenticatedFetch'>;
 const path = '/api/user/me/addresses';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-function keys(value: unknown, expected: string[]): value is Record<string, unknown> {
+/** Whether `value` is a plain object with exactly the `expected` keys. */
+export function keys(value: unknown, expected: string[]): value is Record<string, unknown> {
   return isRecord(value) && !Array.isArray(value) && Object.keys(value).length === expected.length && expected.every((key) => Object.hasOwn(value, key));
 }
-function safeText(value: unknown, max: number): value is string { return boundedText(value, max) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) && value === value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/ +/g, ' '); }
+export function safeText(value: unknown, max: number): value is string { return boundedText(value, max) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value) && value === value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/ +/g, ' '); }
 function integer(value: unknown, minimum = 0): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum; }
 export function projectAddressBook(body: unknown): AddressBook | undefined {
   if (!keys(body, ['accountState', 'limit', 'changeAllowance', 'items']) || (body.accountState !== 'ACTIVE' && body.accountState !== 'CLOSURE_REQUESTED') || !integer(body.limit, 1)

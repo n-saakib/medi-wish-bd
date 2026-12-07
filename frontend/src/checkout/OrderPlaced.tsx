@@ -95,6 +95,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
       {saveDraft && <SaveAddress draft={saveDraft} />}
       <div className="row placed-actions">
         <Link className="btn btn-primary" href="/">{t('continueShopping')}</Link>
+        {!guest && <Link className="btn btn-secondary" href="/account/orders">{t('myOrders')}</Link>}
         {viewCart && <Link className="btn btn-secondary" href="/cart">{t('viewCart')}</Link>}
       </div>
     </main>

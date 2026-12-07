@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
- * placement routes and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout
+ * placement routes, the Ticket 33 history reads and a row fingerprint of {@code orders}, {@code order_lines} and
+ * {@code outbox_events}. No checkout
  * logic of its own: expected totals come from the public price route plus the served Delivery Fee.
  */
 final class CheckoutApi {
@@ -100,6 +101,16 @@ final class CheckoutApi {
 
     HttpResponse<String> placeAccount(CatalogTestApi.Actor actor, Object body) throws Exception {
         return api.send("POST", ACCOUNT_ORDERS, actor, body);
+    }
+
+    /** Ticket 33: the raw history answer; {@code query} is appended as given (empty for none). */
+    HttpResponse<String> history(CatalogTestApi.Actor actor, String query) throws Exception {
+        return api.send("GET", ACCOUNT_ORDERS + query, actor, null);
+    }
+
+    /** Ticket 33: the raw detail answer for a path segment, sent as given. */
+    HttpResponse<String> detail(CatalogTestApi.Actor actor, Object id) throws Exception {
+        return api.send("GET", ACCOUNT_ORDERS + "/" + id, actor, null);
     }
 
     static Map<String, String> csrfHeaders(String csrf, String binding) {

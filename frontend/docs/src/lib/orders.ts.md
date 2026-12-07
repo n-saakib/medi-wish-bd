@@ -1,0 +1,20 @@
+# `src/lib/orders.ts`
+
+Source: [`src/lib/orders.ts`](../../../src/lib/orders.ts)
+
+## Purpose
+
+The Ticket 33 Order history API boundary (plan §4, D14): the signed-in account's Order list and one Order's details, read through the session's `authenticatedFetch` (Bearer; a `401` stays the session's expiry). Responses are untrusted and projected strictly; nothing here logs or stores a body.
+
+## Interface
+
+- Types `OrderListItem`, `OrderPage` (`items`, `page`, `size`, `totalItems`), `OrderLine`, `OrderDetail` (with the shared `OrderSummary` and `CheckoutAddress` shapes) and `OrderDetailResult` = `found{order}` | `notFound`.
+- `isOrderId(value)` — a lower-case canonical UUID, as the API prints Order ids.
+- `loadOrderPage(session, page)` — `GET /api/user/me/orders?page={page}`; only the page number is in the query. A page answer for another page number, or whose item count is not `min(size, max(0, totalItems − page × size))` (count and page are read in one snapshot), is `INVALID_RESPONSE`; an empty page past the last Order is accepted.
+- `loadOrderDetail(session, orderId)` — a malformed id is `notFound` without a request; otherwise `GET /api/user/me/orders/{orderId}` (the opaque id, never a Tracking Number). details for another id are `INVALID_RESPONSE`; `404` is `notFound` after its body is read to the end through the bounded `boundedError` reader and discarded (an unread body leaves the request unfinished, holding its connection; browser tools never see it complete, so a navigation away loses it); other failures keep only their code and status. The success body may be up to 64 KiB (50 lines can pass the default 16 KiB).
+- `projectOrderPage(body)` — exact keys (the exported `keys` of [`addresses.ts`](addresses.ts.md)); at most `size` items; each item has exact keys, a lower-case UUID, a Tracking Number (`trackingNumberPattern`), status `PLACED` only, a `placedAt` of at most 40 characters that `Date.parse` reads (0, 3 or 6 fraction digits) and a 2-decimal `total`.
+- `projectOrderDetail(body)` — exact keys at every level; status `PLACED` and payment `COD` only (a new value is an invalid response until its ticket extends the projection); 1–50 lines with name ≤ 160 and Sale Unit ≤ 80 characters, quantity 1–99 and 2-decimal money; the summary through the exported `projectSummary` of [`checkout.ts`](checkout.ts.md); the delivery snapshot through the exported `safeText` of [`addresses.ts`](addresses.ts.md) (recipient ≤ 100, address ≤ 200, city ≤ 60) and an 11-digit mobile.
+
+## Verification
+
+[`tests/orders.test.ts`](../../tests/orders.test.ts.md) (U-F1).

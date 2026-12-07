@@ -55,6 +55,10 @@ describe('AccountSummary', () => {
     expect(api.requests.at(-1)?.headers.get('Authorization')).toBe('Bearer synthetic-access-token');
     expect(requiredElement(page, 'a[href="/account/profile"]').textContent).toBe('Edit profile');
     expect(requiredElement(page, 'a[href="/account/addresses"]')).toHaveProperty('textContent', 'Addresses');
+    // Ticket 33 U-F4: My orders is a secondary link before Edit profile and Addresses.
+    expect([...page.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.className]))
+      .toEqual([['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'], ['/account/addresses', 'btn btn-secondary']]);
+    expect(requiredElement(page, 'a[href="/account/orders"]').textContent).toBe('My orders');
     expect(router.replace).not.toHaveBeenCalled();
   });
 
