@@ -214,6 +214,8 @@ p { margin: 0 0 .75rem; }
 .table td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: #f8fbfa; }
+/* A header row kept in table layout (so its cells stay column headers) whose labels are only for assistive technology. */
+.table .table-head-hidden th { padding: 0; border: 0; }
 .pager { padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); }
 .choice { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--surface); cursor: pointer; }
 .choice input { accent-color: var(--brand-600); width: 18px; height: 18px; flex: none; }

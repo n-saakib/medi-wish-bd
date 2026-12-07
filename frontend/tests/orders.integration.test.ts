@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { putCartLine } from '../src/lib/accountCart';
 import { createCatalogClient } from '../src/lib/catalog';
 import { checkoutTotal, loadDeliveryFee, placeAccountOrder } from '../src/lib/checkout';
+import { loadOrderDetail, loadOrderPage } from '../src/lib/orders';
 import { createSessionClient, type SessionClient } from '../src/lib/session';
 import { registerUser } from '../src/lib/user';
 import { grantRole, testSchemaVariable } from './browser/testApi';
@@ -108,6 +109,16 @@ it.skipIf(!process.env[testSchemaVariable])('ticket 33: a placed account Order i
   expect(detail.cacheControl).toContain('no-store');
   expect(detail.body).toMatchObject({ id: items[0].id, trackingNumber: placed.order.trackingNumber, paymentMethod: 'COD',
     summary: { items: cart.cart.summary.items, deliveryFee: fee, total } });
+
+  // The same answers through the app's strict projections, so a renamed or added key fails here, not only in a browser.
+  const projected = await loadOrderPage(reader, 0);
+  expect(projected).toMatchObject({ page: 0, size: 20, totalItems: 1 });
+  expect(projected.items).toEqual([{ id: items[0].id, trackingNumber: placed.order.trackingNumber, status: 'PLACED',
+    placedAt: expect.any(String), total }]);
+  const found = await loadOrderDetail(reader, items[0].id);
+  if (found.kind !== 'found') throw new Error(`Expected the Order, got ${found.kind}`);
+  expect(found.order).toMatchObject({ trackingNumber: placed.order.trackingNumber, paymentMethod: 'COD',
+    delivery: { recipientName: 'Synthetic Recipient', addressLine: 'House 1, Road 2, Synthetic Area', city: 'Dhaka' } });
 
   expectEnvelope(await read(reader, `${listPath}/${randomUUID()}`), 404, 'NOT_FOUND');
 });

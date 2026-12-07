@@ -1,5 +1,5 @@
-import { boundedError, boundedText, invalidResponse, isRecord, readJsonResponse } from './api';
-import { safeText } from './addresses';
+import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
+import { keys, safeText } from './addresses';
 import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
 import type { SessionClient } from './session';
 
@@ -26,10 +26,6 @@ export function isOrderId(value: unknown): value is string {
   return typeof value === 'string' && orderIdPattern.test(value);
 }
 
-function hasKeys(value: unknown, expected: string[]): value is Record<string, unknown> {
-  return isRecord(value) && !Array.isArray(value) && Object.keys(value).length === expected.length
-    && expected.every((key) => Object.hasOwn(value, key));
-}
 const isCount = (value: unknown, minimum = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
 const isInstant = (value: unknown): value is string =>
@@ -38,11 +34,11 @@ const isTrackingNumber = (value: unknown): value is string => typeof value === '
 
 /** A list page (plan §4.2): exact keys, at most `size` items, each `PLACED` with a 2-decimal total; otherwise undefined. */
 export function projectOrderPage(body: unknown): OrderPage | undefined {
-  if (!hasKeys(body, ['items', 'page', 'size', 'totalItems']) || !isCount(body.page) || !isCount(body.size, 1)
+  if (!keys(body, ['items', 'page', 'size', 'totalItems']) || !isCount(body.page) || !isCount(body.size, 1)
     || !isCount(body.totalItems) || !Array.isArray(body.items) || body.items.length > body.size) return undefined;
   const items: OrderListItem[] = [];
   for (const item of body.items) {
-    if (!hasKeys(item, ['id', 'trackingNumber', 'status', 'placedAt', 'total']) || !isOrderId(item.id)
+    if (!keys(item, ['id', 'trackingNumber', 'status', 'placedAt', 'total']) || !isOrderId(item.id)
       || !isTrackingNumber(item.trackingNumber) || item.status !== 'PLACED' || !isInstant(item.placedAt) || !isMoney(item.total)) {
       return undefined;
     }
@@ -52,14 +48,14 @@ export function projectOrderPage(body: unknown): OrderPage | undefined {
 }
 
 function projectLine(line: unknown): OrderLine | undefined {
-  if (!hasKeys(line, ['name', 'saleUnit', 'quantity', 'unitPrice', 'lineTotal']) || !boundedText(line.name, 160)
+  if (!keys(line, ['name', 'saleUnit', 'quantity', 'unitPrice', 'lineTotal']) || !boundedText(line.name, 160)
     || !boundedText(line.saleUnit, 80) || !isCount(line.quantity, 1) || line.quantity > 99 || !isMoney(line.unitPrice)
     || !isMoney(line.lineTotal)) return undefined;
   return { name: line.name, saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal };
 }
 
 function projectDelivery(value: unknown): CheckoutAddress | undefined {
-  if (!hasKeys(value, ['recipientName', 'mobile', 'addressLine', 'city']) || !safeText(value.recipientName, 100)
+  if (!keys(value, ['recipientName', 'mobile', 'addressLine', 'city']) || !safeText(value.recipientName, 100)
     || typeof value.mobile !== 'string' || !/^[0-9]{11}$/.test(value.mobile) || !safeText(value.addressLine, 200)
     || !safeText(value.city, 60)) return undefined;
   return { recipientName: value.recipientName, mobile: value.mobile, addressLine: value.addressLine, city: value.city };
@@ -67,10 +63,10 @@ function projectDelivery(value: unknown): CheckoutAddress | undefined {
 
 /** An Order's details (plan §4.3): exact keys, `PLACED` and `COD` only, 1–50 stored lines; otherwise undefined. */
 export function projectOrderDetail(body: unknown): OrderDetail | undefined {
-  if (!hasKeys(body, ['id', 'trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'])
+  if (!keys(body, ['id', 'trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || body.status !== 'PLACED' || body.paymentMethod !== 'COD'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
-    || !hasKeys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
+    || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
   const lines = body.lines.map(projectLine);
   const summary = projectSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
@@ -81,12 +77,18 @@ export function projectOrderDetail(body: unknown): OrderDetail | undefined {
   };
 }
 
-/** `GET /api/user/me/orders?page={page}`: this account's Orders, newest first, 20 per page. */
+/**
+ * `GET /api/user/me/orders?page={page}`: this account's Orders, newest first, 20 per page. The count and the page are
+ * read in one snapshot, so the item count must agree with `totalItems` for the page asked for.
+ */
 export function loadOrderPage(session: Session, page: number): Promise<OrderPage> {
   return session.authenticatedFetch(`${path}?page=${page}`, { method: 'GET' }, async (response) => {
     if (response.status !== 200) throw await boundedError(response);
     const loaded = projectOrderPage(await readJsonResponse(response));
-    if (!loaded || loaded.page !== page) throw invalidResponse(response.status);
+    if (!loaded || loaded.page !== page
+      || loaded.items.length !== Math.min(loaded.size, Math.max(0, loaded.totalItems - page * loaded.size))) {
+      throw invalidResponse(response.status);
+    }
     return loaded;
   });
 }

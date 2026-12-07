@@ -59,7 +59,8 @@ describe('Order history (U-F2)', () => {
     expect(requested()).toEqual(['/api/user/me/orders?page=0']);
     expect(requiredElement(view, 'h1').textContent).toBe('My orders');
     expect(requiredElement(view, 'caption').textContent).not.toBe('');
-    expect([...view.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual(['Order', 'Status', 'Total']);
+    expect([...view.querySelectorAll('thead th[scope="col"] > .sr-only')].map((cell) => cell.textContent))
+      .toEqual(['Order', 'Status', 'Total']);
     const rows = [...view.querySelectorAll('tbody tr')];
     expect(rows).toHaveLength(2);
     const link = requiredElement<HTMLAnchorElement>(rows[0], 'a.orders-link');
@@ -132,6 +133,21 @@ describe('Order history (U-F2)', () => {
     expect(requested()).toEqual(['/api/user/me/orders?page=0', '/api/user/me/orders?page=0']);
     expect(view.querySelector('[role="alert"]')).toBeNull();
     expect(trackingNumbers(view)).toEqual([orders(1)[0].trackingNumber]);
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+  });
+
+  it('shows a failed page turn with the alert; Try again reads the same page', async () => {
+    let failed = false;
+    const routes = orderRoutes(orders(23));
+    const { view, requested } = await mount((url) => url.searchParams.get('page') === '1' && !failed
+      ? (failed = true, apiErrorResponse(500, 'INTERNAL_ERROR')) : fromRoutes(routes)(url));
+    await press(button(view, 'Next'));
+    expect(requiredElement(view, '[role="alert"]').textContent).toContain('The request could not be completed.');
+    expect(view.querySelector('table')).toBeNull();
+    await press(button(view, 'Try again'));
+    expect(requested()).toEqual(['/api/user/me/orders?page=0', '/api/user/me/orders?page=1', '/api/user/me/orders?page=1']);
+    expect(requiredElement(view, '.pager').textContent).toContain('Page 2 of 2');
+    expect(trackingNumbers(view)).toHaveLength(3);
   });
 
   it('discards an answer for an earlier session', async () => {

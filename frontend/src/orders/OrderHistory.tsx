@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
@@ -23,7 +23,8 @@ export function OrderHistory() {
 
 /**
  * The page number lives only here (plan D13). While the next page loads, the rows and the pager stay mounted and
- * enabled, so keyboard focus is kept; only the answer for the page last asked for is shown.
+ * enabled, so keyboard focus is kept; only the answer for the page last asked for is shown. **Try again** moves focus
+ * to the heading, which stays mounted, before its button unmounts.
  */
 function OrderList() {
   const t = useTranslations('orders');
@@ -35,6 +36,7 @@ function OrderList() {
   const [loaded, setLoaded] = useState<OrderPage | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const { pager, markTurn } = usePagerFocus(loaded);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -50,6 +52,7 @@ function OrderList() {
     setPage(next);
   }
   function retry() {
+    heading.current?.focus();
     setFailure(null);
     setLoaded(null);
     setAttempt((value) => value + 1);
@@ -57,7 +60,7 @@ function OrderList() {
 
   const pages = loaded ? Math.ceil(loaded.totalItems / loaded.size) : 0;
   return <>
-    <h1>{t('title')}</h1>
+    <h1 ref={heading} tabIndex={-1}>{t('title')}</h1>
     {failure ? <div className="cart-error">
       <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>
       <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>
@@ -70,7 +73,8 @@ function OrderList() {
       : <div className="card mt-16">
         <div className="table-wrap"><table className="table">
           <caption className="sr-only">{t('caption')}</caption>
-          <thead className="sr-only"><tr><th>{t('colOrder')}</th><th>{t('colStatus')}</th><th>{t('colTotal')}</th></tr></thead>
+          <thead className="table-head-hidden"><tr>{(['colOrder', 'colStatus', 'colTotal'] as const).map((column) =>
+            <th key={column} scope="col"><span className="sr-only">{t(column)}</span></th>)}</tr></thead>
           <tbody>{loaded.items.map((order) => <tr key={order.id}>
             <td>
               <Link className="orders-link mono strong" href={`/account/orders/${order.id}`}>{order.trackingNumber}</Link>

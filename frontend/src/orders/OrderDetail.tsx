@@ -32,6 +32,7 @@ function OrderView({ orderId }: { orderId: string }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<OrderDetailResult | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
+  const backLink = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -42,17 +43,22 @@ function OrderView({ orderId }: { orderId: string }) {
     return () => { current = false; };
   }, [authenticatedFetch, orderId, attempt]);
 
-  const back = <Link className="orders-link" href="/account/orders">{t('backToOrders')}</Link>;
-  if (failure) return <>
+  // The back link is the first node of the loading, failed and found views, so it stays mounted between them and
+  // **Try again** can move focus to it before its own button unmounts.
+  const back = <Link ref={backLink} className="orders-link" href="/account/orders">{t('backToOrders')}</Link>;
+  function retry() {
+    backLink.current?.focus();
+    setFailure(null);
+    setAttempt((value) => value + 1);
+  }
+  if (failure || !result) return <>
     {back}
-    <div className="cart-error">
+    <h1>{t('detailTitle')}</h1>
+    {failure ? <div className="cart-error">
       <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>
-      <button type="button" className="btn btn-secondary" onClick={() => { setFailure(null); setAttempt((value) => value + 1); }}>
-        {t('retry')}
-      </button>
-    </div>
+      <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>
+    </div> : <p role="status" className="muted">{t('loading')}</p>}
   </>;
-  if (!result) return <p role="status" className="muted">{t('loading')}</p>;
   if (result.kind === 'notFound') return <NotFound>{back}</NotFound>;
   return <>{back}<OrderSnapshot order={result.order} /></>;
 }
@@ -82,7 +88,7 @@ function OrderSnapshot({ order }: { order: Order }) {
       </div>
       <span className="chip chip-info">{t(`status.${order.status}`)}</span>
     </div>
-    <section className="card">
+    <section className="card" aria-label={t('productsLabel')}>
       <div className="card-body">
         {order.lines.map((line, index) => <div key={index} className="line-item no-thumb">
           <div>
@@ -99,7 +105,10 @@ function OrderSnapshot({ order }: { order: Order }) {
     </section>
     <details className="card card-pad order-more">
       <summary className="strong">{t('deliveryAndHistory')}</summary>
-      <p className="small mt-16">{delivery.recipientName} · {delivery.mobile}<br />{delivery.addressLine}, {delivery.city}</p>
+      <p className="small mt-16">
+        {t('deliveryContact', { recipientName: delivery.recipientName, mobile: delivery.mobile })}<br />
+        {t('deliveryAddress', { addressLine: delivery.addressLine, city: delivery.city })}
+      </p>
       <ol className="timeline small">
         <li><strong>{t('placedEvent')}</strong><time dateTime={order.placedAt}>{placed}</time></li>
       </ol>

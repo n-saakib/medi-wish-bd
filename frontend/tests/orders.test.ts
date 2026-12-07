@@ -60,6 +60,27 @@ describe('Order history requests (U-F1)', () => {
     await expect(loadOrderPage(client, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
+  it.each([
+    ['no items while Orders exist', 0, page([], { totalItems: 5 })],
+    ['more items than Orders', 0, page([listItem, listItem], { totalItems: 1 })],
+    ['fewer items than a full page', 0, page([listItem], { totalItems: 21 })],
+    ['items past the last Order', 1, page([listItem], { page: 1, totalItems: 20 })],
+  ])('refuses a page whose items disagree with its count: %s', async (_, number, body) => {
+    const client = session({ '/api/user/me/orders': () => Response.json(body) });
+    await expect(loadOrderPage(client, number)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it('accepts an empty page past the last Order', async () => {
+    const client = session({ '/api/user/me/orders': () => Response.json(page([], { page: 3, totalItems: 20 })) });
+    await expect(loadOrderPage(client, 3)).resolves.toEqual({ items: [], page: 3, size: 20, totalItems: 20 });
+  });
+
+  it('refuses details for another Order id', async () => {
+    const other = orderDetailBody(2);
+    const client = session({ [`/api/user/me/orders/${detail.id}`]: () => Response.json(other) });
+    await expect(loadOrderDetail(client, detail.id)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
   it('accepts a 50-line detail over 16 KiB (64 KiB bound) and refuses a larger body', async () => {
     const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
     const large = { ...detail, lines: Array.from({ length: 50 }, () => line) };
