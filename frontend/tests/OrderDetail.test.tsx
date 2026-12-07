@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement, Fragment, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '../src/auth/SessionProvider';
 import { OrderDetail } from '../src/orders/OrderDetail';
 import { apiErrorResponse, deferred, orderDetailBody, restoredCustomer } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const params = vi.hoisted(() => ({ orderId: '' }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn() }), usePathname: () => '/account/orders/id', useParams: () => params,
+  useRouter: () => router, usePathname: () => '/account/orders/id', useParams: () => params,
 }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
   createElement('a', { href, ...props }, children) }));
 
+beforeEach(() => router.replace.mockClear());
 afterEach(unmountAll);
 
 const order = orderDetailBody(7);
@@ -23,19 +25,27 @@ function SignInAgain() {
   return createElement('button', { id: 'test-sign-in', onClick: () => void session.signIn('sana', 'synthetic-password') }, 'Test sign in');
 }
 
-async function mount(orderId: string, answer: () => Response | Promise<Response>) {
+/** Re-renders the details for the current `params.orderId` without remounting, as browser Back or Forward does. */
+function NavigateWithin() {
+  const [, setVisits] = useState(0);
+  return createElement(Fragment, null,
+    createElement('button', { id: 'test-navigate', onClick: () => setVisits((value) => value + 1) }, 'Test navigate'),
+    createElement(OrderDetail));
+}
+
+async function mount(orderId: string, answer: (path: string) => Response | Promise<Response>, restoreSession = vi.fn().mockResolvedValue(restoredCustomer)) {
   params.orderId = orderId;
   const paths: string[] = [];
   const source = createSessionSource({
-    restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
-    authenticatedFetch: async (path, _init, read) => { paths.push(path); return read(await answer()); },
+    restoreSession,
+    authenticatedFetch: async (path, _init, read) => { paths.push(path); return read(await answer(path)); },
   });
-  const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(OrderDetail)), source);
+  const view = await renderWithSession(createElement(Fragment, null, createElement(SignInAgain), createElement(NavigateWithin)), source);
   await settle();
   return { view, paths };
 }
 
-const buttons = (view: HTMLElement) => [...view.querySelectorAll('button:not(#test-sign-in)')].map((button) => button.textContent);
+const buttons = (view: HTMLElement) => [...view.querySelectorAll('button:not([id^="test-"])')].map((button) => button.textContent);
 
 describe('Order details (U-F3)', () => {
   it('shows the stored Order with the delivery snapshot behind a closed disclosure and no action', async () => {
@@ -86,7 +96,7 @@ describe('Order details (U-F3)', () => {
     expect(view.textContent).not.toContain('Order not found');
     expect(requiredElement(view, 'h1').textContent).toBe('Order details');
     expect(buttons(view)).toEqual(['Try again']);
-    const retry = requiredElement<HTMLButtonElement>(view, 'button:not(#test-sign-in)');
+    const retry = requiredElement<HTMLButtonElement>(view, 'button:not([id^="test-"])');
     await act(async () => { retry.focus(); retry.click(); });
     await settle();
     expect(paths).toHaveLength(2);
@@ -99,7 +109,7 @@ describe('Order details (U-F3)', () => {
     const held = deferred<Response>();
     const { view } = await mount(order.id, () => held.promise);
     expect(requiredElement(view, 'h1').textContent).toBe('Order details');
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Loading your orders…');
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Loading your order…');
     await act(async () => held.resolve(Response.json(order)));
     await settle();
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
@@ -116,5 +126,27 @@ describe('Order details (U-F3)', () => {
     await settle();
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
     expect(view.textContent).not.toContain('Order not found');
+  });
+
+  it('drops the earlier Order when the id changes without a remount', async () => {
+    const other = orderDetailBody(8);
+    const held = deferred<Response>();
+    const { view, paths } = await mount(order.id, (path) => path.endsWith(other.id) ? held.promise : Response.json(order));
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+    params.orderId = other.id;
+    await act(async () => { requiredElement<HTMLButtonElement>(view, '#test-navigate').click(); });
+    await settle();
+    expect(paths).toEqual([`/api/user/me/orders/${order.id}`, `/api/user/me/orders/${other.id}`]);
+    expect(view.textContent).not.toContain(order.trackingNumber);
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Loading your order…');
+    await act(async () => held.resolve(Response.json(other)));
+    await settle();
+    expect(requiredElement(view, 'h1').textContent).toBe(other.trackingNumber);
+  });
+
+  it('sends a signed-out visitor to sign-in without a request', async () => {
+    const { paths } = await mount(order.id, () => { throw new Error('no request expected'); }, vi.fn().mockResolvedValue(null));
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(paths).toEqual([]);
   });
 });

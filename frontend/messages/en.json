@@ -719,6 +719,7 @@
   "orders": {
     "title": "My orders",
     "loading": "Loading your orders…",
+    "loadingDetail": "Loading your order…",
     "emptyTitle": "No orders yet",
     "startShopping": "Start shopping",
     "caption": "Your orders, newest first",

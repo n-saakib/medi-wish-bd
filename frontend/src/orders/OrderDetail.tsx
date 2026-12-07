@@ -21,7 +21,7 @@ export function OrderDetail() {
   const t = useTranslations('orders');
   const { orderId } = useParams<{ orderId: string }>();
   useSessionRedirect('account');
-  if (!session.profile || session.signingOut) return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
+  if (!session.profile || session.signingOut) return session.restoring ? <p role="status" className="muted">{t('loadingDetail')}</p> : null;
   return <OrderView key={`${session.generation}:${orderId}`} orderId={orderId} />;
 }
 
@@ -57,7 +57,7 @@ function OrderView({ orderId }: { orderId: string }) {
     {failure ? <div className="cart-error">
       <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>
       <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>
-    </div> : <p role="status" className="muted">{t('loading')}</p>}
+    </div> : <p role="status" className="muted">{t('loadingDetail')}</p>}
   </>;
   if (result.kind === 'notFound') return <NotFound>{back}</NotFound>;
   return <>{back}<OrderSnapshot order={result.order} /></>;
