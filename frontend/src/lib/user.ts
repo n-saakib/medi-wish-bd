@@ -8,7 +8,10 @@ export type RegistrationInput = {
   password: string;
 };
 
-/** Registers a Customer. Any 201 means the account exists; the response body is not needed. */
+/**
+ * Registers a Customer. Any 201 means the account exists; the response body is not needed, so it is cancelled rather
+ * than left unread, which would keep the request open.
+ */
 export async function registerUser(input: RegistrationInput, options: ApiClientOptions = {}): Promise<void> {
   await apiRequest(options.fetch ?? fetch, endpoint('/api/auth/register', options.baseUrl), {
     method: 'POST',
@@ -16,6 +19,7 @@ export async function registerUser(input: RegistrationInput, options: ApiClientO
     body: JSON.stringify(input),
   }, async (response) => {
     if (response.status !== 201) throw await boundedError(response);
+    await response.body?.cancel().catch(() => undefined);
   });
 }
 

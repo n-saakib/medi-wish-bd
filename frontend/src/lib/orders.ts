@@ -93,11 +93,17 @@ export function loadOrderPage(session: Session, page: number): Promise<OrderPage
   });
 }
 
-/** `GET /api/user/me/orders/{orderId}`; a malformed id is `notFound` without a request. */
+/**
+ * `GET /api/user/me/orders/{orderId}`; a malformed id is `notFound` without a request. A `404` body is read to its end
+ * (bounded, then discarded) so the request completes instead of leaving its connection waiting on an unread body.
+ */
 export async function loadOrderDetail(session: Session, orderId: string): Promise<OrderDetailResult> {
   if (!isOrderId(orderId)) return { kind: 'notFound' };
   return session.authenticatedFetch(`${path}/${orderId}`, { method: 'GET' }, async (response) => {
-    if (response.status === 404) return { kind: 'notFound' };
+    if (response.status === 404) {
+      await boundedError(response);
+      return { kind: 'notFound' };
+    }
     if (response.status !== 200) throw await boundedError(response);
     const order = projectOrderDetail(await readJsonResponse(response, maxDetailBytes));
     if (!order || order.id !== orderId) throw invalidResponse(response.status);

@@ -49,8 +49,10 @@ describe('Order history requests (U-F1)', () => {
   });
 
   it('reads a 404 as notFound and keeps only the code of other failures', async () => {
-    const client = session({ [`/api/user/me/orders/${detail.id}`]: () => apiErrorResponse(404, 'NOT_FOUND') });
+    const notFound = apiErrorResponse(404, 'NOT_FOUND');
+    const client = session({ [`/api/user/me/orders/${detail.id}`]: () => notFound });
     await expect(loadOrderDetail(client, detail.id)).resolves.toEqual({ kind: 'notFound' });
+    expect(notFound.bodyUsed, 'the 404 body is read to its end, not left pending').toBe(true);
     const failing = session({ '/api/user/me/orders': () => apiErrorResponse(500, 'INTERNAL_ERROR') });
     await expect(loadOrderPage(failing, 0)).rejects.toMatchObject({ code: 'INTERNAL_ERROR', status: 500 });
   });
