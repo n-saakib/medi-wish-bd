@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cartCopy } from './cartSupport';
 import { checkoutPath } from './checkoutSupport';
+import { orderHistoryCopy, orderHistoryRoutes } from './orderHistorySupport';
 import { register, syntheticCustomer } from './support';
 import { apiUrl, frontendUrl } from './testApi';
 
@@ -74,6 +75,13 @@ for (const width of [320, 375, 768, 1280]) {
       restore();
       await expect(page.getByText(customer.mobile, { exact: true })).toBeVisible();
       await expectAccessibleLayout(page);
+
+      // Ticket 33: the new Customer's My orders shows the empty state.
+      await page.goto(orderHistoryRoutes.listPage);
+      await expect(page.getByRole('heading', { name: orderHistoryCopy.emptyTitle, exact: true })).toBeVisible();
+      await expectAccessibleLayout(page);
+      await page.goto('/account');
+      await expect(page.getByText(customer.mobile, { exact: true })).toBeVisible();
 
       const failedLogout = await holdNext(page, '/api/auth/logout');
       await page.getByRole('button', { name: 'Sign out' }).click();

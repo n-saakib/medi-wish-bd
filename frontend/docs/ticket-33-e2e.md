@@ -1,6 +1,6 @@
 # Ticket 33 E2E test plan
 
-View signed-in Order history and Order details, branch `ticket-33-account-order-history` cut from `dev` at `ed1deb7` (Ticket 25 COD checkout and its Node integration test merged). **Status: review complete (5 rounds), ready for implementation (2026-12-06). No spec or helper is written yet.**
+View signed-in Order history and Order details, branch `ticket-33-account-order-history` cut from `dev` at `ed1deb7` (Ticket 25 COD checkout and its Node integration test merged). **Status: review complete (5 rounds, 2026-12-06); specs, helpers, helper unit tests and the Node integration test written test-first (2026-12-07), expected red until the feature exists.**
 
 Sources: story `33-account-history.md` (AC1–AC6, U1, I1, R1), sub-tickets T1–T8, `TESTING.md`, the owner decisions OQ1–OQ3 (2026-12-06) and the implementation plan below.
 
@@ -304,7 +304,16 @@ npx playwright test accountOrders checkout cartRegression accountCartRegression 
 
 ## Verification
 
-None yet. Record each run here with the revision, date, commands and counts per file and browser. Keep environment blocks separate from failures.
+Record each run here with the revision, date, commands and counts per file and browser. Keep environment blocks separate from failures.
+
+**2026-12-07, test-first authoring on `d9aad1a` plus the uncommitted test files (no feature code).** From `frontend`:
+- `npx tsc --noEmit`: pass.
+- `npx eslint` on the changed and new test files (`accountOrders*.spec.ts`, `orderHistorySupport.ts`, `checkoutSupport.ts`, `matrix.spec.ts`, `orderHistorySupport.test.ts`, `checkoutSupport.test.ts`, `orders.integration.test.ts`) `--max-warnings 0`: pass.
+- `npx vitest run --project unit tests/orderHistorySupport.test.ts tests/checkoutSupport.test.ts`: 2 files, 31 tests passed (16 + 15; SQL mocked, no database needed).
+- `npx playwright test --list --grep "@t33"`: 22 tests in 6 files, 11 on chrome and 11 on msedge (the demo is listed and skips at run time without `MEDI_WISH_DEMO_DIR`). `matrix.spec.ts` still lists.
+- Not run: the browser specs (expected red until T4–T7) and `tests/orders.integration.test.ts` (needs the test API).
+
+Implementation notes: `orders.integration.test.ts` reads through the real session client's `authenticatedFetch`, since `src/lib/orders.ts` does not exist yet; demo 30 places G1 through `placeGuestOrderThroughApi` rather than the browser checkout; 04 pins the `400` message to the fixed bounded text instead of scanning for the echoed query.
 
 ## Review log
 

@@ -1,0 +1,12 @@
+# `tests/browser/accountOrdersRegression.spec.ts`
+
+Source: [`../../../tests/browser/accountOrdersRegression.spec.ts`](../../../tests/browser/accountOrdersRegression.spec.ts)
+
+Ticket 33 T6 regression, security and recovery specs:
+
+- **E2E-33-10 (R1):** K reads own Order A (`200`); another Customer's Order, a guest Order with K's mobile, a random UUID and `not-a-uuid` answer one identical `404`; `?userId=` answers `400`. In the browser the three UUID pages show the same Order not found view with none of their values. After K changes the mobile (K signs in again; API reads keep the saving `ProfileApi`) and N registers with the old mobile, K still sees exactly A and N sees the empty state. The guest Order keeps no owner and its verifier; A is unchanged.
+- **E2E-33-12:** signed out, both pages go to `/sign-in` with no history request, and the API answers `401` without or with a malformed Bearer. After a sign-out elsewhere (a local copy of `endSessionElsewhere`), following My orders ends on `/sign-in` with the expiry status and A's details gone. While `CLOSURE_REQUESTED`, the details, list and both API bodies equal those read while active, and `rawAccountPlacement` answers `409 ACCOUNT_CLOSING`; the state is reset to `ACTIVE` in `finally`.
+- **E2E-33-15:** Tracking Numbers appear in no URL, title, storage or console message; Order ids only as the last path segment of the history routes; recipients, K's email and password, access tokens and product names (`encodedForms`) in no URL, storage or console message. List answers hold no delivery or line data; the foreign `404` holds none of its values. The API log after the starting offset holds the sign-out's correlated status line (polled) and, over complete lines only, no Order value.
+- **E2E-33-16:** a held-then-failed first list load shows the alert with Try again outside it and no rows or empty state, and Try again shows the rows; an Order placed meanwhile is first after a reload; a failed details load shows the alert (not Order not found) and a reload shows the details; a lost placement answer, Try again and My orders from Order placed and from a fully loaded `/account` list the Order once, first.
+
+Tags: `@t33`, `@t33-T6`, plus `@regression`, `@security`, `@outage`, `@recovery` and `@cross-02-33`, `@cross-03-33`, `@cross-11-33`, `@cross-25-33` per case. Written test-first on 2026-12-07: each fails at its first positive control until the feature exists.

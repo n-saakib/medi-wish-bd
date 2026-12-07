@@ -573,7 +573,22 @@ Browser and helper tests for COD checkout (`/checkout`, the `/cart` Delivery, To
 | `tests/browser/checkoutA11y.spec.ts` | [tests/browser/checkoutA11y.spec.ts](tests/browser/checkoutA11y.spec.ts.md) — E2E-25-12 accessibility and layout |
 | `docs/ticket-25-e2e.md` | [ticket-25-e2e.md](ticket-25-e2e.md) — coverage map, commands and open points |
 
-Ticket 33 signed-in Order history and Order details: browser test plan (draft, no specs yet), with cases by sub-ticket, the AC and C-case map and commands: [ticket-33-e2e.md](ticket-33-e2e.md).
+## Ticket 33 Order history acceptance tests
+
+Browser, helper and integration tests for the signed-in Order history and Order details (`/account/orders`, `/account/orders/{id}`, `GET /api/user/me/orders[/{id}]`), written test-first on 2026-12-07 before the feature. `tests/browser/checkoutSupport.ts` gained `placeGuestOrderThroughApi` and `orderIdOf` (rows above) and `matrix.spec.ts` the empty `/account/orders` walk. Coverage, commands and status: [ticket-33-e2e.md](ticket-33-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — unit checks of the page and detail checks, the 404 comparison, the snapshot, the API client and the matchers |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — history contract, checks, API client, fixtures, matchers and page locators, not a spec |
+| `tests/browser/accountOrdersPages.spec.ts` | [tests/browser/accountOrdersPages.spec.ts](tests/browser/accountOrdersPages.spec.ts.md) — E2E-33-01–03 |
+| `tests/browser/accountOrdersApi.spec.ts` | [tests/browser/accountOrdersApi.spec.ts](tests/browser/accountOrdersApi.spec.ts.md) — E2E-33-04 contract and read-only reads |
+| `tests/browser/accountOrdersRegression.spec.ts` | [tests/browser/accountOrdersRegression.spec.ts](tests/browser/accountOrdersRegression.spec.ts.md) — E2E-33-10, 12, 15, 16 |
+| `tests/browser/accountOrdersSmoke.spec.ts` | [tests/browser/accountOrdersSmoke.spec.ts](tests/browser/accountOrdersSmoke.spec.ts.md) — E2E-33-20 smoke |
+| `tests/browser/accountOrdersA11y.spec.ts` | [tests/browser/accountOrdersA11y.spec.ts](tests/browser/accountOrdersA11y.spec.ts.md) — E2E-33-21 accessibility and layout |
+| `tests/browser/accountOrdersDemo.spec.ts` | [tests/browser/accountOrdersDemo.spec.ts](tests/browser/accountOrdersDemo.spec.ts.md) — E2E-33-30 opt-in demonstration |
+| `tests/orders.integration.test.ts` | [Order history against the real API](tests/orders.integration.test.ts.md) — anonymous `401`, placed Order listed and read, unknown id `404` |
+| `docs/ticket-33-e2e.md` | [ticket-33-e2e.md](ticket-33-e2e.md) — coverage map, commands and verification record |
 
 ## Ticket 23 guest cart implementation
 

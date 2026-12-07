@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type APIRequestContext, type Page, type Request, type Response, type Route } from '@playwright/test';
+import {
+  expect, type APIRequest, type APIRequestContext, type Page, type Request, type Response, type Route,
+} from '@playwright/test';
 import { assertAwayFromDhakaPeriodStart, type AddressFields } from './addressSupport';
 import type { ApiActor, Product } from './catalogSupport';
 import {
@@ -36,7 +38,8 @@ export const placementStorageKey = 'mediwish.checkout';
 
 export const trackingNumberPattern = /^MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 export const guestPasswordPattern = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/;
-const moneyPattern = /^[0-9]{1,11}\.[0-9]{2}$/;
+/** A canonical 2-decimal money string as the Order contracts send it. */
+export const moneyPattern = /^[0-9]{1,11}\.[0-9]{2}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -692,4 +695,45 @@ export async function placeAccountOrderThroughApi(http: APIRequestContext, custo
     } satisfies PlacementBody),
   });
   return expectPlacementResponse(response, { status: 201, guest: false });
+}
+
+/**
+ * Places a guest Order through the real API in its own request context (Ticket 33 fixture): CSRF token, the public
+ * quote for `expectedTotal`, the guest binding, then the guest placement, checked as a guest `201`. The context is
+ * disposed afterwards. Returns the Tracking Number and the once-only password; neither is ever printed.
+ */
+export async function placeGuestOrderThroughApi(playwright: { request: APIRequest }, lines: QuoteRequestLine[],
+  recipient: Recipient): Promise<{ trackingNumber: string; password: string }> {
+  const http = await playwright.request.newContext({ baseURL: apiUrl });
+  try {
+    const csrf = await http.get(`${apiUrl}/api/auth/csrf`);
+    expect(csrf.status(), 'the CSRF token').toBe(200);
+    const { csrfToken } = await csrf.json() as { csrfToken: string };
+    const quote = await cartApi(http).quote(lines);
+    const binding = await http.post(`${apiUrl}${checkoutRoutes.guestBinding}`, { headers: { 'X-XSRF-TOKEN': csrfToken } });
+    expect(binding.status(), 'the guest binding').toBe(204);
+    const response = await http.post(`${apiUrl}${checkoutRoutes.guestOrders}`, {
+      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken },
+      data: JSON.stringify({
+        placementId: randomUUID(), paymentMethod: 'COD', lines, address: recipient,
+        expectedTotal: checkoutTotal(quote.summary.items),
+      } satisfies PlacementBody),
+    });
+    const body = await expectPlacementResponse(response, { status: 201, guest: true });
+    return { trackingNumber: body.order.trackingNumber, password: body.guestPassword! };
+  } finally {
+    await http.dispose();
+  }
+}
+
+/**
+ * The Order UUID of `trackingNumber`, read with SQL after the Tracking Number is checked. The only way a spec names a
+ * guest Order's id (Ticket 33); another Customer's id is taken from that Customer's own history.
+ */
+export function orderIdOf(trackingNumber: string): string {
+  if (!trackingNumberPattern.test(trackingNumber)) throw new Error('orderIdOf accepts only a Tracking Number');
+  const schema = checkedTarget('orderIdOf');
+  const id = psql(`SELECT id FROM ${schema}.orders WHERE tracking_number = '${trackingNumber}';`);
+  if (!uuidPattern.test(id)) throw new Error('orderIdOf found no Order');
+  return id.toLowerCase();
 }
