@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../src/lib/api';
+import { isOrderId, loadOrderDetail, loadOrderPage, projectOrderDetail, projectOrderPage } from '../src/lib/orders';
+import { apiErrorResponse, apiRoutes, orderDetailBody, orderRoutes } from './fakeApi';
+
+type Routes = Parameters<typeof apiRoutes>[0];
+
+/** A session whose `authenticatedFetch` sends through `apiRoutes`, so every path and query is recorded. */
+function session(routes: Routes) {
+  const api = apiRoutes(routes);
+  return {
+    api,
+    urls: () => api.requests.map((request) => new URL(request.url)),
+    authenticatedFetch: async <T>(path: string, init: RequestInit, read: (response: Response) => Promise<T>) =>
+      read(await api.fetch(new URL(path, 'https://api.example.test'), init)),
+  };
+}
+
+const detail = orderDetailBody(1);
+const listItem = { id: detail.id, trackingNumber: detail.trackingNumber, status: 'PLACED', placedAt: detail.placedAt, total: '71.25' };
+const page = (items: unknown[], extra: Record<string, unknown> = {}) => ({ items, page: 0, size: 20, totalItems: items.length, ...extra });
+const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
+
+describe('Order history requests (U-F1)', () => {
+  it('reads one page by its number only, through the session', async () => {
+    const orders = Array.from({ length: 23 }, (_, index) => orderDetailBody(index + 1));
+    const client = session(orderRoutes(orders));
+    const second = await loadOrderPage(client, 1);
+    expect(client.urls().map((url) => `${url.pathname}${url.search}`)).toEqual(['/api/user/me/orders?page=1']);
+    expect(client.api.requests[0].method).toBe('GET');
+    expect(second).toEqual({ items: orders.slice(20).map((order) => expect.objectContaining({ id: order.id })), page: 1, size: 20, totalItems: 23 });
+    expect(second.items[0]).toEqual({ id: orders[20].id, trackingNumber: orders[20].trackingNumber, status: 'PLACED', placedAt: orders[20].placedAt, total: '71.25' });
+  });
+
+  it('reads details by the Order id; no Tracking Number enters a path', async () => {
+    const client = session(orderRoutes([detail]));
+    await expect(loadOrderDetail(client, detail.id)).resolves.toEqual({ kind: 'found', order: detail });
+    expect(client.urls().map((url) => `${url.pathname}${url.search}`)).toEqual([`/api/user/me/orders/${detail.id}`]);
+    expect(client.urls().some((url) => url.href.includes(detail.trackingNumber))).toBe(false);
+  });
+
+  it('answers notFound without a request for a malformed id', async () => {
+    const client = session({});
+    for (const id of ['not-a-uuid', detail.id.toUpperCase(), `{${detail.id}}`, detail.id.replaceAll('-', ''), '../orders', '']) {
+      expect(isOrderId(id)).toBe(false);
+      await expect(loadOrderDetail(client, id)).resolves.toEqual({ kind: 'notFound' });
+    }
+    expect(client.api.requests).toHaveLength(0);
+  });
+
+  it('reads a 404 as notFound and keeps only the code of other failures', async () => {
+    const client = session({ [`/api/user/me/orders/${detail.id}`]: () => apiErrorResponse(404, 'NOT_FOUND') });
+    await expect(loadOrderDetail(client, detail.id)).resolves.toEqual({ kind: 'notFound' });
+    const failing = session({ '/api/user/me/orders': () => apiErrorResponse(500, 'INTERNAL_ERROR') });
+    await expect(loadOrderPage(failing, 0)).rejects.toMatchObject({ code: 'INTERNAL_ERROR', status: 500 });
+  });
+
+  it('refuses a page answer for another page number', async () => {
+    const client = session({ '/api/user/me/orders': () => Response.json(page([listItem], { page: 1 })) });
+    await expect(loadOrderPage(client, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it('accepts a 50-line detail over 16 KiB (64 KiB bound) and refuses a larger body', async () => {
+    const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
+    const large = { ...detail, lines: Array.from({ length: 50 }, () => line) };
+    expect(JSON.stringify(large).length).toBeGreaterThan(16 * 1024);
+    const client = session({ [`/api/user/me/orders/${detail.id}`]: () => Response.json(large) });
+    await expect(loadOrderDetail(client, detail.id)).resolves.toMatchObject({ kind: 'found', order: { lines: expect.any(Array) } });
+    const padded = session({ [`/api/user/me/orders/${detail.id}`]: () => new Response(`${JSON.stringify(large)}${' '.repeat(64 * 1024)}`) });
+    await expect(loadOrderDetail(padded, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});
+
+describe('Order history projections (U-F1)', () => {
+  it.each(['2026-12-06T09:15:30Z', '2026-12-06T09:15:30.123Z', '2026-12-06T09:15:30.123456Z'])('accepts placedAt %s', (placedAt) => {
+    expect(projectOrderPage(page([{ ...listItem, placedAt }]))?.items[0].placedAt).toBe(placedAt);
+    expect(projectOrderDetail({ ...detail, placedAt })?.placedAt).toBe(placedAt);
+  });
+
+  it('accepts an empty history', () => {
+    expect(projectOrderPage(page([]))).toEqual({ items: [], page: 0, size: 20, totalItems: 0 });
+  });
+
+  it.each([
+    ['an extra page key', page([listItem], { sort: 'placedAt' })],
+    ['a missing page key', without(page([listItem]), 'totalItems')],
+    ['an extra item key', page([{ ...listItem, actions: [] }])],
+    ['a missing item key', page([without(listItem, 'total')])],
+    ['an upper-case id', page([{ ...listItem, id: listItem.id.toUpperCase() }])],
+    ['a bad Tracking Number', page([{ ...listItem, trackingNumber: 'MW-IIII-0000' }])],
+    ['another status', page([{ ...listItem, status: 'CONFIRMED' }])],
+    ['bad money', page([{ ...listItem, total: '71.2' }])],
+    ['a bad instant', page([{ ...listItem, placedAt: 'yesterday' }])],
+    ['more items than the size', page(Array.from({ length: 3 }, () => listItem), { size: 2 })],
+  ])('refuses a list page with %s', (_, body) => {
+    expect(projectOrderPage(body)).toBeUndefined();
+  });
+
+  it.each([
+    ['an extra key', { ...detail, actions: [] }],
+    ['a missing key', without(detail, 'delivery')],
+    ['an upper-case id', { ...detail, id: detail.id.toUpperCase() }],
+    ['a bad Tracking Number', { ...detail, trackingNumber: 'MW-7K3Q' }],
+    ['another status', { ...detail, status: 'CANCELLED' }],
+    ['another payment', { ...detail, paymentMethod: 'ONLINE' }],
+    ['no lines', { ...detail, lines: [] }],
+    ['51 lines', { ...detail, lines: Array.from({ length: 51 }, () => detail.lines[0]) }],
+    ['quantity 0', { ...detail, lines: [{ ...detail.lines[0], quantity: 0 }] }],
+    ['quantity 100', { ...detail, lines: [{ ...detail.lines[0], quantity: 100 }] }],
+    ['an over-long name', { ...detail, lines: [{ ...detail.lines[0], name: 'N'.repeat(161) }] }],
+    ['an extra line key', { ...detail, lines: [{ ...detail.lines[0], genericName: 'Paracetamol' }] }],
+    ['bad line money', { ...detail, lines: [{ ...detail.lines[0], lineTotal: '54' }] }],
+    ['an extra summary key', { ...detail, summary: { ...detail.summary, revisedTotal: '71.25' } }],
+    ['bad summary money', { ...detail, summary: { ...detail.summary, total: '-1.00' } }],
+    ['a bad mobile', { ...detail, delivery: { ...detail.delivery, mobile: '+8801712345678' } }],
+    ['an unsafe address', { ...detail, delivery: { ...detail.delivery, addressLine: 'House 12\nRoad 5' } }],
+  ])('refuses details with %s', (_, body) => {
+    expect(projectOrderDetail(body)).toBeUndefined();
+  });
+});

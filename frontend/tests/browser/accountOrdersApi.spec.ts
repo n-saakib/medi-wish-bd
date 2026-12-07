@@ -62,7 +62,9 @@ test.describe('E2E-33-04 API contract, bounds and read-only reads', () => {
         expect(past.totalItems, 'totalItems still counts three').toBe(3);
         for (const query of ['?page=abc', '?size=50']) {
           // The bounded message is fixed, so it echoes nothing of the query.
-          await expectError(await history.list(query), 400, 'INVALID_REQUEST', errorMessages.INVALID_REQUEST);
+          const refused = await history.list(query);
+          expect(refused.status(), 'a malformed query is refused').toBe(400);
+          await expectError(refused, 400, 'INVALID_REQUEST', errorMessages.INVALID_REQUEST);
         }
       });
 

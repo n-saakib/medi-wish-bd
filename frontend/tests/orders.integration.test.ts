@@ -92,7 +92,9 @@ it.skipIf(!process.env[testSchemaVariable])('ticket 33: a placed account Order i
   });
   if (placed.kind !== 'placed') throw new Error(`Expected a new Order, got ${placed.kind}`);
 
-  const list = await read(session, listPath);
+  // A fresh session for the reads: the placement session's 10 s access token may have lapsed.
+  const reader = await signedIn(customer);
+  const list = await read(reader, listPath);
   expect(list.status).toBe(200);
   expect(list.cacheControl).toContain('no-store');
   expect(list.requestId).toBeTruthy();
@@ -101,11 +103,11 @@ it.skipIf(!process.env[testSchemaVariable])('ticket 33: a placed account Order i
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ trackingNumber: placed.order.trackingNumber, status: 'PLACED', total });
 
-  const detail = await read(session, `${listPath}/${items[0].id}`);
+  const detail = await read(reader, `${listPath}/${items[0].id}`);
   expect(detail.status).toBe(200);
   expect(detail.cacheControl).toContain('no-store');
   expect(detail.body).toMatchObject({ id: items[0].id, trackingNumber: placed.order.trackingNumber, paymentMethod: 'COD',
     summary: { items: cart.cart.summary.items, deliveryFee: fee, total } });
 
-  expectEnvelope(await read(session, `${listPath}/${randomUUID()}`), 404, 'NOT_FOUND');
+  expectEnvelope(await read(reader, `${listPath}/${randomUUID()}`), 404, 'NOT_FOUND');
 });

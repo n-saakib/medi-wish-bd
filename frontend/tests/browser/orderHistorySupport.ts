@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { expect, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 import type { RequestMatch } from './accountRecoverySupport';
 import type { QuoteRequestLine } from './cartSupport';
@@ -17,8 +18,9 @@ import { apiUrl } from './testApi';
  * for `holdNext` and the page objects of `/account/orders` and `/account/orders/{id}`. Independent of production code,
  * so a drift fails here. Not a spec.
  *
- * Privacy: no helper prints a Tracking Number, Order id, password, recipient or contact; assertion messages name the
- * step or the key, never the value.
+ * Privacy: assertion messages name the step or the key, never the value. Comparisons of Order ids, recipients,
+ * contacts, lines, stored snapshots and response bodies are boolean (`expectSame`), so a failure prints no value;
+ * Playwright's own locator and URL failures and Tracking Number list diffs may still show synthetic values.
  */
 
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
@@ -83,6 +85,11 @@ export type OrderDetail = {
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
 };
+
+/** Deep equality asserted as a boolean, so a failure prints `what` and neither value. */
+export function expectSame(actual: unknown, expected: unknown, what: string): void {
+  expect(isDeepStrictEqual(actual, expected), what).toBe(true);
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -150,7 +157,7 @@ export function expectHistoryPage(body: unknown, options: { page: number }): His
 export function expectOrderDetail(body: unknown, stored: StoredOrder, options: { id: string; placedAt: string }): OrderDetail {
   expectKeys(body, orderDetailKeys, 'Order detail');
   const detail = body as OrderDetail;
-  expect(detail.id, 'id').toBe(options.id);
+  expect(detail.id === options.id, 'id').toBe(true);
   expect(detail.trackingNumber === stored.trackingNumber, 'the stored Tracking Number').toBe(true);
   expect(detail.status, 'status').toBe(stored.status);
   expect(detail.paymentMethod, 'paymentMethod').toBe(stored.paymentMethod);
@@ -160,19 +167,19 @@ export function expectOrderDetail(body: unknown, stored: StoredOrder, options: {
   for (const [index, line] of detail.lines.entries()) {
     expectKeys(line, detailLineKeys, `line ${index}`);
     const snapshot = stored.lines[index];
-    expect(line, `line ${index} is the stored snapshot`).toEqual({
+    expectSame(line, {
       name: snapshot.name, saleUnit: snapshot.saleUnit, quantity: snapshot.quantity, unitPrice: snapshot.unitPrice,
       lineTotal: snapshot.lineTotal,
-    });
+    }, `line ${index} is the stored snapshot`);
   }
   expectKeys(detail.summary, detailSummaryKeys, 'summary');
   expect(detail.summary, 'summary is the stored totals').toEqual({
     items: stored.itemsTotal, saving: stored.savingTotal, deliveryFee: stored.deliveryFee, total: stored.originalTotal,
   });
   expectKeys(detail.delivery, detailDeliveryKeys, 'delivery');
-  expect(detail.delivery, 'delivery is the stored snapshot').toEqual({
+  expectSame(detail.delivery, {
     recipientName: stored.recipientName, mobile: stored.mobile, addressLine: stored.addressLine, city: stored.city,
-  });
+  }, 'delivery is the stored snapshot');
   expectNoForbiddenKeys(body);
   return detail;
 }
@@ -210,6 +217,8 @@ export async function expectSameNotFound(responses: APIResponse[], absent: strin
     for (const [position, value] of absent.entries()) {
       expect(text.includes(value), `response ${index} holds no private value ${position}`).toBe(false);
     }
+    // A fixed message first: `expectError` prints the body when the status differs.
+    expect(response.status(), `response ${index} status`).toBe(404);
     const rest: Record<string, unknown> = { ...await expectError(response, 404, 'NOT_FOUND') };
     delete rest.requestId;
     bodies.push(rest);

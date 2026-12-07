@@ -13,7 +13,7 @@ import {
   syntheticRecipient,
 } from './checkoutSupport';
 import {
-  detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, expectSameNotFound, historyApi,
+  detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, expectSame, expectSameNotFound, historyApi,
   historyResponseWhere, historyUi, holdsAny, isDetailRequest, isHistoryRequest, openOrdersFromAccount, orderHistoryCopy,
   orderHistoryRoutes, orderSnapshot, rawAccountPlacement, seedAccountOrders,
 } from './orderHistorySupport';
@@ -91,7 +91,9 @@ test.describe('E2E-33-10 R1 tampering reveals nothing; contacts never link Order
         await expectDetailResponse(await kHistory.detail(aId), storedA, { id: aId, placedAt: listed.items[0].placedAt });
         await expectSameNotFound([await kHistory.detail(bId), await kHistory.detail(gId), await kHistory.detail(unknown),
           await kHistory.detail(badId)], foreign);
-        await expectError(await kHistory.list(`?userId=${randomUUID()}`), 400, 'INVALID_REQUEST');
+        const refused = await kHistory.list(`?userId=${randomUUID()}`);
+        expect(refused.status(), 'a userId parameter is refused').toBe(400);
+        await expectError(refused, 400, 'INVALID_REQUEST');
       });
 
       await test.step('step 2: in the browser B, G and U show the same Order not found view with none of their values', async () => {
@@ -119,7 +121,7 @@ test.describe('E2E-33-10 R1 tampering reveals nothing; contacts never link Order
         await expect.poll(() => history.trackingNumbers(), 'K still sees exactly A').toEqual([a]);
         const after = await expectHistoryResponse(await kHistory.list(), { page: 0 });
         expect(after.items.map((item) => item.trackingNumber), 'K\'s API list is exactly A').toEqual([a]);
-        expect(after.items[0].id, 'A keeps its id').toBe(aId);
+        expect(after.items[0].id === aId, 'A keeps its id').toBe(true);
 
         await signOutOfAccount(page);
         await signInWithCart(page, n);
@@ -129,8 +131,8 @@ test.describe('E2E-33-10 R1 tampering reveals nothing; contacts never link Order
         await expect(history.rows).toHaveCount(0);
       });
 
-      expect(orderSnapshot([g]), 'G is unchanged: still a guest Order with its verifier').toEqual(gSnapshot);
-      expect(orderSnapshot([a]), 'A is unchanged').toEqual(aSnapshot);
+      expectSame(orderSnapshot([g]), gSnapshot, 'G is unchanged: still a guest Order with its verifier');
+      expectSame(orderSnapshot([a]), aSnapshot, 'A is unchanged');
     });
 });
 
@@ -162,7 +164,9 @@ test.describe('E2E-33-12 signed out, ended and closing sessions', () => {
             .toEqual([]);
           for (const path of [orderHistoryRoutes.list, orderHistoryRoutes.detail(aId)]) {
             for (const headers of [{}, { Authorization: 'Bearer not-a-token' }] as Record<string, string>[]) {
-              await expectError(await api.get(`${apiUrl}${path}`, { headers }), 401, 'AUTHENTICATION_REQUIRED');
+              const refused = await api.get(`${apiUrl}${path}`, { headers });
+              expect(refused.status(), 'a signed-out history read is refused').toBe(401);
+              await expectError(refused, 401, 'AUTHENTICATION_REQUIRED');
             }
           }
         });
@@ -208,9 +212,8 @@ test.describe('E2E-33-12 signed out, ended and closing sessions', () => {
           await expectHistoryResponse(await relisted, { page: 0 });
           await expect.poll(() => history.trackingNumbers()).toEqual([a2, a]);
           expect(await history.main.innerText(), 'the list is unchanged while closing').toBe(listText);
-          expect(JSON.parse(await (await kHistory.list()).text()), 'the API list is unchanged').toEqual(JSON.parse(apiList));
-          expect(JSON.parse(await (await kHistory.detail(aId)).text()), 'the API detail is unchanged')
-            .toEqual(JSON.parse(apiDetail));
+          expectSame(JSON.parse(await (await kHistory.list()).text()), JSON.parse(apiList), 'the API list is unchanged');
+          expectSame(JSON.parse(await (await kHistory.detail(aId)).text()), JSON.parse(apiDetail), 'the API detail is unchanged');
 
           await expectCheckoutError(await rawAccountPlacement(api, kAuth, lines, syntheticRecipient(),
             checkoutTotal(quote.summary.items)), 409, 'ACCOUNT_CLOSING');

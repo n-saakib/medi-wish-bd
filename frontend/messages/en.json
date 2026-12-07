@@ -117,6 +117,7 @@
     "email": "Email",
     "editProfile": "Edit profile",
     "addresses": "Addresses",
+    "orders": "My orders",
     "signOut": "Sign out",
     "signingOut": "Signing out…"
   },
@@ -712,6 +713,35 @@
     "viewCart": "View cart",
     "saveAddressPrompt": "Save this address to your address book?",
     "saveAddress": "Save address",
-    "addressSaved": "Address saved."
+    "addressSaved": "Address saved.",
+    "myOrders": "My orders"
+  },
+  "orders": {
+    "title": "My orders",
+    "loading": "Loading your orders…",
+    "emptyTitle": "No orders yet",
+    "startShopping": "Start shopping",
+    "caption": "Your orders, newest first",
+    "colOrder": "Order",
+    "colStatus": "Status",
+    "colTotal": "Total",
+    "previous": "Previous",
+    "next": "Next",
+    "pageStatus": "Page {page} of {pages}",
+    "status": {
+      "PLACED": "Placed"
+    },
+    "detailTitle": "Order details",
+    "backToOrders": "My orders",
+    "placedLine": "{date} · {payment}",
+    "cashOnDelivery": "Cash on Delivery",
+    "lineMeta": "{saleUnit} · {quantity} × {unitPrice}",
+    "delivery": "Delivery",
+    "total": "Total",
+    "deliveryAndHistory": "Delivery and history",
+    "placedEvent": "Placed",
+    "notFoundTitle": "Order not found",
+    "notFound": "We couldn't find this order.",
+    "retry": "Try again"
   }
 }

@@ -262,3 +262,34 @@ export function accountCartRoutes(options: { lines?: FakeAccountLine[]; catalog?
 export function apiErrorResponse(status: number, code: string): Response {
   return errorBody(status, code);
 }
+/** A synthetic Order detail body of the Ticket 33 contract (plan §4.3); `index` makes the id and Tracking Number unique. */
+export function orderDetailBody(index: number) {
+  const digits = String(index).padStart(4, '0');
+  return {
+    id: `0a1b2c3d-4e5f-4a6b-8c7d-${String(index).padStart(12, '0')}`,
+    trackingNumber: `MW-TEST-${digits}`,
+    status: 'PLACED',
+    paymentMethod: 'COD',
+    placedAt: '2026-12-06T09:15:30.123456Z',
+    lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
+    summary: { items: '54.00', saving: '0.00', deliveryFee: '17.25', total: '71.25' },
+    delivery: { recipientName: 'Rahim Uddin', mobile: '01712345678', addressLine: 'House 12, Road 5', city: 'Dhaka' },
+  };
+}
+
+/**
+ * A fake Order history server for `apiRoutes`: the list answers the `page` of its request URL (20 per page, in the
+ * given order), and each Order's detail path answers its body. Any other id is unrouted.
+ */
+export function orderRoutes(orders: ReturnType<typeof orderDetailBody>[]): Record<string, Route> {
+  const routes: Record<string, Route> = {
+    '/api/user/me/orders': (request) => {
+      const page = Number(new URL(request.url).searchParams.get('page'));
+      const items = orders.slice(page * 20, page * 20 + 20)
+        .map(({ id, trackingNumber, status, placedAt, summary }) => ({ id, trackingNumber, status, placedAt, total: summary.total }));
+      return Response.json({ items, page, size: 20, totalItems: orders.length });
+    },
+  };
+  for (const order of orders) routes[`/api/user/me/orders/${order.id}`] = () => Response.json(order);
+  return routes;
+}

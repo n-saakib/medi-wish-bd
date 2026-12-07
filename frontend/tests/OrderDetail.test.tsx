@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OrderDetail } from '../src/orders/OrderDetail';
+import { apiErrorResponse, orderDetailBody, restoredCustomer } from './fakeApi';
+import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+
+const params = vi.hoisted(() => ({ orderId: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn() }), usePathname: () => '/account/orders/id', useParams: () => params,
+}));
+vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
+  createElement('a', { href, ...props }, children) }));
+
+afterEach(unmountAll);
+
+const order = orderDetailBody(7);
+
+async function mount(orderId: string, answer: () => Response) {
+  params.orderId = orderId;
+  const paths: string[] = [];
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
+    authenticatedFetch: async (path, _init, read) => { paths.push(path); return read(answer()); },
+  });
+  const view = await renderWithSession(createElement(OrderDetail), source);
+  await settle();
+  return { view, paths };
+}
+
+const buttons = (view: HTMLElement) => [...view.querySelectorAll('button')].map((button) => button.textContent);
+
+describe('Order details (U-F3)', () => {
+  it('shows the stored Order with the delivery snapshot behind a closed disclosure and no action', async () => {
+    const { view, paths } = await mount(order.id, () => Response.json(order));
+    expect(paths).toEqual([`/api/user/me/orders/${order.id}`]);
+    const back = requiredElement<HTMLAnchorElement>(view, 'a.orders-link');
+    expect(back.getAttribute('href')).toBe('/account/orders');
+    expect(back.textContent).toBe('My orders');
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+    expect(view.textContent).toContain('6 Dec 2026, 3:15 pm · Cash on Delivery');
+    expect(requiredElement(view, '.chip').textContent).toBe('Placed');
+    const lines = [...view.querySelectorAll('.line-item')];
+    expect(lines).toHaveLength(1);
+    expect(requiredElement(lines[0], '.meta').textContent).toBe('Strip of 10 tablets · 2 × ৳27.00');
+    expect(lines[0].textContent).toContain('Napa Extra 500');
+    expect(lines[0].textContent).toContain('৳54.00');
+    expect(requiredElement(view, '.totals').textContent).toBe('Delivery৳17.25Total৳71.25');
+    const more = requiredElement<HTMLDetailsElement>(view, 'details.order-more');
+    expect(more.open).toBe(false);
+    expect(requiredElement(more, 'summary').textContent).toBe('Delivery and history');
+    expect(more.textContent).toContain('Rahim Uddin · 01712345678');
+    expect(more.textContent).toContain('House 12, Road 5, Dhaka');
+    expect(requiredElement(more, 'time').getAttribute('datetime')).toBe(order.placedAt);
+    expect(requiredElement(more, 'li').textContent).toBe('Placed6 Dec 2026, 3:15 pm');
+    expect(buttons(view)).toEqual([]);
+  });
+
+  it.each([
+    ['a malformed id, without a request', 'not-a-uuid', 0],
+    ['a 404', order.id, 1],
+  ])('shows Order not found for %s and focuses its heading', async (_, orderId, requests) => {
+    const { view, paths } = await mount(orderId, () => apiErrorResponse(404, 'NOT_FOUND'));
+    await settle();
+    expect(paths).toHaveLength(requests);
+    const heading = requiredElement(view, 'h1');
+    expect(heading.textContent).toBe('Order not found');
+    expect(document.activeElement).toBe(heading);
+    expect(view.textContent).toContain('We couldn\'t find this order.');
+    expect(requiredElement(view, 'a.orders-link').getAttribute('href')).toBe('/account/orders');
+    expect(buttons(view)).toEqual([]);
+  });
+
+  it('shows a failed load with Try again, not the not-found view, and reloads', async () => {
+    let reads = 0;
+    const { view, paths } = await mount(order.id, () => ++reads === 1 ? apiErrorResponse(503, 'INTERNAL_ERROR') : Response.json(order));
+    expect(requiredElement(view, '[role="alert"]').textContent).toContain('The request could not be completed.');
+    expect(view.textContent).not.toContain('Order not found');
+    expect(buttons(view)).toEqual(['Try again']);
+    await act(async () => { view.querySelector('button')!.click(); });
+    await settle();
+    expect(paths).toHaveLength(2);
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+    expect(view.querySelector('[role="alert"]')).toBeNull();
+  });
+});

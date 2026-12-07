@@ -13,7 +13,7 @@ import {
 } from './checkoutSupport';
 import { allDiscounts, discountApi } from './discountSupport';
 import {
-  detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, historyApi, historyPageSize,
+  detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, expectSame, historyApi, historyPageSize,
   historyResponseWhere, historyUi, openOrdersFromAccount, orderHistoryCopy, orderHistoryRoutes, orderSnapshot,
   seedAccountOrders, type OrderSnapshot,
 } from './orderHistorySupport';
@@ -127,7 +127,7 @@ test.describe('E2E-33-01 history holds only signed-in Orders', () => {
         await expect(history.pager, 'no pager for two Orders').toHaveCount(0);
         await keepPageText();
         const a1Id = orderIdOf(a1);
-        expect(body.items[1].id, 'the list carries A1\'s Order id').toBe(a1Id);
+        expect(body.items[1].id === a1Id, 'the list carries A1\'s Order id').toBe(true);
 
         const opened = detailResponseWhere(page);
         await history.rowLink(a1).click();
@@ -135,11 +135,13 @@ test.describe('E2E-33-01 history holds only signed-in Orders', () => {
         expect((await opened).status(), 'the detail read').toBe(200);
         await expect(details.trackingHeading(a1)).toBeVisible();
         await keepPageText();
+        const detailText = await details.main.innerText();
         const reread = detailResponseWhere(page);
         await page.reload();
         expect((await reread).status(), 'the detail read after the reload').toBe(200);
         await expect(page).toHaveURL(orderHistoryRoutes.detailPage(a1Id));
         await expect(details.trackingHeading(a1)).toBeVisible();
+        expect(await details.main.innerText() === detailText, 'the details are unchanged after the reload').toBe(true);
         await keepPageText();
         await page.goBack();
         await expect(page).toHaveURL(orderHistoryRoutes.listPage);
@@ -172,8 +174,8 @@ test.describe('E2E-33-01 history holds only signed-in Orders', () => {
         expect(afterRegistration.some((text) => text.includes(g1)), 'G1 appears in nothing after registration').toBe(false);
         const wholeRun = [...surfaces(recorded.calls, recorded.urls), ...pageTexts];
         expect(wholeRun.some((text) => text.includes(g2)), 'G2 appears nowhere in the run').toBe(false);
-        expect(orderSnapshot([g1]), 'G1 is unchanged').toEqual(g1Snapshot);
-        expect(orderSnapshot([g2]), 'G2 is unchanged').toEqual(g2Snapshot);
+        expectSame(orderSnapshot([g1]), g1Snapshot, 'G1 is unchanged');
+        expectSame(orderSnapshot([g2]), g2Snapshot, 'G2 is unchanged');
         expect(storedOrders({ customer: customer.username }).map((order) => order.trackingNumber).sort(), 'K owns A1 and A2')
           .toEqual([a1, a2].sort());
       });

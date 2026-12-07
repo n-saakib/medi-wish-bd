@@ -14,7 +14,7 @@ import {
 } from './checkoutSupport';
 import { allDiscounts, discountApi } from './discountSupport';
 import {
-  detailResponseWhere, detailUi, expectHistoryResponse, expectSameNotFound, historyApi, historyPageSize,
+  detailResponseWhere, detailUi, expectHistoryResponse, expectSame, expectSameNotFound, historyApi, historyPageSize,
   historyResponseWhere, historyUi, holdsAny, openOrdersFromAccount, orderHistoryCopy,
   rawAccountPlacement, seedAccountOrders,
 } from './orderHistorySupport';
@@ -48,6 +48,9 @@ test('E2E-33-30 the plan §1 demo script runs end to end', { tag: ['@t33', '@t33
     test.setTimeout(600_000);
     const root = process.env.MEDI_WISH_DEMO_DIR!;
     expect(path.isAbsolute(root), 'MEDI_WISH_DEMO_DIR must be an absolute path').toBe(true);
+    const fromRepository = path.relative(path.resolve(import.meta.dirname, '../../..'), root);
+    expect(fromRepository.startsWith('..') || path.isAbsolute(fromRepository),
+      'MEDI_WISH_DEMO_DIR must be outside the repository').toBe(true);
     const project = path.join(root, testInfo.project.name);
     mkdirSync(project, { recursive: true });
     const directory = mkdtempSync(path.join(project, 'run-'));
@@ -109,8 +112,12 @@ test('E2E-33-30 the plan §1 demo script runs end to end', { tag: ['@t33', '@t33
     expect((await opened).status(), 'K1 details').toBe(200);
     await expect(details.trackingHeading(k1)).toBeVisible();
     const k1Text = await details.main.innerText();
-    await details.disclosureSummary.click();
-    await expect(details.disclosure).toContainText(`${s.recipientName} · ${s.mobile}`);
+    const openDelivery = async () => {
+      await details.disclosureSummary.click();
+      await expect(details.disclosure).toContainText(`${s.recipientName} · ${s.mobile}`);
+      await expect(details.disclosure).toContainText(`${s.addressLine}, ${s.city}`);
+    };
+    await openDelivery();
     await expect(details.disclosure).toContainText(orderHistoryCopy.placedEvent);
     record(3, 'my orders lists the two account orders newest first without the guest order; details and disclosure shown');
 
@@ -126,7 +133,9 @@ test('E2E-33-30 the plan §1 demo script runs end to end', { tag: ['@t33', '@t33
     await page.reload();
     expect((await reread).status(), 'K1 details after the changes').toBe(200);
     await expect(details.trackingHeading(k1)).toBeVisible();
-    expect(await details.main.innerText(), 'K1 is unchanged').toBe(k1Text);
+    expect(await details.main.innerText() === k1Text, 'K1 is unchanged').toBe(true);
+    // A closed disclosure is not in innerText, so the delivery snapshot is checked once opened.
+    await openDelivery();
     record(4, 'order details unchanged after reprice, rename, discount end and saved-address edit');
 
     // 5: four identical 404s for L's id, G1's id, a random UUID and not-a-uuid.
@@ -143,7 +152,7 @@ test('E2E-33-30 the plan §1 demo script runs end to end', { tag: ['@t33', '@t33
     // 6: K's email change leaves the history unchanged.
     const before = await (await kHistory.list()).text();
     await kAuth.save({ email: `${randomUUID().slice(0, 8)}@example.test` });
-    expect(JSON.parse(await (await kHistory.list()).text()), 'the API history is unchanged').toEqual(JSON.parse(before));
+    expectSame(JSON.parse(await (await kHistory.list()).text()), JSON.parse(before), 'the API history is unchanged');
     await signInWithCart(page, k);
     await expectHistoryResponse(await openOrdersFromAccount(page), { page: 0 });
     await expect.poll(() => history.trackingNumbers()).toEqual([k2, k1]);
@@ -197,14 +206,17 @@ test('E2E-33-30 the plan §1 demo script runs end to end', { tag: ['@t33', '@t33
     const signedOut = page.waitForResponse((answer) => new URL(answer.url()).pathname === '/api/auth/logout');
     await signOutOfAccount(page);
     const signOutId = (await signedOut).headers()['x-request-id'] ?? '';
+    expect(signOutId, 'the sign-out carried an X-Request-ID').not.toBe('');
     let slice = '';
     await expect.poll(() => {
       const log = readFileSync(apiLogPath);
       slice = completeLogLines(log.subarray(logOffset).toString('utf8'));
       return hasStatusLog(log.toString('utf8'), signOutId, 204);
     }, { message: 'the API log has the sign-out\'s correlated status line', timeout: 10_000 }).toBe(true);
+    expect(hasStatusLog(slice, signOutId, 204), 'positive control: the slice holds the sign-out status line').toBe(true);
     const orders = storedOrders({ customer: k.username });
-    const values = [g1, l1, own, g1Id, l1Id, ...first.items.map((item) => item.id), ...recipients,
+    const values = [g1, l1, own, g1Id, l1Id, ...listed.items.map((item) => item.id), ...first.items.map((item) => item.id),
+      ...recipients,
       ...orders.flatMap((order) => [order.trackingNumber, order.recipientName, order.mobile, order.addressLine])];
     expect(holdsAny(slice, values), 'the log holds no Order value').toBe(false);
     record(10, 'api log holds no order id, tracking number, name, address or mobile');

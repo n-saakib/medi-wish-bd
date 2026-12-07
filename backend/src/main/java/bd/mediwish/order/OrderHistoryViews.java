@@ -1,0 +1,51 @@
+package bd.mediwish.order;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Ticket 33 Customer projection of an Order, built only from the snapshot columns written at placement. Records keep
+ * the JSON key order of contract 4.2 and 4.3; money is a 2-decimal string and {@code placedAt} is
+ * {@link Instant#toString()}.
+ */
+final class OrderHistoryViews {
+    private OrderHistoryViews() {}
+
+    record OrderPage(List<OrderListItem> items, int page, int size, long totalItems) {}
+
+    record OrderListItem(UUID id, String trackingNumber, String status, String placedAt, String total) {
+        static OrderListItem of(UUID id, String trackingNumber, String status, Instant placedAt, BigDecimal total) {
+            return new OrderListItem(id, trackingNumber, status, placedAt.toString(), money(total));
+        }
+    }
+
+    record OrderDetail(UUID id, String trackingNumber, String status, String paymentMethod, String placedAt,
+                       List<OrderLine> lines, Summary summary, Delivery delivery) {
+        OrderDetail withLines(List<OrderLine> lines) {
+            return new OrderDetail(id, trackingNumber, status, paymentMethod, placedAt, List.copyOf(lines), summary,
+                    delivery);
+        }
+    }
+
+    record OrderLine(String name, String saleUnit, int quantity, String unitPrice, String lineTotal) {
+        static OrderLine of(String name, String saleUnit, int quantity, BigDecimal unitPrice, BigDecimal lineTotal) {
+            return new OrderLine(name, saleUnit, quantity, money(unitPrice), money(lineTotal));
+        }
+    }
+
+    /** The same four totals as the placement answer's {@code summary}. */
+    record Summary(String items, String saving, String deliveryFee, String total) {
+        static Summary of(BigDecimal items, BigDecimal saving, BigDecimal deliveryFee, BigDecimal total) {
+            return new Summary(money(items), money(saving), money(deliveryFee), money(total));
+        }
+    }
+
+    record Delivery(String recipientName, String mobile, String addressLine, String city) {}
+
+    static String money(BigDecimal value) {
+        return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+}

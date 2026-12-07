@@ -35,7 +35,7 @@ All data is synthetic and created per test. No case depends on run order or on a
 - `rawAccountPlacement(http, auth, lines, address, expectedTotal)`: one raw `POST checkoutRoutes.accountOrders` with `auth`'s headers and no cart seed or status check, for 12's refused placement.
 - Page objects: `historyUi(page)` (heading, table, `row(trackingNumber)`, chip, pager buttons and status, empty state, alert, **Try again**); `detailUi(page)` (heading, date line, chip, lines, Delivery, Total, the "Delivery and history" disclosure, not-found view, back link).
 - `isHistoryRequest`, `isDetailRequest`: `RequestMatch` values for `holdNext`.
-- Privacy: no helper prints a Tracking Number, Order id, password, recipient or contact; assertion messages name the step.
+- Privacy: assertion messages name the step. `expectSame` compares Order ids, recipients, contacts, lines, snapshots and bodies as a boolean, and refusals check the status with a fixed message before `expectError`; Playwright locator and URL failures and Tracking Number list diffs may still show synthetic values.
 
 **API log reads** (15, demo 30): take the byte offset of `test-api.log` before the step. After the last request (in 15 the sign-out), `expect.poll` until `hasStatusLog(log, requestId, status)` finds the correlated `HTTP response status=` line of that response's `X-Request-ID`. Then scan `completeLogLines` of the slice after the offset, so a half-written last line is skipped, and assert the absence of each value (as `accountRecoveryRegression.spec.ts`).
 

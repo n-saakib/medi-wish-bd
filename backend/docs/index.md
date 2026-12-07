@@ -670,3 +670,20 @@ Verification on 2026-12-06, working changes over `2859583`, cluster 55433 with a
 - `.\mvnw.cmd -o verify "-Dtest=SecurityConfigurationTest,ApiError*Test,*Message*Test,ProfileBodyLimitTest,ApiExceptionHandler*Test" "-Dit.test=CheckoutClosureIT,CheckoutAddressIT,CheckoutSecurityIT,CheckoutRegressionIT,CheckoutPerformanceIT,AccountCartRegressionIT,AddressBookRegressionIT,UserProfileIT,UserProfileRegressionIT,ConfigurationIT,AdminProfileSchemaGuardIT,AccountCartMigrationIT,AccountRecoveryMigrationIT,CatalogVersionMigrationIT,SearchMigrationIT,LegacyUserMigrationIT,DependencyCompatibilityIT,FirstAdminProvisioningIT,AccountCartIT,AddressBookIT,PublicCartRegressionIT,DiscountRegressionIT,AdminProfileRegressionIT" ...` passed 133 unit and 104 integration tests (1 existing `DependencyCompatibilityIT` skip). The first attempt failed to compile one `CheckoutSecurityIT` line (fixed).
 - P-1 (V6): a guest placement prepares 6 statements and an account placement 14, the same for 1 and 50 lines (23–90 ms, informational).
 - Not run: the full `.\mvnw.cmd -o verify` suite and the browser suite (frontend agent).
+
+## Ticket 33: Order history
+
+The signed-in User's own Order history and Order details (implementation plan T1, T2 and T4 backend, IT-1, IT-3, P-1), read-only classes in `bd.mediwish.order` beside placement; no schema change. Boundary: [code-architecture](code-architecture.md#ticket-33-order-history); reads and index: [db-architecture](db-architecture.md#ticket-33-order-history-reads).
+
+| Area | Mirror |
+| --- | --- |
+| Two read routes | [`OrderHistoryController.java.md`](src/main/java/bd/mediwish/order/OrderHistoryController.java.md) |
+| `page` and Order id parsing | [`OrderHistoryRequests.java.md`](src/main/java/bd/mediwish/order/OrderHistoryRequests.java.md) |
+| Owner-scoped reads | [`OrderHistoryService.java.md`](src/main/java/bd/mediwish/order/OrderHistoryService.java.md), [`OrderHistoryRepository.java.md`](src/main/java/bd/mediwish/order/OrderHistoryRepository.java.md) |
+| Customer projection | [`OrderHistoryViews.java.md`](src/main/java/bd/mediwish/order/OrderHistoryViews.java.md) |
+| Not-found signal | [`OrderNotFoundException.java.md`](src/main/java/bd/mediwish/order/OrderNotFoundException.java.md) |
+| Unit tests U-B1–U-B4 | [`OrderHistoryRequestsTest.java.md`](src/test/java/bd/mediwish/order/OrderHistoryRequestsTest.java.md), [`OrderHistoryServiceTest.java.md`](src/test/java/bd/mediwish/order/OrderHistoryServiceTest.java.md), [`OrderHistoryViewsTest.java.md`](src/test/java/bd/mediwish/order/OrderHistoryViewsTest.java.md) |
+| Route security U-B5; controller U-B6 | [`OrderHistorySecurityTest.java.md`](src/test/java/bd/mediwish/web/OrderHistorySecurityTest.java.md), [`OrderHistoryControllerTest.java.md`](src/test/java/bd/mediwish/order/OrderHistoryControllerTest.java.md) |
+| IT-1, IT-3, P-1 | [`OrderHistoryIT.java.md`](src/test/java/bd/mediwish/catalog/OrderHistoryIT.java.md), [`OrderHistoryAccessIT.java.md`](src/test/java/bd/mediwish/catalog/OrderHistoryAccessIT.java.md), [`OrderHistoryPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/OrderHistoryPerformanceIT.java.md) |
+
+Changed for Ticket 33 (sections appended to the existing mirrors): [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`USER_ORDER_READS`, V3 answers), [ApiExceptionHandler](src/main/java/bd/mediwish/web/ApiExceptionHandler.java.md) (`OrderNotFoundException` → `NOT_FOUND`), [UserProfileIT](src/test/java/bd/mediwish/auth/UserProfileIT.java.md) (route inventory), [CheckoutApi](src/test/java/bd/mediwish/catalog/CheckoutApi.java.md) (`history`, `detail`) and [AccountCartApi](src/test/java/bd/mediwish/catalog/AccountCartApi.java.md) (`register(role, mobile, email)`). No new log statement, error code, message or changeset.

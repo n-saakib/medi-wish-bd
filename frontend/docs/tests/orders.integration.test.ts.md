@@ -9,7 +9,7 @@ Ticket 33 (T5, [`ticket-33-e2e.md`](../ticket-33-e2e.md), plan 8.4): the history
 ## Behavior
 
 1. **Anonymous list, always run.** `GET /api/user/me/orders` without a Bearer token answers the bounded `401 AUTHENTICATION_REQUIRED` envelope (exactly `code`, `message`, `requestId` equal to `X-Request-ID`, `no-store`).
-2. **Placed Order listed and read, needs the test API harness** (skipped when `MEDI_WISH_TEST_SCHEMA` is unset, because it uses `grantRole`). An Admin creates and activates an Equipment Product at 42.50; a Customer puts one in the account cart and places it with `placeAccountOrder`. The list answers `200` with `no-store`, a request id, `page: 0`, `size: 20`, `totalItems: 1` and the placed Tracking Number, `PLACED` and total; the detail by the listed id answers `200` with that Tracking Number, `COD` and the summary; a random UUID answers the bounded `404 NOT_FOUND`.
+2. **Placed Order listed and read, needs the test API harness** (skipped when `MEDI_WISH_TEST_SCHEMA` is unset, because it uses `grantRole`). An Admin creates and activates an Equipment Product at 42.50; a Customer puts one in the account cart and places it with `placeAccountOrder`. A fresh sign-in then reads (the test API's access tokens live 10 s): the list answers `200` with `no-store`, a request id, `page: 0`, `size: 20`, `totalItems: 1` and the placed Tracking Number, `PLACED` and total; the detail by the listed id answers `200` with that Tracking Number, `COD` and the summary; a random UUID answers the bounded `404 NOT_FOUND`.
 
 Written test-first on 2026-12-07: the anonymous case passes before T4 (deny by default); the placement case fails at its first list read until the routes exist.
 

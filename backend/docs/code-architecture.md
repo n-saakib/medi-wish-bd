@@ -382,3 +382,16 @@ The new `bd.mediwish.order` feature package places one durable COD Order per pla
 **Lock order:** `users` (account only), then `cart_lines`/`saved_addresses` reads, then the `orders` insert (unique-index waits), then `order_lines`, `outbox_events` and the `cart_lines` delete. A guest placement takes no row lock; the unique indexes settle concurrent requests and the loser answers the winner's Order as a replay without the password.
 
 **Security and privacy:** the guest routes need the CSRF pair and exactly one usable binding cookie (`403 ACCESS_DENIED`); the account route takes the owner from the principal only. Every command is bounded to 16 KiB before authorization. The plain guest password appears once in the `201` answer. Nothing in `order` logs; the request records' `toString` are redacted.
+
+## Ticket 33 Order history
+
+The signed-in User's own Order history and Order details are read-only routes in `bd.mediwish.order`, in classes separate from placement (`OrderRepository` and `CheckoutService` are unchanged): `OrderHistoryController` → `OrderHistoryRequests` (parsing) → `OrderHistoryService` (one `readOnly` `REPEATABLE_READ` transaction per read) → `OrderHistoryRepository` (native SQL) → `OrderHistoryViews` (records). `web` only adds the `USER_ORDER_READS` matcher and maps `OrderNotFoundException`.
+
+- **Routes.** `GET /api/user/me/orders?page={n}` and `GET /api/user/me/orders/{orderId}`: Bearer, any role (S6), protected routes but not commands; every answer `no-store`.
+- **Owner (D1).** Every query holds `customer_user_id = :userId` with the principal's User id; no route, query key or body names a User, and no query reads contacts, guest columns or saved addresses. Guest Orders have no owner, so they never appear, whatever mobile they share, even after the guest registers.
+- **One `404` (D4).** The detail is one statement `WHERE id = :id AND customer_user_id = :userId`; another User's Order, a guest Order, an unknown id and a single-segment id that is not a lower-case canonical UUID (refused before any query) all answer the same `404 NOT_FOUND`. Other path shapes stay with the firewall or deny-by-default.
+- **Paging (D5).** Fixed size 20, `page` is the only query key (`0|[1-9][0-9]{0,8}`, else `400`), newest first (`placed_at DESC, id DESC`), count and page in one snapshot; past the end is `200` with `items: []` and the real total, without the page query. Statements per read are fixed (list 2, detail 2; 1 when past the end or not found).
+- **Projection (D6).** Only snapshot columns of `orders` and `order_lines`, no join, so later catalog, Discount, address or profile changes never alter an answer; `status` and `paymentMethod` come from their columns. No `actions` field (OQ2).
+- **Closure (D7).** The account state is not read: a `CLOSURE_REQUESTED` account reads its whole history; placement stays refused (`409 ACCOUNT_CLOSING`).
+
+No new log statement, error code or message.

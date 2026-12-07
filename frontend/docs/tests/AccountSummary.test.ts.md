@@ -18,3 +18,5 @@ Mounted jsdom coverage for [`AccountSummary`](../src/account/AccountSummary.tsx.
 On 2026-09-26 this suite passed as part of `npm run test:unit`.
 
 Ticket 12 additionally verifies the loaded account links to Addresses.
+
+Ticket 33 (U-F4) verifies the loaded account links, in order, to My orders, Edit profile and Addresses, all secondary.

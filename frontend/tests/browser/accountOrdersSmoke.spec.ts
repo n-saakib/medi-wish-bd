@@ -45,6 +45,7 @@ test.describe('E2E-33-20 smoke', () => {
       await expect(details.totals).toContainText(taka(summary.total));
 
       const refused = await api.get(`${apiUrl}${orderHistoryRoutes.list}`);
+      expect(refused.status(), 'an anonymous history read is refused').toBe(401);
       await expectError(refused, 401, 'AUTHENTICATION_REQUIRED');
       test.info().annotations.push({ type: 'smoke body duration (ms)', description: String(Date.now() - started) });
     });
