@@ -11,7 +11,7 @@ import {
   accessCookie, browserStoreText, bumpCredentialVersion, endTracking, expectAccessNotice, expectRefusedTrack,
   expectSameRefusal, expectTracked, expectTrackedView, guestPromptLink, guestTrackingCopy, guestTrackingRoutes,
   isCurrentRequest, lookupAttemptLimit, mainTrackingLinks, placeGuestOrderInBrowser, trackingApi, trackingResponseWhere,
-  trackingUi, trackOrder, unknownTrackingNumber,
+  trackingUi, trackOrder, unknownTrackingNumber, expectEmptyValue, expectTextHolds,
 } from './guestTrackingSupport';
 import { expectHistoryResponse, historyUi, holdsAny, openOrdersFromAccount } from './orderHistorySupport';
 import { syntheticMobile, urlScanText } from './profileSupport';
@@ -80,14 +80,14 @@ test('E2E-30-30 the plan §1 demo script runs end to end', { tag: ['@t30', '@t30
       await expectRefusedTrack(await trackOrder(page, a.trackingNumber, b.password), 401);
       await expect(ui.alertWith(guestTrackingCopy.mismatch)).toBeVisible();
       expect(await ui.trackingNumber.inputValue() === a.trackingNumber, 'the Tracking Number is kept').toBe(true);
-      await expect(ui.password).toHaveValue('');
+      await expectEmptyValue(ui.password, 'the password is cleared');
       record(2, 'crossed pair shows the generic mismatch; tracking number kept, password cleared');
 
       // 3: A's pair opens A with its line, Delivery and Total; the disclosure opens.
       await expectTracked(await trackOrder(page, a.trackingNumber, a.password), storedA, a.placedAt);
       await expectTrackedView(page, storedA, a.placedAt);
       await ui.disclosureSummary.click();
-      await expect(ui.disclosure).toContainText(storedA.addressLine);
+      await expectTextHolds(ui.disclosure, storedA.addressLine, 'A\'s address');
       record(3, 'the right pair shows the order with its line, delivery and total; the disclosure opens');
 
       // 4: a reload keeps A; Track another order ends access; B's pair shows only B.

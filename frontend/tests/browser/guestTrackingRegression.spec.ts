@@ -12,7 +12,7 @@ import {
   expectEmptyForm, expectOpened, expectRefusedTrack, expectSameRefusal, expectTracked, expectTrackedOrder,
   expectTrackedView, guestAccessCookieName, guestTrackingCopy, guestTrackingRoutes, isCurrentRequest, isEndRequest,
   isLookupRequest, placeGuestOrderInBrowser, rotateGuestCredential, setCookies, trackingApi, trackingResponseWhere,
-  trackingUi, trackOrder,
+  trackingUi, trackOrder, expectTextHolds, expectTrackingHeading,
 } from './guestTrackingSupport';
 import { expectSame, holdsAny, orderHistoryCopy, orderSnapshot } from './orderHistorySupport';
 import { encodedForms, urlScanText } from './profileSupport';
@@ -179,7 +179,7 @@ test.describe('E2E-30-15 credential version', () => {
           await expect(ui.alertWith(guestTrackingCopy.mismatch)).toBeVisible();
           await expectTracked(await trackOrder(page, a.trackingNumber, c.password), storedA, a.placedAt);
           await expectTrackedView(page, storedA, a.placedAt);
-          await expect(ui.main, 'A, not C').not.toContainText(c.trackingNumber);
+          await expectTextHolds(ui.main, c.trackingNumber, 'A, not C', false);
           await page2StillReadsC();
         });
 
@@ -243,7 +243,7 @@ test.describe('E2E-30-16 privacy', () => {
           expect(response.headers()['cache-control'] ?? '', 'API answers are no-store').toMatch(/(^|[\s,])no-store($|[\s,])/);
         }
         await ui.disclosureSummary.click();
-        await expect(ui.disclosure).toContainText(recipient.addressLine);
+        await expectTextHolds(ui.disclosure, recipient.addressLine, 'the address');
         await sample();
         const cookie = await accessCookie(page.context());
         expect(cookie !== null && cookie.httpOnly && cookie.sameSite === 'Strict', 'the access cookie is HttpOnly, Strict')
@@ -412,7 +412,7 @@ test.describe('E2E-30-17 dependency failure', () => {
           release(true);
           await expect(unavailable).toBeVisible();
           await expect(page).toHaveURL(guestTrackingRoutes.orderPage);
-          await expect(ui.trackingHeading(g.trackingNumber)).toBeVisible();
+          await expectTrackingHeading(page, g.trackingNumber);
           expect((await accessCookie(page.context()))?.value === cookie, 'the access cookie is unchanged').toBe(true);
           await recorded.settled();
           const lookupsBefore = recorded.calls.filter((call) => call.path === guestTrackingRoutes.lookup).length;

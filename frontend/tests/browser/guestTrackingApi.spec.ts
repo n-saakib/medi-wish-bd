@@ -96,7 +96,9 @@ test.describe('E2E-30-03 API contract', () => {
           const other = trackingApi(await fresh());
           await expectOpened(await other.lookup({ trackingNumber: ` ${g.trackingNumber.toLowerCase()} `,
             password: g.password.toLowerCase().replace(/-/g, '') }));
-          expect((await other.current()).status(), 'the normalized pair reads G').toBe(200);
+          const read = await other.current();
+          expect(read.status(), 'the normalized pair reads G').toBe(200);
+          expectTrackedOrder(await read.json(), stored, { placedAt: g.placedAt });
         });
 
         await test.step('malformed, extra-key and non-ASCII bodies are 400 INVALID_REQUEST, echo nothing and set no cookie',

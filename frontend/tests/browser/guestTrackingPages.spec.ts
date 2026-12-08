@@ -7,14 +7,14 @@ import {
 } from './checkoutSupport';
 import { allDiscounts, discountApi } from './discountSupport';
 import {
-  accessCookie, browserStoreText, endTracking, expectAccessNotice, expectEmptyForm, expectRefusedTrack, expectTracked,
-  expectTrackedView, guestTrackingCopy, guestTrackingRoutes, isCurrentRequest, mainTrackingLinks, trackingResponseWhere,
+  accessCookie, browserStoreText, endTracking, expectAccessNotice, expectEmptyForm, expectEmptyValue, expectRefusedTrack,
+  expectTextHolds, expectTracked, expectTrackedView, guestTrackingCopy, guestTrackingRoutes, isCurrentRequest, mainTrackingLinks, trackingResponseWhere,
   trackingUi, trackOrder,
 } from './guestTrackingSupport';
 import { expectSame, holdsAny, orderHistoryCopy, orderSnapshot } from './orderHistorySupport';
 import { syntheticMobile, urlScanText } from './profileSupport';
 import { word } from './searchSupport';
-import { openStorefront, storefront } from './storefrontSupport';
+import { openStorefront, pageTitle, storefront } from './storefrontSupport';
 import { apiUrl } from './testApi';
 
 /**
@@ -79,6 +79,7 @@ test.describe('E2E-30-01 shared mobile', () => {
         const callsFrom = recorded.calls.length;
         await ui.headerLink.click();
         await expectEmptyForm(page);
+        await expect(page, 'the /track title').toHaveTitle(pageTitle(guestTrackingCopy.title));
         await keepTitle();
         await recorded.settled();
         expect(trackingCalls(recorded.calls, callsFrom), 'no lookup or GET current was sent').toEqual([]);
@@ -90,7 +91,7 @@ test.describe('E2E-30-01 shared mobile', () => {
         await expect(ui.alertWith(guestTrackingCopy.mismatch)).toBeVisible();
         await expect(page).toHaveURL(guestTrackingRoutes.formPage);
         expect(await ui.trackingNumber.inputValue() === a.trackingNumber, 'the Tracking Number is kept').toBe(true);
-        await expect(ui.password, 'the password is cleared').toHaveValue('');
+        await expectEmptyValue(ui.password, 'the password is cleared');
         await expect(ui.lines).toHaveCount(0);
         expect(holdsAny(await ui.main.innerText(), [p.name, q.name]), 'nothing of A or B shows').toBe(false);
         await keepTitle();
@@ -98,12 +99,13 @@ test.describe('E2E-30-01 shared mobile', () => {
         const answer = await trackOrder(page, a.trackingNumber.toLowerCase(), a.password.toLowerCase().replace(/-/g, ''));
         await expectTracked(answer, storedA, a.placedAt);
         await expectTrackedView(page, storedA, a.placedAt);
+        await expect(page, 'the /track/order title').toHaveTitle(pageTitle(guestTrackingCopy.orderTitle));
         await expect(ui.lines).toHaveCount(1);
         await expect(ui.line(p.name)).toBeVisible();
         expect(await ui.disclosure.evaluate((element) => (element as HTMLDetailsElement).open), 'closed on arrival').toBe(false);
         await ui.disclosureSummary.click();
-        await expect(ui.disclosure).toContainText(`${storedA.recipientName} · ${storedA.mobile}`);
-        await expect(ui.disclosure).toContainText(`${storedA.addressLine}, ${storedA.city}`);
+        await expectTextHolds(ui.disclosure, `${storedA.recipientName} · ${storedA.mobile}`, 'A\'s recipient and mobile');
+        await expectTextHolds(ui.disclosure, `${storedA.addressLine}, ${storedA.city}`, 'A\'s address');
         await expect(ui.disclosure).toContainText(formatDateTime(a.placedAt));
         await keepTitle();
         viewText = await ui.main.innerText();
@@ -123,10 +125,7 @@ test.describe('E2E-30-01 shared mobile', () => {
           'no lookup on reload').toEqual([]);
 
         await page.goBack();
-        await expect(page).toHaveURL(guestTrackingRoutes.formPage);
-        await expect(ui.formHeading).toBeVisible();
-        await expect(ui.password, 'the password field is empty after Back').toHaveValue('');
-        await expect(ui.lines).toHaveCount(0);
+        await expectEmptyForm(page);
         const forward = trackingResponseWhere(page, isCurrentRequest);
         await page.goForward();
         expect((await forward).status(), 'the read after Forward').toBe(200);
@@ -196,8 +195,8 @@ test.describe('E2E-30-02 accepted snapshot', () => {
         await expect(ui.main, 'the original name, not the rename').not.toContainText(renamed);
         await ui.disclosureSummary.click();
         expect(await ui.disclosure.evaluate((element) => (element as HTMLDetailsElement).open), 'opened').toBe(true);
-        await expect(ui.disclosure).toContainText(`${stored.recipientName} · ${stored.mobile}`);
-        await expect(ui.disclosure).toContainText(`${stored.addressLine}, ${stored.city}`);
+        await expectTextHolds(ui.disclosure, `${stored.recipientName} · ${stored.mobile}`, 'the recipient and mobile');
+        await expectTextHolds(ui.disclosure, `${stored.addressLine}, ${stored.city}`, 'the address');
         await expect(ui.placedTime).toHaveAttribute('datetime', g.placedAt);
       });
 

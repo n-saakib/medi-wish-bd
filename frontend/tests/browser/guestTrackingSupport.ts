@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import {
-  expect, type APIRequestContext, type APIResponse, type BrowserContext, type Cookie, type Page, type Response,
+  expect, type APIRequestContext, type APIResponse, type BrowserContext, type Cookie, type Locator, type Page, type Response,
 } from '@playwright/test';
 import { formatDateTime, storedText, type RequestMatch } from './accountRecoverySupport';
 import { addFromCard, openCart, summaryRow, waitForHydration } from './cartSupport';
@@ -377,7 +377,6 @@ export function trackingUi(page: Page) {
     headerLink: page.getByRole('link', { name: guestTrackingCopy.headerLink, exact: true }),
     // Order view (plan §7.3), from Ticket 33's details page.
     heading: view.heading,
-    trackingHeading: view.trackingHeading,
     dateLine: view.dateLine,
     chip: view.chip,
     lines: view.lines,
@@ -403,16 +402,51 @@ export function guestPromptLink(page: Page) {
   return page.getByRole('main').getByRole('link', { name: guestTrackingCopy.guestPromptLink, exact: true });
 }
 
+// Boolean waits: a failure prints only `what`, never the field value or the page text (a password, Tracking Number or
+// recipient). Each read is bounded so the poll, not a hanging read, owns the timeout.
+const readTimeout = { timeout: 1_000 };
+
+/** Waits until `field` is empty. */
+export async function expectEmptyValue(field: Locator, what: string): Promise<void> {
+  await expect.poll(async () => (await field.inputValue(readTimeout).catch(() => null)) === '', { message: what }).toBe(true);
+}
+
+/** Waits until the text of `locator` holds `text` (or, with `holds: false`, lacks it). */
+export async function expectTextHolds(locator: Locator, text: string, what: string, holds = true): Promise<void> {
+  await expect.poll(async () => {
+    const shown = await locator.innerText(readTimeout).catch(() => null);
+    return shown !== null && shown.includes(text) === holds;
+  }, { message: what }).toBe(true);
+}
+
+/** Waits until the Order view's h1 is visible and reads exactly `trackingNumber`; the locator never names the value. */
+export async function expectTrackingHeading(page: Page, trackingNumber: string, what = 'the tracked Order heading'):
+  Promise<void> {
+  const { heading } = trackingUi(page);
+  await expect(heading, what).toBeVisible();
+  await expectTextHolds(heading, trackingNumber, what);
+  expect((await heading.innerText()).trim() === trackingNumber, `${what} is exactly the Tracking Number`).toBe(true);
+}
+
+/** **Track** is idle: enabled and reading "Track", so the previous outcome (and its password clear) has rendered. */
+async function trackIdle(ui: TrackingUi): Promise<void> {
+  await expect(ui.track, 'Track is enabled').toBeEnabled();
+  await expect(ui.track, 'Track is idle').toHaveText(guestTrackingCopy.submit);
+}
+
 /** The lookup response of a submit and, when it is a `204`, the `GET current` response that follows. */
 export type TrackAnswer = { lookup: Response; current: Response | null };
 
 /**
- * Waits for hydration of **Track**, fills both fields, presses **Track** and returns the lookup response and, after a
- * `204`, the `GET current` response that follows. Never prints either value or either response text.
+ * Waits for hydration of **Track** and for it to be idle (so a previous refusal's password clear cannot land after the
+ * fill), fills both fields, presses **Track** and returns the lookup response and, after a `204`, the `GET current`
+ * response that follows; after a refusal it waits for **Track** to be idle again. Never prints either value or either
+ * response text.
  */
 export async function trackOrder(page: Page, trackingNumber: string, password: string): Promise<TrackAnswer> {
   const ui = trackingUi(page);
   await waitForHydration(ui.track);
+  await trackIdle(ui);
   await ui.trackingNumber.fill(trackingNumber);
   await ui.password.fill(password);
   const looked = trackingResponseWhere(page, isLookupRequest);
@@ -420,7 +454,11 @@ export async function trackOrder(page: Page, trackingNumber: string, password: s
   const read = trackingResponseWhere(page, isCurrentRequest).catch(() => null);
   await ui.track.click();
   const lookup = await looked;
-  return { lookup, current: lookup.status() === 204 ? await read : null };
+  if (lookup.status() !== 204) {
+    await trackIdle(ui);
+    return { lookup, current: null };
+  }
+  return { lookup, current: await read };
 }
 
 /**
@@ -450,7 +488,7 @@ export async function expectRefusedTrack(answer: TrackAnswer, status: number): P
 export async function expectTrackedView(page: Page, stored: StoredOrder, placedAt?: string): Promise<void> {
   const ui = trackingUi(page);
   await expect(page).toHaveURL(guestTrackingRoutes.orderPage);
-  await expect(ui.trackingHeading(stored.trackingNumber), 'the tracked Order heading').toBeVisible();
+  await expectTrackingHeading(page, stored.trackingNumber);
   await expect(ui.chip).toHaveText(orderHistoryCopy.statusPlaced);
   if (placedAt !== undefined) await expect(ui.dateLine).toHaveText(orderHistoryCopy.placedLine(formatDateTime(placedAt)));
   await expect(ui.lines).toHaveCount(stored.lines.length);
@@ -469,8 +507,8 @@ export async function expectEmptyForm(page: Page, path: string = guestTrackingRo
   const ui = trackingUi(page);
   await expect(page).toHaveURL(path);
   await expect(ui.formHeading).toBeVisible();
-  await expect(ui.trackingNumber).toHaveValue('');
-  await expect(ui.password).toHaveValue('');
+  await expectEmptyValue(ui.trackingNumber, 'the Tracking Number field is empty');
+  await expectEmptyValue(ui.password, 'the password field is empty');
   await expect(ui.lines, 'no Order data').toHaveCount(0);
   await expect(ui.trackAnother).toHaveCount(0);
 }
@@ -523,8 +561,10 @@ export async function placeGuestOrderInBrowser(page: Page, categoryId: string, p
   const placed = await expectPlacementResponse(response, { status: 201, guest: true });
   await expect(ui.placedHeading).toBeVisible();
   const body = placementBodyOf(response.request())!;
+  const requestId = response.headers()['x-request-id'] ?? '';
+  expect(requestId.length > 0, 'the placement answer carries an X-Request-ID').toBe(true);
   return {
     trackingNumber: placed.order.trackingNumber, password: placed.guestPassword!, placedAt: placed.order.placedAt,
-    placementId: body.placementId, requestId: response.headers()['x-request-id'] ?? '', body,
+    placementId: body.placementId, requestId, body,
   };
 }

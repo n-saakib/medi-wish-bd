@@ -6,7 +6,7 @@ import { placeGuestOrderThroughApi, storedOrders, syntheticRecipient } from './c
 import {
   expectAccessNotice, expectEmptyForm, expectOpened, expectTrackedView, guestPromptLink, guestTrackingCopy,
   guestTrackingRoutes, isCurrentRequest, isEndRequest, isLookupRequest, lookupAttemptLimit, mainTrackingLinks, placeGuestOrderInBrowser,
-  trackingApi, trackingResponseWhere, trackingUi,
+  trackingApi, trackingResponseWhere, trackingUi, expectTrackingHeading,
 } from './guestTrackingSupport';
 import { expectHistoryResponse, openOrdersFromAccount, orderHistoryCopy } from './orderHistorySupport';
 import { accentColour } from './profileSupport';
@@ -108,8 +108,8 @@ test.describe('E2E-30-21 keyboard, focus, labels and layouts', () => {
         await tabTo(page, ui.trackingNumber);
         const before = lookups.length;
         await page.keyboard.press('Enter');
-        await expectFieldError(ui.trackingNumber);
-        await expectFieldError(ui.password);
+        await expectFieldError(ui.trackingNumber, guestTrackingCopy.trackingNumberInvalid);
+        await expectFieldError(ui.password, guestTrackingCopy.passwordInvalid);
         await expect(ui.trackingNumber).toBeFocused();
         await expect(ui.alertWith(guestTrackingCopy.mismatch), 'the mismatch alert is not used for blank input').toHaveCount(0);
         expect(lookups.length, 'no lookup for a blank form').toBe(before);
@@ -135,14 +135,15 @@ test.describe('E2E-30-21 keyboard, focus, labels and layouts', () => {
         await expectOpened(await looked);
         expect((await read).status(), 'the read').toBe(200);
         await expectTrackedView(page, stored, g.placedAt);
-        await expect(ui.trackingHeading(g.trackingNumber), 'the Order h1 has focus on arrival').toBeFocused();
+        await expectTrackingHeading(page, g.trackingNumber);
+        await expect(ui.heading, 'the Order h1 has focus on arrival').toBeFocused();
         await expect(ui.chip, 'status is text, not colour alone').toHaveText(orderHistoryCopy.statusPlaced);
         await tabTo(page, ui.disclosureSummary);
         expect(await outlineColour(ui.disclosureSummary), 'amber focus ring on the disclosure').toBe(accent);
         await page.keyboard.press('Enter');
         expect(await ui.disclosure.evaluate((element) => (element as HTMLDetailsElement).open), 'opened by keyboard').toBe(true);
         await measure(page, 'the Order view with the disclosure open', () => [ui.disclosureSummary, ui.trackAnother]);
-        expect(await textLines(ui.trackingHeading(g.trackingNumber)), 'the Tracking Number on one line at 320 px').toBe(1);
+        expect(await textLines(ui.heading), 'the Tracking Number on one line at 320 px').toBe(1);
         await tabTo(page, ui.trackAnother);
         expect(await outlineColour(ui.trackAnother), 'amber focus ring on Track another order').toBe(accent);
       });

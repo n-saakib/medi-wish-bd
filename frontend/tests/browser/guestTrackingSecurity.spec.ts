@@ -9,7 +9,7 @@ import {
 import {
   accessCookie, expectEmptyForm, expectOpened, expectRefusedTrack, expectSameRefusal, expectTracked, expectTrackedOrder,
   expectTrackedView, guestPromptLink, guestTrackingCopy, guestTrackingRoutes, isCurrentRequest, lookupAttemptLimit,
-  trackingApi, trackingResponseWhere, trackingUi, trackOrder, unknownTrackingNumber, userCount,
+  trackingApi, trackingResponseWhere, trackingUi, trackOrder, unknownTrackingNumber, userCount, expectTextHolds,
 } from './guestTrackingSupport';
 import {
   expectHistoryResponse, expectSame, historyResponseWhere, historyUi, openOrdersFromAccount, orderHistoryRoutes,
@@ -191,6 +191,8 @@ test.describe('E2E-30-13 no contact lookup or claiming', () => {
       const recipient = syntheticRecipient({ mobile });
       const g = await placeGuestOrderThroughApi(playwright, [{ productId: p.id, quantity: 1 }], recipient);
       const [stored] = storedOrders({ trackingNumbers: [g.trackingNumber] });
+      const o = await placeGuestOrderThroughApi(playwright, [{ productId: p.id, quantity: 1 }], syntheticRecipient());
+      const [storedO] = storedOrders({ trackingNumbers: [o.trackingNumber] });
       const snapshot = orderSnapshot([g.trackingNumber]);
       const users = userCount();
       const k = { ...syntheticCustomer(), mobile };
@@ -228,11 +230,14 @@ test.describe('E2E-30-13 no contact lookup or claiming', () => {
             await expect(history.main).toContainText(guestTrackingCopy.guestPrompt);
             await guestPromptLink(page).click();
             await expectEmptyForm(page);
+            await expect(ui.main, 'the /track prompt for account Orders').toContainText(guestTrackingCopy.signedInPrompt);
             const listed = historyResponseWhere(page);
             await ui.myOrders.click();
             await expect(page).toHaveURL(orderHistoryRoutes.listPage);
             const second = await expectHistoryResponse(await listed, { page: 0 });
             expect(second.totalItems, 'still no Orders').toBe(0);
+            await expect(history.empty, 'still empty on the second visit').toBeVisible();
+            await expect(history.main, 'the guest prompt on the second visit').toContainText(guestTrackingCopy.guestPrompt);
             await recorded.settled();
             expect(recorded.calls.filter((call) => call.path.startsWith(orderHistoryRoutes.list))
               .some((call) => call.text.includes(g.trackingNumber)), 'G is in no history response').toBe(false);
@@ -246,7 +251,7 @@ test.describe('E2E-30-13 no contact lookup or claiming', () => {
             expect(answer.status(), 'G\'s access is still held').toBe(200);
             expectTrackedOrder(await answer.json(), stored, { placedAt: g.placedAt });
             await ui.disclosureSummary.click();
-            await expect(ui.disclosure).toContainText(`${recipient.recipientName} · ${recipient.mobile}`);
+            await expectTextHolds(ui.disclosure, `${recipient.recipientName} · ${recipient.mobile}`, 'G\'s recipient and mobile');
           });
 
         await test.step('step 4: contact-only and contact-plus lookups are 400; GET current ignores a mobile query', async () => {
@@ -260,6 +265,13 @@ test.describe('E2E-30-13 no contact lookup or claiming', () => {
           const queried = await api30.current(`?mobile=${mobile}`);
           expect(queried.status() === plain.status(), 'the query changes nothing').toBe(true);
           expect((await queried.text()).includes(g.trackingNumber), 'no Order is returned for a mobile').toBe(false);
+          // With another Order's access held, the mobile query still reads only that Order, never G.
+          const holder = await opened.open();
+          await expectApiOpens(holder, o, storedO);
+          const held = await trackingApi(holder).current(`?mobile=${mobile}`);
+          expect((await held.text()).includes(g.trackingNumber), 'a held access never reads G for a mobile').toBe(false);
+          expect(held.status(), 'the mobile query reads the held Order').toBe(200);
+          expectTrackedOrder(await held.json(), storedO, { placedAt: o.placedAt });
           expect(userCount(), 'only K was added').toBe(users + 1);
         });
       } finally {
@@ -290,6 +302,8 @@ test.describe('E2E-30-14 order-scoped access', () => {
           const cookie = (await accessCookie(http))!.value;
           const queried = await api30.current(`?trackingNumber=${b.trackingNumber}`);
           expect((await queried.text()).includes(b.trackingNumber), 'the query form never returns B').toBe(false);
+          expect(queried.status(), 'the query form reads A').toBe(200);
+          expectTrackedOrder(await queried.json(), storedA, { placedAt: a.placedAt });
           await expectSameRefusal([await api30.lookup({ trackingNumber: b.trackingNumber, password: a.password })],
             { status: 401, code: 'AUTHENTICATION_FAILED' },
             [a.trackingNumber, b.trackingNumber, ...secretForms(a.password)]);
