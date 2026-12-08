@@ -1,5 +1,6 @@
 import type { Page, Response } from '@playwright/test';
 import { expectFieldError } from './accountRecoverySupport';
+import { cartStorageKey } from './cartSupport';
 import { expect } from './catalogSupport';
 import {
   checkoutRoutes, checkoutUi, csrfToken, expectCheckoutError, expectPlacementResponse, fillRecipient, orderIdOf, placementBodyOf,
@@ -50,6 +51,15 @@ function capturesHolding(channel: 'SMS' | 'EMAIL', value: string): number {
     const message = parseCapturedMessage(file);
     return message.channel === channel && message.text.includes(value);
   }).length;
+}
+
+/**
+ * Empties the tab's guest cart after a step that opened checkout without placing, so the next step adds the Product
+ * from its card again (a card already in the cart shows its stepper, not **Add**). The page must be on the site origin;
+ * the next navigation reloads the cart store from `sessionStorage`.
+ */
+async function emptyCart(page: Page): Promise<void> {
+  await page.evaluate((key) => sessionStorage.removeItem(key), cartStorageKey);
 }
 
 /** The next answered `PUT` of the setting route on the page. */
@@ -171,6 +181,7 @@ test.describe('E2E-32-02 the checkout email field', () => {
               await expect(ui.name).not.toHaveAttribute('aria-invalid', 'true');
             }
             expect(calls.placements().length, 'no placement request for an invalid email').toBe(0);
+            await emptyCart(page);
           });
 
           let replayable: Awaited<ReturnType<typeof placeGuestOrderInBrowser>> | null = null;
@@ -204,6 +215,7 @@ test.describe('E2E-32-02 the checkout email field', () => {
               await expect(ui.email).toHaveCount(0);
               await expect(ui.emailHint).toHaveCount(0);
             });
+            await emptyCart(page);
           });
 
           for (const failure of ['500', 'abort'] as const) {

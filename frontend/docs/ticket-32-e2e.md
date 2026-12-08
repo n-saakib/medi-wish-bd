@@ -1,6 +1,6 @@
 # Ticket 32 E2E test plan
 
-A guest emails the just-displayed Guest Access Password once to the checkout email, behind an Admin-only setting; branch `ticket-32-guest-password-email` cut from `dev` at `a10c29b` (Tickets 25, 26, 30, 33, 34, 44 and 45 merged). **Status: plan written 2026-12-08; specs not yet written, nothing run.**
+A guest emails the just-displayed Guest Access Password once to the checkout email, behind an Admin-only setting; branch `ticket-32-guest-password-email` cut from `dev` at `a10c29b` (Tickets 25, 26, 30, 33, 34, 44 and 45 merged). **Status: plan written 2026-12-08; specs written test-first and run 2026-12-09 (see Verification).**
 
 Sources: story `32-guest-email.md` (AC1–AC6, U1, I1, R1, the required-test table, cumulative checkpoint), sub-tickets 32.T1–T8, `TESTING.md`, `WORKFLOW.md`, spec §"Order and credential boundaries" (`spec.md` ~line 116), `DECISIONS.md` Q9 as amended by Q36, ADR-0030, Ticket 25 plan item O4 (the checkout email field deferred to this ticket), designs `checkout.html`, `order-confirmation.html` and `admin-settings.html`, handoffs for Tickets 25, 26, 30 and 45.
 
@@ -164,4 +164,20 @@ Before the story closes, run on Chrome and Edge: `@t32`, `@t25`, `@t26`, `@t30`,
 
 ## Verification
 
-Pending: no spec has been written or run. Record each run here with date, revision, environment (port shift, cluster, jar build), commands and counts, keeping environment blocks separate from failures.
+**Focused run, 2026-12-09, `7824095` plus uncommitted fixes.** Native Windows, Node 24.21.0, cluster 55433, jar built at `7824095` (`.\mvnw.cmd -o -q -DskipTests package`; no backend change since), ports 18115/3115 free (no `MEDI_WISH_TEST_PORT_SHIFT`); `TEST_DB_HOST`, `TEST_DB_PORT` and `PSQL` set. Playwright and the build never ran together.
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx playwright test --grep "@t32"` (first run) | 36 passed, 2 failed, 2 skipped: E2E-32-02 on Chrome and Edge (test defect, see below) |
+| `npx playwright test --grep "E2E-32-02"`, then `--grep "@t32"` again | 2 passed; then 38 passed, 2 skipped (E2E-32-30 without `MEDI_WISH_DEMO_DIR`) |
+| N-32-01 `npx vitest run --project integration tests/guestPasswordEmail.integration.test.ts` and `npm run probe` under `startTestApi` (`MEDI_WISH_API_URL` set) | 2 passed, 0 skipped; `{"liveness":"up","readiness":"up"}`; API stopped, role and folders removed |
+| `npx playwright test --grep "@cross-(08\|25\|26\|30\|45)-32\|@t25\|@t26\|@t30\|@t33\|@t34\|@t44\|@t45"` (202 tests, run twice) | each run 189 passed, 12 skipped (demo cases and Chrome-only cases on Edge), 1 failed: a different Edge-only test timed out each time (E2E-34-14 at 240 s, then E2E-45-10 at 420 s), both late in the run and not Ticket 32 code |
+| `--grep "E2E-34-14" --repeat-each 2`; `--grep "E2E-45-10" --repeat-each 3` | 4 passed; 6 passed (about 5 s each on Chrome and Edge) |
+| `npx playwright test tests/browser/staffRoles.spec.ts tests/browser/privacy.spec.ts tests/browser/matrix.spec.ts` | 70 passed |
+| `npm run verify` (lint, typecheck, unit, build) | clean; 102 files, 2,510 unit tests passed; build passed |
+
+Defect found and fixed: E2E-32-02 failed at "the card has an Add button". Its invalid-email and option-off steps open checkout without placing, so the Product stays in the tab's guest cart and the next step's card shows the stepper instead of **Add**. The app is right (the cart lasts for the tab); the spec now empties the cart (`sessionStorage` key `cartStorageKey`) after those two steps. No assertion changed.
+
+Open: the two Edge timeouts stop with the page idle at the end of the case (after sign-out, and after the last Forward exit). Both cases end with `recordPage(...).settled()`, which waits on every recorded `response.text()`. A body read that never settles after a navigation is the likely cause, but it is unconfirmed. It is intermittent and pre-existing harness behavior (Tickets 34 and 45), and each case passes alone, so it is recorded as a follow-up, not a Ticket 32 failure.
+
+**In-app browser check, 2026-12-09, same build.** The test stack ran on 18115/3115 with a synthetic Admin and Product. Desktop: `/admin/settings` showed one card with Save disabled until the box changed; saving showed **Setting saved.** At 375 px, guest checkout showed **Email (optional)** with its hint, the Order placed view showed **Email it to me** under the password, and pressing it showed the sent status and removed the button. Desktop: an invalid email blocked placement with an inline field error, and an Order placed with no email showed no button. The console had no errors from these pages; the one 401 came from the session check after sign-out.
