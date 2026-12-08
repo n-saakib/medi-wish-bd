@@ -49,11 +49,17 @@ final class CatalogTestApi implements AutoCloseable {
     }
 
     static CatalogTestApi start(int socketTimeoutSeconds, Class<?>... testConfigurations) throws Exception {
+        return start(Map.of(), socketTimeoutSeconds, testConfigurations);
+    }
+
+    /** Ticket 27: as {@link #start(int, Class[])} with {@code overrides} applied last; a restart keeps them. */
+    static CatalogTestApi start(Map<String, Object> overrides, int socketTimeoutSeconds, Class<?>... testConfigurations)
+            throws Exception {
         TestDatabase database = TestDatabase.create();
         try {
-            return new CatalogTestApi(database,
-                    TestApplication.start(applicationProperties(database.applicationProperties(), socketTimeoutSeconds),
-                            testConfigurations));
+            var properties = applicationProperties(database.applicationProperties(), socketTimeoutSeconds);
+            properties.putAll(overrides);
+            return new CatalogTestApi(database, TestApplication.start(properties, testConfigurations));
         } catch (Exception failure) {
             database.close();
             throw failure;

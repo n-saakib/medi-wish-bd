@@ -7,6 +7,7 @@ import { readAccountCart, resetAccountCart } from '../src/cart/accountCartStore'
 import { cartStorageKey, readCart, resetCartForTests, setCartQuantity, type CartLine } from '../src/cart/cartStore';
 import { CheckoutView } from '../src/checkout/CheckoutView';
 import { placementStorageKey, resetPlacementAttemptForTests } from '../src/checkout/placementAttempt';
+import { openGatewayPage } from '../src/lib/checkout';
 import {
   accountCartRoutes, apiErrorResponse, apiRoutes, cartQuoteRoute, deferred, restoredCustomer, restoredStaff,
   type FakeCartProduct,
@@ -14,6 +15,7 @@ import {
 import { createSessionSource, renderWithSession, requiredElement, setInputValue, settle, unmountAll } from './renderWithSession';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/checkout', useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('../src/lib/checkout', async (importOriginal) => ({ ...await importOriginal(), openGatewayPage: vi.fn() }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
   createElement('a', { href, ...props }, children) }));
 
@@ -70,6 +72,9 @@ beforeEach(() => {
       guestBodies.push(await request.clone().json());
       return guestAnswer(request);
     },
+    '/api/checkout/guest-orders/payment-attempts': () => Response.json({ attempt: {
+      state: 'OPEN', amount: '44.25', currency: 'BDT', gatewayUrl: 'https://gateway.example.test/gateway/synthetic' }, replayed: false },
+    { status: 201 }),
   });
   server = accountCartRoutes({ lines: [{ productId: idA, quantity: 1, seenPrice: '27.00' }], catalog });
   addressItems = [saved(office, 'Office', 'Level 4, Gulshan Avenue', false), saved(home, null, 'House 9, Road 3', true)];
@@ -128,7 +133,7 @@ const accountPlacements = () => server.requests.filter((request) => request.path
 describe('checkout form (U-F5)', () => {
   it('preselects the default saved address, names each radio, and reveals fields for New address', async () => {
     await mountAccount();
-    const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    const radios = [...container.querySelectorAll<HTMLInputElement>('input[name="checkout-address"]')];
     expect(radios.map((radio) => radio.closest('label')?.textContent)).toEqual([
       'Office · Level 4, Gulshan Avenue', 'House 9, Road 3', 'New address',
     ]);
@@ -142,7 +147,7 @@ describe('checkout form (U-F5)', () => {
   it('shows New address with fields when the book is empty', async () => {
     addressItems = [];
     await mountAccount();
-    expect(container.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    expect(container.querySelectorAll('input[name="checkout-address"]')).toHaveLength(0);
     expect(container.querySelector('#checkout-city')).not.toBeNull();
   });
 
@@ -558,7 +563,7 @@ describe('placement answers (U-F9)', () => {
     await click(placeButton());
     const id = stored()?.placementId;
     expect(container.querySelector('.alert')?.textContent).toMatch(/Check/);
-    const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    const radios = [...container.querySelectorAll<HTMLInputElement>('input[name="checkout-address"]')];
     expect(radios).toHaveLength(2);
     expect(radios.find((radio) => radio.checked)?.value).toBe(office);
     orderAnswer = () => Response.json({ order, replayed: false }, { status: 201 });
@@ -605,5 +610,73 @@ describe('after an Order (U-F10)', () => {
     held.resolve(apiErrorResponse(503, 'UNAVAILABLE'));
     await settle();
     expect(container.querySelector('a[href="/cart"]')).toBeNull();
+  });
+});
+
+describe('payment method (Ticket 27 U-F2)', () => {
+  const online = { ...order, paymentMethod: 'ONLINE' };
+  const paymentRadios = () => [...container.querySelectorAll<HTMLInputElement>('input[name="checkout-payment"]')];
+  const payButton = () => [...container.querySelectorAll('button')].find((button) => button.textContent === 'Pay ৳44.25 online');
+  const chooseOnline = async () => click(paymentRadios()[1]);
+
+  it('defaults to Cash on Delivery and names the online radio "Pay online" with the methods as its description', async () => {
+    await mountGuest();
+    const [cod, pay] = paymentRadios();
+    expect(cod.checked).toBe(true);
+    expect(cod.closest('label')?.className).toBe('choice is-selected');
+    expect(pay.checked).toBe(false);
+    expect(requiredElement(container, `#${pay.getAttribute('aria-labelledby')}`).textContent).toBe('Pay online');
+    expect(requiredElement(container, `#${pay.getAttribute('aria-describedby')}`).textContent).toBe('bKash, Nagad, Rocket, card');
+    expect(requiredElement(container, '[role="radiogroup"][aria-labelledby="checkout-payment"]')).toBeTruthy();
+    await chooseOnline();
+    expect(pay.closest('label')?.className).toBe('choice is-selected');
+    expect(cod.closest('label')?.className).toBe('choice');
+  });
+
+  it('sends the chosen method and offers Pay on the placed ONLINE Order', async () => {
+    guestAnswer = () => Response.json({ order: online, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+    await mountGuest();
+    await chooseOnline();
+    fill();
+    await click(placeButton());
+    expect(guestBodies[0]).toMatchObject({ paymentMethod: 'ONLINE' });
+    expect(payButton()).toBeTruthy();
+  });
+
+  it('disables the radios while sending and after an unknown outcome; Try again resends the frozen method', async () => {
+    const held = deferred<Response>();
+    orderAnswer = () => held.promise;
+    await mountAccount();
+    await chooseOnline();
+    await click(placeButton());
+    expect(paymentRadios().every((radio) => radio.disabled)).toBe(true);
+    held.reject(new TypeError('Failed to fetch'));
+    await settle();
+    expect(paymentRadios().every((radio) => radio.disabled)).toBe(true);
+    expect(paymentRadios()[1].checked).toBe(true);
+    orderAnswer = () => Response.json({ order: { ...online, status: 'CONFIRMED' }, replayed: true });
+    await click(tryAgain());
+    expect(accountPlacements()).toHaveLength(2);
+    expect(accountPlacements()[1].body).toEqual(accountPlacements()[0].body);
+    expect(accountPlacements()[1].body).toMatchObject({ paymentMethod: 'ONLINE' });
+    expect(requiredElement(container, 'h1').textContent).toBe('Order placed');
+    expect(text()).toContain('was already placed.');
+    expect(payButton()).toBeTruthy();
+  });
+
+  it('after a gateway page opens, pagehide discards the placed view, its password and Pay (U-F11)', async () => {
+    guestAnswer = () => Response.json({ order: online, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+    await mountGuest();
+    await chooseOnline();
+    fill();
+    await click(placeButton());
+    await click(payButton());
+    expect(openGatewayPage).toHaveBeenCalledWith('https://gateway.example.test/gateway/synthetic');
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    await settle();
+    expect(text()).not.toContain('ABCD-EFGH-JKMN');
+    expect(text()).not.toContain('Order placed');
+    expect([...container.querySelectorAll('button')].some((button) => button.textContent?.startsWith('Pay ৳') || button.textContent === 'Opening payment…'))
+      .toBe(false);
   });
 });

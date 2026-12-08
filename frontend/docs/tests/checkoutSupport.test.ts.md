@@ -13,5 +13,6 @@ Source: [`../../tests/checkoutSupport.test.ts`](../../tests/checkoutSupport.test
 
 - Ticket 33 (2026-12-07; `node:child_process` is mocked for the file): `orderIdOf` refuses a non-Tracking Number before any SQL, refuses without the run's schema, sends the exact `SELECT` and lower-cases the id, and fails when no Order is found; `placeGuestOrderThroughApi` opens its own context on the API origin and disposes it when a step fails, posting nothing after the failed CSRF read.
 - Ticket 30 (2026-12-08): `placeGuestOrderThroughApi` returns `placedAt` from the placement answer. The SQL cases need `TEST_DB_HOST=127.0.0.1` and `TEST_DB_PORT` set (as for the Ticket 33 cases).
+- Ticket 27 (2026-12-08): placement checks with the method and `CONFIRMED` status; initiation request matching and body parsing; `recordCheckout` initiation counts and attempt keys; the address radios exclude the payment radios; `openGuestPlacement` disposes its context when a step fails.
 
-15 tests; run with `npx vitest run --project unit tests/checkoutSupport.test.ts`. Written test-first on 2026-12-06.
+23 tests; run with `npx vitest run --project unit tests/checkoutSupport.test.ts`. Written test-first on 2026-12-06.

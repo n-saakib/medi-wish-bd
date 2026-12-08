@@ -11,7 +11,8 @@ import {
   acceptedSnapshot, captureNames, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
   expectStaffJson, expectStaleAnswer,
   expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
-  isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueItemKeys, queuePageKeys,
+  isStaffDetailRequest, newCaptures, onlinePaymentCellText, orderEventCounts, orderVersion, paymentCellText, paymentKeys,
+  queueItemKeys, queuePageKeys,
   queueQuery, queueResponseWhere, signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
   staffLineKeys, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffQueuePageSize, staffSummaryKeys, statusEvents,
   storedOrderOf,
@@ -422,5 +423,45 @@ describe('request matchers and waiters', () => {
     expect(one(answer(200, '/api/staff/orders'))).toBe(false);
     expect(confirm(answer(409, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(true);
     expect(confirm(answer(401, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(false);
+  });
+});
+
+describe('Ticket 27 staff Order helpers', () => {
+  const onlineStored: StoredOrder = { ...stored, paymentMethod: 'ONLINE' };
+  const onlineDetail = () => detail({ payment: { method: 'ONLINE', state: 'NOT_COLLECTED' } });
+
+  it('accepts a queue page with an ONLINE item next to a COD one, and still refuses any other method', () => {
+    const page = queue([item(), item({ id: idB, paymentMethod: 'ONLINE' })]);
+    expect(expectQueuePage(page, { page: 0, status: 'PLACED' }).items.map((entry) => entry.paymentMethod))
+      .toEqual(['COD', 'ONLINE']);
+    for (const method of ['CARD', 'online', 'Online', null]) {
+      expect(() => expectQueuePage(queue([item({ paymentMethod: method })]), { page: 0, status: 'ALL' }), String(method))
+        .toThrow();
+    }
+  });
+
+  it('expects the stored method in the detail: ONLINE passes against an ONLINE row and fails against a COD one', () => {
+    expect(expectStaffOrderDetail(onlineDetail(), onlineStored).payment).toEqual({ method: 'ONLINE', state: 'NOT_COLLECTED' });
+    expect(() => expectStaffOrderDetail(onlineDetail(), stored)).toThrow();
+    expect(() => expectStaffOrderDetail(detail(), onlineStored)).toThrow();
+    expect(() => expectStaffOrderDetail(detail({ payment: { method: 'ONLINE', state: 'COLLECTED' } }), onlineStored)).toThrow();
+    expect(() => expectStaffOrderDetail(detail({ payment: { method: 'CARD', state: 'NOT_COLLECTED' } }),
+      { ...stored, paymentMethod: 'CARD' })).toThrow();
+  });
+
+  it('keeps the COD Payment cell COD-only and matches "Online" for an ONLINE one', () => {
+    expect(paymentCellText.test('Cash on Delivery')).toBe(true);
+    expect(paymentCellText.test('Online')).toBe(false);
+    expect(onlinePaymentCellText.test(' Online ')).toBe(true);
+    for (const text of ['Online payment', 'COD', 'Cash on Delivery', 'Offline']) expect(onlinePaymentCellText.test(text), text).toBe(false);
+  });
+
+  it('labels the detail header and the dialog statement for the stored method', () => {
+    expect(staffOrdersCopy.metaFor('8 Dec 2026, 10:42', 'ONLINE')).toBe('Placed 8 Dec 2026, 10:42 · Online payment');
+    expect(staffOrdersCopy.metaFor('8 Dec 2026, 10:42', 'COD')).toBe(staffOrdersCopy.meta('8 Dec 2026, 10:42'));
+    expect(staffOrdersCopy.confirmBodyOnline).toBe('You have checked that every product can be supplied and that the payment'
+      + ' arrangement is in order. Online payment may not have arrived yet.');
+    expect(staffOrdersCopy.confirmBodyOnline.includes('Cash on Delivery')).toBe(false);
+    expect(staffOrdersCopy.onlinePaymentState).toBe('Online payment · not collected');
   });
 });

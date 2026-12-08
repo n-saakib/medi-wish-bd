@@ -9,6 +9,7 @@ import {
   readJsonResponse,
   requestFailure,
   type ApiClientOptions,
+  type ApiRequestOptions,
   type ResponseReader,
 } from './api';
 
@@ -48,7 +49,8 @@ export type SessionClient = {
    * throws a 401 `ApiError`.
    */
   restoreSession(): Promise<RestoredSession | null>;
-  authenticatedFetch<T>(path: string, init: RequestInit, readResponse: ResponseReader<T>): Promise<T>;
+  /** `options` (for example a longer `timeoutMs`) applies to each request it sends. */
+  authenticatedFetch<T>(path: string, init: RequestInit, readResponse: ResponseReader<T>, options?: ApiRequestOptions): Promise<T>;
   /** Ends the in-memory session at once, then asks the API to revoke the refresh cookie. */
   signOut(): Promise<void>;
   /** A fresh double-submit CSRF token (`GET /api/auth/csrf`) for a cookie-bound command, such as guest checkout. */
@@ -202,7 +204,8 @@ export function createSessionClient(options: ApiClientOptions = {}): SessionClie
    * Sends a Bearer request to the API origin. Without an access token it refreshes first; a 401 is refreshed and
    * retried once, and a 401 after that single refresh ends the in-memory session.
    */
-  async function authenticatedFetch<T>(path: string, init: RequestInit, readResponse: ResponseReader<T>): Promise<T> {
+  async function authenticatedFetch<T>(path: string, init: RequestInit, readResponse: ResponseReader<T>,
+    requestOptions?: ApiRequestOptions): Promise<T> {
     const url = endpoint(path, options.baseUrl);
     if (url.origin !== apiOrigin) throw requestFailure();
     const requestEpoch = sessionEpoch;
@@ -214,7 +217,7 @@ export function createSessionClient(options: ApiClientOptions = {}): SessionClie
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${token}`);
       const result = await apiRequest(fetcher, url, { ...init, headers }, async (response) =>
-        response.status === 401 ? undefined : { value: await readResponse(response) });
+        response.status === 401 ? undefined : { value: await readResponse(response) }, requestOptions);
       if (sessionEpoch !== requestEpoch) throw authenticationRequired();
       if (result) return result.value;
       if (refreshed) {

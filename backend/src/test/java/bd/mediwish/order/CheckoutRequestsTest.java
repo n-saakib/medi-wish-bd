@@ -37,6 +37,10 @@ class CheckoutRequestsTest {
         assertThat(guest.address()).isEqualTo(new AddressFields(null, "Rahim Uddin", "01712345678",
                 "House 12, Road 5", "Dhaka"));
         assertThat(guest.expectedTotal()).isEqualByComparingTo("206.25");
+        assertThat(guest.paymentMethod()).isEqualTo(PaymentMethod.COD);
+        var online = guestBody();
+        online.put("paymentMethod", "ONLINE");
+        assertThat(CheckoutRequests.parse(Mode.GUEST, online).paymentMethod()).isEqualTo(PaymentMethod.ONLINE);
 
         var account = accountBody();
         var saved = CheckoutRequests.parse(Mode.ACCOUNT, account);
@@ -65,9 +69,15 @@ class CheckoutRequestsTest {
             else body.put("placementId", (String) placement);
             invalid(Mode.GUEST, body);
         }
-        var online = guestBody();
-        online.put("paymentMethod", "ONLINE");
-        invalid(Mode.GUEST, online);
+        // Ticket 27 U-B5: only the exact names COD and ONLINE.
+        for (String method : List.of("online", "CARD", "Cod", " ONLINE", "")) {
+            var body = guestBody();
+            body.put("paymentMethod", method);
+            invalid(Mode.GUEST, body);
+        }
+        var numeric = guestBody();
+        numeric.put("paymentMethod", 1);
+        invalid(Mode.GUEST, numeric);
         var noPayment = guestBody();
         noPayment.remove("paymentMethod");
         invalid(Mode.GUEST, noPayment);

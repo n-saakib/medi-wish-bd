@@ -97,3 +97,7 @@ Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest`
 ## Ticket 45 guest password regeneration
 
 `STAFF_GUEST_PASSWORD` matches only `POST /api/staff/orders/{orderId}/guest-password`. It is its own matcher, not part of the reads or the confirm matcher. It is in `PROTECTED_ROUTES` (Bearer; a demoted Moderator answers `401`), `BEARER_COMMAND_ROUTES` (CSRF-exempt), the after-authorization 16 KiB body limit and `hasRole(MODERATOR)` (Admin through the hierarchy); Customer and Delivery Person get `403`, anonymous `401`. `GET` and other shapes stay deny-by-default. Covered by `GuestPasswordSecurityTest` and `StaffOrderSecurityTest`.
+
+## Ticket 27 online payment start
+
+`GUEST_PAYMENT_START` (`POST /api/checkout/guest-orders/payment-attempts`) joins `GUEST_CHECKOUT_COMMANDS`: public, binding cookie, CSRF and the first 16 KiB body limit. `USER_PAYMENT_START` (`POST /api/user/me/orders/payment-attempts`) joins `PROTECTED_ROUTES`, `BEARER_COMMAND_ROUTES` (CSRF-exempt), the first body limit and the `hasAnyRole(CUSTOMER, ADMIN, MODERATOR, DELIVERY_PERSON)` rule (S6, including a closing account). Nothing is added for `/api/payments/**`, so the reserved return path stays `denyAll`. Covered by `PaymentSecurityTest` and `PaymentStartSecurityIT`.

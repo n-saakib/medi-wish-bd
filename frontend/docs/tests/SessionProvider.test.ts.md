@@ -22,3 +22,5 @@ Unit coverage for [`SessionProvider`](../src/auth/SessionProvider.tsx.md), its r
 On 2026-09-27 this suite passed as part of `npm run test:unit`.
 
 Ticket 23 (U-F48) adds a cart block: a confirmed and an unconfirmed sign-out clear the cart (memory and `mediwish.cart`) with the search; a protected request still `401` and an expired restore clear the search but keep the cart; sign-in keeps the cart.
+
+Ticket 27: the provider forwards the `authenticatedFetch` request options to the session source.

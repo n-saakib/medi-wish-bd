@@ -160,7 +160,10 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
           {order.review === 'PENDING' && <span className="chip chip-warn">{t('review.PENDING')}</span>}
           {order.orderType === 'GUEST' && <span className="chip">{t('type.GUEST')}</span>}
         </div>
-        <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
+        <p>{t('meta', {
+          date: formatDateTime(order.placedAt),
+          payment: t(order.payment.method === 'ONLINE' ? 'onlinePayment' : 'cashOnDelivery'),
+        })}</p>
       </div>
       {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
         onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
@@ -179,7 +182,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       onClose={() => { if (!pendingRef.current && !outcomeFocusRef.current) confirmButton.current?.focus(); }}>
       <div className="stack">
         <h2 id="confirm-order-title">{t('dialogTitle')}</h2>
-        <p id="confirm-order-body">{t('dialogBody')}</p>
+        <p id="confirm-order-body">{t(order.payment.method === 'ONLINE' ? 'confirmBodyOnline' : 'dialogBody')}</p>
         <div className="row">
           <button type="button" className="btn btn-secondary" disabled={pending} onClick={closeDialog}>{t('cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void confirm(order)}>
@@ -237,7 +240,7 @@ function OrderContent({ order }: { order: Order }) {
     </details>
     <details className="card card-pad order-more">
       <summary className="strong">{t('payment')}</summary>
-      <p className="mt-16 mb-0">{t('paymentState')}</p>
+      <p className="mt-16 mb-0">{t(order.payment.method === 'ONLINE' ? 'paymentStateOnline' : 'paymentState')}</p>
     </details>
     <details className="card card-pad order-more">
       <summary className="strong">{t('history')}</summary>

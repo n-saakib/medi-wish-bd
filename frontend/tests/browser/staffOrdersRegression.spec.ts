@@ -694,7 +694,7 @@ test.describe('E2E-34-16 a placement replay after confirmation', () => {
         await lose.stop();
         const replayed = placementResponseWhere(page);
         await ui.tryAgain.click();
-        const answer = await expectPlacementResponse(await replayed, { status: 200, guest: false });
+        const answer = await expectPlacementResponse(await replayed, { status: 200, guest: false, orderStatus: 'CONFIRMED' });
         expect(answer.replayed, 'a replay').toBe(true);
         expect(answer.order.trackingNumber === lost, 'the replay answers the same Order').toBe(true);
         await expect(ui.placedHeading).toBeVisible();

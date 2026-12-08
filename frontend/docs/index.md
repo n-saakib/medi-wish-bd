@@ -671,6 +671,43 @@ E2E test plan for the Admin and Moderator Order queue and the `Placed → Confir
 | `tests/browser/staffOrdersDemo.spec.ts` | [tests/browser/staffOrdersDemo.spec.ts](tests/browser/staffOrdersDemo.spec.ts.md) — E2E-34-30 opt-in demonstration |
 | `tests/staffOrders.integration.test.ts` | [Staff Orders against the real API](tests/staffOrders.integration.test.ts.md) — N-34-01 anonymous `401`, Customer `403`, find, confirm, re-read and stale `409` |
 
+## Ticket 27 online checkout acceptance tests
+
+Browser, helper and integration tests for choosing **Pay online** at checkout and opening one authorized Payment Attempt on a controlled gateway, written test-first on 2026-12-08 before the feature. `testApi.ts` now starts the Node gateway stub before the jar and gives the jar the `APP_PAYMENTS_*` settings; `checkoutSupport.ts`, `staffOrdersSupport.ts`, `orderHistorySupport.ts` and `guestTrackingSupport.ts` accept the `ONLINE` method (rows above). Contract, commands and status: [ticket-27-e2e.md](ticket-27-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-27-e2e.md` | [ticket-27-e2e.md](ticket-27-e2e.md) — contract, files, commands, open points and verification record |
+| `tests/browser/paymentGatewayStub.ts` | [tests/browser/paymentGatewayStub.ts](tests/browser/paymentGatewayStub.ts.md) — controlled SSLCommerz stand-in run as a child process, not a spec |
+| `tests/paymentGatewayStub.test.ts` | [tests/paymentGatewayStub.test.ts](tests/paymentGatewayStub.test.ts.md) — unit checks of the stub's answers, script, holds, page and privacy |
+| `tests/browser/paymentSupport.ts` | [tests/browser/paymentSupport.ts](tests/browser/paymentSupport.ts.md) — initiation contract, API client, stub client, SQL readers and page helpers, not a spec |
+| `tests/paymentSupport.test.ts` | [tests/paymentSupport.test.ts](tests/paymentSupport.test.ts.md) — unit checks of the answer checks, body, client, copy, environment readers, SQL and stub client |
+| `tests/browser/onlineCheckoutPages.spec.ts` | [tests/browser/onlineCheckoutPages.spec.ts](tests/browser/onlineCheckoutPages.spec.ts.md) — E2E-27-01, 02 |
+| `tests/browser/onlineCheckoutRecovery.spec.ts` | [tests/browser/onlineCheckoutRecovery.spec.ts](tests/browser/onlineCheckoutRecovery.spec.ts.md) — E2E-27-03, 04 |
+| `tests/browser/onlineCheckoutRegression.spec.ts` | [tests/browser/onlineCheckoutRegression.spec.ts](tests/browser/onlineCheckoutRegression.spec.ts.md) — E2E-27-05, 06 (R1) |
+| `tests/browser/onlineCheckoutSecurity.spec.ts` | [tests/browser/onlineCheckoutSecurity.spec.ts](tests/browser/onlineCheckoutSecurity.spec.ts.md) — E2E-27-07 leaked key and privacy |
+| `tests/browser/onlineCheckoutA11y.spec.ts` | [tests/browser/onlineCheckoutA11y.spec.ts](tests/browser/onlineCheckoutA11y.spec.ts.md) — E2E-27-08 accessibility and layout |
+| `tests/browser/onlineCheckoutCrossStory.spec.ts` | [tests/browser/onlineCheckoutCrossStory.spec.ts](tests/browser/onlineCheckoutCrossStory.spec.ts.md) — E2E-27-09, 10 cross-story read-back |
+| `tests/onlineCheckout.integration.test.ts` | [Online checkout against the real API](tests/onlineCheckout.integration.test.ts.md) — N-27-01 place `ONLINE`, open, replay, anonymous `401` |
+
+## Ticket 27 online checkout implementation
+
+Online checkout (27.T3): `/checkout` offers **Cash on Delivery** (default) or **Pay online**; an ONLINE Order's placed view shows one **Pay ৳X online** that opens one Payment Attempt and leaves for the gateway page, or shows the in-place "Confirming your payment" notice. Order, tracking and staff read views accept the `ONLINE` method.
+
+| Project file | Documentation |
+| --- | --- |
+| `src/checkout/PayOnline.tsx` | [Pay online](src/checkout/PayOnline.tsx.md) |
+| `src/checkout/CheckoutView.tsx` | [Checkout view](src/checkout/CheckoutView.tsx.md) — payment radios |
+| `src/checkout/OrderPlaced.tsx` | [Order placed view](src/checkout/OrderPlaced.tsx.md) — ONLINE note and Pay |
+| `src/lib/checkout.ts` | [Checkout client and projection](src/lib/checkout.ts.md) — `PaymentMethod`, payment start, `projectPaymentAttempt`, `openGatewayPage` |
+| `src/lib/session.ts`, `src/auth/SessionProvider.tsx` | [Session client](src/lib/session.ts.md), [Session provider](src/auth/SessionProvider.tsx.md) — `authenticatedFetch` request options |
+| `src/lib/orders.ts`, `src/lib/staffOrders.ts` | [Orders client](src/lib/orders.ts.md), [Staff Orders client](src/lib/staffOrders.ts.md) — `ONLINE` accepted |
+| `src/orders/OrderDetail.tsx`, `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx` | [Order details](src/orders/OrderDetail.tsx.md), [Staff Order detail](src/staffOrders/StaffOrderDetail.tsx.md), [Staff Order list](src/staffOrders/StaffOrderList.tsx.md) — Online payment labels |
+| `messages/en.json` | [English strings](messages/en.json.md) — Ticket 27 strings |
+| `tests/PayOnline.test.tsx` | [Pay online units](tests/PayOnline.test.tsx.md) — U-F3 |
+| `tests/checkout.test.ts`, `tests/CheckoutView.test.tsx`, `tests/OrderPlaced.test.tsx` | [checkout](tests/checkout.test.ts.md), [CheckoutView](tests/CheckoutView.test.tsx.md), [OrderPlaced](tests/OrderPlaced.test.tsx.md) — U-F1, U-F2, U-F4 |
+| `tests/orders.test.ts`, `tests/staffOrders.test.ts`, `tests/OrderDetail.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/session.test.ts`, `tests/SessionProvider.test.ts` | [orders](tests/orders.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [OrderDetail](tests/OrderDetail.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [session](tests/session.test.ts.md), [SessionProvider](tests/SessionProvider.test.ts.md) — U-F5 widening and request options |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.

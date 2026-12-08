@@ -11,3 +11,7 @@ Strict parser for both placement routes (Ticket 25, contract 4.3). `parse(mode, 
 - Exactly one of `address` and `savedAddressId`; a guest may not send `savedAddressId`. The manual address allows only `recipientName`, `mobile`, `addressLine` and `city`, validated by `AddressRules.validate` (no label).
 
 Shape failures throw `InvalidCatalogException` and address failures `InvalidAddressException`; both answer `400 INVALID_REQUEST` and echo nothing.
+
+## Ticket 27 online payment start
+
+`paymentMethod` accepts exactly `COD` or `ONLINE` (D1); any other string (`online`, `CARD`, blank), a non-string or a missing key is `400 INVALID_REQUEST`.

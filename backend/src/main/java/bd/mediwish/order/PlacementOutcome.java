@@ -10,9 +10,9 @@ import java.time.Instant;
  */
 record PlacementOutcome(OrderSummary order, boolean replayed, String guestPassword) {
 
-    /** What a placement answer shows of an Order; every amount at scale 2. */
+    /** What a placement answer shows of an Order; every amount at scale 2; a replay shows the stored status and method. */
     record OrderSummary(String trackingNumber, Instant placedAt, BigDecimal items, BigDecimal saving,
-                        BigDecimal deliveryFee, BigDecimal total) {}
+                        BigDecimal deliveryFee, BigDecimal total, String status, PaymentMethod paymentMethod) {}
 
     PlacementOutcome {
         if (guestPassword != null && replayed) throw new IllegalArgumentException("A replay never holds a password");

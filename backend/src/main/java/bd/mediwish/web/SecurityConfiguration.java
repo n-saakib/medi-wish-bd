@@ -53,6 +53,8 @@ class SecurityConfiguration {
             route(HttpMethod.PUT, "/api/user/me/cart/seen-prices"));
     /** Ticket 25 account placement: Bearer-only JSON command of any signed-in User (S6). */
     static final RequestMatcher USER_ORDER_COMMANDS = route(HttpMethod.POST, "/api/user/me/orders");
+    /** Ticket 27 account payment start: Bearer-only JSON command of any signed-in User, on their own Orders (S6). */
+    static final RequestMatcher USER_PAYMENT_START = route(HttpMethod.POST, "/api/user/me/orders/payment-attempts");
     /**
      * Ticket 33: the signed-in User's own Order history and Order details; Bearer reads of any role (S6). The detail
      * segment is a capture, not {@code *}, so an empty segment (a trailing slash) stays outside the matcher.
@@ -62,10 +64,12 @@ class SecurityConfiguration {
             route(HttpMethod.GET, "/api/user/me/orders/{orderId}"));
     /** Anonymous Delivery Fee read for display (always fresh). */
     static final RequestMatcher CHECKOUT_FEE = route(HttpMethod.GET, "/api/checkout/delivery-fee");
-    /** Guest binding and guest placement: public, bound to the HttpOnly binding cookie and CSRF-protected. */
+    /** Guest binding, guest placement and guest payment start (Ticket 27): public, bound to the HttpOnly binding cookie and CSRF-protected. */
+    static final RequestMatcher GUEST_PAYMENT_START = route(HttpMethod.POST, "/api/checkout/guest-orders/payment-attempts");
     static final RequestMatcher GUEST_CHECKOUT_COMMANDS = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/checkout/guest-binding"),
-            route(HttpMethod.POST, "/api/checkout/guest-orders"));
+            route(HttpMethod.POST, "/api/checkout/guest-orders"),
+            GUEST_PAYMENT_START);
     /** Ticket 30 guest Order lookup: public, CSRF-protected and body-limited; it sets the guest Order access cookie. */
     static final RequestMatcher GUEST_ORDER_LOOKUP = route(HttpMethod.POST, "/api/guest-orders/lookup");
     /**
@@ -141,11 +145,11 @@ class SecurityConfiguration {
      * stay bounded.
      */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
-            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
+            USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_PAYMENT_START, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
-            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
+            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_PAYMENT_START, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_READS, STAFF_ORDER_CONFIRM,
             STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD);
@@ -209,7 +213,7 @@ class SecurityConfiguration {
                 // Public routes are bounded here; staff catalog and Admin profile-search commands after authorization below.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
                         PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_ACCOUNT_RECOVERY_CHECK, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS,
-                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, GUEST_ORDER_LOOKUP, STAFF_ORDER_NOTIFICATION_STATUS),
+                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_PAYMENT_START, GUEST_CHECKOUT_COMMANDS, GUEST_ORDER_LOOKUP, STAFF_ORDER_NOTIFICATION_STATUS),
                         errors),
                         BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
@@ -235,7 +239,7 @@ class SecurityConfiguration {
                         .requestMatchers(USER_PROFILE_READ, USER_PROFILE_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_CART_READ, USER_CART_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
-                        .requestMatchers(USER_ORDER_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
+                        .requestMatchers(USER_ORDER_COMMANDS, USER_PAYMENT_START).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_READS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
                                 ADMIN_ACCOUNT_RECOVERY).hasRole("ADMIN")

@@ -187,7 +187,8 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
   }, []);
 
   const authenticatedFetchOrExpire = useCallback<SessionClient['authenticatedFetch']>(
-    (path, init, readResponse) => expireWhenUnauthorized(() => source.authenticatedFetch(path, init, readResponse)),
+    (path, init, readResponse, options) =>
+      expireWhenUnauthorized(() => source.authenticatedFetch(path, init, readResponse, options)),
     [source, expireWhenUnauthorized],
   );
 

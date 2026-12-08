@@ -24,8 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
  * placement routes, the Ticket 33 history reads, the Ticket 30 guest Order tracking routes, the Ticket 34 staff Order
- * routes, the Ticket 45 guest-password regeneration route and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of
- * its own: expected totals come from the public price route plus the served Delivery Fee.
+ * routes, the Ticket 27 payment-method choice and initiation routes, the Ticket 45 guest-password regeneration route and a row fingerprint of {@code orders},
+ * {@code order_lines} and {@code outbox_events}. No checkout logic of its own: expected totals come from the public
+ * price route plus the served Delivery Fee.
  */
 final class CheckoutApi {
     static final String FEE = "/api/checkout/delivery-fee";
@@ -38,6 +39,9 @@ final class CheckoutApi {
     static final String GUEST_PASSWORD = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     static final String GUEST_LOOKUP = "/api/guest-orders/lookup";
     static final String GUEST_CURRENT = "/api/guest-orders/current";
+    /** Ticket 27 initiation routes (D5): guest under the binding cookie and CSRF, account under the Bearer. */
+    static final String GUEST_PAYMENT_ATTEMPTS = "/api/checkout/guest-orders/payment-attempts";
+    static final String ACCOUNT_PAYMENT_ATTEMPTS = "/api/user/me/orders/payment-attempts";
     private static final Pattern BINDING_COOKIE = Pattern.compile("MW_GUEST_CHECKOUT=([A-Za-z0-9_-]+);");
     private static final Pattern ACCESS_COOKIE = Pattern.compile("MW_GUEST_ORDER=([A-Za-z0-9_.-]+);");
 
@@ -93,6 +97,27 @@ final class CheckoutApi {
         var headers = csrfHeaders(guest.csrf(), guest.binding());
         headers.put("Content-Type", "application/json");
         return api.application().send("POST", GUEST_ORDERS, headers, encode(body));
+    }
+
+    /** Ticket 27: a guest initiation with the binding cookie and CSRF pair; a String body is sent exactly as written. */
+    HttpResponse<String> initiateGuest(Guest guest, Object body) throws Exception {
+        var headers = csrfHeaders(guest.csrf(), guest.binding());
+        headers.put("Content-Type", "application/json");
+        return api.application().send("POST", GUEST_PAYMENT_ATTEMPTS, headers, encode(body));
+    }
+
+    /** Ticket 27: an account initiation with the actor's Bearer and no CSRF token (the route is exempt). */
+    HttpResponse<String> initiateAccount(CatalogTestApi.Actor actor, Object body) throws Exception {
+        return api.send("POST", ACCOUNT_PAYMENT_ATTEMPTS, actor, body);
+    }
+
+    /** Ticket 27 (4.3): exactly {@code trackingNumber}, {@code attemptKey} and {@code expectedAmount}, in that order. */
+    static Map<String, Object> attemptBody(String trackingNumber, UUID attemptKey, String expectedAmount) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("trackingNumber", trackingNumber);
+        body.put("attemptKey", attemptKey.toString());
+        body.put("expectedAmount", expectedAmount);
+        return body;
     }
 
     /** Puts each line into the account cart, in order, through the real cart route. */
@@ -227,14 +252,24 @@ final class CheckoutApi {
 
     /** A manual-address placement body whose expected total is read from the public routes now. */
     Map<String, Object> body(UUID placementId, List<Map<String, Object>> lines) throws Exception {
-        return body(placementId, lines, address(), expectedTotal(lines));
+        return body(placementId, lines, "COD");
+    }
+
+    /** Ticket 27: the same with {@code paymentMethod} {@code COD} or {@code ONLINE}. */
+    Map<String, Object> body(UUID placementId, List<Map<String, Object>> lines, String paymentMethod) throws Exception {
+        return body(placementId, lines, address(), expectedTotal(lines), paymentMethod);
     }
 
     static Map<String, Object> body(UUID placementId, List<Map<String, Object>> lines, Map<String, Object> address,
                                     String expectedTotal) {
+        return body(placementId, lines, address, expectedTotal, "COD");
+    }
+
+    static Map<String, Object> body(UUID placementId, List<Map<String, Object>> lines, Map<String, Object> address,
+                                    String expectedTotal, String paymentMethod) {
         var body = new LinkedHashMap<String, Object>();
         body.put("placementId", placementId);
-        body.put("paymentMethod", "COD");
+        body.put("paymentMethod", paymentMethod);
         body.put("lines", lines);
         body.put("address", address);
         body.put("expectedTotal", expectedTotal);
@@ -263,6 +298,12 @@ final class CheckoutApi {
      * Order only, {@code guestPassword}.
      */
     static Map<String, Object> placed(HttpResponse<String> response, int status, boolean guestPassword) {
+        return placed(response, status, guestPassword, "COD", "PLACED");
+    }
+
+    /** Ticket 27 (D4): the same, expecting the stored {@code paymentMethod} and Order {@code status}. */
+    static Map<String, Object> placed(HttpResponse<String> response, int status, boolean guestPassword,
+                                      String paymentMethod, String orderStatus) {
         assertThat(response.statusCode()).as("placement status").isEqualTo(status);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
@@ -274,7 +315,7 @@ final class CheckoutApi {
         var order = object(body.get("order"));
         assertThat(order.keySet()).containsExactly("trackingNumber", "status", "paymentMethod", "placedAt", "summary");
         assertThat((String) order.get("trackingNumber")).matches(TRACKING);
-        assertThat(order).containsEntry("status", "PLACED").containsEntry("paymentMethod", "COD");
+        assertThat(order).containsEntry("status", orderStatus).containsEntry("paymentMethod", paymentMethod);
         assertThat(object(order.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
         return body;
     }
