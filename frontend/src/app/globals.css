@@ -93,7 +93,7 @@ p { margin: 0 0 .75rem; }
 .catalog-table-scroll { width: 100%; overflow-x: auto; }
 .catalog-table { width: 100%; min-width: 720px; border-collapse: collapse; text-align: left; }
 .catalog-table th, .catalog-table td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.catalog-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.catalog-table .num, .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .catalog-table th { position: relative; font-size: .82rem; color: var(--muted); }
 .catalog-table tr:last-child td { border-bottom: 0; }
 .catalog-secondary { display: block; color: var(--muted); font-size: .85rem; }
@@ -214,6 +214,8 @@ p { margin: 0 0 .75rem; }
 .table td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: #f8fbfa; }
+/* A header row kept in table layout (so its cells stay column headers) whose labels are only for assistive technology. */
+.table .table-head-hidden th { padding: 0; border: 0; }
 .pager { padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); }
 .choice { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--surface); cursor: pointer; }
 .choice input { accent-color: var(--brand-600); width: 18px; height: 18px; flex: none; }
@@ -420,4 +422,13 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 }
 @media (max-width: 480px) {
   .secret .secret-value code { font-size: 1.1rem; letter-spacing: .06em; }
+}
+
+/* Ticket 33 Order history (agent-docs/ui-design/account-orders.html, order-detail.html). */
+.narrow { max-width: 720px; margin-left: auto; margin-right: auto; }
+.orders-link { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
+.order-more > summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+.line-item.no-thumb { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 600px) {
+  .line-item.no-thumb .right { grid-column: 2; justify-items: end; text-align: right; }
 }

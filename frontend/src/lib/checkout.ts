@@ -29,9 +29,9 @@ export type PlacementResult =
 
 type Session = Pick<SessionClient, 'authenticatedFetch'>;
 
-const isMoney = (value: unknown): value is string => typeof value === 'string' && moneyPattern.test(value);
+export const isMoney = (value: unknown): value is string => typeof value === 'string' && moneyPattern.test(value);
 
-function projectSummary(value: unknown): OrderSummary | undefined {
+export function projectSummary(value: unknown): OrderSummary | undefined {
   if (!isRecord(value) || !isMoney(value.items) || !isMoney(value.saving) || !isMoney(value.deliveryFee) || !isMoney(value.total)) {
     return undefined;
   }

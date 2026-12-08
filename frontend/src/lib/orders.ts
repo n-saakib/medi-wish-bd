@@ -1,0 +1,112 @@
+import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
+import { keys, safeText } from './addresses';
+import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
+import type { SessionClient } from './session';
+
+export type OrderListItem = { id: string; trackingNumber: string; status: 'PLACED'; placedAt: string; total: string };
+export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
+export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
+export type OrderDetail = {
+  id: string; trackingNumber: string; status: 'PLACED'; paymentMethod: 'COD'; placedAt: string;
+  lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress;
+};
+/** A detail read: the Order, or `notFound` for a malformed id or a `404` (another User's, a guest or no such Order). */
+export type OrderDetailResult = { kind: 'found'; order: OrderDetail } | { kind: 'notFound' };
+
+type Session = Pick<SessionClient, 'authenticatedFetch'>;
+
+const path = '/api/user/me/orders';
+const orderIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const maxTimestampLength = 40;
+/** Fifty lines can pass the default 16 KiB success-body bound. */
+const maxDetailBytes = 64 * 1024;
+
+/** Whether `value` is an Order id as the API prints it: a lower-case canonical UUID. */
+export function isOrderId(value: unknown): value is string {
+  return typeof value === 'string' && orderIdPattern.test(value);
+}
+
+const isCount = (value: unknown, minimum = 0): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
+const isInstant = (value: unknown): value is string =>
+  boundedText(value, maxTimestampLength) && !Number.isNaN(Date.parse(value));
+const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
+
+/** A list page (plan §4.2): exact keys, at most `size` items, each `PLACED` with a 2-decimal total; otherwise undefined. */
+export function projectOrderPage(body: unknown): OrderPage | undefined {
+  if (!keys(body, ['items', 'page', 'size', 'totalItems']) || !isCount(body.page) || !isCount(body.size, 1)
+    || !isCount(body.totalItems) || !Array.isArray(body.items) || body.items.length > body.size) return undefined;
+  const items: OrderListItem[] = [];
+  for (const item of body.items) {
+    if (!keys(item, ['id', 'trackingNumber', 'status', 'placedAt', 'total']) || !isOrderId(item.id)
+      || !isTrackingNumber(item.trackingNumber) || item.status !== 'PLACED' || !isInstant(item.placedAt) || !isMoney(item.total)) {
+      return undefined;
+    }
+    items.push({ id: item.id, trackingNumber: item.trackingNumber, status: 'PLACED', placedAt: item.placedAt, total: item.total });
+  }
+  return { items, page: body.page, size: body.size, totalItems: body.totalItems };
+}
+
+function projectLine(line: unknown): OrderLine | undefined {
+  if (!keys(line, ['name', 'saleUnit', 'quantity', 'unitPrice', 'lineTotal']) || !boundedText(line.name, 160)
+    || !boundedText(line.saleUnit, 80) || !isCount(line.quantity, 1) || line.quantity > 99 || !isMoney(line.unitPrice)
+    || !isMoney(line.lineTotal)) return undefined;
+  return { name: line.name, saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal };
+}
+
+function projectDelivery(value: unknown): CheckoutAddress | undefined {
+  if (!keys(value, ['recipientName', 'mobile', 'addressLine', 'city']) || !safeText(value.recipientName, 100)
+    || typeof value.mobile !== 'string' || !/^[0-9]{11}$/.test(value.mobile) || !safeText(value.addressLine, 200)
+    || !safeText(value.city, 60)) return undefined;
+  return { recipientName: value.recipientName, mobile: value.mobile, addressLine: value.addressLine, city: value.city };
+}
+
+/** An Order's details (plan §4.3): exact keys, `PLACED` and `COD` only, 1–50 stored lines; otherwise undefined. */
+export function projectOrderDetail(body: unknown): OrderDetail | undefined {
+  if (!keys(body, ['id', 'trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'])
+    || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || body.status !== 'PLACED' || body.paymentMethod !== 'COD'
+    || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
+    || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
+  const lines = body.lines.map(projectLine);
+  const summary = projectSummary(body.summary);
+  const delivery = projectDelivery(body.delivery);
+  if (lines.some((line) => !line) || !summary || !delivery) return undefined;
+  return {
+    id: body.id, trackingNumber: body.trackingNumber, status: 'PLACED', paymentMethod: 'COD', placedAt: body.placedAt,
+    lines: lines as OrderLine[], summary, delivery,
+  };
+}
+
+/**
+ * `GET /api/user/me/orders?page={page}`: this account's Orders, newest first, 20 per page. The count and the page are
+ * read in one snapshot, so the item count must agree with `totalItems` for the page asked for.
+ */
+export function loadOrderPage(session: Session, page: number): Promise<OrderPage> {
+  return session.authenticatedFetch(`${path}?page=${page}`, { method: 'GET' }, async (response) => {
+    if (response.status !== 200) throw await boundedError(response);
+    const loaded = projectOrderPage(await readJsonResponse(response));
+    if (!loaded || loaded.page !== page
+      || loaded.items.length !== Math.min(loaded.size, Math.max(0, loaded.totalItems - page * loaded.size))) {
+      throw invalidResponse(response.status);
+    }
+    return loaded;
+  });
+}
+
+/**
+ * `GET /api/user/me/orders/{orderId}`; a malformed id is `notFound` without a request. A `404` body is read to its end
+ * (bounded, then discarded) so the request completes instead of leaving its connection waiting on an unread body.
+ */
+export async function loadOrderDetail(session: Session, orderId: string): Promise<OrderDetailResult> {
+  if (!isOrderId(orderId)) return { kind: 'notFound' };
+  return session.authenticatedFetch(`${path}/${orderId}`, { method: 'GET' }, async (response) => {
+    if (response.status === 404) {
+      await boundedError(response);
+      return { kind: 'notFound' };
+    }
+    if (response.status !== 200) throw await boundedError(response);
+    const order = projectOrderDetail(await readJsonResponse(response, maxDetailBytes));
+    if (!order || order.id !== orderId) throw invalidResponse(response.status);
+    return { kind: 'found', order };
+  });
+}

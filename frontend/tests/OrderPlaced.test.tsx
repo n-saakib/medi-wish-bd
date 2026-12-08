@@ -121,6 +121,26 @@ describe('Order placed view (U-F11)', () => {
   });
 });
 
+describe('My orders link (Ticket 33 U-F4)', () => {
+  const myOrders = () => [...container.querySelectorAll('a')].filter((link) => link.textContent === 'My orders');
+  const results: [string, PlacementResult][] = [
+    ['new', { kind: 'placed', order, guestPassword: null }],
+    ['replay', { kind: 'replayed', order }],
+    ['conflict', { kind: 'conflict', trackingNumber: 'MW-AAAA-BBBB' }],
+  ];
+
+  it.each(results)('links an account %s Order to My orders beside Continue shopping, the only primary', async (_, result) => {
+    await mount(result, false);
+    expect(myOrders().map((link) => [link.getAttribute('href'), link.className])).toEqual([['/account/orders', 'btn btn-secondary']]);
+    expect([...container.querySelectorAll('.btn-primary')].map((link) => link.textContent)).toEqual(['Continue shopping']);
+  });
+
+  it.each(results)('shows no My orders link for a guest %s Order', async (_, result) => {
+    await mount(result.kind === 'placed' ? { ...result, guestPassword: password } : result, true);
+    expect(myOrders()).toEqual([]);
+  });
+});
+
 describe('save the typed address (U-F12)', () => {
   it('offers the save with the change notice and creates the address', async () => {
     const requests = await mount({ kind: 'placed', order, guestPassword: null }, false, draft, (method) =>

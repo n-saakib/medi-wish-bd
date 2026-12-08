@@ -53,6 +53,13 @@ class SecurityConfiguration {
             route(HttpMethod.PUT, "/api/user/me/cart/seen-prices"));
     /** Ticket 25 account placement: Bearer-only JSON command of any signed-in User (S6). */
     static final RequestMatcher USER_ORDER_COMMANDS = route(HttpMethod.POST, "/api/user/me/orders");
+    /**
+     * Ticket 33: the signed-in User's own Order history and Order details; Bearer reads of any role (S6). The detail
+     * segment is a capture, not {@code *}, so an empty segment (a trailing slash) stays outside the matcher.
+     */
+    static final RequestMatcher USER_ORDER_READS = new OrRequestMatcher(
+            route(HttpMethod.GET, "/api/user/me/orders"),
+            route(HttpMethod.GET, "/api/user/me/orders/{orderId}"));
     /** Anonymous Delivery Fee read for display (always fresh). */
     static final RequestMatcher CHECKOUT_FEE = route(HttpMethod.GET, "/api/checkout/delivery-fee");
     /** Guest binding and guest placement: public, bound to the HttpOnly binding cookie and CSRF-protected. */
@@ -116,7 +123,7 @@ class SecurityConfiguration {
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
-            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
+            USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS);
     /**
@@ -204,6 +211,7 @@ class SecurityConfiguration {
                         .requestMatchers(USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_CART_READ, USER_CART_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
+                        .requestMatchers(USER_ORDER_READS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
                                 ADMIN_ACCOUNT_RECOVERY).hasRole("ADMIN")
                         .requestMatchers(STAFF_PRICING, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS).hasRole("ADMIN")

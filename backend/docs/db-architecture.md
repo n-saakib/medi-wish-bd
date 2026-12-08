@@ -414,3 +414,7 @@ Invariants:
 - **Claim and fence:** a claim is one `UPDATE ... RETURNING` over a `FOR UPDATE SKIP LOCKED` pick (index `ix_notification_deliveries_due`) that increments `attempts`; a result is written only while `attempts` still matches. Expired leases are found through `ix_notification_deliveries_lease`.
 - **Privacy:** no recipient, text or payload is stored; text is rendered at send time.
 - **Retention:** rows reference `outbox_events` without cascade; nothing deletes them in this ticket.
+
+## Ticket 33 Order history reads
+
+No schema change: no changeset, table, column or index. The history reads run in a read-only `REPEATABLE_READ` transaction: `count(*)` and one page (`LIMIT 20 OFFSET n`, `ORDER BY placed_at DESC, id DESC`) of the owner's `orders`, both filtered by `customer_user_id = :userId`; the detail reads one `orders` row by `id` **and** `customer_user_id`, then its `order_lines` by `order_id` in `line_number` order (primary keys). The owner filter uses the partial unique index `uk_orders_account_placement (customer_user_id, placement_id) WHERE customer_user_id IS NOT NULL`; with 2,000 account Orders over 100 Users plus 2,000 guest Orders after `ANALYZE`, `EXPLAIN` shows a Bitmap Index Scan on it for both queries (`OrderHistoryPerformanceIT`, 2026-12-07), and the per-User sort is over a handful of rows. The Order and its lines commit together at placement, so a read never sees a partial Order.

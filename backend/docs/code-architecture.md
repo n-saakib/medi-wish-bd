@@ -392,3 +392,16 @@ The new `bd.mediwish.notification` feature package delivers each committed `outb
 `OrderMessages` renders English text at send time from `messages.properties`; `OrderMessage` has no password field. Providers sit behind the public `SmsGateway` and `EmailTransport` ports; only `capture` (JSON files, local and test profiles) exists, and `NotificationConfiguration` refuses a web start with another provider, `capture` under any active profile other than `local` or `test` (or with no active profile), a bad directory, a non-positive `batch-size`, `max-attempts`, `poll-interval`, `provider-timeout` or `retry-base`, or `lease <= batch-size x provider-timeout`, one lifecycle phase before the port opens.
 
 `POST /api/staff/orders/notification-status` (Admin and Moderator) returns states, attempts, outcome codes and times for one Tracking Number in one read-only statement. The only log line is `notification.worker.failed step=<step> error=<exception class>`.
+
+## Ticket 33 Order history
+
+The signed-in User's own Order history and Order details are read-only routes in `bd.mediwish.order`, in classes separate from placement (`OrderRepository` and `CheckoutService` are unchanged): `OrderHistoryController` → `OrderHistoryRequests` (parsing) → `OrderHistoryService` (one `readOnly` `REPEATABLE_READ` transaction per read) → `OrderHistoryRepository` (native SQL) → `OrderHistoryViews` (records). `web` only adds the `USER_ORDER_READS` matcher and maps `OrderNotFoundException`.
+
+- **Routes.** `GET /api/user/me/orders?page={n}` and `GET /api/user/me/orders/{orderId}`: Bearer, any role (S6), protected routes but not commands; every answer `no-store`.
+- **Owner (D1).** Every query holds `customer_user_id = :userId` with the principal's User id; no route, query key or body names a User, and no query reads contacts, guest columns or saved addresses. Guest Orders have no owner, so they never appear, whatever mobile they share, even after the guest registers.
+- **One `404` (D4).** The detail is one statement `WHERE id = :id AND customer_user_id = :userId`; another User's Order, a guest Order, an unknown id and a single-segment id that is not a lower-case canonical UUID (refused before any query) all answer the same `404 NOT_FOUND`. Other path shapes stay with the firewall or deny-by-default.
+- **Paging (D5).** Fixed size 20, `page` is the only query key (`0|[1-9][0-9]{0,8}`, else `400`), newest first (`placed_at DESC, id DESC`), count and page in one snapshot; past the end is `200` with `items: []` and the real total, without the page query. Statements per read are fixed (list 2, detail 2; 1 when past the end or not found).
+- **Projection (D6).** Only snapshot columns of `orders` and `order_lines`, no join, so later catalog, Discount, address or profile changes never alter an answer; `status` and `paymentMethod` come from their columns. No `actions` field (OQ2).
+- **Closure (D7).** The account state is not read: a `CLOSURE_REQUESTED` account reads its whole history; placement stays refused (`409 ACCOUNT_CLOSING`).
+
+No new log statement, error code or message.

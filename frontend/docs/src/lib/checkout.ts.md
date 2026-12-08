@@ -16,6 +16,7 @@ The Ticket 25 checkout API boundary (plan §4): the Delivery Fee read, the guest
 - `placeAccountOrder(session, body)` — `POST /api/user/me/orders` through the session's `authenticatedFetch` (Bearer, no CSRF, no cookie). A `401` stays the session's expiry; it never falls back to the guest route.
 - `projectPlacedOrder(value, {guest, status})` — accepts `201` (`replayed: false`) or `200` (`replayed: true`) only. `guestPassword` must be present, and match the pattern, exactly on a guest `201`; a password anywhere else, a bad Tracking Number, a status other than `PLACED`, a method other than `COD`, an unparsable `placedAt` or bad money rejects the whole answer.
 - A `409 PLACEMENT_CONFLICT` is read before the bounded error: a valid `trackingNumber` gives `conflict`; a missing or malformed one is `INVALID_RESPONSE` (an unknown outcome). Other failures keep only their code and status.
+- `isMoney(value)` and `projectSummary(value)` — the 2-decimal money check and the `{items, saving, deliveryFee, total}` projection, exported unchanged for the Ticket 33 [Order history projection](orders.ts.md).
 - `checkoutTotal(items, fee)` — exact paisa sum with `BigInt`; refuses anything that is not a non-negative 2-decimal string.
 - `isUnknownOutcome(reason)` — true for a non-`ApiError`, status `0`, `5xx` or `INVALID_RESPONSE`: the Order may exist, so only **Try again** with the same id and body may follow.
 
