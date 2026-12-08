@@ -8,5 +8,6 @@ Source: [`../../tests/guestTrackingSupport.test.ts`](../../tests/guestTrackingSu
 - `expectTrackedOrder` accepts the stored snapshot and refuses an `id`, an extra or forbidden key and a changed line; `expectOpened` refuses a non-`204`, a body, a missing attribute or a `Max-Age`; `setCookies` parses the headers; `expectSameRefusal` refuses a differing message, a leaked value, a missing `no-store` and a cookie set on a refusal; `tokenPayload` decodes claims and refuses a malformed token.
 - `trackingApi` sends the exact routes, CSRF header and content type; `accessCookie` picks the access cookie; the request matchers tell lookup, read and end apart.
 - The SQL helpers send the exact statements, refuse a non-Tracking Number or missing schema before any SQL and fail when no row answers; `browserStoreText` collects the stores.
+- Ticket 27 (2026-12-08): a tracked `ONLINE` Order.
 
-21 tests; run with `npx vitest run --project unit tests/guestTrackingSupport.test.ts`. Written test-first on 2026-12-08.
+22 tests; run with `npx vitest run --project unit tests/guestTrackingSupport.test.ts`. Written test-first on 2026-12-08.

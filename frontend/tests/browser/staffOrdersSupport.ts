@@ -54,16 +54,25 @@ export const staffOrdersCopy = {
   review: { PENDING: 'Review pending', NOT_REQUIRED: 'Not needed' },
   type: { GUEST: 'Guest', ACCOUNT: 'Account' },
   cashOnDelivery: 'Cash on Delivery',
+  /** Ticket 27 (A16): the online method label of the detail header and the queue's Payment cell. */
+  onlinePayment: 'Online payment',
+  online: 'Online',
   showing: (from: number, to: number, total: number) => `Showing ${from}–${to} of ${total}`,
   previous: 'Previous',
   next: 'Next',
   empty: { PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', ALL: 'No orders yet.' },
   retry: 'Try again',
   meta: (time: string) => `Placed ${time} · Cash on Delivery`,
+  /** Ticket 27: the detail header for the stored method. */
+  metaFor: (time: string, method: StaffPaymentMethod) =>
+    `Placed ${time} · ${method === 'ONLINE' ? 'Online payment' : 'Cash on Delivery'}`,
   confirm: 'Confirm order',
   dialogTitle: 'Confirm this order?',
   dialogBody: 'You have checked that every product can be supplied and that the payment arrangement is in order. '
     + 'Cash on Delivery stays uncollected until delivery.',
+  /** Ticket 27 (A16): `staffOrders.confirmBodyOnline`, the dialog statement for an `ONLINE` Order. */
+  confirmBodyOnline: 'You have checked that every product can be supplied and that the payment arrangement is in order. '
+    + 'Online payment may not have arrived yet.',
   cancel: 'Cancel',
   requiresReview: 'Requires review',
   items: 'Items',
@@ -73,6 +82,8 @@ export const staffOrdersCopy = {
   deliveryDetails: 'Delivery details',
   payment: 'Payment',
   paymentState: 'Cash on Delivery · not collected',
+  /** Ticket 27 (A16): the Payment disclosure of an `ONLINE` Order. */
+  onlinePaymentState: 'Online payment · not collected',
   history: 'History',
   placedEntry: (time: string) => `Placed · ${time}`,
   confirmedEntry: (time: string, username: string) => `Confirmed · ${time} · ${username}`,
@@ -89,6 +100,12 @@ export const staffOrdersCopy = {
 
 /** The queue's Payment cell: the design shows `COD` and plan §7.2 names the method, so either text passes. */
 export const paymentCellText = /^\s*(Cash on Delivery|COD)\s*$/;
+/** Ticket 27 (A16): the queue's Payment cell of an `ONLINE` Order. */
+export const onlinePaymentCellText = /^\s*Online\s*$/;
+
+/** Ticket 27: the payment methods a staff view accepts; any other value fails the checks. */
+export const staffPaymentMethods = ['COD', 'ONLINE'] as const;
+export type StaffPaymentMethod = typeof staffPaymentMethods[number];
 
 export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
 export const queueItemKeys = ['id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber'];
@@ -114,7 +131,7 @@ export const forbiddenStaffOrderKeys = [...new Set([
 
 export type QueueItem = {
   id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: StaffOrderStatus;
-  review: ReviewState; paymentMethod: 'COD'; total: string;
+  review: ReviewState; paymentMethod: StaffPaymentMethod; total: string;
 };
 export type QueuePage = { items: QueueItem[]; page: number; size: number; totalItems: number };
 export type StaffLine = {
@@ -124,7 +141,7 @@ export type StaffLine = {
 export type HistoryEntry = { status: StaffOrderStatus; at: string; actor: string | null };
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: StaffOrderStatus;
-  review: ReviewState; payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffLine[];
+  review: ReviewState; payment: { method: StaffPaymentMethod; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffLine[];
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
   history: HistoryEntry[];
@@ -160,7 +177,7 @@ function expectInstant(value: unknown, what: string): void {
 /**
  * Asserts a queue body of plan §4.2 and returns it typed: exact keys, `page`, `size: 20`, the item count a consistent
  * count and page give (`min(20, totalItems − page × 20)`, so a page past the end is empty), each item with exact keys,
- * a lower-case UUID, a Tracking Number, known enums, `COD`, a UTC instant and a money total; for a filtered tab every
+ * a lower-case UUID, a Tracking Number, known enums, `COD` or `ONLINE` (Ticket 27), a UTC instant and a money total; for a filtered tab every
  * item has that status. Sort (D10): Placed `placedAt` ascending with ids ascending on equal `placedAt` strings;
  * Confirmed and All descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or
  * 6 fraction digits), ids only on equal strings. No internal key. Pure.
@@ -184,7 +201,7 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
     expect(staffOrderStatuses.includes(item.status), `item ${index} status`).toBe(true);
     if (options.status !== 'ALL') expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
     expect(reviewStates.includes(item.review), `item ${index} review`).toBe(true);
-    expect(item.paymentMethod, `item ${index} paymentMethod`).toBe('COD');
+    expect(staffPaymentMethods.includes(item.paymentMethod), `item ${index} paymentMethod is COD or ONLINE`).toBe(true);
     expect(moneyPattern.test(item.total), `item ${index} total is a money string`).toBe(true);
     if (index === 0) continue;
     const previous = view.items[index - 1];
@@ -203,7 +220,7 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
  * Asserts a staff detail body of plan §4.3 against the database snapshot `stored` and returns it typed: exact keys at
  * every level; the stored Tracking Number, status, lines (with `genericName` and `requiresReview` from
  * `requireValidation`), totals and delivery snapshot; `orderType` from the stored customer; `review` `PENDING` exactly
- * when a stored line needs validation; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement
+ * when a stored line needs validation; payment `{stored method, NOT_COLLECTED}` (Ticket 27: `COD` or `ONLINE`); a history that starts with the placement
  * (`actor` null, `at` = `placedAt`), then one `CONFIRMED` entry when confirmed, and a `version` equal to the number of
  * transitions. `options` pins the id and `placedAt` when the caller knows them. No internal key. Pure.
  */
@@ -220,7 +237,8 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expect(detail.review, 'review follows the stored lines')
     .toBe(stored.lines.some((line) => line.requireValidation) ? 'PENDING' : 'NOT_REQUIRED');
   expectKeys(detail.payment, paymentKeys, 'payment');
-  expect(detail.payment, 'COD, not collected').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+  expect(staffPaymentMethods.includes(stored.paymentMethod as StaffPaymentMethod), 'the stored method is known').toBe(true);
+  expect(detail.payment, 'the stored method, not collected').toEqual({ method: stored.paymentMethod, state: 'NOT_COLLECTED' });
   expectInstant(detail.placedAt, 'placedAt');
   if (options.placedAt !== undefined) expect(detail.placedAt, 'placedAt').toBe(options.placedAt);
 
@@ -632,6 +650,9 @@ export function staffDetailUi(page: Page) {
     reviewPendingChip: chip(staffOrdersCopy.review.PENDING),
     guestChip: chip(staffOrdersCopy.type.GUEST),
     meta: main.getByText(/^Placed .+ · Cash on Delivery$/),
+    /** Ticket 27: the header for the stored method ("Placed … · Online payment" for `ONLINE`). */
+    metaFor: (method: StaffPaymentMethod) =>
+      main.getByText(new RegExp(`^Placed .+ · ${method === 'ONLINE' ? 'Online payment' : 'Cash on Delivery'}$`)),
     /** The page's **Confirm order** button (never the dialog's). */
     confirm: main.locator(`xpath=.//button[not(ancestor::dialog)][normalize-space()="${staffOrdersCopy.confirm}"]`),
     dialog,
@@ -673,14 +694,15 @@ export async function openStaffDetail(page: Page, orderId: string, stored: Store
 
 /**
  * Confirms through the page: presses **Confirm order**, checks the dialog's statement, presses the dialog's
- * **Confirm order** and returns the confirm answer (not checked, so a `409` can be asserted).
+ * **Confirm order** and returns the confirm answer (not checked, so a `409` can be asserted). Ticket 27: `dialogBody`
+ * is the expected statement (`staffOrdersCopy.confirmBodyOnline` for an `ONLINE` Order).
  */
-export async function confirmInPage(page: Page): Promise<Response> {
+export async function confirmInPage(page: Page, dialogBody: string = staffOrdersCopy.dialogBody): Promise<Response> {
   const ui = staffDetailUi(page);
   await ui.confirm.click();
   await expect(ui.dialog).toBeVisible();
   await expect(ui.dialogHeading).toBeVisible();
-  await expect(ui.dialog).toContainText(staffOrdersCopy.dialogBody);
+  await expect(ui.dialog).toContainText(dialogBody);
   const answered = confirmResponseWhere(page);
   await ui.dialogConfirm.click();
   return answered;

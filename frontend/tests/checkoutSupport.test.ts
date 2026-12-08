@@ -3,8 +3,9 @@ import type { APIRequest, APIRequestContext, Request } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   amountAfter, checkoutCopy, checkoutRouteOf, checkoutRoutes, checkoutTotal, containmentPattern, csrfToken, expectPlacementBody,
-  guestPasswordPattern, illustrativeDeliveryFee, isDeliveryFeeRequest, isGuestBindingRequest, isPlacementRequest, moneyPlus,
-  orderIdOf, orderScopeSql, parseStoredPlacement, placeGuestOrderThroughApi, secretForms, trackingNumberPattern,
+  guestPasswordPattern, illustrativeDeliveryFee, isDeliveryFeeRequest, isGuestBindingRequest, isInitiationRequest,
+  isPlacementRequest, moneyPlus, openGuestPlacement, orderIdOf, orderScopeSql, parseStoredPlacement, placeGuestOrderThroughApi,
+  recordCheckout, secretForms, trackingNumberPattern,
 } from './browser/checkoutSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
@@ -212,5 +213,96 @@ describe('Ticket 30 checkout helpers', () => {
     const headers = http.post.mock.calls.map((call) => (call[1] as { headers: Record<string, string> }).headers['X-XSRF-TOKEN']);
     expect(headers).toEqual(['synthetic-token', 'synthetic-token']);
     expect(http.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Ticket 27 checkout helpers', () => {
+  const answer = (status: number, body: unknown = null) => ({
+    status: () => status, url: () => `${apiUrl}/x`, json: async () => body, text: async () => JSON.stringify(body ?? ''),
+    headers: () => ({ 'cache-control': 'no-store', 'x-request-id': 'request-1', 'content-type': 'application/json' }),
+  });
+  const quote = { lines: [], summary: { items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 },
+    pricedOn: '2026-12-08' };
+  const recipient = { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'House 1', city: 'Dhaka' };
+  const onlineOrder = { ...placedOrder, paymentMethod: 'ONLINE' };
+  const fakeContext = (order: object) => ({
+    get: vi.fn(async () => answer(200, { csrfToken: 'synthetic-token' })),
+    fetch: vi.fn(async () => answer(200, quote)),
+    post: vi.fn()
+      .mockResolvedValueOnce(answer(204))
+      .mockResolvedValueOnce(answer(201, { order, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' })),
+    dispose: vi.fn(async () => undefined),
+  });
+
+  it('checks the expected method and status of a placement body, COD and PLACED by default', () => {
+    expect(expectPlacementBody({ order: onlineOrder, replayed: true }, { status: 200, guest: true, method: 'ONLINE' }).order
+      .paymentMethod).toBe('ONLINE');
+    expect(() => expectPlacementBody({ order: onlineOrder, replayed: true }, { status: 200, guest: true })).toThrow();
+    expect(() => expectPlacementBody({ order: placedOrder, replayed: true }, { status: 200, guest: true, method: 'ONLINE' }))
+      .toThrow();
+    const confirmed = { order: { ...onlineOrder, status: 'CONFIRMED' }, replayed: true };
+    expect(() => expectPlacementBody(confirmed, { status: 200, guest: true, method: 'ONLINE' })).toThrow();
+    expect(expectPlacementBody(confirmed, { status: 200, guest: true, method: 'ONLINE', orderStatus: 'CONFIRMED' }).order.status)
+      .toBe('CONFIRMED');
+  });
+
+  it('opens a guest placement with the method and returns the live context and the sent body', async () => {
+    const http = fakeContext(onlineOrder);
+    const placed = await openGuestPlacement({ request: { newContext: async () => http } as unknown as APIRequest },
+      [], recipient, 'ONLINE');
+    expect(placed.http).toBe(http);
+    expect(placed.csrf).toBe('synthetic-token');
+    expect(placed.body).toMatchObject({ paymentMethod: 'ONLINE', expectedTotal: checkoutTotal('0.00'), address: recipient });
+    expect(JSON.parse(String((http.post.mock.calls[1]?.[1] as { data: string }).data))).toEqual(placed.body);
+    expect(placed.answer.order.paymentMethod).toBe('ONLINE');
+    expect(http.dispose, 'the caller disposes the context').not.toHaveBeenCalled();
+  });
+
+  it('disposes the opened context when a step fails, and the COD wrapper still disposes it on success', async () => {
+    const failing = fakeContext(onlineOrder);
+    await expect(openGuestPlacement({ request: { newContext: async () => failing } as unknown as APIRequest }, [], recipient,
+      'COD')).rejects.toThrow();
+    expect(failing.dispose).toHaveBeenCalledTimes(1);
+    const http = fakeContext(placedOrder);
+    await placeGuestOrderThroughApi({ request: { newContext: async () => http } as unknown as APIRequest }, [], recipient);
+    expect(JSON.parse(String((http.post.mock.calls[1]?.[1] as { data: string }).data)).paymentMethod).toBe('COD');
+    expect(http.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches both initiation routes, and only them, as initiation requests', () => {
+    expect(checkoutRouteOf(`${apiUrl}${checkoutRoutes.guestPaymentAttempts}`)).toBe(checkoutRoutes.guestPaymentAttempts);
+    expect(checkoutRouteOf(`${apiUrl}${checkoutRoutes.accountPaymentAttempts}`)).toBe(checkoutRoutes.accountPaymentAttempts);
+    expect(isInitiationRequest(fakeRequest('POST', `${apiUrl}${checkoutRoutes.guestPaymentAttempts}`))).toBe(true);
+    expect(isInitiationRequest(fakeRequest('POST', `${apiUrl}${checkoutRoutes.accountPaymentAttempts}`))).toBe(true);
+    expect(isInitiationRequest(fakeRequest('OPTIONS', `${apiUrl}${checkoutRoutes.accountPaymentAttempts}`))).toBe(false);
+    expect(isInitiationRequest(fakeRequest('POST', `${apiUrl}${checkoutRoutes.guestOrders}`))).toBe(false);
+    expect(isPlacementRequest(fakeRequest('POST', `${apiUrl}${checkoutRoutes.guestPaymentAttempts}`))).toBe(false);
+    expect(isInitiationRequest(fakeRequest('POST', `${apiUrl}/api/payments/sslcommerz/return`))).toBe(false);
+  });
+
+  it('records an initiation request as the initiation kind with its attemptKey', () => {
+    const handlers: Record<string, (value: unknown) => void> = {};
+    const page = { on: (event: string, handler: (value: unknown) => void) => { handlers[event] = handler; } };
+    const record = recordCheckout(page as never);
+    const body = { trackingNumber: 'MW-7K3Q-92XD', attemptKey: '1b4e28ba-2fa1-41d2-883f-0016d3cca427', expectedAmount: '206.25' };
+    const request = (url: string, data: unknown) => ({
+      method: () => 'POST', url: () => url, postData: () => JSON.stringify(data),
+      postDataJSON: () => data, headers: () => ({ 'content-type': 'application/json' }),
+    });
+    const sent = request(`${apiUrl}${checkoutRoutes.accountPaymentAttempts}`, body);
+    handlers.response?.({ request: () => sent, status: () => 201 });
+    handlers.requestfailed?.(sent);
+    handlers.response?.({ request: () => sent, status: () => 401 });
+    expect(record.initiations()).toHaveLength(2);
+    expect(record.initiations()[0]).toMatchObject({ kind: 'initiation', route: checkoutRoutes.accountPaymentAttempts,
+      status: 201, body: null, initiation: body });
+    expect(record.attemptKeys()).toEqual([body.attemptKey]);
+    expect(record.placements()).toHaveLength(0);
+  });
+
+  it('fills the Ticket 27 copy templates', () => {
+    expect(checkoutCopy.payNow('৳206.25')).toBe('Pay ৳206.25 online');
+    expect(checkoutCopy.payOnlineNote('৳206.25')).toBe('Pay ৳206.25 online to complete your order.');
+    expect(checkoutCopy.payOnlineMethods).toBe('bKash, Nagad, Rocket, card');
   });
 });

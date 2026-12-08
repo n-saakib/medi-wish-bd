@@ -15,6 +15,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.MapPropertySource;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
@@ -140,6 +141,52 @@ class ConfigurationIT {
                     .hasRootCauseMessage(NotificationConfiguration.LEASE_RULE);
             assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
                     String.valueOf(properties.get("app.auth.jwt-secret")));
+        }
+    }
+
+    /**
+     * Ticket 27 CFG-27-01 (C26): under the {@code test} profile a web start refuses each blank payment setting, naming
+     * the setting and never a value. The rule constants do not exist yet, so the root-cause message is checked for the
+     * setting's name; the {@code https} rules are unit test U-B8's.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "app.payments.sslcommerz.base-url",
+            "app.payments.sslcommerz.store-id",
+            "app.payments.sslcommerz.store-password",
+            "app.payments.callback-base-url",
+            "app.payments.sslcommerz.gateway-page-origins"})
+    void aBlankPaymentSettingFailsAWebStart(String property, CapturedOutput output) throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            // Captured before blanking: a blanked store value is "", which every output contains.
+            var secrets = List.of(String.valueOf(properties.get("spring.datasource.password")),
+                    String.valueOf(properties.get("app.auth.jwt-secret")),
+                    String.valueOf(properties.get("app.payments.sslcommerz.store-password")),
+                    String.valueOf(properties.get("app.payments.sslcommerz.store-id")));
+            properties.put(property, "");
+            assertThatThrownBy(() -> run(properties, "test"))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .rootCause().hasMessageContaining(property);
+            for (String secret : secrets) {
+                assertThat(output.getAll().contains(secret)).as("a setting value appeared in the output").isFalse();
+            }
+        }
+    }
+
+    /**
+     * Ticket 27 CFG-27-01: the non-web command needs no payment setting. Each of the five required settings (D16) is
+     * cleared explicitly, env included; the timeouts keep their YAML defaults.
+     */
+    @Test
+    void theNonWebCommandNeedsNoPaymentSetting() throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            properties.keySet().removeIf(key -> key.startsWith("app.payments."));
+            for (String key : List.of("app.payments.sslcommerz.base-url", "app.payments.sslcommerz.store-id",
+                    "app.payments.sslcommerz.store-password", "app.payments.callback-base-url",
+                    "app.payments.sslcommerz.gateway-page-origins")) properties.put(key, "");
+            assertThatCode(() -> run(properties, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
         }
     }
 

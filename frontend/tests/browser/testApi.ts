@@ -4,6 +4,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
 import { connect } from 'node:net';
 import path from 'node:path';
+import { storePasswordVariable, stubControlPaths } from './paymentGatewayStub.ts';
 
 /**
  * `MEDI_WISH_TEST_PORT_SHIFT` (a whole number from 0 to 1000, default 0) moves every browser-test port by the same
@@ -28,6 +29,14 @@ export const homeOffersOutagePort = 3117 + shift;
 /** Ticket 20's cached second site; the API's CORS list includes it. */
 export const cachedSitePort = 3118 + shift;
 export const cachedSiteUrl = `http://127.0.0.1:${cachedSitePort}`;
+/**
+ * Ticket 27's payment gateway stub (`paymentGatewayStub.ts`), started as a child process before the API, which is
+ * configured to call it instead of SSLCommerz. Its origin is also the only allowed gateway page origin.
+ */
+export const gatewayStubPort = 3119 + shift;
+export const gatewayStubUrl = `http://127.0.0.1:${gatewayStubPort}`;
+/** The API's gateway call bound for the run (`APP_PAYMENTS_PROVIDER_TIMEOUT`): a held stub call becomes uncertain fast. */
+export const paymentProviderTimeout = 'PT2S';
 export const accessTokenLifetimeMs = 10_000;
 /**
  * Ticket 25's unmistakably illustrative Delivery Fee (user decision O8, 2026-12-06), set as `APP_CHECKOUT_DELIVERY_FEE`
@@ -47,11 +56,17 @@ export const testStorageVariable = 'MEDI_WISH_TEST_STORAGE_DIR';
  * exposed to Playwright workers through this variable (the API gets it as `APP_NOTIFICATIONS_CAPTURE_DIRECTORY`).
  */
 export const testNotificationCaptureVariable = 'MEDI_WISH_TEST_NOTIFICATION_CAPTURE_DIR';
+/** Ticket 27: the gateway stub origin, exposed to Playwright workers (never to the API, which gets its own settings). */
+export const testGatewayUrlVariable = 'MEDI_WISH_TEST_GATEWAY_URL';
+/** Ticket 27: the run's random synthetic store password, exposed only to Playwright workers for the secret scans. */
+export const testGatewayStorePasswordVariable = 'MEDI_WISH_TEST_GATEWAY_STORE_PASSWORD';
 /** The API's notification worker writes this table asynchronously, after any Order, so no fingerprint can hold it. */
 const asynchronousTables = ['notification_deliveries'];
 
 const database = 'medi_wish_test';
 const jarPath = path.join(import.meta.dirname, '../../../backend/target/medi-wish.jar');
+const gatewayStubPath = path.join(import.meta.dirname, 'paymentGatewayStub.ts');
+const gatewayStubReadyWithinMs = 15_000;
 
 /** Refuse an unset/default or remote cluster before any administrator SQL or setup allocation. */
 function testDatabaseTarget(): { host: string; port: string } {
@@ -248,14 +263,62 @@ async function waitUntilReady(exited: () => boolean, started: () => boolean): Pr
 }
 
 /**
+ * Starts the gateway stub as a child process (so it keeps answering while the caller blocks its own event loop) and
+ * resolves once `GET /__stub/calls` answers `200`; returns the function that stops it. A stub that exits or is not ready
+ * within 15 seconds is stopped and the start fails. The store password reaches it only through its environment.
+ */
+async function startGatewayStubProcess(storePassword: string): Promise<() => Promise<void>> {
+  const stub = spawn(process.execPath, [gatewayStubPath, String(gatewayStubPort)], {
+    env: { ...apiEnvironment(process.env), [storePasswordVariable]: storePassword },
+    stdio: 'ignore',
+  });
+  let exited = false;
+  const exit = once(stub, 'exit').catch(() => undefined).then(() => { exited = true; });
+  const stop = async () => {
+    if (!exited) {
+      stub.kill();
+      await exit;
+    }
+  };
+  try {
+    const deadline = Date.now() + gatewayStubReadyWithinMs;
+    for (;;) {
+      if (exited) throw new Error('The payment gateway stub exited during startup');
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(2_000, deadline - Date.now())));
+      try {
+        const answer = await fetch(`${gatewayStubUrl}${stubControlPaths.calls}`, { signal: controller.signal });
+        if (answer.ok && !exited) return stop;
+      } catch {
+        // Not listening yet.
+      } finally {
+        clearTimeout(timeout);
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('The payment gateway stub was not ready within 15 seconds');
+      await new Promise((resolve) => setTimeout(resolve, Math.min(200, remaining)));
+    }
+  } catch (reason) {
+    await stop();
+    throw reason;
+  }
+}
+
+/**
  * Playwright global setup. Starts the built API jar on a run-owned PostgreSQL 18 role and schema of `medi_wish_test`,
  * with a random JWT secret, a run-owned storage namespace, a run-owned notification capture directory and a
  * 10-second access lifetime, and returns the teardown that stops it, drops both and removes the run's directories.
+ * Ticket 27: first starts the payment gateway stub (`startGatewayStubProcess`) and points the API's payment settings
+ * at it with random synthetic store values; the teardown stops the stub after the API.
  */
 export default async function startTestApi(): Promise<() => Promise<void>> {
   const { host, port } = testDatabaseTarget();
   // Otherwise another API already on the port could answer the readiness check for this run's API.
   if (await isListening(new URL(apiUrl))) throw new Error(`${apiUrl} is already in use; stop that process first`);
+  // Likewise another stub on the gateway port would answer the API's gateway calls for this run.
+  if (await isListening(new URL(gatewayStubUrl))) {
+    throw new Error(`${gatewayStubUrl} is already in use; stop that process first`);
+  }
   if (psql("SELECT current_setting('server_version_num')::int / 10000") !== '18') {
     throw new Error('Browser tests require PostgreSQL 18');
   }
@@ -284,12 +347,17 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
       rmSync(captureDirectory, { recursive: true, force: true });
     }
   };
+  // Ticket 27: random synthetic store values; no real SSLCommerz credential exists for the tests.
+  const storeId = `mwtest${randomBytes(6).toString('hex')}`;
+  const storePassword = randomBytes(18).toString('hex');
   let log: number | undefined;
+  let stopGatewayStub: (() => Promise<void>) | undefined;
   let api: ReturnType<typeof spawn>;
   try {
     mkdirSync(storageDirectory, { recursive: true });
     mkdirSync(captureDirectory, { recursive: true });
     log = openSync(apiLogPath, 'w');
+    stopGatewayStub = await startGatewayStubProcess(storePassword);
     api = spawn('java', ['-jar', jarPath], {
       env: {
         ...apiEnvironment(process.env),
@@ -316,15 +384,27 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         // Ticket 30 (plan D9, 8.4): every spec's lookups come from 127.0.0.1 into one in-memory limiter for the whole
         // run, so the per-client bucket is raised from 100; the per-(Tracking Number, client) bucket keeps its 5.
         APP_GUEST_ORDERS_LOOKUP_PER_CLIENT: '1000',
+        // Ticket 27 (plan 6.2; E2E plan section 3): the gateway is the stub, which is also the only page origin; the
+        // reserved return URLs are built on this API's origin. `apiEnvironment` drops inherited `APP_*`, so all are set.
+        APP_PAYMENTS_SSLCOMMERZ_BASE_URL: gatewayStubUrl,
+        APP_PAYMENTS_SSLCOMMERZ_GATEWAY_PAGE_ORIGINS: gatewayStubUrl,
+        APP_PAYMENTS_SSLCOMMERZ_STORE_ID: storeId,
+        APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD: storePassword,
+        APP_PAYMENTS_CALLBACK_BASE_URL: apiUrl,
+        APP_PAYMENTS_PROVIDER_TIMEOUT: paymentProviderTimeout,
       },
       stdio: ['ignore', log, log],
     });
   } catch (reason) {
     try {
-      if (log !== undefined) closeSync(log);
-      dropDatabaseObjects();
+      await stopGatewayStub?.();
     } finally {
-      removeDirectories();
+      try {
+        if (log !== undefined) closeSync(log);
+        dropDatabaseObjects();
+      } finally {
+        removeDirectories();
+      }
     }
     throw reason;
   }
@@ -332,6 +412,8 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
   process.env[testSchemaVariable] = role;
   process.env[testStorageVariable] = storageDirectory;
   process.env[testNotificationCaptureVariable] = captureDirectory;
+  process.env[testGatewayUrlVariable] = gatewayStubUrl;
+  process.env[testGatewayStorePasswordVariable] = storePassword;
   let exited = false;
   // A failed spawn (for example, no jar) emits `error` instead of `exit`; both mean the API is not running.
   const exit = once(api, 'exit').catch(() => undefined).then(() => { exited = true; });
@@ -346,11 +428,17 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
       delete process.env[testSchemaVariable];
       delete process.env[testStorageVariable];
       delete process.env[testNotificationCaptureVariable];
+      delete process.env[testGatewayUrlVariable];
+      delete process.env[testGatewayStorePasswordVariable];
       try {
-        if (log !== undefined) closeSync(log);
-        dropDatabaseObjects();
+        await stopGatewayStub?.();
       } finally {
-        removeDirectories();
+        try {
+          if (log !== undefined) closeSync(log);
+          dropDatabaseObjects();
+        } finally {
+          removeDirectories();
+        }
       }
     }
   };
