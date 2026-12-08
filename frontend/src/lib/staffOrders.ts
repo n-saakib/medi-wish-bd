@@ -32,8 +32,11 @@ export type StaffOrderDetailResult = { kind: 'found'; order: StaffOrderDetail } 
 type Session = Pick<SessionClient, 'authenticatedFetch'>;
 
 const path = '/api/staff/orders';
-/** Fifty lines and their generic names can pass the default 16 KiB success-body bound. */
-const maxDetailBytes = 64 * 1024;
+/**
+ * Fifty lines whose stored name (160), generic name (200) and sale unit (80) are all 3-byte UTF-8 characters reach
+ * about 74 KB, so the detail bound is 128 KiB rather than Ticket 33's 64 KiB.
+ */
+const maxDetailBytes = 128 * 1024;
 const maxHistoryEntries = 50;
 
 const isOrderType = (value: unknown): value is OrderType => value === 'GUEST' || value === 'ACCOUNT';

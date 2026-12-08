@@ -86,13 +86,13 @@ describe('Staff Order requests (U-F1)', () => {
       await expect(confirmStaffOrder(client, detail.id, 0)).rejects.toMatchObject({ code, status });
     });
 
-  it('accepts a 50-line detail over 16 KiB and refuses one over 64 KiB', async () => {
-    const line = { ...detail.lines[0], name: 'N'.repeat(160), genericName: 'G'.repeat(200), saleUnit: 'S'.repeat(80) };
+  it('accepts a 50-line detail of maximum-length 3-byte names over 64 KiB and refuses one over 128 KiB', async () => {
+    const line = { ...detail.lines[0], name: 'অ'.repeat(160), genericName: 'গ'.repeat(200), saleUnit: 'স'.repeat(80) };
     const large = { ...detail, lines: Array.from({ length: 50 }, () => line) };
-    expect(JSON.stringify(large).length).toBeGreaterThan(16 * 1024);
+    expect(new TextEncoder().encode(JSON.stringify(large)).length).toBeGreaterThan(64 * 1024);
     await expect(loadStaffOrderDetail(session({ [detailPath]: () => Response.json(large) }), detail.id))
       .resolves.toMatchObject({ kind: 'found' });
-    const padded = session({ [detailPath]: () => new Response(`${JSON.stringify(large)}${' '.repeat(64 * 1024)}`) });
+    const padded = session({ [detailPath]: () => new Response(`${JSON.stringify(large)}${' '.repeat(128 * 1024)}`) });
     await expect(loadStaffOrderDetail(padded, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 });
