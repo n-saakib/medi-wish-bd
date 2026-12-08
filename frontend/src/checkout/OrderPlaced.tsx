@@ -73,7 +73,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }
     <main className="container page narrow-s stack">
       <div className="center">
         <h1 tabIndex={-1} ref={heading}>{t('placed')}</h1>
-        {total && <p className="muted">{t(online ? 'payOnlineNote' : 'payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
+        {total && !online && <p className="muted">{t('payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
       </div>
       <section className="secret" aria-labelledby="checkout-secret-title">
         <h2 id="checkout-secret-title" className="secret-title mb-0">{t('saveTheseTitle')}</h2>

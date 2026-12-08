@@ -125,11 +125,16 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
   }
 
   if (view.kind === 'pay') {
+    // The "Pay ৳X online to complete your order." note shows only while Pay is offered, never beside the notice (D19).
+    const amount = formatTaka(total, tStore('currency'));
     return (
-      <button type="button" className="btn btn-primary btn-block" disabled={sending} aria-busy={sending || undefined}
-        onClick={() => void pay()}>
-        {sending ? t('openingPayment') : t('payNow', { total: formatTaka(total, tStore('currency')) })}
-      </button>
+      <div className="stack-s">
+        <p className="muted center mb-0">{t('payOnlineNote', { total: amount })}</p>
+        <button type="button" className="btn btn-primary btn-block" disabled={sending} aria-busy={sending || undefined}
+          onClick={() => void pay()}>
+          {sending ? t('openingPayment') : t('payNow', { total: amount })}
+        </button>
+      </div>
     );
   }
 

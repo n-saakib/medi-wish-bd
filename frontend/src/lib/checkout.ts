@@ -3,7 +3,6 @@ import {
   type ApiClientOptions,
 } from './api';
 import type { QuoteRequestLine } from './cartQuote';
-import { isOrderStatus, type OrderStatus } from './orders';
 import type { SessionClient } from './session';
 
 export const trackingNumberPattern = /^MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
@@ -18,6 +17,9 @@ export const paymentStartTimeoutMs = 30_000;
 /** How an Order is paid: Cash on Delivery, or online through the payment gateway (Ticket 27). */
 export type PaymentMethod = 'COD' | 'ONLINE';
 export const isPaymentMethod = (value: unknown): value is PaymentMethod => value === 'COD' || value === 'ONLINE';
+/** An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`); shared with `orders.ts`. */
+export type OrderStatus = 'PLACED' | 'CONFIRMED';
+export const isOrderStatus = (value: unknown): value is OrderStatus => value === 'PLACED' || value === 'CONFIRMED';
 
 export type CheckoutAddress = { recipientName: string; mobile: string; addressLine: string; city: string };
 /** The placement body (plan §4.2): exactly these keys, with either a typed address or, for an account, a saved one. */

@@ -12,4 +12,4 @@ Mounted jsdom coverage of [`OrderPlaced`](../src/checkout/OrderPlaced.tsx.md) in
 
 - Ticket 30 U-F4: no guest variant (new, replay, conflict) shows a link to tracking; the guest keeps the Tracking Number and password on screen instead.
 
-- Ticket 27 U-F4: a COD Order is unchanged; an ONLINE new guest, account and replayed Order shows the online note and one primary **Pay ৳44.25 online**, with the guest password above Pay; a conflict shows no Pay.
+- Ticket 27 U-F4: a COD Order is unchanged; an ONLINE new guest, account and replayed Order shows the online note (from `PayOnline`) and one primary **Pay ৳44.25 online**, with the guest password above Pay; a conflict shows no Pay.

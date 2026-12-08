@@ -70,6 +70,7 @@ describe('Pay online (Ticket 27 U-F3)', () => {
   it('sends the Order, a new key and the amount with a guest CSRF token, then opens the gateway page', async () => {
     await mountGuest();
     expect(buttons().map((candidate) => [candidate.textContent, candidate.className])).toEqual([['Pay ৳117.25 online', 'btn btn-primary btn-block']]);
+    expect(container.textContent).toContain('Pay ৳117.25 online to complete your order.');
     await press('Pay ৳117.25 online');
     expect(sent).toEqual([{ body: { trackingNumber, attemptKey: expect.stringMatching(/^[0-9a-f-]{36}$/), expectedAmount: total }, csrf: 'csrf' }]);
     expect(openGatewayPage).toHaveBeenCalledWith(gatewayUrl);
@@ -108,6 +109,7 @@ describe('Pay online (Ticket 27 U-F3)', () => {
     expect(notice.textContent).toContain('Please don’t pay again.');
     expect([...notice.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/account/orders']);
     expect(buttons().map((candidate) => candidate.textContent)).toEqual(['Check again']);
+    expect(container.textContent, 'no "pay to complete" note beside the notice').not.toContain('to complete your order');
     answer = () => verifying(true);
     await press('Check again');
     expect(container.textContent).toContain('Confirming your payment');

@@ -1,12 +1,14 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys, safeText } from './addresses';
 import {
-  isMoney, isPaymentMethod, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary, type PaymentMethod,
+  isMoney, isOrderStatus, isPaymentMethod, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderStatus,
+  type OrderSummary, type PaymentMethod,
 } from './checkout';
 import type { SessionClient } from './session';
 
-/** An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`). */
-export type OrderStatus = 'PLACED' | 'CONFIRMED';
+/** Re-exported for the staff boundary (`staffOrders.ts`); defined in `checkout.ts`. */
+export { isOrderStatus, type OrderStatus };
+
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
@@ -38,7 +40,6 @@ export const isCount = (value: unknown, minimum = 0): value is number =>
 export const isInstant = (value: unknown): value is string =>
   boundedText(value, maxTimestampLength) && !Number.isNaN(Date.parse(value));
 export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
-export const isOrderStatus = (value: unknown): value is OrderStatus => value === 'PLACED' || value === 'CONFIRMED';
 
 /** A list page (plan §4.2): exact keys, at most `size` items, each with a known status and a 2-decimal total; otherwise undefined. */
 export function projectOrderPage(body: unknown): OrderPage | undefined {

@@ -10,7 +10,8 @@ The Ticket 25 checkout API boundary (plan §4): the Delivery Fee read, the guest
 
 - `trackingNumberPattern` (`MW-XXXX-XXXX`, Crockford alphabet) and `guestPasswordPattern` (`XXXX-XXXX-XXXX`).
 - `PaymentMethod` (`COD` | `ONLINE`) and `isPaymentMethod(value)` (exact upper case), shared with [`orders.ts`](orders.ts.md) and [`staffOrders.ts`](staffOrders.ts.md).
-- Types: `CheckoutAddress`, `PlacementBody` (`placementId`, `paymentMethod`, `lines[{productId, quantity}]`, `expectedTotal`, and either `address` or `savedAddressId`), `OrderSummary`, `PlacedOrder` (`status` is an `OrderStatus` of [`orders.ts`](orders.ts.md): a replay prints the stored status, which may be `CONFIRMED`), `PlacementResult` = `placed{order, guestPassword}` | `replayed{order}` | `conflict{trackingNumber}`.
+- `OrderStatus` (`PLACED` | `CONFIRMED`) and `isOrderStatus(value)`, defined here so `orders.ts` imports from this module and not the reverse (no import cycle); `orders.ts` re-exports them for the staff boundary.
+- Types: `CheckoutAddress`, `PlacementBody` (`placementId`, `paymentMethod`, `lines[{productId, quantity}]`, `expectedTotal`, and either `address` or `savedAddressId`), `OrderSummary`, `PlacedOrder` (`status` is an `OrderStatus`: a replay prints the stored status, which may be `CONFIRMED`), `PlacementResult` = `placed{order, guestPassword}` | `replayed{order}` | `conflict{trackingNumber}`.
 - `loadDeliveryFee(signal?, options)` — `GET /api/checkout/delivery-fee` with `credentials: 'omit'`; returns the 2-decimal fee string.
 - `openGuestCheckout(csrfToken, options)` — `POST /api/checkout/guest-binding` with `X-XSRF-TOKEN` and `credentials: 'include'`; expects `204`.
 - `placeGuestOrder(csrfToken, body, options)` — `POST /api/checkout/guest-orders` with CSRF and the binding cookie.
