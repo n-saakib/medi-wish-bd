@@ -12,3 +12,7 @@ Ticket 33 native SQL over `orders` and `order_lines` through the `EntityManager`
 | `lines(orderId)` | `name, sale_unit, quantity, unit_price, line_total` in `line_number` order; called only for an Order `find` returned |
 
 Guest Orders have `customer_user_id IS NULL` (`ck_orders_actor`), so no owner predicate can match them. Only snapshot columns are read and no other table is joined, so later catalog, Discount, address or profile changes cannot alter an answer; internal columns (placement id, fingerprint, guest columns, owner, pricing date, item references, Discount details, selling price, MRP, unit saving, validation flag, generic name) never leave the server. `status` and `payment_method` come from their columns. The timestamp conversion is a private copy of `OrderRepository.instant`. The owner filter uses `uk_orders_account_placement` (V2, `OrderHistoryPerformanceIT`); no index was added.
+
+## Ticket 30 guest reads
+
+`find` and `guestDetail` share the snapshot column list (`DETAIL_COLUMNS`) and one row mapping. `guestCredential(trackingNumber)` reads `id, guest_password_verifier, guest_credential_version` `WHERE tracking_number = :trackingNumber AND customer_user_id IS NULL` (an account Order never matches; `uk_orders_tracking` serves it). `guestDetail(id, version)` reads the snapshot `WHERE id = :id AND customer_user_id IS NULL AND guest_credential_version = :version`, so a changed version reads nothing. `lines(orderId)` is reused unchanged.

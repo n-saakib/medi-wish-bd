@@ -343,7 +343,7 @@ Runs the plan's demo steps with synthetic values: a guest Order with a flagged l
 | 26 notifications | `@cross-26-34` | 02, 06, 13 | `ORDER_CONFIRMED` commits with the transition only for an account Order whose user has an email, and is delivered by email only (no SMS) through the same worker, capture and status read; guest and no-email confirms write no event; at most one per Order (`uk_outbox_events_order`); later events still fan out |
 | 33 history | `@cross-33-34` | 01 | The Customer's list and details show "Confirmed" with no staff identity. Ticket 33's client projection and `orderHistorySupport` checks pin `PLACED` today, so both must accept `CONFIRMED` in this ticket |
 
-Not yet on `dev`: Ticket 30 (guest tracking, parallel session). Whichever of 30 and 34 merges second adds `@cross-30-34`: the guest tracking view shows "Confirmed" after staff confirmation and no staff identity.
+Ticket 30 (guest tracking) merged into `dev` first, so Ticket 34 adds `@cross-30-34`: **E2E-34-22** (`staffOrdersRegression.spec.ts`) places a guest Order, a Moderator confirms it through the API, the guest tracks it at `/track`; the `GET current` body matches the stored Order with status `CONFIRMED`, the chip reads "Confirmed" and neither the answer nor the page holds the Moderator's username. Unit: `tests/orders.test.ts` accepts a Confirmed tracked Order.
 
 ## Owned by unit and backend IT
 

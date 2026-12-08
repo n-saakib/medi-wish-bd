@@ -698,29 +698,39 @@ export async function placeAccountOrderThroughApi(http: APIRequestContext, custo
 }
 
 /**
+ * The CSRF token of `http`'s cookie jar from `GET /api/auth/csrf` (the response also stores the `XSRF-TOKEN` cookie in
+ * that jar, Ticket 25 E3). Fails on any other status than `200`. The token is never printed.
+ */
+export async function csrfToken(http: APIRequestContext): Promise<string> {
+  const csrf = await http.get(`${apiUrl}/api/auth/csrf`);
+  expect(csrf.status(), 'the CSRF token').toBe(200);
+  const { csrfToken: token } = await csrf.json() as { csrfToken: string };
+  return token;
+}
+
+/**
  * Places a guest Order through the real API in its own request context (Ticket 33 fixture): CSRF token, the public
  * quote for `expectedTotal`, the guest binding, then the guest placement, checked as a guest `201`. The context is
- * disposed afterwards. Returns the Tracking Number and the once-only password; neither is ever printed.
+ * disposed afterwards. Returns the Tracking Number, the once-only password and the placement's `placedAt` (Ticket 30);
+ * none is ever printed.
  */
 export async function placeGuestOrderThroughApi(playwright: { request: APIRequest }, lines: QuoteRequestLine[],
-  recipient: Recipient): Promise<{ trackingNumber: string; password: string }> {
+  recipient: Recipient): Promise<{ trackingNumber: string; password: string; placedAt: string }> {
   const http = await playwright.request.newContext({ baseURL: apiUrl });
   try {
-    const csrf = await http.get(`${apiUrl}/api/auth/csrf`);
-    expect(csrf.status(), 'the CSRF token').toBe(200);
-    const { csrfToken } = await csrf.json() as { csrfToken: string };
+    const token = await csrfToken(http);
     const quote = await cartApi(http).quote(lines);
-    const binding = await http.post(`${apiUrl}${checkoutRoutes.guestBinding}`, { headers: { 'X-XSRF-TOKEN': csrfToken } });
+    const binding = await http.post(`${apiUrl}${checkoutRoutes.guestBinding}`, { headers: { 'X-XSRF-TOKEN': token } });
     expect(binding.status(), 'the guest binding').toBe(204);
     const response = await http.post(`${apiUrl}${checkoutRoutes.guestOrders}`, {
-      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken },
+      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
       data: JSON.stringify({
         placementId: randomUUID(), paymentMethod: 'COD', lines, address: recipient,
         expectedTotal: checkoutTotal(quote.summary.items),
       } satisfies PlacementBody),
     });
     const body = await expectPlacementResponse(response, { status: 201, guest: true });
-    return { trackingNumber: body.order.trackingNumber, password: body.guestPassword! };
+    return { trackingNumber: body.order.trackingNumber, password: body.guestPassword!, placedAt: body.order.placedAt };
   } finally {
     await http.dispose();
   }

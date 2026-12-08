@@ -17,6 +17,9 @@ const paths = {
   upload: <path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16" />,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   download: <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" />,
+  truck: <><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z" /><circle cx="7" cy="18" r="1.8" /><circle cx="17.5" cy="18" r="1.8" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5h.01" /></>,
 };
 
 export type IconName = keyof typeof paths;

@@ -157,8 +157,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     </div>
     {failureAlert}
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
-    {notice === 'stale' && <Alert tone="warn" role="alert" focusOnShow>{t('stale')}</Alert>}
-    {notice === 'wentThrough' && <Alert tone="success" role="alert" focusOnShow>{t('confirmWentThrough')}</Alert>}
+    {notice === 'stale' && <Alert tone="warn" urgent focusOnShow>{t('stale')}</Alert>}
+    {notice === 'wentThrough' && <Alert tone="success" urgent focusOnShow>{t('confirmWentThrough')}</Alert>}
     <OrderContent order={order} />
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
       aria-describedby="confirm-order-body" onKeyDown={trapFocus}

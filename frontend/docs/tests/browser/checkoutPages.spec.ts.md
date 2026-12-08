@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/checkoutPages.spec.ts`](../../../tests/browser/
 
 Ticket 25 page journeys of COD checkout:
 
-- **E2E-25-01** a guest places a COD Order from `/cart` → **Checkout**: one binding and one placement, the "Order placed" view with the Tracking Number and the one-time password, an empty cart, the stored Order, lines and outbox row, no secret in any table; a deliberate repeat is a second Order with a new placement id.
+- **E2E-25-01** a guest places a COD Order from `/cart` → **Checkout**: one binding and one placement, the "Order placed" view with the Tracking Number and the one-time password, an empty cart, the stored Order, lines and outbox row, no secret in any table; a deliberate repeat is a second Order with a new placement id. Ticket 30 (2026-12-08): the guest Order placed view has no tracking link in `main` (plan 3.3).
 - **E2E-25-02** a Customer places an Order to the preselected default address after an access-token refresh (every placement attempt, the refused `401` included, carries one id); the account cart empties. Saved-address radios are matched by address line, since their name is `{label} · {addressLine}` without the recipient name.
 - **E2E-25-03** an Order to a typed address offers **Save address**; the save runs after the Order, and a full book refuses it without changing the Order.
 - **E2E-25-04a/b** a Product deactivated, or repriced, while checkout is open is refused with the changed notice; the typed recipient fields stay (04b) and placing again keeps the placement id.

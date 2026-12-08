@@ -16,7 +16,8 @@ import {
   secretForms, storedOrders, syntheticRecipient,
 } from './checkoutSupport';
 import { allDiscounts, discountDraft } from './discountSupport';
-import { holdsAny } from './orderHistorySupport';
+import { expectTracked, guestTrackingRoutes, trackingUi, trackOrder } from './guestTrackingSupport';
+import { holdsAny, orderHistoryCopy } from './orderHistorySupport';
 import { encodedForms, ProfileApi, setAccountState, storedProfile, syntheticFullName, urlScanText } from './profileSupport';
 import { word } from './searchSupport';
 import {
@@ -702,6 +703,33 @@ test.describe('E2E-34-16 a placement replay after confirmation', () => {
         expect(storedOrderOf(lost).status, 'still Confirmed').toBe('CONFIRMED');
         expect(orderEventCounts(lost), 'one placement and one confirmation event')
           .toEqual({ ORDER_PLACED: 1, ORDER_CONFIRMED: 1 });
+      } finally {
+        await mod.session.dispose();
+      }
+    });
+});
+
+test.describe('E2E-34-22 a guest tracks a confirmed Order', () => {
+  test('E2E-34-22 after staff confirmation the guest tracking view shows Confirmed and no staff identity',
+    t6('@regression', '@cross-30-34'), async ({ page, actors, api, playwright }) => {
+      const admin = await actors('admin');
+      const category = await createCategory(admin, `Cross 30 ${token()}`);
+      const p = await seedCartProduct(admin, category.id, `${word()} cross`, '22.00');
+      const g = await placeGuestOrderThroughApi(playwright, [{ productId: p.id, quantity: 1 }], syntheticRecipient());
+      const mod = await apiStaff(api, 'MODERATOR');
+      try {
+        const confirmed = await staffOrdersApi(mod.session).confirm(orderIdOf(g.trackingNumber), 0);
+        expect(confirmed.status(), 'the staff confirm').toBe(200);
+        const stored = storedOrderOf(g.trackingNumber);
+        expect(stored.status, 'stored as Confirmed').toBe('CONFIRMED');
+
+        await page.goto(guestTrackingRoutes.formPage);
+        const body = await expectTracked(await trackOrder(page, g.trackingNumber, g.password), stored, g.placedAt);
+        expect(body.status, 'the tracked Order answer').toBe('CONFIRMED');
+        expect(JSON.stringify(body), 'no staff identity in the answer').not.toContain(mod.user.username);
+        const ui = trackingUi(page);
+        await expect(ui.chip).toHaveText(orderHistoryCopy.statusConfirmed);
+        await expect(page.locator('main'), 'no staff identity on the page').not.toContainText(mod.user.username);
       } finally {
         await mod.session.dispose();
       }

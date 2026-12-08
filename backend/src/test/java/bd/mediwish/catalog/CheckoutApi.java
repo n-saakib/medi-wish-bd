@@ -23,9 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
- * placement routes, the Ticket 33 history reads, the Ticket 34 staff Order routes and a row fingerprint of
- * {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of its own: expected totals come
- * from the public price route plus the served Delivery Fee.
+ * placement routes, the Ticket 33 history reads, the Ticket 30 guest Order tracking routes, the Ticket 34 staff Order
+ * routes and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of
+ * its own: expected totals come from the public price route plus the served Delivery Fee.
  */
 final class CheckoutApi {
     static final String FEE = "/api/checkout/delivery-fee";
@@ -35,7 +35,10 @@ final class CheckoutApi {
     static final String STAFF_ORDERS = "/api/staff/orders";
     static final String TRACKING = "MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     static final String GUEST_PASSWORD = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
+    static final String GUEST_LOOKUP = "/api/guest-orders/lookup";
+    static final String GUEST_CURRENT = "/api/guest-orders/current";
     private static final Pattern BINDING_COOKIE = Pattern.compile("MW_GUEST_CHECKOUT=([A-Za-z0-9_-]+);");
+    private static final Pattern ACCESS_COOKIE = Pattern.compile("MW_GUEST_ORDER=([A-Za-z0-9_.-]+);");
 
     private final DiscountTestApi api;
     private final CatalogTestApi.Actor admin;
@@ -127,6 +130,61 @@ final class CheckoutApi {
     /** Ticket 34: the raw confirm answer for a path segment and a JSON body, sent as given. */
     HttpResponse<String> staffConfirm(CatalogTestApi.Actor actor, Object id, Object body) throws Exception {
         return api.send("POST", STAFF_ORDERS + "/" + id + "/confirm", actor, body);
+    }
+
+    /** Ticket 30: a lookup with a fresh CSRF pair and exactly the two contract keys, sent as given. */
+    HttpResponse<String> lookupGuest(String trackingNumber, String password) throws Exception {
+        return api.application().send("POST", GUEST_LOOKUP, trackingHeaders(csrf(), null, true),
+                lookupBody(trackingNumber, password));
+    }
+
+    /** Ticket 30: the current tracked Order, carrying the access cookie by hand (none when {@code cookie} is null). */
+    HttpResponse<String> trackedOrder(String cookie) throws Exception {
+        return api.application().send("GET", GUEST_CURRENT, trackingHeaders(null, cookie, false), null);
+    }
+
+    /** Ticket 30: ends access with a fresh CSRF pair, carrying the access cookie by hand. */
+    HttpResponse<String> endTracking(String cookie) throws Exception {
+        return api.application().send("DELETE", GUEST_CURRENT, trackingHeaders(csrf(), cookie, false), null);
+    }
+
+    /** A CSRF token from the bootstrap route. */
+    String csrf() throws Exception {
+        var bootstrap = api.application().send("GET", "/api/auth/csrf", Map.of(), null);
+        assertThat(bootstrap.statusCode()).isEqualTo(200);
+        return (String) json(bootstrap).get("csrfToken");
+    }
+
+    /** The Cookie, CSRF and Content-Type headers of a tracking request; each part only when given. */
+    static Map<String, String> trackingHeaders(String csrf, String accessCookie, boolean jsonBody) {
+        var cookies = new ArrayList<String>();
+        if (csrf != null) cookies.add("XSRF-TOKEN=" + csrf);
+        if (accessCookie != null) cookies.add("MW_GUEST_ORDER=" + accessCookie);
+        var headers = new HashMap<String, String>();
+        if (!cookies.isEmpty()) headers.put("Cookie", String.join("; ", cookies));
+        if (csrf != null) headers.put("X-XSRF-TOKEN", csrf);
+        if (jsonBody) headers.put("Content-Type", "application/json");
+        return headers;
+    }
+
+    static String lookupBody(String trackingNumber, String password) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("trackingNumber", trackingNumber);
+        body.put("password", password);
+        return encode(body);
+    }
+
+    /** The {@code MW_GUEST_ORDER} value a response sets, or null when it sets none; never two. */
+    static String accessCookie(HttpResponse<String> response) {
+        return accessCookie(response.headers().allValues("Set-Cookie"));
+    }
+
+    static String accessCookie(List<String> setCookies) {
+        var values = setCookies.stream().filter(cookie -> cookie.startsWith("MW_GUEST_ORDER=")).toList();
+        assertThat(values).as("access cookies set").hasSizeLessThanOrEqualTo(1);
+        if (values.isEmpty()) return null;
+        var matcher = ACCESS_COOKIE.matcher(values.getFirst());
+        return matcher.lookingAt() ? matcher.group(1) : "";
     }
 
     static Map<String, String> csrfHeaders(String csrf, String binding) {

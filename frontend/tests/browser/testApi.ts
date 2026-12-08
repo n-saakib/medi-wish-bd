@@ -313,6 +313,9 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_NOTIFICATIONS_PROVIDER: 'capture',
         APP_NOTIFICATIONS_CAPTURE_DIRECTORY: captureDirectory,
         APP_NOTIFICATIONS_POLL_INTERVAL: 'PT0.5S',
+        // Ticket 30 (plan D9, 8.4): every spec's lookups come from 127.0.0.1 into one in-memory limiter for the whole
+        // run, so the per-client bucket is raised from 100; the per-(Tracking Number, client) bucket keeps its 5.
+        APP_GUEST_ORDERS_LOOKUP_PER_CLIENT: '1000',
       },
       stdio: ['ignore', log, log],
     });

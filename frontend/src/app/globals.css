@@ -156,6 +156,7 @@ p { margin: 0 0 .75rem; }
 .alert { display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--radius-s); border: 1px solid; font-size: .92rem; }
 .alert .icon { margin-top: 1px; }
 .alert p { margin: 0; }
+.alert-info { background: var(--info-50); border-color: #c9dbf7; color: #173f7a; }
 .alert-success { background: var(--success-50); border-color: #bfe3cb; color: #11532a; }
 .alert-warn { background: var(--warn-50); border-color: #f1d9a8; color: #6b3f00; }
 .alert-danger { background: var(--danger-50); border-color: #f4c3be; color: #7f1a12; }

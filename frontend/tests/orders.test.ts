@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
-import { isOrderId, loadOrderDetail, loadOrderPage, projectOrderDetail, projectOrderPage } from '../src/lib/orders';
+import {
+  isOrderId, loadOrderDetail, loadOrderPage, projectOrderDetail, projectOrderPage, projectTrackedOrder,
+} from '../src/lib/orders';
 import { apiErrorResponse, apiRoutes, orderDetailBody, orderRoutes } from './fakeApi';
 
 type Routes = Parameters<typeof apiRoutes>[0];
@@ -144,5 +146,32 @@ describe('Order history projections (U-F1)', () => {
     ['an unsafe address', { ...detail, delivery: { ...detail.delivery, addressLine: 'House 12\nRoad 5' } }],
   ])('refuses details with %s', (_, body) => {
     expect(projectOrderDetail(body)).toBeUndefined();
+  });
+});
+
+describe('tracked Order projection (Ticket 30 U-F1)', () => {
+  const { id, ...tracked } = detail;
+
+  it('reads exactly the detail keys without id, as the account projection reads them with it', () => {
+    expect(projectTrackedOrder(tracked)).toEqual(tracked);
+    expect(projectOrderDetail(detail)).toEqual(detail);
+    expect(projectOrderDetail(tracked)).toBeUndefined();
+    expect(id).toBe(detail.id);
+  });
+
+  it('accepts a Confirmed tracked Order (Ticket 34 @cross-30-34)', () => {
+    expect(projectTrackedOrder({ ...tracked, status: 'CONFIRMED' })?.status).toBe('CONFIRMED');
+  });
+
+  it.each([
+    ['an id', { ...tracked, id: detail.id }],
+    ['an extra key', { ...tracked, note: 'x' }],
+    ['a missing key', without(tracked, 'delivery')],
+    ['another status', { ...tracked, status: 'SHIPPED' }],
+    ['no lines', { ...tracked, lines: [] }],
+    ['51 lines', { ...tracked, lines: Array.from({ length: 51 }, () => tracked.lines[0]) }],
+    ['bad money', { ...tracked, summary: { ...tracked.summary, total: '71.2' } }],
+  ])('refuses %s', (_, body) => {
+    expect(projectTrackedOrder(body)).toBeUndefined();
   });
 });

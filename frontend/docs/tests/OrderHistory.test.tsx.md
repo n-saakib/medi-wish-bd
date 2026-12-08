@@ -14,6 +14,8 @@ Ticket 33 U-F2: mounted jsdom coverage of [`OrderHistory`](../src/orders/OrderHi
 - 23 Orders, a failed Next: the alert replaces the table; Try again reads `page=1` again and shows "Page 2 of 2".
 - A new session generation (signing in again) discards the earlier session's late answer; a signed-out visitor goes to `/sign-in` with no request.
 
+- Ticket 30 U-F4: the "Ordered as a guest? Track it here" line links to `/track` below a list and below the empty state, and is absent when the list failed.
+
 ## Ticket 34
 
 U-F4: a Confirmed Order's row shows the "Confirmed" chip.

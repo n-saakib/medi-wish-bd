@@ -83,6 +83,8 @@ class OrderNotificationMigrationIT {
 
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
             assertThat(db.single("SELECT count(*) FROM orders WHERE version <> 0", Long.class)).isZero();
+            assertThat(db.query("SELECT guest_credential_version FROM orders", r -> r.getInt(1)))
+                    .as("Ticket 30 changeset 027 gives existing Orders version 1").containsExactly(1, 1);
             assertThat(outboxColumns(db)).as("outbox_events gains no column").isEqualTo(outboxColumns);
 
             try (var application = TestApplication.start(CatalogTestApi.applicationProperties(db.applicationProperties(),
@@ -259,10 +261,12 @@ class OrderNotificationMigrationIT {
         });
     }
 
-    /** Every row as text; Ticket 34's {@code orders.version} (0 after the upgrade) is left out of the comparison. */
+    /** Every row as text, without the columns later changesets add to {@code orders}. */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        String row = table.equals("orders") ? "(to_jsonb(r) - 'version')::text" : "r::text";
-        return db.query("SELECT " + row + " FROM " + table + " r ORDER BY 1", r -> r.getString(1));
+        // Every column except Ticket 30's guest_credential_version (changeset 027, after 026) and Ticket 34's
+        // orders.version (changeset 034, 0 after the upgrade); other tables have neither key.
+        return db.query("SELECT (to_jsonb(r) - 'guest_credential_version' - 'version')::text AS row FROM " + table
+                + " r ORDER BY row", r -> r.getString(1));
     }
 
     private static List<String> outboxColumns(TestDatabase db) throws SQLException {

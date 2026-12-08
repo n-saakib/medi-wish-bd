@@ -40,3 +40,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 26 notification capture
 
 `applicationProperties()` also sets `app.notifications.provider=capture`, `app.notifications.worker-enabled=false` (ITs drive `NotificationWorker.runOnce(now)`; earlier suites stay deterministic) and `app.notifications.capture-directory` to this instance's own `target/test-notification-capture/<storage namespace>`, created with `Files.createDirectories` because the adapter never creates it. `captureDirectory()` returns that absolute path. The backend root lookup is shared by the storage and capture roots (`backendRoot()`); `close()` deletes the capture namespace beside the storage namespace through one `deleteNamespace(root)`, which refuses any path outside or equal to its root.
+
+## Ticket 30 lookup limits
+
+`applicationProperties()` sets `app.guest-orders.lookup-limits.per-client` and `per-tracking-number-and-client` to `1000`, so suites that open many guest Orders from one address are not throttled; `GuestOrderLookupLimitIT` restarts with lowered limits.

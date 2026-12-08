@@ -1,0 +1,133 @@
+package bd.mediwish.order;
+
+import bd.mediwish.auth.AuthenticationFailedException;
+import bd.mediwish.auth.TooManyAttemptsException;
+import bd.mediwish.web.WebTestFixtures;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+/** Ticket 30 U-B6: the three guest Order routes over a mocked service (contract 4.1 to 4.4). */
+class GuestOrderControllerTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String LOOKUP = "/api/guest-orders/lookup";
+    private static final String CURRENT = "/api/guest-orders/current";
+    private static final String BODY = "{\"trackingNumber\":\"mw-7k3q-92xd \",\"password\":\"h4f7pq2mx9qz\"}";
+    private final GuestOrderService service = mock(GuestOrderService.class);
+    private final GuestOrderAccess access = new GuestOrderAccess(GuestOrderAccessTest.properties(true),
+            new GuestLookupLimiterTest.MutableClock(Instant.now()), Duration.ofMinutes(30));
+    private final MockMvc mvc = WebTestFixtures.catalogMvc(new GuestOrderController(service, access, JSON));
+
+    // U-B6
+    @Test
+    void aSuccessfulLookupAnswers204WithTheAccessCookieAndPassesTheRemoteAddress() throws Exception {
+        when(service.lookup(any(), eq("192.0.2.10"))).thenReturn("synthetic.token.value");
+        var response = perform(lookup(BODY).with(request -> {
+            request.setRemoteAddr("192.0.2.10");
+            return request;
+        }));
+        assertThat(response.getStatus()).isEqualTo(204);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(response.getHeaders("Set-Cookie")).singleElement().asString()
+                .startsWith("MW_GUEST_ORDER=synthetic.token.value;")
+                .contains("Path=/api/guest-orders", "HttpOnly", "SameSite=Strict", "Secure").doesNotContain("Max-Age");
+        verify(service).lookup(new GuestOrderRequests.Lookup("MW-7K3Q-92XD", "H4F7PQ2MX9QZ"), "192.0.2.10");
+    }
+
+    @Test
+    void refusedLookupsMapToTheirEnvelopesWithoutACookie() throws Exception {
+        when(service.lookup(any(), any())).thenThrow(new AuthenticationFailedException(),
+                new TooManyAttemptsException());
+        envelope(perform(lookup(BODY)), 401, "AUTHENTICATION_FAILED");
+        envelope(perform(lookup(BODY)), 429, "TOO_MANY_ATTEMPTS");
+    }
+
+    @Test
+    void aNonJsonOrBadBodyIsRefusedBeforeTheService() throws Exception {
+        var plain = perform(post(LOOKUP).contentType(MediaType.TEXT_PLAIN).content(BODY));
+        envelope(plain, 415, "INVALID_REQUEST");
+        envelope(perform(post(LOOKUP).content(BODY)), 415, "INVALID_REQUEST");
+        for (String bad : new String[] {"", "{", "[]", "{}", BODY.replace("}", ",\"placementId\":\"x\"}")}) {
+            envelope(perform(lookup(bad)), 400, "INVALID_REQUEST");
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void theCurrentOrderNeedsExactlyOneAccessCookie() throws Exception {
+        var tracked = new OrderHistoryViews.TrackedOrder("MW-7K3Q-92XD", "PLACED", "COD",
+                "2026-12-08T09:41:12.123456Z", List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2,
+                new BigDecimal("12.00"), new BigDecimal("24.00"))), OrderHistoryViews.Summary.of(
+                new BigDecimal("24.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("41.25")),
+                new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "Dhaka"));
+        when(service.current("one.token.value")).thenReturn(tracked);
+
+        envelope(perform(get(CURRENT)), 401, "AUTHENTICATION_REQUIRED");
+        envelope(perform(get(CURRENT).cookie(new Cookie("MW_GUEST_ORDER", "one.token.value"),
+                new Cookie("MW_GUEST_ORDER", "one.token.value"))), 401, "AUTHENTICATION_REQUIRED");
+        envelope(perform(get(CURRENT).cookie(new Cookie("MW_GUEST_CHECKOUT", "one.token.value"))), 401,
+                "AUTHENTICATION_REQUIRED");
+        verifyNoInteractions(service);
+
+        var found = perform(get(CURRENT).cookie(new Cookie("MW_GUEST_ORDER", "one.token.value")));
+        assertThat(found.getStatus()).isEqualTo(200);
+        assertThat(found.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(found.getHeader("Set-Cookie")).isNull();
+        assertThat(found.getContentAsString()).isEqualTo("{\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\","
+                + "\"paymentMethod\":\"COD\",\"placedAt\":\"2026-12-08T09:41:12.123456Z\",\"lines\":[{\"name\":"
+                + "\"Napa 500 mg\",\"saleUnit\":\"Strip of 10\",\"quantity\":2,\"unitPrice\":\"12.00\",\"lineTotal\":"
+                + "\"24.00\"}],\"summary\":{\"items\":\"24.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\","
+                + "\"total\":\"41.25\"},\"delivery\":{\"recipientName\":\"Test Guest\",\"mobile\":\"01711111111\","
+                + "\"addressLine\":\"House 1, Road 2\",\"city\":\"Dhaka\"}}");
+    }
+
+    @Test
+    void endingAccessAnswers204AndClearsTheCookie() throws Exception {
+        var ended = perform(delete(CURRENT).cookie(new Cookie("MW_GUEST_ORDER", "one.token.value")));
+        assertThat(ended.getStatus()).isEqualTo(204);
+        assertThat(ended.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(ended.getHeaders("Set-Cookie")).singleElement().asString().startsWith("MW_GUEST_ORDER=;")
+                .contains("Max-Age=0", "Path=/api/guest-orders", "HttpOnly", "SameSite=Strict");
+        verifyNoInteractions(service);
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder lookup(String body) {
+        return post(LOOKUP).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletResponse perform(RequestBuilder request) throws Exception {
+        return mvc.perform(request).andReturn().getResponse();
+    }
+
+    private static void envelope(MockHttpServletResponse response, int status, String code) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getHeader("Set-Cookie")).isNull();
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(Set.copyOf(body.propertyNames())).containsExactlyInAnyOrder("code", "message", "requestId");
+        assertThat(body.get("code").asString()).isEqualTo(code);
+    }
+}

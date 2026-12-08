@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Ticket 33 Customer projection of an Order, built only from the snapshot columns written at placement. Records keep
+ * Ticket 33 Customer projection of an Order (and Ticket 30's guest view of the same projection), built only from the snapshot columns written at placement. Records keep
  * the JSON key order of contract 4.2 and 4.3; money is a 2-decimal string and {@code placedAt} is
  * {@link Instant#toString()}.
  */
@@ -27,6 +27,23 @@ final class OrderHistoryViews {
         OrderDetail withLines(List<OrderLine> lines) {
             return new OrderDetail(id, trackingNumber, status, paymentMethod, placedAt, List.copyOf(lines), summary,
                     delivery);
+        }
+    }
+
+    /** Ticket 30: the guest view of one Order, the same as {@link OrderDetail} without the internal {@code id}. */
+    record TrackedOrder(String trackingNumber, String status, String paymentMethod, String placedAt,
+                        List<OrderLine> lines, Summary summary, Delivery delivery) {
+        static TrackedOrder of(OrderDetail detail) {
+            return new TrackedOrder(detail.trackingNumber(), detail.status(), detail.paymentMethod(), detail.placedAt(),
+                    detail.lines(), detail.summary(), detail.delivery());
+        }
+    }
+
+    /** Ticket 30: a guest Order's Argon2 verifier and credential version; its {@code toString()} shows none of them. */
+    record GuestCredential(UUID id, String verifier, int version) {
+        @Override
+        public String toString() {
+            return "GuestCredential[redacted]";
         }
     }
 

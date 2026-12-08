@@ -12,3 +12,7 @@ The Ticket 33 Customer projection, as records Jackson serializes in declaration 
 - `Delivery(recipientName, mobile, addressLine, city)` — the delivery snapshot, shown only in the owner's detail.
 
 Money is `setScale(2, UNNECESSARY).toPlainString()` (`money`); `placedAt` is `Instant.toString()` (0, 3 or 6 fraction digits). There is no `actions` field (OQ2). Covered by `OrderHistoryViewsTest` (U-B4).
+
+## Ticket 30 guest views
+
+`TrackedOrder(trackingNumber, status, paymentMethod, placedAt, lines, summary, delivery)` is the guest answer: `TrackedOrder.of(detail)` drops only the Order id, so a guest never sees an internal id. `GuestCredential(id, verifier, version)` is the server-side lookup row; its `toString` redacts all values. Neither carries the password, verifier or version in a response.

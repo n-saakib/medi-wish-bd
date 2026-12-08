@@ -12,6 +12,8 @@ export type OrderDetail = {
   id: string; trackingNumber: string; status: OrderStatus; paymentMethod: 'COD'; placedAt: string;
   lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress;
 };
+/** A guest's tracked Order (Ticket 30 plan D11): Ticket 33's detail without the internal `id`. */
+export type TrackedOrder = Omit<OrderDetail, 'id'>;
 /** A detail read: the Order, or `notFound` for a malformed id or a `404` (another User's, a guest or no such Order). */
 export type OrderDetailResult = { kind: 'found'; order: OrderDetail } | { kind: 'notFound' };
 
@@ -21,7 +23,7 @@ const path = '/api/user/me/orders';
 const orderIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const maxTimestampLength = 40;
 /** Fifty lines can pass the default 16 KiB success-body bound. */
-const maxDetailBytes = 64 * 1024;
+export const maxDetailBytes = 64 * 1024;
 
 /** Whether `value` is an Order id as the API prints it: a lower-case canonical UUID. */
 export function isOrderId(value: unknown): value is string {
@@ -66,10 +68,11 @@ export function projectDelivery(value: unknown): CheckoutAddress | undefined {
   return { recipientName: value.recipientName, mobile: value.mobile, addressLine: value.addressLine, city: value.city };
 }
 
-/** An Order's details (plan §4.3): exact keys, a known status, `COD` only, 1–50 stored lines; otherwise undefined. */
-export function projectOrderDetail(body: unknown): OrderDetail | undefined {
-  if (!keys(body, ['id', 'trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'])
-    || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status) || body.paymentMethod !== 'COD'
+const trackedOrderKeys = ['trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'];
+
+/** The checks shared by both detail views: a known status (`PLACED` or `CONFIRMED`), `COD` only, 1–50 stored lines, then summary and delivery. */
+function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
+  if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status) || body.paymentMethod !== 'COD'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
   const lines = body.lines.map(projectLine);
@@ -77,9 +80,21 @@ export function projectOrderDetail(body: unknown): OrderDetail | undefined {
   const delivery = projectDelivery(body.delivery);
   if (lines.some((line) => !line) || !summary || !delivery) return undefined;
   return {
-    id: body.id, trackingNumber: body.trackingNumber, status: body.status, paymentMethod: 'COD', placedAt: body.placedAt,
+    trackingNumber: body.trackingNumber, status: body.status, paymentMethod: 'COD', placedAt: body.placedAt,
     lines: lines as OrderLine[], summary, delivery,
   };
+}
+
+/** An Order's details (plan §4.3): exact keys, a known status, `COD` only, 1–50 stored lines; otherwise undefined. */
+export function projectOrderDetail(body: unknown): OrderDetail | undefined {
+  if (!keys(body, ['id', ...trackedOrderKeys]) || !isOrderId(body.id)) return undefined;
+  const order = projectOrderContents(body);
+  return order && { id: body.id, ...order };
+}
+
+/** A guest's tracked Order (Ticket 30 §4.3): the detail checks with exactly the D11 keys, so an `id` is refused. */
+export function projectTrackedOrder(body: unknown): TrackedOrder | undefined {
+  return keys(body, trackedOrderKeys) ? projectOrderContents(body) : undefined;
 }
 
 /**

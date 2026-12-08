@@ -139,6 +139,12 @@ describe('My orders link (Ticket 33 U-F4)', () => {
     await mount(result.kind === 'placed' ? { ...result, guestPassword: password } : result, true);
     expect(myOrders()).toEqual([]);
   });
+
+  it.each(results)('shows no tracking link for a guest %s Order (Ticket 30 U-F4)', async (_, result) => {
+    await mount(result.kind === 'placed' ? { ...result, guestPassword: password } : result, true);
+    expect([...container.querySelectorAll('a')].filter((link) => /track/i.test(`${link.textContent} ${link.getAttribute('href')}`)))
+      .toEqual([]);
+  });
 });
 
 describe('save the typed address (U-F12)', () => {
