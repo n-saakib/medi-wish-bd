@@ -620,6 +620,14 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — mismatch, open, read without `id`, end |
 | `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
 
+## Ticket 44 guest Order lookup acceptance tests
+
+E2E test plan for the Admin and Moderator guest-Order list filtered by checkout mobile and Tracking Number, drafted on 2026-12-08 with the implementation plan. Cases E2E-44-01–04, 10–14, 20, 21, N-44-01, cross-story tags with Tickets 08, 25, 30, 33 and 34, and the sanity subset: [ticket-44-e2e.md](ticket-44-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-44-e2e.md` | [ticket-44-e2e.md](ticket-44-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
+
 ## Ticket 34 staff Order review acceptance tests
 
 E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md). The specs, helpers and N-34-01 were written test-first on 2026-12-08; `notificationStatus.ts` (`awaitDeliveryState` event filter), `orderHistorySupport.ts` (`CONFIRMED`) and `staffRoles.spec.ts` (E2E-08-29 **Orders** link) changed with them.
