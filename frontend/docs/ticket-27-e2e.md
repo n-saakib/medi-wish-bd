@@ -25,9 +25,8 @@ Specs (each in `tests/browser/`, tagged `@t27` plus one task tag): [`onlineCheck
 
 ## Open points
 
-- The Ticket 25 specs that assert the static "Cash on Delivery" text were left unchanged; they move to asserting the checked COD radio with T3, when the radio exists.
-- The verifying notice's role and heading level are recorded by E2E-27-08b (with the focused element), not asserted, until T3 fixes the markup; 08b asserts only that the notice holds a heading.
-- N-27-01 loads `startAccountPayment` through a cast and casts the `ONLINE` body, because `src/lib/checkout.ts` has neither yet; drop the casts with T3.
+- Resolved in `a21df0a`: E2E-25-01 asserts the checked COD radio; E2E-27-08b asserts the notice's role and heading; N-27-01 has no casts.
+- Real SSLCommerz sandbox sign-off is outstanding (owner questions O1, O2 in the implementation plan): `cus_email` and `cus_postcode` are omitted for guests and email-less accounts, and the byte or character limit for Bengali addresses is unconfirmed. These cases run only against the controlled stub.
 
 ## Verification record
 
