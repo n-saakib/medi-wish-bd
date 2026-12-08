@@ -66,6 +66,7 @@ export function StaffHome() {
       {(access.roles.includes('ADMIN') || access.roles.includes('MODERATOR')) &&
         <nav className="catalog-home-links" aria-label={t('staffPages')}>
           <Link className="btn btn-secondary" href="/staff/orders">{t('orders')}</Link>
+          <Link className="btn btn-secondary" href="/staff/guest-orders">{t('guestOrders')}</Link>
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/admin/users">{t('usersAndRoles')}</Link>}
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/staff/discounts">{t('discounts')}</Link>}
           <Link className="btn btn-secondary" href="/staff/products">{t('products')}</Link>

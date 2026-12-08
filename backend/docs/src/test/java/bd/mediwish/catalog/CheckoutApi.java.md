@@ -6,4 +6,6 @@ Shared Ticket 25 IT helper over `DiscountTestApi`: an Admin and shelf category; 
 
 Ticket 30 adds guest tracking helpers: `lookupGuest(trackingNumber, password)` (`POST /api/guest-orders/lookup` with a fresh CSRF pair), `trackedOrder(cookie)` and `endTracking(cookie)` on `/api/guest-orders/current`, `csrf()`, and the static `trackingHeaders`, `lookupBody` and `accessCookie` (null without the cookie, empty when cleared, at most one allowed). Covered by `CheckoutApiTest`.
 
+Ticket 44 adds `STAFF_GUEST_SEARCH` and `staffGuestSearch(actor, body)`: the raw `POST /api/staff/guest-orders/search` answer for a Map or a raw JSON string.
+
 Ticket 27 adds the payment method and the initiation routes: `body(placementId, lines, paymentMethod)` and the static `body(..., address, expectedTotal, paymentMethod)` put `paymentMethod` into the placement body (the older overloads send `COD`); `placed(resp, status, guestPassword, paymentMethod, orderStatus)` checks the stored method and status (the older check expects `COD` and `PLACED`); `GUEST_PAYMENT_ATTEMPTS` and `ACCOUNT_PAYMENT_ATTEMPTS`; `initiateGuest(guest, body)` (binding cookie and CSRF pair) and `initiateAccount(actor, body)` (Bearer, no CSRF); and the static `attemptBody(tracking, attemptKey, expectedAmount)` with exactly those three keys in that order.

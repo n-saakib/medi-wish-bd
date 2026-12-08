@@ -34,6 +34,7 @@ final class CheckoutApi {
     static final String GUEST_ORDERS = "/api/checkout/guest-orders";
     static final String ACCOUNT_ORDERS = "/api/user/me/orders";
     static final String STAFF_ORDERS = "/api/staff/orders";
+    static final String STAFF_GUEST_SEARCH = "/api/staff/guest-orders/search";
     static final String TRACKING = "MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     static final String GUEST_PASSWORD = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     static final String GUEST_LOOKUP = "/api/guest-orders/lookup";
@@ -155,6 +156,11 @@ final class CheckoutApi {
     /** Ticket 34: the raw confirm answer for a path segment and a JSON body, sent as given. */
     HttpResponse<String> staffConfirm(CatalogTestApi.Actor actor, Object id, Object body) throws Exception {
         return api.send("POST", STAFF_ORDERS + "/" + id + "/confirm", actor, body);
+    }
+
+    /** Ticket 44: the raw staff guest-Order search answer for a JSON body (a Map, or a String sent as given). */
+    HttpResponse<String> staffGuestSearch(CatalogTestApi.Actor actor, Object body) throws Exception {
+        return api.send("POST", STAFF_GUEST_SEARCH, actor, body);
     }
 
     /** Ticket 30: a lookup with a fresh CSRF pair and exactly the two contract keys, sent as given. */

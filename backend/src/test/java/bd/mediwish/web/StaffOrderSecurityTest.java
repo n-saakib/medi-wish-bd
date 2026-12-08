@@ -62,7 +62,7 @@ class StaffOrderSecurityTest {
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(confirm)).isTrue();
         assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(confirm)).isTrue();
         for (String[] other : new String[][] {{"GET", ORDERS + "/"}, {"GET", DETAIL + "/"}, {"GET", CONFIRM},
-                {"POST", ORDERS}, {"POST", DETAIL}, {"POST", CONFIRM + "/"}, {"PUT", CONFIRM}, {"HEAD", DETAIL}}) {
+                {"POST", ORDERS}, {"POST", DETAIL}, {"POST", CONFIRM + "/"}, {"PUT", CONFIRM}, {"HEAD", DETAIL}, {"POST", "/api/staff/guest-orders/search"}}) {
             var request = new MockHttpServletRequest(other[0], other[1]);
             assertThat(SecurityConfiguration.STAFF_ORDER_READS.matches(request)
                     || SecurityConfiguration.STAFF_ORDER_CONFIRM.matches(request)).as(other[0] + " " + other[1])

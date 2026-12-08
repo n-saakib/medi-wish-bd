@@ -17,3 +17,7 @@ Ticket 16 asserts the Discounts link is present for Admin and absent for Moderat
 ## Ticket 34
 
 U-F5: for Admin and Moderator, the first `Staff pages` link is **Orders** to `/staff/orders`; Users and roles is present only for Admin; the staff header has no Orders link.
+
+## Ticket 44
+
+The second `Staff pages` link is **Guest orders** to `/staff/guest-orders` for Admin and Moderator.

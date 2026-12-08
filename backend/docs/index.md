@@ -770,6 +770,20 @@ Changed for Ticket 34 (sections appended or updated in the existing mirrors): [S
 
 Verification on 2026-12-08, base `b461002` plus the uncommitted Ticket 34 backend changes (offline Maven from `backend/`, cluster 55433 with a throwaway `TEST_DB_*` role, dropped afterwards): `.\mvnw.cmd -o test "-Dtest=StaffOrderRequestsTest,StaffOrderServiceTest,StaffOrderViewsTest,StaffOrderControllerTest,StaffOrderSecurityTest,ChannelRuleTest,OrderMessagesTest,NotificationStatusSecurityTest,OrderHistorySecurityTest,NotificationWorkerTest,SecurityConfigurationTest"` passed 80 unit tests; `.\mvnw.cmd -o verify "-Dtest=NoSuchTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dit.test=StaffOrderIT,StaffOrderAccessIT,OrderConfirmationMigrationIT,StaffOrderPerformanceIT,OrderHistoryIT"` passed `StaffOrderAccessIT` (5), `StaffOrderPerformanceIT` (2) and `OrderHistoryIT` (5); after two test fixes, `-Dit.test=StaffOrderIT,OrderConfirmationMigrationIT,OrderMigrationIT,OrderNotification*IT,OrderHistoryAccessIT` passed 60 integration tests, 0 failed, `BUILD SUCCESS`. Not run here: the full `verify` suite.
 
+## Ticket 44: staff guest-Order lookup
+
+Admin and Moderator search guest Orders by checkout mobile and/or Tracking Number (implementation plan T2, T4 backend) in `bd.mediwish.order`, with changeset `044-guest-order-lookup` (one partial index). Architecture: [code](code-architecture.md#ticket-44-guest-order-lookup), [database](db-architecture.md#ticket-44-guest-order-lookup).
+
+| Area | Mirror |
+| --- | --- |
+| Search route, parsing, service, SQL, projection | [`GuestOrderSearchController.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchController.java.md), [`GuestOrderSearchRequests.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchRequests.java.md), [`GuestOrderSearchService.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchService.java.md), [`GuestOrderSearchRepository.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchRepository.java.md), [`GuestOrderSearchViews.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchViews.java.md) |
+| Unit tests U1 | [`GuestOrderSearchRequestsTest.java.md`](src/test/java/bd/mediwish/order/GuestOrderSearchRequestsTest.java.md), [`GuestOrderSearchServiceTest.java.md`](src/test/java/bd/mediwish/order/GuestOrderSearchServiceTest.java.md), [`GuestOrderSearchViewsTest.java.md`](src/test/java/bd/mediwish/order/GuestOrderSearchViewsTest.java.md), [`GuestOrderSearchSecurityTest.java.md`](src/test/java/bd/mediwish/web/GuestOrderSearchSecurityTest.java.md) |
+| Integration C1 to C12 | [`GuestOrderSearchIT.java.md`](src/test/java/bd/mediwish/catalog/GuestOrderSearchIT.java.md), [`GuestOrderSearchPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/GuestOrderSearchPerformanceIT.java.md), [`GuestOrderSearchMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/GuestOrderSearchMigrationIT.java.md), [`GuestOrderSearchRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/GuestOrderSearchRegressionIT.java.md) |
+
+Changed for Ticket 44: [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`STAFF_GUEST_ORDER_SEARCH`), [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md) (`044-guest-order-lookup`), test helper [CheckoutApi](src/test/java/bd/mediwish/catalog/CheckoutApi.java.md) (`staffGuestSearch`). No new log statement, error code or `ApiExceptionHandler` mapping.
+
+Verification on 2026-12-08 (unit tests only; the integration tests compile but were not run in this step, they need the throwaway `TEST_DB_*` role): `.\mvnw.cmd -o test "-Dtest=GuestOrderSearch*Test,StaffOrderSecurityTest,NotificationStatusSecurityTest"` passed 25 tests.
+
 ## Ticket 27: online payment start tests
 
 Backend integration tests and helpers written before the implementation (E2E plan in the Ticket 27 drafts). The real gateway adapter is pointed at a controlled SSLCommerz stub; Orders are driven over HTTP and verified by SQL.

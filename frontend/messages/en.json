@@ -122,6 +122,36 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…"
   },
+  "staffGuestOrders": {
+    "title": "Guest orders",
+    "intro": "Find a guest's order when they contact support. Finding an order doesn't prove the caller owns it.",
+    "loading": "Loading guest orders…",
+    "mobileLabel": "Checkout mobile",
+    "mobilePlaceholder": "+880 1711-000000",
+    "trackingLabel": "Tracking Number",
+    "trackingPlaceholder": "MW-…",
+    "mobileError": "Enter a valid mobile number.",
+    "trackingError": "Enter a valid Tracking Number.",
+    "filter": "Filter",
+    "clear": "Clear",
+    "noAccountOrders": "Account orders are never listed here.",
+    "caption": "Guest orders, newest first",
+    "colTracking": "Tracking Number",
+    "colRecipient": "Recipient",
+    "colMobile": "Checkout mobile",
+    "colStatus": "Status",
+    "colTotal": "Total",
+    "status": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed"
+    },
+    "showing": "Showing {start}–{end} of {total}",
+    "emptyPage": "No guest orders on this page.",
+    "empty": "No guest orders match.",
+    "previous": "Previous",
+    "next": "Next",
+    "retry": "Try again"
+  },
   "staffHome": {
     "pageTitle": "Staff",
     "title": "Staff access verified",
@@ -131,6 +161,7 @@
     "roles": "Roles",
     "superAdmin": "Super Admin",
     "orders": "Orders",
+    "guestOrders": "Guest orders",
     "products": "Products",
     "categories": "Categories",
     "roleNames": {

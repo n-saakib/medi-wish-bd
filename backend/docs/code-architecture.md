@@ -430,6 +430,17 @@ Staff review and confirmation of placed Orders are new classes in `bd.mediwish.o
 
 Statements per request are fixed (queue 2, detail 3, confirm detail + 4 or + 3). No new log statement, error code or `ApiExceptionHandler` mapping; the confirm request id is stored for audit only.
 
+## Ticket 44 guest Order lookup
+
+Staff find guest Orders by saved checkout mobile and/or Tracking Number with new classes in `bd.mediwish.order`, separate from the Ticket 34 queue: `GuestOrderSearchController` → `GuestOrderSearchRequests` (strict parsing and normalization) → `GuestOrderSearchService` (one `REPEATABLE_READ` snapshot) → `GuestOrderSearchRepository` (native SQL) → `GuestOrderSearchViews`. A match is a lookup filter, not proof of ownership (Q37); verification and password regeneration belong to Ticket 45.
+
+- **Route (D1, D2).** `POST /api/staff/guest-orders/search`, `hasRole(MODERATOR)` (Admin through the hierarchy); a CSRF-exempt Bearer command with the post-authorization 16 KiB body limit. POST keeps the mobile and Tracking Number out of URLs and logs.
+- **Body (D3 to D5).** `{mobile?, trackingNumber?, page?}`, strict keys; the mobile is normalized to the stored 11 digits (`+880 1711-000000` accepted), the Tracking Number by `TrackingNumbers.normalize`; any invalid or blank filter is `400`.
+- **Guest only (D6).** Every statement has `customer_user_id IS NULL`: an account Order never appears and its Tracking Number answers like an unknown one.
+- **Result (D7, D8).** Items `id, trackingNumber, placedAt, recipientName, mobile, status, total` read only from `orders`; newest first, 20 per page, count and page in one read-only snapshot, past the end `200` empty without the page query (2 statements, 1 past the end). Contents come from the Ticket 34 detail.
+
+No new log statement, error code or `ApiExceptionHandler` mapping. Mirrors: [`GuestOrderSearchController.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchController.java.md), [`GuestOrderSearchRequests.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchRequests.java.md), [`GuestOrderSearchService.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchService.java.md), [`GuestOrderSearchRepository.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchRepository.java.md), [`GuestOrderSearchViews.java.md`](src/main/java/bd/mediwish/order/GuestOrderSearchViews.java.md).
+
 ## Ticket 27 online payment start
 
 Place first, pay second. Placement (`bd.mediwish.order`) gains `PaymentMethod` (`COD`, `ONLINE`) in the request, the fingerprint (`v1|MODE|METHOD|...`, so COD is unchanged), the row and the replayed answer; it never calls the gateway. Payment start is the new `bd.mediwish.payment` package: `PaymentController` → `PaymentRequests` (parsing) → `PaymentService` (D10 steps) → `PaymentAttemptRepository` (native SQL) and the `PaymentGateway` port, implemented by `SslCommerzGateway`. `PaymentRules` holds the pure decisions; `PaymentConfiguration` binds `app.payments` and refuses a bad web start. `web` adds two matchers, four error codes and their mappings; `notification` adds the online `ORDER_PLACED` wording.

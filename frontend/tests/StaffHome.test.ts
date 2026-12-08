@@ -152,13 +152,15 @@ it.each(['ADMIN', 'MODERATOR'])('links the catalog pages for %s', async (role) =
     .toEqual(expect.arrayContaining(['/staff/products', '/staff/categories']));
 });
 
-it.each(['ADMIN', 'MODERATOR'])('lists Orders first for %s, and the staff header has no Orders link (U-F5)', async (role) => {
+it.each(['ADMIN', 'MODERATOR'])('lists Orders and Guest orders first for %s, and the staff header has no Orders link (U-F5)', async (role) => {
   const { page } = await renderStaffHome({
     page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
   });
   const links = [...page.querySelectorAll('nav[aria-label="Staff pages"] a')];
   expect(links[0].getAttribute('href')).toBe('/staff/orders');
   expect(links[0].textContent).toBe('Orders');
+  expect(links[1].getAttribute('href')).toBe('/staff/guest-orders');
+  expect(links[1].textContent).toBe('Guest orders');
   expect(links.some((link) => link.getAttribute('href') === '/admin/users')).toBe(role === 'ADMIN');
   expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Orders');
 });

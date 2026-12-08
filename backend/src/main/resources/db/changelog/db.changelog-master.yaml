@@ -1007,6 +1007,13 @@ databaseChangeLog:
                 CONSTRAINT uk_order_status_changes_version UNIQUE (order_id, order_version)
               );
   - changeSet:
+      id: 044-guest-order-lookup
+      author: medi-wish
+      changes:
+        - sql:
+            sql: >
+              CREATE INDEX ix_orders_guest_mobile ON orders (mobile, placed_at, id) WHERE customer_user_id IS NULL;
+  - changeSet:
       id: 027-online-payment-start
       author: medi-wish
       changes:
