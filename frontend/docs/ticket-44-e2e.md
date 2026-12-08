@@ -1,6 +1,6 @@
 # Ticket 44 E2E test plan
 
-Find all guest Orders by mobile and Tracking Number, branch `ticket-44-guest-order-lookup` cut from `dev` at `cc966e0` (Tickets 25, 26, 30, 33 and 34 merged). **Status: plan drafted 2026-12-08 with the implementation plan; specs not written yet. Review round 2 applied 2026-12-08 (Sonnet 5.5); plan review loop ended after two rounds without significant findings.**
+Find all guest Orders by mobile and Tracking Number, branch `ticket-44-guest-order-lookup` cut from `dev` at `cc966e0` (Tickets 25, 26, 30, 33 and 34 merged). **Status: specs written test-first 2026-12-08, not run against a server (the feature does not exist yet). Plan review loop ended after two rounds without significant findings.**
 
 Sources: story `44-guest-support-lookup.md` (AC1–AC6, U1, I1, R1, the required-test table, cumulative checkpoint), sub-tickets 44.T1–T8, `TESTING.md`, `WORKFLOW.md`, `spec.md` "Staff-assisted guest recovery", `DECISIONS.md` Q37, ADR-0030, design `staff-guest-orders.html`.
 
@@ -152,4 +152,14 @@ Before the story closes, run on Chrome and Edge: `@t44`, `@t34`, `@t30`, `staffR
 
 ## Verification
 
-Pending.
+Pending. Written test-first on 2026-12-08: `tests/guestOrdersSupport.test.ts` passes (15 tests), `npx eslint tests --max-warnings 0` is clean, and `npx tsc --noEmit` reports only the missing `src/lib/staffGuestOrders.ts` import of N-44-01. The Playwright specs and N-44-01 were not run.
+
+## Deviations while writing the specs
+
+- Each browser test seeds its own Category and Product (`seedGuestOrdersProduct`) instead of once per file, because the `actors` fixture is test-scoped.
+- The small private checks `isObject`, `keysDeep` and `expectKeys` are duplicated in `guestOrdersSupport.ts` rather than exported from `staffOrdersSupport.ts`, to leave that file and its page unchanged.
+- E2E-44-03 places 22 guest Orders in both its API and browser halves (`test.setTimeout` 420 s) and E2E-44-21 places 21; the global list means every exact-set assertion is made under a fresh mobile filter.
+- E2E-44-13 keeps its positive controls: recorded search calls, titles read and the sign-out status line in the API log slice.
+- N-44-01 assumes the client signature `searchGuestOrders(session, { mobile?, trackingNumber? }, page)` with normalized filters, resolving to the page and rejecting with `ApiError { code: 'INVALID_REQUEST', status: 400 }`; adjust the test if T3 differs.
+- The copy beyond the fixed strings (the inline errors **Enter a valid mobile number.** and **Enter a valid Tracking Number.**, **Try again**, the column names) is defined once in `guestOrdersCopy`.
+- E2E-44-20 places one guest Order (the plan's "exactly that Order") and opens its row; E2E-44-13 asserts the reload's request body carries no filter and page 0, not the absence of the newest Order; the demo's step 8 also signs a Customer in through the form and expects `/account` for `/staff/guest-orders` (the precedent of `staffRoles.spec.ts`); the 413 case asserts the status only, as no precedent spec asserts an envelope for it.

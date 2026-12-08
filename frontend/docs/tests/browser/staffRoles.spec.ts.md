@@ -39,3 +39,7 @@ E2E-08-45 also carries `@cross-08-13` beside its original `@t08`/`@t08-T6` tags:
 ## Ticket 34 amendment
 
 E2E-08-29 also carries `@cross-08-34` (Ticket 34, written test-first on 2026-12-08): for the Admin and the Moderator, the first link of the `Staff pages` navigation is **Orders** (`/staff/orders`), and the Moderator still has no **Users and roles** link.
+
+## Ticket 44 amendment
+
+E2E-08-29 also carries `@cross-08-44` (Ticket 44, written test-first on 2026-12-08): for the Admin and the Moderator, the `Staff pages` navigation also has a **Guest orders** link to `/staff/guest-orders`; **Orders** stays first, and the Moderator still has no **Users and roles** link.

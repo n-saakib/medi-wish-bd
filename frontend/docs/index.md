@@ -622,11 +622,20 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 
 ## Ticket 44 guest Order lookup acceptance tests
 
-E2E test plan for the Admin and Moderator guest-Order list filtered by checkout mobile and Tracking Number, drafted on 2026-12-08 with the implementation plan. Cases E2E-44-01–04, 10–14, 20, 21, N-44-01, cross-story tags with Tickets 08, 25, 30, 33 and 34, and the sanity subset: [ticket-44-e2e.md](ticket-44-e2e.md).
+E2E test plan for the Admin and Moderator guest-Order list filtered by checkout mobile and Tracking Number, drafted on 2026-12-08 with the implementation plan. Cases E2E-44-01–04, 10–14, 20, 21, 30, N-44-01, cross-story tags with Tickets 08, 25, 30, 33 and 34, and the sanity subset: [ticket-44-e2e.md](ticket-44-e2e.md). The specs, helpers and N-44-01 were written test-first on 2026-12-08, not run against a server; `staffRoles.spec.ts` (E2E-08-29 **Guest orders** link) changed with them.
 
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-44-e2e.md` | [ticket-44-e2e.md](ticket-44-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
+| `tests/guestOrdersSupport.test.ts` | [tests/guestOrdersSupport.test.ts](tests/guestOrdersSupport.test.ts.md) — unit checks of the search page checks, request body check, API client and matcher |
+| `tests/browser/guestOrdersSupport.ts` | [tests/browser/guestOrdersSupport.ts](tests/browser/guestOrdersSupport.ts.md) — guest Order search contract, checks, API client, matchers and page object, not a spec |
+| `tests/browser/guestOrdersPages.spec.ts` | [tests/browser/guestOrdersPages.spec.ts](tests/browser/guestOrdersPages.spec.ts.md) — E2E-44-01, 03 (browser), 04 |
+| `tests/browser/guestOrdersApi.spec.ts` | [tests/browser/guestOrdersApi.spec.ts](tests/browser/guestOrdersApi.spec.ts.md) — E2E-44-02 contract and projection, API halves of 03, 11, 12 |
+| `tests/browser/guestOrdersRegression.spec.ts` | [tests/browser/guestOrdersRegression.spec.ts](tests/browser/guestOrdersRegression.spec.ts.md) — E2E-44-10–14 |
+| `tests/browser/guestOrdersSmoke.spec.ts` | [tests/browser/guestOrdersSmoke.spec.ts](tests/browser/guestOrdersSmoke.spec.ts.md) — E2E-44-20 smoke |
+| `tests/browser/guestOrdersA11y.spec.ts` | [tests/browser/guestOrdersA11y.spec.ts](tests/browser/guestOrdersA11y.spec.ts.md) — E2E-44-21 accessibility and layout |
+| `tests/browser/guestOrdersDemo.spec.ts` | [tests/browser/guestOrdersDemo.spec.ts](tests/browser/guestOrdersDemo.spec.ts.md) — E2E-44-30 opt-in demonstration |
+| `tests/staffGuestOrders.integration.test.ts` | [Guest Order search against the real API](tests/staffGuestOrders.integration.test.ts.md) — N-44-01 Customer `403`, find by mobile and Tracking Number, bounded `400` |
 
 ## Ticket 34 staff Order review acceptance tests
 

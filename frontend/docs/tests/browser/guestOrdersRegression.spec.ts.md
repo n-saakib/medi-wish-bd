@@ -1,0 +1,9 @@
+# `tests/browser/guestOrdersRegression.spec.ts`
+
+Source: [`../../../tests/browser/guestOrdersRegression.spec.ts`](../../../tests/browser/guestOrdersRegression.spec.ts)
+
+Ticket 44 T6 regression, security and recovery specs. **E2E-44-10** the route refuses anonymous callers (`401`, `WWW-Authenticate: Bearer`) and a Customer (`403`) and their browsers see no list; public guest tracking still needs the Tracking Number and password (a wrong password `401`, a mobile alone or with either other value `400`); a Customer's **My orders** lists only their own Order though the mobile matches guest Orders. **E2E-44-11** (browser half) a DeliveryPerson is sent to `/account` with no list; a demoted Moderator's next **Filter** answers `401` and the page returns to `/sign-in` with the expired-session status. **E2E-44-12** (browser half) invalid mobiles and an invalid Tracking Number show the inline error with `aria-describedby`, move focus to the field and send no request; both inputs have `autocomplete="off"`. **E2E-44-13** the mobile and Tracking Number stay out of URLs, titles, storage, console and the API log slice after a recorded offset (with positive controls and the sign-out status line); a reload shows the unfiltered list with empty inputs. **E2E-44-14** an aborted search shows the alert and **Try again**, which repeats the filter; a held first search is superseded by a second **Filter** and the late answer does not replace the page.
+
+Tags: `@t44`, `@t44-T6`, `@regression` and `@security` (10), `@security` (11, 13), `@outage` and `@recovery` (14), `@cross-30-44` and `@cross-33-44` (10), `@cross-08-44` (11). Written test-first on 2026-12-08: fail until the page and route exist.
+
+- 2026-12-08 review fixes: see the "Deviations while writing the specs" entry in [ticket-44-e2e.md](../../ticket-44-e2e.md) and the step comments in the spec.
