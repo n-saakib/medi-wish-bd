@@ -123,3 +123,7 @@ No recipient, message text or rendered payload is stored. `OrderNotificationMigr
 - `order_status_changes`: one audit row per transition. `id` UUID primary key; `order_id` FK `orders`; `from_status`, `to_status` (`ck_order_status_changes_transition`: only `PLACED` to `CONFIRMED`; later tickets widen it); `order_version` (the version after the change, `> 0`, `uk_order_status_changes_version (order_id, order_version)`); `actor_user_id` FK `users` `ON DELETE SET NULL`; `occurred_at`; `request_id VARCHAR(64)`. No note or reason column.
 
 `OrderConfirmationMigrationIT` proves the empty and upgrade paths, a no-op rerun and every constraint.
+
+## Ticket 44 guest Order lookup (044)
+
+`044-guest-order-lookup` (raw SQL, after `034-order-confirmation`) adds one partial index, `ix_orders_guest_mobile ON orders (mobile, placed_at, id) WHERE customer_user_id IS NULL`, so a mobile-filtered guest page is index-ordered as guest Orders grow. No column or constraint changes and no row is touched; the Tracking Number filter uses `uk_orders_tracking`. `GuestOrderSearchMigrationIT` proves the empty and 034-upgrade paths.

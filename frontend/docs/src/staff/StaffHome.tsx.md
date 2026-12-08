@@ -27,3 +27,7 @@ The Discounts link to /staff/discounts is available only to Admin staff, alongsi
 ## Ticket 34
 
 An **Orders** link to [`/staff/orders`](../staffOrders/StaffOrderList.tsx.md) is the first link of `Staff pages` for Admin and Moderator (plan §8). The staff header gets no Orders link.
+
+## Ticket 44
+
+A **Guest orders** link to [`/staff/guest-orders`](../staffOrders/GuestOrderList.tsx.md) follows **Orders** for Admin and Moderator (`staffHome.guestOrders`).

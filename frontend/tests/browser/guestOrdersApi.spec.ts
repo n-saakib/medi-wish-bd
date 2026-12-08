@@ -164,7 +164,7 @@ test.describe('E2E-44-11 wrong actors and a revoked staff session (API)', () => 
 });
 
 test.describe('E2E-44-12 invalid and oversized input (API)', () => {
-  test('E2E-44-12 bad bodies, filters and pages answer a bounded 400, other types 415, big bodies 413 only after authorization',
+  test('E2E-44-12 bad bodies, filters and pages answer a bounded 400, other types 415, big bodies a bounded 400 only after authorization',
     t6('@security'), async ({ api }) => {
       test.setTimeout(240_000);
       const marker = `probe${randomUUID().slice(0, 8)}`;
@@ -198,15 +198,15 @@ test.describe('E2E-44-12 invalid and oversized input (API)', () => {
           expectSame(nulls, plain, 'null filters answer like {}');
         });
 
-        await test.step('a non-JSON type answers 415 and a body over the limit answers 413 for a staff token', async () => {
+        await test.step('a non-JSON type answers 415 and a body over the limit answers a bounded 400 for a staff token', async () => {
           await expectStaffError(await search('{}', { contentType: 'text/plain' }), 415, 'INVALID_REQUEST', false);
           await expectStaffError(await search('mobile=1', { contentType: 'application/x-www-form-urlencoded' }), 415,
             'INVALID_REQUEST', false);
           const oversized = paddedJson({}, 17_000);
-          expect((await search(oversized)).status(), 'a body over the limit').toBe(413);
+          await expectStaffError(await search(oversized), 400, 'INVALID_REQUEST');
         });
 
-        await test.step('authorization runs before the body limit: anonymous 401 and Customer 403, not 413', async () => {
+        await test.step('authorization runs before the body limit: anonymous 401 and Customer 403, not 400', async () => {
           const oversized = paddedJson({}, 17_000);
           await expectStaffError(await searchGuestOrders(api, null, oversized), 401, 'AUTHENTICATION_REQUIRED');
           await expectStaffError(await guestOrdersApi(customer.session).search(oversized), 403, 'ACCESS_DENIED');

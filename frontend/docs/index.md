@@ -806,9 +806,14 @@ Admin and Moderator Order review (34.T3): **Orders** is the first `/staff` link;
 | `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) |
 | `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details and Confirm order](src/staffOrders/StaffOrderDetail.tsx.md) |
 | `src/lib/staffOrders.ts` | [Staff Order client and projections](src/lib/staffOrders.ts.md) |
+| `src/app/(staff)/staff/guest-orders/page.tsx` | [`/staff/guest-orders` route](<src/app/(staff)/staff/guest-orders/page.tsx.md>) - Ticket 44 |
+| `src/staffOrders/GuestOrderList.tsx` | [Guest order lookup](src/staffOrders/GuestOrderList.tsx.md) - Ticket 44 filter by checkout mobile and Tracking Number |
+| `src/lib/staffGuestOrders.ts` | [Guest order search client](src/lib/staffGuestOrders.ts.md) - Ticket 44 mobile normalization, projection, `POST` search |
+| `tests/staffGuestOrders.test.ts` | [Guest order client units](tests/staffGuestOrders.test.ts.md) - Ticket 44 U-F1 |
+| `tests/GuestOrderList.test.tsx` | [Guest order lookup units](tests/GuestOrderList.test.tsx.md) - Ticket 44 U-F2 |
 | `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `CONFIRMED`, shared checks exported |
 | `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — stale and went-through notices use Ticket 30's `urgent` |
-| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first |
+| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first, Guest orders link second (Ticket 44) |
 | `messages/en.json` | [English strings](messages/en.json.md) — `staffOrders` namespace, `staffHome.orders`, `orders.status.CONFIRMED` |
 | `tests/staffOrders.test.ts` | [Staff Order client units](tests/staffOrders.test.ts.md) — U-F1 |
 | `tests/StaffOrderList.test.tsx` | [Staff Order queue units](tests/StaffOrderList.test.tsx.md) — U-F2 |
