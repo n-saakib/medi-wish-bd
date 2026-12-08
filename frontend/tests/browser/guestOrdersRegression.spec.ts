@@ -164,8 +164,9 @@ test.describe('E2E-44-12 invalid input (browser)', () => {
         for (const bad of ['0171', '01711+000000', '0171.1000000']) {
           await ui.tracking.fill('');
           await ui.mobile.fill('');
-          await ui.clear.click();
+          await ui.clearFilters();
           await expect(ui.mobileError, 'the previous error is gone').toHaveCount(0);
+          searches.length = 0; // Clear itself reloads the unfiltered list; only the invalid Filter must send nothing.
           await ui.mobile.fill(bad);
           await ui.filter.click();
           await expect(ui.mobileError, 'the inline mobile error').toBeVisible();
