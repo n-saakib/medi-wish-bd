@@ -1,6 +1,6 @@
 # Ticket 34 E2E test plan
 
-Review placed Orders and confirm preparation, branch `ticket-34-staff-order-review` cut from `dev` at `ac826ca` (Tickets 08, 25, 26 and 33 merged). **Status: plan drafted on 2026-12-08 and aligned the same day with the implementation plan (§4, §4.4 including the `415` content-type answer, §7, §8.4 and the 2026-12-08 owner answers; review round 3 of the plan applied: one `409 STALE_UPDATE`, restart owner); no spec, helper or Node test is written yet. Spec and helper file names marked *to align* may still change.**
+Review placed Orders and confirm preparation, branch `ticket-34-staff-order-review` cut from `dev` at `ac826ca` (Tickets 08, 25, 26 and 33 merged). **Status: plan drafted on 2026-12-08 and aligned the same day with the implementation plan (§4, §4.4 including the `415` content-type answer, §7, §8.4 and the 2026-12-08 owner answers; review round 3 of the plan applied: one `409 STALE_UPDATE`, restart owner). The specs, `staffOrdersSupport.ts`, its unit test and N-34-01 were written test-first on 2026-12-08 (see Deviations); the browser specs and N-34-01 fail until the feature exists and have not been run against a server.**
 
 Sources: story `34-staff-orders.md` (AC1–AC6, U1, I1, R1, the required-test table and the cumulative checkpoint), sub-tickets 34.T1–T8, `TESTING.md` and `WORKFLOW.md` (ticket-drafts folder), `spec.md`, `CONTEXT.md` (Admin, Moderator, Manual Order Review), `ORDER-LIFECYCLE.md` (fulfillment states, manual review gate), `DECISIONS.md` (S6 one role with inherited permissions, R2 password-only staff sign-in, Q27, Q37), `ACCEPTANCE-CASES.md` (Moderator boundaries), the Ticket 26 plan §2.4 (later notification events) and the staff designs `staff-orders.html` and `staff-order-detail.html`.
 
@@ -328,7 +328,7 @@ Runs the plan's demo steps with synthetic values: a guest Order with a flagged l
 
 ## Node integration test
 
-**N-34-01**, `tests/staffOrders.integration.test.ts` (Vitest `integration`, *name to align*): the queue without a Bearer answers `401`; a fresh Customer answers `403`. Under the harness (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`): a Moderator finds an Order placed through the API by a fresh Customer without an email (the `placeOrderAsCustomer` pattern; Node `fetch` keeps no guest cookies, and no notification is written), paging through Placed until it appears, confirms it, reads `CONFIRMED`, and a second confirm with the old version answers `409 STALE_UPDATE`.
+**N-34-01**, `tests/staffOrders.integration.test.ts` (Vitest `integration`): a fresh Customer's queue read answers `403`, then the queue without a Bearer answers `401` in the same case (the `403` is its positive control, because the catch-all `denyAll` already answers `401` before the routes exist, plan V1). Under the harness (`it.skipIf` without `MEDI_WISH_TEST_SCHEMA`): a Moderator finds an Order placed through the API by a fresh Customer without an email (the `placeOrderAsCustomer` pattern; Node `fetch` keeps no guest cookies, and no notification is written), paging through Placed until it appears, confirms it, reads `CONFIRMED`, and a second confirm with the old version answers `409 STALE_UPDATE`.
 
 ## Cross-story cumulative cases
 
@@ -388,11 +388,20 @@ N-34-01 and the probe run under `startTestApi`, as the Ticket 26 command does, w
 
 A task's gate is its `@t34-T<n>` tag plus every earlier gate of this ticket. **Before the story closes** (focused runs only, never a full `npx playwright test`), on Chrome and Edge: `@t34`; `npx playwright test staffRoles`; `--grep "@t33|@t25|@t26"`; `--grep "E2E-14-04|E2E-16-09"`; plus the backend focused tests named by the plan, `npm run verify` (lint, typecheck, units, build; not alongside Playwright) and N-34-01. **After the merge into `dev`:** the Sanity set only.
 
+## Deviations while writing the specs
+
+Recorded 2026-12-08, when the specs were written test-first:
+
+- The queue's Payment cell is checked as `COD` or `Cash on Delivery` (`paymentCellText`): the design shows `COD` and plan §7.2 names the method. The detail's payment disclosure keeps the exact "Cash on Delivery · not collected".
+- E2E-08-29 (`staffRoles.spec.ts`) also carries `@cross-08-34`, so the `@cross-08-34` grep includes the **Orders** link check named under Existing specs affected.
+- `staffOrdersSupport.ts` adds, beside the helpers named above: `expectStaffError` (bounded envelope with the backend message and echoed request id), `expectStaleAnswer` (`409 STALE_UPDATE`), `storedOrderOf` (exactly one stored Order), `acceptedSnapshot` (Ticket 33's `orderSnapshot` without `status`, for the unchanged-Order checks), `queueHit` (`findInQueue` that must find the Order), `signInFor` (a fresh access token for `awaitDeliveryState`), `captureNames`/`newCaptures` (the capture files written after a baseline), `openStaffDetail` (opens a detail page and checks its answer) and `confirmInPage` (confirms through the page and dialog, returning the answer).
+- The SQL-reader unit rows of `staffOrdersSupport.test.ts` and `orderHistorySupport.test.ts` need `TEST_DB_HOST`/`TEST_DB_PORT` set (as in Commands); `psql` itself is mocked.
+
 ## Verification
 
 Record each run here with the revision, date, commands and counts per file and browser. Keep environment blocks separate from failures.
 
-No runs yet.
+No browser or N-34-01 run yet: the feature is not implemented, so those cases fail at their positive controls by design. Static checks and the helper unit rows are run before each commit of the test code.
 
 ## Open items for the implementation plan
 

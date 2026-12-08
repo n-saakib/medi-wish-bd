@@ -604,11 +604,20 @@ Browser, helper and integration tests for the signed-in Order history and Order 
 
 ## Ticket 34 staff Order review acceptance tests
 
-E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md).
+E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md). The specs, helpers and N-34-01 were written test-first on 2026-12-08; `notificationStatus.ts` (`awaitDeliveryState` event filter), `orderHistorySupport.ts` (`CONFIRMED`) and `staffRoles.spec.ts` (E2E-08-29 **Orders** link) changed with them.
 
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-34-e2e.md` | [ticket-34-e2e.md](ticket-34-e2e.md) — cases, isolation, cross-story map, commands and verification record |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — unit checks of the queue and detail checks, error envelope, API client, captures, SQL readers and matchers |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — staff Order contract, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — E2E-34-01, 02, 03, 05 |
+| `tests/browser/staffOrdersApi.spec.ts` | [tests/browser/staffOrdersApi.spec.ts](tests/browser/staffOrdersApi.spec.ts.md) — E2E-34-04 contract and bounds, E2E-34-06 message channels |
+| `tests/browser/staffOrdersRegression.spec.ts` | [tests/browser/staffOrdersRegression.spec.ts](tests/browser/staffOrdersRegression.spec.ts.md) — E2E-34-10–16 |
+| `tests/browser/staffOrdersSmoke.spec.ts` | [tests/browser/staffOrdersSmoke.spec.ts](tests/browser/staffOrdersSmoke.spec.ts.md) — E2E-34-20 smoke |
+| `tests/browser/staffOrdersA11y.spec.ts` | [tests/browser/staffOrdersA11y.spec.ts](tests/browser/staffOrdersA11y.spec.ts.md) — E2E-34-21 accessibility and layout |
+| `tests/browser/staffOrdersDemo.spec.ts` | [tests/browser/staffOrdersDemo.spec.ts](tests/browser/staffOrdersDemo.spec.ts.md) — E2E-34-30 opt-in demonstration |
+| `tests/staffOrders.integration.test.ts` | [Staff Orders against the real API](tests/staffOrders.integration.test.ts.md) — N-34-01 anonymous `401`, Customer `403`, find, confirm, re-read and stale `409` |
 
 ## Ticket 23 guest cart implementation
 

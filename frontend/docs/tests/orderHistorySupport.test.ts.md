@@ -6,9 +6,10 @@ Source: [`../../tests/orderHistorySupport.test.ts`](../../tests/orderHistorySupp
 
 - The key lists are sorted and share no key with `forbiddenOrderKeys`; the routes name the Order id; the copy templates fill as plan §7.5 states.
 - `expectHistoryPage` orders `…30.123Z` before `…30Z` (time, not string order), breaks equal `placedAt` strings by descending id only, and refuses a wrong page or size, an extra key, more than 20 items, an upper-case id, a bad Tracking Number, status or money, an unparsable instant and a nested `actions` key.
+- Ticket 34: a history item may be `CONFIRMED` (other statuses and a lower-case value are refused), and a `CONFIRMED` detail passes only when the database holds `CONFIRMED`.
 - `expectOrderDetail` accepts the stored snapshot and refuses a wrong id or `placedAt`, a renamed line, a changed saving or city, an `actions` key and a nested `mrp`.
 - `expectSameNotFound` accepts equal envelopes apart from `requestId` and refuses a different message, a `200` and a private value in the text.
 - `orderSnapshot` drops the outbox count and scopes the SQL by Tracking Number; `historyApi` sends the list, page and detail paths with the client's headers and lets `raw` override one; `rawAccountPlacement` posts the exact placement body without a status check.
 - `isHistoryRequest` and `isDetailRequest` tell the list from the detail route (GET, API origin, exact path); the response waiters skip a `401`; `holdsAny` finds any value.
 
-16 tests; run with `npx vitest run --project unit tests/orderHistorySupport.test.ts`. Written test-first on 2026-12-07.
+18 tests; run with `npx vitest run --project unit tests/orderHistorySupport.test.ts`. Written test-first on 2026-12-07.

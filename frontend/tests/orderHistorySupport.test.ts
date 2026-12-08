@@ -3,8 +3,8 @@ import type { APIRequestContext, APIResponse, Page, Response } from '@playwright
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredOrder } from './browser/checkoutSupport';
 import {
-  detailDeliveryKeys, detailLineKeys, detailResponseWhere, detailSummaryKeys, expectHistoryPage, expectOrderDetail,
-  expectSameNotFound, forbiddenOrderKeys, historyApi, historyItemKeys, historyPageKeys, historyPageSize,
+  customerOrderStatuses, detailDeliveryKeys, detailLineKeys, detailResponseWhere, detailSummaryKeys, expectHistoryPage,
+  expectOrderDetail, expectSameNotFound, forbiddenOrderKeys, historyApi, historyItemKeys, historyPageKeys, historyPageSize,
   historyResponseWhere, holdsAny, isDetailRequest, isHistoryRequest, orderDetailKeys, orderHistoryCopy,
   orderHistoryRoutes, orderSnapshot, rawAccountPlacement,
 } from './browser/orderHistorySupport';
@@ -111,6 +111,25 @@ describe('expectHistoryPage', () => {
       expect(() => expectHistoryPage(page([item(bad)]), { page: 0 }), JSON.stringify(bad)).toThrow();
     }
     expect(() => expectHistoryPage(page([{ ...item(), actions: [] }]), { page: 0 })).toThrow();
+  });
+});
+
+describe('Ticket 34: Confirmed Orders in the Customer projection', () => {
+  it('accepts CONFIRMED in a history item, keeps the order checks and still refuses other statuses', () => {
+    const body = page([item({ status: 'CONFIRMED' }), item({ id: idB, placedAt: '2026-12-06T09:15:29Z' })]);
+    expect(expectHistoryPage(body, { page: 0 }).items[0].status).toBe('CONFIRMED');
+    for (const status of ['CANCELLED', 'confirmed', 'DELIVERED', null]) {
+      expect(() => expectHistoryPage(page([item({ status })]), { page: 0 }), String(status)).toThrow();
+    }
+    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED']);
+    expect(orderHistoryCopy.statusConfirmed).toBe('Confirmed');
+  });
+
+  it('accepts a CONFIRMED detail only when the database holds CONFIRMED', () => {
+    expect(expectOrderDetail(detail({ status: 'CONFIRMED' }), { ...stored, status: 'CONFIRMED' }, placed).status)
+      .toBe('CONFIRMED');
+    expect(() => expectOrderDetail(detail({ status: 'CONFIRMED' }), stored, placed)).toThrow();
+    expect(() => expectOrderDetail(detail(), { ...stored, status: 'CONFIRMED' }, placed)).toThrow();
   });
 });
 
