@@ -87,6 +87,7 @@ class GuestOrderSearchRegressionIT {
                                 .map(method -> method.name() + " " + path)))
                 .collect(Collectors.toSet());
         assertThat(routes).containsExactlyInAnyOrder("POST /api/staff/guest-orders/search",
-                "POST /api/guest-orders/lookup", "GET /api/guest-orders/current", "DELETE /api/guest-orders/current");
+                "POST /api/checkout/guest-orders", "POST /api/guest-orders/lookup",
+                "GET /api/guest-orders/current", "DELETE /api/guest-orders/current");
     }
 }
