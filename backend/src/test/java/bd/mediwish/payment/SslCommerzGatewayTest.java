@@ -85,6 +85,30 @@ class SslCommerzGatewayTest {
     }
 
     @Test
+    void customerFieldsKeepToTheDocumentedFiftyCharacters() {
+        answer = Answer.json(200, success(origin() + "/gateway/abc", "abc"));
+        String email = "b".repeat(39) + "@example.test";
+        var longest = new GatewayRequest("MWP0123456789ABCDEFGHJK", new BigDecimal("10"), "N".repeat(100),
+                "01712345678", "A".repeat(200), "C".repeat(60), email, 1);
+        gateway.open(longest);
+        assertThat(received).containsEntry("cus_name", "N".repeat(50)).containsEntry("cus_add1", "A".repeat(50))
+                .containsEntry("cus_city", "C".repeat(50)).doesNotContainKey("cus_email");
+        assertThat(SslCommerzGateway.cut("x".repeat(49) + "😀")).isEqualTo("x".repeat(49));
+        assertThat(SslCommerzGateway.cut("x".repeat(50))).isEqualTo("x".repeat(50));
+
+        gateway.open(new GatewayRequest("MWP0123456789ABCDEFGHJK", new BigDecimal("10"), "A", "01712345678", "B", "C",
+                email.substring(2), 1));
+        assertThat(received).containsEntry("cus_email", email.substring(2));
+    }
+
+    @Test
+    void theFormPrintsNoValueForSpringsDebugBodyLog() {
+        String printed = gateway.form(REQUEST).toString();
+        assertThat(printed).doesNotContain(STORE_ID, STORE_PASSWORD, "MWP0123456789", "Rahim", "01712345678",
+                "House 12", "Dhaka", "buyer@example.test", "store_passwd");
+    }
+
+    @Test
     void aSuccessWithAnAllowedPageOpensTheSession() {
         answer = Answer.json(200, success(origin() + "/gateway/abc", "abc"));
         assertThat(gateway.open(REQUEST)).isEqualTo(new GatewayResult.Opened(origin() + "/gateway/abc", "abc"));
@@ -136,6 +160,17 @@ class SslCommerzGatewayTest {
                 .isEqualTo(new GatewayResult.Opened(base + "abc", null));
         assertThat(gateway.classify(200, bytes("{\"status\":\"SUCCESS\",\"GatewayPageURL\":5}")))
                 .isEqualTo(new GatewayResult.Unknown());
+    }
+
+    @Test
+    void aSessionKeyPostgresCannotStoreIsDroppedAndAPaddedUrlIsStoredStripped() {
+        String base = origin() + "/gateway/";
+        for (String unsafe : new String[] {"ab\\u0000c", "ab c", "ab\\u00e9"}) {
+            assertThat(gateway.classify(200, bytes(success(base + "abc", unsafe)))).as(unsafe)
+                    .isEqualTo(new GatewayResult.Opened(base + "abc", null));
+        }
+        assertThat(gateway.classify(200, bytes(success(" " + base + "abc\\n", "AB12-cd_3.x"))))
+                .isEqualTo(new GatewayResult.Opened(base + "abc", "AB12-cd_3.x"));
     }
 
     @Test

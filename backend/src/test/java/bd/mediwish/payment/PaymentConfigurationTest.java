@@ -52,6 +52,37 @@ class PaymentConfigurationTest {
     }
 
     @Test
+    void everyUrlSettingMustBeReadableByTheAdapterInEveryProfile() {
+        String[][] cases = {
+                {"sslcommerz.example", "https://api", "https://b", PaymentConfiguration.BASE_URL},
+                {"https://sandbox.sslcommerz.com:abc", "https://api", "https://b", PaymentConfiguration.BASE_URL},
+                {"https://a", "/callback", "https://b", PaymentConfiguration.CALLBACK_BASE_URL},
+                {"https://a", "https://api", "https://*.sslcommerz.com", PaymentConfiguration.GATEWAY_PAGE_ORIGINS},
+                {"https://a", "https://api", "https://user@b", PaymentConfiguration.GATEWAY_PAGE_ORIGINS},
+                {"https://a", "https://api", "ftp://b", PaymentConfiguration.GATEWAY_PAGE_ORIGINS}};
+        for (String[] broken : cases) {
+            var properties = properties(broken[0], "store", SECRET, broken[1], List.of("https://ok", broken[2]));
+            for (String[] profiles : new String[][] {{}, {"local"}, {"test"}}) {
+                assertThatThrownBy(() -> PaymentConfiguration.validate(properties, profiles))
+                        .as(String.join(" ", broken)).hasMessage(broken[3] + PaymentConfiguration.URL_RULE);
+            }
+        }
+    }
+
+    @Test
+    void bothTimeoutsMustBePositiveBeforeTheGatewayIsBuilt() {
+        var settings = new PaymentProperties.Sslcommerz("https://a", "store", SECRET, List.of("https://b"));
+        for (Duration bad : new Duration[] {null, Duration.ZERO, Duration.ofSeconds(-1)}) {
+            var connect = new PaymentProperties(bad, Duration.ofSeconds(20), "https://api", settings);
+            var provider = new PaymentProperties(Duration.ofSeconds(5), bad, "https://api", settings);
+            assertThatThrownBy(() -> PaymentConfiguration.validate(connect))
+                    .hasMessage(PaymentConfiguration.CONNECT_TIMEOUT + PaymentConfiguration.POSITIVE_RULE);
+            assertThatThrownBy(() -> new PaymentConfiguration().sslCommerzGateway(provider))
+                    .hasMessage(PaymentConfiguration.PROVIDER_TIMEOUT + PaymentConfiguration.POSITIVE_RULE);
+        }
+    }
+
+    @Test
     void theStartCheckRunsTheRulesBeforeTheWebServer() {
         var check = new PaymentConfiguration.StartCheck(properties("", "store", SECRET, "http://a", List.of("http://b")),
                 new String[] {"test"});

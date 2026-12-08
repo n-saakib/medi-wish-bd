@@ -8,14 +8,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
 /**
  * Ticket 27 payment wiring for the servlet application only (a non-web start needs no payment setting, D16): binds
- * {@link PaymentProperties}, builds the {@link SslCommerzGateway} without IO (so bean creation never fails) and refuses
- * a start that breaks a rule below, naming the setting and never its value. The check runs one phase before the web
- * server starts, like Ticket 26's notification start check.
+ * {@link PaymentProperties}, builds the {@link SslCommerzGateway} without IO and refuses a start that breaks a rule
+ * below, naming the setting and never its value. The check runs one phase before the web server starts, like Ticket
+ * 26's notification start check; only the timeout rule runs earlier, at bean creation, because the HTTP client cannot
+ * be built without valid timeouts.
  */
 @Configuration
 @EnableConfigurationProperties(PaymentProperties.class)
@@ -26,15 +28,22 @@ public class PaymentConfiguration {
     public static final String STORE_PASSWORD = "app.payments.sslcommerz.store-password";
     public static final String CALLBACK_BASE_URL = "app.payments.callback-base-url";
     public static final String GATEWAY_PAGE_ORIGINS = "app.payments.sslcommerz.gateway-page-origins";
+    public static final String CONNECT_TIMEOUT = "app.payments.connect-timeout";
+    public static final String PROVIDER_TIMEOUT = "app.payments.provider-timeout";
     /** Appended to a setting's name when it is blank. */
     public static final String REQUIRED_RULE = " is required";
     /** Appended to a setting's name when it is not {@code https} outside the local and test profiles. */
     public static final String HTTPS_RULE = " must use https outside the local and test profiles";
+    /** Appended to a URL setting's name when it is not an absolute {@code http(s)} URL with a host and no user info. */
+    public static final String URL_RULE = " must be an absolute http or https URL with a host";
+    /** Appended to a timeout setting's name when it is missing, zero or negative. */
+    public static final String POSITIVE_RULE = " must be a positive duration";
 
     private static final List<String> LOCAL_PROFILES = List.of("local", "test");
 
     @Bean
     SslCommerzGateway sslCommerzGateway(PaymentProperties properties) {
+        timeouts(properties);
         return new SslCommerzGateway(properties);
     }
 
@@ -44,8 +53,9 @@ public class PaymentConfiguration {
     }
 
     /**
-     * Throws {@link IllegalStateException} with the first broken rule: each required setting in turn, then, outside
-     * the local and test profiles, {@code https} for the base URL, the callback base URL and every page origin.
+     * Throws {@link IllegalStateException} with the first broken rule: each required setting in turn, positive
+     * timeouts, an absolute {@code http(s)} URL with a host for the base URL, the callback base URL and every page
+     * origin, then, outside the local and test profiles, {@code https} for each of them.
      */
     static void validate(PaymentProperties properties, String... profiles) {
         var sslcommerz = properties.sslcommerz();
@@ -57,6 +67,10 @@ public class PaymentConfiguration {
         required(sslcommerz == null ? null : sslcommerz.storePassword(), STORE_PASSWORD);
         required(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
         if (origins.isEmpty()) throw new IllegalStateException(GATEWAY_PAGE_ORIGINS + REQUIRED_RULE);
+        timeouts(properties);
+        url(baseUrl, BASE_URL);
+        url(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
+        for (String origin : origins) url(origin, GATEWAY_PAGE_ORIGINS);
         if (profiles.length > 0 && LOCAL_PROFILES.containsAll(Arrays.asList(profiles))) return;
         https(baseUrl, BASE_URL);
         https(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
@@ -65,6 +79,20 @@ public class PaymentConfiguration {
 
     private static void required(String value, String setting) {
         if (value == null || value.isBlank()) throw new IllegalStateException(setting + REQUIRED_RULE);
+    }
+
+    static void timeouts(PaymentProperties properties) {
+        positive(properties.connectTimeout(), CONNECT_TIMEOUT);
+        positive(properties.providerTimeout(), PROVIDER_TIMEOUT);
+    }
+
+    private static void positive(Duration value, String setting) {
+        if (value == null || !value.isPositive()) throw new IllegalStateException(setting + POSITIVE_RULE);
+    }
+
+    /** The adapter reads every URL setting through {@link SslCommerzGateway#origin}; one it cannot read is refused. */
+    private static void url(String value, String setting) {
+        if (SslCommerzGateway.origin(value) == null) throw new IllegalStateException(setting + URL_RULE);
     }
 
     private static void https(String value, String setting) {

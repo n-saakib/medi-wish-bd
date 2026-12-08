@@ -18,16 +18,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
  * The SSLCommerz v4 session adapter (D15, impl 4.6): one form-encoded POST to {@code {base-url}/gwprocess/v4/api.php}
- * on the JDK {@link HttpClient}, bounded by {@code connect-timeout} and {@code provider-timeout} (the wait for the
- * answer's headers). It reads only {@code status}, {@code GatewayPageURL} and {@code sessionkey}; {@code failedreason}
+ * on the JDK {@link HttpClient}, bounded by {@code connect-timeout} and {@code provider-timeout} (the whole exchange
+ * from send until the answer body is read: Spring's {@code JdkClientHttpRequest} timeout handler closes the body when
+ * it ends). It reads only {@code status}, {@code GatewayPageURL} and {@code sessionkey}; {@code failedreason}
  * is never read, stored or logged. Classification: {@code SUCCESS} with a page URL on an allowed origin is
  * {@link GatewayResult.Opened}; a 2xx {@code FAILED} answer, or a connection refused before anything was sent (V6), is
  * {@link GatewayResult.Refused}; anything else (read timeout, reset, non-2xx, unreadable answer, a missing or foreign
- * URL) is {@link GatewayResult.Unknown}. The adapter logs nothing.
+ * URL) is {@link GatewayResult.Unknown}. The adapter logs nothing, and its form prints no value, so Spring's
+ * {@code DEBUG} body logging cannot write the store password or customer data.
  */
 final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
     static final String SESSION_PATH = "/gwprocess/v4/api.php";
@@ -35,6 +38,10 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
     static final String RETURN_PATH = "/api/payments/sslcommerz/return";
     static final int MAX_URL_LENGTH = 1024;
     static final int MAX_SESSION_LENGTH = 128;
+    /** The documented maximum of {@code cus_name}, {@code cus_email}, {@code cus_add1} and {@code cus_city} (T1 V2). */
+    static final int MAX_CUSTOMER_FIELD = 50;
+    /** A session key is stored only as printable ASCII, so PostgreSQL can always store it (a NUL would fail the record). */
+    private static final Pattern SESSION_KEY = Pattern.compile("[\\x21-\\x7E]{1," + MAX_SESSION_LENGTH + "}");
     /** The session answer lists the store's gateways and logos; anything larger is unreadable. */
     private static final int MAX_ANSWER_BYTES = 256 * 1024;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -76,9 +83,13 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
         }
     }
 
-    /** The session request fields (impl 4.6 after V2); the store password is only ever written here. */
+    /**
+     * The session request fields (impl 4.6 after V2); the store password is only ever written here. Name, address
+     * line and city are cut to the documented 50 characters (the gateway copy is for its page and risk checks;
+     * delivery uses the Order); an email longer than that is not sent rather than sent broken.
+     */
     MultiValueMap<String, String> form(GatewayRequest request) {
-        var form = new LinkedMultiValueMap<String, String>();
+        var form = new HiddenForm();
         form.add("store_id", storeId);
         form.add("store_passwd", storePassword);
         form.add("total_amount", request.amount().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
@@ -87,10 +98,12 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
         form.add("success_url", returnUrl);
         form.add("fail_url", returnUrl);
         form.add("cancel_url", returnUrl);
-        form.add("cus_name", request.customerName());
-        if (request.email() != null) form.add("cus_email", request.email());
-        form.add("cus_add1", request.addressLine());
-        form.add("cus_city", request.city());
+        form.add("cus_name", cut(request.customerName()));
+        if (request.email() != null && request.email().length() <= MAX_CUSTOMER_FIELD) {
+            form.add("cus_email", request.email());
+        }
+        form.add("cus_add1", cut(request.addressLine()));
+        form.add("cus_city", cut(request.city()));
         form.add("cus_country", "Bangladesh");
         form.add("cus_phone", request.mobile());
         form.add("shipping_method", "NO");
@@ -113,13 +126,14 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
         if (answer == null || !answer.isObject()) return new GatewayResult.Unknown();
         String outcome = text(answer, "status");
         if ("FAILED".equals(outcome)) return new GatewayResult.Refused();
-        String url = text(answer, "GatewayPageURL");
+        String raw = text(answer, "GatewayPageURL");
+        String url = raw == null ? null : raw.strip();
         String origin = url == null || url.length() > MAX_URL_LENGTH ? null : origin(url);
         if (!"SUCCESS".equals(outcome) || origin == null || !allowedOrigins.contains(origin)) {
             return new GatewayResult.Unknown();
         }
         String session = text(answer, "sessionkey");
-        return new GatewayResult.Opened(url, session != null && session.length() <= MAX_SESSION_LENGTH ? session : null);
+        return new GatewayResult.Opened(url, session != null && SESSION_KEY.matcher(session).matches() ? session : null);
     }
 
     /**
@@ -152,6 +166,21 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
             if (cause instanceof ConnectException) return true;
         }
         return false;
+    }
+
+    /** At most {@link #MAX_CUSTOMER_FIELD} characters, never splitting a surrogate pair. */
+    static String cut(String value) {
+        if (value == null || value.length() <= MAX_CUSTOMER_FIELD) return value;
+        int end = Character.isHighSurrogate(value.charAt(MAX_CUSTOMER_FIELD - 1)) ? MAX_CUSTOMER_FIELD - 1 : MAX_CUSTOMER_FIELD;
+        return value.substring(0, end);
+    }
+
+    /** A form whose {@code toString} prints no key or value: Spring logs the request body with it at {@code DEBUG}. */
+    static final class HiddenForm extends LinkedMultiValueMap<String, String> {
+        @Override
+        public String toString() {
+            return "SslCommerzForm[]";
+        }
     }
 
     private static String text(JsonNode answer, String field) {

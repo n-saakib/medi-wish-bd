@@ -24,7 +24,7 @@ import java.util.random.RandomGenerator;
  * ({@link PaymentRules#decide}) and, for a new attempt, commits it {@code INITIATING}; (2) one bounded gateway call
  * outside any transaction; (3) a short transaction records the outcome, fenced on {@code INITIATING}. If (3) fails the
  * attempt stays {@code INITIATING} (answered {@code VERIFYING} from then on) and the request fails. One {@code INFO}
- * line per gateway call holds only the outcome class and the duration; the request id comes from the MDC.
+ * line per initiation (impl 6.3) holds only the outcome class and the duration; the request id comes from the MDC.
  */
 @Service
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -63,13 +63,35 @@ class PaymentService {
     private record Step(StoredAttempt replay, UUID attemptId, GatewayRequest call) {}
 
     private PaymentOutcome start(Supplier<Optional<PayableOrder>> lock, StartPayment request) {
+        long started = System.nanoTime();
         String fingerprint = PaymentRules.fingerprint(request.expectedAmount());
-        Step step = decision.execute(status -> decide(lock, request, fingerprint));
-        if (step.replay() != null) {
-            var stored = step.replay();
-            return PaymentOutcome.of(stored.state(), stored.amount(), stored.gatewayUrl(), true);
+        String[] outcome = {"ERROR"};
+        try {
+            Step step = decision.execute(status -> decide(lock, request, fingerprint));
+            if (step.replay() != null) {
+                outcome[0] = "REPLAYED";
+                var stored = step.replay();
+                return PaymentOutcome.of(stored.state(), stored.amount(), stored.gatewayUrl(), true);
+            }
+            return open(step.attemptId(), step.call(), outcome);
+        } catch (RuntimeException failure) {
+            if (outcome[0].equals("ERROR")) outcome[0] = refusal(failure);
+            throw failure;
+        } finally {
+            LOGGER.info("payment.start outcome={} durationMs={}", outcome[0], (System.nanoTime() - started) / 1_000_000);
         }
-        return open(step.attemptId(), step.call());
+    }
+
+    /** The outcome class of a refusal before any gateway call; {@code ERROR} for anything else. */
+    private static String refusal(RuntimeException failure) {
+        return switch (failure) {
+            case OrderNotFoundException notFound -> "NOT_FOUND";
+            case PaymentConflictException conflict -> "CONFLICT";
+            case PaymentChangedException changed -> "CHANGED";
+            case PaymentInProgressException inProgress -> "IN_PROGRESS";
+            case PaymentUnavailableException unavailable -> "UNAVAILABLE";
+            default -> "ERROR";
+        };
     }
 
     private Step decide(Supplier<Optional<PayableOrder>> lock, StartPayment request, String fingerprint) {
@@ -102,26 +124,25 @@ class PaymentService {
         throw new IllegalStateException("No free merchant reference");
     }
 
-    private PaymentOutcome open(UUID attemptId, GatewayRequest call) {
-        long started = System.nanoTime();
+    /** Calls the gateway and records its outcome; {@code outcome[0]} receives the outcome class. */
+    private PaymentOutcome open(UUID attemptId, GatewayRequest call, String[] outcome) {
         GatewayResult result = gateway.open(call);
-        String outcome;
         AttemptState state;
         String url = null;
         String session = null;
         switch (result) {
             case GatewayResult.Opened opened -> {
-                outcome = "OPENED";
+                outcome[0] = "OPENED";
                 state = AttemptState.OPEN;
                 url = opened.gatewayUrl();
                 session = opened.sessionKey();
             }
             case GatewayResult.Refused refused -> {
-                outcome = "REFUSED";
+                outcome[0] = "REFUSED";
                 state = AttemptState.NOT_OPENED;
             }
             case GatewayResult.Unknown unknown -> {
-                outcome = "UNKNOWN";
+                outcome[0] = "UNKNOWN";
                 state = AttemptState.UNKNOWN;
             }
         }
@@ -131,19 +152,14 @@ class PaymentService {
             Integer recorded = record.execute(status -> attempts.record(attemptId, state, gatewayUrl, gatewaySession, now()));
             if (recorded == null || recorded != 1) throw new IllegalStateException("The attempt was not INITIATING");
         } catch (RuntimeException failure) {
-            log("RECORD_FAILED", started);
+            outcome[0] = "RECORD_FAILED";
             throw failure;
         }
-        log(outcome, started);
         if (state == AttemptState.NOT_OPENED) throw new PaymentUnavailableException();
         return PaymentOutcome.of(state, call.amount(), gatewayUrl, false);
     }
 
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
-    }
-
-    private static void log(String outcome, long started) {
-        LOGGER.info("payment.start outcome={} durationMs={}", outcome, (System.nanoTime() - started) / 1_000_000);
     }
 }

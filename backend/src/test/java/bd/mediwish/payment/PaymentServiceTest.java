@@ -140,7 +140,7 @@ class PaymentServiceTest {
         assertThat(calls).isEmpty();
         verify(attempts, never()).insert(any());
         verify(attempts, never()).record(any(), any(), any(), any(), any());
-        assertThat(log.list).isEmpty();
+        assertThat(outcomes()).containsExactly("NOT_FOUND", "CONFLICT", "IN_PROGRESS", "CHANGED");
         assertThat(transactions.active.get()).isZero();
     }
 
@@ -159,7 +159,7 @@ class PaymentServiceTest {
         assertThatThrownBy(() -> service.startForGuest(SCOPE, request)).isInstanceOf(PaymentUnavailableException.class);
         assertThat(calls).isEmpty();
         verify(attempts, never()).insert(any());
-        assertThat(log.list).isEmpty();
+        assertThat(outcomes()).containsExactly("REPLAYED", "REPLAYED", "REPLAYED", "UNAVAILABLE");
     }
 
     @Test
@@ -174,6 +174,7 @@ class PaymentServiceTest {
         when(attempts.insert(any())).thenReturn(0);
         assertThatThrownBy(() -> service.startForGuest(SCOPE, request)).isInstanceOf(IllegalStateException.class);
         assertThat(calls).hasSize(1);
+        assertThat(outcomes()).containsExactly("OPENED", "ERROR");
     }
 
     @Test
@@ -187,6 +188,14 @@ class PaymentServiceTest {
         assertThat(transactions.rolledBack.get()).as("only the throwing record rolls back").isEqualTo(1);
         assertThat(log.list).extracting(ILoggingEvent::getFormattedMessage)
                 .allMatch(line -> line.matches("payment\\.start outcome=RECORD_FAILED durationMs=\\d+"));
+    }
+
+    /** The outcome class of each {@code payment.start} line, which carries nothing else but the duration. */
+    private List<String> outcomes() {
+        return log.list.stream().map(ILoggingEvent::getFormattedMessage)
+                .peek(line -> assertThat(line).matches("payment\\.start outcome=[A-Z_]+ durationMs=\\d+"))
+                .map(line -> line.replaceFirst("payment\\.start outcome=(\\S+) .*", "$1"))
+                .toList();
     }
 
     private StoredAttempt stored(AttemptState state, String fingerprint) {

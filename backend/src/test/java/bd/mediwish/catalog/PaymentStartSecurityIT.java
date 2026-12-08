@@ -247,7 +247,7 @@ class PaymentStartSecurityIT {
         assertOutcomeLine(output, openedAnswer, "OPENED");
         assertOutcomeLine(output, failedAnswer, "REFUSED");
         assertOutcomeLine(output, unknownAnswer, "UNKNOWN");
-        assertOutcomeLine(output, missingAnswer, null);
+        assertOutcomeLine(output, missingAnswer, "NOT_FOUND");
 
         var stored = new ArrayList<String>(secretForms(opened.password()));
         stored.add(opened.guest().binding());
@@ -278,14 +278,13 @@ class PaymentStartSecurityIT {
     }
 
     /**
-     * The answer's request lines hold exactly one line with {@code outcome} (none when null) and no other outcome
-     * class.
+     * The answer's request lines hold exactly one line with {@code outcome} and no other outcome class.
      */
     private static void assertOutcomeLine(CapturedOutput output, HttpResponse<String> answer, String outcome) {
         String requestId = answer.headers().firstValue("X-Request-ID").orElseThrow();
         var lines = output.getAll().lines().filter(line -> line.contains(requestId)).toList();
         assertThat(lines).as("request lines").isNotEmpty();
-        for (String outcomeClass : List.of("OPENED", "REFUSED", "UNKNOWN", "RECORD_FAILED")) {
+        for (String outcomeClass : List.of("OPENED", "REFUSED", "UNKNOWN", "RECORD_FAILED", "NOT_FOUND")) {
             var pattern = Pattern.compile("\\b" + outcomeClass + "\\b");
             long count = lines.stream().filter(line -> pattern.matcher(line).find()).count();
             assertThat(count).as("lines with outcome class %s", outcomeClass)
