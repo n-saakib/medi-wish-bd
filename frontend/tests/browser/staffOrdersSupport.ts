@@ -263,13 +263,18 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   return detail;
 }
 
-/** A private staff answer: `status`, `no-store`, a request id, no cookie; returns the parsed body (unchecked). */
+/**
+ * A private staff answer: `status`, `no-store`, a request id, no cookie; returns the parsed body (unchecked). The one
+ * tolerated header is the API's existing clearing of an incoming `XSRF-TOKEN` (an `ApiSession` holds that cookie right
+ * after a refresh, and every Bearer-authenticated route expires it); it sets no value.
+ */
 export async function expectStaffJson(response: APIResponse | Response, status = 200): Promise<unknown> {
   expect(response.status(), 'staff Order answer status').toBe(status);
   const headers = response.headers();
   expect(headers['cache-control'] ?? '', 'Cache-Control').toMatch(/(^|[\s,])no-store($|[\s,])/);
   expect(headers['x-request-id'] ?? '', 'X-Request-ID').toMatch(/^[A-Za-z0-9_-]{1,64}$/);
-  expect(headers['set-cookie'], 'a staff Order answer sets no cookie').toBeUndefined();
+  const cookies = (headers['set-cookie'] ?? '').split('\n').filter((cookie) => cookie !== '');
+  expect(cookies.filter((cookie) => !/^XSRF-TOKEN=;/.test(cookie)), 'a staff Order answer sets no cookie').toEqual([]);
   return JSON.parse(await response.text()) as unknown;
 }
 
@@ -526,7 +531,9 @@ export function queueUi(page: Page) {
   const main = page.getByRole('main');
   const table = main.getByRole('table');
   const rowLink = (trackingNumber: string) => table.getByRole('link', { name: trackingNumber, exact: true });
-  const row = (trackingNumber: string) => table.getByRole('row').filter({ has: rowLink(trackingNumber) });
+  // `has` is resolved inside each row, so the inner locator starts at the page, not at the table.
+  const row = (trackingNumber: string) => table.getByRole('row')
+    .filter({ has: page.getByRole('link', { name: trackingNumber, exact: true }) });
   const cell = (trackingNumber: string, column: number) => row(trackingNumber).locator(':scope > td, :scope > th')
     .nth(column);
   const tab = (filter: QueueFilter) => main.getByRole('button', { name: staffOrdersCopy.tabs[filter], exact: true });

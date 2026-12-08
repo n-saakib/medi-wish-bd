@@ -218,6 +218,11 @@ describe('answers and queries', () => {
     await expect(expectStaffJson(fakeResponse(200, queue([])))).resolves.toEqual(queue([]));
     await expect(expectStaffJson(fakeResponse(200, {}, { 'cache-control': 'max-age=60' }))).rejects.toThrow();
     await expect(expectStaffJson(fakeResponse(200, {}, { 'set-cookie': 'a=b' }))).rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, {}, { 'set-cookie': 'XSRF-TOKEN=abc; Path=/api' }))).rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, {}, { 'set-cookie': 'XSRF-TOKEN=; Max-Age=0; Path=/api\nMW_REFRESH=x' })))
+      .rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, queue([]), { 'set-cookie': 'XSRF-TOKEN=; Max-Age=0; Path=/api' })))
+      .resolves.toEqual(queue([]));
     await expect(expectStaffJson(fakeResponse(409, { code: 'STALE_UPDATE' }), 409)).resolves.toEqual({ code: 'STALE_UPDATE' });
   });
 

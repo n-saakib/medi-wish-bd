@@ -401,7 +401,23 @@ Recorded 2026-12-08, when the specs were written test-first:
 
 Record each run here with the revision, date, commands and counts per file and browser. Keep environment blocks separate from failures.
 
-No browser or N-34-01 run yet: the feature is not implemented, so those cases fail at their positive controls by design. Static checks and the helper unit rows are run before each commit of the test code.
+**Focused story-close run, 2026-12-08, `c7fcba6` plus the two uncommitted test-helper fixes below.** Native Windows, cluster 55433 (UTF8), jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package`, ports 18115/3115 free (no `MEDI_WISH_TEST_PORT_SHIFT`). Playwright and `npm run verify` never ran together.
+
+| Command (from `frontend` unless noted) | Result |
+| --- | --- |
+| Backend, throwaway `TEST_DB_*` role (dropped afterwards, no `mw_%` schema left): `.\mvnw.cmd -o verify -Dspring-boot.repackage.skip=true -Dtest=StaffOrderRequestsTest,StaffOrderServiceTest,StaffOrderViewsTest,StaffOrderControllerTest,StaffOrderSecurityTest,ChannelRuleTest,OrderMessagesTest,NotificationStatusSecurityTest,OrderHistorySecurityTest,NotificationWorkerTest,SecurityConfigurationTest -Dit.test=StaffOrderIT,StaffOrderAccessIT,OrderConfirmationMigrationIT,StaffOrderPerformanceIT,OrderHistoryIT,OrderMigrationIT,OrderNotification*IT,OrderHistoryAccessIT` | 80 unit and 72 integration tests, 0 failed, `BUILD SUCCESS` |
+| `npx playwright test --grep "@t34"` (Chrome and Edge) | First run: 11 passed, 18 failed, 3 skipped (bug 1). After fixes: **29 passed, 3 skipped** (E2E-34-30 both browsers without `MEDI_WISH_DEMO_DIR`; E2E-34-06 Edge, Chrome-only by design) |
+| `npx playwright test staffRoles` | 116 passed |
+| `npx playwright test --grep "@t33\|@t25\|@t26"` | 51 passed, 3 skipped (E2E-33-30 demo both browsers; E2E-26-01 Edge, by design) |
+| `npx playwright test --grep "E2E-14-04\|E2E-16-09"` | 6 passed |
+| N-34-01 and `npm run probe` under `startTestApi` | 1 file, 2 passed, 0 skipped; liveness and readiness `up` |
+| `npx vitest run --project unit tests/staffOrdersSupport.test.ts tests/notificationStatus.test.ts tests/orderHistorySupport.test.ts`; `npx tsc --noEmit`; `npx eslint tests --max-warnings 0` | 3 files, 96 passed; clean; clean |
+| `npm run verify` | Before the fixes: lint, typecheck, 90 unit files / 2,227 tests, build passed. After the fixes: the same, 90 files / 2,227 tests (the new rows sit in an existing test), build passed |
+
+Bugs found (both in the test helper `tests/browser/staffOrdersSupport.ts`; no feature-code change):
+
+1. `queueUi(page).row` filtered table rows with `has: table.getByRole('link', …)`. Playwright resolves a `has` locator inside each row, so it looked for a table within the row and never matched: every `showRow` and cell check failed (E2E-34-01, 03, 05, 10, 12, 14, 15, 20, 21). Now `has: page.getByRole('link', …)`.
+2. `expectStaffJson` refused any `Set-Cookie`. Every Bearer-authenticated route (also `/api/user/me/orders`, `/profile`, `/addresses`, checked by a throwaway probe against the jar) answers an expired `XSRF-TOKEN=` when the caller sends that cookie, which an `ApiSession` holds right after its token refresh; E2E-34-03 hit it during a long page walk. Existing API behavior, not Ticket 34's, so the check now tolerates only that empty, expiring `XSRF-TOKEN` and still refuses any other cookie or a token with a value (three new rows in `tests/staffOrdersSupport.test.ts`). Ticket 33's `expectPrivateJson` has the same latent strictness; it did not fail here and is unchanged.
 
 ## Open items for the implementation plan
 
