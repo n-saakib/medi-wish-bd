@@ -9,4 +9,6 @@ Ticket 33 IT-1 (I1), real HTTP and PostgreSQL through `CheckoutApi` and `Account
 - **Snapshot (C3).** An Order with a discounted Medicine and an Equipment line through a saved address: its detail equals the placement answer's `placedAt` and `summary`, the stored lines and the saved address; `summary.items` is the sum of the line totals. After the Discount ends, the Product is repriced, renamed and deactivated, and the saved address is edited then deleted, the detail and list bodies are byte-identical.
 - **Closure (C9).** With the cart and next body prepared while `ACTIVE`, a `CLOSURE_REQUESTED` account reads byte-identical list and detail, and placement is `409 ACCOUNT_CLOSING`.
 
+- **Confirmed (Ticket 34 C13).** After a Moderator confirms K's Order through the staff route, K's detail and list item read `CONFIRMED`, the list item equal to its stored row.
+
 The static `page` and `detail` assertions (exact keys at every level, Tracking Number format, canonical id) are reused by IT-3 and P-1.

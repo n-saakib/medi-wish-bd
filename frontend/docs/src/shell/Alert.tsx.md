@@ -21,3 +21,7 @@ Alerts are rendered only when a message exists; pages do not keep empty alert re
 ## Verification
 
 The sign-in, registration and account tests assert alert roles, text and focus.
+
+## Ticket 34
+
+An optional `role` (`alert` | `status`) overrides the tone's default role. The staff Order detail uses it for a warn-toned stale notice and a success-toned "Your confirmation went through." that must be announced assertively (`role="alert"`, browser specs E2E-34). Without it the default is unchanged.

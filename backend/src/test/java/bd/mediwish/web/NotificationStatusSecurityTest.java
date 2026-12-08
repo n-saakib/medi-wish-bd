@@ -100,8 +100,11 @@ class NotificationStatusSecurityTest {
             var users = context.getBean(CurrentUserAuthentication.class);
             when(users.authenticate("actor")).thenReturn(actor("ADMIN"));
             mvc.perform(request(HttpMethod.GET, STATUS)).andExpect(status().isUnauthorized());
-            mvc.perform(request(HttpMethod.GET, STATUS).header("Authorization", "Bearer actor"))
-                    .andExpect(status().isUnauthorized());
+            // Ticket 34 V3: the path now matches the staff Order detail read GET /api/staff/orders/{orderId}, so a
+            // staff token passes authorization and reaches MVC (the real handler answers 404, StaffOrderIT).
+            int staffRead = mvc.perform(request(HttpMethod.GET, STATUS).header("Authorization", "Bearer actor"))
+                    .andReturn().getResponse().getStatus();
+            assertThat(staffRead).isNotIn(401, 403);
             for (HttpMethod method : new HttpMethod[] {HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH}) {
                 mvc.perform(json(request(method, STATUS), BODY).header("Authorization", "Bearer actor"))
                         .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));

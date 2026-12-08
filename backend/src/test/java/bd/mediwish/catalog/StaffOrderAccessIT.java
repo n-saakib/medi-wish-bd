@@ -1,0 +1,196 @@
+package bd.mediwish.catalog;
+
+import bd.mediwish.testsupport.ApiAssertions;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static bd.mediwish.catalog.CheckoutApi.STAFF_ORDERS;
+import static bd.mediwish.catalog.DiscountTestApi.object;
+import static bd.mediwish.catalog.StaffOrderIT.detail;
+import static bd.mediwish.catalog.StaffOrderIT.queue;
+import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
+import static bd.mediwish.testsupport.ApiAssertions.json;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
+ * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly four routes (V3);
+ * reads and confirms leave no Order data in the log (4.6).
+ */
+@Tag("integration")
+@Tag("regression")
+@ExtendWith(OutputCaptureExtension.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class StaffOrderAccessIT {
+    private DiscountTestApi api;
+    private CheckoutApi checkout;
+    private NotificationTestApi notifications;
+    private AccountCartApi carts;
+    private CatalogTestApi.Actor moderator;
+    private CatalogTestApi.Actor admin;
+
+    @BeforeAll
+    void seed() throws Exception {
+        api = DiscountTestApi.start(3, ControlledNotificationProviders.class);
+        checkout = new CheckoutApi(api);
+        notifications = new NotificationTestApi(checkout);
+        carts = new AccountCartApi(api);
+        moderator = api.actor("MODERATOR");
+        admin = checkout.admin();
+    }
+
+    @AfterAll
+    void close() throws Exception {
+        if (api != null) api.close();
+    }
+
+    @AfterEach
+    void drain() throws Exception { notifications.drain(); }
+
+    // IT-34-04: C3
+    @Test
+    void theStaffProjectionCarriesNoCustomerProfileAndIsTheSameForAdmin() throws Exception {
+        var customer = notifications.customer(true);
+        var saved = CheckoutApi.address();
+        saved.put("addressLine", "Saved " + PublicCatalogIT.token());
+        var address = new LinkedHashMap<String, Object>();
+        address.put("id", UUID.randomUUID());
+        address.put("label", "Saved label " + PublicCatalogIT.token());
+        address.putAll(saved);
+        address.put("isDefault", true);
+        assertThat(api.send("POST", OrderHistoryIT.ADDRESSES, customer.actor(), address).statusCode()).isEqualTo(201);
+        var order = notifications.accountOrder(customer.actor());
+        var other = notifications.accountOrder(customer.actor());
+        String id = orderId(order.tracking());
+
+        var secrets = new ArrayList<String>(List.of(customer.actor().userId().toString(), customer.actor().username(),
+                customer.email(), (String) address.get("label"), (String) saved.get("addressLine"), other.tracking(),
+                orderId(other.tracking())));
+        secrets.addAll(api.database().query("SELECT placement_id::text, request_fingerprint FROM orders WHERE id = ?::uuid",
+                row -> List.of(row.getString(1), row.getString(2)), id).getFirst());
+        if (!customer.mobile().equals(order.mobile())) secrets.add(customer.mobile());
+
+        var read = checkout.staffDetail(moderator, id);
+        assertThat(detail(read)).containsEntry("orderType", "ACCOUNT")
+                .containsEntry("delivery", object(order.body().get("address")));
+        assertOmits(read, secrets);
+        assertThat(checkout.staffDetail(admin, id).body()).isEqualTo(read.body());
+        var page = checkout.staffQueue(moderator, "");
+        queue(page);
+        assertOmits(page, List.of(customer.actor().userId().toString(), customer.actor().username(), customer.email()));
+        assertThat(checkout.staffQueue(admin, "").body()).isEqualTo(page.body());
+
+        var confirmed = checkout.staffConfirm(admin, id, Map.of("version", 0));
+        assertThat(detail(confirmed)).containsEntry("status", "CONFIRMED");
+        assertOmits(confirmed, secrets);
+        assertThat(checkout.staffDetail(moderator, id).body()).isEqualTo(confirmed.body());
+    }
+
+    // IT-34-04: C10
+    @Test
+    void onlyModeratorAndAdminReachTheRoutesAndADemotedModeratorIsSignedOut() throws Exception {
+        String id = orderId(notifications.guestOrder().tracking());
+        var rows = checkout.fingerprint();
+        for (String role : List.of("CUSTOMER", "DELIVERY_PERSON")) {
+            var actor = api.actor(role);
+            assertError(checkout.staffQueue(actor, ""), 403, "ACCESS_DENIED");
+            assertError(checkout.staffDetail(actor, id), 403, "ACCESS_DENIED");
+            assertError(checkout.staffConfirm(actor, id, Map.of("version", 0)), 403, "ACCESS_DENIED");
+        }
+        assertError(checkout.staffQueue(null, ""), 401, "AUTHENTICATION_REQUIRED");
+        assertError(checkout.staffDetail(null, id), 401, "AUTHENTICATION_REQUIRED");
+        assertError(checkout.staffConfirm(null, id, Map.of("version", 0)), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(checkout.fingerprint()).as("refused confirms write nothing").isEqualTo(rows);
+
+        var account = carts.register("MODERATOR");
+        var session = carts.signIn(account);
+        assertThat(session.role()).isEqualTo("MODERATOR");
+        queue(checkout.staffQueue(session, ""));
+        var user = json(api.send("GET", "/api/admin/users/" + account.userId(), admin, null));
+        assertThat(api.send("PUT", "/api/admin/users/" + account.userId() + "/roles", admin,
+                Map.of("role", "CUSTOMER", "rolesVersion", user.get("rolesVersion"))).statusCode()).isEqualTo(200);
+        assertError(checkout.staffQueue(session, ""), 401, "AUTHENTICATION_REQUIRED");
+        assertError(checkout.staffConfirm(session, id, Map.of("version", 0)), 401, "AUTHENTICATION_REQUIRED");
+        var demoted = carts.signIn(account);
+        assertThat(demoted.role()).isEqualTo("CUSTOMER");
+        assertError(checkout.staffDetail(demoted, id), 403, "ACCESS_DENIED");
+        assertThat(checkout.fingerprint()).isEqualTo(rows);
+    }
+
+    // IT-34-04: C11
+    @Test
+    void aModeratorStillCannotPriceDiscountOrAdministerUsers() throws Exception {
+        String product = checkout.product("10.00");
+        var pricing = new LinkedHashMap<String, Object>();
+        pricing.put("sellingPrice", "11.00");
+        pricing.put("mrp", null);
+        pricing.put("version", api.get(admin, product).get("version"));
+        assertError(api.send("PUT", "/api/staff/products/" + product + "/pricing", moderator, pricing), 403,
+                "ACCESS_DENIED");
+        assertError(api.send("GET", "/api/staff/discounts?status=ACTIVE&size=20", moderator, null), 403,
+                "ACCESS_DENIED");
+        assertError(api.send("POST", "/api/staff/discounts", moderator, DiscountTestApi.createBody(UUID.randomUUID(),
+                "PRODUCT", UUID.fromString(product), "FLAT", "1.00", DiscountTestApi.TODAY, null)), 403,
+                "ACCESS_DENIED");
+        assertError(api.send("GET", "/api/admin/users/" + moderator.userId(), moderator, null), 403, "ACCESS_DENIED");
+        assertError(api.send("POST", "/api/admin/users/search", moderator, Map.of("query", "x")), 403,
+                "ACCESS_DENIED");
+    }
+
+    // IT-34-04: V3 route inventory
+    @Test
+    void theStaffOrderRoutesAreExactlyTheFourKnownOnes() {
+        Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
+                .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
+                .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
+                .flatMap(info -> info.getPatternValues().stream().filter(path -> path.startsWith(STAFF_ORDERS))
+                        .flatMap(path -> info.getMethodsCondition().getMethods().stream()
+                                .map(method -> method.name() + " " + path)))
+                .collect(Collectors.toSet());
+        assertThat(routes).containsExactlyInAnyOrder("POST " + NotificationTestApi.STATUS, "GET " + STAFF_ORDERS,
+                "GET " + STAFF_ORDERS + "/{orderId}", "POST " + STAFF_ORDERS + "/{orderId}/confirm");
+    }
+
+    // IT-34-04: 4.6
+    @Test
+    void readsAndConfirmsLeaveNoOrderDataInTheLog(CapturedOutput output) throws Exception {
+        var guest = notifications.guestOrder();
+        String id = orderId(guest.tracking());
+        var shown = detail(checkout.staffDetail(moderator, id));
+        queue(checkout.staffQueue(moderator, "?status=PLACED"));
+        assertError(checkout.staffQueue(moderator, "?status=" + guest.tracking()), 400, "INVALID_REQUEST");
+        assertError(checkout.staffDetail(moderator, guest.tracking()), 404, "NOT_FOUND");
+        assertError(checkout.staffConfirm(moderator, id, Map.of("version", 7)), 409, "STALE_UPDATE");
+        assertThat(detail(checkout.staffConfirm(moderator, id, Map.of("version", 0)))).containsEntry("status",
+                "CONFIRMED");
+        assertError(checkout.staffConfirm(moderator, id, Map.of("version", 0)), 409, "STALE_UPDATE");
+
+        var secrets = new ArrayList<String>(List.of(id, guest.tracking()));
+        object(shown.get("delivery")).values().forEach(value -> secrets.add((String) value));
+        assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
+        ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
+    }
+
+    private String orderId(String tracking) throws Exception {
+        return api.database().single("SELECT id::text FROM orders WHERE tracking_number = ?", String.class, tracking);
+    }
+}

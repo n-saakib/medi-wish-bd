@@ -1,0 +1,10 @@
+# `tests/staffOrders.test.ts`
+
+Source: [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts)
+
+## Purpose
+
+Ticket 34 U-F1: unit coverage of the [staff Order boundary](../src/lib/staffOrders.ts.md) with `apiRoutes`, `staffOrderBody`/`staffOrderItem` and a recording `authenticatedFetch`.
+
+- Requests: the queue query is `?status=PLACED|CONFIRMED&page=N`, or `?page=N` for All; only contract keys are kept; another page number, a count mismatch and a Confirmed item on the Placed tab are `INVALID_RESPONSE`. Details are read by id; a `404` is `notFound` with its body read; a malformed id is `notFound` with no request; details for another id are refused. Confirm is a `POST` with `Content-Type: application/json` and body exactly `{"version":0}`; `409`, `404` and `403` keep only code and status. A 50-line detail over 16 KiB is accepted and a body over 64 KiB refused.
+- Projections: a Confirmed, review-pending guest Order with a null generic name and a deleted actor is accepted. Queue pages and details are refused for extra or missing keys, unknown type/status/review/payment, bad money, a negative version, a collected payment, no lines, a non-boolean review flag, an over-long generic name or actor, quantity 100, no history, a history not starting with Placed, 51 history entries and an extra delivery key.

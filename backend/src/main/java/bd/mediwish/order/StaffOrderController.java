@@ -1,0 +1,48 @@
+package bd.mediwish.order;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+import java.util.UUID;
+
+/**
+ * Ticket 34 staff routes (Admin and Moderator, authorized in {@code SecurityConfiguration}): the Order queue, one
+ * Order's details and its confirmation. The Order is named only by its UUID, never by Tracking Number; the actor of a
+ * confirmation is the principal.
+ */
+@RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class StaffOrderController {
+    private final StaffOrderService orders;
+
+    StaffOrderController(StaffOrderService orders) {
+        this.orders = orders;
+    }
+
+    @GetMapping("/api/staff/orders")
+    StaffOrderViews.QueuePage queue(@RequestParam MultiValueMap<String, String> query) {
+        var request = StaffOrderRequests.queue(query);
+        return orders.queue(request.status(), request.page());
+    }
+
+    @GetMapping("/api/staff/orders/{orderId}")
+    StaffOrderViews.OrderDetail order(@PathVariable String orderId) {
+        return orders.detail(StaffOrderRequests.orderId(orderId));
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail confirm(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                        @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        return orders.confirm(id, StaffOrderRequests.confirmVersion(body), actorId);
+    }
+}

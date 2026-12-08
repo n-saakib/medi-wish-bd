@@ -1,0 +1,447 @@
+package bd.mediwish.catalog;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+import java.net.http.HttpResponse;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static bd.mediwish.catalog.CheckoutApi.TRACKING;
+import static bd.mediwish.catalog.DiscountTestApi.TODAY;
+import static bd.mediwish.catalog.DiscountTestApi.items;
+import static bd.mediwish.catalog.DiscountTestApi.object;
+import static bd.mediwish.catalog.NotificationTestApi.t0;
+import static bd.mediwish.catalog.PublicCartQuoteIT.line;
+import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.json;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Ticket 34 IT-34-01..03 on real PostgreSQL with Orders placed over HTTP. Staff read every guest and account Order by
+ * status in pages of 20 (C1) and a detail built from the stored snapshot (C2); a confirm moves {@code PLACED} to
+ * {@code CONFIRMED} once, with one audit row and an {@code ORDER_CONFIRMED} outbox row only for an account with an
+ * email (C4); refused confirms write nothing (C5, C7); snapshots, review and payment stay as placed (C8, C9);
+ * malformed input is bounded (C14); a closing owner's Order is still confirmed (4.5). Two concurrent confirms make one
+ * transition and one email, also across a restart (C6, C12).
+ */
+@Tag("integration")
+@Tag("contract")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class StaffOrderIT {
+    private DiscountTestApi api;
+    private CheckoutApi checkout;
+    private NotificationTestApi notifications;
+    private CatalogTestApi.Actor moderator;
+    private CatalogTestApi.Actor admin;
+
+    @BeforeAll
+    void seed() throws Exception {
+        api = DiscountTestApi.start(3, ControlledNotificationProviders.class);
+        checkout = new CheckoutApi(api);
+        notifications = new NotificationTestApi(checkout);
+        moderator = api.actor("MODERATOR");
+        admin = checkout.admin();
+    }
+
+    @AfterAll
+    void close() throws Exception {
+        if (api != null) api.close();
+    }
+
+    @BeforeEach
+    void resetProviders() { ControlledNotificationProviders.reset(); }
+
+    // Every Order of a case is fanned out and sent before the next case, so batch limits never meet old rows.
+    @AfterEach
+    void drain() throws Exception { notifications.drain(); }
+
+    // IT-34-01: C1
+    @Test
+    void staffSeeEveryOrderByStatusInPagesOfTwenty() throws Exception {
+        var customer = notifications.customer(true);
+        String confirmed = orderId(notifications.accountOrder(customer.actor()).tracking());
+        for (int i = 0; i < 21; i++) notifications.accountOrder(customer.actor());
+        notifications.guestOrder();                        // the newest, so the All tab's page 0 shows both types
+        assertThat(checkout.staffConfirm(moderator, confirmed, Map.of("version", 0)).statusCode()).isEqualTo(200);
+
+        for (String status : new String[]{null, "PLACED", "CONFIRMED"}) {
+            long total = count(status);
+            String filter = status == null ? "" : "status=" + status;
+            for (int page = 0; page < 2; page++) {
+                String query = "?" + filter + (filter.isEmpty() ? "" : "&") + "page=" + page;
+                var answer = queue(checkout.staffQueue(moderator, query));
+                assertThat(answer).as(query).containsEntry("page", page).containsEntry("size", 20)
+                        .containsEntry("totalItems", (int) total);
+                assertThat(items(answer, "items")).as(query).isEqualTo(stored(status, page));
+                assertThat(checkout.staffQueue(admin, query).body()).as("Admin sees the same").isEqualTo(
+                        checkout.staffQueue(moderator, query).body());
+            }
+            assertThat(queue(checkout.staffQueue(moderator, "?" + filter))).as("no page means page 0")
+                    .isEqualTo(queue(checkout.staffQueue(moderator, "?" + filter + (filter.isEmpty() ? "" : "&")
+                            + "page=0")));
+            assertThat(queue(checkout.staffQueue(moderator, "?" + filter + (filter.isEmpty() ? "" : "&")
+                    + "page=999999999"))).isEqualTo(Map.of("items", List.of(), "page", 999_999_999, "size", 20,
+                    "totalItems", (int) total));
+        }
+        assertThat(count(null)).isGreaterThan(20);
+        assertThat(count("PLACED")).isGreaterThan(20);
+        assertThat(items(queue(checkout.staffQueue(moderator, "?status=CONFIRMED")), "items"))
+                .extracting(item -> item.get("id")).contains(confirmed);
+        assertThat(items(queue(checkout.staffQueue(moderator, "")), "items"))
+                .extracting(item -> item.get("orderType")).contains("GUEST", "ACCOUNT");
+    }
+
+    // IT-34-01: C2, C4 (guest: no outbox row), C8, C9
+    @Test
+    void aGuestOrderIsConfirmedOnceWithItsSnapshotReviewAndPaymentKept() throws Exception {
+        var medicine = checkout.listed("MEDICINE", "45.00", "50.00");
+        api.edit(admin, medicine, Map.of("requireValidation", true));
+        String equipment = checkout.product("12.50");
+        var lines = List.of(line(medicine.get("id"), 2), line(equipment, 1));
+        var address = CheckoutApi.address();
+        var answer = object(CheckoutApi.placed(checkout.placeGuest(checkout.guest(),
+                CheckoutApi.body(UUID.randomUUID(), lines, address, checkout.expectedTotal(lines))), 201, true)
+                .get("order"));
+        String tracking = (String) answer.get("trackingNumber");
+        String id = orderId(tracking);
+
+        var shown = detail(checkout.staffDetail(moderator, id));
+        assertThat(shown).containsEntry("id", id).containsEntry("trackingNumber", tracking).containsEntry("version", 0)
+                .containsEntry("orderType", "GUEST").containsEntry("status", "PLACED")
+                .containsEntry("review", "PENDING")
+                .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"))
+                .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", answer.get("summary"))
+                .containsEntry("delivery", address)
+                .containsEntry("history", List.of(entry("PLACED", (String) answer.get("placedAt"), null)));
+        assertThat(items(shown, "lines")).isEqualTo(storedLines(id));
+        assertThat(items(shown, "lines")).extracting(l -> l.get("requiresReview")).containsExactly(true, false);
+        assertThat(checkout.staffDetail(admin, id).body()).as("Admin sees the same")
+                .isEqualTo(checkout.staffDetail(moderator, id).body());
+        var snapshot = snapshot(id);
+
+        var confirm = checkout.staffConfirm(moderator, id, Map.of("version", 0));
+        var confirmed = detail(confirm);
+        var audit = audit(id);
+        assertThat(audit).singleElement().satisfies(row -> {
+            assertThat(row).containsEntry("from", "PLACED").containsEntry("to", "CONFIRMED")
+                    .containsEntry("version", 1L).containsEntry("actor", moderator.userId().toString())
+                    .containsEntry("requestId", confirm.headers().firstValue("X-Request-ID").orElseThrow());
+        });
+        assertThat(confirmed).containsEntry("version", 1).containsEntry("status", "CONFIRMED")
+                .containsEntry("review", "PENDING")
+                .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"))
+                .containsEntry("history", List.of(entry("PLACED", (String) answer.get("placedAt"), null),
+                        entry("CONFIRMED", (String) audit.getFirst().get("at"), moderator.username())));
+        var unchanged = new LinkedHashMap<>(confirmed);
+        unchanged.keySet().removeAll(List.of("version", "status", "history"));
+        var before = new LinkedHashMap<>(shown);
+        before.keySet().removeAll(List.of("version", "status", "history"));
+        assertThat(unchanged).isEqualTo(before);
+        assertThat(checkout.staffDetail(moderator, id).body()).isEqualTo(confirm.body());
+        assertThat(snapshot(id)).as("C8: only status and version changed").isEqualTo(snapshot);
+        assertThat(confirmations(id)).as("C4: no confirmation intent for a guest").isZero();
+        assertThat(items(queue(checkout.staffQueue(moderator, "?status=CONFIRMED")), "items"))
+                .filteredOn(item -> id.equals(item.get("id"))).singleElement()
+                .satisfies(item -> assertThat(item).containsEntry("status", "CONFIRMED")
+                        .containsEntry("review", "PENDING"));
+    }
+
+    // IT-34-01: C4 (account with and without an email), C5
+    @Test
+    void onlyAnAccountWithAnEmailGetsAConfirmationAndARepeatIsRefused() throws Exception {
+        var withEmail = notifications.customer(true);
+        String emailed = orderId(notifications.accountOrder(withEmail.actor()).tracking());
+        var withoutEmail = notifications.customer(false);
+        String silent = orderId(notifications.accountOrder(withoutEmail.actor()).tracking());
+
+        var confirmed = detail(checkout.staffConfirm(admin, emailed, Map.of("version", 0)));
+        assertThat(confirmed).containsEntry("orderType", "ACCOUNT").containsEntry("status", "CONFIRMED")
+                .containsEntry("version", 1).containsEntry("review", "NOT_REQUIRED");
+        assertThat(object(items(confirmed, "history").get(1))).containsEntry("actor", admin.username());
+        assertThat(confirmations(emailed)).isOne();
+        assertThat(api.database().single("SELECT e.created_at = c.occurred_at FROM outbox_events e "
+                + "JOIN order_status_changes c ON c.order_id = e.order_id WHERE e.order_id = ?::uuid "
+                + "AND e.event_type = 'ORDER_CONFIRMED'", Boolean.class, emailed)).isTrue();
+        assertThat(detail(checkout.staffConfirm(moderator, silent, Map.of("version", 0))))
+                .containsEntry("status", "CONFIRMED");
+        assertThat(confirmations(silent)).as("no email: no confirmation intent").isZero();
+        assertThat(audit(silent)).hasSize(1);
+
+        // C5: the current version of an Order that is no longer PLACED, and the version it was placed with.
+        var rows = rows();
+        for (int version : new int[]{1, 0}) {
+            assertError(checkout.staffConfirm(moderator, emailed, Map.of("version", version)), 409, "STALE_UPDATE");
+        }
+        assertError(checkout.staffConfirm(moderator, silent, Map.of("version", 1)), 409, "STALE_UPDATE");
+        assertThat(rows()).as("refused confirms write nothing").isEqualTo(rows);
+    }
+
+    // IT-34-01: C14 and D2
+    @Test
+    void malformedQueriesIdsAndBodiesAreBounded() throws Exception {
+        String id = orderId(notifications.guestOrder().tracking());
+        for (String bad : List.of("?status=placed", "?status=", "?status=CANCELLED", "?status=PLACED&status=PLACED",
+                "?page=01", "?page=-1", "?page=", "?page=1000000000", "?page=0&page=1", "?size=20", "?sort=placedAt",
+                "?status=PLACED&page=1&extra=1")) {
+            assertError(checkout.staffQueue(moderator, bad), 400, "INVALID_REQUEST");
+        }
+        for (String path : List.of(UUID.randomUUID().toString(), id.toUpperCase(), "not-a-uuid", "notification-status",
+                id.replace("-", ""))) {
+            assertError(checkout.staffDetail(moderator, path), 404, "NOT_FOUND");
+            assertError(checkout.staffConfirm(moderator, path, Map.of("version", 0)), 404, "NOT_FOUND");
+        }
+        var rows = rows();
+        for (String body : List.of("{}", "{\"version\":\"0\"}", "{\"version\":-1}", "{\"version\":0.5}",
+                "{\"version\":1e0}", "{\"version\":0,\"x\":1}", "{\"version\":null}", "{\"version\":9007199254740992}",
+                "[0]", "0", "null", "not json", "{\"version\":0", "{\"version\":" + "1".repeat(20) + "}",
+                "{\"version\":0,\"pad\":\"" + "x".repeat(17_000) + "\"}")) {
+            assertError(checkout.staffConfirm(moderator, id, body), 400, "INVALID_REQUEST");
+        }
+        assertError(api.application().send("POST", CheckoutApi.STAFF_ORDERS + "/" + id + "/confirm",
+                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "application/json"), ""), 400,
+                "INVALID_REQUEST");
+        assertError(api.application().send("POST", CheckoutApi.STAFF_ORDERS + "/" + id + "/confirm",
+                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "text/plain"),
+                "{\"version\":0}"), 415, "INVALID_REQUEST");
+        assertThat(rows()).as("refused confirms write nothing").isEqualTo(rows);
+        assertThat(detail(checkout.staffDetail(moderator, id))).containsEntry("status", "PLACED");
+    }
+
+    // IT-34-01: section 4.5, a closing owner's Order is still reviewed and confirmed
+    @Test
+    void aClosingOwnersOrderIsListedReadAndConfirmed() throws Exception {
+        var customer = notifications.customer(true);
+        String id = orderId(notifications.accountOrder(customer.actor()).tracking());
+        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
+                customer.actor().userId())).isOne();
+        try {
+            assertThat(items(queue(checkout.staffQueue(moderator, "")), "items")).extracting(item -> item.get("id"))
+                    .contains(id);
+            assertThat(detail(checkout.staffDetail(moderator, id))).containsEntry("status", "PLACED");
+            assertThat(detail(checkout.staffConfirm(moderator, id, Map.of("version", 0))))
+                    .containsEntry("status", "CONFIRMED");
+        } finally {
+            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.actor().userId());
+        }
+    }
+
+    // IT-34-02: C6, C12, and the restart case
+    @Test
+    void twoConcurrentConfirmsMakeOneTransitionAndOneEmailAlsoAcrossARestart() throws Exception {
+        var customer = notifications.customer(true);
+        String tracking = notifications.accountOrder(customer.actor()).tracking();
+        String id = orderId(tracking);
+
+        var start = new CountDownLatch(1);
+        var answers = new ArrayList<HttpResponse<String>>();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var futures = new ArrayList<Future<HttpResponse<String>>>();
+            for (var actor : List.of(moderator, admin)) {
+                futures.add(pool.submit(() -> {
+                    assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                    return checkout.staffConfirm(actor, id, Map.of("version", 0));
+                }));
+            }
+            start.countDown();
+            for (var future : futures) answers.add(future.get(30, TimeUnit.SECONDS));
+        }
+        assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+        assertError(answers.stream().filter(a -> a.statusCode() == 409).findFirst().orElseThrow(), 409,
+                "STALE_UPDATE");
+        assertThat(audit(id)).hasSize(1);
+        assertThat(confirmations(id)).isOne();
+
+        notifications.runOnce(t0());
+        assertConfirmationEmail(tracking, customer.email());
+
+        var later = notifications.customer(true);
+        String laterTracking = notifications.accountOrder(later.actor()).tracking();
+        notifications.runOnce(t0());                       // the placement messages go before the restart
+        ControlledNotificationProviders.reset();
+        assertThat(checkout.staffConfirm(moderator, orderId(laterTracking), Map.of("version", 0)).statusCode())
+                .isEqualTo(200);
+        api.restart(TODAY);
+        assertThat(NotificationTestApi.deliveries(api.database(), laterTracking, "ORDER_CONFIRMED"))
+                .as("still pending fan-out after the restart").isEmpty();
+        notifications.runOnce(t0());
+        assertConfirmationEmail(laterTracking, later.email());
+        assertThat(ControlledNotificationProviders.calls()).hasSize(1);
+    }
+
+    // IT-34-03: C7
+    @Test
+    void aFailureAfterTheStatusUpdateRollsBackEveryWrite() throws Exception {
+        var customer = notifications.customer(true);
+        String id = orderId(notifications.accountOrder(customer.actor()).tracking());
+        UUID seeded = UUID.randomUUID();
+        api.database().update("INSERT INTO outbox_events (id, event_type, order_id, created_at) "
+                + "VALUES (?, 'ORDER_CONFIRMED', ?::uuid, now())", seeded, id);
+        try {
+            var rows = rows();
+            assertError(checkout.staffConfirm(moderator, id, Map.of("version", 0)), 500, "INTERNAL_ERROR");
+            assertThat(rows()).as("status, version and audit rolled back").isEqualTo(rows);
+            assertThat(audit(id)).isEmpty();
+        } finally {
+            api.database().update("DELETE FROM outbox_events WHERE id = ?", seeded);
+        }
+        assertThat(detail(checkout.staffConfirm(moderator, id, Map.of("version", 0))))
+                .containsEntry("status", "CONFIRMED").containsEntry("version", 1);
+    }
+
+    private void assertConfirmationEmail(String tracking, String email) throws Exception {
+        var deliveries = NotificationTestApi.deliveries(api.database(), tracking, "ORDER_CONFIRMED");
+        assertThat(deliveries).as("one EMAIL delivery, no SMS").singleElement().satisfies(delivery -> {
+            assertThat(delivery.channel()).isEqualTo("EMAIL");
+            assertThat(delivery.state()).isEqualTo("SENT");
+            assertThat(delivery.attempts()).isOne();
+        });
+        assertThat(ControlledNotificationProviders.calls(deliveries.getFirst().dedupeKey())).singleElement()
+                .satisfies(call -> {
+                    assertThat(call.channel()).isEqualTo("EMAIL");
+                    assertThat(call.recipient()).isEqualTo(email);
+                    assertThat(call.subject()).isEqualTo("Your Medi Wish order " + tracking + " is confirmed");
+                    assertThat(call.text()).isEqualTo("Medi Wish: your order " + tracking
+                            + " is confirmed and is being prepared for delivery.");
+                });
+    }
+
+    private String orderId(String tracking) throws Exception {
+        return api.database().single("SELECT id::text FROM orders WHERE tracking_number = ?", String.class, tracking);
+    }
+
+    private long count(String status) throws Exception {
+        return status == null ? api.database().single("SELECT count(*) FROM orders", Long.class)
+                : api.database().single("SELECT count(*) FROM orders WHERE status = ?", Long.class, status);
+    }
+
+    /** The queue items the stored rows should produce, in the D10 order. */
+    private List<Map<String, Object>> stored(String status, int page) throws Exception {
+        String direction = "PLACED".equals(status) ? "ASC" : "DESC";
+        String where = status == null ? "" : "WHERE o.status = '" + status + "' ";
+        return api.database().query("SELECT o.id::text, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, "
+                + "o.status, EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation), "
+                + "o.payment_method, o.original_total::text FROM orders o " + where
+                + "ORDER BY o.placed_at " + direction + ", o.id " + direction + " LIMIT 20 OFFSET " + page * 20, row -> {
+                    var item = new LinkedHashMap<String, Object>();
+                    item.put("id", row.getString(1));
+                    item.put("trackingNumber", row.getString(2));
+                    item.put("placedAt", row.getObject(3, OffsetDateTime.class).toInstant().toString());
+                    item.put("orderType", row.getBoolean(4) ? "GUEST" : "ACCOUNT");
+                    item.put("status", row.getString(5));
+                    item.put("review", row.getBoolean(6) ? "PENDING" : "NOT_REQUIRED");
+                    item.put("paymentMethod", row.getString(7));
+                    item.put("total", row.getString(8));
+                    return (Map<String, Object>) item;
+                });
+    }
+
+    private List<Map<String, Object>> storedLines(String id) throws Exception {
+        return api.database().query("SELECT name, generic_name, sale_unit, quantity, unit_price::text, "
+                + "line_total::text, require_validation FROM order_lines WHERE order_id = ?::uuid ORDER BY line_number",
+                row -> {
+                    var line = new LinkedHashMap<String, Object>();
+                    line.put("name", row.getString(1));
+                    line.put("genericName", row.getString(2));
+                    line.put("saleUnit", row.getString(3));
+                    line.put("quantity", row.getInt(4));
+                    line.put("unitPrice", row.getString(5));
+                    line.put("lineTotal", row.getString(6));
+                    line.put("requiresReview", row.getBoolean(7));
+                    return (Map<String, Object>) line;
+                }, id);
+    }
+
+    /** The Order's row without status and version, and its lines: what a confirm must never change. */
+    private List<String> snapshot(String id) throws Exception {
+        var rows = new ArrayList<String>(api.database().query("SELECT (to_jsonb(r) - 'status' - 'version')::text "
+                + "FROM orders r WHERE id = ?::uuid", row -> row.getString(1), id));
+        rows.addAll(api.database().query("SELECT r::text FROM order_lines r WHERE order_id = ?::uuid ORDER BY r::text",
+                row -> row.getString(1), id));
+        return rows;
+    }
+
+    /** Every Ticket 25 row plus every audit row: equal values mean nothing was written. */
+    private List<String> rows() throws Exception {
+        var rows = new ArrayList<>(checkout.fingerprint());
+        rows.addAll(api.database().query("SELECT r::text FROM order_status_changes r ORDER BY r::text",
+                row -> row.getString(1)));
+        return rows;
+    }
+
+    private List<Map<String, Object>> audit(String id) throws Exception {
+        return api.database().query("SELECT from_status, to_status, order_version, actor_user_id::text, request_id, "
+                + "occurred_at FROM order_status_changes WHERE order_id = ?::uuid ORDER BY order_version", row -> {
+                    var audit = new LinkedHashMap<String, Object>();
+                    audit.put("from", row.getString(1));
+                    audit.put("to", row.getString(2));
+                    audit.put("version", row.getLong(3));
+                    audit.put("actor", row.getString(4));
+                    audit.put("requestId", row.getString(5));
+                    audit.put("at", row.getObject(6, OffsetDateTime.class).toInstant().toString());
+                    return (Map<String, Object>) audit;
+                }, id);
+    }
+
+    private long confirmations(String id) throws Exception {
+        return api.database().single("SELECT count(*) FROM outbox_events WHERE order_id = ?::uuid "
+                + "AND event_type = 'ORDER_CONFIRMED'", Long.class, id);
+    }
+
+    private static Map<String, Object> entry(String status, String at, String actor) {
+        var entry = new LinkedHashMap<String, Object>();
+        entry.put("status", status);
+        entry.put("at", at);
+        entry.put("actor", actor);
+        return entry;
+    }
+
+    /** A {@code 200} queue page: exactly the contract keys, each item exactly its eight keys. */
+    static Map<String, Object> queue(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("queue status").isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var body = json(response);
+        assertThat(body.keySet()).containsExactly("items", "page", "size", "totalItems");
+        for (var item : items(body, "items")) {
+            assertThat(item.keySet()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
+                    "review", "paymentMethod", "total");
+            assertThat((String) item.get("trackingNumber")).matches(TRACKING);
+        }
+        return body;
+    }
+
+    /** A {@code 200} detail: exactly the contract keys at every level. */
+    static Map<String, Object> detail(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("detail status").isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var body = json(response);
+        assertThat(body.keySet()).containsExactly("id", "trackingNumber", "version", "orderType", "status", "review",
+                "payment", "placedAt", "lines", "summary", "delivery", "history");
+        assertThat((String) body.get("trackingNumber")).matches(TRACKING);
+        assertThat(object(body.get("payment")).keySet()).containsExactly("method", "state");
+        for (var line : items(body, "lines")) {
+            assertThat(line.keySet()).containsExactly("name", "genericName", "saleUnit", "quantity", "unitPrice",
+                    "lineTotal", "requiresReview");
+        }
+        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
+        assertThat(object(body.get("delivery")).keySet())
+                .containsExactly("recipientName", "mobile", "addressLine", "city");
+        for (var entry : items(body, "history")) assertThat(entry.keySet()).containsExactly("status", "at", "actor");
+        return body;
+    }
+}

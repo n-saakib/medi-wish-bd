@@ -23,3 +23,7 @@ The staff dashboard (`staff-dashboard.html`) and full staff navigation belong to
 ## Ticket 16
 
 The Discounts link to /staff/discounts is available only to Admin staff, alongside the established Product/Category navigation.
+
+## Ticket 34
+
+An **Orders** link to [`/staff/orders`](../staffOrders/StaffOrderList.tsx.md) is the first link of `Staff pages` for Admin and Moderator (plan §8). The staff header gets no Orders link.

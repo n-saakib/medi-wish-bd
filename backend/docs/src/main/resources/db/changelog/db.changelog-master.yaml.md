@@ -109,3 +109,13 @@ No raw binding cookie value or plain guest password is stored. `OrderMigrationIT
 - Partial indexes `ix_notification_deliveries_due (next_attempt_at) WHERE state = 'PENDING'` and `ix_notification_deliveries_lease (claimed_until) WHERE state = 'SENDING'` serve the claim and lease recovery.
 
 No recipient, message text or rendered payload is stored. `OrderNotificationMigrationIT` proves the empty and upgrade paths and the constraints.
+
+## Ticket 34 Order confirmation (034)
+
+`034-order-confirmation` (raw SQL, after `026-notification-deliveries`) changes `orders` and `outbox_events` in place and adds one forward-only table. Existing rows are kept; every existing Order gets `version = 0`.
+
+- `orders`: new `version BIGINT NOT NULL DEFAULT 0` (`ck_orders_version >= 0`), the optimistic version a staff confirm must carry; `ck_orders_status` widened to `PLACED`, `CONFIRMED`; index `ix_orders_status_placed (status, placed_at, id)` serves both filtered queue tabs in either direction.
+- `outbox_events`: `ck_outbox_events_type` widened to `ORDER_PLACED`, `ORDER_CONFIRMED`; the existing `uk_outbox_events_order (order_id, event_type)` makes at most one confirmation intent per Order a database fact.
+- `order_status_changes`: one audit row per transition. `id` UUID primary key; `order_id` FK `orders`; `from_status`, `to_status` (`ck_order_status_changes_transition`: only `PLACED` to `CONFIRMED`; later tickets widen it); `order_version` (the version after the change, `> 0`, `uk_order_status_changes_version (order_id, order_version)`); `actor_user_id` FK `users` `ON DELETE SET NULL`; `occurred_at`; `request_id VARCHAR(64)`. No note or reason column.
+
+`OrderConfirmationMigrationIT` proves the empty and upgrade paths, a no-op rerun and every constraint.

@@ -129,6 +129,7 @@
     "username": "Username",
     "roles": "Roles",
     "superAdmin": "Super Admin",
+    "orders": "Orders",
     "products": "Products",
     "categories": "Categories",
     "roleNames": {
@@ -730,7 +731,8 @@
     "next": "Next",
     "pageStatus": "Page {page} of {pages}",
     "status": {
-      "PLACED": "Placed"
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed"
     },
     "detailTitle": "Order details",
     "backToOrders": "My orders",
@@ -747,5 +749,82 @@
     "notFoundTitle": "Order not found",
     "notFound": "We couldn't find this order.",
     "retry": "Try again"
+  },
+  "staffOrders": {
+    "title": "Orders",
+    "detailTitle": "Order details",
+    "loading": "Loading orders…",
+    "loadingDetail": "Loading the order…",
+    "filterLabel": "Order status",
+    "tabs": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed",
+      "ALL": "All"
+    },
+    "caption": {
+      "PLACED": "Placed orders, oldest first",
+      "CONFIRMED": "Confirmed orders, newest first",
+      "ALL": "All orders, newest first"
+    },
+    "colOrder": "Order",
+    "colType": "Type",
+    "colStatus": "Status",
+    "colReview": "Review",
+    "colPayment": "Payment",
+    "colTotal": "Total",
+    "status": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed"
+    },
+    "review": {
+      "PENDING": "Review pending",
+      "NOT_REQUIRED": "Not needed"
+    },
+    "type": {
+      "GUEST": "Guest",
+      "ACCOUNT": "Account"
+    },
+    "cod": "COD",
+    "showing": "Showing {start}–{end} of {total}",
+    "emptyPage": "No orders on this page.",
+    "previous": "Previous",
+    "next": "Next",
+    "empty": {
+      "PLACED": "No placed orders.",
+      "CONFIRMED": "No confirmed orders.",
+      "ALL": "No orders yet."
+    },
+    "retry": "Try again",
+    "breadcrumb": "Breadcrumb",
+    "meta": "Placed {date} · Cash on Delivery",
+    "confirm": "Confirm order",
+    "dialogTitle": "Confirm this order?",
+    "dialogBody": "You have checked that every product can be supplied and that the payment arrangement is in order. Cash on Delivery stays uncollected until delivery.",
+    "cancel": "Cancel",
+    "productsLabel": "Products",
+    "requiresReview": "Requires review",
+    "lineMeta": "{saleUnit} · {quantity} × {unitPrice}",
+    "items": "Items",
+    "saving": "Saving",
+    "delivery": "Delivery",
+    "total": "Total",
+    "deliveryDetails": "Delivery details",
+    "recipient": "Recipient",
+    "mobile": "Mobile",
+    "address": "Address",
+    "city": "City",
+    "payment": "Payment",
+    "paymentState": "Cash on Delivery · not collected",
+    "history": "History",
+    "historyEntry": {
+      "PLACED": "Placed · {time}",
+      "CONFIRMED": "Confirmed · {time} · {actor}"
+    },
+    "formerStaff": "Staff",
+    "confirmed": "Order confirmed.",
+    "stale": "This order changed after you opened it. The latest version is shown.",
+    "confirmWentThrough": "Your confirmation went through.",
+    "notFoundTitle": "Order not found",
+    "notFound": "This order can’t be found."
   }
 }

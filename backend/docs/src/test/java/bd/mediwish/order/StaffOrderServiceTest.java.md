@@ -1,0 +1,5 @@
+# `StaffOrderServiceTest.java`
+
+Source: [`src/test/java/bd/mediwish/order/StaffOrderServiceTest.java`](../../../../../../../src/test/java/bd/mediwish/order/StaffOrderServiceTest.java)
+
+Ticket 34 U-B2 (and the outbox half of U-B4's C4) for [`StaffOrderService`](../../../../../main/java/bd/mediwish/order/StaffOrderService.java.md) over a mocked repository and a fixed `Clock` at a nanosecond instant: the queue reads the count then the page with a `long` offset, and skips the page past the end; the detail is the header with its lines and history; an absent Order is `404` and a version mismatch or an Order no longer `PLACED` is stale, each with no write; a confirm writes, in order, the status, one audit row (actor, version + 1, the microsecond-truncated time, the MDC request id) and one outbox row for an account with an email, then re-reads; a guest or no-email Order gets no outbox row. 7 tests.

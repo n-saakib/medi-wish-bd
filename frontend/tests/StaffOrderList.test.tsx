@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StaffOrderList } from '../src/staffOrders/StaffOrderList';
+import { apiErrorResponse, deferred, restoredCustomer, restoredStaff, staffOrderBody, staffOrderItem } from './fakeApi';
+import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/orders' }));
+vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
+  createElement('a', { href, ...props }, children) }));
+
+beforeEach(() => router.replace.mockClear());
+afterEach(unmountAll);
+
+const placed = Array.from({ length: 23 }, (_, index) => staffOrderItem(staffOrderBody(index + 1)));
+const confirmed = { ...staffOrderItem(staffOrderBody(40)), orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING' };
+
+/** Answers each queue request from `answer(status, page)`; `status` is null for All. */
+async function mount(answer: (status: string | null, page: number) => Response | Promise<Response>, restored: unknown = restoredStaff) {
+  const queries: string[] = [];
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue(restored),
+    authenticatedFetch: async (path, _init, read) => {
+      const url = new URL(path, 'https://api.example.test');
+      queries.push(url.search);
+      return read(await answer(url.searchParams.get('status'), Number(url.searchParams.get('page'))));
+    },
+  });
+  const view = await renderWithSession(createElement(StaffOrderList), source);
+  await settle();
+  return { view, queries };
+}
+
+/** A queue of `orders`, 20 per page. */
+const queue = (orders: unknown[]) => (_: string | null, page: number) =>
+  Response.json({ items: orders.slice(page * 20, page * 20 + 20), page, size: 20, totalItems: orders.length });
+
+const button = (view: HTMLElement, name: string) =>
+  [...view.querySelectorAll('button')].find((candidate) => candidate.textContent === name) as HTMLButtonElement;
+const cells = (row: Element) => [...row.querySelectorAll('td')].map((cell) => cell.textContent);
+const click = async (target: HTMLElement) => { await act(async () => { target.focus(); target.click(); }); await settle(); };
+
+describe('Staff Order queue (U-F2)', () => {
+  it('opens on Placed page 1 with one Tracking Number link per row and the range', async () => {
+    const { view, queries } = await mount(queue(placed));
+    expect(queries).toEqual(['?status=PLACED&page=0']);
+    expect(requiredElement(view, 'h1').textContent).toBe('Orders');
+    expect(button(view, 'Placed').getAttribute('aria-pressed')).toBe('true');
+    expect(button(view, 'All').getAttribute('aria-pressed')).toBe('false');
+    expect(requiredElement(view, 'caption').textContent).toBe('Placed orders, oldest first');
+    expect([...view.querySelectorAll('th')].map((header) => header.textContent))
+      .toEqual(['Order', 'Type', 'Status', 'Review', 'Payment', 'Total']);
+    const rows = [...view.querySelectorAll('tbody tr')];
+    expect(rows).toHaveLength(20);
+    const links = rows[0].querySelectorAll('a');
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toBe(placed[0].trackingNumber);
+    expect(links[0].getAttribute('href')).toBe(`/staff/orders/${placed[0].id}`);
+    expect(cells(rows[0])).toEqual([`${placed[0].trackingNumber}6 Dec 2026, 3:15 pm`, 'Account', 'Placed', 'Not needed', 'COD', '৳71.25']);
+    expect(requiredElement(view, '.pager [aria-live]').textContent).toBe('Showing 1–20 of 23');
+    expect(button(view, 'Previous').disabled).toBe(true);
+    expect(button(view, 'Next').disabled).toBe(false);
+  });
+
+  it('turns pages and keeps the pager', async () => {
+    const { view, queries } = await mount(queue(placed));
+    await click(button(view, 'Next'));
+    expect(queries.at(-1)).toBe('?status=PLACED&page=1');
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(requiredElement(view, '.pager [aria-live]').textContent).toBe('Showing 21–23 of 23');
+    expect(button(view, 'Next').disabled).toBe(true);
+    await click(button(view, 'Previous'));
+    expect(queries.at(-1)).toBe('?status=PLACED&page=0');
+  });
+
+  it('shows a Confirmed guest Order with a pending review on the Confirmed and All tabs', async () => {
+    const { view, queries } = await mount((status) => queue(status === 'PLACED' ? placed : [confirmed])(status, 0));
+    await click(button(view, 'Confirmed'));
+    expect(button(view, 'Confirmed').getAttribute('aria-pressed')).toBe('true');
+    expect(cells(requiredElement(view, 'tbody tr')).slice(1, 4)).toEqual(['Guest', 'Confirmed', 'Review pending']);
+    await click(button(view, 'All'));
+    expect(queries).toEqual(['?status=PLACED&page=0', '?status=CONFIRMED&page=0', '?page=0']);
+    expect(requiredElement(view, 'caption').textContent).toBe('All orders, newest first');
+  });
+
+  it.each([
+    ['Placed', 'No placed orders.'],
+    ['Confirmed', 'No confirmed orders.'],
+    ['All', 'No orders yet.'],
+  ])('shows the %s tab empty state with no table or pager', async (tab, copy) => {
+    const { view } = await mount(queue([]));
+    await click(button(view, tab));
+    expect(requiredElement(view, 'p.card').textContent).toBe(copy);
+    expect(view.querySelector('table')).toBeNull();
+    expect(view.querySelector('.pager')).toBeNull();
+  });
+
+  it('shows a failed load as one focused alert with Try again, then reloads the same tab', async () => {
+    let reads = 0;
+    const { view, queries } = await mount((status, page) => ++reads === 1 ? apiErrorResponse(503, 'INTERNAL_ERROR') : queue(placed)(status, page));
+    const alert = requiredElement(view, '[role="alert"]');
+    expect(alert.textContent).toBe('The request could not be completed.');
+    expect(document.activeElement).toBe(alert);
+    expect(view.querySelector('tbody tr')).toBeNull();
+    expect(view.querySelector('p.card')).toBeNull();
+    await click(button(view, 'Try again'));
+    expect(queries).toEqual(['?status=PLACED&page=0', '?status=PLACED&page=0']);
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(20);
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+  });
+
+  it('shows only the answer for the last tab', async () => {
+    const slow = deferred<Response>();
+    const { view } = await mount((status, page) => status === 'CONFIRMED' ? slow.promise : queue(placed)(status, page));
+    await click(button(view, 'Confirmed'));
+    await click(button(view, 'All'));
+    await act(async () => slow.resolve(Response.json({ items: [confirmed], page: 0, size: 20, totalItems: 1 })));
+    await settle();
+    expect(requiredElement(view, 'caption').textContent).toBe('All orders, newest first');
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(20);
+  });
+
+  it('sends a Customer to /account without a queue request', async () => {
+    const { view, queries } = await mount(queue(placed), restoredCustomer);
+    expect(router.replace).toHaveBeenCalledWith('/account');
+    expect(queries).toEqual([]);
+    expect(view.querySelector('h1')).toBeNull();
+  });
+});

@@ -971,3 +971,30 @@ databaseChangeLog:
               );
               CREATE INDEX ix_notification_deliveries_due ON notification_deliveries (next_attempt_at) WHERE state = 'PENDING';
               CREATE INDEX ix_notification_deliveries_lease ON notification_deliveries (claimed_until) WHERE state = 'SENDING';
+  - changeSet:
+      id: 034-order-confirmation
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE orders ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_version CHECK (version >= 0);
+              ALTER TABLE orders DROP CONSTRAINT ck_orders_status;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_status CHECK (status IN ('PLACED', 'CONFIRMED'));
+              CREATE INDEX ix_orders_status_placed ON orders (status, placed_at, id);
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED'));
+              CREATE TABLE order_status_changes (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                from_status VARCHAR(24) NOT NULL,
+                to_status VARCHAR(24) NOT NULL,
+                order_version BIGINT NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                occurred_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                CONSTRAINT ck_order_status_changes_transition CHECK (from_status = 'PLACED' AND to_status = 'CONFIRMED'),
+                CONSTRAINT ck_order_status_changes_version CHECK (order_version > 0),
+                CONSTRAINT uk_order_status_changes_version UNIQUE (order_id, order_version)
+              );

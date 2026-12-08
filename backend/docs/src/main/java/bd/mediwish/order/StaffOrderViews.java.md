@@ -1,0 +1,11 @@
+# `StaffOrderViews.java`
+
+Source: [`src/main/java/bd/mediwish/order/StaffOrderViews.java`](../../../../../../../src/main/java/bd/mediwish/order/StaffOrderViews.java)
+
+The Ticket 34 staff projection records, in the JSON key order of contract 4.2 and 4.3; money is a 2-decimal string ([`OrderHistoryViews.money`](OrderHistoryViews.java.md)) and times are ISO-8601 instants.
+
+- `QueuePage(items, page, size, totalItems)` and `QueueItem(id, trackingNumber, placedAt, orderType, status, review, paymentMethod, total)`.
+- `OrderDetail(id, trackingNumber, version, orderType, status, review, payment, placedAt, lines, summary, delivery, history)`; `summary` and `delivery` reuse the Ticket 33 `Summary` and `Delivery` records. `OrderLine` adds `genericName` and `requiresReview` to the customer line (review inputs for staff only). `HistoryEntry(status, at, actor)`.
+- Derived values (D3, D4): `orderType` `GUEST` or `ACCOUNT` from the guest flag; `review` `PENDING` when any line requires review, else `NOT_REQUIRED`; `payment` is the method with the constant state `NOT_COLLECTED`. `detail` puts the placement (`PLACED`, `placedAt`, actor `null`) before the stored changes. No record holds a customer user id, username, email or saved address.
+
+Covered by `StaffOrderViewsTest` (U-B3).

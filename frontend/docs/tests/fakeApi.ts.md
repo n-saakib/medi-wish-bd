@@ -28,3 +28,5 @@ Used by `session.test.ts`, `user.test.ts`, `testApi.test.ts`, `SessionProvider.t
 Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.
 
 **Ticket 33.** `orderDetailBody(index)` builds a synthetic Order detail of the plan §4.3 contract (unique lower-case id and `MW-TEST-NNNN` Tracking Number); `orderRoutes(orders)` is a fake Order history server for `apiRoutes`: the list route answers the `page` of its request URL (20 per page, in the given order) and each Order's detail path answers its body. Used by `orders.test.ts`, `OrderHistory.test.tsx` and `OrderDetail.test.tsx`.
+
+**Ticket 34.** `staffOrderBody(index)` builds a synthetic staff Order detail of the plan §4.3 contract (Placed, account, version 0, one line with a generic name and no review, a single Placed history entry) on top of `orderDetailBody`; `staffOrderItem(order)` is its queue item. Used by `staffOrders.test.ts`, `StaffOrderList.test.tsx` and `StaffOrderDetail.test.tsx`.

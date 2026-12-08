@@ -23,15 +23,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
- * placement routes, the Ticket 33 history reads and a row fingerprint of {@code orders}, {@code order_lines} and
- * {@code outbox_events}. No checkout
- * logic of its own: expected totals come from the public price route plus the served Delivery Fee.
+ * placement routes, the Ticket 33 history reads, the Ticket 34 staff Order routes and a row fingerprint of
+ * {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of its own: expected totals come
+ * from the public price route plus the served Delivery Fee.
  */
 final class CheckoutApi {
     static final String FEE = "/api/checkout/delivery-fee";
     static final String BINDING = "/api/checkout/guest-binding";
     static final String GUEST_ORDERS = "/api/checkout/guest-orders";
     static final String ACCOUNT_ORDERS = "/api/user/me/orders";
+    static final String STAFF_ORDERS = "/api/staff/orders";
     static final String TRACKING = "MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     static final String GUEST_PASSWORD = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     private static final Pattern BINDING_COOKIE = Pattern.compile("MW_GUEST_CHECKOUT=([A-Za-z0-9_-]+);");
@@ -111,6 +112,21 @@ final class CheckoutApi {
     /** Ticket 33: the raw detail answer for a path segment, sent as given. */
     HttpResponse<String> detail(CatalogTestApi.Actor actor, Object id) throws Exception {
         return api.send("GET", ACCOUNT_ORDERS + "/" + id, actor, null);
+    }
+
+    /** Ticket 34: the raw staff queue answer; {@code query} is appended as given (empty for none). */
+    HttpResponse<String> staffQueue(CatalogTestApi.Actor actor, String query) throws Exception {
+        return api.send("GET", STAFF_ORDERS + query, actor, null);
+    }
+
+    /** Ticket 34: the raw staff detail answer for a path segment, sent as given. */
+    HttpResponse<String> staffDetail(CatalogTestApi.Actor actor, Object id) throws Exception {
+        return api.send("GET", STAFF_ORDERS + "/" + id, actor, null);
+    }
+
+    /** Ticket 34: the raw confirm answer for a path segment and a JSON body, sent as given. */
+    HttpResponse<String> staffConfirm(CatalogTestApi.Actor actor, Object id, Object body) throws Exception {
+        return api.send("POST", STAFF_ORDERS + "/" + id + "/confirm", actor, body);
     }
 
     static Map<String, String> csrfHeaders(String csrf, String binding) {

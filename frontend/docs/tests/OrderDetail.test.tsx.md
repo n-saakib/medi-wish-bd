@@ -12,3 +12,7 @@ Ticket 33 U-F3: mounted jsdom coverage of [`OrderDetail`](../src/orders/OrderDet
 - A new session generation (a `SignInAgain` helper button, excluded from the button checks) discards the earlier session's late `404`.
 - A changed `orderId` without a remount (a `NavigateWithin` helper, as browser Back or Forward) drops the earlier Order at once, shows loading and then the new Order; this guards the id half of the view's key.
 - A signed-out visitor is sent to `/sign-in` with no request.
+
+## Ticket 34
+
+U-F4: a Confirmed Order shows the "Confirmed" chip and still no action.

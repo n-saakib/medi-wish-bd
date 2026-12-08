@@ -6,5 +6,7 @@ package bd.mediwish.notification;
  * listed here are never selected and stay {@code QUEUED}.
  */
 enum NotificationEventType {
-    ORDER_PLACED
+    ORDER_PLACED,
+    /** Ticket 34: written only for an account Order whose customer has an email at confirmation. */
+    ORDER_CONFIRMED
 }

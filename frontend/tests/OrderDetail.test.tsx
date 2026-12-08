@@ -150,3 +150,9 @@ describe('Order details (U-F3)', () => {
     expect(paths).toEqual([]);
   });
 });
+
+it('shows a Confirmed Order as Confirmed with no action (Ticket 34, U-F4)', async () => {
+  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED' }));
+  expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
+  expect(buttons(view)).toEqual([]);
+});

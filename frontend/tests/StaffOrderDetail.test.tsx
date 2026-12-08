@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
+import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
+import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
+
+const params = vi.hoisted(() => ({ orderId: '' }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router, usePathname: () => '/staff/orders/id', useParams: () => params,
+}));
+vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
+  createElement('a', { href, ...props }, children) }));
+
+// jsdom has no modal dialogs; these keep `open` in step and fire `close` as the browser does.
+beforeAll(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  } });
+});
+beforeEach(() => router.replace.mockClear());
+afterEach(unmountAll);
+
+const order = staffOrderBody(7);
+const confirmedBy = (actor: string | null) => ({ ...order, version: 1, status: 'CONFIRMED',
+  history: [...order.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor }] });
+const detailPath = `/api/staff/orders/${order.id}`;
+
+type Answer = (path: string, init: RequestInit) => Response | Promise<Response>;
+
+async function mount(orderId: string, answer: Answer) {
+  params.orderId = orderId;
+  const requests: { path: string; method: string; body?: string }[] = [];
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+    authenticatedFetch: async (path, init, read) => {
+      requests.push({ path, method: init.method ?? 'GET', ...(init.body ? { body: String(init.body) } : {}) });
+      return read(await answer(path, init));
+    },
+  });
+  const view = await renderWithSession(createElement(StaffOrderDetail), source);
+  await settle();
+  return { view, requests };
+}
+
+/** Answers the detail with `detail()` and the confirm with `confirm()`. */
+const server = (detail: () => Response | Promise<Response>, confirm: () => Response | Promise<Response>): Answer =>
+  (path) => path.endsWith('/confirm') ? confirm() : detail();
+
+const buttons = (view: HTMLElement) => [...view.querySelectorAll('button')].map((button) => button.textContent);
+const button = (container: ParentNode, name: string) =>
+  [...container.querySelectorAll('button')].find((candidate) => candidate.textContent === name) as HTMLButtonElement;
+const dialog = (view: HTMLElement) => requiredElement<HTMLDialogElement>(view, 'dialog');
+const click = async (target: HTMLElement) => { await act(async () => { target.focus(); target.click(); }); await settle(); };
+
+/** Opens the dialog and presses its Confirm order. */
+async function confirm(view: HTMLElement) {
+  await click(button(view.querySelector('.page-head')!, 'Confirm order'));
+  expect(dialog(view).open).toBe(true);
+  await click(button(dialog(view), 'Confirm order'));
+}
+const confirms = (requests: { path: string }[]) => requests.filter((request) => request.path.endsWith('/confirm'));
+
+describe('Staff Order details (U-F3)', () => {
+  it('shows status, lines, totals and closed disclosures with Confirm order only', async () => {
+    const { view, requests } = await mount(order.id, server(() => Response.json({ ...order, review: 'PENDING', orderType: 'GUEST',
+      lines: [{ ...order.lines[0], requiresReview: true }] }), () => Response.json({})));
+    expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+    expect([...view.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual(['Placed', 'Review pending', 'Guest', 'Requires review']);
+    expect(view.textContent).toContain('Placed 6 Dec 2026, 3:15 pm · Cash on Delivery');
+    expect(requiredElement(view, 'nav a').getAttribute('href')).toBe('/staff/orders');
+    const line = requiredElement(view, '.line-item');
+    expect(line.textContent).toContain('Napa Extra 500');
+    expect(line.textContent).toContain('Paracetamol');
+    expect(line.textContent).toContain('Strip of 10 tablets · 2 × ৳27.00');
+    expect(line.textContent).toContain('৳54.00');
+    expect(requiredElement(view, '.totals').textContent).toBe('Items৳54.00Delivery৳17.25Total৳71.25');
+    const disclosures = [...view.querySelectorAll('details')];
+    expect(disclosures.map((details) => [details.open, details.querySelector('summary')?.textContent]))
+      .toEqual([[false, 'Delivery details'], [false, 'Payment'], [false, 'History']]);
+    expect(disclosures[0].textContent).toContain('Rahim Uddin');
+    expect(disclosures[0].textContent).toContain('01712345678');
+    expect(disclosures[1].textContent).toContain('Cash on Delivery · not collected');
+    expect(requiredElement(disclosures[2], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
+    expect(buttons(view)).toEqual(['Confirm order', 'Cancel', 'Confirm order']);
+    expect(dialog(view).open).toBe(false);
+  });
+
+  it('shows a Confirmed Order with its actor, or Staff for a deleted one, and no Confirm order', async () => {
+    const { view } = await mount(order.id, server(() => Response.json({ ...confirmedBy('owner.admin'),
+      history: [...confirmedBy('owner.admin').history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: null }] }),
+    () => Response.json({})));
+    expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
+    expect([...view.querySelectorAll('details li')].map((entry) => entry.textContent)).toEqual([
+      'Placed · 6 Dec 2026, 3:15 pm', 'Confirmed · 6 Dec 2026, 4:00 pm · owner.admin', 'Confirmed · 6 Dec 2026, 4:00 pm · Staff']);
+    expect(buttons(view)).toEqual([]);
+    expect(view.querySelector('dialog')).toBeNull();
+  });
+
+  it('confirms once with the loaded version, announces success and removes Confirm order', async () => {
+    const answer = deferred<Response>();
+    const { view, requests } = await mount(order.id, server(() => Response.json(order), () => answer.promise));
+    await click(button(view.querySelector('.page-head')!, 'Confirm order'));
+    const confirmButton = button(dialog(view), 'Confirm order');
+    await act(async () => { confirmButton.click(); confirmButton.click(); });
+    expect(confirmButton.disabled).toBe(true);
+    expect(button(dialog(view), 'Cancel').disabled).toBe(true);
+    await act(async () => answer.resolve(Response.json(confirmedBy(adminUser.username))));
+    await settle();
+    expect(confirms(requests)).toEqual([{ path: `${detailPath}/confirm`, method: 'POST', body: '{"version":0}' }]);
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Order confirmed.');
+    expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
+    expect(buttons(view)).toEqual([]);
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+  });
+
+  it('closes the dialog on Cancel without a request and returns focus to Confirm order', async () => {
+    const { view, requests } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
+    const open = button(view.querySelector('.page-head')!, 'Confirm order');
+    await click(open);
+    await click(button(dialog(view), 'Cancel'));
+    expect(dialog(view).open).toBe(false);
+    expect(document.activeElement).toBe(open);
+    expect(confirms(requests)).toEqual([]);
+  });
+
+  it('reloads after a 409 and says the Order changed', async () => {
+    let reads = 0;
+    const { view, requests } = await mount(order.id, server(
+      () => Response.json(++reads === 1 ? order : confirmedBy('mod.one')), () => apiErrorResponse(409, 'STALE_UPDATE')));
+    await confirm(view);
+    expect(requests.filter((request) => request.method === 'GET')).toHaveLength(2);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('This order changed after you opened it. The latest version is shown.');
+    expect(view.textContent).not.toContain('Order confirmed.');
+    expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
+  });
+
+  it.each([
+    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', []],
+    ['changed when another user confirmed', () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.', []],
+    ['failed when it is still Placed', () => order, 'The request could not be completed.', ['Confirm order', 'Try again', 'Cancel', 'Confirm order']],
+  ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy, controls) => {
+    let reads = 0;
+    const { view, requests } = await mount(order.id, server(
+      () => Response.json(++reads === 1 ? order : reloaded()), () => Promise.reject(new TypeError('network'))));
+    await confirm(view);
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
+    expect(view.textContent).not.toContain('Order confirmed.');
+    expect(buttons(view)).toEqual(controls);
+    expect(view.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('Try again after a failed confirm only reloads the Order', async () => {
+    const { view, requests } = await mount(order.id, server(() => Response.json(order), () => apiErrorResponse(503, 'INTERNAL_ERROR')));
+    await confirm(view);
+    await click(button(view, 'Try again'));
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET', 'GET']);
+    expect(view.querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(requiredElement(view, 'nav a'));
+  });
+
+  it('keeps the Order and shows the failure for a refused confirm without a reload', async () => {
+    const { view, requests } = await mount(order.id, server(() => Response.json(order), () => apiErrorResponse(403, 'ACCESS_DENIED')));
+    await confirm(view);
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST']);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('You don’t have permission to do that.');
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+  });
+
+  it.each([
+    ['a malformed id, without a request', 'not-a-uuid', 0],
+    ['a 404', order.id, 1],
+  ])('shows Order not found for %s with the one Orders link', async (_, orderId, count) => {
+    const { view, requests } = await mount(orderId, () => apiErrorResponse(404, 'NOT_FOUND'));
+    expect(requests).toHaveLength(count);
+    const heading = requiredElement(view, 'h1');
+    expect(heading.textContent).toBe('Order not found');
+    expect(document.activeElement).toBe(heading);
+    expect(view.textContent).toContain('This order can’t be found.');
+    expect([...view.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Orders', '/staff/orders']]);
+    expect(buttons(view)).toEqual([]);
+  });
+
+  it('shows a failed load with Try again and reloads', async () => {
+    let reads = 0;
+    const { view, requests } = await mount(order.id, () => ++reads === 1 ? apiErrorResponse(500, 'INTERNAL_ERROR') : Response.json(order));
+    expect(requiredElement(view, 'h1').textContent).toBe('Order details');
+    expect(document.activeElement).toBe(requiredElement(view, '[role="alert"]'));
+    await click(button(view, 'Try again'));
+    expect(requests).toHaveLength(2);
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+  });
+});

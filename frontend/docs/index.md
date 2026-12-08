@@ -735,6 +735,30 @@ Signed-in Order history (33.T3): `/account` and the account Order placed view li
 | `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — U-F4 |
 | `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — `orderDetailBody`, `orderRoutes` |
 
+## Ticket 34 staff Order review implementation
+
+Admin and Moderator Order review (34.T3): **Orders** is the first `/staff` link; `/staff/orders` is a Placed/Confirmed/All queue, 20 per page; `/staff/orders/{id}` shows the Order with Delivery details, Payment and History disclosures and, while Placed, **Confirm order** behind a native dialog with success, stale (`409`) and lost-answer outcomes ([flow](code-architecture.md#ticket-34-staff-order-review-flow)). The Ticket 33 account views accept `CONFIRMED`.
+
+| Source | Documentation |
+|---|---|
+| `src/app/(staff)/staff/orders/page.tsx` | [`/staff/orders` route](<src/app/(staff)/staff/orders/page.tsx.md>) |
+| `src/app/(staff)/staff/orders/[orderId]/page.tsx` | [`/staff/orders/[orderId]` route](<src/app/(staff)/staff/orders/[orderId]/page.tsx.md>) |
+| `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) |
+| `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details and Confirm order](src/staffOrders/StaffOrderDetail.tsx.md) |
+| `src/lib/staffOrders.ts` | [Staff Order client and projections](src/lib/staffOrders.ts.md) |
+| `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `CONFIRMED`, shared checks exported |
+| `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — optional `role` |
+| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first |
+| `messages/en.json` | [English strings](messages/en.json.md) — `staffOrders` namespace, `staffHome.orders`, `orders.status.CONFIRMED` |
+| `tests/staffOrders.test.ts` | [Staff Order client units](tests/staffOrders.test.ts.md) — U-F1 |
+| `tests/StaffOrderList.test.tsx` | [Staff Order queue units](tests/StaffOrderList.test.tsx.md) — U-F2 |
+| `tests/StaffOrderDetail.test.tsx` | [Staff Order details units](tests/StaffOrderDetail.test.tsx.md) — U-F3 |
+| `tests/orders.test.ts` | [Order history client units](tests/orders.test.ts.md) — U-F4 `CONFIRMED` |
+| `tests/OrderHistory.test.tsx` | [Order history units](tests/OrderHistory.test.tsx.md) — U-F4 `CONFIRMED` |
+| `tests/OrderDetail.test.tsx` | [Order details units](tests/OrderDetail.test.tsx.md) — U-F4 `CONFIRMED` |
+| `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — U-F5 |
+| `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — `staffOrderBody`, `staffOrderItem` |
+
 ## Ticket 07 assisted account recovery
 
 The end-to-end test plan for support-assisted Customer recovery: an Admin recovery check with password re-entry on `/admin/users/<id>`, a one-time code, and completion at `/recover-access`. It covers 24 scenarios per browser (23 without the opt-in demo), by sub-ticket T4 to T8, plus the earlier stories to rerun. The specs were written test-first in `b7164d2`; the feature files follow the specs in the table. Contract names and labels come from §0 of the Ticket 07 implementation plan: [ticket-07-e2e.md](ticket-07-e2e.md).

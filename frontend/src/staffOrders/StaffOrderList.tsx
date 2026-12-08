@@ -1,0 +1,112 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useSession } from '../auth/SessionProvider';
+import { useSessionRedirect } from '../auth/sessionRedirect';
+import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { formatTaka } from '../lib/catalog';
+import { formatDateTime } from '../lib/dateTime';
+import { loadStaffOrderPage, type StaffOrderFilter, type StaffOrderPage } from '../lib/staffOrders';
+import { Alert } from '../shell/Alert';
+import { usePagerFocus } from '../shell/usePagerFocus';
+
+const filters: StaffOrderFilter[] = ['PLACED', 'CONFIRMED', 'ALL'];
+
+/** `/staff/orders`: every placed Order for Admins and Moderators, by status tab. A session change starts the queue again. */
+export function StaffOrderList() {
+  const session = useSession();
+  const t = useTranslations('staffOrders');
+  useSessionRedirect('staff');
+  if (!session.profile || session.staff !== true || session.signingOut) {
+    return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
+  }
+  return <Queue key={session.generation} />;
+}
+
+/**
+ * The tab and page live only here (plan D16), so a reload is back on Placed page 1. A tab change clears the rows; a page
+ * turn keeps them and the pager mounted, so keyboard focus is kept. Only the answer for the last request is shown.
+ */
+function Queue() {
+  const t = useTranslations('staffOrders');
+  const errors = useTranslations('errors');
+  const currency = useTranslations('storefront')('currency');
+  const { authenticatedFetch } = useSession();
+  const [query, setQuery] = useState<{ filter: StaffOrderFilter; page: number }>({ filter: 'PLACED', page: 0 });
+  const [loaded, setLoaded] = useState<StaffOrderPage | null>(null);
+  const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
+  const { pager, markTurn } = usePagerFocus(loaded);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    let current = true;
+    loadStaffOrderPage({ authenticatedFetch }, query.filter, query.page).then(
+      (result) => { if (current) setLoaded(result); },
+      (reason: unknown) => { if (current) { setLoaded(null); setFailure(errorMessageKey(reason)); } },
+    );
+    return () => { current = false; };
+  }, [authenticatedFetch, query]);
+
+  function show(filter: StaffOrderFilter) {
+    setFailure(null);
+    setLoaded(null);
+    setQuery({ filter, page: 0 });
+  }
+  function turn(page: number) {
+    markTurn();
+    setQuery({ filter: query.filter, page });
+  }
+  function retry() {
+    heading.current?.focus();
+    setFailure(null);
+    setQuery({ ...query });
+  }
+
+  const end = loaded ? loaded.page * loaded.size + loaded.items.length : 0;
+  return <>
+    <h1 ref={heading} tabIndex={-1}>{t('title')}</h1>
+    <div className="pill-tabs" role="group" aria-label={t('filterLabel')}>
+      {filters.map((filter) => <button key={filter} type="button" aria-pressed={query.filter === filter}
+        onClick={() => show(filter)}>{t(`tabs.${filter}`)}</button>)}
+    </div>
+    {failure ? <div className="cart-error">
+      <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>
+      <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>
+    </div>
+      : !loaded ? <p role="status" className="muted">{t('loading')}</p>
+      : loaded.totalItems === 0 ? <p className="card card-pad">{t(`empty.${query.filter}`)}</p>
+      : <section className="card">
+        {loaded.items.length > 0 && <div className="table-wrap"><table className="table">
+          <caption className="sr-only">{t(`caption.${query.filter}`)}</caption>
+          <thead><tr>
+            <th scope="col">{t('colOrder')}</th><th scope="col">{t('colType')}</th><th scope="col">{t('colStatus')}</th>
+            <th scope="col">{t('colReview')}</th><th scope="col">{t('colPayment')}</th>
+            <th scope="col" className="num">{t('colTotal')}</th>
+          </tr></thead>
+          <tbody>{loaded.items.map((order) => <tr key={order.id}>
+            <td>
+              <Link className="orders-link mono strong" href={`/staff/orders/${order.id}`}>{order.trackingNumber}</Link>
+              <div className="small muted">{formatDateTime(order.placedAt)}</div>
+            </td>
+            <td>{t(`type.${order.orderType}`)}</td>
+            <td><span className={order.status === 'CONFIRMED' ? 'chip chip-info' : 'chip'}>{t(`status.${order.status}`)}</span></td>
+            <td><span className={order.review === 'PENDING' ? 'chip chip-warn' : 'chip'}>{t(`review.${order.review}`)}</span></td>
+            <td>{t('cod')}</td>
+            <td className="num strong">{formatTaka(order.total, currency)}</td>
+          </tr>)}</tbody>
+        </table></div>}
+        <div className="pager" ref={pager}>
+          <span aria-live="polite">{loaded.items.length > 0
+            ? t('showing', { start: loaded.page * loaded.size + 1, end, total: loaded.totalItems }) : t('emptyPage')}</span>
+          <div className="row">
+            <button type="button" className="btn btn-secondary" disabled={loaded.page === 0}
+              onClick={() => turn(loaded.page - 1)}>{t('previous')}</button>
+            <button type="button" className="btn btn-secondary" disabled={end >= loaded.totalItems}
+              onClick={() => turn(loaded.page + 1)}>{t('next')}</button>
+          </div>
+        </div>
+      </section>}
+  </>;
+}

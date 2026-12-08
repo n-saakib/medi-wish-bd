@@ -293,3 +293,24 @@ export function orderRoutes(orders: ReturnType<typeof orderDetailBody>[]): Recor
   for (const order of orders) routes[`/api/user/me/orders/${order.id}`] = () => Response.json(order);
   return routes;
 }
+
+/**
+ * A synthetic staff Order detail of the Ticket 34 contract (plan §4.3): a Placed account Order at `version` 0 whose one
+ * line needs no review; `index` makes the id and Tracking Number unique.
+ */
+export function staffOrderBody(index: number) {
+  const { id, trackingNumber, placedAt, summary, delivery } = orderDetailBody(index);
+  return {
+    id, trackingNumber, version: 0, orderType: 'ACCOUNT', status: 'PLACED', review: 'NOT_REQUIRED',
+    payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt,
+    lines: [{ name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
+      unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
+    summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null }],
+  };
+}
+
+/** The queue item the staff list shows for `order`. */
+export function staffOrderItem(order: ReturnType<typeof staffOrderBody>) {
+  const { id, trackingNumber, placedAt, orderType, status, review, summary } = order;
+  return { id, trackingNumber, placedAt, orderType, status, review, paymentMethod: 'COD', total: summary.total };
+}

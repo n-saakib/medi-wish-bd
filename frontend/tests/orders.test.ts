@@ -100,6 +100,11 @@ describe('Order history projections (U-F1)', () => {
     expect(projectOrderDetail({ ...detail, placedAt })?.placedAt).toBe(placedAt);
   });
 
+  it('accepts a Confirmed Order in the list and the details (Ticket 34, U-F4)', () => {
+    expect(projectOrderPage(page([{ ...listItem, status: 'CONFIRMED' }]))?.items[0].status).toBe('CONFIRMED');
+    expect(projectOrderDetail({ ...detail, status: 'CONFIRMED' })?.status).toBe('CONFIRMED');
+  });
+
   it('accepts an empty history', () => {
     expect(projectOrderPage(page([]))).toEqual({ items: [], page: 0, size: 20, totalItems: 0 });
   });
@@ -111,7 +116,7 @@ describe('Order history projections (U-F1)', () => {
     ['a missing item key', page([without(listItem, 'total')])],
     ['an upper-case id', page([{ ...listItem, id: listItem.id.toUpperCase() }])],
     ['a bad Tracking Number', page([{ ...listItem, trackingNumber: 'MW-IIII-0000' }])],
-    ['another status', page([{ ...listItem, status: 'CONFIRMED' }])],
+    ['another status', page([{ ...listItem, status: 'CANCELLED' }])],
     ['bad money', page([{ ...listItem, total: '71.2' }])],
     ['a bad instant', page([{ ...listItem, placedAt: 'yesterday' }])],
     ['more items than the size', page(Array.from({ length: 3 }, () => listItem), { size: 2 })],

@@ -1,0 +1,5 @@
+# `StaffOrderSecurityTest.java`
+
+Source: [`src/test/java/bd/mediwish/web/StaffOrderSecurityTest.java`](../../../../../../../src/test/java/bd/mediwish/web/StaffOrderSecurityTest.java)
+
+Ticket 34 U-B6: the three staff Order routes through the production [`SecurityConfiguration`](../../../../../main/java/bd/mediwish/web/SecurityConfiguration.java.md) chain with a probe controller. The routes sit in their matchers, `PROTECTED_ROUTES` and (confirm only) `BEARER_COMMAND_ROUTES`; anonymous and an invalid token are `401`, Customer and Delivery Person `403`, Moderator and Admin `200` and the confirm needs no CSRF token; the 16 KiB body limit runs after authorization (oversized: Customer `403`, Moderator `400`; exactly 16 KiB passes); V1 trailing-slash, `HEAD` and other-method forms stay denied (`GET` `401`, unsafe methods `403`) and `..`, `%2E%2E`, `%2F`, `%00` are `400` from the firewall. 4 tests.
