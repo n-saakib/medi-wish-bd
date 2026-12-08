@@ -66,6 +66,15 @@ class SecurityConfiguration {
     static final RequestMatcher GUEST_CHECKOUT_COMMANDS = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/checkout/guest-binding"),
             route(HttpMethod.POST, "/api/checkout/guest-orders"));
+    /** Ticket 30 guest Order lookup: public, CSRF-protected and body-limited; it sets the guest Order access cookie. */
+    static final RequestMatcher GUEST_ORDER_LOOKUP = route(HttpMethod.POST, "/api/guest-orders/lookup");
+    /**
+     * Ticket 30 guest Order tracking: public; the read uses only the {@code MW_GUEST_ORDER} cookie, never a Bearer
+     * token. The lookup and the end-access command need CSRF.
+     */
+    static final RequestMatcher GUEST_ORDER_ROUTES = new OrRequestMatcher(GUEST_ORDER_LOOKUP,
+            route(HttpMethod.GET, "/api/guest-orders/current"),
+            route(HttpMethod.DELETE, "/api/guest-orders/current"));
     private static final RequestMatcher STAFF_PROFILE = route(HttpMethod.GET, "/api/staff/me");
     static final RequestMatcher STAFF_CATALOG_READS = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/staff/categories"),
@@ -186,7 +195,8 @@ class SecurityConfiguration {
                 // Public routes are bounded here; staff catalog and Admin profile-search commands after authorization below.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
                         PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_ACCOUNT_RECOVERY_CHECK, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS,
-                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, STAFF_ORDER_NOTIFICATION_STATUS), errors),
+                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, GUEST_ORDER_LOOKUP, STAFF_ORDER_NOTIFICATION_STATUS),
+                        errors),
                         BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
@@ -201,6 +211,7 @@ class SecurityConfiguration {
                         .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_CATALOG_VERSION,
                                 PUBLIC_PRODUCT_SEARCH, PUBLIC_CART_QUOTE).permitAll()
                         .requestMatchers(CHECKOUT_FEE, GUEST_CHECKOUT_COMMANDS).permitAll()
+                        .requestMatchers(GUEST_ORDER_ROUTES).permitAll()
                         .requestMatchers(CREDENTIAL_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout").permitAll()

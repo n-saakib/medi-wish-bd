@@ -405,3 +405,15 @@ The signed-in User's own Order history and Order details are read-only routes in
 - **Closure (D7).** The account state is not read: a `CLOSURE_REQUESTED` account reads its whole history; placement stays refused (`409 ACCOUNT_CLOSING`).
 
 No new log statement, error code or message.
+
+## Ticket 30 guest Order tracking
+
+A guest opens one Order with its Tracking Number and guest password, in `bd.mediwish.order` beside the Ticket 33 reads: `GuestOrderController` → `GuestOrderRequests` (parsing) → `GuestOrderService` → `GuestLookupLimiter` (in memory), `OrderHistoryRepository` (`guestCredential`, `guestDetail`, `lines`) and `GuestOrderAccess` (token and cookie) → `OrderHistoryViews.TrackedOrder`. `web` only adds the `GUEST_ORDER_ROUTES` matchers.
+
+- **Routes.** `POST /api/guest-orders/lookup` (CSRF, JSON, 16 KiB) answers `204` with the `MW_GUEST_ORDER` cookie; `GET /api/guest-orders/current` answers the Order; `DELETE /api/guest-orders/current` (CSRF) clears the cookie. Public routes, never Bearer; every answer `no-store`.
+- **One failure.** An unknown Tracking Number, a wrong password and an account Order give the same `401 AUTHENTICATION_FAILED`; Argon2 runs against a dummy verifier when no guest Order matched, outside any transaction.
+- **Limits.** Per window (`PT10M`): 5 lookups per Tracking Number and client address, 100 per address (IPv6 by `/64`); refused with `429 TOO_MANY_ATTEMPTS` before any read. In memory, per instance, capped at 100,000 entries.
+- **Access.** A stateless signed token (`typ` `guest-order+jwt`, own audience, `sub` Order id, `ver` credential version, 30 minutes) in an `HttpOnly`, `SameSite=Strict`, path-scoped session cookie. The read requires the token's exact `guest_credential_version`, so incrementing it (Ticket 45 regeneration) revokes access; a restart does not.
+- **Projection.** The Ticket 33 detail snapshot without the Order id.
+
+No new log statement, error code or message.

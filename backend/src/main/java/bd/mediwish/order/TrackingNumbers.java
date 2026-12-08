@@ -1,5 +1,8 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.InvalidRequestException;
+
+import java.util.Locale;
 import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
 
@@ -12,6 +15,17 @@ final class TrackingNumbers {
     static final Pattern FORMAT = Pattern.compile("MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}");
 
     private TrackingNumbers() {}
+
+    /**
+     * A typed Tracking Number in its stored form (Ticket 30 D7): non-ASCII is refused before upper-casing (which would
+     * map for example 'ſ' to 'S'), then it is stripped and upper-cased; anything else is {@link InvalidRequestException}.
+     */
+    static String normalize(String raw) {
+        if (raw == null || raw.chars().anyMatch(c -> c > 0x7F)) throw new InvalidRequestException();
+        String trackingNumber = raw.strip().toUpperCase(Locale.ROOT);
+        if (!FORMAT.matcher(trackingNumber).matches()) throw new InvalidRequestException();
+        return trackingNumber;
+    }
 
     static String next(RandomGenerator random) {
         return "MW-" + symbols(random, 4) + "-" + symbols(random, 4);

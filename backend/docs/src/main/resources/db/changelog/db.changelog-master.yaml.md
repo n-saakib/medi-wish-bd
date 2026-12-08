@@ -109,3 +109,7 @@ No raw binding cookie value or plain guest password is stored. `OrderMigrationIT
 - Partial indexes `ix_notification_deliveries_due (next_attempt_at) WHERE state = 'PENDING'` and `ix_notification_deliveries_lease (claimed_until) WHERE state = 'SENDING'` serve the claim and lease recovery.
 
 No recipient, message text or rendered payload is stored. `OrderNotificationMigrationIT` proves the empty and upgrade paths and the constraints.
+
+## Ticket 30 guest credential version (027)
+
+`027-guest-order-credential-version` (raw SQL, after `026`) adds `orders.guest_credential_version INTEGER NOT NULL DEFAULT 1` with `ck_orders_guest_credential_version CHECK (guest_credential_version >= 1)`. Existing Orders get `1`. A guest access token carries the version and the read requires it, so a future regeneration (Ticket 45) revokes derived access by incrementing it. No index: lookups use `uk_orders_tracking`, reads the primary key. `GuestOrderCredentialMigrationIT` proves the upgrade and a no-op rerun.

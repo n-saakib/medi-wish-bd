@@ -12,9 +12,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Ticket 33 native SQL reads of the signed-in User's own Orders, in the caller's transaction. Every Order query holds
- * {@code customer_user_id = :userId}, so a guest Order or another User's Order can never match. Only snapshot columns
- * of {@code orders} and {@code order_lines} are read; no other table is joined.
+ * Native SQL Order reads, in the caller's transaction: the signed-in User's own Orders (Ticket 33) and one guest Order
+ * (Ticket 30). Account queries hold {@code customer_user_id = :userId}, so a guest Order or another User's Order can
+ * never match; guest queries hold {@code customer_user_id IS NULL}, so an account Order can never match. Only snapshot
+ * columns of {@code orders} and {@code order_lines} are read; no other table is joined.
  */
 @Repository
 class OrderHistoryRepository {
@@ -23,10 +24,16 @@ class OrderHistoryRepository {
             SELECT id, tracking_number, status, placed_at, original_total FROM orders
             WHERE customer_user_id = :userId ORDER BY placed_at DESC, id DESC LIMIT :limit OFFSET :offset
             """;
-    private static final String DETAIL = """
+    private static final String DETAIL_COLUMNS = """
             SELECT id, tracking_number, status, payment_method, placed_at, recipient_name, mobile, address_line, city,
                 items_total, saving_total, delivery_fee, original_total
-            FROM orders WHERE id = :id AND customer_user_id = :userId
+            """;
+    private static final String DETAIL = DETAIL_COLUMNS + "FROM orders WHERE id = :id AND customer_user_id = :userId";
+    private static final String GUEST_DETAIL = DETAIL_COLUMNS
+            + "FROM orders WHERE id = :id AND customer_user_id IS NULL AND guest_credential_version = :version";
+    private static final String GUEST_CREDENTIAL = """
+            SELECT id, guest_password_verifier, guest_credential_version FROM orders
+            WHERE tracking_number = :trackingNumber AND customer_user_id IS NULL
             """;
     private static final String LINES = """
             SELECT name, sale_unit, quantity, unit_price, line_total FROM order_lines
@@ -57,10 +64,37 @@ class OrderHistoryRepository {
 
     /** The Order only when this User owns it; its lines are read separately and added by the caller. */
     Optional<OrderHistoryViews.OrderDetail> find(UUID userId, UUID orderId) {
-        List<?> rows = entities.createNativeQuery(DETAIL)
-                .setParameter("id", orderId)
-                .setParameter("userId", userId)
+        return detail(entities.createNativeQuery(DETAIL).setParameter("id", orderId).setParameter("userId", userId)
+                .getResultList());
+    }
+
+    /**
+     * Ticket 30: the guest Order only while it is still a guest Order at this credential version; its lines are read
+     * separately and added by the caller.
+     */
+    Optional<OrderHistoryViews.OrderDetail> guestDetail(UUID orderId, int version) {
+        return detail(entities.createNativeQuery(GUEST_DETAIL).setParameter("id", orderId)
+                .setParameter("version", version).getResultList());
+    }
+
+    /** Ticket 30: the guest Order's credential for this Tracking Number; an account Order never matches. */
+    Optional<OrderHistoryViews.GuestCredential> guestCredential(String trackingNumber) {
+        List<?> rows = entities.createNativeQuery(GUEST_CREDENTIAL).setParameter("trackingNumber", trackingNumber)
                 .getResultList();
+        if (rows.isEmpty()) return Optional.empty();
+        Object[] row = (Object[]) rows.getFirst();
+        return Optional.of(new OrderHistoryViews.GuestCredential((UUID) row[0], (String) row[1],
+                ((Number) row[2]).intValue()));
+    }
+
+    /** The lines in placement order; call only for an Order {@link #find} or {@link #guestDetail} returned. */
+    List<OrderHistoryViews.OrderLine> lines(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(LINES).setParameter("id", orderId).getResultList();
+        return rows.stream().map(Object[].class::cast).map(row -> OrderHistoryViews.OrderLine.of((String) row[0],
+                (String) row[1], ((Number) row[2]).intValue(), (BigDecimal) row[3], (BigDecimal) row[4])).toList();
+    }
+
+    private static Optional<OrderHistoryViews.OrderDetail> detail(List<?> rows) {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new OrderHistoryViews.OrderDetail((UUID) row[0], (String) row[1], (String) row[2],
@@ -68,13 +102,6 @@ class OrderHistoryRepository {
                 OrderHistoryViews.Summary.of((BigDecimal) row[9], (BigDecimal) row[10], (BigDecimal) row[11],
                         (BigDecimal) row[12]),
                 new OrderHistoryViews.Delivery((String) row[5], (String) row[6], (String) row[7], (String) row[8])));
-    }
-
-    /** The lines in placement order; call only for an Order {@link #find} returned. */
-    List<OrderHistoryViews.OrderLine> lines(UUID orderId) {
-        List<?> rows = entities.createNativeQuery(LINES).setParameter("id", orderId).getResultList();
-        return rows.stream().map(Object[].class::cast).map(row -> OrderHistoryViews.OrderLine.of((String) row[0],
-                (String) row[1], ((Number) row[2]).intValue(), (BigDecimal) row[3], (BigDecimal) row[4])).toList();
     }
 
     private static Instant instant(Object value) {

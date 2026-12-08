@@ -82,6 +82,8 @@ class OrderNotificationMigrationIT {
             migrate(db, false);
 
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
+            assertThat(db.query("SELECT guest_credential_version FROM orders", r -> r.getInt(1)))
+                    .as("Ticket 30 changeset 027 gives existing Orders version 1").containsExactly(1, 1);
             assertThat(outboxColumns(db)).as("outbox_events gains no column").isEqualTo(outboxColumns);
 
             try (var application = TestApplication.start(CatalogTestApi.applicationProperties(db.applicationProperties(),
@@ -259,7 +261,9 @@ class OrderNotificationMigrationIT {
     }
 
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT r::text FROM " + table + " r ORDER BY r::text", r -> r.getString(1));
+        // Every column except Ticket 30's guest_credential_version, which changeset 027 adds after 026.
+        return db.query("SELECT (to_jsonb(r) - 'guest_credential_version')::text AS row FROM " + table
+                + " r ORDER BY row", r -> r.getString(1));
     }
 
     private static List<String> outboxColumns(TestDatabase db) throws SQLException {

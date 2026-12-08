@@ -971,3 +971,11 @@ databaseChangeLog:
               );
               CREATE INDEX ix_notification_deliveries_due ON notification_deliveries (next_attempt_at) WHERE state = 'PENDING';
               CREATE INDEX ix_notification_deliveries_lease ON notification_deliveries (claimed_until) WHERE state = 'SENDING';
+  - changeSet:
+      id: 027-guest-order-credential-version
+      author: medi-wish
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE orders ADD COLUMN guest_credential_version INTEGER NOT NULL DEFAULT 1
+              CONSTRAINT ck_orders_guest_credential_version CHECK (guest_credential_version >= 1);

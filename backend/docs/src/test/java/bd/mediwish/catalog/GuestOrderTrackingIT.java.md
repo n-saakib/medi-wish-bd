@@ -1,0 +1,5 @@
+# `GuestOrderTrackingIT.java`
+
+Source: [`src/test/java/bd/mediwish/catalog/GuestOrderTrackingIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/GuestOrderTrackingIT.java)
+
+Ticket 30 IT-1 over real HTTP and PostgreSQL: each Tracking Number and password pair opens only its own guest Order, and unknown, wrong-password, account-Order and cross-pair lookups fail with one identical `401`; a `guest_credential_version` increment or a regenerated password revokes the open access and an expired token is refused; access survives an application restart and later catalog edits (snapshot answer) and ending it clears the cookie; tracking never touches an account, and a later registration with the same mobile sees no history. Also provides the static helpers (`placeGuest`, `open`, `tracked`, `mobile`, `unknownTrackingNumber`, `wrongPassword`) used by the other guest Order ITs; failure messages never contain a Tracking Number, password, cookie or Order id. 4 tests.
