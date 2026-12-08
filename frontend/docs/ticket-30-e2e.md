@@ -437,7 +437,15 @@ npx playwright test guestTracking checkout accountOrders orderNotificationsApi p
 
 ## Verification
 
-None yet. Record each run here with the revision, date, commands and counts per file and browser; keep environment blocks separate from failures.
+Record each run here with the revision, date, commands and counts per file and browser; keep environment blocks separate from failures.
+
+**Focused closing run (2026-12-08, `9237e07`, port shift 100, cluster 55433).** The "Before the story closes" set on Chrome and Edge: 167 passed, 2 failed, 5 skipped. Both failures were E2E-30-17 step 5, a test bug: the route from `loseFirstResponse` stayed installed, so the retried lookup was also fulfilled and its `Set-Cookie` was not visible to `expectOpened`. Skips are by design: E2E-30-30 and E2E-33-30 need `MEDI_WISH_DEMO_DIR`, and E2E-26-01 runs on Chrome only. Node integration test: 1 passed (ran, not skipped).
+
+**After the E2E-30-17 fix (2026-12-08, `731d3cf` + fix, committed as `bcb08ba`).** `npx playwright test guestTracking --project=chrome --project=msedge`: 28 passed, 2 skipped (the demo); E2E-30-17 passed on both. `npx tsc --noEmit` and eslint on the spec: exit 0.
+
+**Post-merge sanity on `dev` (2026-12-08, merge `5dea51e`, jar rebuilt with `mvnw -o -q -DskipTests package`).** `npx playwright test --grep "E2E-30-20"`: 2 passed (Chrome 2.5 s, Edge 2.7 s). Hand-started API from the merged jar on 127.0.0.1:18300 against a throwaway 55433 schema: `npx vitest run --project integration tests/guestTracking.integration.test.ts` 1 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`, exit 0. The API was stopped and the schema, role and capture folders removed.
+
+**In-app browser walkthrough (2026-12-08, `bcb08ba`).** Synthetic data on a hand-started API and `next start`: wrong password is the generic mismatch; Order view shows the lines and Total with an HttpOnly cookie, nothing in storage or the URL, `no-store` and no `id`; reload keeps it; **Track another order** ends access and focuses the h1; a lower-case Tracking Number works; a crossed pair and an unknown Tracking Number give the same `401`; a failed lookup keeps the current access; My orders lists only the Customer's own Order with the guest prompt; 320 px has no horizontal overflow.
 
 ## Review log
 
