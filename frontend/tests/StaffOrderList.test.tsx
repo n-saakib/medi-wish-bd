@@ -63,6 +63,11 @@ describe('Staff Order queue (U-F2)', () => {
     expect(button(view, 'Next').disabled).toBe(false);
   });
 
+  it('shows Online in the Payment cell of an ONLINE Order (Ticket 27, U-F5)', async () => {
+    const { view } = await mount(queue([{ ...placed[0], paymentMethod: 'ONLINE' }]));
+    expect(cells(requiredElement(view, 'tbody tr'))[4]).toBe('Online');
+  });
+
   it('turns pages and keeps the pager', async () => {
     const { view, queries } = await mount(queue(placed));
     await click(button(view, 'Next'));

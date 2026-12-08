@@ -91,6 +91,23 @@ describe('Staff Order details (U-F3)', () => {
     expect(dialog(view).open).toBe(false);
   });
 
+  it('labels an ONLINE Order in the header, the Payment disclosure and the confirm dialog (Ticket 27, U-F5)', async () => {
+    const { view } = await mount(order.id, server(() => Response.json({ ...order, payment: { method: 'ONLINE', state: 'NOT_COLLECTED' } }),
+      () => Response.json({})));
+    const header = requiredElement(view, '.page-head p');
+    expect(header.textContent).toBe('Placed 6 Dec 2026, 3:15 pm · Online payment');
+    expect(view.textContent).not.toContain('Cash on Delivery');
+    expect([...view.querySelectorAll('details')][1].textContent).toContain('Online payment · not collected');
+    expect(requiredElement(view, '#confirm-order-body').textContent).toBe('You have checked that every product can be supplied '
+      + 'and that the payment arrangement is in order. Online payment may not have arrived yet.');
+  });
+
+  it('keeps the COD header and dialog statement', async () => {
+    const { view } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
+    expect(requiredElement(view, '.page-head p').textContent).toBe('Placed 6 Dec 2026, 3:15 pm · Cash on Delivery');
+    expect(requiredElement(view, '#confirm-order-body').textContent).toContain('Cash on Delivery stays uncollected until delivery.');
+  });
+
   it('shows a Confirmed Order with its actor, or Staff for a deleted one, and no Confirm order', async () => {
     const { view } = await mount(order.id, server(() => Response.json({ ...confirmedBy('owner.admin'),
       history: [...confirmedBy('owner.admin').history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: null }] }),

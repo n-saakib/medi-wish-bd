@@ -14,3 +14,7 @@ Ticket 33 U-F1: unit coverage of the [Order history boundary](../src/lib/orders.
 ## Ticket 34
 
 U-F4: the list, detail and tracked-Order projections accept `CONFIRMED`; the "another status" cases now use `CANCELLED`.
+
+## Ticket 27
+
+U-F5: the list, detail and tracked-Order projections accept `ONLINE`; the "another method" cases now use `CARD` and lower-case `online`.

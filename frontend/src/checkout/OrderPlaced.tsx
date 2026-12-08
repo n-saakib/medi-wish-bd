@@ -5,12 +5,13 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalSession } from '../auth/SessionProvider';
 import { useAccountCart } from '../cart/accountCartStore';
-import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { errorMessageKey, type ApiClientOptions, type ErrorMessageKey } from '../lib/api';
 import { createAddress, loadAddresses, type AddressBook } from '../lib/addresses';
 import { formatTaka } from '../lib/catalog';
 import type { CartQuote } from '../lib/cartQuote';
 import type { CheckoutAddress, PlacementResult } from '../lib/checkout';
 import { Alert } from '../shell/Alert';
+import { PayOnline } from './PayOnline';
 
 type Props = {
   result: PlacementResult;
@@ -22,13 +23,16 @@ type Props = {
   cartBefore?: CartQuote | null;
   /** Account only: the address typed for this placement, offered for the address book. Kept only in component state. */
   saveDraft?: CheckoutAddress | null;
+  /** Where the guest payment start is sent (tests); the account start goes through the session. */
+  api?: ApiClientOptions;
 };
 
 /**
  * The "Order placed" view (plan §7.3), shown in place of the checkout form. The guest password of a new guest Order
- * lives only in this component's state: it goes when the page is hidden (`pagehide`) and when the view unmounts.
+ * lives only in this component's state: it goes when the page is hidden (`pagehide`) and when the view unmounts. An
+ * ONLINE Order (new or replayed; a conflict knows no amount) offers **Pay {total} online** as its one primary action.
  */
-export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Props) {
+export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }: Props) {
   const t = useTranslations('checkout');
   const tStore = useTranslations('storefront');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -47,6 +51,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
   const trackingNumber = result.kind === 'conflict' ? result.trackingNumber : result.order.trackingNumber;
   const total = result.kind === 'conflict' ? null : result.order.summary.total;
   const already = result.kind !== 'placed';
+  const online = result.kind !== 'conflict' && result.order.paymentMethod === 'ONLINE';
   const viewCart = cartBefore !== undefined && store.cart !== null && store.cart !== cartBefore && store.cart.lines.length > 0;
 
   // The status line is emptied first so that each copy is announced again, even of the same value.
@@ -68,7 +73,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
     <main className="container page narrow-s stack">
       <div className="center">
         <h1 tabIndex={-1} ref={heading}>{t('placed')}</h1>
-        {total && <p className="muted">{t('payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
+        {total && <p className="muted">{t(online ? 'payOnlineNote' : 'payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
       </div>
       <section className="secret" aria-labelledby="checkout-secret-title">
         <h2 id="checkout-secret-title" className="secret-title mb-0">{t('saveTheseTitle')}</h2>
@@ -92,9 +97,10 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
         )}
         <p className="small muted mb-0" aria-live="polite">{copied ? t('copied', { label: copied }) : ''}</p>
       </section>
+      {online && total && <PayOnline trackingNumber={trackingNumber} total={total} guest={guest} api={api} />}
       {saveDraft && <SaveAddress draft={saveDraft} />}
       <div className="row placed-actions">
-        <Link className="btn btn-primary" href="/">{t('continueShopping')}</Link>
+        <Link className={`btn ${online ? 'btn-secondary' : 'btn-primary'}`} href="/">{t('continueShopping')}</Link>
         {!guest && <Link className="btn btn-secondary" href="/account/orders">{t('myOrders')}</Link>}
         {viewCart && <Link className="btn btn-secondary" href="/cart">{t('viewCart')}</Link>}
       </div>

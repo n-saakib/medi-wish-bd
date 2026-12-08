@@ -93,7 +93,7 @@ function Queue() {
             <td>{t(`type.${order.orderType}`)}</td>
             <td><span className={order.status === 'CONFIRMED' ? 'chip chip-info' : 'chip'}>{t(`status.${order.status}`)}</span></td>
             <td><span className={order.review === 'PENDING' ? 'chip chip-warn' : 'chip'}>{t(`review.${order.review}`)}</span></td>
-            <td>{t('cod')}</td>
+            <td>{t(order.paymentMethod === 'ONLINE' ? 'online' : 'cod')}</td>
             <td className="num strong">{formatTaka(order.total, currency)}</td>
           </tr>)}</tbody>
         </table></div>}

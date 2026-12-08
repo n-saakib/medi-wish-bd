@@ -656,6 +656,24 @@ Browser, helper and integration tests for choosing **Pay online** at checkout an
 | `tests/browser/onlineCheckoutCrossStory.spec.ts` | [tests/browser/onlineCheckoutCrossStory.spec.ts](tests/browser/onlineCheckoutCrossStory.spec.ts.md) — E2E-27-09, 10 cross-story read-back |
 | `tests/onlineCheckout.integration.test.ts` | [Online checkout against the real API](tests/onlineCheckout.integration.test.ts.md) — N-27-01 place `ONLINE`, open, replay, anonymous `401` |
 
+## Ticket 27 online checkout implementation
+
+Online checkout (27.T3): `/checkout` offers **Cash on Delivery** (default) or **Pay online**; an ONLINE Order's placed view shows one **Pay ৳X online** that opens one Payment Attempt and leaves for the gateway page, or shows the in-place "Confirming your payment" notice. Order, tracking and staff read views accept the `ONLINE` method.
+
+| Project file | Documentation |
+| --- | --- |
+| `src/checkout/PayOnline.tsx` | [Pay online](src/checkout/PayOnline.tsx.md) |
+| `src/checkout/CheckoutView.tsx` | [Checkout view](src/checkout/CheckoutView.tsx.md) — payment radios |
+| `src/checkout/OrderPlaced.tsx` | [Order placed view](src/checkout/OrderPlaced.tsx.md) — ONLINE note and Pay |
+| `src/lib/checkout.ts` | [Checkout client and projection](src/lib/checkout.ts.md) — `PaymentMethod`, payment start, `projectPaymentAttempt`, `openGatewayPage` |
+| `src/lib/session.ts`, `src/auth/SessionProvider.tsx` | [Session client](src/lib/session.ts.md), [Session provider](src/auth/SessionProvider.tsx.md) — `authenticatedFetch` request options |
+| `src/lib/orders.ts`, `src/lib/staffOrders.ts` | [Orders client](src/lib/orders.ts.md), [Staff Orders client](src/lib/staffOrders.ts.md) — `ONLINE` accepted |
+| `src/orders/OrderDetail.tsx`, `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx` | [Order details](src/orders/OrderDetail.tsx.md), [Staff Order detail](src/staffOrders/StaffOrderDetail.tsx.md), [Staff Order list](src/staffOrders/StaffOrderList.tsx.md) — Online payment labels |
+| `messages/en.json` | [English strings](messages/en.json.md) — Ticket 27 strings |
+| `tests/PayOnline.test.tsx` | [Pay online units](tests/PayOnline.test.tsx.md) — U-F3 |
+| `tests/checkout.test.ts`, `tests/CheckoutView.test.tsx`, `tests/OrderPlaced.test.tsx` | [checkout](tests/checkout.test.ts.md), [CheckoutView](tests/CheckoutView.test.tsx.md), [OrderPlaced](tests/OrderPlaced.test.tsx.md) — U-F1, U-F2, U-F4 |
+| `tests/orders.test.ts`, `tests/staffOrders.test.ts`, `tests/OrderDetail.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/session.test.ts`, `tests/SessionProvider.test.ts` | [orders](tests/orders.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [OrderDetail](tests/OrderDetail.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [session](tests/session.test.ts.md), [SessionProvider](tests/SessionProvider.test.ts.md) — U-F5 widening and request options |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.
