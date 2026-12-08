@@ -160,6 +160,7 @@ test.describe('E2E-34-21 keyboard, focus, labels and layouts', () => {
           expect((await answered).status(), 'the keyboard confirm').toBe(200);
           await expect(detail.success, 'announced in a polite status region').toBeVisible();
           await expect(detail.statusChip('CONFIRMED')).toBeVisible();
+          await expect(detail.heading, 'focus stays on the heading after the dialog closes').toBeFocused();
         });
 
         for (const width of widths) {

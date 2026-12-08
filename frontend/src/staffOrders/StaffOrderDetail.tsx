@@ -50,6 +50,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   // True while a **Try again** reload is in flight: Confirm order is hidden so a late reload can't overwrite a confirm.
   const [reloading, setReloading] = useState(false);
   const pendingRef = useRef(false);
+  // Set when a confirm outcome places focus itself; the dialog's later, queued `close` event then leaves focus alone.
+  const outcomeFocusRef = useRef(false);
   const ordersLink = useRef<HTMLAnchorElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
@@ -113,6 +115,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       pendingRef.current = false;
       setPending(false);
     }
+    outcomeFocusRef.current = true;
     dialog.current?.close();
     if (outcome.order) setResult(outcome.order);
     if (outcome.notice) setNotice(outcome.notice);
@@ -150,7 +153,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
       </div>
       {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
-        onClick={() => dialog.current?.showModal()}>{t('confirm')}</button>}
+        onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
     </div>
     {failureAlert}
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
@@ -160,7 +163,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
       aria-describedby="confirm-order-body" onKeyDown={trapFocus}
       onCancel={(event) => { if (pendingRef.current) event.preventDefault(); }}
-      onClose={() => { if (!pendingRef.current) confirmButton.current?.focus(); }}>
+      onClose={() => { if (!pendingRef.current && !outcomeFocusRef.current) confirmButton.current?.focus(); }}>
       <div className="stack">
         <h2 id="confirm-order-title">{t('dialogTitle')}</h2>
         <p id="confirm-order-body">{t('dialogBody')}</p>

@@ -315,7 +315,7 @@ Each test gets `@t34` and exactly one task tag (`@t34-T5`, `@t34-T6`, `@t34-T7` 
 
 **Assert:**
 - The table has a caption and column headers; each row link's name is the Tracking Number; status, review and payment are text, not colour alone.
-- The dialog moves focus inside, keeps it there (`trapFocus`), returns it to **Confirm order** on Escape and sends nothing; "Order confirmed." is announced (polite status region); the stale and failure alerts are `role="alert"`.
+- The dialog moves focus inside, keeps it there (`trapFocus`), returns it to **Confirm order** on Escape and sends nothing; "Order confirmed." is announced (polite status region) and focus stays on the heading after the dialog closes; the stale and failure alerts are `role="alert"`.
 - `expectTargets` at both widths on the **Orders** link, the tab buttons (`aria-pressed`), row links, pager buttons, **Confirm order**, the dialog's **Confirm order** and **Cancel**, and **Try again**; the focus ring is amber (`accentColour`).
 - `horizontalOverflow` is 0 for the queue (a table scroll container is allowed if the plan keeps the design's), the detail, the dialog, the empty tab and the failure state.
 
