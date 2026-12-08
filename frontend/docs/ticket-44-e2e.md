@@ -152,7 +152,23 @@ Before the story closes, run on Chrome and Edge: `@t44`, `@t34`, `@t30`, `staffR
 
 ## Verification
 
-Pending. Written test-first on 2026-12-08: `tests/guestOrdersSupport.test.ts` passes (15 tests), `npx eslint tests --max-warnings 0` is clean, and `npx tsc --noEmit` reports only the missing `src/lib/staffGuestOrders.ts` import of N-44-01. The Playwright specs and N-44-01 were not run.
+Written test-first on 2026-12-08 (`002e77c`): `tests/guestOrdersSupport.test.ts` 15 passed, eslint clean, `tsc` short only the then-missing `src/lib/staffGuestOrders.ts`.
+
+**Focused story-close run, 2026-12-08, `1f9c9eb`–`4acad05`.** Native Windows, cluster 55433 (UTF8), jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package`, ports 18115/3115 free (no port shift), `TEST_DB_HOST`, `TEST_DB_PORT` and `PSQL` set. Playwright and `npm run verify` never ran together.
+
+| Command (from `frontend` unless noted) | Result |
+| --- | --- |
+| Backend unit: `.\mvnw.cmd -o -q test "-Dtest=GuestOrderSearch*Test,StaffOrderSecurityTest,NotificationStatusSecurityTest"` | `GuestOrderSearch{Requests,Service,Views,Security}Test` 17 and `StaffOrderSecurityTest` 4 passed |
+| Backend IT, throwaway `TEST_DB_*` role (dropped, no role or schema left): `.\mvnw.cmd -o verify "-Dtest=NoSuchTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dit.test=GuestOrderSearch*IT,StaffOrderIT,StaffOrderAccessIT,StaffOrderPerformanceIT,OrderHistoryIT" "-Dspring-boot.repackage.skip=true"` | 33 run, 1 failed: the C11 route inventory missed the existing `POST /api/checkout/guest-orders` (test bug, fixed `1f9c9eb`); `GuestOrderSearchRegressionIT` rerun 2 passed |
+| `npm run verify` | lint, typecheck, 97 unit files / 2,371 tests passed; the build first stopped on Turbopack refusing the worktree's `node_modules` junction (environment block), then passed after a local `npm ci` |
+| `npx playwright test --grep "@t44"` (Chrome and Edge) | 26 passed, 2 skipped (E2E-44-30 without `MEDI_WISH_DEMO_DIR`), 2 failed: E2E-44-12 counted the **Clear** reload as a request (test bug, fixed `4acad05`); E2E-44-12 rerun 4 passed |
+| `npx playwright test --grep "@cross-(08\|25\|30\|33\|34)-44"` | 18 passed |
+| `npx playwright test --grep "@t34\|@t30"` | 59 passed, 5 skipped (demo cases, Chrome-only cases on Edge) |
+| `npx playwright test tests/browser/staffRoles.spec.ts` | 48 passed |
+| `npx playwright test --grep "@t33"` | 20 passed, 2 skipped (E2E-33-30 demo without `MEDI_WISH_DEMO_DIR`) |
+| E2E-44-30 with `MEDI_WISH_DEMO_DIR` outside the repository | 2 passed; `steps.txt` 8 PASS lines per browser at `4acad05` |
+| N-44-01 and `npm run probe` under `startTestApi` (`MEDI_WISH_API_URL` set) | 1 file, 2 passed, 0 skipped; liveness and readiness `up` |
+| In-app browser walk-through (synthetic data on the test API and `next start`, 3115) | Moderator: `/staff` links **Guest orders**; the unfiltered list shows both notes and 23 guest Orders (the account Order under the shared mobile is absent); `+880 1871-404033` finds exactly its two guest Orders newest first; the account Order's Tracking Number finds "No guest orders match."; a lower-case guest Tracking Number finds 1; `0171` shows the inline error with focus, `aria-invalid` and `aria-describedby`; **Next** shows "Showing 21–23 of 23" with focus kept on the pager; a row opens the Ticket 34 detail; the URL never carries a filter and storage stays empty; 375 px has no page overflow, full-width fields and 44 px targets. Customer: `/staff/guest-orders` returns to `/account` |
 
 ## Deviations while writing the specs
 
