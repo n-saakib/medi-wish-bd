@@ -16,7 +16,8 @@ import java.util.UUID;
  * Ticket 34 native SQL for the staff Order queue, details and confirmation, in the caller's transaction. Reads only
  * {@code orders}, {@code order_lines} and {@code order_status_changes}; {@code users} is read only for the audit
  * actor's username and, under the confirm lock, whether the Order's customer has an email. No statement selects the
- * customer's user id, the guest credentials, the placement identity or discount internals. The only {@code UPDATE}
+ * customer's user id, the guest password verifier, the placement identity or discount internals; the detail reads
+ * only the guest credential version (Ticket 45). The only {@code UPDATE}
  * sets {@code status} and {@code version}; the snapshot columns are never written.
  */
 @Repository
@@ -32,7 +33,8 @@ class StaffOrderRepository {
             """;
     private static final String HEADER = """
             SELECT id, tracking_number, version, customer_user_id IS NULL, status, payment_method, placed_at,
-                items_total, saving_total, delivery_fee, original_total, recipient_name, mobile, address_line, city
+                items_total, saving_total, delivery_fee, original_total, recipient_name, mobile, address_line, city,
+                guest_credential_version
             FROM orders WHERE id = :id
             """;
     private static final String LINES = """
@@ -101,7 +103,7 @@ class StaffOrderRepository {
                 OrderHistoryViews.Summary.of((BigDecimal) row[7], (BigDecimal) row[8], (BigDecimal) row[9],
                         (BigDecimal) row[10]),
                 new OrderHistoryViews.Delivery((String) row[11], (String) row[12], (String) row[13],
-                        (String) row[14])));
+                        (String) row[14]), ((Number) row[15]).intValue()));
     }
 
     /** The lines in placement order. */

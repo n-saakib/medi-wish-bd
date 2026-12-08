@@ -7,3 +7,5 @@ Shared Ticket 25 IT helper over `DiscountTestApi`: an Admin and shelf category; 
 Ticket 30 adds guest tracking helpers: `lookupGuest(trackingNumber, password)` (`POST /api/guest-orders/lookup` with a fresh CSRF pair), `trackedOrder(cookie)` and `endTracking(cookie)` on `/api/guest-orders/current`, `csrf()`, and the static `trackingHeaders`, `lookupBody` and `accessCookie` (null without the cookie, empty when cleared, at most one allowed). Covered by `CheckoutApiTest`.
 
 Ticket 44 adds `STAFF_GUEST_SEARCH` and `staffGuestSearch(actor, body)`: the raw `POST /api/staff/guest-orders/search` answer for a Map or a raw JSON string.
+
+Ticket 45 adds `regenerateGuestPassword(actor, orderId, body)`: the raw `POST /api/staff/orders/{id}/guest-password` answer for a path segment and a body sent as given, so malformed ids and raw JSON can be sent.

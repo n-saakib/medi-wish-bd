@@ -15,4 +15,6 @@ Ticket 34 native SQL through the `EntityManager`, in the caller's transaction.
 | `markConfirmed(id)` | `UPDATE orders SET status = 'CONFIRMED', version = version + 1`; any row count but 1 is an `IllegalStateException` |
 | `insertStatusChange`, `insertOutbox` | the audit row (`PLACED` to `CONFIRMED`) and the `ORDER_CONFIRMED` outbox row |
 
-No statement selects the customer's user id, username or email, the guest credentials, the placement identity or discount internals (D3); the only `UPDATE` writes `status` and `version` (D14). Statement counts are fixed (queue 2, detail 3; confirm adds 4 with an outbox row, 3 without): `StaffOrderPerformanceIT`.
+No statement selects the customer's user id, username or email, the guest password verifier (only its version, Ticket 45), the placement identity or discount internals (D3); the only `UPDATE` writes `status` and `version` (D14). Statement counts are fixed (queue 2, detail 3; confirm adds 4 with an outbox row, 3 without): `StaffOrderPerformanceIT`.
+
+Ticket 45: `header(id)` also selects `guest_credential_version` (only the version; no statement selects the guest password verifier). The detail's statement count is unchanged.

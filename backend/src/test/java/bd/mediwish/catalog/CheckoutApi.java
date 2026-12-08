@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
  * placement routes, the Ticket 33 history reads, the Ticket 30 guest Order tracking routes, the Ticket 34 staff Order
- * routes and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of
+ * routes, the Ticket 45 guest-password regeneration route and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of
  * its own: expected totals come from the public price route plus the served Delivery Fee.
  */
 final class CheckoutApi {
@@ -131,6 +131,12 @@ final class CheckoutApi {
     /** Ticket 34: the raw confirm answer for a path segment and a JSON body, sent as given. */
     HttpResponse<String> staffConfirm(CatalogTestApi.Actor actor, Object id, Object body) throws Exception {
         return api.send("POST", STAFF_ORDERS + "/" + id + "/confirm", actor, body);
+    }
+
+    /** Ticket 45: the raw guest-password regeneration answer for a path segment and a JSON body, sent as given. */
+    HttpResponse<String> regenerateGuestPassword(CatalogTestApi.Actor actor, Object orderId, Object body)
+            throws Exception {
+        return api.send("POST", STAFF_ORDERS + "/" + orderId + "/guest-password", actor, body);
     }
 
     /** Ticket 44: the raw staff guest-Order search answer for a JSON body (a Map, or a String sent as given). */

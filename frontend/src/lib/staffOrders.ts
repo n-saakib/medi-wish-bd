@@ -25,9 +25,23 @@ export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: OrderStatus; review: ReviewState;
   payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
   delivery: CheckoutAddress; history: StaffOrderEvent[];
+  /** Ticket 45: a guest Order's current credential version; null for an account Order. */
+  guestAccess: { credentialVersion: number } | null;
 };
 /** A detail read: the Order, or `notFound` for a malformed id or a `404`. */
 export type StaffOrderDetailResult = { kind: 'found'; order: StaffOrderDetail } | { kind: 'notFound' };
+
+export type RegenerationMethod = 'PRODUCTS' | 'ADDRESS' | 'CALLBACK' | 'OTHER';
+export type RegenerationOutcome = 'VERIFIED' | 'NOT_VERIFIED';
+/** A guest password regeneration command (Ticket 45 plan D2); `note` is the stripped reason, at most 500 characters. */
+export type GuestPasswordCommand = {
+  commandId: string; credentialVersion: number; methods: RegenerationMethod[]; outcome: RegenerationOutcome; note: string;
+};
+/** The command's answer; `password` is the display form only in a fresh verified answer, otherwise null. */
+export type GuestPasswordResult = {
+  commandId: string; outcome: RegenerationOutcome; recordedAt: string; credentialVersion: number;
+  password: string | null; replayed: boolean;
+};
 
 type Session = Pick<SessionClient, 'authenticatedFetch'>;
 
@@ -41,6 +55,17 @@ const maxHistoryEntries = 50;
 
 const isOrderType = (value: unknown): value is OrderType => value === 'GUEST' || value === 'ACCOUNT';
 const isReviewState = (value: unknown): value is ReviewState => value === 'PENDING' || value === 'NOT_REQUIRED';
+const isOutcome = (value: unknown): value is RegenerationOutcome => value === 'VERIFIED' || value === 'NOT_VERIFIED';
+const isVersion = (value: unknown): value is number => isCount(value, 1) && value <= 2_147_483_647;
+const guestPasswordPattern = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/;
+const commandIdPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** `guestAccess` (plan D9): exactly `{credentialVersion}` for a guest Order, `null` for an account Order. */
+function projectGuestAccess(value: unknown, orderType: OrderType): StaffOrderDetail['guestAccess'] | undefined {
+  if (orderType === 'ACCOUNT') return value === null ? null : undefined;
+  return keys(value, ['credentialVersion']) && isVersion(value.credentialVersion)
+    ? { credentialVersion: value.credentialVersion } : undefined;
+}
 
 /** A queue page (plan §4.2): exact keys, at most `size` items, each with known enums, `COD` and a 2-decimal total. */
 export function projectStaffOrderPage(body: unknown): StaffOrderPage | undefined {
@@ -83,7 +108,7 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
   if (!keys(body, ['id', 'trackingNumber', 'version', 'orderType', 'status', 'review', 'payment', 'placedAt', 'lines',
-    'summary', 'delivery', 'history'])
+    'summary', 'delivery', 'history', 'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
     || !keys(body.payment, ['method', 'state']) || body.payment.method !== 'COD' || body.payment.state !== 'NOT_COLLECTED'
@@ -94,12 +119,31 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
   const history = body.history.map(projectEvent);
   const summary = projectSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
+  const guestAccess = projectGuestAccess(body.guestAccess, body.orderType);
   if (lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED' || !summary
-    || !delivery) return undefined;
+    || !delivery || guestAccess === undefined) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
     status: body.status, review: body.review, payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: body.placedAt,
-    lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[],
+    lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[], guestAccess,
+  };
+}
+
+/**
+ * A regeneration answer (plan section 4): exact keys, a known outcome, and a password only in a fresh `VERIFIED`
+ * answer, in the generated display form; otherwise undefined.
+ */
+export function projectGuestPasswordResult(body: unknown): GuestPasswordResult | undefined {
+  if (!keys(body, ['commandId', 'outcome', 'recordedAt', 'credentialVersion', 'password', 'replayed'])
+    || typeof body.commandId !== 'string' || !commandIdPattern.test(body.commandId) || !isOutcome(body.outcome)
+    || !isInstant(body.recordedAt) || !isVersion(body.credentialVersion) || typeof body.replayed !== 'boolean')
+    return undefined;
+  const fresh = body.outcome === 'VERIFIED' && !body.replayed;
+  const password = typeof body.password === 'string' && guestPasswordPattern.test(body.password) ? body.password : null;
+  if (fresh ? password === null : body.password !== null) return undefined;
+  return {
+    commandId: body.commandId, outcome: body.outcome, recordedAt: body.recordedAt,
+    credentialVersion: body.credentialVersion, password, replayed: body.replayed,
   };
 }
 
@@ -151,4 +195,23 @@ export function confirmStaffOrder(session: Session, orderId: string, version: nu
   return session.authenticatedFetch(`${path}/${orderId}/confirm`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version }),
   }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/guest-password` with exactly the command (Ticket 45): its answer for this command
+ * id, or the bounded error. Never retried here: the caller resends the same command after an uncertain failure, which
+ * the server replays without the password.
+ */
+export function regenerateGuestPassword(session: Session, orderId: string, command: GuestPasswordCommand)
+  : Promise<GuestPasswordResult> {
+  const { commandId, credentialVersion, methods, outcome, note } = command;
+  return session.authenticatedFetch(`${path}/${orderId}/guest-password`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commandId, credentialVersion, methods, outcome, note }),
+  }, async (response) => {
+    if (response.status !== 200) throw await boundedError(response);
+    const result = projectGuestPasswordResult(await readJsonResponse(response));
+    if (!result || result.commandId.toLowerCase() !== commandId.toLowerCase()) throw invalidResponse(response.status);
+    return result;
+  });
 }
