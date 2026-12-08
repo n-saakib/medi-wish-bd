@@ -25,7 +25,8 @@ import java.util.UUID;
 /**
  * Ticket 25 checkout routes: the public Delivery Fee, the guest binding, guest placement (binding cookie + CSRF) and
  * account placement (Bearer; the principal is the only owner input). A new Order answers {@code 201}, a replay
- * {@code 200}; only a new guest Order's answer holds the guest password.
+ * {@code 200}; only a new guest Order's answer holds the guest password. The answer prints the stored status and payment
+ * method (Ticket 27 D4).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -89,8 +90,8 @@ class CheckoutController {
         summary.put("total", money(order.total()));
         var view = new LinkedHashMap<String, Object>();
         view.put("trackingNumber", order.trackingNumber());
-        view.put("status", "PLACED");
-        view.put("paymentMethod", "COD");
+        view.put("status", order.status());
+        view.put("paymentMethod", order.paymentMethod().name());
         view.put("placedAt", order.placedAt().toString());
         view.put("summary", summary);
         var body = new LinkedHashMap<String, Object>();

@@ -13,3 +13,7 @@ Ticket 25 U-B13 to U-B17 for [`CheckoutService`](../../../../../main/java/bd/med
 | U-B17 | An account Order inserts the Order, lines and one outbox row, then empties the cart; a guest Order stores the verifier of the shown password and touches no cart, and its steps run in order (`InOrder`): read-only lookup, read-only `REPEATABLE_READ` pricing (the Product and price reads fall inside that transaction), Argon2 with no transaction open, then the `READ_COMMITTED` write. |
 
 10 tests.
+
+## Ticket 27 online payment start
+
+Requests and summaries carry the payment method (`COD`); behavior unchanged.

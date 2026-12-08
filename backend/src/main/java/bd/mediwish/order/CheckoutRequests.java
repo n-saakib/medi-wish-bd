@@ -27,9 +27,7 @@ final class CheckoutRequests {
     static CheckoutRequest parse(CheckoutRequest.Mode mode, JsonNode body) {
         CatalogRequests.object(body, KEYS);
         UUID placementId = CatalogRequests.uuid(CatalogRequests.string(body, "placementId", true));
-        if (!"COD".equals(CatalogRequests.string(body, "paymentMethod", true))) {
-            throw new InvalidCatalogException("paymentMethod");
-        }
+        PaymentMethod paymentMethod = paymentMethod(CatalogRequests.string(body, "paymentMethod", true));
         var lines = PublicCartRequests.lines(body.get("lines"));
         if (lines.isEmpty()) throw new InvalidCatalogException("lines");
         String total = CatalogRequests.string(body, "expectedTotal", true);
@@ -41,7 +39,13 @@ final class CheckoutRequests {
         }
         UUID savedAddressId = saved ? CatalogRequests.uuid(CatalogRequests.string(body, "savedAddressId", true)) : null;
         AddressFields address = saved ? null : address(body.get("address"));
-        return new CheckoutRequest(placementId, lines, savedAddressId, address, new BigDecimal(total));
+        return new CheckoutRequest(placementId, lines, savedAddressId, address, new BigDecimal(total), paymentMethod);
+    }
+
+    /** Exactly {@code COD} or {@code ONLINE}; any other spelling, including lower case, is refused. */
+    private static PaymentMethod paymentMethod(String raw) {
+        for (PaymentMethod method : PaymentMethod.values()) if (method.name().equals(raw)) return method;
+        throw new InvalidCatalogException("paymentMethod");
     }
 
     /** The four delivery fields, normalized as the address book does; a {@code label} key is refused. */

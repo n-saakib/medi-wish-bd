@@ -21,14 +21,15 @@ import java.util.UUID;
 @Repository
 class OrderRepository {
     private static final String PLACEMENT = """
-            SELECT request_fingerprint, tracking_number, placed_at, items_total, saving_total, delivery_fee, original_total
+            SELECT request_fingerprint, tracking_number, placed_at, items_total, saving_total, delivery_fee, original_total,
+                status, payment_method
             FROM orders WHERE %s AND placement_id = :placementId
             """;
     private static final String INSERT_ORDER = """
             INSERT INTO orders (id, tracking_number, status, payment_method, customer_user_id, guest_binding_hash,
                 guest_password_verifier, placement_id, request_fingerprint, recipient_name, mobile, address_line, city,
                 items_total, saving_total, delivery_fee, original_total, priced_on, placed_at)
-            VALUES (:id, :trackingNumber, 'PLACED', 'COD', CAST(:userId AS uuid), CAST(:bindingHash AS varchar),
+            VALUES (:id, :trackingNumber, 'PLACED', :paymentMethod, CAST(:userId AS uuid), CAST(:bindingHash AS varchar),
                 CAST(:verifier AS varchar), :placementId, :fingerprint, :recipientName, :mobile, :addressLine, :city,
                 :items, :saving, :fee, :total, :pricedOn, :placedAt)
             ON CONFLICT DO NOTHING
@@ -59,7 +60,8 @@ class OrderRepository {
 
     /** The Order row to insert; the Tracking Number is chosen per attempt. {@code toString} leaves out personal data. */
     record NewOrder(UUID id, UUID userId, String bindingHash, String verifier, UUID placementId, String fingerprint,
-                    AddressFields address, CheckoutPricing.PricedOrder priced, Instant placedAt) {
+                    AddressFields address, CheckoutPricing.PricedOrder priced, Instant placedAt,
+                    PaymentMethod paymentMethod) {
         @Override
         public String toString() {
             return "NewOrder[id=" + id + "]";
@@ -83,6 +85,7 @@ class OrderRepository {
         return entities.createNativeQuery(INSERT_ORDER)
                 .setParameter("id", order.id())
                 .setParameter("trackingNumber", trackingNumber)
+                .setParameter("paymentMethod", order.paymentMethod().name())
                 .setParameter("userId", order.userId())
                 .setParameter("bindingHash", order.bindingHash())
                 .setParameter("verifier", order.verifier())
@@ -144,7 +147,8 @@ class OrderRepository {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new Placement((String) row[0], new PlacementOutcome.OrderSummary((String) row[1],
-                instant(row[2]), (BigDecimal) row[3], (BigDecimal) row[4], (BigDecimal) row[5], (BigDecimal) row[6])));
+                instant(row[2]), (BigDecimal) row[3], (BigDecimal) row[4], (BigDecimal) row[5], (BigDecimal) row[6],
+                (String) row[7], PaymentMethod.valueOf((String) row[8]))));
     }
 
     private static Instant instant(Object value) {

@@ -9,3 +9,7 @@ Native SQL over `orders`, `order_lines` and `outbox_events` through the `EntityM
 - `insertOrder(order, trackingNumber)`: `INSERT ... ON CONFLICT DO NOTHING` without a conflict target, so a taken Tracking Number and a taken placement both return 0 rows. Nullable owner columns are bound with `CAST(:param AS uuid|varchar)` so PostgreSQL receives typed NULLs.
 - `insertLines(orderId, lines)`: one multi-row `INSERT` with index-suffixed parameters (one statement for 1 to 50 lines, V6); nullable columns are cast the same way; the row count must equal the line count.
 - `insertOutbox(id, orderId, createdAt)`: one `ORDER_PLACED` row.
+
+## Ticket 27 online payment start
+
+The insert writes `payment_method` from `NewOrder.paymentMethod` (was the constant `COD`); the placement lookup also reads `status` and `payment_method`, so a replay answers the stored values (D4).

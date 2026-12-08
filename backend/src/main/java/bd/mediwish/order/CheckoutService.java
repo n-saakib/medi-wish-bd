@@ -29,7 +29,7 @@ import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 
 /**
- * Places one COD Order per placement identity (scope, placement id) in five steps: the controller parses; a read-only
+ * Places one COD or ONLINE Order per placement identity (scope, placement id) in five steps: the controller parses; a read-only
  * replay lookup answers a known placement before anything else; pricing runs in one {@code REPEATABLE_READ} read-only
  * snapshot; a guest password is generated and Argon2-hashed outside any transaction (the pool has 4 connections); one
  * {@code READ_COMMITTED} write inserts the Order, its lines and its outbox row and, for an account, empties the cart.
@@ -126,7 +126,7 @@ class CheckoutService {
                                               String fingerprint, AddressFields address,
                                               CheckoutPricing.PricedOrder priced) {
         return new OrderRepository.NewOrder(UUID.randomUUID(), userId, bindingHash, verifier, request.placementId(),
-                fingerprint, address, priced, clock.instant().truncatedTo(ChronoUnit.MICROS));
+                fingerprint, address, priced, clock.instant().truncatedTo(ChronoUnit.MICROS), request.paymentMethod());
     }
 
     /**
@@ -143,7 +143,7 @@ class CheckoutService {
                 afterInsert.run();
                 var priced = order.priced();
                 var summary = new PlacementOutcome.OrderSummary(trackingNumber, order.placedAt(), priced.items(),
-                        priced.saving(), priced.deliveryFee(), priced.total());
+                        priced.saving(), priced.deliveryFee(), priced.total(), "PLACED", order.paymentMethod());
                 return guestPassword == null ? PlacementOutcome.created(summary)
                         : PlacementOutcome.createdForGuest(summary, guestPassword);
             }

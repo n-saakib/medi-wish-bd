@@ -8,11 +8,12 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A parsed placement body: exactly one of {@code savedAddressId} (account only) and a normalized {@code address}, and
- * the total the shopper reviewed at scale 2. {@code toString} leaves out the address.
+ * A parsed placement body: exactly one of {@code savedAddressId} (account only) and a normalized {@code address}, the
+ * total the shopper reviewed at scale 2 and the chosen payment method (Ticket 27). {@code toString} leaves out the
+ * address.
  */
 record CheckoutRequest(UUID placementId, List<PublicCartRequests.Line> lines, UUID savedAddressId, AddressFields address,
-                       BigDecimal expectedTotal) {
+                       BigDecimal expectedTotal, PaymentMethod paymentMethod) {
 
     /** Who places: a guest (scope = binding cookie hash) or a signed-in account (scope = User id). */
     enum Mode { GUEST, ACCOUNT }
@@ -20,6 +21,6 @@ record CheckoutRequest(UUID placementId, List<PublicCartRequests.Line> lines, UU
     @Override
     public String toString() {
         return "CheckoutRequest[placementId=" + placementId + ", lines=" + lines.size() + ", savedAddress="
-                + (savedAddressId != null) + "]";
+                + (savedAddressId != null) + ", paymentMethod=" + paymentMethod + "]";
     }
 }
