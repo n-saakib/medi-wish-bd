@@ -602,6 +602,14 @@ Browser, helper and integration tests for the signed-in Order history and Order 
 | `tests/orders.integration.test.ts` | [Order history against the real API](tests/orders.integration.test.ts.md) — anonymous `401`, placed Order listed and read, unknown id `404` |
 | `docs/ticket-33-e2e.md` | [ticket-33-e2e.md](ticket-33-e2e.md) — coverage map, commands and verification record |
 
+## Ticket 34 staff Order review acceptance tests
+
+E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-34-e2e.md` | [ticket-34-e2e.md](ticket-34-e2e.md) — cases, isolation, cross-story map, commands and verification record |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.
