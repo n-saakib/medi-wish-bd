@@ -85,6 +85,22 @@ Green run, 2026-12-07 to 2026-12-08, base `ed1deb7` plus the uncommitted Ticket 
 
 Environment blocks: the shared cluster 55433 was found stopped once between runs and was restarted detached; a first `@t26` attempt ended when its parent process exited, before the API started, and was rerun. The Chrome-and-Edge story-close run listed under Commands has not been run yet.
 
+Post-merge sanity run, 2026-12-08, `dev` at `91f4653` (run in this worktree at `239f428`, whose tree is identical), jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package`, `MEDI_WISH_TEST_PORT_SHIFT=300` (another session held 18115 and 3115):
+
+- The `startTestApi` command with `tests/orderNotifications.integration.test.ts -t N-26-01` and `npm run probe`: 1 file, 2 passed, 0 skipped; liveness and readiness `up`.
+
+Partial cumulative results from the same day and revision, gathered before the scope changed to the sanity set only:
+
+| Check | Result |
+| --- | --- |
+| Backend `.\mvnw.cmd -o verify` | BUILD SUCCESS in 24:26: 1,538 unit tests and 662 ITs, 0 failures, 1 skipped (the usual `DependencyCompatibilityIT`) |
+| Backend `.\mvnw.cmd -o -Pcompatibility verify` | BUILD SUCCESS in 25:38: 1,538 unit tests and 662 ITs, 0 failures, 0 skipped |
+| `npm run verify` | lint and types passed; units 2,131 of 2,132 twice. The first failure, `storefrontSupport.test.ts` (expected site port 3115, got 3415), came from running units with the port shift set: an environment block. The second, `HeaderSearch.test.tsx:215` (search sent before the 250 ms debounce), passed on its rerun: a flake under load. Each file passed alone (23 and 16 tests); `npm run build` then passed. |
+| `npx vitest run --project integration` and `npm run probe` under `startTestApi` | 18 files, 32 passed; probe `up` |
+| `npx playwright test` (full, 1,826 tests, Chrome and Edge) | Not completed: the runner exited (code 4) at test 931. 43 tests failed, every one with a crashed browser or worker (`Target crashed`, or exit code `0xC000026B`), not an assertion; no failure before test 449. The shared cluster 55433 was also found stopped afterwards and recovered from an unclean shutdown, so the machine lost processes in the same window. Not rerun. |
+
+No uninterrupted full browser run exists for this revision.
+
 Record later runs here, with revision, date, commands and counts, and keep environment blocks separate from failures.
 
 ## Open items
