@@ -696,7 +696,7 @@ COD checkout (25.T3): `/cart` gains Delivery, Total and **Checkout**; `/checkout
 
 ## Ticket 33 Order history implementation
 
-Signed-in Order history (33.T3): `/account` and the account Order placed view link to **My orders** (`/account/orders`), a 20-per-page list of the account's Orders, newest first; each row opens `/account/orders/{id}` with the stored lines, Delivery, Total and a "Delivery and history" disclosure ([flow](code-architecture.md#ticket-33-order-history-flow)).
+Signed-in Order history (33.T3): `/account` and the account Order placed view link to **My orders** (`/account/orders`), a 20-per-page list of the account's Orders, newest first; each row opens `/account/orders/{id}` with the stored lines, Delivery, Total and a "Delivery and history" disclosure ([flow](code-architecture.md#ticket-33-order-history-flow)). The post-merge sanity run on `dev` at `91f4653` (2026-12-08) passed E2E-33-20 on Chrome and Edge and `npm run probe` ([verification](ticket-33-e2e.md#verification)).
 
 | Source | Documentation |
 |---|---|
