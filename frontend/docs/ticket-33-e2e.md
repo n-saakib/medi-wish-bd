@@ -315,6 +315,19 @@ Record each run here with the revision, date, commands and counts per file and b
 
 Implementation notes: `orders.integration.test.ts` reads through the real session client's `authenticatedFetch`, since `src/lib/orders.ts` does not exist yet; demo 30 places G1 through `placeGuestOrderThroughApi` rather than the browser checkout; 04 pins the `400` message to the fixed bounded text instead of scanning for the echoed query.
 
+**2026-12-07, implementation on the ticket branch.** From `frontend`, with `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433`:
+- At `bcf0b65`, `npx playwright test --grep "@t33|@t25"` (Chrome and Edge): 46 passed, 2 skipped (opt-in demos), 4 failed. E2E-33-01 and E2E-33-15 timed out on both browsers because the frontend left two response bodies unread: the Order details `404` and the registration `201`. Playwright's `response.text()` therefore never settled. Fixed in `75ed462`, with unit tests.
+- At `75ed462`: `--grep "E2E-33-01|E2E-33-15"` 4 passed (both browsers); `--project=chrome --grep "@t33"` 10 passed, 1 skipped (the demo); `journey.spec.ts` and `privacy.spec.ts` 3 passed. `tests/orders.integration.test.ts` under `startTestApi`: 2 passed.
+
+**2026-12-08, post-merge sanity on `dev` at `91f4653`** (Ticket 33 merged as `4918503`, then Ticket 26). The jar was rebuilt with `.\mvnw.cmd -o -q package -DskipTests`, and the Playwright web server built the frontend. Since 2026-12-08 the post-merge check is the sanity set only, not the full suites.
+- `npx playwright test --grep "E2E-33-20"`: 2 passed (Chrome and Edge, 1.9 min).
+- `npm run probe` under `startTestApi`: liveness and readiness `up`.
+- Before the scope changed, a full run at `4918503` was blocked by the environment, not by product failures:
+  - `npm run verify` passed, with 2,077 unit tests.
+  - Backend ITs were refused by `TestDatabase` because the role from the backend `.env` has elevated rights.
+  - The shared cluster 55433 crashed at test 71 of the browser run.
+  - Four Node integration tests (tickets 07, 12, 25 and 33) exceeded vitest's 5 s default on the freshly restarted cluster.
+
 ## Review log
 
 **Round 1 (2026-12-06).** Reconciled with the implementation plan: Order UUID in the detail path, fixed size 20, no `actions`, `page` as component state, plan copy and no side navigation. Cases 11, 13 and 14 were folded into 10, 12 and 04; the Moderator and Admin blocks and the parsing matrices moved to their unit and IT owners; C12's lost answer joined 16 and a tampered-URL not-found with reload joined 01; the saved-address edit joined 03; Order immutability compares `orderSnapshot` (no outbox); log reads poll for the correlated status line and scan complete lines only. Aligned after the plan's round 1: IT-2, IT-4 and IT-5 retired into IT-1; decisions D1–D16. Rejected: a plain reload as the expiry step of 12, because the sign-out elsewhere clears the context's refresh cookie (`RefreshCookieAdapter.clear`), so a reload is a signed-out load without the expiry status; 12 follows an in-app link after the token lifetime instead (as `accountCartRegression.spec.ts` R-1) (superseded by round 4).
