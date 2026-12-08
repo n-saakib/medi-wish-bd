@@ -51,7 +51,7 @@ test.describe('E2E-27-07 leaked key and privacy', () => {
         trackingNumber = body.order.trackingNumber;
         password = body.guestPassword!;
         placementId = calls.placements()[0].body!.placementId;
-        binding = (await page.context().cookies(apiUrl)).find((cookie) => cookie.name === bindingCookieName)?.value ?? '';
+        binding = (await page.context().cookies(apiUrl + checkoutRoutes.guestOrders)).find((cookie) => cookie.name === bindingCookieName)?.value ?? '';
         expect(binding.length > 0, 'guest A holds a binding cookie').toBe(true);
         await expect(checkoutUi(page).placedHeading).toBeVisible();
         expect((await pressPay(page, total)).status()).toBe(201);
