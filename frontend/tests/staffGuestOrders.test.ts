@@ -83,10 +83,17 @@ describe('searchGuestOrders', () => {
     ['another page number', page([item], { page: 1, totalItems: 21 }), 0],
     ['fewer items than its count', page([item], { totalItems: 2 }), 0],
     ['an item of another mobile', page([{ ...item, mobile: '01811000000' }]), 0],
+    ['a page different from the requested one', page([item], { page: 2, totalItems: 41 }), 1],
     ['a malformed body', { items: 'x' }, 0],
   ])('refuses a page with %s', async (_, body, number) => {
     const client = session(() => Response.json(body));
     await expect(searchGuestOrders(client, { mobile: '01711000000' }, number)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it('refuses an item whose Tracking Number is not the filter echo', async () => {
+    const client = session(() => Response.json(page([{ ...item, trackingNumber: 'MW-8K3Q-92XD' }])));
+    await expect(searchGuestOrders(client, { trackingNumber: 'MW-7K3Q-92XD' }, 0))
+      .rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
   it.each([[400, 'INVALID_REQUEST'], [403, 'ACCESS_DENIED'], [500, 'INTERNAL_ERROR']])('rejects a %i with its bounded code', async (status, code) => {

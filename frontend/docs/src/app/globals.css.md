@@ -21,6 +21,8 @@ Every control has a 44 px target (radios use the full label); keyboard focus has
 - **Staff header.** `.staff-top` is the 64 px white header with the logo and sign-out button.
 - **Staff catalog.** `.catalog-heading`, `.catalog-filters`, `.catalog-form-grid`, `.catalog-inline-form` and `.catalog-pager` lay out the list, editor and category forms. `.catalog-table-scroll` confines horizontal scrolling to its table card on mobile; `.catalog-check` makes checkbox/radio labels at least 44 px high. `.field-error` carries validation text, `.catalog-history` separates audit entries with a muted readable timestamp under each action, and `.sr-only` preserves accessible table column names. Status chips carry text, and all focused controls retain the amber ring.
 
+At 600 px and below, `.admin-users` and `.guest-orders` toolbar fields take the full width so the filter inputs stack (Ticket 44 reuses the Admin Users pattern).
+
 Footer and order styles from the design system are not included because those features are not implemented.
 
 Catalog field grids use a zero minimum track so a native select with an accepted 80-character category option can shrink inside its filter/editor/inline form. Table header cells position their visually hidden column labels locally; otherwise an absolute label in the last column can escape the scrolling container and expand the page. These rules preserve internal table scrolling on 375 px pages; no page-level overflow is hidden.

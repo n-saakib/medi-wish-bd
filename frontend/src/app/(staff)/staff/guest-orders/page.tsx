@@ -8,5 +8,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function StaffGuestOrdersPage() {
-  return <main className="container page stack"><GuestOrderList /></main>;
+  return <main className="container page stack guest-orders"><GuestOrderList /></main>;
 }

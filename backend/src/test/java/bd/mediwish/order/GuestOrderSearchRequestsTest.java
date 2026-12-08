@@ -69,6 +69,16 @@ class GuestOrderSearchRequestsTest {
     }
 
     @Test
+    void theLengthLimitIsThirtyTwoCharactersBeforeNormalization() {
+        for (String field : new String[] {"mobile", "trackingNumber"}) {
+            String value = field.equals("mobile") ? MOBILE : TRACKING;
+            assertThat(parse("{\"" + field + "\":\"" + value + " ".repeat(32 - value.length()) + "\"}")).as(field)
+                    .isNotNull();
+            refused("{\"" + field + "\":\"" + value + " ".repeat(33 - value.length()) + "\"}");
+        }
+    }
+
+    @Test
     void anExplicitNullIsNoFilter() {
         assertThat(parse("{\"mobile\":null,\"trackingNumber\":null}"))
                 .isEqualTo(new GuestOrderSearchRequests.Search(null, null, 0));

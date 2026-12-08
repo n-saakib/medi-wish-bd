@@ -69,7 +69,7 @@ class GuestOrderSearchPerformanceIT {
         assertThat(statements("mobile, 25 matches", () -> checkout.staffGuestSearch(moderator, Map.of("mobile", mobile))))
                 .as("a page of 20 costs as a page of 1").isEqualTo(one);
         assertThat(statements("unfiltered", () -> checkout.staffGuestSearch(moderator, Map.of()))).isEqualTo(one);
-        String tracking = api.database().single("SELECT tracking_number FROM orders LIMIT 1", String.class);
+        String tracking = api.database().single("SELECT tracking_number FROM orders WHERE customer_user_id IS NULL LIMIT 1", String.class);
         assertThat(statements("tracking number", () -> checkout.staffGuestSearch(moderator,
                 Map.of("trackingNumber", tracking)))).isEqualTo(one);
         assertThat(statements("past the end", () -> checkout.staffGuestSearch(moderator,
