@@ -324,7 +324,7 @@ Each test gets `@t30` and exactly one task tag (`@t30-T5`, `@t30-T6`, `@t30-T7`,
 - Step 2: while held, "Loading your order…" shows with `role="status"`. After the failure the read alert shows with **Try again**, not the form and not "Order not found"; **Try again** shows G.
 - Step 3: after the failure the URL is still `/track/order`, G's view stays and the A11 alert shows; `accessCookie(context)` is unchanged and the reload still shows G (no lookup). The second press sends `DELETE current` answering `204` and lands on an empty `/track`.
 - Step 4 sends exactly one lookup request (**Track** disabled while it runs).
-- Step 5: the server answered `204` to the lost request and the page shows the A11 alert. `route.fetch()` shares the context's cookie jar, so the lost `Set-Cookie` may already be stored: record `accessCookie(context) !== null` as evidence, without a reload. Both fields are still filled (A11); the second press of **Track** shows G.
+- Step 5: the server answered `204` to the lost request and the page shows the A11 alert. `route.fetch()` shares the context's cookie jar, so the lost `Set-Cookie` may already be stored: record `accessCookie(context) !== null` as evidence, without a reload. Then remove the routes (`page.unrouteAll`), so the retry reaches the API directly and its own `Set-Cookie` is visible (a fulfilled response hides it). Both fields are still filled (A11); the second press of **Track** shows G.
 - Lookups write nothing to the Order: `orderSnapshot([G])` is unchanged.
 
 ### T7: sanity, accessibility and layout

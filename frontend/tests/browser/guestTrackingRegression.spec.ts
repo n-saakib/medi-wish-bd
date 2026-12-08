@@ -449,6 +449,8 @@ test.describe('E2E-30-17 dependency failure', () => {
         await expect.poll(() => answers.map((answer) => answer.status), 'the server answered the lost lookup').toEqual([204]);
         test.info().annotations.push({ type: 'evidence',
           description: `lost Set-Cookie stored by route.fetch: ${await accessCookie(page.context()) !== null}` });
+        // The retry must reach the API unrouted: a fulfilled response hides its Set-Cookie from the page.
+        await page.unrouteAll({ behavior: 'wait' });
         await fieldsKept();
         await expectTracked(await pressTrack(), stored, g.placedAt);
         await expectTrackedView(page, stored, g.placedAt);
