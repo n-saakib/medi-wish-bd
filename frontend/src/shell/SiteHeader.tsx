@@ -9,8 +9,9 @@ import { Icon } from './Icon';
 import { Logo } from './Logo';
 
 /**
- * Store header: logo, the search box, then a Sign in link, or the signed-in username linking to the account page, and
- * the cart link, which shows even while the session restores.
+ * Store header: logo, the search box, then the Track order link (to `/track`, for every visitor), a Sign in link, or
+ * the signed-in username linking to the account page, and the cart link. Track order and the cart link show even while
+ * the session restores.
  */
 export function SiteHeader() {
   const t = useTranslations('header');
@@ -21,6 +22,9 @@ export function SiteHeader() {
         <Logo />
         <HeaderSearch />
         <nav className="header-actions" aria-label={t('accountNav')}>
+          <Link className="header-link" href="/track">
+            <Icon name="truck" /><span className="label-text">{t('trackOrder')}</span>
+          </Link>
           {!restoring && (
             <Link className="header-link" href={profile ? '/account' : '/sign-in'}>
               <Icon name="user" /><span className="label-text">{profile ? profile.username : t('signIn')}</span>

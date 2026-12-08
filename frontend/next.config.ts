@@ -17,9 +17,10 @@ const nextConfig: NextConfig = {
     dangerouslyAllowLocalIP: allowsLoopbackImages(process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://127.0.0.1:8080'),
     minimumCacheTTL: 60, maximumDiskCacheSize: 0,
   },
-  // Staff and Admin pages show staff data and other people's profiles, so neither the browser nor a proxy may keep them.
+  // Staff and Admin pages show staff data and other people's profiles, and the guest tracking pages show one guest Order
+  // (Ticket 30 D17), so neither the browser (including its back/forward cache) nor a proxy may keep them.
   async headers() {
-    return ['/staff/:path*', '/admin/:path*'].map((source) => ({
+    return ['/staff/:path*', '/admin/:path*', '/track', '/track/:path*'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'no-store' }],
     }));
   },

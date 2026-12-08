@@ -83,6 +83,17 @@ describe('Order history (U-F2)', () => {
     expect(view.querySelector('table')).toBeNull();
   });
 
+  it('links guests to /track below the list and the empty state, not while loading or failed (Ticket 30 U-F4)', async () => {
+    const prompt = (view: HTMLElement) => [...view.querySelectorAll('p')].find((line) => line.textContent === 'Ordered as a guest? Track it here');
+    for (const list of [orders(1), []]) {
+      const { view } = await mount(fromRoutes(orderRoutes(list)));
+      expect(prompt(view)?.querySelector('a')?.getAttribute('href')).toBe('/track');
+      await unmountAll();
+    }
+    const { view } = await mount(() => apiErrorResponse(500, 'INTERNAL_ERROR'));
+    expect(prompt(view)).toBeUndefined();
+  });
+
   it('pages by Previous and Next, keeps the rows while loading, and keeps focus in the pager', async () => {
     const list = orders(23);
     const routes = orderRoutes(list);

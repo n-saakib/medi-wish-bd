@@ -14,3 +14,7 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 ## Verification
 
 [`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) (U-F3); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
+
+## Ticket 30 shared snapshot
+
+`OrderSnapshot({ order, focusHeading? })` is exported for the guest tracked view ([`GuestTracking.tsx`](GuestTracking.tsx.md), plan D16). It takes a `TrackedOrder` (the detail without `id`), so both views render one snapshot. With `focusHeading` the Tracking Number `h1` gets `tabIndex=-1` and focus on mount; the account view does not pass it and is unchanged.

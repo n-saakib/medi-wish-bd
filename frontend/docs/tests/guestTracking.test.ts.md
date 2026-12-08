@@ -1,0 +1,15 @@
+# `tests/guestTracking.test.ts`
+
+Source: [`tests/guestTracking.test.ts`](../../tests/guestTracking.test.ts)
+
+## Purpose
+
+Ticket 30 U-F2: unit coverage of the [guest tracking client](../src/lib/guestTracking.ts.md) with `apiRoutes` and synthetic Tracking Numbers and passwords; no server is needed.
+
+- Requests: the lookup is a `POST` with JSON, `X-XSRF-TOKEN`, `credentials: 'include'`, no `Authorization` and no query string, and its body is exactly the pair; `401`, `429` and `400` map to `mismatch`, `limited` and `invalid` with the refusal body read to its end; a `403`, a `5xx` and a network failure throw a bounded `ApiError`.
+- Reading: `GET current` sends credentials without `Authorization`; a `401` is `noAccess`; an invalid, `id`-carrying or oversized body is refused.
+- Ending: `DELETE current` sends the CSRF header; only a `204` counts.
+- No call writes to `localStorage`, `sessionStorage` or `indexedDB`.
+- Input shape (plan D7): `normalizeTrackingNumber` trims, upper-cases and accepts only Crockford groups; `isGuestPasswordInput` accepts 12 symbols with or without hyphens in any case and refuses wrong lengths, excluded letters, spaces and non-ASCII.
+
+Run with `npx vitest run --project unit tests/guestTracking.test.ts`.

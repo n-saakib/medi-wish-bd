@@ -9,7 +9,7 @@ import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
-import { loadOrderDetail, type OrderDetail as Order, type OrderDetailResult } from '../lib/orders';
+import { loadOrderDetail, type OrderDetailResult, type TrackedOrder } from '../lib/orders';
 import { Alert } from '../shell/Alert';
 
 /**
@@ -74,8 +74,15 @@ function NotFound({ children }: { children: React.ReactNode }) {
   </>;
 }
 
-function OrderSnapshot({ order }: { order: Order }) {
+/**
+ * One Order's stored snapshot: the Tracking Number heading, status, lines, totals and, behind a disclosure, delivery and
+ * history. Shared by the account details and the guest tracked view (Ticket 30 D16); `focusHeading` focuses the h1 on
+ * arrival.
+ */
+export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedOrder; focusHeading?: boolean }) {
   const t = useTranslations('orders');
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (focusHeading) heading.current?.focus(); }, [focusHeading]);
   const currency = useTranslations('storefront')('currency');
   const taka = (amount: string) => formatTaka(amount, currency);
   const placed = formatDateTime(order.placedAt);
@@ -83,7 +90,7 @@ function OrderSnapshot({ order }: { order: Order }) {
   return <>
     <div className="row-between">
       <div>
-        <h1 className="mono mb-0">{order.trackingNumber}</h1>
+        <h1 ref={heading} className="mono mb-0" tabIndex={focusHeading ? -1 : undefined}>{order.trackingNumber}</h1>
         <p className="muted mb-0">{t('placedLine', { date: placed, payment: t('cashOnDelivery') })}</p>
       </div>
       <span className="chip chip-info">{t(`status.${order.status}`)}</span>

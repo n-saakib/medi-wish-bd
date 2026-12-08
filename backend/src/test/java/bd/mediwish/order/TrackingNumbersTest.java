@@ -1,5 +1,6 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.InvalidRequestException;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.HashSet;
 import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Ticket 25 U-B10: Tracking Number format, alphabet and non-sequential generation (E13). */
 class TrackingNumbersTest {
@@ -34,5 +36,19 @@ class TrackingNumbersTest {
         assertThat(numbers).doesNotHaveDuplicates();
         assertThat(numbers).isNotEqualTo(numbers.stream().sorted().toList());
         assertThat(numbers).isNotEqualTo(numbers.stream().sorted(java.util.Comparator.reverseOrder()).toList());
+    }
+
+    // Ticket 30 D7
+    @Test
+    void normalizeStripsAndUpperCasesAndRefusesEverythingElse() {
+        for (String typed : new String[] {"MW-7K3Q-92XD", " mw-7k3q-92xd ", "\tMw-7K3q-92xD\n"}) {
+            assertThat(TrackingNumbers.normalize(typed)).isEqualTo("MW-7K3Q-92XD");
+        }
+        for (String bad : new String[] {"", " ", "MW-7K3Q-92X", "MW7K3Q92XD", "MW-7K3I-92XD", "MW-7K3O-92XD",
+                "MW-7K3Q-92XU", "mw-7k3l-92xd", "mw-7k3q-92x\u017f", "MW-7K3Q-92XD\u00a0", "\uff2dW-7K3Q-92XD",
+                "MW-7K3Q-92XD-"}) {
+            assertThatThrownBy(() -> TrackingNumbers.normalize(bad)).isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> TrackingNumbers.normalize(null)).isInstanceOf(InvalidRequestException.class);
     }
 }

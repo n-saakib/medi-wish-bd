@@ -94,5 +94,8 @@ function OrderList() {
           </div>
         </div>}
       </div>}
+    {loaded && !failure && <p className="small muted mt-16">
+      {t.rich('guestPrompt', { link: (chunks) => <Link href="/track">{chunks}</Link> })}
+    </p>}
   </>;
 }

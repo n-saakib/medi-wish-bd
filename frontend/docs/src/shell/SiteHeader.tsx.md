@@ -10,16 +10,16 @@ Client component for the sticky store header. The [`(store)` layout](<../app/(st
 
 ### `SiteHeader()`
 
-Renders the [`Logo`](Logo.tsx.md) and a `<nav>` labelled `Account and cart` (`header.accountNav`). After the session restore finishes it contains either a `Sign in` link to `/sign-in` or, when signed in, a link to `/account` labelled with the username; both carry the `user` icon. The Ticket 23 [`CartLink`](../cart/CartLink.tsx.md) follows it and shows at all times.
+Renders the [`Logo`](Logo.tsx.md) and a `<nav>` labelled `Account and cart` (`header.accountNav`). It starts with the Ticket 30 **Track order** link to `/track` (`truck` icon, `header.trackOrder`), shown to every visitor at all times. After the session restore finishes it contains either a `Sign in` link to `/sign-in` or, when signed in, a link to `/account` labelled with the username; both carry the `user` icon. The Ticket 23 [`CartLink`](../cart/CartLink.tsx.md) follows it and shows at all times.
 
 ## Observable behavior
 
-- While the restore is running the navigation holds only the cart link, so the header never flashes the wrong account state (for example `Sign in` for a user who is about to be restored).
+- While the restore is running the navigation holds only the Track order and cart links, so the header never flashes the wrong account state (for example `Sign in` for a user who is about to be restored).
 - At 860 px and below the link label is visually hidden rather than removed, so the icon-only link keeps its accessible name. Long usernames are truncated visually at 24 characters.
 
 ## Design deviations
 
-Ticket 19 adds the design's header search: [`HeaderSearch`](../storefront/HeaderSearch.tsx.md) sits between the logo and the account link and wraps under the logo row at 860 px and narrower. Ticket 23 adds the design's cart link, with its "Cart" text kept visible at every width. The design's track-order link, separate mobile search copy and site footer are omitted because those features are not implemented. Category navigation is a separate component, [`CategoryNav`](../storefront/CategoryNav.tsx.md), which the `(store)` layout renders under this header.
+Ticket 19 adds the design's header search: [`HeaderSearch`](../storefront/HeaderSearch.tsx.md) sits between the logo and the account link and wraps under the logo row at 860 px and narrower. Ticket 23 adds the design's cart link, with its "Cart" text kept visible at every width. Ticket 30 adds the design's Track order link (its label is hidden at 860 px and below like the account link's, keeping its accessible name). The separate mobile search copy and site footer are omitted because those features are not implemented. Category navigation is a separate component, [`CategoryNav`](../storefront/CategoryNav.tsx.md), which the `(store)` layout renders under this header.
 
 ## Verification
 

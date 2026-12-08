@@ -1,0 +1,5 @@
+# `GuestOrderAccess.java`
+
+Source: [`src/main/java/bd/mediwish/order/GuestOrderAccess.java`](../../../../../../../src/main/java/bd/mediwish/order/GuestOrderAccess.java)
+
+Ticket 30 guest Order access token and cookie. The token is an HS256 JWT signed with a key derived from `app.auth.jwt-secret`, with the claim `typ` `guest-order+jwt`, the auth issuer, audience `medi-wish-guest-order`, `sub` the Order id, `ver` the Order's `guest_credential_version`, `iat` and `exp` (`app.guest-orders.access-lifetime`, `PT30M`; below 1 second stops startup). `verify` is empty for another key, type, issuer or audience, an expired token, a missing `sub`/`exp`/`iat`, a future `iat`, or a `ver` that is not an integer of at least 1; it never throws. The access token codec and this token cannot be exchanged (different `typ` and audience). The cookie `MW_GUEST_ORDER` is `HttpOnly`, `SameSite=Strict`, `Secure` per `app.auth.cookie.secure`, `Path=/api/guest-orders`, without `Max-Age` (a browser-session cookie; the token expiry bounds it); `cleared()` sends `Max-Age=0`. `Grant(orderId, version)` redacts its `toString`. Covered by `GuestOrderAccessTest` (U-B3).

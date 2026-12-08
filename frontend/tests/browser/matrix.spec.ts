@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cartCopy } from './cartSupport';
 import { checkoutPath } from './checkoutSupport';
+import { guestTrackingCopy, guestTrackingRoutes } from './guestTrackingSupport';
 import { orderHistoryCopy, orderHistoryRoutes } from './orderHistorySupport';
 import { register, syntheticCustomer } from './support';
 import { apiUrl, frontendUrl } from './testApi';
@@ -58,6 +59,15 @@ for (const width of [320, 375, 768, 1280]) {
       // Ticket 25: a guest with an empty cart sees the empty state on /checkout, not the form.
       await page.goto(checkoutPath);
       await expect(page.getByRole('heading', { name: cartCopy.empty, exact: true })).toBeVisible();
+      await expectAccessibleLayout(page);
+
+      // Ticket 30: /track (empty form) focuses its h1 on arrival, so the walk first resets the sequential focus starting
+      // point: scroll to the top and click viewport (1, 1), the non-focusable header padding before the logo.
+      await page.goto(guestTrackingRoutes.formPage);
+      await expect(page.getByRole('heading', { level: 1, name: guestTrackingCopy.title, exact: true })).toBeFocused();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.mouse.click(1, 1);
+      expect(await page.evaluate(() => document.activeElement === document.body), 'the walk starts from the page top').toBe(true);
       await expectAccessibleLayout(page);
 
       await page.goto('/register');

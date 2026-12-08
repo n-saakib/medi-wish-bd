@@ -77,6 +77,14 @@ app:
     max-attempts: 5
     retry-base: PT30S
     batch-size: 10
+  guest-orders:
+    # How long a successful Tracking Number + password lookup grants access to that one guest Order.
+    access-lifetime: ${APP_GUEST_ORDERS_ACCESS_LIFETIME:PT30M}
+    # In-memory, per process; every shape-valid lookup takes one slot in both buckets.
+    lookup-limits:
+      window: PT10M
+      per-client: ${APP_GUEST_ORDERS_LOOKUP_PER_CLIENT:100}
+      per-tracking-number-and-client: 5
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   auth:

@@ -15,6 +15,7 @@ import {
   recipientOf, recordCheckout, secretForms, seedDiscountedProduct, storedOrders, storedPlacement, syntheticRecipient,
   tablesContaining, type CheckoutUi, type Recipient,
 } from './checkoutSupport';
+import { mainTrackingLinks } from './guestTrackingSupport';
 import { setAccountState } from './profileSupport';
 import { escaped, word } from './searchSupport';
 import { lowerUuid, openStorefront, storefront, taka } from './storefrontSupport';
@@ -124,6 +125,7 @@ test.describe('E2E-25-01 guest checkout', () => {
         await expect(ui.trackingCode).toHaveText(first.trackingNumber);
         await expect(ui.passwordCode).toHaveText(first.password);
         await expect(ui.myOrders, 'no My orders link (Ticket 33)').toHaveCount(0);
+        await expect(mainTrackingLinks(page), 'no tracking link on the guest view (Ticket 30 plan 3.3)').toHaveCount(0);
         await expectHeaderCount(page, 0);
         await expect.poll(async () => (await storedCart(page))?.lines.length ?? 0, 'the tab cart is emptied').toBe(0);
         await expect.poll(() => storedPlacement(page), 'the placement record is cleared').toBeNull();
