@@ -18,3 +18,9 @@ The Ticket 34 staff Order API boundary (plan §4): the queue, one Order's detail
 ## Verification
 
 [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U-F1).
+
+## Ticket 45 additions
+
+- `StaffOrderDetail.guestAccess` is `{credentialVersion}` for a guest Order and `null` for an account Order; `projectStaffOrderDetail` accepts exactly that (an extra key, a version below 1 or above 2^31-1, a missing key or the wrong kind for the Order type is refused). The key list now ends with `guestAccess`.
+- `projectGuestPasswordResult(body)` accepts exactly `commandId, outcome, recordedAt, credentialVersion, password, replayed`: a UUID, a known outcome, an instant, a valid version and a boolean. The password must be in the generated display form for a fresh `VERIFIED` answer and `null` for a replay and a `NOT_VERIFIED` answer.
+- `regenerateGuestPassword(session, orderId, command)` posts `POST /api/staff/orders/{orderId}/guest-password` with exactly the five command keys and resolves the projected answer; a status other than `200` throws the bounded error, and an invalid answer or another command id is an `INVALID_RESPONSE`. It never retries: the caller resends the same command after an uncertain failure, which the server replays without the password.

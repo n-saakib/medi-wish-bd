@@ -151,7 +151,7 @@ class StaffOrderServiceTest {
         var header = new StaffOrderViews.Header(id, "MW-7K3Q-92XD", version, true, status, "COD", STORED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"));
+                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1);
         when(orders.header(id)).thenReturn(Optional.of(header));
         when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of("Napa", null, "Strip", 2,
                 new BigDecimal("25.00"), new BigDecimal("50.00"), false)));

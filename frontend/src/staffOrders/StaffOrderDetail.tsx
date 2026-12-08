@@ -14,9 +14,10 @@ import {
 } from '../lib/staffOrders';
 import { Alert } from '../shell/Alert';
 import { trapFocus } from '../shell/trapFocus';
+import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 
 /** What the last confirm attempt left to say; a load or confirm failure is shown with **Try again** instead. */
-type Notice = 'confirmed' | 'stale' | 'wentThrough';
+type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed. The view
@@ -41,6 +42,7 @@ function uncertain(error: unknown): boolean {
 function DetailView({ orderId, username }: { orderId: string; username: string }) {
   const t = useTranslations('staffOrders');
   const errors = useTranslations('errors');
+  const guestPassword = useTranslations('staffGuestPassword');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -72,6 +74,14 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     ordersLink.current?.focus();
     setFailure(null);
     setNotice(null);
+    setReloading(true);
+    setAttempt((value) => value + 1);
+  }
+  /** After the guest password dialog closes: reload the detail when the command may have changed it (Ticket 45). */
+  function guestPasswordClosed(change: GuestPasswordChange) {
+    if (change === 'none') return;
+    setFailure(null);
+    setNotice(change === 'stale' ? 'guestPasswordStale' : null);
     setReloading(true);
     setAttempt((value) => value + 1);
   }
@@ -162,7 +172,10 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
     {notice === 'stale' && <Alert tone="warn" urgent focusOnShow>{t('stale')}</Alert>}
     {notice === 'wentThrough' && <Alert tone="success" urgent focusOnShow>{t('confirmWentThrough')}</Alert>}
+    {notice === 'guestPasswordStale' && <Alert tone="warn" urgent focusOnShow>{guestPassword('stale')}</Alert>}
     <OrderContent order={order} />
+    {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
+      credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
       aria-describedby="confirm-order-body" onKeyDown={trapFocus}
       onCancel={(event) => { if (pendingRef.current) event.preventDefault(); }}

@@ -82,7 +82,7 @@ class StaffOrderControllerTest {
                 + "\"summary\":{\"items\":\"50.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"67.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01711111111\","
                 + "\"addressLine\":\"House 4, Road 2\",\"city\":\"Dhaka\"},"
-                + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null}]}");
+                + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null}],\"guestAccess\":{\"credentialVersion\":1}}");
         var confirmed = ok(perform(post(CONFIRM).contentType("application/json").content("{\"version\":0}")));
         assertThat(confirmed.get("status").asString()).isEqualTo("CONFIRMED");
         assertThat(confirmed.get("version").asLong()).isEqualTo(1);
@@ -141,7 +141,7 @@ class StaffOrderControllerTest {
                 Instant.parse("2026-12-08T04:42:10.123456Z"),
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"));
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1);
         return StaffOrderViews.detail(header, List.of(StaffOrderViews.OrderLine.of("Napa Extra 500 mg",
                 "Paracetamol + Caffeine", "Strip of 10 tablets", 2, new BigDecimal("25.00"), new BigDecimal("50.00"),
                 true)), List.of());

@@ -12,3 +12,5 @@ Shared helpers of the Ticket 34 staff Order review and confirmation specs ([`tic
 - **Ticket 27 additions (2026-12-08):** `staffOrdersCopy` gains `onlinePayment`, `online`, `metaFor(time, method)`, `confirmBodyOnline` and `onlinePaymentState`; `onlinePaymentCellText`, `staffPaymentMethods`; `expectQueuePage` accepts `COD` or `ONLINE` and `expectStaffOrderDetail` expects the stored method; `staffDetailUi.metaFor(method)`; `confirmInPage(page, dialogBody)` defaults to the COD body.
 
 Assertion messages name the step or key, never the value; comparisons of recipients, lines and snapshots are boolean. Unit checks: [`tests/staffOrdersSupport.test.ts`](../staffOrdersSupport.test.ts.md). Written test-first on 2026-12-08.
+
+Ticket 45: `staffDetailKeys` ends with `guestAccess`, the `StaffOrderDetail` type carries it, and `expectStaffOrderDetail` requires exactly `{credentialVersion}` (an integer from 1) for a guest Order and `null` for an account Order.

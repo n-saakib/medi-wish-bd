@@ -8,4 +8,6 @@ Ticket 30 adds guest tracking helpers: `lookupGuest(trackingNumber, password)` (
 
 Ticket 44 adds `STAFF_GUEST_SEARCH` and `staffGuestSearch(actor, body)`: the raw `POST /api/staff/guest-orders/search` answer for a Map or a raw JSON string.
 
+Ticket 45 adds `regenerateGuestPassword(actor, orderId, body)`: the raw `POST /api/staff/orders/{id}/guest-password` answer for a path segment and a body sent as given, so malformed ids and raw JSON can be sent.
+
 Ticket 27 adds the payment method and the initiation routes: `body(placementId, lines, paymentMethod)` and the static `body(..., address, expectedTotal, paymentMethod)` put `paymentMethod` into the placement body (the older overloads send `COD`); `placed(resp, status, guestPassword, paymentMethod, orderStatus)` checks the stored method and status (the older check expects `COD` and `PLACED`); `GUEST_PAYMENT_ATTEMPTS` and `ACCOUNT_PAYMENT_ATTEMPTS`; `initiateGuest(guest, body)` (binding cookie and CSRF pair) and `initiateAccount(actor, body)` (Bearer, no CSRF); and the static `attemptBody(tracking, attemptKey, expectedAmount)` with exactly those three keys in that order.

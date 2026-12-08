@@ -124,6 +124,7 @@ class StaffOrderIT {
                 .containsEntry("orderType", "GUEST").containsEntry("status", "PLACED")
                 .containsEntry("review", "PENDING")
                 .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"))
+                .containsEntry("guestAccess", Map.of("credentialVersion", 1))
                 .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", answer.get("summary"))
                 .containsEntry("delivery", address)
                 .containsEntry("history", List.of(entry("PLACED", (String) answer.get("placedAt"), null)));
@@ -142,7 +143,7 @@ class StaffOrderIT {
                     .containsEntry("requestId", confirm.headers().firstValue("X-Request-ID").orElseThrow());
         });
         assertThat(confirmed).containsEntry("version", 1).containsEntry("status", "CONFIRMED")
-                .containsEntry("review", "PENDING")
+                .containsEntry("review", "PENDING").containsEntry("guestAccess", Map.of("credentialVersion", 1))
                 .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"))
                 .containsEntry("history", List.of(entry("PLACED", (String) answer.get("placedAt"), null),
                         entry("CONFIRMED", (String) audit.getFirst().get("at"), moderator.username())));
@@ -170,7 +171,7 @@ class StaffOrderIT {
 
         var confirmed = detail(checkout.staffConfirm(admin, emailed, Map.of("version", 0)));
         assertThat(confirmed).containsEntry("orderType", "ACCOUNT").containsEntry("status", "CONFIRMED")
-                .containsEntry("version", 1).containsEntry("review", "NOT_REQUIRED");
+                .containsEntry("version", 1).containsEntry("review", "NOT_REQUIRED").containsEntry("guestAccess", null);
         assertThat(object(items(confirmed, "history").get(1))).containsEntry("actor", admin.username());
         assertThat(confirmations(emailed)).isOne();
         assertThat(api.database().single("SELECT e.created_at = c.occurred_at FROM outbox_events e "
@@ -430,8 +431,13 @@ class StaffOrderIT {
         assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
-        assertThat(body.keySet()).containsExactly("id", "trackingNumber", "version", "orderType", "status", "review",
-                "payment", "placedAt", "lines", "summary", "delivery", "history");
+        // Ticket 45 adds guestAccess; its position among the keys is the implementation's, so the set is exact.
+        assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "orderType", "status",
+                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "guestAccess");
+        if ("GUEST".equals(body.get("orderType"))) {
+            assertThat(object(body.get("guestAccess")).keySet()).containsExactly("credentialVersion");
+            assertThat(object(body.get("guestAccess")).get("credentialVersion")).isInstanceOf(Integer.class);
+        } else assertThat(body.get("guestAccess")).isNull();
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
         assertThat(object(body.get("payment")).keySet()).containsExactly("method", "state");
         for (var line : items(body, "lines")) {

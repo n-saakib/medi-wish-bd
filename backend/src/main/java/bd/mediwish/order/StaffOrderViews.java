@@ -31,7 +31,10 @@ final class StaffOrderViews {
 
     record OrderDetail(UUID id, String trackingNumber, long version, String orderType, String status, String review,
                        Payment payment, String placedAt, List<OrderLine> lines, OrderHistoryViews.Summary summary,
-                       OrderHistoryViews.Delivery delivery, List<HistoryEntry> history) {}
+                       OrderHistoryViews.Delivery delivery, List<HistoryEntry> history, GuestAccess guestAccess) {}
+
+    /** Ticket 45: a guest Order's current credential version, the regeneration command's expected version. */
+    record GuestAccess(int credentialVersion) {}
 
     /** Payment progress is separate from fulfillment; until Ticket 42 records collection, COD stays uncollected. */
     record Payment(String method, String state) {
@@ -59,9 +62,13 @@ final class StaffOrderViews {
 
     /** The stored Order columns the detail shows, before its lines and status changes are added. */
     record Header(UUID id, String trackingNumber, long version, boolean guest, String status, String paymentMethod,
-                  Instant placedAt, OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery) {}
+                  Instant placedAt, OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
+                  int guestCredentialVersion) {}
 
-    /** The detail: review from the lines, history as the placement followed by the stored status changes in order. */
+    /**
+     * The detail: review from the lines, history as the placement followed by the stored status changes in order, and
+     * {@code guestAccess} only for a guest Order ({@code null} for an account Order).
+     */
     static OrderDetail detail(Header header, List<OrderLine> lines, List<HistoryEntry> changes) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
         history.add(HistoryEntry.of("PLACED", header.placedAt(), null));
@@ -69,7 +76,8 @@ final class StaffOrderViews {
         return new OrderDetail(header.id(), header.trackingNumber(), header.version(), typeOf(header.guest()),
                 header.status(), reviewOf(lines.stream().anyMatch(OrderLine::requiresReview)),
                 Payment.of(header.paymentMethod()), header.placedAt().toString(), List.copyOf(lines),
-                header.summary(), header.delivery(), List.copyOf(history));
+                header.summary(), header.delivery(), List.copyOf(history),
+                header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
     }
 
     private static String typeOf(boolean guest) {

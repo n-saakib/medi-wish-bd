@@ -25,7 +25,9 @@ beforeAll(() => {
 beforeEach(() => router.replace.mockClear());
 afterEach(unmountAll);
 
-const order = staffOrderBody(7);
+// The shared fixture is an ACCOUNT Order; Ticket 45 adds `guestAccess`, which is null for it.
+const order = { ...staffOrderBody(7), guestAccess: null as { credentialVersion: number } | null };
+const guestOrder = { ...order, orderType: 'GUEST', guestAccess: { credentialVersion: 3 } };
 const confirmedBy = (actor: string | null) => ({ ...order, version: 1, status: 'CONFIRMED',
   history: [...order.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor }] });
 const detailPath = `/api/staff/orders/${order.id}`;
@@ -66,8 +68,8 @@ async function confirm(view: HTMLElement) {
 const confirms = (requests: { path: string }[]) => requests.filter((request) => request.path.endsWith('/confirm'));
 
 describe('Staff Order details (U-F3)', () => {
-  it('shows status, lines, totals and closed disclosures with Confirm order only', async () => {
-    const { view, requests } = await mount(order.id, server(() => Response.json({ ...order, review: 'PENDING', orderType: 'GUEST',
+  it('shows status, lines, totals and closed disclosures with Confirm order and, for a guest Order, Regenerate password', async () => {
+    const { view, requests } = await mount(order.id, server(() => Response.json({ ...order, review: 'PENDING', orderType: 'GUEST', guestAccess: { credentialVersion: 1 },
       lines: [{ ...order.lines[0], requiresReview: true }] }), () => Response.json({})));
     expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
@@ -87,7 +89,7 @@ describe('Staff Order details (U-F3)', () => {
     expect(disclosures[0].textContent).toContain('01712345678');
     expect(disclosures[1].textContent).toContain('Cash on Delivery · not collected');
     expect(requiredElement(disclosures[2], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
-    expect(buttons(view)).toEqual(['Confirm order', 'Cancel', 'Confirm order']);
+    expect(buttons(view)).toEqual(['Confirm order', 'Regenerate password', 'Cancel', 'Confirm order']);
     expect(dialog(view).open).toBe(false);
   });
 
@@ -226,5 +228,77 @@ describe('Staff Order details (U-F3)', () => {
     await click(button(view, 'Try again'));
     expect(requests).toHaveLength(2);
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+  });
+});
+
+describe('Guest password section on the Order details (Ticket 45)', () => {
+  const guestPath = `${detailPath}/guest-password`;
+  const setText = (area: HTMLTextAreaElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, value);
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  /** Opens the dialog of a Confirmed guest Order and records a verified regeneration. */
+  async function regenerate(view: HTMLElement) {
+    await click(button(view, 'Regenerate password'));
+    const open = dialog(view);
+    await click(requiredElement<HTMLInputElement>(open, 'input[value="PRODUCTS"]'));
+    await setText(requiredElement<HTMLTextAreaElement>(open, 'textarea'), 'Caller named the products.');
+    await click(requiredElement<HTMLInputElement>(open, 'input[value="VERIFIED"]'));
+    await click(button(open, 'Record verification'));
+  }
+
+  it('has no Guest password section for an account Order', async () => {
+    const { view } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
+    expect(view.textContent).not.toContain('Guest password');
+    expect(button(view, 'Regenerate password')).toBeUndefined();
+  });
+
+  it('shows the section for a guest Order', async () => {
+    const { view } = await mount(order.id, server(() => Response.json(guestOrder), () => Response.json({})));
+    expect(requiredElement(view, '#guest-password-heading').textContent).toBe('Guest password');
+    expect(button(view, 'Regenerate password')).toBeDefined();
+    expect(view.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('reloads once after a stale result closes the dialog and shows the warning', async () => {
+    const confirmedGuest = { ...confirmedBy('owner.admin'), orderType: 'GUEST', guestAccess: { credentialVersion: 3 } };
+    let reads = 0;
+    const { view, requests } = await mount(order.id, (path) => path === guestPath
+      ? apiErrorResponse(409, 'STALE_UPDATE')
+      : Response.json(++reads === 1 ? confirmedGuest : { ...confirmedGuest, guestAccess: { credentialVersion: 4 } }));
+    await regenerate(view);
+    expect(requests.filter((request) => request.method === 'GET')).toHaveLength(2);
+    expect(requests.filter((request) => request.path === guestPath)).toHaveLength(1);
+    expect(view.querySelector('dialog[open]')).toBeNull();
+    expect(requiredElement(view, '[role="alert"]').textContent)
+      .toBe('The password changed meanwhile. Review the order before regenerating.');
+  });
+
+  it('keeps the new password until Done, then reloads once and sends the new version', async () => {
+    const confirmedGuest = { ...confirmedBy('owner.admin'), orderType: 'GUEST', guestAccess: { credentialVersion: 3 } };
+    let reads = 0;
+    const { view, requests } = await mount(order.id, (path, init) => {
+      if (path !== guestPath) {
+        return Response.json(++reads === 1 ? confirmedGuest : { ...confirmedGuest, guestAccess: { credentialVersion: 4 } });
+      }
+      const sent = JSON.parse(String(init.body)) as { commandId: string; credentialVersion: number };
+      return Response.json({ commandId: sent.commandId, outcome: 'VERIFIED', recordedAt: '2026-12-08T10:00:00Z',
+        credentialVersion: sent.credentialVersion + 1, password: 'ABCD-EFGH-JKMN', replayed: false });
+    });
+    const gets = () => requests.filter((request) => request.method === 'GET');
+    await regenerate(view);
+    expect(gets()).toHaveLength(1);
+    expect(view.querySelector('dialog[open]')).not.toBeNull();
+    expect(requiredElement(view, 'dialog[open] code').textContent).toBe('ABCD-EFGH-JKMN');
+    await click(button(dialog(view), 'Done'));
+    expect(gets()).toHaveLength(2);
+    expect(view.querySelector('dialog[open]')).toBeNull();
+    expect(view.textContent).not.toContain('ABCD-EFGH-JKMN');
+    await regenerate(view);
+    const commands = requests.filter((request) => request.path === guestPath);
+    expect(commands).toHaveLength(2);
+    expect(JSON.parse(commands[0].body!).credentialVersion).toBe(3);
+    expect(JSON.parse(commands[1].body!).credentialVersion).toBe(4);
   });
 });

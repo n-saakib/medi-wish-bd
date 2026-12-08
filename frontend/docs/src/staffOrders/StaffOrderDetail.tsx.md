@@ -20,3 +20,7 @@ The design's separate back link is the breadcrumb's Orders link. Stale and went-
 ## Verification
 
 [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F3); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).
+
+## Ticket 45 guest password section
+
+A guest Order's detail (`order.guestAccess` present) renders [`GuestPasswordSection`](GuestPasswordSection.tsx.md) after the Order cards; an account Order has none. The section's `onClosed(change)` reloads the detail only after its dialog has closed (`none` does nothing): `reload` clears the notice and reloads, `stale` also shows "The password changed meanwhile. Review the order before regenerating." (`role=alert`, focused). The reload therefore never unmounts a password still on screen.

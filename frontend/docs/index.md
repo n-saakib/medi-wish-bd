@@ -637,6 +637,23 @@ E2E test plan for the Admin and Moderator guest-Order list filtered by checkout 
 | `tests/browser/guestOrdersDemo.spec.ts` | [tests/browser/guestOrdersDemo.spec.ts](tests/browser/guestOrdersDemo.spec.ts.md) — E2E-44-30 opt-in demonstration |
 | `tests/staffGuestOrders.integration.test.ts` | [Guest Order search against the real API](tests/staffGuestOrders.integration.test.ts.md) — N-44-01 Customer `403`, find by mobile and Tracking Number, bounded `400` |
 
+## Ticket 45 guest password regeneration acceptance tests
+
+E2E test plan for Admin and Moderator regenerating one guest Order's password after recorded manual verification, with cases E2E-45-01–05, 10–15, 20, 21, 30, N-45-01 and the cross-story tags with Tickets 25, 30, 34 and 44: [ticket-45-e2e.md](ticket-45-e2e.md). The specs, helpers and N-45-01 were written test-first on 2026-12-08.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-45-e2e.md` | [ticket-45-e2e.md](ticket-45-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
+| `tests/guestPasswordSupport.test.ts` | [tests/guestPasswordSupport.test.ts](tests/guestPasswordSupport.test.ts.md) — unit checks of the answer, error, request and SQL helpers |
+| `tests/browser/guestPasswordSupport.ts` | [tests/browser/guestPasswordSupport.ts](tests/browser/guestPasswordSupport.ts.md) — contract, checks, API client, audit readers, matchers and page object, not a spec |
+| `tests/browser/guestPasswordPages.spec.ts` | [tests/browser/guestPasswordPages.spec.ts](tests/browser/guestPasswordPages.spec.ts.md) — E2E-45-01, 02, 04, 05 (browser) |
+| `tests/browser/guestPasswordApi.spec.ts` | [tests/browser/guestPasswordApi.spec.ts](tests/browser/guestPasswordApi.spec.ts.md) — E2E-45-03, 05 and the API halves of 11, 13, 14 |
+| `tests/browser/guestPasswordRegression.spec.ts` | [tests/browser/guestPasswordRegression.spec.ts](tests/browser/guestPasswordRegression.spec.ts.md) — E2E-45-10–15 |
+| `tests/browser/guestPasswordSmoke.spec.ts` | [tests/browser/guestPasswordSmoke.spec.ts](tests/browser/guestPasswordSmoke.spec.ts.md) — E2E-45-20 smoke |
+| `tests/browser/guestPasswordA11y.spec.ts` | [tests/browser/guestPasswordA11y.spec.ts](tests/browser/guestPasswordA11y.spec.ts.md) — E2E-45-21 accessibility and layout |
+| `tests/browser/guestPasswordDemo.spec.ts` | [tests/browser/guestPasswordDemo.spec.ts](tests/browser/guestPasswordDemo.spec.ts.md) — E2E-45-30 opt-in demonstration |
+| `tests/staffGuestPassword.integration.test.ts` | [Guest password against the real API](tests/staffGuestPassword.integration.test.ts.md) — N-45-01 Customer `403`, regenerate, replay, not verified, bounded errors |
+
 ## Ticket 34 staff Order review acceptance tests
 
 E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md). The specs, helpers and N-34-01 were written test-first on 2026-12-08; `notificationStatus.ts` (`awaitDeliveryState` event filter), `orderHistorySupport.ts` (`CONFIRMED`) and `staffRoles.spec.ts` (E2E-08-29 **Orders** link) changed with them.
@@ -848,6 +865,8 @@ Admin and Moderator Order review (34.T3): **Orders** is the first `/staff` link;
 | `src/lib/staffGuestOrders.ts` | [Guest order search client](src/lib/staffGuestOrders.ts.md) - Ticket 44 mobile normalization, projection, `POST` search |
 | `tests/staffGuestOrders.test.ts` | [Guest order client units](tests/staffGuestOrders.test.ts.md) - Ticket 44 U-F1 |
 | `tests/GuestOrderList.test.tsx` | [Guest order lookup units](tests/GuestOrderList.test.tsx.md) - Ticket 44 U-F2 |
+| `src/staffOrders/GuestPasswordSection.tsx` | [Guest password section and dialog](src/staffOrders/GuestPasswordSection.tsx.md) - Ticket 45 regenerate after verification, shown once |
+| `tests/GuestPasswordSection.test.tsx` | [Guest password section units](tests/GuestPasswordSection.test.tsx.md) - Ticket 45 component tests |
 | `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `CONFIRMED`, shared checks exported |
 | `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — stale and went-through notices use Ticket 30's `urgent` |
 | `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first, Guest orders link second (Ticket 44) |

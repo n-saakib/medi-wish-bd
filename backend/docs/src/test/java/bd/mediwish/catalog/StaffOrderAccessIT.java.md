@@ -9,3 +9,5 @@ Ticket 34 IT-34-04 (R1, tags `integration`, `regression`):
 - **No widened access (C11).** A Moderator still gets `403` on pricing, Discount reads and creates, and user administration.
 - **Route inventory (V3).** The handler paths under `/api/staff/orders` are exactly `POST …/notification-status` and the three Ticket 34 routes.
 - **Logs (4.6).** After reads, a bad query, a Tracking Number as id, stale and successful confirms, the captured output holds the status log line but no Order id, Tracking Number or delivery value.
+
+Ticket 45 widens the route inventory (V3): the handler paths under `/api/staff/orders` are exactly five, the fifth being `POST …/{orderId}/guest-password`.

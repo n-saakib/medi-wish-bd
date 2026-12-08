@@ -62,11 +62,21 @@ class StaffOrderSecurityTest {
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(confirm)).isTrue();
         assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(confirm)).isTrue();
         for (String[] other : new String[][] {{"GET", ORDERS + "/"}, {"GET", DETAIL + "/"}, {"GET", CONFIRM},
-                {"POST", ORDERS}, {"POST", DETAIL}, {"POST", CONFIRM + "/"}, {"PUT", CONFIRM}, {"HEAD", DETAIL}, {"POST", "/api/staff/guest-orders/search"}}) {
+                {"POST", ORDERS}, {"POST", DETAIL}, {"POST", CONFIRM + "/"}, {"PUT", CONFIRM}, {"HEAD", DETAIL}, {"POST", "/api/staff/guest-orders/search"}, {"POST", DETAIL + "/guest-password"},
+                {"GET", DETAIL + "/guest-password"}}) {
             var request = new MockHttpServletRequest(other[0], other[1]);
             assertThat(SecurityConfiguration.STAFF_ORDER_READS.matches(request)
                     || SecurityConfiguration.STAFF_ORDER_CONFIRM.matches(request)).as(other[0] + " " + other[1])
                     .isFalse();
+        }
+        // Ticket 45's command sits in its own matcher, not in the reads or the confirm.
+        var regenerate = new MockHttpServletRequest("POST", DETAIL + "/guest-password");
+        assertThat(SecurityConfiguration.STAFF_GUEST_PASSWORD.matches(regenerate)).isTrue();
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(regenerate)).isTrue();
+        assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(regenerate)).isTrue();
+        for (String path : new String[] {ORDERS, DETAIL, CONFIRM}) {
+            assertThat(SecurityConfiguration.STAFF_GUEST_PASSWORD.matches(new MockHttpServletRequest("POST", path)))
+                    .as(path).isFalse();
         }
     }
 

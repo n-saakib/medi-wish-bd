@@ -9,3 +9,5 @@ The Ticket 34 staff projection records, in the JSON key order of contract 4.2 an
 - Derived values (D3, D4): `orderType` `GUEST` or `ACCOUNT` from the guest flag; `review` `PENDING` when any line requires review, else `NOT_REQUIRED`; `payment` is the method with the constant state `NOT_COLLECTED`. `detail` puts the placement (`PLACED`, `placedAt`, actor `null`) before the stored changes. No record holds a customer user id, username, email or saved address.
 
 Covered by `StaffOrderViewsTest` (U-B3).
+
+Ticket 45 adds `guestAccess` as the last `OrderDetail` key: `GuestAccess(credentialVersion)` for a guest Order (the expected version of the regeneration command) and `null` for an account Order. `Header` carries `guestCredentialVersion`. The verifier is never part of any record.

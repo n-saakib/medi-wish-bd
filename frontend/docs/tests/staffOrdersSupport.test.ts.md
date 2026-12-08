@@ -13,4 +13,6 @@ Source: [`../../tests/staffOrdersSupport.test.ts`](../../tests/staffOrdersSuppor
 - **Requests:** the queue, detail and confirm matchers tell the routes apart on the API origin; the waiters skip a `401`.
 - **Ticket 27 (2026-12-08):** online copy and meta line, `ONLINE` in the queue and detail checks, and an unknown method refused.
 
-30 tests; run with `npx vitest run --project unit tests/staffOrdersSupport.test.ts` with `TEST_DB_HOST` and `TEST_DB_PORT` set as in the Commands of [`ticket-34-e2e.md`](../ticket-34-e2e.md) (the SQL readers check the target before the mocked `psql`). Written test-first on 2026-12-08.
+31 tests; run with `npx vitest run --project unit tests/staffOrdersSupport.test.ts` with `TEST_DB_HOST` and `TEST_DB_PORT` set as in the Commands of [`ticket-34-e2e.md`](../ticket-34-e2e.md) (the SQL readers check the target before the mocked `psql`). Written test-first on 2026-12-08.
+
+Ticket 45 adds one test: `expectStaffOrderDetail` requires `guestAccess` for a guest Order and `null` for an account Order, and refuses an account Order with it, a guest Order with `null`, a missing key, an extra key and a version of 0, 1.5 or a string.
