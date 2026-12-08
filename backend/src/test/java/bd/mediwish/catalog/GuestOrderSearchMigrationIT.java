@@ -62,7 +62,7 @@ class GuestOrderSearchMigrationIT {
             long indexesBefore = indexCount(db);
             long guests = db.single("SELECT count(*) FROM orders WHERE customer_user_id IS NULL", Long.class);
 
-            migrate(db, false);
+            migrateOnly(db, CHANGESET);
 
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
             assertThat(indexes(db)).hasSize(1);
@@ -101,5 +101,21 @@ class GuestOrderSearchMigrationIT {
                 } else migrations.update(new Contexts(), new LabelExpression());
             }
         }
+    }
+
+    /**
+     * Applies only the next pending changeset, which must be {@code changeset}, so the upgrade measures 044 alone
+     * and not the later changesets (such as {@code 027-online-payment-start}) that run after it.
+     */
+    private static void migrateOnly(TestDatabase db, String changeset) throws Exception {
+        try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
+            var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
+            target.setDefaultSchemaName(db.schema());
+            target.setLiquibaseSchemaName(db.schema());
+            try (var migrations = new Liquibase("db/changelog/db.changelog-master.yaml", resources, target)) {
+                migrations.update(1, new Contexts(), new LabelExpression());
+            }
+        }
+        assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, changeset)).isOne();
     }
 }
