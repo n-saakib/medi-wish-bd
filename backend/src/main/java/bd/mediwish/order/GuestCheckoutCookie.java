@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * itself never reaches script, storage, bodies or logs.
  */
 @Component
-class GuestCheckoutCookie {
+public class GuestCheckoutCookie {
     static final String NAME = "MW_GUEST_CHECKOUT";
     /** 32 bytes as unpadded Base64url: the only value length the server issues. */
     static final int VALUE_LENGTH = 43;
@@ -48,7 +48,7 @@ class GuestCheckoutCookie {
     }
 
     /** The scope of a guest placement: the hash of exactly one usable binding, else {@link GuestCheckoutBindingException}. */
-    String requireScope(HttpServletRequest request) {
+    public String requireScope(HttpServletRequest request) {
         List<String> values = values(request);
         if (values.size() != 1 || !usable(values.getFirst())) throw new GuestCheckoutBindingException();
         return hash(values.getFirst());

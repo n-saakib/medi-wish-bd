@@ -1006,3 +1006,32 @@ databaseChangeLog:
                 CONSTRAINT ck_order_status_changes_version CHECK (order_version > 0),
                 CONSTRAINT uk_order_status_changes_version UNIQUE (order_id, order_version)
               );
+  - changeSet:
+      id: 027-online-payment-start
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE orders DROP CONSTRAINT ck_orders_payment;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_payment CHECK (payment_method IN ('COD', 'ONLINE'));
+              CREATE TABLE payment_attempts (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL CONSTRAINT fk_payment_attempts_order REFERENCES orders(id),
+                attempt_key UUID NOT NULL,
+                request_fingerprint CHAR(64) NOT NULL,
+                merchant_reference VARCHAR(30) NOT NULL,
+                amount NUMERIC(13,2) NOT NULL CONSTRAINT ck_payment_attempts_amount CHECK (amount > 0),
+                currency CHAR(3) NOT NULL CONSTRAINT ck_payment_attempts_currency CHECK (currency = 'BDT'),
+                state VARCHAR(16) NOT NULL CONSTRAINT ck_payment_attempts_state
+                  CHECK (state IN ('INITIATING', 'OPEN', 'UNKNOWN', 'NOT_OPENED')),
+                gateway_url VARCHAR(1024),
+                gateway_session VARCHAR(128),
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                CONSTRAINT uk_payment_attempts_reference UNIQUE (merchant_reference),
+                CONSTRAINT uk_payment_attempts_key UNIQUE (order_id, attempt_key),
+                CONSTRAINT ck_payment_attempts_open CHECK (state <> 'OPEN' OR gateway_url IS NOT NULL)
+              );
+              CREATE UNIQUE INDEX uk_payment_attempts_live ON payment_attempts (order_id)
+                WHERE state IN ('INITIATING', 'OPEN', 'UNKNOWN');

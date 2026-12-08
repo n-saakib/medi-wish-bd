@@ -53,3 +53,7 @@ Ticket 25: error.CHECKOUT_CHANGED = Your cart changed: a price, offer or Product
 Ticket 26: `notification.ORDER_PLACED.sms`, `.email.subject` and `.email.body`, English, with `{0}` the Tracking Number and `{1}` the total (`29.25`). The SMS is GSM-7 and at most 160 characters even at the largest total; no text names a Product or recipient, links anywhere or carries a password. Rendered by [`OrderMessages`](../java/bd/mediwish/notification/OrderMessages.java.md) at send time.
 
 Ticket 34: `notification.ORDER_CONFIRMED.email.subject` and `.email.body` only (email only, no `.sms` key), English, with `{0}` the Tracking Number and no other argument: "Your Medi Wish order {0} is confirmed" and "Medi Wish: your order {0} is confirmed and is being prepared for delivery." (owner wording, OQ1).
+
+## Ticket 27 online payment start
+
+Adds `error.PAYMENT_CONFLICT`, `error.PAYMENT_IN_PROGRESS`, `error.PAYMENT_CHANGED` and `error.PAYMENT_UNAVAILABLE` (impl 4.5; the apostrophes are `\u2019` escapes so the file stays ASCII) and the online placement copy `notification.ORDER_PLACED.online.sms`, `.email.subject` and `.email.body` (impl 4.7, GSM-7 SMS within 160 characters).

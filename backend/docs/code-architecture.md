@@ -429,3 +429,12 @@ Staff review and confirmation of placed Orders are new classes in `bd.mediwish.o
 - **Ids (D2).** Only a lower-case canonical UUID names an Order; anything else, including `notification-status` on `GET`, is the same `404 NOT_FOUND` before any query.
 
 Statements per request are fixed (queue 2, detail 3, confirm detail + 4 or + 3). No new log statement, error code or `ApiExceptionHandler` mapping; the confirm request id is stored for audit only.
+
+## Ticket 27 online payment start
+
+Place first, pay second. Placement (`bd.mediwish.order`) gains `PaymentMethod` (`COD`, `ONLINE`) in the request, the fingerprint (`v1|MODE|METHOD|...`, so COD is unchanged), the row and the replayed answer; it never calls the gateway. Payment start is the new `bd.mediwish.payment` package: `PaymentController` → `PaymentRequests` (parsing) → `PaymentService` (D10 steps) → `PaymentAttemptRepository` (native SQL) and the `PaymentGateway` port, implemented by `SslCommerzGateway`. `PaymentRules` holds the pure decisions; `PaymentConfiguration` binds `app.payments` and refuses a bad web start. `web` adds two matchers, four error codes and their mappings; `notification` adds the online `ORDER_PLACED` wording.
+
+- **Routes (D5).** `POST /api/checkout/guest-orders/payment-attempts` (binding cookie, CSRF) and `POST /api/user/me/orders/payment-attempts` (Bearer, any role). Body `{trackingNumber, attemptKey, expectedAmount}`; the Order is found only inside the caller's scope, else `404`.
+- **Steps (D10).** (1) `READ_COMMITTED`: lock the Order, decide (impl 4.5), insert `INITIATING`, commit. (2) Gateway call outside any transaction, bounded by `connect-timeout` and `provider-timeout`. (3) Short transaction: record `OPEN`, `UNKNOWN` or `NOT_OPENED`, fenced on `INITIATING`. A failed record leaves `INITIATING` and answers `500`.
+- **Answers.** `201` new, `200` replay: `{attempt:{state OPEN|VERIFYING, amount, currency, gatewayUrl only for OPEN}, replayed}`; `409 PAYMENT_CONFLICT`, `PAYMENT_IN_PROGRESS`, `PAYMENT_CHANGED`; `503 PAYMENT_UNAVAILABLE`.
+- **Logging.** One `INFO` line per gateway call: `payment.start outcome=<OPENED|REFUSED|UNKNOWN|RECORD_FAILED> durationMs=<n>` with the MDC request id; nothing for refusals or replays; no Tracking Number, key, reference, URL, session key, store value or provider text.

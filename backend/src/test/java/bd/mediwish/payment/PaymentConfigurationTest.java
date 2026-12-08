@@ -1,0 +1,76 @@
+package bd.mediwish.payment;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Ticket 27 U-B8: the D16 start rules name the broken setting and never its value. */
+class PaymentConfigurationTest {
+    private static final String SECRET = "synthetic-store-secret";
+
+    @Test
+    void everyRequiredSettingIsNamedWhenBlank() {
+        assertThatCode(() -> PaymentConfiguration.validate(properties("http://127.0.0.1:9", "store", SECRET,
+                "http://localhost:8080", List.of("http://127.0.0.1:9")), "test")).doesNotThrowAnyException();
+        refused(properties(" ", "store", SECRET, "http://a", List.of("http://b")), PaymentConfiguration.BASE_URL);
+        refused(properties("http://a", "", SECRET, "http://a", List.of("http://b")), PaymentConfiguration.STORE_ID);
+        refused(properties("http://a", "store", null, "http://a", List.of("http://b")), PaymentConfiguration.STORE_PASSWORD);
+        refused(properties("http://a", "store", SECRET, "", List.of("http://b")), PaymentConfiguration.CALLBACK_BASE_URL);
+        refused(properties("http://a", "store", SECRET, "http://a", List.of()), PaymentConfiguration.GATEWAY_PAGE_ORIGINS);
+        refused(properties("http://a", "store", SECRET, "http://a", Arrays.asList(" ", null)),
+                PaymentConfiguration.GATEWAY_PAGE_ORIGINS);
+        refused(properties("http://a", "store", SECRET, "http://a", null), PaymentConfiguration.GATEWAY_PAGE_ORIGINS);
+        refused(new PaymentProperties(Duration.ofSeconds(5), Duration.ofSeconds(20), "http://a", null),
+                PaymentConfiguration.BASE_URL);
+    }
+
+    @Test
+    void outsideTheLocalAndTestProfilesEveryUrlMustUseHttps() {
+        var https = properties("https://sandbox.sslcommerz.com", "store", SECRET, "https://api.mediwish.test",
+                List.of("https://sandbox.sslcommerz.com"));
+        for (String[] profiles : new String[][] {{}, {"prod"}, {"local", "prod"}, {"local"}, {"test"}, {"local", "test"}}) {
+            assertThatCode(() -> PaymentConfiguration.validate(https, profiles)).doesNotThrowAnyException();
+        }
+        var plain = properties("http://sandbox", "store", SECRET, "http://api", List.of("http://sandbox"));
+        assertThatCode(() -> PaymentConfiguration.validate(plain, "local")).doesNotThrowAnyException();
+        assertThatCode(() -> PaymentConfiguration.validate(plain, "local", "test")).doesNotThrowAnyException();
+        for (String[] profiles : new String[][] {{}, {"prod"}, {"local", "prod"}}) {
+            assertThatThrownBy(() -> PaymentConfiguration.validate(plain, profiles))
+                    .hasMessage(PaymentConfiguration.BASE_URL + PaymentConfiguration.HTTPS_RULE);
+        }
+        assertThatThrownBy(() -> PaymentConfiguration.validate(properties("https://a", "store", SECRET, "http://api",
+                List.of("https://b")))).hasMessage(PaymentConfiguration.CALLBACK_BASE_URL + PaymentConfiguration.HTTPS_RULE);
+        assertThatThrownBy(() -> PaymentConfiguration.validate(properties("https://a", "store", SECRET, "https://api",
+                List.of("https://b", "http://c")))).hasMessage(PaymentConfiguration.GATEWAY_PAGE_ORIGINS
+                + PaymentConfiguration.HTTPS_RULE);
+    }
+
+    @Test
+    void theStartCheckRunsTheRulesBeforeTheWebServer() {
+        var check = new PaymentConfiguration.StartCheck(properties("", "store", SECRET, "http://a", List.of("http://b")),
+                new String[] {"test"});
+        assertThat(check.getPhase()).isLessThan(org.springframework.boot.web.server.context.WebServerApplicationContext
+                .START_STOP_LIFECYCLE_PHASE);
+        assertThatThrownBy(check::start).hasMessage(PaymentConfiguration.BASE_URL + PaymentConfiguration.REQUIRED_RULE);
+        assertThat(check.isRunning()).isFalse();
+    }
+
+    private static void refused(PaymentProperties properties, String setting) {
+        assertThatThrownBy(() -> PaymentConfiguration.validate(properties, "test"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(setting + PaymentConfiguration.REQUIRED_RULE)
+                .message().doesNotContain(SECRET);
+    }
+
+    private static PaymentProperties properties(String baseUrl, String storeId, String password, String callback,
+                                                List<String> origins) {
+        return new PaymentProperties(Duration.ofSeconds(5), Duration.ofSeconds(20), callback,
+                new PaymentProperties.Sslcommerz(baseUrl, storeId, password, origins));
+    }
+}

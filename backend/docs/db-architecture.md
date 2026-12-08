@@ -452,3 +452,32 @@ Invariants:
 - **Snapshot.** No statement writes any other `orders` column or any `order_lines` row; `version` changes only with a fulfillment status (guest-credential rotation and notification work must not bump it).
 - **Reads.** The queue counts and pages `orders` in one `REPEATABLE_READ` read-only transaction; the Placed tab (`placed_at ASC, id ASC`) and Confirmed tab (`DESC`) use `ix_orders_status_placed`. With 10,000 synthetic Orders after `ANALYZE` (`StaffOrderPerformanceIT`, 2026-12-08), the filtered tabs were Index Scans on it (about 0.1 ms) and the All tab a top-N heapsort over a sequential scan (about 4 ms, budget 50 ms). The detail reads the row by primary key, its lines and its status changes.
 - **Privacy.** `users` is read only for the audit actor's username and, under the confirm lock, the customer's email presence (a boolean, never returned or stored).
+
+## Ticket 27 payment attempts
+
+Changeset `027-online-payment-start` widens `ck_orders_payment` to `COD`, `ONLINE` and adds `payment_attempts`. Existing Orders, their fingerprints and replays are unchanged. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+```mermaid
+erDiagram
+    orders ||--o{ payment_attempts : "at most one live"
+    payment_attempts {
+        UUID id PK
+        UUID order_id FK
+        UUID attempt_key "unique per Order"
+        CHAR_64 request_fingerprint "SHA-256 of v1|amount|BDT"
+        VARCHAR_30 merchant_reference UK "MWP + 20 Crockford, the gateway tran_id"
+        NUMERIC_13_2 amount "> 0"
+        CHAR_3 currency "BDT"
+        VARCHAR_16 state "INITIATING, OPEN, UNKNOWN, NOT_OPENED"
+        VARCHAR_1024 gateway_url "required when OPEN"
+        VARCHAR_128 gateway_session
+        TIMESTAMPTZ created_at_updated_at
+    }
+```
+
+Invariants:
+
+- **One live attempt.** `uk_payment_attempts_live (order_id) WHERE state IN ('INITIATING','OPEN','UNKNOWN')`; the decision also locks the Order row (`FOR UPDATE OF o`), so concurrent starts with different keys make one attempt and the others get `409 PAYMENT_IN_PROGRESS`.
+- **Idempotency.** `uk_payment_attempts_key (order_id, attempt_key)`; the same key with the same fingerprint replays, another fingerprint is `409 PAYMENT_CONFLICT`.
+- **Short transactions.** The attempt is committed `INITIATING` before the gateway call, which runs with no connection held; the outcome update is fenced on `state = 'INITIATING'`. A row left `INITIATING` (crash, failed record) is answered `VERIFYING`; Ticket 29 reconciles.
+- **Privacy.** Only `payment_attempts` stores the merchant reference, gateway URL and session key; none is logged or returned except the URL to its authorized caller.
