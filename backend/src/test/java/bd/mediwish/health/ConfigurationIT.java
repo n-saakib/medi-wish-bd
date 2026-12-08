@@ -1,6 +1,7 @@
 package bd.mediwish.health;
 
 import bd.mediwish.MediWishApplication;
+import bd.mediwish.notification.NotificationConfiguration;
 import bd.mediwish.testsupport.TestDatabase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -105,6 +106,38 @@ class ConfigurationIT {
                     .hasRootCauseInstanceOf(IllegalStateException.class)
                     .hasRootCauseMessage("app.checkout.delivery-fee must be an amount from 0.00 to 9999999.99");
             assertThatCode(() -> run(properties, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
+            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
+                    String.valueOf(properties.get("app.auth.jwt-secret")));
+        }
+    }
+
+    /** Ticket 26 CFG-26-01: a web start needs a notification provider; the non-web command needs no notification setting. */
+    @Test
+    void aBlankNotificationProviderFailsAWebStartButTheNonWebCommandNeedsNoNotificationSetting(CapturedOutput output)
+            throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            properties.put("app.notifications.provider", "");
+            assertThatThrownBy(() -> run(properties, "test"))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasRootCauseMessage(NotificationConfiguration.PROVIDER_RULE);
+            var withoutNotifications = new HashMap<>(database.applicationProperties());
+            withoutNotifications.keySet().removeIf(key -> key.startsWith("app.notifications."));
+            assertThatCode(() -> run(withoutNotifications, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
+            assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
+                    String.valueOf(properties.get("app.auth.jwt-secret")));
+        }
+    }
+
+    /** Ticket 26 CFG-26-01: the lease must outlast a whole claimed batch, {@code lease > batch-size x provider-timeout}. */
+    @Test
+    void aLeaseNoLongerThanABatchOfProviderTimeoutsFailsAWebStart(CapturedOutput output) throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            properties.put("app.notifications.batch-size", "50");              // 50 x PT10S >= PT2M
+            assertThatThrownBy(() -> run(properties, "test"))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasRootCauseMessage(NotificationConfiguration.LEASE_RULE);
             assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
                     String.valueOf(properties.get("app.auth.jwt-secret")));
         }

@@ -6,7 +6,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import startTestApi, {
   apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, illustrativeDeliveryFee, psql as executeSql, grantRole, makeSuperAdmin,
-  portShift, removeRole, rolledBackSql, sessionStates, tableFingerprints, testSchemaVariable, testStorageVariable,
+  portShift, removeRole, rolledBackSql, sessionStates, tableFingerprints, testNotificationCaptureVariable,
+  testSchemaVariable, testStorageVariable,
 } from './browser/testApi';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
@@ -64,10 +65,18 @@ function databaseAnswers(migrated: 't' | 'f', trigram = '1') {
   });
 }
 
-/** The run-owned storage directory was removed exactly once, recursively and forcibly, and nothing else was. */
-function expectDirectoryRemoved(storage: string | undefined): void {
-  expect(vi.mocked(rmSync).mock.calls).toEqual([[storage, { recursive: true, force: true }]]);
+/**
+ * The run-owned storage namespace and notification capture directory were each removed exactly once, recursively and
+ * forcibly, and nothing else was.
+ */
+function expectDirectoriesRemoved(storage: string | undefined, capture: string | undefined): void {
+  const removal = { recursive: true, force: true };
+  expect(vi.mocked(rmSync).mock.calls).toEqual([[storage, removal], [capture, removal]]);
 }
+
+/** The two run-owned directories of a run whose worker variables are already cleared. */
+const ownedStorage = expect.stringMatching(/test-object-storage[\\/]test-browser-[0-9a-f]{12}$/) as unknown as string;
+const ownedCapture = expect.stringMatching(/test-notification-capture[\\/]test-browser-[0-9a-f]{12}$/) as unknown as string;
 
 beforeEach(() => {
   vi.stubEnv('TEST_DB_HOST', '127.0.0.1');
@@ -195,6 +204,7 @@ describe('startTestApi', () => {
     await vi.advanceTimersByTimeAsync(0);
     const role = process.env[testSchemaVariable];
     const directory = process.env[testStorageVariable];
+    const capture = process.env[testNotificationCaptureVariable];
     expect(fetch).not.toHaveBeenCalled();
     child.emit('exit', 1);
     await vi.advanceTimersByTimeAsync(500);
@@ -203,9 +213,10 @@ describe('startTestApi', () => {
     expect(sqlSent().filter((sql) => sql.includes('DROP OWNED'))).toEqual([
       `DROP OWNED BY ${role} CASCADE; REVOKE ALL ON DATABASE medi_wish_test FROM ${role}; DROP ROLE ${role};`,
     ]);
-    expectDirectoryRemoved(directory);
+    expectDirectoriesRemoved(directory, capture);
     expect(process.env[testSchemaVariable]).toBeUndefined();
     expect(process.env[testStorageVariable]).toBeUndefined();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -274,14 +285,40 @@ describe('startTestApi', () => {
     expect(env?.APP_CHECKOUT_DELIVERY_FEE).toBe(illustrativeDeliveryFee);
     expect(directory).toBe(path.join(String(env?.APP_STORAGE_LOCAL_ROOT), String(env?.APP_STORAGE_NAMESPACE)));
     expect(env?.[testStorageVariable]).toBeUndefined();
-    expect(mkdirSync).toHaveBeenCalledExactlyOnceWith(directory, { recursive: true });
+    const capture = process.env[testNotificationCaptureVariable];
+    expect(vi.mocked(mkdirSync).mock.calls).toEqual([[directory, { recursive: true }], [capture, { recursive: true }]]);
     expect(rmSync).not.toHaveBeenCalled();
 
     await stop();
     expect(sqlSent().at(-1)).toContain(`DROP ROLE ${role};`);
     expect(process.env[testSchemaVariable]).toBeUndefined();
     expect(process.env[testStorageVariable]).toBeUndefined();
-    expectDirectoryRemoved(directory);
+    expectDirectoriesRemoved(directory, capture);
+  });
+
+  it('gives the API the capture notification provider in a run-owned directory created before the spawn', async () => {
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    const stop = await startTestApi();
+    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
+    const namespace = String(env?.APP_STORAGE_NAMESPACE);
+    const capture = process.env[testNotificationCaptureVariable];
+    // Ticket 26: `apiEnvironment` drops inherited `APP_*`, so the run sets every notification setting the API needs.
+    expect(env?.APP_NOTIFICATIONS_PROVIDER).toBe('capture');
+    expect(env?.APP_NOTIFICATIONS_POLL_INTERVAL).toBe('PT0.5S');
+    expect(env?.APP_NOTIFICATIONS_CAPTURE_DIRECTORY).toBe(capture);
+    expect(capture).toBe(path.join(path.dirname(String(env?.APP_STORAGE_LOCAL_ROOT)), 'test-notification-capture', namespace));
+    expect(path.isAbsolute(String(capture))).toBe(true);
+    expect(env?.[testNotificationCaptureVariable]).toBeUndefined();
+    const created = vi.mocked(mkdirSync).mock.calls.findIndex(([directory]) => directory === capture);
+    expect(vi.mocked(mkdirSync).mock.calls[created]).toEqual([capture, { recursive: true }]);
+    expect(vi.mocked(mkdirSync).mock.invocationCallOrder[created])
+      .toBeLessThan(vi.mocked(spawn).mock.invocationCallOrder[0] ?? 0);
+
+    await stop();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
+    expect(vi.mocked(rmSync).mock.calls).toContainEqual([capture, { recursive: true, force: true }]);
   });
 
   it('aborts stalled readiness at the total deadline and cleans owned resources only after the child exits', async () => {
@@ -296,6 +333,7 @@ describe('startTestApi', () => {
     await vi.advanceTimersByTimeAsync(0);
     const role = process.env[testSchemaVariable];
     const directory = process.env[testStorageVariable];
+    const capture = process.env[testNotificationCaptureVariable];
     expect(signals).toHaveLength(1);
     expect(signals[0]?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(5_000);
@@ -316,10 +354,11 @@ describe('startTestApi', () => {
       `DROP OWNED BY ${role} CASCADE; REVOKE ALL ON DATABASE medi_wish_test FROM ${role}; DROP ROLE ${role};`,
     ]);
     expect(closeSync).toHaveBeenCalledExactlyOnceWith(99);
-    expect(vi.mocked(mkdirSync).mock.calls).toEqual([[directory, { recursive: true }]]);
-    expectDirectoryRemoved(directory);
+    expect(vi.mocked(mkdirSync).mock.calls).toEqual([[directory, { recursive: true }], [capture, { recursive: true }]]);
+    expectDirectoriesRemoved(directory, capture);
     expect(process.env[testSchemaVariable]).toBeUndefined();
     expect(process.env[testStorageVariable]).toBeUndefined();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -335,6 +374,7 @@ describe('startTestApi', () => {
     await vi.advanceTimersByTimeAsync(0);
     const role = process.env[testSchemaVariable];
     const directory = process.env[testStorageVariable];
+    const capture = process.env[testNotificationCaptureVariable];
     child.emit('exit', 1);
     await vi.advanceTimersByTimeAsync(5_500);
     await failure;
@@ -345,7 +385,7 @@ describe('startTestApi', () => {
       `DROP OWNED BY ${role} CASCADE; REVOKE ALL ON DATABASE medi_wish_test FROM ${role}; DROP ROLE ${role};`,
     ]);
     expect(closeSync).toHaveBeenCalledExactlyOnceWith(99);
-    expectDirectoryRemoved(directory);
+    expectDirectoriesRemoved(directory, capture);
     expect(process.env[testSchemaVariable]).toBeUndefined();
     expect(process.env[testStorageVariable]).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
@@ -404,32 +444,54 @@ describe('startTestApi', () => {
 
     await expect(startTestApi()).rejects.toThrow(message);
     expect(sqlSent().at(-1)).toMatch(/DROP OWNED BY mw_browser_[0-9a-f]{12} CASCADE; .* DROP ROLE mw_browser_[0-9a-f]{12};/);
-    expectDirectoryRemoved(expect.stringMatching(/test-browser-[0-9a-f]{12}$/) as unknown as string);
+    expectDirectoriesRemoved(ownedStorage, ownedCapture);
     expect(process.env[testStorageVariable]).toBeUndefined();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
   });
 
-  it.each(['directory', 'log', 'spawn'] as const)('cleans the owned resources when %s creation throws', async (stage) => {
+  it.each(['directory', 'capture directory', 'log', 'spawn'] as const)('cleans the owned resources when %s creation throws', async (stage) => {
     databaseAnswers('t');
     const failure = new Error('controlled allocation failure');
     if (stage === 'directory') vi.mocked(mkdirSync).mockImplementationOnce(() => { throw failure; });
+    if (stage === 'capture directory') {
+      vi.mocked(mkdirSync).mockImplementationOnce(() => undefined).mockImplementationOnce(() => { throw failure; });
+    }
     if (stage === 'log') vi.mocked(openSync).mockImplementationOnce(() => { throw failure; });
     if (stage === 'spawn') vi.mocked(spawn).mockImplementationOnce(() => { throw failure; });
     await expect(startTestApi()).rejects.toThrow(failure);
     expect(sqlSent().at(-1)).toMatch(/DROP ROLE mw_browser_[0-9a-f]{12};/);
-    expectDirectoryRemoved(expect.stringMatching(/test-browser-[0-9a-f]{12}$/) as unknown as string);
-    if (stage === 'directory') expect(spawn).not.toHaveBeenCalled();
+    expectDirectoriesRemoved(ownedStorage, ownedCapture);
+    if (stage === 'capture directory') {
+      expect(vi.mocked(mkdirSync).mock.calls).toEqual([[ownedStorage, { recursive: true }], [ownedCapture, { recursive: true }]]);
+      expect(openSync).not.toHaveBeenCalled();
+    }
+    if (stage === 'directory' || stage === 'capture directory') expect(spawn).not.toHaveBeenCalled();
     expect(process.env[testStorageVariable]).toBeUndefined();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
   });
 
-  it('removes only the owned directory even when database teardown fails', async () => {
+  it('removes only the owned directories even when database teardown fails', async () => {
     databaseAnswers('t');
     fakeApiProcess(false);
     const stop = await startTestApi();
     const directory = process.env[testStorageVariable];
+    const capture = process.env[testNotificationCaptureVariable];
     psql.mockImplementationOnce(() => { throw new Error('controlled teardown failure'); });
     await expect(stop()).rejects.toThrow('controlled teardown failure');
-    expectDirectoryRemoved(directory);
+    expectDirectoriesRemoved(directory, capture);
     expect(process.env[testStorageVariable]).toBeUndefined();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
+  });
+
+  it('still removes the capture directory when removing the storage namespace fails', async () => {
+    databaseAnswers('t');
+    fakeApiProcess(false);
+    const stop = await startTestApi();
+    const directory = process.env[testStorageVariable];
+    const capture = process.env[testNotificationCaptureVariable];
+    vi.mocked(rmSync).mockImplementationOnce(() => { throw new Error('controlled removal failure'); });
+    await expect(stop()).rejects.toThrow('controlled removal failure');
+    expectDirectoriesRemoved(directory, capture);
   });
 
 
@@ -565,6 +627,16 @@ describe('the other SQL helpers', () => {
         + ` || coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') FROM ${schema}.${table} x) AS v`;
       expect(fingerprints).toBe(`SELECT json_object_agg(t, v) FROM (${each('users')} UNION ALL`
         + ` ${each('user_sessions')}) fingerprints;`);
+    });
+
+    it('always leaves out notification_deliveries, which the running worker writes at any time (Ticket 26)', () => {
+      psql.mockReturnValueOnce('notification_deliveries\norders\n').mockReturnValueOnce('{"orders":"1:abc"}');
+
+      expect(tableFingerprints([])).toEqual({ orders: '1:abc' });
+
+      const fingerprints = sqlSent()[1];
+      expect(fingerprints).toContain(`FROM ${schema}.orders x`);
+      expect(fingerprints).not.toContain('notification_deliveries');
     });
 
     it('fails when every table is excluded', () => {

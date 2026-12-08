@@ -6,6 +6,7 @@ import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.cart.CartFullException;
 import bd.mediwish.order.CheckoutChangedException;
 import bd.mediwish.order.GuestCheckoutBindingException;
+import bd.mediwish.order.OrderNotFoundException;
 import bd.mediwish.order.PlacementConflictException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
@@ -226,6 +227,9 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(UserNotFoundException.class)
     ResponseEntity<ApiErrors.Body> userNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }
+
+    @ExceptionHandler(OrderNotFoundException.class)
+    ResponseEntity<ApiErrors.Body> orderNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }
 
     @ExceptionHandler(InvalidAddressException.class)
     ResponseEntity<ApiErrors.Body> invalidAddress(HttpServletRequest request) { return error(ApiError.INVALID_REQUEST, request); }

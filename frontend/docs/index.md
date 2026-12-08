@@ -573,6 +573,18 @@ Browser and helper tests for COD checkout (`/checkout`, the `/cart` Delivery, To
 | `tests/browser/checkoutA11y.spec.ts` | [tests/browser/checkoutA11y.spec.ts](tests/browser/checkoutA11y.spec.ts.md) — E2E-25-12 accessibility and layout |
 | `docs/ticket-25-e2e.md` | [ticket-25-e2e.md](ticket-25-e2e.md) — coverage map, commands and open points |
 
+## Ticket 26 order notification acceptance tests
+
+Frontend tests for durable Order notifications, written test-first on 2026-12-07 and green against the uncommitted Ticket 26 backend (base `ed1deb7`) on 2026-12-08: focused units 132 passed, N-26-01 2 passed with the account journey run, `@t26` 1 passed, `@t25` regression 15 passed. They cover the Moderator's notification status read, the `capture` provider's files, and a guest SMS without the password. The [test API](tests/browser/testApi.ts.md) now starts the jar with the capture provider and a run-owned capture directory, and always leaves `notification_deliveries` out of `tableFingerprints` ([harness units](tests/testApi.test.ts.md)). Coverage, commands and status: [ticket-26-e2e.md](ticket-26-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/browser/notificationStatus.ts` | [tests/browser/notificationStatus.ts](tests/browser/notificationStatus.ts.md) — status route client and projection check, delivery poll, capture-file reader, per-Order row counts; leaf-only, not a spec |
+| `tests/notificationStatus.test.ts` | [tests/notificationStatus.test.ts](tests/notificationStatus.test.ts.md) — unit checks of the projection, poll, capture format and SQL guards |
+| `tests/orderNotifications.integration.test.ts` | [tests/orderNotifications.integration.test.ts](tests/orderNotifications.integration.test.ts.md) — N-26-01 account SMS and email `SENT` (skipped without the harness's `MEDI_WISH_TEST_SCHEMA`); always-run Customer `403` |
+| `tests/browser/orderNotificationsApi.spec.ts` | [tests/browser/orderNotificationsApi.spec.ts](tests/browser/orderNotificationsApi.spec.ts.md) — E2E-26-01 guest SMS through the capture provider, no password anywhere (Chrome only) |
+| `docs/ticket-26-e2e.md` | [ticket-26-e2e.md](ticket-26-e2e.md) — contract, coverage map, commands and open points |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.

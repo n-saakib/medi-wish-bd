@@ -99,3 +99,13 @@ All columns except `seen_price` are `NOT NULL`. The 50-line limit is enforced by
 - `outbox_events`: `id` primary key, `event_type` (`ORDER_PLACED` only), `order_id` FK `orders`, `created_at`, `uk_outbox_events_order (order_id, event_type)`.
 
 No raw binding cookie value or plain guest password is stored. `OrderMigrationIT` proves the empty and upgrade paths, a no-op rerun and every constraint.
+
+## Ticket 26 notification deliveries (026)
+
+`026-notification-deliveries` (raw SQL, after `025-orders`) creates one forward-only table; `outbox_events` rows stay immutable and every delivery state lives here.
+
+- `notification_deliveries`: `id` UUID primary key; `outbox_event_id` FK `outbox_events`; `channel` (`SMS`/`EMAIL`); `dedupe_key CHAR(20)` Crockford (`ck_notification_deliveries_key`, `uk_notification_deliveries_key`); `state` (`PENDING`, `SENDING`, `SENT`, `FAILED`, `UNKNOWN`); `attempts SMALLINT >= 0`; `next_attempt_at`, `claimed_until`; `outcome` (the six codes or null); `created_at`, `updated_at`. `uk_notification_deliveries_event_channel (outbox_event_id, channel)` allows one delivery per event and channel.
+- `ck_notification_deliveries_shape` ties columns to state: `PENDING` has a due time and no lease; `SENDING` a lease, no due time and at least one attempt; `SENT` no outcome; `FAILED` an outcome; `UNKNOWN` only `PROVIDER_UNKNOWN` or `INTERRUPTED`; terminal states have neither due time nor lease.
+- Partial indexes `ix_notification_deliveries_due (next_attempt_at) WHERE state = 'PENDING'` and `ix_notification_deliveries_lease (claimed_until) WHERE state = 'SENDING'` serve the claim and lease recovery.
+
+No recipient, message text or rendered payload is stored. `OrderNotificationMigrationIT` proves the empty and upgrade paths and the constraints.

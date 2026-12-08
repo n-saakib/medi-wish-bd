@@ -1,0 +1,182 @@
+package bd.mediwish.notification;
+
+import jakarta.persistence.EntityManager;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Native SQL over {@code notification_deliveries} in the caller's transaction, reading {@code outbox_events},
+ * {@code orders} and {@code users} only (E14). Every statement goes through the {@link EntityManager}, so Hibernate
+ * statistics count it. Times are always the worker's {@code now}, never the database clock. No statement selects the
+ * guest password verifier.
+ */
+@Repository
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class NotificationRepository {
+    private static final String PENDING_FAN_OUT = """
+            SELECT e.id, e.event_type, (u.email IS NOT NULL) AS owner_has_email
+            FROM outbox_events e
+            JOIN orders o ON o.id = e.order_id
+            LEFT JOIN users u ON u.id = o.customer_user_id
+            WHERE e.event_type IN (:types)
+              AND NOT EXISTS (SELECT 1 FROM notification_deliveries d WHERE d.outbox_event_id = e.id)
+            ORDER BY e.created_at, e.id
+            LIMIT :limit
+            """;
+    private static final String INSERT_DELIVERY = """
+            INSERT INTO notification_deliveries (id, outbox_event_id, channel, dedupe_key, state, attempts,
+                next_attempt_at, created_at, updated_at)
+            VALUES (:id, :eventId, :channel, :dedupeKey, 'PENDING', 0, :now, :now, :now)
+            ON CONFLICT (outbox_event_id, channel) DO NOTHING
+            """;
+    private static final String EXPIRED_LEASES = """
+            SELECT id, attempts FROM notification_deliveries
+            WHERE state = 'SENDING' AND claimed_until < :now
+            ORDER BY claimed_until, id
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+            """;
+    private static final String CLAIM_NEXT = """
+            WITH next AS MATERIALIZED (
+                SELECT id FROM notification_deliveries
+                WHERE state = 'PENDING' AND next_attempt_at <= :now
+                ORDER BY next_attempt_at, id
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED)
+            UPDATE notification_deliveries d
+            SET state = 'SENDING', attempts = d.attempts + 1, claimed_until = :claimedUntil, next_attempt_at = NULL,
+                updated_at = :now
+            FROM next WHERE d.id = next.id
+            RETURNING d.id, d.attempts, d.channel, CAST(d.dedupe_key AS varchar), d.outbox_event_id
+            """;
+    private static final String MESSAGE_FACTS = """
+            SELECT e.event_type, o.tracking_number, o.original_total, o.payment_method, o.mobile, u.email
+            FROM outbox_events e
+            JOIN orders o ON o.id = e.order_id
+            LEFT JOIN users u ON u.id = o.customer_user_id
+            WHERE e.id = :eventId
+            """;
+    private static final String RECORD = """
+            UPDATE notification_deliveries
+            SET state = :state, outcome = CAST(:outcome AS varchar),
+                next_attempt_at = CASE WHEN :state = 'PENDING' THEN CAST(:nextAttemptAt AS timestamptz) END,
+                claimed_until = NULL, updated_at = GREATEST(updated_at, CAST(:now AS timestamptz))
+            WHERE id = :id AND attempts = :attempt
+              AND (state = 'SENDING' OR (:accepted AND state IN ('PENDING', 'UNKNOWN')))
+            """;
+    private static final String STATUS = """
+            SELECT e.id, e.event_type, e.created_at, d.channel, d.state, d.attempts, d.outcome, d.next_attempt_at,
+                d.updated_at
+            FROM orders o
+            LEFT JOIN outbox_events e ON e.order_id = o.id
+            LEFT JOIN notification_deliveries d ON d.outbox_event_id = e.id
+            WHERE o.tracking_number = :trackingNumber
+            ORDER BY e.created_at, e.id, CASE d.channel WHEN 'SMS' THEN 0 ELSE 1 END
+            """;
+
+    private final EntityManager entities;
+
+    NotificationRepository(EntityManager entities) {
+        this.entities = entities;
+    }
+
+    /** An outbox event with no delivery rows yet; {@code type} is a known {@link NotificationEventType} name. */
+    record FanOutEvent(UUID id, String type, boolean ownerHasEmail) {}
+
+    /** A delivery whose lease expired, with the attempt number its fence needs. */
+    record Expired(UUID id, int attempts) {}
+
+    /** A claimed delivery: its new attempt number, channel, stable message id and event. */
+    record Claim(UUID id, int attempt, NotificationChannel channel, String dedupeKey, UUID eventId) {}
+
+    /** The stored event type and the message facts of a claimed delivery's Order. */
+    record Facts(String eventType, OrderMessage message) {}
+
+    /** One row of the status read: the event, and one of its deliveries or none ({@code channel == null}). */
+    record StatusRow(UUID eventId, String eventType, Instant createdAt, String channel, String state, int attempts,
+                     String outcome, Instant nextAttemptAt, Instant updatedAt) {}
+
+    /** Up to {@code limit} events of a known type with no delivery rows, oldest first. */
+    List<FanOutEvent> pendingFanOut(int limit) {
+        List<String> types = Arrays.stream(NotificationEventType.values()).map(Enum::name).toList();
+        return rows(entities.createNativeQuery(PENDING_FAN_OUT).setParameter("types", types)
+                .setParameter("limit", limit).getResultList()).stream()
+                .map(row -> new FanOutEvent((UUID) row[0], (String) row[1], (Boolean) row[2])).toList();
+    }
+
+    /** 1 when inserted; 0 when the event already has this channel (a concurrent or repeated fan-out). */
+    int insertDelivery(UUID id, UUID eventId, NotificationChannel channel, String dedupeKey, Instant now) {
+        return entities.createNativeQuery(INSERT_DELIVERY)
+                .setParameter("id", id)
+                .setParameter("eventId", eventId)
+                .setParameter("channel", channel.name())
+                .setParameter("dedupeKey", dedupeKey)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /** Locks up to {@code limit} {@code SENDING} rows whose lease ended before {@code now}, skipping locked ones. */
+    List<Expired> expiredLeases(Instant now, int limit) {
+        return rows(entities.createNativeQuery(EXPIRED_LEASES).setParameter("now", now).setParameter("limit", limit)
+                .getResultList()).stream().map(row -> new Expired((UUID) row[0], number(row[1]))).toList();
+    }
+
+    /** Claims the oldest due {@code PENDING} row (one UPDATE), or none when nothing is due or every due row is locked. */
+    Optional<Claim> claimNext(Instant now, Instant claimedUntil) {
+        return rows(entities.createNativeQuery(CLAIM_NEXT).setParameter("now", now)
+                .setParameter("claimedUntil", claimedUntil).getResultList()).stream()
+                .map(row -> new Claim((UUID) row[0], number(row[1]), NotificationChannel.valueOf((String) row[2]),
+                        (String) row[3], (UUID) row[4]))
+                .findFirst();
+    }
+
+    /** The claimed delivery's event type and Order facts; empty when the event or Order is gone. */
+    Optional<Facts> messageFacts(UUID eventId) {
+        return rows(entities.createNativeQuery(MESSAGE_FACTS).setParameter("eventId", eventId).getResultList())
+                .stream().map(row -> new Facts((String) row[0], new OrderMessage((String) row[1],
+                        (BigDecimal) row[2], (String) row[3], (String) row[4], (String) row[5]))).findFirst();
+    }
+
+    /**
+     * Applies {@code transition} only if the row still carries attempt {@code attempt} and is {@code SENDING}, or, for an
+     * accepted result, was meanwhile recovered to {@code PENDING} or {@code UNKNOWN} without a new claim (E7). Returns
+     * the row count: 0 means the result is late and discarded.
+     */
+    int record(UUID id, int attempt, boolean accepted, DeliveryPolicy.Transition transition, Instant now) {
+        return entities.createNativeQuery(RECORD)
+                .setParameter("state", transition.state().name())
+                .setParameter("outcome", transition.outcome() == null ? null : transition.outcome().name())
+                .setParameter("nextAttemptAt", transition.nextAttemptAt() == null ? now : transition.nextAttemptAt())
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("attempt", (short) attempt)
+                .setParameter("accepted", accepted)
+                .executeUpdate();
+    }
+
+    /**
+     * The Order's events and deliveries in one statement, events by creation, {@code SMS} before {@code EMAIL}. Empty
+     * when no Order has this Tracking Number; one row with a null event when it has no event.
+     */
+    List<StatusRow> status(String trackingNumber) {
+        return rows(entities.createNativeQuery(STATUS).setParameter("trackingNumber", trackingNumber).getResultList())
+                .stream().map(row -> new StatusRow((UUID) row[0], (String) row[1], (Instant) row[2],
+                        (String) row[3], (String) row[4], row[5] == null ? 0 : number(row[5]), (String) row[6],
+                        (Instant) row[7], (Instant) row[8])).toList();
+    }
+
+    private static List<Object[]> rows(List<?> results) {
+        return results.stream().map(Object[].class::cast).toList();
+    }
+
+    private static int number(Object value) {
+        return ((Number) value).intValue();
+    }
+}

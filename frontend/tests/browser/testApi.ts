@@ -42,6 +42,13 @@ export const apiLogPath = path.join(import.meta.dirname, '../../test-api.log');
 export const testSchemaVariable = 'MEDI_WISH_TEST_SCHEMA';
 /** The run-owned namespace directory exposed only to Playwright workers, never to the API. */
 export const testStorageVariable = 'MEDI_WISH_TEST_STORAGE_DIR';
+/**
+ * Ticket 26: the run-owned directory the API's `capture` notification provider writes one JSON file per send into,
+ * exposed to Playwright workers through this variable (the API gets it as `APP_NOTIFICATIONS_CAPTURE_DIRECTORY`).
+ */
+export const testNotificationCaptureVariable = 'MEDI_WISH_TEST_NOTIFICATION_CAPTURE_DIR';
+/** The API's notification worker writes this table asynchronously, after any Order, so no fingerprint can hold it. */
+const asynchronousTables = ['notification_deliveries'];
 
 const database = 'medi_wish_test';
 const jarPath = path.join(import.meta.dirname, '../../../backend/target/medi-wish.jar');
@@ -154,14 +161,15 @@ export function sessionStates(username: string): string[] {
 }
 
 /**
- * The row count and content hash of every table in this run's schema except `excluded`, keyed by table name. Equal
- * fingerprints before and after a call prove that the call rewrote none of those tables.
+ * The row count and content hash of every table in this run's schema except `excluded` and `notification_deliveries`
+ * (written by the running notification worker at any time), keyed by table name. Equal fingerprints before and after
+ * a call prove that the call rewrote none of those tables.
  */
 export function tableFingerprints(excluded: readonly string[]): Record<string, string> {
   const schema = checkedTarget('tableFingerprints');
   const tables = psql(`SELECT table_name FROM information_schema.tables WHERE table_schema = '${schema}'`
     + " AND table_type = 'BASE TABLE' ORDER BY table_name;").split(/\r?\n/)
-    .filter((name) => name !== '' && !excluded.includes(name));
+    .filter((name) => name !== '' && !excluded.includes(name) && !asynchronousTables.includes(name));
   if (tables.length === 0) throw new Error('No tables to fingerprint');
   if (!tables.every((table) => /^[a-z_][a-z0-9_]*$/.test(table))) throw new Error('Unexpected table name');
   const counts = tables.map((table) => `SELECT '${table}' AS t, (SELECT count(*) || ':'`
@@ -241,8 +249,8 @@ async function waitUntilReady(exited: () => boolean, started: () => boolean): Pr
 
 /**
  * Playwright global setup. Starts the built API jar on a run-owned PostgreSQL 18 role and schema of `medi_wish_test`,
- * with a random JWT secret, a run-owned storage namespace and a 10-second access lifetime, and returns the teardown
- * that stops it, drops both and removes the run's storage directory.
+ * with a random JWT secret, a run-owned storage namespace, a run-owned notification capture directory and a
+ * 10-second access lifetime, and returns the teardown that stops it, drops both and removes the run's directories.
  */
 export default async function startTestApi(): Promise<() => Promise<void>> {
   const { host, port } = testDatabaseTarget();
@@ -267,11 +275,20 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
   const storageRoot = path.resolve(import.meta.dirname, '../../../backend/target/test-object-storage');
   const namespace = `test-browser-${role.slice('mw_browser_'.length)}`;
   const storageDirectory = path.join(storageRoot, namespace);
-  const removeDirectories = () => rmSync(storageDirectory, { recursive: true, force: true });
+  // The API's start check requires an existing, writable capture directory; the adapter never creates it.
+  const captureDirectory = path.resolve(import.meta.dirname, '../../../backend/target/test-notification-capture', namespace);
+  const removeDirectories = () => {
+    try {
+      rmSync(storageDirectory, { recursive: true, force: true });
+    } finally {
+      rmSync(captureDirectory, { recursive: true, force: true });
+    }
+  };
   let log: number | undefined;
   let api: ReturnType<typeof spawn>;
   try {
     mkdirSync(storageDirectory, { recursive: true });
+    mkdirSync(captureDirectory, { recursive: true });
     log = openSync(apiLogPath, 'w');
     api = spawn('java', ['-jar', jarPath], {
       env: {
@@ -292,6 +309,10 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_STORAGE_LOCAL_ROOT: storageRoot,
         APP_STORAGE_NAMESPACE: namespace,
         APP_CHECKOUT_DELIVERY_FEE: illustrativeDeliveryFee,
+        // Ticket 26: no real SMS or email; the worker polls often, so a delivery is sent within a second.
+        APP_NOTIFICATIONS_PROVIDER: 'capture',
+        APP_NOTIFICATIONS_CAPTURE_DIRECTORY: captureDirectory,
+        APP_NOTIFICATIONS_POLL_INTERVAL: 'PT0.5S',
       },
       stdio: ['ignore', log, log],
     });
@@ -307,6 +328,7 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
   // Set after the spawn so the API never sees it; Playwright workers inherit it.
   process.env[testSchemaVariable] = role;
   process.env[testStorageVariable] = storageDirectory;
+  process.env[testNotificationCaptureVariable] = captureDirectory;
   let exited = false;
   // A failed spawn (for example, no jar) emits `error` instead of `exit`; both mean the API is not running.
   const exit = once(api, 'exit').catch(() => undefined).then(() => { exited = true; });
@@ -320,6 +342,7 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
     } finally {
       delete process.env[testSchemaVariable];
       delete process.env[testStorageVariable];
+      delete process.env[testNotificationCaptureVariable];
       try {
         if (log !== undefined) closeSync(log);
         dropDatabaseObjects();

@@ -73,3 +73,7 @@ Ticket 22 adds `Content-Disposition` as the only CORS exposed header, so the cro
 - `GUEST_CHECKOUT_COMMANDS` matches `POST /api/checkout/guest-binding` and `POST /api/checkout/guest-orders`: `permitAll` but **not** CSRF-ignored, so they need the `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header; bounded by the first body limit, so an oversized body is `400` before anything else. They are not protected routes, so a Bearer header is ignored there.
 
 Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest` covers the matchers and the chain; `CheckoutSecurityIT` covers them over HTTP.
+
+## Ticket 26 notification status
+
+`STAFF_ORDER_NOTIFICATION_STATUS` matches only `POST /api/staff/orders/notification-status` (POST keeps the Tracking Number out of the URL). It is in `PROTECTED_ROUTES` (Bearer, session and role rechecked), `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the first 16 KiB body limit, so an oversized body is `400` before authentication, like `ADMIN_USER_SEARCH`. Authorization is `hasRole(MODERATOR)`; the role hierarchy admits Admin, while Customer and Delivery Person get `403`. Other methods keep the deny-by-default answers (`GET` `401`, unsafe methods `403` from CSRF). `NotificationStatusSecurityTest` covers the matcher and the chain; `OrderNotificationSecurityIT` covers it over HTTP.
