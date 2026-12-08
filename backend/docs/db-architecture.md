@@ -464,6 +464,35 @@ Changeset `044-guest-order-lookup` adds only the partial index `ix_orders_guest_
 
 Changeset `045-guest-password-regeneration` creates `guest_password_regenerations`, an audit table with one row per recorded command (the command id is the primary key): Order FK, actor FK (`ON DELETE SET NULL`), the methods, outcome, note, expected and resulting credential version, time and request id. `VERIFIED` rows have `credential_version = expected_version + 1`, `NOT_VERIFIED` rows `NULL`; `uk_guest_password_regenerations_version (order_id, credential_version)` allows one verified command per resulting version. It holds no password, verifier or hash. The only write to `orders` is `guest_password_verifier` and `guest_credential_version`, by `GuestPasswordRepository` at an expected version under the row lock. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-45-guest-password-regeneration-045).
 
+## Ticket 27 payment attempts
+
+Changeset `027-online-payment-start` widens `ck_orders_payment` to `COD`, `ONLINE` and adds `payment_attempts`. Existing Orders, their fingerprints and replays are unchanged. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+```mermaid
+erDiagram
+    orders ||--o{ payment_attempts : "at most one live"
+    payment_attempts {
+        UUID id PK
+        UUID order_id FK
+        UUID attempt_key "unique per Order"
+        CHAR_64 request_fingerprint "SHA-256 of v1|amount|BDT"
+        VARCHAR_30 merchant_reference UK "MWP + 20 Crockford, the gateway tran_id"
+        NUMERIC_13_2 amount "> 0"
+        CHAR_3 currency "BDT"
+        VARCHAR_16 state "INITIATING, OPEN, UNKNOWN, NOT_OPENED"
+        VARCHAR_1024 gateway_url "required when OPEN"
+        VARCHAR_128 gateway_session
+        TIMESTAMPTZ created_at_updated_at
+    }
+```
+
+Invariants:
+
+- **One live attempt.** `uk_payment_attempts_live (order_id) WHERE state IN ('INITIATING','OPEN','UNKNOWN')`; the decision also locks the Order row (`FOR UPDATE OF o`), so concurrent starts with different keys make one attempt and the others get `409 PAYMENT_IN_PROGRESS`.
+- **Idempotency.** `uk_payment_attempts_key (order_id, attempt_key)`; the same key with the same fingerprint replays, another fingerprint is `409 PAYMENT_CONFLICT`.
+- **Short transactions.** The attempt is committed `INITIATING` before the gateway call, which runs with no connection held; the outcome update is fenced on `state = 'INITIATING'`. A row left `INITIATING` (crash, failed record) is answered `VERIFYING`; Ticket 29 reconciles.
+- **Privacy.** Only `payment_attempts` stores the merchant reference, gateway URL and session key; none is logged or returned except the URL to its authorized caller.
+
 ## Ticket 32 guest password email
 
-Changeset `032-guest-password-email` (after 045 in the file) adds the single-row `store_settings` (`guest_password_email_enabled`, default false, with `updated_at` and `updated_by`), the nullable `orders.guest_email` (guest Orders only, `ck_orders_guest_email`) and `guest_password_emails`, one nonsecret outcome row per send command: Order FK, credential version, unique 20-symbol message id, state `SENDING`/`SENT`/`FAILED`/`UNKNOWN` with `completed_at` null exactly while `SENDING`, time and request id; index on `order_id`. It holds no recipient, text, password or hash. Existing rows are kept with `guest_email` null. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-32-guest-password-email-032).
+Changeset `032-guest-password-email` (after `027-online-payment-start` in the file) adds the single-row `store_settings` (`guest_password_email_enabled`, default false, with `updated_at` and `updated_by`), the nullable `orders.guest_email` (guest Orders only, `ck_orders_guest_email`) and `guest_password_emails`, one nonsecret outcome row per send command: Order FK, credential version, unique 20-symbol message id, state `SENDING`/`SENT`/`FAILED`/`UNKNOWN` with `completed_at` null exactly while `SENDING`, time and request id; index on `order_id`. It holds no recipient, text, password or hash. Existing rows are kept with `guest_email` null. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-32-guest-password-email-032).

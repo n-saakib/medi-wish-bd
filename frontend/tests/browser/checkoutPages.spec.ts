@@ -102,6 +102,7 @@ test.describe('E2E-25-01 guest checkout', () => {
         await expect(ui.summary).toHaveText(summaryRow(checkoutCopy.deliveryFee, illustrativeDeliveryFee));
         await expect(ui.summary).toHaveText(summaryRow(checkoutCopy.total, total));
         await expect(ui.cashOnDelivery).toBeVisible();
+        await expect(ui.payment.cod, 'Cash on Delivery is the default payment (Ticket 27)').toBeChecked();
         await expect(ui.signInLink).toHaveAttribute('href', '/sign-in');
         await expect(ui.radios, 'a guest has no saved-address choice').toHaveCount(0);
       });

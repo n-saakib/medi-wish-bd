@@ -13,13 +13,14 @@ import java.util.HexFormat;
  * payment method, expected total, the lines in request order and the saved address id or the four address fields,
  * each length-prefixed, then the guest checkout email only when one was given (Ticket 32), so a stored fingerprint of a
  * placement without an email still matches. The scope is not part of it; equal fingerprints under one placement id are
- * a replay.
+ * a replay. The method is written where Ticket 25 wrote the constant {@code COD}, so a COD fingerprint is unchanged
+ * (Ticket 27 D2).
  */
 final class PlacementFingerprint {
     private PlacementFingerprint() {}
 
     static String of(CheckoutRequest.Mode mode, CheckoutRequest request) {
-        var canonical = new StringBuilder("v1|").append(mode).append("|COD|")
+        var canonical = new StringBuilder("v1|").append(mode).append('|').append(request.paymentMethod()).append('|')
                 .append(request.expectedTotal().setScale(2).toPlainString()).append("|lines=").append(request.lines().size());
         for (PublicCartRequests.Line line : request.lines()) {
             canonical.append('|').append(line.productId()).append('x').append(line.quantity());

@@ -145,7 +145,8 @@ class UserProfileIT {
                 "GET /api/user/me/cart", "PUT /api/user/me/cart/lines/{productId}",
                 "DELETE /api/user/me/cart/lines/{productId}", "POST /api/user/me/cart/merges",
                 "PUT /api/user/me/cart/seen-prices", "POST /api/user/me/orders",
-                "GET /api/user/me/orders", "GET /api/user/me/orders/{orderId}");
+                "GET /api/user/me/orders", "GET /api/user/me/orders/{orderId}",
+                "POST /api/user/me/orders/payment-attempts");
         assertThat(mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream())
                 .filter(path -> path.contains("mobile")).toList()).isEmpty();
     }

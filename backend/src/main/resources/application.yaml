@@ -85,6 +85,18 @@ app:
       window: PT10M
       per-client: ${APP_GUEST_ORDERS_LOOKUP_PER_CLIENT:100}
       per-tracking-number-and-client: 5
+  payments:
+    # Ticket 27: required for the web application (start check); a non-web start needs none of these.
+    connect-timeout: PT5S
+    provider-timeout: ${APP_PAYMENTS_PROVIDER_TIMEOUT:PT20S}
+    # Public origin of this API; the gateway's browser return URLs are built from it (Ticket 28 serves them).
+    callback-base-url: ${APP_PAYMENTS_CALLBACK_BASE_URL:}
+    sslcommerz:
+      base-url: ${APP_PAYMENTS_SSLCOMMERZ_BASE_URL:}
+      store-id: ${APP_PAYMENTS_SSLCOMMERZ_STORE_ID:}
+      store-password: ${APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD:}
+      # Comma-separated origins a GatewayPageURL may have, e.g. https://sandbox.sslcommerz.com (V1).
+      gateway-page-origins: ${APP_PAYMENTS_SSLCOMMERZ_GATEWAY_PAGE_ORIGINS:}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   auth:

@@ -44,3 +44,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 30 lookup limits
 
 `applicationProperties()` sets `app.guest-orders.lookup-limits.per-client` and `per-tracking-number-and-client` to `1000`, so suites that open many guest Orders from one address are not throttled; `GuestOrderLookupLimitIT` restarts with lowered limits.
+
+## Ticket 27 payment placeholders
+
+`applicationProperties()` also merges `syntheticPaymentProperties()`, so every application started from the harness passes the Ticket 27 web-start check without a real gateway: `app.payments.sslcommerz.base-url` and `gateway-page-origins` are `PAYMENT_PLACEHOLDER_BASE_URL` (`http://127.0.0.1:9`, a closed port, so an unplanned call fails as refused), `store-id` and `store-password` are random per run, `app.payments.callback-base-url` is `PAYMENT_CALLBACK_BASE_URL` (`http://callback.mediwish.test`) and `provider-timeout` is `PT2S`. `PaymentTestApi` overrides them with the controlled stub's values.

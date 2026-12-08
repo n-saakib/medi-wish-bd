@@ -59,7 +59,7 @@ class CheckoutServiceTest {
     private static final Instant STORED = Instant.parse("2026-12-06T09:15:30.123456Z");
     private static final String BINDING = "b".repeat(64);
     private static final PlacementOutcome.OrderSummary STORED_ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
-            STORED, new BigDecimal("60.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("77.25"));
+            STORED, new BigDecimal("60.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("77.25"), "PLACED", PaymentMethod.COD);
 
     private final OrderRepository orders = mock(OrderRepository.class);
     private final UserRepository users = mock(UserRepository.class);
@@ -79,7 +79,7 @@ class CheckoutServiceTest {
     private final UUID placementId = UUID.randomUUID();
     private final AddressFields address = new AddressFields(null, "Rahim Uddin", "01712345678", "House 12", "Dhaka");
     private final CheckoutRequest manual = new CheckoutRequest(placementId, List.of(new Line(a, 2)), null, address,
-            new BigDecimal("77.25"));
+            new BigDecimal("77.25"), PaymentMethod.COD);
 
     @BeforeEach
     void catalog() {
@@ -119,7 +119,7 @@ class CheckoutServiceTest {
 
     @Test
     void aKnownPlacementWithOtherDetailsConflictsWithItsTrackingNumberAndWritesNothing() {
-        var other = new CheckoutRequest(placementId, List.of(new Line(a, 3)), null, address, new BigDecimal("107.25"));
+        var other = new CheckoutRequest(placementId, List.of(new Line(a, 3)), null, address, new BigDecimal("107.25"), PaymentMethod.COD);
         when(orders.findPlacementByGuest(BINDING, placementId)).thenReturn(Optional.of(stored(Mode.GUEST, other)));
         assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual)).isInstanceOf(PlacementConflictException.class)
                 .extracting(failure -> ((PlacementConflictException) failure).trackingNumber()).isEqualTo("MW-7K3Q-92XD");
@@ -133,7 +133,7 @@ class CheckoutServiceTest {
     @Test
     void anAccountPlacementLocksTheUserBeforeEveryOtherWriteStepCall() {
         UUID saved = UUID.randomUUID();
-        var request = new CheckoutRequest(placementId, List.of(new Line(a, 2)), saved, null, new BigDecimal("77.25"));
+        var request = new CheckoutRequest(placementId, List.of(new Line(a, 2)), saved, null, new BigDecimal("77.25"), PaymentMethod.COD);
         var book = new SavedAddress(owner, saved, new AddressFields("Home", "Karim", "01812345678", "Road 1", "Khulna"),
                 true, STORED);
         when(addresses.findById(any())).thenReturn(Optional.of(book));
@@ -171,7 +171,7 @@ class CheckoutServiceTest {
         when(carts.lines(owner)).thenReturn(Map.of(a, 2));
         when(addresses.findById(any())).thenReturn(Optional.empty());
         var foreign = new CheckoutRequest(placementId, List.of(new Line(a, 2)), UUID.randomUUID(), null,
-                new BigDecimal("77.25"));
+                new BigDecimal("77.25"), PaymentMethod.COD);
         assertThatThrownBy(() -> checkout.placeForAccount(owner, foreign)).isInstanceOf(AddressNotFoundException.class);
 
         verify(orders, never()).insertOrder(any(), anyString());
@@ -199,12 +199,12 @@ class CheckoutServiceTest {
         verify(passwords).encode(anyString());
         verify(orders, never()).insertLines(any(), any());
 
-        var other = new CheckoutRequest(placementId, List.of(new Line(a, 3)), null, address, new BigDecimal("107.25"));
+        var other = new CheckoutRequest(placementId, List.of(new Line(a, 3)), null, address, new BigDecimal("107.25"), PaymentMethod.COD);
         when(orders.findPlacementByGuest(BINDING, placementId))
                 .thenReturn(Optional.empty(), Optional.of(new OrderRepository.Placement(
                         PlacementFingerprint.of(Mode.GUEST, other),
                         new PlacementOutcome.OrderSummary("MW-AAAA-BBBB", STORED, BigDecimal.ONE, BigDecimal.ZERO,
-                                BigDecimal.ZERO, BigDecimal.ONE))));
+                                BigDecimal.ZERO, BigDecimal.ONE, "PLACED", PaymentMethod.COD))));
         var canonical = ArgumentCaptor.forClass(String.class);
         assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual))
                 .isInstanceOf(PlacementConflictException.class)
@@ -260,7 +260,7 @@ class CheckoutServiceTest {
         assertThat(row.fingerprint()).isEqualTo(PlacementFingerprint.of(Mode.ACCOUNT, manual));
         assertThat(outcome).isEqualTo(PlacementOutcome.created(new PlacementOutcome.OrderSummary(
                 outcome.order().trackingNumber(), STORED, new BigDecimal("60.00"), new BigDecimal("0.00"),
-                new BigDecimal("17.25"), new BigDecimal("77.25"))));
+                new BigDecimal("17.25"), new BigDecimal("77.25"), "PLACED", PaymentMethod.COD)));
         verifyNoInteractions(passwords);
     }
 

@@ -16,3 +16,7 @@ Ticket 33 U-F3: mounted jsdom coverage of [`OrderDetail`](../src/orders/OrderDet
 ## Ticket 34
 
 U-F4: a Confirmed Order shows the "Confirmed" chip and still no action.
+
+## Ticket 27
+
+U-F5: an ONLINE Order shows "Online payment" in place of "Cash on Delivery".

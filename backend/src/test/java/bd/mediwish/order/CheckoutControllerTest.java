@@ -49,7 +49,7 @@ class CheckoutControllerTest {
     private static final String BINDING = "AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB";
     private static final PlacementOutcome.OrderSummary ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
             Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("189.00"), new BigDecimal("6.00"),
-            new BigDecimal("17.25"), new BigDecimal("206.25"));
+            new BigDecimal("17.25"), new BigDecimal("206.25"), "PLACED", PaymentMethod.COD);
     private final UUID owner = UUID.randomUUID();
     private final CheckoutService checkout = mock(CheckoutService.class);
     private final StoreSettingsService settings = mock(StoreSettingsService.class);
@@ -118,7 +118,7 @@ class CheckoutControllerTest {
 
     @Test
     void badBodiesAndAMissingBindingAreRefusedBeforeTheService() throws Exception {
-        for (String body : new String[] {"", "{", "null", "[]", "{}", body().replace("\"COD\"", "\"ONLINE\""),
+        for (String body : new String[] {"", "{", "null", "[]", "{}", body().replace("\"COD\"", "\"online\""),
                 body().replace("}", ",\"price\":\"1.00\"}")}) {
             envelope(perform(guest(body)), 400, "INVALID_REQUEST", null);
             envelope(perform(account(body)), 400, "INVALID_REQUEST", null);

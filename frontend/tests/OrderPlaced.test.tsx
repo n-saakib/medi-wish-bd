@@ -147,6 +147,47 @@ describe('My orders link (Ticket 33 U-F4)', () => {
   });
 });
 
+describe('ONLINE Order (Ticket 27 U-F4)', () => {
+  const online: PlacedOrder = { ...order, paymentMethod: 'ONLINE' };
+  const primaries = () => [...container.querySelectorAll('.btn-primary')].map((element) => element.textContent);
+
+  it('keeps a COD Order without Pay, with Continue shopping as the primary', async () => {
+    await mount({ kind: 'placed', order, guestPassword: password, passwordEmail: false }, true);
+    expect(primaries()).toEqual(['Continue shopping']);
+    expect(text()).not.toContain('online');
+  });
+
+  it.each([
+    ['new guest', { kind: 'placed', order: online, guestPassword: password, passwordEmail: false } as PlacementResult, true],
+    ['new account', { kind: 'placed', order: online, guestPassword: null, passwordEmail: false } as PlacementResult, false],
+    ['replayed', { kind: 'replayed', order: online } as PlacementResult, true],
+  ])('offers Pay as the one primary action for a %s ONLINE Order', async (_, result, guest) => {
+    await mount(result, guest);
+    expect(text()).toContain('Pay ৳44.25 online to complete your order.');
+    expect(text()).not.toContain('cash on delivery');
+    expect(primaries()).toEqual(['Pay ৳44.25 online']);
+    expect([...container.querySelectorAll('a')].find((link) => link.textContent === 'Continue shopping')?.className)
+      .toBe('btn btn-secondary');
+  });
+
+  it('keeps Pay the one primary action when a new guest ONLINE Order may also email its password (Ticket 32)', async () => {
+    await mount({ kind: 'placed', order: online, guestPassword: password, passwordEmail: true }, true);
+    const email = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Email it to me')!;
+    expect(email.className).toBe('btn btn-secondary');
+    expect(primaries()).toEqual(['Pay ৳44.25 online']);
+  });
+
+  it('keeps the password above Pay and offers no Pay on a conflict', async () => {
+    await mount({ kind: 'placed', order: online, guestPassword: password, passwordEmail: false }, true);
+    const secret = requiredElement(container, '.secret');
+    const pay = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Pay ৳44.25 online')!;
+    expect(secret.compareDocumentPosition(pay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await unmountAll();
+    await mount({ kind: 'conflict', trackingNumber: 'MW-AAAA-BBBB' }, true);
+    expect([...container.querySelectorAll('button')].some((button) => button.textContent?.startsWith('Pay'))).toBe(false);
+  });
+});
+
 describe('save the typed address (U-F12)', () => {
   it('offers the save with the change notice and creates the address', async () => {
     const requests = await mount({ kind: 'placed', order, guestPassword: null, passwordEmail: false }, false, draft, (method) =>

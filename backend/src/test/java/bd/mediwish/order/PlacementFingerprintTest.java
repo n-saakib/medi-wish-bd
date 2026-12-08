@@ -20,6 +20,8 @@ class PlacementFingerprintTest {
     private static final UUID B = UUID.randomUUID();
     private static final UUID SAVED = UUID.randomUUID();
     private static final AddressFields ADDRESS = new AddressFields(null, "Rahim Uddin", "01712345678", "House 12", "Dhaka");
+    /** SHA-256 of {@code v1|GUEST|COD|1.00|lines=1|...x1|manual|1:A|11:01712345678|1:B|5:Dhaka}, as Ticket 25 wrote it. */
+    private static final String GOLDEN_COD = "b331e4d0b9d360d7e639c5eaf5ab48a1dacd2c19d3cdfe3f0f1fc24cccc78d9b";
 
     // U-B5
     @Test
@@ -85,7 +87,24 @@ class PlacementFingerprintTest {
                 ADDRESS, fixed.expectedTotal(), "other@example.com"))).isNotEqualTo(emailed);
     }
 
+    // Ticket 27 U-B4: the payment method is part of the fingerprint; the COD form of a request is unchanged.
+    @Test
+    void thePaymentMethodIsPartOfTheFingerprintAndCodIsUnchanged() {
+        var cod = request(List.of(new Line(A, 2)), null, ADDRESS, "206.25");
+        var online = request(List.of(new Line(A, 2)), null, ADDRESS, "206.25", PaymentMethod.ONLINE);
+        assertThat(PlacementFingerprint.of(Mode.GUEST, online)).isNotEqualTo(PlacementFingerprint.of(Mode.GUEST, cod));
+        var golden = new CheckoutRequest(UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                List.of(new Line(UUID.fromString("00000000-0000-4000-8000-000000000002"), 1)), null,
+                new AddressFields(null, "A", "01712345678", "B", "Dhaka"), new BigDecimal("1.00"), PaymentMethod.COD);
+        assertThat(PlacementFingerprint.of(Mode.GUEST, golden)).isEqualTo(GOLDEN_COD);
+    }
+
     private static CheckoutRequest request(List<Line> lines, UUID saved, AddressFields address, String total) {
-        return new CheckoutRequest(PLACEMENT, lines, saved, address, new BigDecimal(total));
+        return request(lines, saved, address, total, PaymentMethod.COD);
+    }
+
+    private static CheckoutRequest request(List<Line> lines, UUID saved, AddressFields address, String total,
+                                           PaymentMethod method) {
+        return new CheckoutRequest(PLACEMENT, lines, saved, address, new BigDecimal(total), method);
     }
 }

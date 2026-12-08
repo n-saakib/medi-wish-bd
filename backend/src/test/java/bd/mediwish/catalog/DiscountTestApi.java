@@ -24,10 +24,16 @@ final class DiscountTestApi implements AutoCloseable {
     static DiscountTestApi start() throws Exception { return start(3); }
 
     static DiscountTestApi start(int socketTimeoutSeconds, Class<?>... extraSources) throws Exception {
+        return start(Map.of(), socketTimeoutSeconds, extraSources);
+    }
+
+    /** Ticket 27: as {@link #start(int, Class[])} with property {@code overrides}; {@link #restart} keeps them. */
+    static DiscountTestApi start(Map<String, Object> overrides, int socketTimeoutSeconds, Class<?>... extraSources)
+            throws Exception {
         Class<?>[] sources = new Class<?>[extraSources.length + 1];
         sources[0] = MovableDiscountCalendar.class;
         System.arraycopy(extraSources, 0, sources, 1, extraSources.length);
-        var catalog = CatalogTestApi.start(socketTimeoutSeconds, sources);
+        var catalog = CatalogTestApi.start(overrides, socketTimeoutSeconds, sources);
         try {
             var api = new DiscountTestApi(catalog);
             api.today(TODAY);
