@@ -11,7 +11,7 @@ import java.util.UUID;
  * {@code toString} leaves out personal data.
  */
 record PayableOrder(UUID id, String status, PaymentMethod paymentMethod, BigDecimal originalTotal, String recipientName,
-                    String mobile, String addressLine, String city, int lineCount, String email) {
+                    String mobile, String addressLine, String city, String email) {
     @Override
     public String toString() {
         return "PayableOrder[id=" + id + "]";

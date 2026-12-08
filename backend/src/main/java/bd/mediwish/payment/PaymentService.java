@@ -118,7 +118,7 @@ class PaymentService {
                     reference, amount, now());
             if (attempts.insert(row) == 1) {
                 return new Step(null, row.id(), new GatewayRequest(reference, amount, order.recipientName(),
-                        order.mobile(), order.addressLine(), order.city(), order.email(), order.lineCount()));
+                        order.mobile(), order.addressLine(), order.city(), order.email()));
             }
         }
         throw new IllegalStateException("No free merchant reference");

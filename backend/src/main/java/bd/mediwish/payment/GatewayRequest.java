@@ -7,7 +7,7 @@ import java.math.BigDecimal;
  * delivery snapshot; {@code email} is null when none may be sent (O1). {@code toString} prints no field.
  */
 record GatewayRequest(String merchantReference, BigDecimal amount, String customerName, String mobile,
-                      String addressLine, String city, String email, int lineCount) {
+                      String addressLine, String city, String email) {
     @Override
     public String toString() {
         return "GatewayRequest[]";

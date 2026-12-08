@@ -90,6 +90,25 @@ class PaymentConfigurationTest {
     }
 
     @Test
+    void theCallbackBaseUrlMustBeAnOriginInEveryProfile() {
+        for (String callback : new String[] {"https://api.mediwish.test/api", "https://api.mediwish.test/x/",
+                "https://api.mediwish.test?a=b", "https://api.mediwish.test/?", "https://api.mediwish.test#x",
+                "https://api.mediwish.test/#"}) {
+            var properties = properties("https://a", "store", SECRET, callback, List.of("https://b"));
+            for (String[] profiles : new String[][] {{}, {"local"}, {"test"}}) {
+                assertThatThrownBy(() -> PaymentConfiguration.validate(properties, profiles)).as(callback)
+                        .hasMessage(PaymentConfiguration.CALLBACK_BASE_URL + PaymentConfiguration.ORIGIN_RULE)
+                        .message().doesNotContain("mediwish.test");
+            }
+        }
+        for (String callback : new String[] {"https://api.mediwish.test", "https://api.mediwish.test/",
+                "http://callback.mediwish.test", "http://127.0.0.1:18115"}) {
+            assertThatCode(() -> PaymentConfiguration.validate(properties("https://a", "store", SECRET, callback,
+                    List.of("https://b")), "test")).as(callback).doesNotThrowAnyException();
+        }
+    }
+
+    @Test
     void bothTimeoutsMustBePositiveBeforeTheGatewayIsBuilt() {
         var settings = new PaymentProperties.Sslcommerz("https://a", "store", SECRET, List.of("https://b"));
         for (Duration bad : new Duration[] {null, Duration.ZERO, Duration.ofSeconds(-1)}) {

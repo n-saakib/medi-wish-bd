@@ -59,7 +59,7 @@ class PaymentServiceTest {
         return result;
     }, transactions, Clock.fixed(Instant.parse("2026-12-08T10:00:00.123456789Z"), ZoneOffset.UTC), new SecureRandom());
     private final PayableOrder order = new PayableOrder(UUID.randomUUID(), "PLACED", PaymentMethod.ONLINE, TOTAL,
-            "Rahim Uddin", "01712345678", "House 12", "Dhaka", 2, "buyer@example.test");
+            "Rahim Uddin", "01712345678", "House 12", "Dhaka", "buyer@example.test");
     private final StartPayment request = new StartPayment(TRACKING, UUID.randomUUID(), new BigDecimal("117.2"));
     private final ListAppender<ILoggingEvent> log = new ListAppender<>();
 
@@ -97,7 +97,6 @@ class PaymentServiceTest {
             assertThat(call.merchantReference()).isEqualTo(row.reference());
             assertThat(call.amount()).isEqualByComparingTo(TOTAL);
             assertThat(call.email()).isEqualTo("buyer@example.test");
-            assertThat(call.lineCount()).isEqualTo(2);
         });
         verify(attempts).record(eq(row.id()), eq(AttemptState.OPEN), eq(URL), eq("abc"), any());
         assertThat(transactions.committed.get()).isEqualTo(2);

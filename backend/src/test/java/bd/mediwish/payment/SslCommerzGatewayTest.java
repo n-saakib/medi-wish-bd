@@ -31,7 +31,7 @@ class SslCommerzGatewayTest {
     private static final String STORE_ID = "teststore01";
     private static final String STORE_PASSWORD = "synthetic-store-secret";
     private static final GatewayRequest REQUEST = new GatewayRequest("MWP0123456789ABCDEFGHJK", new BigDecimal("117.2"),
-            "Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka", "buyer@example.test", 3);
+            "Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka", "buyer@example.test");
 
     /** One scripted answer per test: status, content type and body, or a special action. */
     private volatile Answer answer;
@@ -79,7 +79,7 @@ class SslCommerzGatewayTest {
                 Map.entry("product_profile", "general"), Map.entry("emi_option", "0"));
 
         var guest = new GatewayRequest("MWP0123456789ABCDEFGHJK", new BigDecimal("10"), "A", "01712345678", "B", "C",
-                null, 1);
+                null);
         gateway.open(guest);
         assertThat(received).doesNotContainKeys("cus_email", "ipn_url").containsEntry("total_amount", "10.00");
     }
@@ -89,7 +89,7 @@ class SslCommerzGatewayTest {
         answer = Answer.json(200, success(origin() + "/gateway/abc", "abc"));
         String email = "b".repeat(39) + "@example.test";
         var longest = new GatewayRequest("MWP0123456789ABCDEFGHJK", new BigDecimal("10"), "N".repeat(100),
-                "01712345678", "A".repeat(200), "C".repeat(60), email, 1);
+                "01712345678", "A".repeat(200), "C".repeat(60), email);
         gateway.open(longest);
         assertThat(received).containsEntry("cus_name", "N".repeat(50)).containsEntry("cus_add1", "A".repeat(50))
                 .containsEntry("cus_city", "C".repeat(50)).doesNotContainKey("cus_email");
@@ -97,7 +97,7 @@ class SslCommerzGatewayTest {
         assertThat(SslCommerzGateway.cut("x".repeat(50))).isEqualTo("x".repeat(50));
 
         gateway.open(new GatewayRequest("MWP0123456789ABCDEFGHJK", new BigDecimal("10"), "A", "01712345678", "B", "C",
-                email.substring(2), 1));
+                email.substring(2)));
         assertThat(received).containsEntry("cus_email", email.substring(2));
     }
 

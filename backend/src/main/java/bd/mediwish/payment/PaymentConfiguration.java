@@ -58,7 +58,8 @@ public class PaymentConfiguration {
     /**
      * Throws {@link IllegalStateException} with the first broken rule: each required setting in turn, positive
      * timeouts, an absolute {@code http(s)} URL with a host for the base URL, the callback base URL and every page
-     * origin, an origin only (no path beyond {@code /}, query or fragment) for the base URL, then, outside the local and test profiles, {@code https} for each of them.
+     * origin, an origin only (no path beyond {@code /}, query or fragment) for the base URL and the callback base URL,
+     * then, outside the local and test profiles, {@code https} for each of them.
      */
     static void validate(PaymentProperties properties, String... profiles) {
         var sslcommerz = properties.sslcommerz();
@@ -75,6 +76,7 @@ public class PaymentConfiguration {
         url(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
         for (String origin : origins) url(origin, GATEWAY_PAGE_ORIGINS);
         originOnly(baseUrl, BASE_URL);
+        originOnly(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
         if (profiles.length > 0 && LOCAL_PROFILES.containsAll(Arrays.asList(profiles))) return;
         https(baseUrl, BASE_URL);
         https(properties.callbackBaseUrl(), CALLBACK_BASE_URL);

@@ -79,7 +79,7 @@ class PaymentRulesTest {
 
     static PayableOrder order(PaymentMethod method, String status) {
         return new PayableOrder(UUID.randomUUID(), status, method, TOTAL, "Rahim Uddin", "01712345678", "House 12",
-                "Dhaka", 2, null);
+                "Dhaka", null);
     }
 
     private static StoredAttempt attempt(AttemptState state, String fingerprint) {

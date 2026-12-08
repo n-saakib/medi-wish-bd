@@ -20,7 +20,7 @@ class PaymentAttemptRepository {
     /** The Order by scope and Tracking Number ({@code uk_orders_tracking}), locked; the account email for O1. */
     private static final String LOCK_ORDER = """
             SELECT o.id, o.status, o.payment_method, o.original_total, o.recipient_name, o.mobile, o.address_line, o.city,
-                (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id), u.email
+                u.email
             FROM orders o LEFT JOIN users u ON u.id = o.customer_user_id
             WHERE %s AND o.tracking_number = :trackingNumber
             FOR UPDATE OF o
@@ -111,7 +111,7 @@ class PaymentAttemptRepository {
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new PayableOrder((UUID) row[0], (String) row[1], PaymentMethod.valueOf((String) row[2]),
                 (BigDecimal) row[3], (String) row[4], (String) row[5], (String) row[6], (String) row[7],
-                ((Number) row[8]).intValue(), (String) row[9]));
+                (String) row[8]));
     }
 
     private static Optional<StoredAttempt> attempt(Query query, UUID orderId) {
