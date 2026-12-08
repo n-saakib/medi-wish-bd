@@ -3,7 +3,7 @@ import { createCategory, expect, token } from './catalogSupport';
 import { horizontalOverflow, seedCartProduct, test } from './cartSupport';
 import { checkoutCopy, checkoutTotal, checkoutUi, fillRecipient, syntheticRecipient } from './checkoutSupport';
 import { expectGatewayPage, gatewayStub, initiationResponseWhere, openGuestCheckout, paymentCopy, paymentUi } from './paymentSupport';
-import { hasFocusRing, word } from './searchSupport';
+import { copyText, hasFocusRing, word } from './searchSupport';
 import { taka } from './storefrontSupport';
 
 /**
@@ -143,6 +143,8 @@ test.describe('E2E-27-08 keyboard, labels and layout', () => {
         // Impl D19 as T3 built it: a region named by its level-2 heading "Confirming your payment".
         await expect(pay.notice).toHaveRole('region');
         await expect(pay.notice).toHaveAccessibleName(paymentCopy.confirmingPayment);
+        await expect(pay.notice, 'focusing the notice also announces the instruction')
+          .toHaveAccessibleDescription(copyText(paymentCopy.dontPayAgain));
         await expect(pay.notice.getByRole('heading', { level: 2, name: paymentCopy.confirmingPayment, exact: true })).toBeVisible();
         const link = pay.notice.getByRole('link', { name: paymentCopy.trackOrder, exact: true });
         await expect(link, 'the guest link inside the notice').toHaveAttribute('href', '/track');

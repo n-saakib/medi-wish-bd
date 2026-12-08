@@ -44,15 +44,26 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
   const [sending, setSending] = useState(false);
   const attemptKey = useRef<string | null>(null);
   const flight = useRef(false);
+  const live = useRef(false);
   const notice = useRef<HTMLElement>(null);
+  // Counts answers, so a repeated outcome (Check again answering VERIFYING again) still moves focus and re-announces.
+  const [answers, setAnswers] = useState(0);
   const showsNotice = view.kind === 'verifying' || view.kind === 'inProgress';
 
   useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
+
+  useEffect(() => {
     if (showsNotice) notice.current?.focus();
-  }, [showsNotice]);
+  }, [showsNotice, answers]);
 
   const pay = async () => {
     if (flight.current) return;
+    // Once the "don't pay again" notice is shown, only OPEN or a definite PAYMENT_UNAVAILABLE (no session was opened)
+    // may replace it: any other Check again outcome keeps the notice (D19).
+    const keepNotice = view.kind === 'verifying';
     flight.current = true;
     setSending(true);
     try {
@@ -65,6 +76,8 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
       } else {
         started = await startAccountPayment({ authenticatedFetch: authenticatedFetch! }, body);
       }
+      // Leaving the view ends the attempt (D6): a late answer neither opens the gateway nor updates the view.
+      if (!live.current) return;
       if (started.attempt.state === 'OPEN') {
         // The button stays busy while the tab leaves for the gateway page.
         openGatewayPage(started.attempt.gatewayUrl);
@@ -72,17 +85,20 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
       }
       setView({ kind: 'verifying' });
     } catch (reason) {
+      if (!live.current) return;
       const code = reason instanceof ApiError ? reason.code : '';
       if (code === 'PAYMENT_UNAVAILABLE') {
         attemptKey.current = null;
         setView({ kind: 'unavailable' });
-      } else if (code === 'PAYMENT_IN_PROGRESS') setView({ kind: 'inProgress' });
+      } else if (keepNotice) setView({ kind: 'verifying' });
+      else if (code === 'PAYMENT_IN_PROGRESS') setView({ kind: 'inProgress' });
       else if (code === 'PAYMENT_CHANGED') setView({ kind: 'changed' });
       else if (isUnknownOutcome(reason)) setView({ kind: 'unreachable' });
       else setView({ kind: 'refused', message: errorMessageKey(reason) });
     }
     flight.current = false;
     setSending(false);
+    setAnswers((count) => count + 1);
   };
 
   const actorLink = guest
@@ -92,9 +108,10 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
   if (showsNotice) {
     return (
       <div className="stack-s center">
-        <section ref={notice} tabIndex={-1} className="card card-pad center stack-s" aria-labelledby="pay-notice-title">
+        <section ref={notice} tabIndex={-1} className="card card-pad center stack-s" aria-labelledby="pay-notice-title"
+          aria-describedby="pay-notice-text">
           <h2 id="pay-notice-title" className="mb-0">{t('confirmingPayment')}</h2>
-          <p className="muted mb-0">{t('dontPayAgain')}</p>
+          <p id="pay-notice-text" className="muted mb-0">{t('dontPayAgain')}</p>
           <div>{actorLink}</div>
         </section>
         {view.kind === 'verifying' && (
@@ -121,7 +138,7 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
     : t(view.kind === 'unreachable' ? 'paymentUnreachable' : view.kind === 'unavailable' ? 'paymentUnavailable' : 'paymentChanged');
   return (
     <div className="stack-s">
-      <Alert key={view.kind} tone="danger" focusOnShow>{message}</Alert>
+      <Alert key={`${view.kind}-${answers}`} tone="danger" focusOnShow>{message}</Alert>
       <div className="row placed-actions">
         {retry
           ? <button type="button" className="btn btn-primary" disabled={sending} aria-busy={sending || undefined}

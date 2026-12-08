@@ -75,6 +75,8 @@ export function projectPlacedOrder(value: unknown, { guest, status }: { guest: b
     || Number.isNaN(Date.parse(order.placedAt))) {
     return undefined;
   }
+  // A new Order is always PLACED; only a replay may answer a later status (a D4 replay after a confirm is CONFIRMED).
+  if (status === 201 && order.status !== 'PLACED') return undefined;
   const summary = projectSummary(order.summary);
   if (!summary) return undefined;
   return {

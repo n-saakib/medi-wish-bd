@@ -170,13 +170,15 @@ describe('online payment (Ticket 27 U-F1)', () => {
     expect(JSON.parse(String(session.calls[0].init.body))).toMatchObject({ paymentMethod: 'ONLINE' });
   });
 
-  it('accepts a replay whose stored status is CONFIRMED and refuses an unknown status or method', () => {
+  it('accepts a replay whose stored status is CONFIRMED and refuses an unknown status or method, or a new Order that is not PLACED', () => {
     expect(projectPlacedOrder({ order: { ...order, status: 'CONFIRMED' }, replayed: true }, { guest: true, status: 200 })?.order.status)
       .toBe('CONFIRMED');
     expect(projectPlacedOrder({ order: { ...order, paymentMethod: 'ONLINE' }, replayed: true }, { guest: false, status: 200 })
       ?.order.paymentMethod).toBe('ONLINE');
     expect(projectPlacedOrder({ order: { ...order, status: 'SHIPPED' }, replayed: true }, { guest: true, status: 200 })).toBeUndefined();
     expect(projectPlacedOrder({ order: { ...order, paymentMethod: 'online' }, replayed: true }, { guest: true, status: 200 }))
+      .toBeUndefined();
+    expect(projectPlacedOrder({ order: { ...order, status: 'CONFIRMED' }, replayed: false }, { guest: false, status: 201 }))
       .toBeUndefined();
   });
 

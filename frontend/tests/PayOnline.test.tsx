@@ -118,6 +118,68 @@ describe('Pay online (Ticket 27 U-F3)', () => {
     expect(openGatewayPage).toHaveBeenCalledWith(gatewayUrl);
   });
 
+  it('names the notice and describes it with "Please don’t pay again."', async () => {
+    answer = () => verifying();
+    await mountGuest();
+    await press('Pay ৳117.25 online');
+    const notice = requiredElement<HTMLElement>(container, 'section');
+    expect(document.getElementById(notice.getAttribute('aria-describedby')!)?.textContent).toBe('Please don’t pay again.');
+  });
+
+  it.each([
+    ['a lost answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 5xx', () => apiErrorResponse(500, 'INTERNAL_ERROR')],
+    ['ACCESS_DENIED', () => apiErrorResponse(403, 'ACCESS_DENIED')],
+    ['PAYMENT_CHANGED', () => apiErrorResponse(409, 'PAYMENT_CHANGED')],
+    ['a repeated VERIFYING', () => verifying(true)],
+  ])('keeps the notice and Check again after %s on Check again, and focuses it again', async (_, outcome: Answer) => {
+    answer = () => verifying();
+    await mountGuest();
+    await press('Pay ৳117.25 online');
+    (document.activeElement as HTMLElement).blur();
+    answer = outcome;
+    await press('Check again');
+    const notice = requiredElement<HTMLElement>(container, 'section');
+    expect(notice.textContent).toContain('Please don’t pay again.');
+    expect(document.activeElement).toBe(notice);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(buttons().map((candidate) => [candidate.textContent, candidate.disabled])).toEqual([['Check again', false]]);
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it('leaves the notice for a definite PAYMENT_UNAVAILABLE on Check again, and Try again uses a new key', async () => {
+    answer = () => verifying();
+    await mountGuest();
+    await press('Pay ৳117.25 online');
+    answer = () => apiErrorResponse(503, 'PAYMENT_UNAVAILABLE');
+    await press('Check again');
+    expect(container.textContent).toContain('Online payment isn’t available right now.');
+    answer = () => opened();
+    await press('Try again');
+    expect(new Set(keys()).size).toBe(2);
+  });
+
+  it('does not open the gateway page when the OPEN answer arrives after the view is gone', async () => {
+    const held = deferred<Response>();
+    answer = () => held.promise;
+    await mountGuest();
+    await press('Pay ৳117.25 online');
+    await unmountAll();
+    held.resolve(opened());
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(openGatewayPage).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the alert again when Try again fails the same way', async () => {
+    answer = () => apiErrorResponse(500, 'INTERNAL_ERROR');
+    await mountGuest();
+    await press('Pay ৳117.25 online');
+    (document.activeElement as HTMLElement).blur();
+    await press('Try again');
+    expect(document.activeElement).toBe(requiredElement(container, '[role="alert"]'));
+  });
+
   it('links a guest notice to Track order', async () => {
     answer = () => verifying();
     await mountGuest();
