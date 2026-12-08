@@ -9,8 +9,8 @@ import { taka } from './storefrontSupport';
 /**
  * Ticket 27 T7 accessibility and layout spec (E2E-27-08): a keyboard-only guest reaches the gateway at 320 px and
  * 1280 px, and the verifying notice takes focus with its link and **Check again** reachable by Tab or Shift+Tab (their
- * order is T3's). The notice must hold a heading; the focused element, the notice's role and its heading level are
- * recorded as annotations (impl says "H1-level notice"; T3 decides the markup).
+ * order is T3's). T3 built the notice as a named region with a level-2 heading (the view's h1 is "Order placed"); the
+ * focused element, the notice's role and its heading level are also recorded as annotations.
  *
  * Written test-first on 2026-12-08. Before the feature each test fails at its first positive control: `/checkout` has
  * no **Pay online** radio.
@@ -140,8 +140,10 @@ test.describe('E2E-27-08 keyboard, labels and layout', () => {
         }, await pay.notice.elementHandle());
         test.info().annotations.push({ type: 'notice-markup',
           description: `focused=${markup.focused}; role=${markup.role}; heading=${markup.heading}` });
-        // Impl D19: an H1-level notice; T3 chooses the level, so only "has a heading" is asserted.
-        expect(await pay.notice.getByRole('heading').count(), 'the notice has a heading').toBeGreaterThanOrEqual(1);
+        // Impl D19 as T3 built it: a region named by its level-2 heading "Confirming your payment".
+        await expect(pay.notice).toHaveRole('region');
+        await expect(pay.notice).toHaveAccessibleName(paymentCopy.confirmingPayment);
+        await expect(pay.notice.getByRole('heading', { level: 2, name: paymentCopy.confirmingPayment, exact: true })).toBeVisible();
         const link = pay.notice.getByRole('link', { name: paymentCopy.trackOrder, exact: true });
         await expect(link, 'the guest link inside the notice').toHaveAttribute('href', '/track');
         await reachableFrom(page, focused, link);

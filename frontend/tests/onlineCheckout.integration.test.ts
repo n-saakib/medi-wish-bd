@@ -9,10 +9,9 @@ import { grantRole, testGatewayUrlVariable, testSchemaVariable } from './browser
 
 /**
  * N-27-01 (Ticket 27, sanity): the real `src/lib/checkout` client against the packaged API started by `testApi.ts`
- * (run only under the E2E plan section 11 wrapper, which sets `MEDI_WISH_API_URL`). Written test-first on 2026-12-08:
- * until T3 adds `startAccountPayment` and the `ONLINE` method, the case fails at its first positive control (the online
- * placement is refused, or the client has no `startAccountPayment`). Steps that need `grantRole` skip when the run's
- * schema is unset; a skip is "not run", never a pass.
+ * (run only under the E2E plan section 11 wrapper, which sets `MEDI_WISH_API_URL`). Written test-first on 2026-12-08;
+ * T3 typed it against the real `PlacementBody`, `PaymentStartBody` and `startAccountPayment`. Steps that need
+ * `grantRole` skip when the run's schema is unset; a skip is "not run", never a pass.
  */
 
 function apiBase(): string {
@@ -32,16 +31,6 @@ async function signedIn(user: { username: string; password: string }): Promise<S
   await session.signIn(user.username, user.password);
   return session;
 }
-
-/** The initiation body of impl 4.1 (A3). */
-type InitiationBody = { trackingNumber: string; attemptKey: string; expectedAmount: string };
-/** The projected initiation answer (impl 7.3 `projectPaymentAttempt`, A6). */
-type PaymentStart = { attempt: { state: 'OPEN' | 'VERIFYING'; amount: string; currency: 'BDT'; gatewayUrl?: string };
-  replayed: boolean };
-/** Ticket 27's client additions, typed here until T3 adds them to `src/lib/checkout.ts`. */
-type OnlineClient = {
-  startAccountPayment?: (session: Pick<SessionClient, 'authenticatedFetch'>, body: InitiationBody) => Promise<PaymentStart>;
-};
 
 it.skipIf(!process.env[testSchemaVariable])('N-27-01 the real client places ONLINE, opens one attempt, replays it, and is refused without a Bearer',
   { timeout: 30_000 }, async () => {
@@ -70,29 +59,29 @@ it.skipIf(!process.env[testSchemaVariable])('N-27-01 the real client places ONLI
     const cart = await putCartLine(session, created.id, 1);
     const fee = await checkout.loadDeliveryFee(undefined, { baseUrl });
     const total = checkout.checkoutTotal(cart.cart.summary.items, fee);
-    const body = {
+    const body: checkout.PlacementBody = {
       placementId: randomUUID(), paymentMethod: 'ONLINE', lines: [{ productId: created.id, quantity: 1 }], expectedTotal: total,
       address: { recipientName: 'Synthetic Recipient', mobile: `017${randomInt(10_000_000, 100_000_000)}`,
         addressLine: 'House 1, Road 2, Synthetic Area', city: 'Dhaka' },
-    } as unknown as checkout.PlacementBody;
+    };
     const placed = await checkout.placeAccountOrder(session, body);
     if (placed.kind !== 'placed') throw new Error(`Expected a new Order, got ${placed.kind}`);
     expect(placed.order).toMatchObject({ status: 'PLACED', paymentMethod: 'ONLINE', summary: { total } });
 
     // Step 2: initiate through `startAccountPayment`, then repeat with the same key.
-    const { startAccountPayment } = checkout as unknown as OnlineClient;
-    expect(typeof startAccountPayment, 'src/lib/checkout exports startAccountPayment').toBe('function');
-    const initiation = { trackingNumber: placed.order.trackingNumber, attemptKey: randomUUID(), expectedAmount: total };
-    const opened = await startAccountPayment!(await signedIn(customer), initiation);
+    const initiation: checkout.PaymentStartBody = { trackingNumber: placed.order.trackingNumber, attemptKey: randomUUID(), expectedAmount: total };
+    const opened = await checkout.startAccountPayment(await signedIn(customer), initiation);
     expect(opened.replayed).toBe(false);
     expect(opened.attempt).toMatchObject({ state: 'OPEN', amount: total, currency: 'BDT' });
     const gatewayOrigin = process.env[testGatewayUrlVariable];
     expect(gatewayOrigin, 'the stub origin from the test API setup').toBeTruthy();
-    expect(new URL(String(opened.attempt.gatewayUrl)).origin === gatewayOrigin, 'the gateway URL is on the stub origin')
+    if (opened.attempt.state !== 'OPEN') throw new Error('Expected an OPEN attempt');
+    expect(new URL(opened.attempt.gatewayUrl).origin === gatewayOrigin, 'the gateway URL is on the stub origin')
       .toBe(true);
-    const repeated = await startAccountPayment!(await signedIn(customer), initiation);
+    const repeated = await checkout.startAccountPayment(await signedIn(customer), initiation);
     expect(repeated.replayed).toBe(true);
-    expect(repeated.attempt.gatewayUrl === opened.attempt.gatewayUrl, 'the same gateway URL').toBe(true);
+    expect(repeated.attempt.state === 'OPEN' && repeated.attempt.gatewayUrl === opened.attempt.gatewayUrl, 'the same gateway URL')
+      .toBe(true);
 
     // Step 3: the account initiation without a Bearer is the bounded 401.
     const anonymous = await fetch(new URL('/api/user/me/orders/payment-attempts', baseUrl), {
