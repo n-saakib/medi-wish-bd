@@ -222,14 +222,26 @@ function recordRoleRequests(page: Page): string[] {
 // T5: the pages on the joined backend
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('E2E-08-29 StaffHome links Admins, and only Admins, to Users and roles', { tag: ['@t08', '@t08-T5'] },
-  async ({ page, browser }) => {
+/**
+ * The **Orders** link that Ticket 34 puts first in `/staff`'s staff pages, for Admins and Moderators alike
+ * (`@cross-08-34`, ticket-34-e2e.md "Existing specs affected").
+ */
+async function expectOrdersLinkFirst(page: Page): Promise<void> {
+  const links = page.getByRole('navigation', { name: 'Staff pages' }).getByRole('link');
+  await expect(links.first()).toHaveAccessibleName('Orders');
+  await expect(page.getByRole('link', { name: 'Orders', exact: true })).toHaveAttribute('href', '/staff/orders');
+}
+
+test('E2E-08-29 StaffHome links Admins, and only Admins, to Users and roles; both to Orders',
+  { tag: ['@t08', '@t08-T5', '@cross-08-34'] }, async ({ page, browser }) => {
     await signedInAdmin(page);
+    await expectOrdersLinkFirst(page);
     await openUsersFromStaffHome(page);
 
     const moderatorPage = await secondBrowser(browser);
     await signedInModerator(moderatorPage);
     await expect(moderatorPage.getByRole('region', { name: 'Staff access verified' })).toBeVisible();
+    await expectOrdersLinkFirst(moderatorPage);
     await expect(moderatorPage.getByRole('link', { name: 'Users and roles' })).toHaveCount(0);
     await moderatorPage.context().close();
   });

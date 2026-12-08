@@ -205,6 +205,20 @@ class OrderHistoryIT {
         }
     }
 
+    // Ticket 34 C13: a staff confirmation reads back in the owner's history and detail.
+    @Test
+    void aConfirmedOrderReadsBackConfirmed() throws Exception {
+        var customer = api.actor("CUSTOMER");
+        String tracking = place(customer, List.of(line(product, 1)), null);
+        String id = orderId(tracking);
+        assertThat(checkout.staffConfirm(api.actor("MODERATOR"), id, Map.of("version", 0)).statusCode())
+                .isEqualTo(200);
+
+        assertThat(detail(checkout.detail(customer, id))).containsEntry("status", "CONFIRMED");
+        assertThat(items(page(checkout.history(customer, "")), "items")).singleElement()
+                .satisfies(item -> assertThat(item).containsEntry("status", "CONFIRMED").isEqualTo(stored(tracking)));
+    }
+
     /** Fills the cart and places one Order (typed address, or the saved one); returns its Tracking Number. */
     private String place(CatalogTestApi.Actor actor, List<Map<String, Object>> lines, UUID savedAddress)
             throws Exception {

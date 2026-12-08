@@ -198,6 +198,31 @@ describe('awaitDeliveryState', () => {
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 
+  it('counts only the named event deliveries when an event type is given', async () => {
+    const placedSent = { type: 'ORDER_PLACED', state: 'PROCESSED', createdAt, deliveries: [{ ...sent, channel: 'EMAIL' }] };
+    const confirmedPending = {
+      type: 'ORDER_CONFIRMED', state: 'PROCESSED', createdAt,
+      deliveries: [{ ...pendingEmail, nextAttemptAt: '2026-12-06T09:16:05.010Z' }],
+    };
+    const confirmedSent = { ...confirmedPending, deliveries: [{ ...sent, channel: 'EMAIL', updatedAt: '2026-12-06T09:20:00Z' }] };
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({
+      events: Date.now() >= 1_000 ? [placedSent, confirmedSent] : [placedSent, confirmedPending],
+    }), { status: 200 }))));
+
+    // Unfiltered, the placement email (the first EMAIL delivery) is SENT at once.
+    await expect(awaitDeliveryState(() => Promise.resolve('token'), tracking, 'EMAIL', 'SENT', 15_000))
+      .resolves.toEqual(placedSent.deliveries[0]);
+    const pending = awaitDeliveryState(() => Promise.resolve('token'), tracking, 'EMAIL', 'SENT', 15_000, apiUrl,
+      'ORDER_CONFIRMED');
+    await vi.advanceTimersByTimeAsync(1_500);
+    await expect(pending).resolves.toEqual(confirmedSent.deliveries[0]);
+    // An event type the Order does not have is absent until the deadline.
+    const absent = awaitDeliveryState(() => Promise.resolve('token'), tracking, 'EMAIL', 'SENT', 1_000, apiUrl, 'ORDER_CANCELLED');
+    const failure = expect(absent).rejects.toThrow('The EMAIL delivery was absent, not SENT, after 1000 ms');
+    await vi.advanceTimersByTimeAsync(1_500);
+    await failure;
+  });
+
   it('rethrows a fetch failure that is not the deadline abort', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('controlled connection refusal')));
     await expect(awaitDeliveryState(() => Promise.resolve('token'), tracking, 'SMS', 'SENT', 15_000))

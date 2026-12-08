@@ -147,9 +147,10 @@ substitute.
 | `account_recovery_checks` | `bd.mediwish.auth.AccountRecoveryCheck` | UUID primary key; unique `command_id`; nullable actor/target User FKs (`ON DELETE SET NULL`); `method`, `outcome` checks; `code_hash` CHAR(64) lowercase hex; `wrong_codes` 0–5; not-self, unverified-is-code-free, verified-has-expiry and completed-has-no-hash checks; partial unique `uq_account_recovery_checks_live_code` on `target_user_id WHERE code_hash IS NOT NULL`; `ix_account_recovery_checks_target` | Ticket 07: one row per Admin identity check; a `VERIFIED` row with a hash is the Customer's one live recovery code. Only the code's SHA-256 is stored. |
 | `catalog_imports` | `bd.mediwish.catalog.CatalogImport` | Client UUID primary key; `file_sha256` CHAR(64) lowercase hex (`ck_catalog_imports_sha256`); `occurred_at`; nullable actor User FK ON DELETE SET NULL; nullable `request_id`; four counts 0–1000 (`ck_catalog_imports_counts`) and `derived_cells_ignored` 0–1000 (`ck_catalog_imports_derived_cells`, default 0); partial unique `uk_catalog_imports_creating_file` on `file_sha256` where `created_count > 0` | One row per applied catalog import (a replay reads it and inserts nothing); no file name, cell value or Product name. |
 | `catalog_version` | `bd.mediwish.catalog.CatalogVersion` (JDBC, no entity) | `SMALLINT` primary key with `ck_catalog_version_singleton` (`id = 1`); `generation` UUID default `gen_random_uuid()`; `version` BIGINT with `ck_catalog_version_non_negative`; `updated_at` | One row: the committed catalog version and its generation, used in storefront cache keys. Every catalog command that writes a catalog row increments it in its own transaction. |
-| `orders` | `bd.mediwish.order.OrderRepository` (native SQL, no entity) | UUID primary key; unique `tracking_number`; `PLACED`/`COD` checks; one owner (`ck_orders_actor`); partial unique placement indexes per account and per guest binding; copied address; `original_total = items_total + delivery_fee` | Ticket 25: one immutable COD Order per placement identity. |
+| `orders` | `bd.mediwish.order.OrderRepository`, `StaffOrderRepository` (native SQL, no entity) | UUID primary key; unique `tracking_number`; `PLACED`/`CONFIRMED` and `COD` checks; `version >= 0` (Ticket 34); `ix_orders_status_placed`; one owner (`ck_orders_actor`); partial unique placement indexes per account and per guest binding; copied address; `original_total = items_total + delivery_fee` | Ticket 25: one COD Order per placement identity, its snapshot immutable; Ticket 34 changes only `status` and `version`. |
 | `order_lines` | `OrderRepository` | Primary key `(order_id, line_number)`; unique `(order_id, item_type, item_id)`; quantity 1–99; unit, total and Discount checks | Ticket 25: the Product, price and Discount values copied at placement. |
-| `outbox_events` | `OrderRepository` | UUID primary key; `ORDER_PLACED` only; Order FK; unique `(order_id, event_type)` | Ticket 25: one event row per placed Order, written in the same transaction; Ticket 26 delivers it and never changes it. |
+| `outbox_events` | `OrderRepository`, `StaffOrderRepository` | UUID primary key; `ORDER_PLACED` or `ORDER_CONFIRMED`; Order FK; unique `(order_id, event_type)` | Ticket 25: one event row per placed Order, written in the same transaction; Ticket 34: one `ORDER_CONFIRMED` row per confirmed account Order with an email; Ticket 26 delivers them and never changes them. |
+| `order_status_changes` | `StaffOrderRepository` | UUID primary key; Order FK; `PLACED` to `CONFIRMED` only; `order_version > 0`, unique `(order_id, order_version)`; nullable actor FK `ON DELETE SET NULL`; nullable `request_id` | Ticket 34: one audit row per fulfillment transition, no free text. |
 | `notification_deliveries` | `bd.mediwish.notification.NotificationRepository` (native SQL, no entity) | UUID primary key; FK `outbox_events`; unique `(outbox_event_id, channel)`; unique Crockford `dedupe_key`; state, outcome and shape checks; due and lease partial indexes | Ticket 26: delivery state per event and channel; no recipient or text stored. |
 | `DATABASECHANGELOG` | Liquibase | Tool-managed applied-change records | Migration history and checksum protection; not application domain data. |
 | `DATABASECHANGELOGLOCK` | Liquibase | Tool-managed migration lock | Prevents concurrent Liquibase updates; not application domain data. |
@@ -232,6 +233,7 @@ substitute.
 | `024-account-recovery` | Adds `account_recovery_checks` with its checks, nullable `SET NULL` User FKs, the one-live-code partial unique index and the target/time index. | Ticket 07 support-assisted recovery; additive, existing tables unchanged. |
 | `025-orders` | Adds `orders` (two partial unique placement indexes, unique Tracking Number, owner and money checks), `order_lines` (snapshot lines, money and Discount checks) and `outbox_events` (one `ORDER_PLACED` per Order). | Ticket 25 durable COD Orders; additive, existing tables unchanged. |
 | `026-notification-deliveries` | Adds `notification_deliveries` (one row per outbox event and channel, unique dedupe key, state-shape check, due and lease partial indexes). | Ticket 26 durable notification delivery state; additive, `outbox_events` unchanged. |
+| `034-order-confirmation` | Adds `orders.version` (default 0) and `ix_orders_status_placed`, widens `ck_orders_status` to `CONFIRMED` and `ck_outbox_events_type` to `ORDER_CONFIRMED`, and adds `order_status_changes`. | Ticket 34 staff confirmation; existing rows kept with `version = 0`. |
 
 When a later ticket changes persistence, add a new append-only changeset and
 update this page in the same change. Do not rewrite an applied changeset to
@@ -422,3 +424,31 @@ No schema change: no changeset, table, column or index. The history reads run in
 ## Ticket 30 guest credential version
 
 `027-guest-order-credential-version` adds `orders.guest_credential_version INTEGER NOT NULL DEFAULT 1` (`ck_orders_guest_credential_version >= 1`). A guest lookup reads `id, guest_password_verifier, guest_credential_version` by `tracking_number` with `customer_user_id IS NULL` (`uk_orders_tracking`, one statement); a read takes the Order by primary key, `customer_user_id IS NULL` and the token's version, then its `order_lines` (two statements, the same for 1 and 50 lines, `GuestOrderPerformanceIT`). No new index or table; limiter state is not stored.
+
+## Ticket 34 Order confirmation
+
+Changeset `034-order-confirmation`; column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-34-order-confirmation-034).
+
+```mermaid
+erDiagram
+    orders ||--o{ order_status_changes : "one per transition"
+    orders ||--o{ outbox_events : "ORDER_PLACED, at most one ORDER_CONFIRMED"
+    users |o--o{ order_status_changes : "actor, SET NULL"
+    order_status_changes {
+        UUID id PK
+        UUID order_id FK
+        VARCHAR_24 from_status "PLACED"
+        VARCHAR_24 to_status "CONFIRMED"
+        BIGINT order_version "after the change, unique per Order"
+        UUID actor_user_id FK "nullable"
+        TIMESTAMPTZ occurred_at
+        VARCHAR_64 request_id
+    }
+```
+
+Invariants:
+
+- **One transition.** The confirm locks the `orders` row (`FOR UPDATE OF o`), checks the carried `version` and `PLACED`, then sets `CONFIRMED` and `version + 1` with one audit row and, for an account whose customer has an email, one `ORDER_CONFIRMED` outbox row, all in one `READ_COMMITTED` transaction. `uk_order_status_changes_version` and `uk_outbox_events_order` back this in the database; a failure rolls all three writes back.
+- **Snapshot.** No statement writes any other `orders` column or any `order_lines` row; `version` changes only with a fulfillment status (guest-credential rotation and notification work must not bump it).
+- **Reads.** The queue counts and pages `orders` in one `REPEATABLE_READ` read-only transaction; the Placed tab (`placed_at ASC, id ASC`) and Confirmed tab (`DESC`) use `ix_orders_status_placed`. With 10,000 synthetic Orders after `ANALYZE` (`StaffOrderPerformanceIT`, 2026-12-08), the filtered tabs were Index Scans on it (about 0.1 ms) and the All tab a top-N heapsort over a sequential scan (about 4 ms, budget 50 ms). The detail reads the row by primary key, its lines and its status changes.
+- **Privacy.** `users` is read only for the audit actor's username and, under the confirm lock, the customer's email presence (a boolean, never returned or stored).

@@ -125,10 +125,11 @@ export async function notificationStatus(token: string | null, trackingNumber: s
  * `signIn()` (which returns a fresh access token) at the start and again whenever the token is older than half the
  * test API's 10-second lifetime, so a long wait never reads with an expired token. Fails on any non-`200` answer, on a
  * different terminal state, or at `deadlineMs`; each read is aborted at the deadline, so a stalled answer cannot
- * outlast it.
+ * outlast it. With `eventType` (for example `ORDER_CONFIRMED`, Ticket 34) only that event's deliveries count; without
+ * it the first `channel` delivery of any event does, which is the `ORDER_PLACED` one while it is the only event.
  */
 export async function awaitDeliveryState(signIn: () => Promise<string>, trackingNumber: string,
-  channel: NotificationChannel, state: DeliveryState, deadlineMs: number, baseUrl = apiUrl):
+  channel: NotificationChannel, state: DeliveryState, deadlineMs: number, baseUrl = apiUrl, eventType?: string):
   Promise<NotificationDelivery> {
   const deadline = Date.now() + deadlineMs;
   let token = await signIn();
@@ -148,7 +149,9 @@ export async function awaitDeliveryState(signIn: () => Promise<string>, tracking
     }
     const { response, body } = answer;
     if (response.status !== 200) throw new Error(`The notification status answered ${response.status}`);
-    const current = notificationStatusBody(body).events.flatMap((event) => event.deliveries)
+    const current = notificationStatusBody(body).events
+      .filter((event) => eventType === undefined || event.type === eventType)
+      .flatMap((event) => event.deliveries)
       .find((item) => item.channel === channel);
     if (current?.state === state) return current;
     if (current && current.state !== state && terminalStates.includes(current.state)) {

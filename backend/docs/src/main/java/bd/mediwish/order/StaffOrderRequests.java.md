@@ -1,0 +1,11 @@
+# `StaffOrderRequests.java`
+
+Source: [`src/main/java/bd/mediwish/order/StaffOrderRequests.java`](../../../../../../../src/main/java/bd/mediwish/order/StaffOrderRequests.java)
+
+Pure parsing of the Ticket 34 inputs (contract 4.2 to 4.4, D10, D12):
+
+- `queue(query)` → `Queue(status, page)`: only the keys `status` and `page`, each at most once with one non-empty value. `status` is `PLACED` or `CONFIRMED` (absent means all, `null`); `page` matches `0|[1-9][0-9]{0,8}` (absent means 0). Any other key, a repeated or empty value, lower case or another status throws `InvalidRequestException` (400).
+- `orderId(raw)`: delegates to `OrderHistoryRequests.orderId`, so only a lower-case canonical UUID names an Order; anything else is `OrderNotFoundException` (404).
+- `confirmVersion(body)`: the body must be a JSON object with exactly the key `version`, an integral number from 0 to 2^53-1 (no string, fraction, exponent form, `null` or negative). Anything else throws `InvalidRequestException`.
+
+Covered by `StaffOrderRequestsTest` (U-B1).

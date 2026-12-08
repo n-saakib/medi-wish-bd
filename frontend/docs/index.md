@@ -620,6 +620,23 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — mismatch, open, read without `id`, end |
 | `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
 
+## Ticket 34 staff Order review acceptance tests
+
+E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md). The specs, helpers and N-34-01 were written test-first on 2026-12-08; `notificationStatus.ts` (`awaitDeliveryState` event filter), `orderHistorySupport.ts` (`CONFIRMED`) and `staffRoles.spec.ts` (E2E-08-29 **Orders** link) changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-34-e2e.md` | [ticket-34-e2e.md](ticket-34-e2e.md) — cases, isolation, cross-story map, commands and verification record |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — unit checks of the queue and detail checks, error envelope, API client, captures, SQL readers and matchers |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — staff Order contract, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — E2E-34-01, 02, 03, 05 |
+| `tests/browser/staffOrdersApi.spec.ts` | [tests/browser/staffOrdersApi.spec.ts](tests/browser/staffOrdersApi.spec.ts.md) — E2E-34-04 contract and bounds, E2E-34-06 message channels |
+| `tests/browser/staffOrdersRegression.spec.ts` | [tests/browser/staffOrdersRegression.spec.ts](tests/browser/staffOrdersRegression.spec.ts.md) — E2E-34-10–16 |
+| `tests/browser/staffOrdersSmoke.spec.ts` | [tests/browser/staffOrdersSmoke.spec.ts](tests/browser/staffOrdersSmoke.spec.ts.md) — E2E-34-20 smoke |
+| `tests/browser/staffOrdersA11y.spec.ts` | [tests/browser/staffOrdersA11y.spec.ts](tests/browser/staffOrdersA11y.spec.ts.md) — E2E-34-21 accessibility and layout |
+| `tests/browser/staffOrdersDemo.spec.ts` | [tests/browser/staffOrdersDemo.spec.ts](tests/browser/staffOrdersDemo.spec.ts.md) — E2E-34-30 opt-in demonstration |
+| `tests/staffOrders.integration.test.ts` | [Staff Orders against the real API](tests/staffOrders.integration.test.ts.md) — N-34-01 anonymous `401`, Customer `403`, find, confirm, re-read and stale `409` |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.
@@ -760,6 +777,30 @@ Guest Order tracking (30.T3): the header **Track order** link and My orders' "Tr
 | `tests/Alert.test.tsx` | [Alert tests](tests/Alert.test.tsx.md) — tones, roles, `icon`, `urgent`, `focusOnShow` |
 | `tests/SiteHeader.test.ts`, `tests/CartLink.test.tsx`, `tests/OrderHistory.test.tsx`, `tests/OrderPlaced.test.tsx`, `tests/nextConfig.test.ts`, `tests/orders.test.ts` | [SiteHeader](tests/SiteHeader.test.ts.md), [CartLink](tests/CartLink.test.tsx.md), [OrderHistory](tests/OrderHistory.test.tsx.md), [OrderPlaced](tests/OrderPlaced.test.tsx.md), [nextConfig](tests/nextConfig.test.ts.md), [orders](tests/orders.test.ts.md) — Ticket 30 U-F1 and U-F4 cases |
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — static client import |
+
+## Ticket 34 staff Order review implementation
+
+Admin and Moderator Order review (34.T3): **Orders** is the first `/staff` link; `/staff/orders` is a Placed/Confirmed/All queue, 20 per page; `/staff/orders/{id}` shows the Order with Delivery details, Payment and History disclosures and, while Placed, **Confirm order** behind a native dialog with success, stale (`409`) and lost-answer outcomes ([flow](code-architecture.md#ticket-34-staff-order-review-flow)). The Ticket 33 account views accept `CONFIRMED`.
+
+| Source | Documentation |
+|---|---|
+| `src/app/(staff)/staff/orders/page.tsx` | [`/staff/orders` route](<src/app/(staff)/staff/orders/page.tsx.md>) |
+| `src/app/(staff)/staff/orders/[orderId]/page.tsx` | [`/staff/orders/[orderId]` route](<src/app/(staff)/staff/orders/[orderId]/page.tsx.md>) |
+| `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) |
+| `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details and Confirm order](src/staffOrders/StaffOrderDetail.tsx.md) |
+| `src/lib/staffOrders.ts` | [Staff Order client and projections](src/lib/staffOrders.ts.md) |
+| `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `CONFIRMED`, shared checks exported |
+| `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — stale and went-through notices use Ticket 30's `urgent` |
+| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first |
+| `messages/en.json` | [English strings](messages/en.json.md) — `staffOrders` namespace, `staffHome.orders`, `orders.status.CONFIRMED` |
+| `tests/staffOrders.test.ts` | [Staff Order client units](tests/staffOrders.test.ts.md) — U-F1 |
+| `tests/StaffOrderList.test.tsx` | [Staff Order queue units](tests/StaffOrderList.test.tsx.md) — U-F2 |
+| `tests/StaffOrderDetail.test.tsx` | [Staff Order details units](tests/StaffOrderDetail.test.tsx.md) — U-F3 |
+| `tests/orders.test.ts` | [Order history client units](tests/orders.test.ts.md) — U-F4 `CONFIRMED` |
+| `tests/OrderHistory.test.tsx` | [Order history units](tests/OrderHistory.test.tsx.md) — U-F4 `CONFIRMED` |
+| `tests/OrderDetail.test.tsx` | [Order details units](tests/OrderDetail.test.tsx.md) — U-F4 `CONFIRMED` |
+| `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — U-F5 |
+| `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — `staffOrderBody`, `staffOrderItem` |
 
 ## Ticket 07 assisted account recovery
 

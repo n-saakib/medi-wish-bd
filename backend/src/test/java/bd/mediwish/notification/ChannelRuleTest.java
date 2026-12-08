@@ -6,7 +6,7 @@ import static bd.mediwish.notification.NotificationChannel.EMAIL;
 import static bd.mediwish.notification.NotificationChannel.SMS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Ticket 26 U-N7: channels per event; no preference is consulted. */
+/** Ticket 26 U-N7 and Ticket 34 U-B4: channels per event; no preference is consulted. */
 class ChannelRuleTest {
     // U-N7
     @Test
@@ -16,11 +16,26 @@ class ChannelRuleTest {
         assertThat(ChannelRule.channels(NotificationEventType.ORDER_PLACED, true)).containsExactly(SMS, EMAIL);
     }
 
+    // U-B4
     @Test
-    void everyEventTypeIncludesSms() {
+    void anOrderConfirmationIsEmailOnly() {
+        // The row is written only when the customer has an email; the rule itself does not depend on the flag.
+        assertThat(ChannelRule.channels(NotificationEventType.ORDER_CONFIRMED, true)).containsExactly(EMAIL);
+        assertThat(ChannelRule.channels(NotificationEventType.ORDER_CONFIRMED, false)).containsExactly(EMAIL);
+    }
+
+    /** Ticket 26 section 2.4 as changed by Ticket 34 D9: at least one channel for every Order a row is written for. */
+    // U-B4
+    @Test
+    void everyEventTypeYieldsAChannelForTheOrdersItsRowIsWrittenFor() {
         for (var type : NotificationEventType.values()) {
-            assertThat(ChannelRule.channels(type, false)).as(type.name()).contains(SMS);
-            assertThat(ChannelRule.channels(type, true)).as(type.name()).contains(SMS);
+            boolean[] written = switch (type) {
+                case ORDER_PLACED -> new boolean[] {false, true};   // every placed Order, guest or account
+                case ORDER_CONFIRMED -> new boolean[] {true};       // only an account Order whose customer has an email
+            };
+            for (boolean ownerHasEmail : written) {
+                assertThat(ChannelRule.channels(type, ownerHasEmail)).as(type + " " + ownerHasEmail).isNotEmpty();
+            }
         }
     }
 }

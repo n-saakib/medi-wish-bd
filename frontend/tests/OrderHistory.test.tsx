@@ -182,3 +182,8 @@ describe('Order history (U-F2)', () => {
     expect(requested()).toEqual([]);
   });
 });
+
+it('shows a Confirmed Order as Confirmed (Ticket 34, U-F4)', async () => {
+  const { view } = await mount(fromRoutes(orderRoutes([{ ...orderDetailBody(1), status: 'CONFIRMED' }])));
+  expect(requiredElement(view, 'tbody .chip').textContent).toBe('Confirmed');
+});

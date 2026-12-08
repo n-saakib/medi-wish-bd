@@ -9,8 +9,9 @@ import java.util.Locale;
 
 /**
  * Renders English message text at send time from {@code messages.properties} ({@code notification.<TYPE>.sms},
- * {@code .email.subject}, {@code .email.body}) with the Tracking Number and the total as the placement answer shows it
- * ({@code 29.25}). Nothing rendered is stored. A missing key or an unexpected fact throws, which the worker records as
+ * {@code .email.subject}, {@code .email.body}, for the channels the type uses). {@code ORDER_PLACED} takes the Tracking
+ * Number and the total as the placement answer shows it ({@code 29.25}); {@code ORDER_CONFIRMED} (email only) takes the
+ * Tracking Number. Nothing rendered is stored. A missing key or an unexpected fact throws, which the worker records as
  * {@code LOCAL_FAILURE}.
  */
 @Component
@@ -35,14 +36,15 @@ class OrderMessages {
     }
 
     private String render(NotificationEventType type, String part, OrderMessage order) {
-        String prefix = switch (type) {
+        Object[] arguments = switch (type) {
             case ORDER_PLACED -> {
                 // The ORDER_PLACED text says "cash on delivery"; any other payment method has no wording yet.
                 if (!"COD".equals(order.paymentMethod())) throw new IllegalStateException("Unsupported payment method");
-                yield "notification.ORDER_PLACED.";
+                String total = order.total().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+                yield new Object[] {order.trackingNumber(), total};
             }
+            case ORDER_CONFIRMED -> new Object[] {order.trackingNumber()};
         };
-        String total = order.total().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-        return messages.getMessage(prefix + part, new Object[] {order.trackingNumber(), total}, Locale.ENGLISH);
+        return messages.getMessage("notification." + type.name() + "." + part, arguments, Locale.ENGLISH);
     }
 }

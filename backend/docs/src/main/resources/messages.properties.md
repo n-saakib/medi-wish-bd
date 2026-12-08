@@ -51,3 +51,5 @@ Ticket 24: error.CART_FULL = Your cart can have up to 50 different Products.
 Ticket 25: error.CHECKOUT_CHANGED = Your cart changed: a price, offer or Product is different now. Review the total and place your order again.; error.PLACEMENT_CONFLICT = This order request was already used with different details. Neither names a Product, price or Tracking Number.
 
 Ticket 26: `notification.ORDER_PLACED.sms`, `.email.subject` and `.email.body`, English, with `{0}` the Tracking Number and `{1}` the total (`29.25`). The SMS is GSM-7 and at most 160 characters even at the largest total; no text names a Product or recipient, links anywhere or carries a password. Rendered by [`OrderMessages`](../java/bd/mediwish/notification/OrderMessages.java.md) at send time.
+
+Ticket 34: `notification.ORDER_CONFIRMED.email.subject` and `.email.body` only (email only, no `.sms` key), English, with `{0}` the Tracking Number and no other argument: "Your Medi Wish order {0} is confirmed" and "Medi Wish: your order {0} is confirmed and is being prepared for delivery." (owner wording, OQ1).

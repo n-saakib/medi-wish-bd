@@ -1,0 +1,409 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { APIResponse, Page, Response } from '@playwright/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiSession } from './browser/apiSession';
+import type { StoredOrder } from './browser/checkoutSupport';
+import { forbiddenOrderKeys } from './browser/orderHistorySupport';
+import {
+  acceptedSnapshot, captureNames, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
+  expectStaffJson, expectStaleAnswer,
+  expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
+  isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueItemKeys, queuePageKeys,
+  queueQuery, queueResponseWhere, signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
+  staffLineKeys, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffQueuePageSize, staffSummaryKeys, statusEvents,
+  storedOrderOf,
+} from './browser/staffOrdersSupport';
+import { apiUrl, testSchemaVariable } from './browser/testApi';
+
+// The Ticket 34 browser specs trust these helpers to tell an ordered, snapshot-true, profile-free staff projection
+// from a leak or a drift: a sort check that compared `placedAt` strings, a key scan that missed a nested profile field,
+// a detail check that ignored the version or the history, or a matcher that also took the confirm route would let a
+// real defect pass.
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
+
+const schema = 'mw_browser_0123456789ab';
+const idA = '3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10';
+const idB = '9f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10';
+const tracking = 'MW-7K3Q-92XD';
+const item = (overrides: Record<string, unknown> = {}) => ({
+  id: idA, trackingNumber: tracking, placedAt: '2026-12-08T04:42:10.123456Z', orderType: 'GUEST', status: 'PLACED',
+  review: 'PENDING', paymentMethod: 'COD', total: '67.25', ...overrides,
+});
+const queue = (items: unknown[], overrides: Record<string, unknown> = {}) => ({
+  items, page: 0, size: 20, totalItems: items.length, ...overrides,
+});
+
+/** The plan §4.3 example detail, verbatim. */
+const example = {
+  id: idA, trackingNumber: tracking, version: 1, orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING',
+  payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: '2026-12-08T04:42:10.123456Z',
+  lines: [{
+    name: 'Napa Extra 500 mg', genericName: 'Paracetamol + Caffeine', saleUnit: 'Strip of 10 tablets', quantity: 2,
+    unitPrice: '25.00', lineTotal: '50.00', requiresReview: true,
+  }],
+  summary: { items: '50.00', saving: '0.00', deliveryFee: '17.25', total: '67.25' },
+  delivery: { recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka' },
+  history: [
+    { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null },
+    { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m' },
+  ],
+};
+const detail = (overrides: Record<string, unknown> = {}) => ({ ...structuredClone(example), ...overrides });
+
+/** The database snapshot the example was read from. */
+const stored: StoredOrder = {
+  trackingNumber: tracking, status: 'CONFIRMED', paymentMethod: 'COD', customerUsername: null,
+  guestBindingHash: 'binding', hasVerifier: true, argon2idVerifier: true, placementId: idB, hasFingerprint: true,
+  recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka',
+  itemsTotal: '50.00', savingTotal: '0.00', deliveryFee: '17.25', originalTotal: '67.25', pricedOn: '2026-12-08',
+  lines: [{
+    lineNumber: 1, itemType: 'PRODUCT', itemId: idB, name: 'Napa Extra 500 mg', genericName: 'Paracetamol + Caffeine',
+    saleUnit: 'Strip of 10 tablets', requireValidation: true, quantity: 2, sellingPrice: '25.00', mrp: null,
+    unitPrice: '25.00', unitSaving: '0.00', discountId: null, discountTargetType: null, discountKind: null,
+    discountValue: null, lineTotal: '50.00',
+  }],
+  outbox: 1,
+};
+const placedStored: StoredOrder = { ...stored, status: 'PLACED' };
+const placedDetail = () => detail({ status: 'PLACED', version: 0, history: [example.history[0]] });
+
+function fakeResponse(status: number, body: unknown, headers: Record<string, string> = {}): APIResponse {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return {
+    status: () => status, text: async () => text, json: async () => JSON.parse(text) as unknown,
+    headers: () => ({ 'cache-control': 'no-store', 'x-request-id': 'request-1', ...headers }),
+  } as unknown as APIResponse;
+}
+
+beforeEach(() => {
+  vi.stubEnv(testSchemaVariable, schema);
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+describe('contract', () => {
+  it('keeps the key lists sorted and every projected key out of the forbidden list', () => {
+    for (const keys of [queuePageKeys, queueItemKeys, staffDetailKeys, staffLineKeys, staffSummaryKeys, staffDeliveryKeys,
+      paymentKeys, historyEntryKeys]) {
+      expect(keys).toEqual([...keys].sort());
+      expect(keys.filter((key) => forbiddenStaffOrderKeys.includes(key))).toEqual([]);
+    }
+    expect(staffQueuePageSize).toBe(20);
+  });
+
+  it('forbids Ticket 33\'s internal keys except genericName, plus profile and guest credential keys', () => {
+    expect(forbiddenStaffOrderKeys).not.toContain('genericName');
+    for (const key of forbiddenOrderKeys.filter((name) => name !== 'genericName')) expect(forbiddenStaffOrderKeys).toContain(key);
+    for (const key of ['email', 'addresses', 'dateOfBirth', 'customerUserId', 'guestBindingHash', 'guestPasswordVerifier']) {
+      expect(forbiddenStaffOrderKeys).toContain(key);
+    }
+    expect(new Set(forbiddenStaffOrderKeys).size).toBe(forbiddenStaffOrderKeys.length);
+  });
+
+  it('names the API routes and pages by Order id and fills the copy templates', () => {
+    expect(staffOrderRoutes.queue).toBe('/api/staff/orders');
+    expect(staffOrderRoutes.detail(idA)).toBe(`/api/staff/orders/${idA}`);
+    expect(staffOrderRoutes.confirm(idA)).toBe(`/api/staff/orders/${idA}/confirm`);
+    expect(staffOrderRoutes.queuePage).toBe('/staff/orders');
+    expect(staffOrderRoutes.detailPage(idA)).toBe(`/staff/orders/${idA}`);
+    expect(staffOrdersCopy.showing(21, 40, 41)).toBe('Showing 21–40 of 41');
+    expect(staffOrdersCopy.meta('8 Dec 2026, 10:42 am')).toBe('Placed 8 Dec 2026, 10:42 am · Cash on Delivery');
+    expect(staffOrdersCopy.confirmedEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
+      .toBe('Confirmed · 8 Dec 2026, 11:10 am · moderator.m');
+    expect(staffOrdersCopy.confirmationSubject(tracking)).toBe('Your Medi Wish order MW-7K3Q-92XD is confirmed');
+    expect(staffOrdersCopy.confirmationSubject(tracking).startsWith(`Your Medi Wish order ${tracking}`)).toBe(true);
+  });
+
+  it('builds a queue query with only status and page', () => {
+    expect(queueQuery('PLACED')).toBe('?status=PLACED&page=0');
+    expect(queueQuery('CONFIRMED', 3)).toBe('?status=CONFIRMED&page=3');
+    expect(queueQuery('ALL', 1)).toBe('?page=1');
+  });
+});
+
+describe('expectQueuePage', () => {
+  const older = item({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+  const newer = item({ placedAt: '2026-12-08T04:42:10.123456Z' });
+
+  it('accepts Placed oldest first and Confirmed or All newest first, comparing instants as times', () => {
+    // '…10.123456Z' sorts before '…10Z' as a string but is the later instant.
+    expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'PLACED' }).items).toHaveLength(2);
+    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'PLACED' })).toThrow();
+    const confirmed = [newer, older].map((entry) => ({ ...entry, status: 'CONFIRMED' }));
+    expect(() => expectQueuePage(queue(confirmed), { page: 0, status: 'CONFIRMED' })).not.toThrow();
+    expect(() => expectQueuePage(queue([...confirmed].reverse()), { page: 0, status: 'CONFIRMED' })).toThrow();
+    expect(() => expectQueuePage(queue([newer, { ...older, status: 'CONFIRMED' }]), { page: 0, status: 'ALL' })).not.toThrow();
+    expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'ALL' })).toThrow();
+  });
+
+  it('breaks ties on equal placedAt strings by id, ascending for Placed and descending otherwise', () => {
+    const low = item({ id: idA });
+    const high = item({ id: idB });
+    expect(() => expectQueuePage(queue([low, high]), { page: 0, status: 'PLACED' })).not.toThrow();
+    expect(() => expectQueuePage(queue([high, low]), { page: 0, status: 'PLACED' })).toThrow();
+    expect(() => expectQueuePage(queue([high, low]), { page: 0, status: 'ALL' })).not.toThrow();
+    expect(() => expectQueuePage(queue([low, high]), { page: 0, status: 'ALL' })).toThrow();
+  });
+
+  it('holds a filtered tab to its status and the item count to totalItems', () => {
+    expect(() => expectQueuePage(queue([item({ status: 'CONFIRMED' })]), { page: 0, status: 'PLACED' })).toThrow();
+    expect(() => expectQueuePage(queue([item()], { totalItems: 5 }), { page: 0, status: 'PLACED' })).toThrow();
+    expect(() => expectQueuePage(queue([], { page: 3, totalItems: 41 }), { page: 3, status: 'PLACED' })).not.toThrow();
+    expect(() => expectQueuePage(queue([item()], { page: 2, totalItems: 41 }), { page: 2, status: 'PLACED' })).not.toThrow();
+    expect(() => expectQueuePage(queue([], { page: 1, totalItems: 41 }), { page: 1, status: 'PLACED' })).toThrow();
+  });
+
+  it('refuses a wrong page, size, extra key, bad item and a nested forbidden key', () => {
+    expect(() => expectQueuePage(queue([item()]), { page: 1, status: 'PLACED' })).toThrow();
+    expect(() => expectQueuePage(queue([item()], { size: 50 }), { page: 0, status: 'PLACED' })).toThrow();
+    expect(() => expectQueuePage({ ...queue([item()]), counts: {} }, { page: 0, status: 'PLACED' })).toThrow();
+    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'CANCELLED' },
+      { review: 'APPROVED' }, { orderType: 'STAFF' }, { paymentMethod: 'CARD' }, { total: '67.2' },
+      { placedAt: '2026-12-08T10:42:10+06:00' }]) {
+      expect(() => expectQueuePage(queue([item(bad)]), { page: 0, status: 'ALL' }), JSON.stringify(bad)).toThrow();
+    }
+    expect(() => expectQueuePage(queue([{ ...item(), email: 'k@example.test' }]), { page: 0, status: 'ALL' })).toThrow();
+    expect(() => expectQueuePage(queue([{ ...item(), lines: [] }]), { page: 0, status: 'ALL' })).toThrow();
+  });
+});
+
+describe('expectStaffOrderDetail', () => {
+  it('accepts the plan §4.3 example against its stored snapshot', () => {
+    const checked = expectStaffOrderDetail(detail(), stored, { id: idA, placedAt: example.placedAt });
+    expect(checked.version).toBe(1);
+    expect(checked.history.at(-1)?.actor).toBe('moderator.m');
+  });
+
+  it('accepts a placed Order with version 0 and the placement entry only', () => {
+    expect(expectStaffOrderDetail(placedDetail(), placedStored).status).toBe('PLACED');
+    expect(() => expectStaffOrderDetail(detail({ status: 'PLACED' }), placedStored)).toThrow();
+    expect(() => expectStaffOrderDetail(placedDetail(), stored)).toThrow();
+  });
+
+  it('refuses drift in version, history, review, type, payment, lines or delivery', () => {
+    const line = example.lines[0];
+    for (const [what, body] of [
+      ['a version that skips', detail({ version: 2 })],
+      ['a placement entry with an actor', detail({ history: [{ ...example.history[0], actor: 'x' }, example.history[1]] })],
+      ['a placement entry at another time', detail({ history: [{ ...example.history[0], at: '2026-12-08T04:42:11Z' }, example.history[1]] })],
+      ['a confirmed Order without its entry', detail({ history: [example.history[0]] })],
+      ['two confirmations', detail({ history: [...example.history, example.history[1]], version: 2 })],
+      ['a non-UTC history time', detail({ history: [example.history[0], { ...example.history[1], at: '2026-12-08T11:10:02+06:00' }] })],
+      ['review not pending for a flagged line', detail({ review: 'NOT_REQUIRED' })],
+      ['a guest Order as an account Order', detail({ orderType: 'ACCOUNT' })],
+      ['a collected payment', detail({ payment: { method: 'COD', state: 'COLLECTED' } })],
+      ['requiresReview off', detail({ lines: [{ ...line, requiresReview: false }] })],
+      ['another generic name', detail({ lines: [{ ...line, genericName: 'Paracetamol' }] })],
+      ['a renamed line', detail({ lines: [{ ...line, name: 'Renamed' }] })],
+      ['another saving', detail({ summary: { ...example.summary, saving: '1.00' } })],
+      ['another city', detail({ delivery: { ...example.delivery, city: 'Khulna' } })],
+      ['another id', detail({ id: idB })],
+    ] as [string, unknown][]) {
+      expect(() => expectStaffOrderDetail(body, stored, { id: idA }), what).toThrow();
+    }
+  });
+
+  it('refuses a profile or internal key at any depth', () => {
+    expect(() => expectStaffOrderDetail({ ...detail(), email: 'k@example.test' }, stored)).toThrow();
+    expect(() => expectStaffOrderDetail(detail({ delivery: { ...example.delivery, addresses: [] } }), stored)).toThrow();
+    expect(() => expectStaffOrderDetail(detail({ lines: [{ ...example.lines[0], mrp: '30.00' }] }), stored)).toThrow();
+  });
+});
+
+describe('answers and queries', () => {
+  it('reads a private staff answer and refuses caching or a cookie', async () => {
+    await expect(expectStaffJson(fakeResponse(200, queue([])))).resolves.toEqual(queue([]));
+    await expect(expectStaffJson(fakeResponse(200, {}, { 'cache-control': 'max-age=60' }))).rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, {}, { 'set-cookie': 'a=b' }))).rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, {}, { 'set-cookie': 'XSRF-TOKEN=abc; Path=/api' }))).rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, {}, { 'set-cookie': 'XSRF-TOKEN=; Max-Age=0; Path=/api\nMW_REFRESH=x' })))
+      .rejects.toThrow();
+    await expect(expectStaffJson(fakeResponse(200, queue([]), { 'set-cookie': 'XSRF-TOKEN=; Max-Age=0; Path=/api' })))
+      .resolves.toEqual(queue([]));
+    await expect(expectStaffJson(fakeResponse(409, { code: 'STALE_UPDATE' }), 409)).resolves.toEqual({ code: 'STALE_UPDATE' });
+  });
+
+  it('reads the bounded error envelope with the backend message and the echoed request id', async () => {
+    const stale = { code: 'STALE_UPDATE', message: 'This record changed after you opened it. Reload and try again.',
+      requestId: 'request-1' };
+    await expect(expectStaleAnswer(fakeResponse(409, stale))).resolves.toBeUndefined();
+    await expect(expectStaffError(fakeResponse(400, { ...stale, code: 'INVALID_REQUEST', message: 'The request is invalid.' }),
+      400, 'INVALID_REQUEST')).resolves.toBeUndefined();
+    await expect(expectStaffError(fakeResponse(415, { ...stale, code: 'INVALID_REQUEST', message: 'Other text.' }),
+      415, 'INVALID_REQUEST', false)).resolves.toBeUndefined();
+    await expect(expectStaleAnswer(fakeResponse(200, stale)), 'a 200').rejects.toThrow();
+    await expect(expectStaleAnswer(fakeResponse(409, { ...stale, code: 'ORDER_STATUS_CONFLICT' })), 'another code')
+      .rejects.toThrow();
+    await expect(expectStaleAnswer(fakeResponse(409, { ...stale, message: 'Other text.' })), 'another message')
+      .rejects.toThrow();
+    await expect(expectStaleAnswer(fakeResponse(409, { ...stale, requestId: 'request-2' })), 'another request id')
+      .rejects.toThrow();
+    await expect(expectStaleAnswer(fakeResponse(409, { ...stale, status: 'PLACED' })), 'an extra key').rejects.toThrow();
+    await expect(expectStaleAnswer(fakeResponse(409, stale, { 'cache-control': 'private' })), 'cacheable').rejects.toThrow();
+  });
+
+  it('accepts only the status and page keys in a queue request', () => {
+    expect(expectQueueQuery('?status=PLACED&page=2')).toEqual({ status: 'PLACED', page: 2 });
+    expect(expectQueueQuery('?page=0')).toEqual({ status: 'ALL', page: 0 });
+    expect(expectQueueQuery('')).toEqual({ status: 'ALL', page: 0 });
+    for (const bad of ['?status=placed', '?status=PLACED&status=CONFIRMED', '?page=-1', '?page=01', '?size=20',
+      '?q=MW-7K3Q-92XD']) {
+      expect(() => expectQueueQuery(bad), bad).toThrow();
+    }
+  });
+});
+
+describe('API client', () => {
+  function fakeSession(answers: APIResponse[]) {
+    const call = vi.fn(async () => answers.shift() ?? fakeResponse(500, {}));
+    return { session: { call } as unknown as ApiSession, call };
+  }
+
+  it('sends the three routes with the session and exactly {version} as JSON', async () => {
+    const { session, call } = fakeSession([]);
+    const api = staffOrdersApi(session);
+    await api.queue('?status=PLACED&page=0');
+    await api.detail(idA);
+    await api.confirm(idA, 3);
+    await api.raw('POST', staffOrderRoutes.confirm(idA), 'version=3', { 'Content-Type': 'text/plain' }, null);
+    expect(call.mock.calls).toEqual([
+      ['GET', '/api/staff/orders?status=PLACED&page=0'],
+      ['GET', `/api/staff/orders/${idA}`],
+      ['POST', `/api/staff/orders/${idA}/confirm`, { data: '{"version":3}', headers: { 'Content-Type': 'application/json' } }],
+      ['POST', `/api/staff/orders/${idA}/confirm`, { data: 'version=3', headers: { 'Content-Type': 'text/plain' }, token: null }],
+    ]);
+  });
+
+  it('walks the tab until the Order is listed, and returns null after the last page', async () => {
+    const filler = (index: number) => item({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, trackingNumber: 'MW-0000-0000',
+      placedAt: `2026-12-08T04:${String(10 + Math.floor(index / 60)).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}Z`,
+    });
+    const first = queue(Array.from({ length: 20 }, (_, index) => filler(index)), { totalItems: 21 });
+    const second = queue([item({ placedAt: '2026-12-08T05:00:00Z' })], { page: 1, totalItems: 21 });
+    const { session, call } = fakeSession([fakeResponse(200, first), fakeResponse(200, second)]);
+    const hit = await findInQueue(session, tracking, 'PLACED');
+    expect(hit?.pageIndex).toBe(1);
+    expect(hit?.item.id).toBe(idA);
+    expect(call.mock.calls.map((args) => (args as unknown[])[1])).toEqual([
+      '/api/staff/orders?status=PLACED&page=0', '/api/staff/orders?status=PLACED&page=1',
+    ]);
+    const missing = fakeSession([fakeResponse(200, first), fakeResponse(200, second)]);
+    expect(await findInQueue(missing.session, 'MW-1111-1111', 'PLACED')).toBeNull();
+    expect(missing.call).toHaveBeenCalledTimes(2);
+  });
+
+  it('signs a staff member in with Node fetch and returns the access token', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ accessToken: 'token-1' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(signInFor({ username: 'moderator.m', password: 'secret' })()).resolves.toBe('token-1');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.href).toBe(`${apiUrl}/api/auth/login`);
+    expect(JSON.parse(init.body as string)).toEqual({ identifier: 'moderator.m', password: 'secret' });
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }));
+    await expect(signInFor({ username: 'moderator.m', password: 'secret' })()).rejects.toThrow('answered 401');
+  });
+});
+
+describe('capture files', () => {
+  it('lists only complete capture files added after the baseline', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'mw-capture-'));
+    try {
+      writeFileSync(path.join(directory, 'SMS-a.json'), '{}');
+      const baseline = captureNames(directory);
+      writeFileSync(path.join(directory, 'EMAIL-b.json'), '{"subject":"x"}');
+      writeFileSync(path.join(directory, 'EMAIL-c.json.tmp'), '{}');
+      expect(newCaptures(directory, baseline)).toEqual([{ file: 'EMAIL-b.json', text: '{"subject":"x"}' }]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('SQL readers', () => {
+  const sqlOf = (call = 0) => (vi.mocked(execFileSync).mock.calls[call][2] as { input: string }).input;
+
+  it('reads the audit rows of one Order with the version each recorded', () => {
+    const rows = [{ fromStatus: 'PLACED', toStatus: 'CONFIRMED', actor: 'moderator.m', occurredAt: 'x', orderVersion: 1,
+      hasRequestId: true }];
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify(rows));
+    expect(statusEvents(tracking)).toEqual(rows);
+    expect(sqlOf()).toContain(`${schema}.order_status_changes c LEFT JOIN ${schema}.users u`);
+    expect(sqlOf()).toContain(`tracking_number = '${tracking}'`);
+    expect(sqlOf()).toContain("'orderVersion', c.order_version");
+  });
+
+  it('reads the version column and the outbox rows by event type', () => {
+    vi.mocked(execFileSync).mockReturnValueOnce('1').mockReturnValueOnce('{"ORDER_PLACED": 1, "ORDER_CONFIRMED": 1}');
+    expect(orderVersion(tracking)).toBe(1);
+    expect(orderEventCounts(tracking)).toEqual({ ORDER_PLACED: 1, ORDER_CONFIRMED: 1 });
+    expect(sqlOf(0)).toContain(`SELECT version FROM ${schema}.orders WHERE tracking_number = '${tracking}'`);
+    expect(sqlOf(1)).toContain('GROUP BY e.event_type');
+    vi.mocked(execFileSync).mockReturnValueOnce('');
+    expect(() => orderVersion(tracking)).toThrow('orderVersion found no Order');
+  });
+
+  it('checks the Tracking Number and the schema before building SQL', () => {
+    expect(() => statusEvents("MW-7K3Q-92XD'; DROP TABLE orders; --")).toThrow('accepts only a Tracking Number');
+    expect(() => orderEventCounts('mw-7k3q-92xd')).toThrow('accepts only a Tracking Number');
+    vi.stubEnv(testSchemaVariable, 'public');
+    expect(() => orderVersion(tracking)).toThrow('needs the schema');
+    expect(execFileSync).not.toHaveBeenCalled();
+  });
+
+  it('reads exactly one stored Order by Tracking Number', () => {
+    vi.mocked(execFileSync).mockReturnValueOnce(JSON.stringify([stored])).mockReturnValueOnce('[]');
+    expect(storedOrderOf(tracking)).toEqual(stored);
+    expect(sqlOf(0)).toContain(`o.tracking_number IN ('${tracking}')`);
+    expect(() => storedOrderOf(tracking)).toThrow('storedOrderOf found no single Order');
+    expect(() => storedOrderOf('MW-7K3Q')).toThrow('accepts only a Tracking Number');
+  });
+
+  it('drops the status and outbox count from the accepted snapshot', () => {
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify([stored]));
+    const [snapshot] = acceptedSnapshot([tracking]);
+    expect(snapshot).not.toHaveProperty('status');
+    expect(snapshot).not.toHaveProperty('outbox');
+    expect(snapshot.originalTotal).toBe('67.25');
+  });
+});
+
+describe('request matchers and waiters', () => {
+  const at = (requestPath: string, origin = apiUrl) => new URL(`${origin}${requestPath}`);
+
+  it('tells the queue, detail and confirm routes apart on the API origin', () => {
+    expect(isQueueRequest(at('/api/staff/orders?status=PLACED&page=0'), 'GET')).toBe(true);
+    expect(isQueueRequest(at(`/api/staff/orders/${idA}`), 'GET')).toBe(false);
+    expect(isQueueRequest(at('/api/staff/orders', 'http://example.test'), 'GET')).toBe(false);
+    expect(isStaffDetailRequest(at(`/api/staff/orders/${idA}`), 'GET')).toBe(true);
+    expect(isStaffDetailRequest(at('/api/staff/orders/not-a-uuid'), 'GET')).toBe(true);
+    expect(isStaffDetailRequest(at(`/api/staff/orders/${idA}/confirm`), 'GET')).toBe(false);
+    expect(isStaffDetailRequest(at('/api/staff/orders/notification-status'), 'POST')).toBe(false);
+    expect(isConfirmRequest(at(`/api/staff/orders/${idA}/confirm`), 'POST')).toBe(true);
+    expect(isConfirmRequest(at(`/api/staff/orders/${idA}/confirm`), 'GET')).toBe(false);
+    expect(isConfirmRequest(at(`/api/staff/orders/${idA}`), 'POST')).toBe(false);
+  });
+
+  it('waits for the next answered response of each route, skipping a 401', () => {
+    const predicates: ((response: Response) => boolean)[] = [];
+    const fakePage = {
+      waitForResponse: (predicate: (response: Response) => boolean) => { predicates.push(predicate); return Promise.resolve(); },
+    } as unknown as Page;
+    void queueResponseWhere(fakePage);
+    void staffDetailResponseWhere(fakePage);
+    void confirmResponseWhere(fakePage);
+    const answer = (status: number, requestPath: string, method = 'GET') => ({
+      status: () => status, url: () => `${apiUrl}${requestPath}`, request: () => ({ method: () => method }),
+    }) as unknown as Response;
+    const [list, one, confirm] = predicates;
+    expect(list(answer(200, '/api/staff/orders?page=0'))).toBe(true);
+    expect(list(answer(401, '/api/staff/orders?page=0'))).toBe(false);
+    expect(one(answer(404, `/api/staff/orders/${idA}`))).toBe(true);
+    expect(one(answer(200, '/api/staff/orders'))).toBe(false);
+    expect(confirm(answer(409, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(true);
+    expect(confirm(answer(401, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(false);
+  });
+});

@@ -49,6 +49,8 @@ export const orderHistoryCopy = {
   next: 'Next',
   pageStatus: (page: number, pages: number) => `Page ${page} of ${pages}`,
   statusPlaced: 'Placed',
+  /** `orders.status.CONFIRMED` (Ticket 34 D15). */
+  statusConfirmed: 'Confirmed',
   detailTitle: 'Order details',
   backToOrders: 'My orders',
   cashOnDelivery: 'Cash on Delivery',
@@ -77,11 +79,15 @@ export const forbiddenOrderKeys = [
   'pricedOn', 'itemType', 'itemId', 'mrp', 'sellingPrice', 'username', 'outbox',
 ];
 
-export type HistoryItem = { id: string; trackingNumber: string; status: 'PLACED'; placedAt: string; total: string };
+/** The fulfillment statuses a Customer projection may carry: `PLACED`, and `CONFIRMED` since Ticket 34 (D15). */
+export const customerOrderStatuses = ['PLACED', 'CONFIRMED'] as const;
+export type CustomerOrderStatus = typeof customerOrderStatuses[number];
+
+export type HistoryItem = { id: string; trackingNumber: string; status: CustomerOrderStatus; placedAt: string; total: string };
 export type HistoryPage = { items: HistoryItem[]; page: number; size: number; totalItems: number };
 export type DetailLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
 export type OrderDetail = {
-  id: string; trackingNumber: string; status: 'PLACED'; paymentMethod: 'COD'; placedAt: string; lines: DetailLine[];
+  id: string; trackingNumber: string; status: CustomerOrderStatus; paymentMethod: 'COD'; placedAt: string; lines: DetailLine[];
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
 };
@@ -119,9 +125,9 @@ function expectInstant(value: unknown, what: string): void {
 
 /**
  * Asserts a list body of plan §4.2 and returns it typed: exact keys, `page`, `size: 20`, at most 20 items, each with
- * exact keys, a lower-case UUID, a Tracking Number, `PLACED`, an instant and a money total; no internal key. Order:
- * `placedAt` instants never increase, and where two raw `placedAt` strings are equal the ids descend (`Instant.toString`
- * prints 0, 3 or 6 fraction digits, so strings are never compared for time). Pure.
+ * exact keys, a lower-case UUID, a Tracking Number, `PLACED` or `CONFIRMED` (Ticket 34), an instant and a money total;
+ * no internal key. Order: `placedAt` instants never increase, and where two raw `placedAt` strings are equal the ids
+ * descend (`Instant.toString` prints 0, 3 or 6 fraction digits, so strings are never compared for time). Pure.
  */
 export function expectHistoryPage(body: unknown, options: { page: number }): HistoryPage {
   expectKeys(body, historyPageKeys, 'history page');
@@ -135,7 +141,7 @@ export function expectHistoryPage(body: unknown, options: { page: number }): His
     expectKeys(item, historyItemKeys, `item ${index}`);
     expect(lowerUuid.test(item.id), `item ${index} id is a lower-case UUID`).toBe(true);
     expect(trackingNumberPattern.test(item.trackingNumber), `item ${index} Tracking Number format`).toBe(true);
-    expect(item.status, `item ${index} status`).toBe('PLACED');
+    expect(customerOrderStatuses.includes(item.status), `item ${index} status is PLACED or CONFIRMED`).toBe(true);
     expectInstant(item.placedAt, `item ${index} placedAt`);
     expect(moneyPattern.test(item.total), `item ${index} total is a money string`).toBe(true);
     if (index === 0) continue;

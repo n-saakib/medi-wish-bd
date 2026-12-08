@@ -13,3 +13,7 @@ Closing-pass regression (2026-10-08): when access loads with nothing focused, th
 ## Ticket 16
 
 Ticket 16 asserts the Discounts link is present for Admin and absent for Moderator. Admin and Moderator both get the Products and Categories links.
+
+## Ticket 34
+
+U-F5: for Admin and Moderator, the first `Staff pages` link is **Orders** to `/staff/orders`; Users and roles is present only for Admin; the staff header has no Orders link.

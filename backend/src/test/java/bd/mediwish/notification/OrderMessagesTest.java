@@ -12,7 +12,9 @@ import java.util.Arrays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 26 U-N8 to U-N11: English message text from the production bundle, with no password path. */
+/**
+ * Ticket 26 U-N8 to U-N11 and Ticket 34 U-B4: English message text from the production bundle, with no password path.
+ */
 class OrderMessagesTest {
     private static final String TRACKING = "MW-7K2D-9QXA";
     /** ASCII characters outside the GSM 03.38 basic set (absent or escape-table only, which costs two septets). */
@@ -48,12 +50,37 @@ class OrderMessagesTest {
         }
     }
 
-    // U-N10
+    // U-B4
     @Test
-    void everyEventTypeHasItsThreeKeys() {
+    void theConfirmationEmailCarriesOnlyTheTrackingNumber() {
+        var order = order("1250.5", "buyer@example.test");
+        String subject = messages.emailSubject(NotificationEventType.ORDER_CONFIRMED, order);
+        String body = messages.emailBody(NotificationEventType.ORDER_CONFIRMED, order);
+        assertThat(subject).isEqualTo("Your Medi Wish order " + TRACKING + " is confirmed");
+        assertThat(body).isEqualTo("Medi Wish: your order " + TRACKING
+                + " is confirmed and is being prepared for delivery.");
+        for (String text : new String[] {subject, body}) {
+            assertThat(text).doesNotContainPattern("\\{\\d+}").doesNotContainIgnoringCase("password")
+                    .doesNotContain("1250.50", "buyer@example.test", "01700000000", "http", "www.");
+            assertThat(text.chars()).allMatch(c -> c >= 0x20 && c < 0x7f);
+        }
+        // No payment wording, so any payment method renders; there is no SMS text for a confirmation.
+        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", "buyer@example.test");
+        assertThat(messages.emailBody(NotificationEventType.ORDER_CONFIRMED, card)).contains(TRACKING);
+        assertThatThrownBy(() -> messages.sms(NotificationEventType.ORDER_CONFIRMED, order))
+                .isInstanceOf(NoSuchMessageException.class);
+    }
+
+    // U-N10, as changed by Ticket 34 U-B4: the keys of the channels each type can use.
+    @Test
+    void everyEventTypeHasTheKeysOfItsChannels() {
         var bundle = bundle();
         for (var type : NotificationEventType.values()) {
-            for (String part : new String[] {"sms", "email.subject", "email.body"}) {
+            String[] parts = switch (type) {
+                case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
+                case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
+            };
+            for (String part : parts) {
                 String key = "notification." + type.name() + "." + part;
                 assertThat(bundle.getMessage(key, new Object[] {TRACKING, "1.00"}, java.util.Locale.ENGLISH))
                         .as(key).isNotBlank();

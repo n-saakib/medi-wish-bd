@@ -35,3 +35,7 @@ History lines now end with the shared Asia/Dhaka 12-hour time, such as `27 Sep 2
 ## Ticket 13 accepted amendment
 
 E2E-08-45 also carries `@cross-08-13` beside its original `@t08`/`@t08-T6` tags: the role-detail route now mounts the Admin-only Profile card. After forward navigation it waits until the region contains the opened target mobile and email. List-text checks remain strict for every secret; detail-text checks exempt only those two exact values and assert their positive presence inside Profile. All URL, storage/history, console and raw/decoded API-log checks remain unchanged. Verified on 2026-10-25 at 505299c plus working changes: the complete @t08 gate passed 110 cases on Chrome and Edge, exit 0 (5.8 minutes), including E2E-08-45 on both projects. Log: backend/target/t13-run/t13-t5-cross08-browser-attempt1.log.
+
+## Ticket 34 amendment
+
+E2E-08-29 also carries `@cross-08-34` (Ticket 34, written test-first on 2026-12-08): for the Admin and the Moderator, the first link of the `Staff pages` navigation is **Orders** (`/staff/orders`), and the Moderator still has no **Users and roles** link.

@@ -1,0 +1,5 @@
+# `StaffOrderViewsTest.java`
+
+Source: [`src/test/java/bd/mediwish/order/StaffOrderViewsTest.java`](../../../../../../../src/test/java/bd/mediwish/order/StaffOrderViewsTest.java)
+
+Ticket 34 U-B3 for [`StaffOrderViews`](../../../../../main/java/bd/mediwish/order/StaffOrderViews.java.md): order type, review derivation, money and time formats; the constant `NOT_COLLECTED` payment; history is the placement then the stored changes in order; the serialized queue item and detail hold exactly the contract keys at every level and no customer identity key. 4 tests.

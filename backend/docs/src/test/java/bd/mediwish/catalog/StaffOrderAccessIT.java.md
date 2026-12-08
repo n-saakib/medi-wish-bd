@@ -1,0 +1,11 @@
+# `StaffOrderAccessIT.java`
+
+Source: [`src/test/java/bd/mediwish/catalog/StaffOrderAccessIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/StaffOrderAccessIT.java)
+
+Ticket 34 IT-34-04 (R1, tags `integration`, `regression`):
+
+- **Projection (C3).** For an account Order whose owner has an email, a saved address and another Order, the detail, queue and confirm answers contain no owner user id, username, email, saved-address label or line, other Order, placement id or request fingerprint (nor the profile mobile when it differs from the delivery mobile); Admin's bodies equal Moderator's.
+- **Actors (C10).** Customer and Delivery Person get `403` and anonymous `401` on all three routes, with no write. A Moderator demoted through `PUT /api/admin/users/{id}/roles` gets `401` on the next call; signed in again as Customer, `403`.
+- **No widened access (C11).** A Moderator still gets `403` on pricing, Discount reads and creates, and user administration.
+- **Route inventory (V3).** The handler paths under `/api/staff/orders` are exactly `POST …/notification-status` and the three Ticket 34 routes.
+- **Logs (4.6).** After reads, a bad query, a Tracking Number as id, stale and successful confirms, the captured output holds the status log line but no Order id, Tracking Number or delivery value.

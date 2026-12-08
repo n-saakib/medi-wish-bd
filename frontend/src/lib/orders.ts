@@ -3,11 +3,13 @@ import { keys, safeText } from './addresses';
 import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
 import type { SessionClient } from './session';
 
-export type OrderListItem = { id: string; trackingNumber: string; status: 'PLACED'; placedAt: string; total: string };
+/** An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`). */
+export type OrderStatus = 'PLACED' | 'CONFIRMED';
+export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
 export type OrderDetail = {
-  id: string; trackingNumber: string; status: 'PLACED'; paymentMethod: 'COD'; placedAt: string;
+  id: string; trackingNumber: string; status: OrderStatus; paymentMethod: 'COD'; placedAt: string;
   lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress;
 };
 /** A guest's tracked Order (Ticket 30 plan D11): Ticket 33's detail without the internal `id`. */
@@ -28,23 +30,25 @@ export function isOrderId(value: unknown): value is string {
   return typeof value === 'string' && orderIdPattern.test(value);
 }
 
-const isCount = (value: unknown, minimum = 0): value is number =>
+export const isCount = (value: unknown, minimum = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
-const isInstant = (value: unknown): value is string =>
+/** An ISO-8601 instant of at most 40 characters that `Date.parse` reads. */
+export const isInstant = (value: unknown): value is string =>
   boundedText(value, maxTimestampLength) && !Number.isNaN(Date.parse(value));
-const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
+export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
+export const isOrderStatus = (value: unknown): value is OrderStatus => value === 'PLACED' || value === 'CONFIRMED';
 
-/** A list page (plan §4.2): exact keys, at most `size` items, each `PLACED` with a 2-decimal total; otherwise undefined. */
+/** A list page (plan §4.2): exact keys, at most `size` items, each with a known status and a 2-decimal total; otherwise undefined. */
 export function projectOrderPage(body: unknown): OrderPage | undefined {
   if (!keys(body, ['items', 'page', 'size', 'totalItems']) || !isCount(body.page) || !isCount(body.size, 1)
     || !isCount(body.totalItems) || !Array.isArray(body.items) || body.items.length > body.size) return undefined;
   const items: OrderListItem[] = [];
   for (const item of body.items) {
     if (!keys(item, ['id', 'trackingNumber', 'status', 'placedAt', 'total']) || !isOrderId(item.id)
-      || !isTrackingNumber(item.trackingNumber) || item.status !== 'PLACED' || !isInstant(item.placedAt) || !isMoney(item.total)) {
+      || !isTrackingNumber(item.trackingNumber) || !isOrderStatus(item.status) || !isInstant(item.placedAt) || !isMoney(item.total)) {
       return undefined;
     }
-    items.push({ id: item.id, trackingNumber: item.trackingNumber, status: 'PLACED', placedAt: item.placedAt, total: item.total });
+    items.push({ id: item.id, trackingNumber: item.trackingNumber, status: item.status, placedAt: item.placedAt, total: item.total });
   }
   return { items, page: body.page, size: body.size, totalItems: body.totalItems };
 }
@@ -56,7 +60,8 @@ function projectLine(line: unknown): OrderLine | undefined {
   return { name: line.name, saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal };
 }
 
-function projectDelivery(value: unknown): CheckoutAddress | undefined {
+/** An Order's own delivery snapshot: exact keys, safe bounded text and an 11-digit mobile; otherwise undefined. */
+export function projectDelivery(value: unknown): CheckoutAddress | undefined {
   if (!keys(value, ['recipientName', 'mobile', 'addressLine', 'city']) || !safeText(value.recipientName, 100)
     || typeof value.mobile !== 'string' || !/^[0-9]{11}$/.test(value.mobile) || !safeText(value.addressLine, 200)
     || !safeText(value.city, 60)) return undefined;
@@ -65,9 +70,9 @@ function projectDelivery(value: unknown): CheckoutAddress | undefined {
 
 const trackedOrderKeys = ['trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'];
 
-/** The checks shared by both detail views: `PLACED` and `COD` only, 1–50 stored lines, then summary and delivery. */
+/** The checks shared by both detail views: a known status (`PLACED` or `CONFIRMED`), `COD` only, 1–50 stored lines, then summary and delivery. */
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
-  if (!isTrackingNumber(body.trackingNumber) || body.status !== 'PLACED' || body.paymentMethod !== 'COD'
+  if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status) || body.paymentMethod !== 'COD'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
   const lines = body.lines.map(projectLine);
@@ -75,12 +80,12 @@ function projectOrderContents(body: Record<string, unknown>): TrackedOrder | und
   const delivery = projectDelivery(body.delivery);
   if (lines.some((line) => !line) || !summary || !delivery) return undefined;
   return {
-    trackingNumber: body.trackingNumber, status: 'PLACED', paymentMethod: 'COD', placedAt: body.placedAt,
+    trackingNumber: body.trackingNumber, status: body.status, paymentMethod: 'COD', placedAt: body.placedAt,
     lines: lines as OrderLine[], summary, delivery,
   };
 }
 
-/** An Order's details (plan §4.3): exact keys, `PLACED` and `COD` only, 1–50 stored lines; otherwise undefined. */
+/** An Order's details (plan §4.3): exact keys, a known status, `COD` only, 1–50 stored lines; otherwise undefined. */
 export function projectOrderDetail(body: unknown): OrderDetail | undefined {
   if (!keys(body, ['id', ...trackedOrderKeys]) || !isOrderId(body.id)) return undefined;
   const order = projectOrderContents(body);

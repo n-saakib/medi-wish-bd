@@ -1,0 +1,240 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useSession } from '../auth/SessionProvider';
+import { useSessionRedirect } from '../auth/sessionRedirect';
+import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { formatTaka } from '../lib/catalog';
+import { formatDateTime } from '../lib/dateTime';
+import {
+  confirmStaffOrder, loadStaffOrderDetail, type StaffOrderDetail as Order, type StaffOrderDetailResult,
+} from '../lib/staffOrders';
+import { Alert } from '../shell/Alert';
+import { trapFocus } from '../shell/trapFocus';
+
+/** What the last confirm attempt left to say; a load or confirm failure is shown with **Try again** instead. */
+type Notice = 'confirmed' | 'stale' | 'wentThrough';
+
+/**
+ * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed. The view
+ * is keyed by session and Order id, so an answer for an earlier session or Order is never shown.
+ */
+export function StaffOrderDetail() {
+  const session = useSession();
+  const t = useTranslations('staffOrders');
+  const { orderId } = useParams<{ orderId: string }>();
+  useSessionRedirect('staff');
+  if (!session.profile || session.staff !== true || session.signingOut) {
+    return session.restoring ? <p role="status" className="muted">{t('loadingDetail')}</p> : null;
+  }
+  return <DetailView key={`${session.generation}:${orderId}`} orderId={orderId} username={session.profile.username} />;
+}
+
+/** Whether `error` may hide a committed confirm: no answer, an unreadable answer or a server failure (plan §7.3). */
+function uncertain(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status === 0 || error.code === 'INVALID_RESPONSE' || error.status >= 500;
+}
+
+function DetailView({ orderId, username }: { orderId: string; username: string }) {
+  const t = useTranslations('staffOrders');
+  const errors = useTranslations('errors');
+  const { authenticatedFetch } = useSession();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
+  const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [pending, setPending] = useState(false);
+  // True while a **Try again** reload is in flight: Confirm order is hidden so a late reload can't overwrite a confirm.
+  const [reloading, setReloading] = useState(false);
+  const pendingRef = useRef(false);
+  // Set when a confirm outcome places focus itself; the dialog's later, queued `close` event then leaves focus alone.
+  const outcomeFocusRef = useRef(false);
+  const ordersLink = useRef<HTMLAnchorElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    let current = true;
+    loadStaffOrderDetail({ authenticatedFetch }, orderId).then(
+      (loaded) => { if (current) { setResult(loaded); setReloading(false); } },
+      (reason: unknown) => { if (current) { setFailure(errorMessageKey(reason)); setReloading(false); } },
+    );
+    return () => { current = false; };
+  }, [authenticatedFetch, orderId, attempt]);
+
+  // The breadcrumb's Orders link is the first node of every view, so **Try again** can move focus to it before its
+  // own button unmounts.
+  function retry() {
+    ordersLink.current?.focus();
+    setFailure(null);
+    setNotice(null);
+    setReloading(true);
+    setAttempt((value) => value + 1);
+  }
+  function closeDialog() {
+    if (!pendingRef.current) dialog.current?.close();
+  }
+
+  /**
+   * Sends one confirm. A `409` (always `STALE_UPDATE`, plan D7) or an uncertain failure closes the dialog and reloads:
+   * Confirmed by this user after an uncertain failure went through; Confirmed otherwise is stale; still Placed keeps
+   * the failure, whose **Try again** only reloads. Other refusals keep the page and show the failure.
+   */
+  async function confirm(order: Order) {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    setNotice(null);
+    setFailure(null);
+    let outcome: { order?: StaffOrderDetailResult; notice?: Notice; failure?: ErrorMessageKey } = {};
+    try {
+      outcome = { order: { kind: 'found', order: await confirmStaffOrder({ authenticatedFetch }, order.id, order.version) },
+        notice: 'confirmed' };
+    } catch (reason) {
+      const stale = reason instanceof ApiError && reason.code === 'STALE_UPDATE';
+      if (reason instanceof ApiError && reason.status === 404) outcome = { order: { kind: 'notFound' } };
+      else if (!stale && !uncertain(reason)) outcome = { failure: errorMessageKey(reason) };
+      else {
+        try {
+          const reloaded = await loadStaffOrderDetail({ authenticatedFetch }, order.id);
+          const confirmedBy = reloaded.kind === 'found' && reloaded.order.status === 'CONFIRMED'
+            ? reloaded.order.history.findLast((entry) => entry.status === 'CONFIRMED')?.actor ?? null : undefined;
+          outcome = { order: reloaded };
+          if (stale) outcome.notice = 'stale';
+          else if (confirmedBy === undefined) outcome.failure = errorMessageKey(reason);
+          else outcome.notice = confirmedBy === username ? 'wentThrough' : 'stale';
+        } catch (reloadReason) {
+          outcome = { failure: errorMessageKey(stale ? reloadReason : reason) };
+        }
+      }
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
+    outcomeFocusRef.current = true;
+    dialog.current?.close();
+    if (outcome.order) setResult(outcome.order);
+    if (outcome.notice) setNotice(outcome.notice);
+    if (outcome.failure) setFailure(outcome.failure);
+    // Success removes Confirm order; the heading keeps focus in the page. Alerts take focus themselves.
+    if (outcome.notice === 'confirmed') heading.current?.focus();
+  }
+
+  const order = result?.kind === 'found' ? result.order : null;
+  const breadcrumb = <nav className="breadcrumb storefront-breadcrumb" aria-label={t('breadcrumb')}>
+    <Link ref={ordersLink} href="/staff/orders">{t('title')}</Link>
+    {order && <><span aria-hidden="true">/</span><span className="mono">{order.trackingNumber}</span></>}
+  </nav>;
+  const failureAlert = failure && <div className="cart-error">
+    <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>
+    <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>
+  </div>;
+
+  if (result?.kind === 'notFound') return <>{breadcrumb}<NotFound /></>;
+  if (!order) return <>
+    {breadcrumb}
+    <h1>{t('detailTitle')}</h1>
+    {failureAlert || <p role="status" className="muted">{t('loadingDetail')}</p>}
+  </>;
+  return <>
+    {breadcrumb}
+    <div className="page-head">
+      <div>
+        <div className="row">
+          <h1 ref={heading} tabIndex={-1} className="mono">{order.trackingNumber}</h1>
+          <span className={order.status === 'CONFIRMED' ? 'chip chip-info' : 'chip'}>{t(`status.${order.status}`)}</span>
+          {order.review === 'PENDING' && <span className="chip chip-warn">{t('review.PENDING')}</span>}
+          {order.orderType === 'GUEST' && <span className="chip">{t('type.GUEST')}</span>}
+        </div>
+        <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
+      </div>
+      {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
+        onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
+    </div>
+    {failureAlert}
+    {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
+    {notice === 'stale' && <Alert tone="warn" urgent focusOnShow>{t('stale')}</Alert>}
+    {notice === 'wentThrough' && <Alert tone="success" urgent focusOnShow>{t('confirmWentThrough')}</Alert>}
+    <OrderContent order={order} />
+    {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
+      aria-describedby="confirm-order-body" onKeyDown={trapFocus}
+      onCancel={(event) => { if (pendingRef.current) event.preventDefault(); }}
+      onClose={() => { if (!pendingRef.current && !outcomeFocusRef.current) confirmButton.current?.focus(); }}>
+      <div className="stack">
+        <h2 id="confirm-order-title">{t('dialogTitle')}</h2>
+        <p id="confirm-order-body">{t('dialogBody')}</p>
+        <div className="row">
+          <button type="button" className="btn btn-secondary" disabled={pending} onClick={closeDialog}>{t('cancel')}</button>
+          <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void confirm(order)}>
+            {t('confirm')}</button>
+        </div>
+      </div>
+    </dialog>}
+  </>;
+}
+
+function NotFound() {
+  const t = useTranslations('staffOrders');
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return <>
+    <h1 ref={heading} tabIndex={-1}>{t('notFoundTitle')}</h1>
+    <p>{t('notFound')}</p>
+  </>;
+}
+
+/** The Order's lines and totals, then its delivery snapshot, payment and history behind closed disclosures (D17). */
+function OrderContent({ order }: { order: Order }) {
+  const t = useTranslations('staffOrders');
+  const currency = useTranslations('storefront')('currency');
+  const taka = (amount: string) => formatTaka(amount, currency);
+  const { delivery, summary } = order;
+  return <>
+    <section className="card" aria-label={t('productsLabel')}>
+      <div className="card-body">
+        {order.lines.map((line, index) => <div key={index} className="line-item no-thumb">
+          <div>
+            <strong>{line.name}</strong>
+            {line.requiresReview && <> <span className="chip chip-warn">{t('requiresReview')}</span></>}
+            {line.genericName && <div className="meta">{line.genericName}</div>}
+            <div className="meta">{t('lineMeta', { saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: taka(line.unitPrice) })}</div>
+          </div>
+          <div className="right"><strong>{taka(line.lineTotal)}</strong></div>
+        </div>)}
+      </div>
+      <div className="card-foot totals">
+        <div><span>{t('items')}</span><span>{taka(summary.items)}</span></div>
+        {summary.saving !== '0.00' && <div className="save"><span>{t('saving')}</span><span>{taka(summary.saving)}</span></div>}
+        <div><span>{t('delivery')}</span><span>{taka(summary.deliveryFee)}</span></div>
+        <div className="grand"><span>{t('total')}</span><span>{taka(summary.total)}</span></div>
+      </div>
+    </section>
+    <details className="card card-pad order-more">
+      <summary className="strong">{t('deliveryDetails')}</summary>
+      <dl className="dl mt-16">
+        <dt>{t('recipient')}</dt><dd>{delivery.recipientName}</dd>
+        <dt>{t('mobile')}</dt><dd>{delivery.mobile}</dd>
+        <dt>{t('address')}</dt><dd>{delivery.addressLine}</dd>
+        <dt>{t('city')}</dt><dd>{delivery.city}</dd>
+      </dl>
+    </details>
+    <details className="card card-pad order-more">
+      <summary className="strong">{t('payment')}</summary>
+      <p className="mt-16 mb-0">{t('paymentState')}</p>
+    </details>
+    <details className="card card-pad order-more">
+      <summary className="strong">{t('history')}</summary>
+      <ol className="timeline small mt-16">
+        {order.history.map((entry, index) => <li key={index}>
+          <time dateTime={entry.at}>{t(`historyEntry.${entry.status}`, {
+            time: formatDateTime(entry.at), actor: entry.actor ?? t('formerStaff'),
+          })}</time>
+        </li>)}
+      </ol>
+    </details>
+  </>;
+}

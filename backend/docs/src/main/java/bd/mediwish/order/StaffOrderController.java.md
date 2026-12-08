@@ -1,0 +1,13 @@
+# `StaffOrderController.java`
+
+Source: [`src/main/java/bd/mediwish/order/StaffOrderController.java`](../../../../../../../src/main/java/bd/mediwish/order/StaffOrderController.java)
+
+The three Ticket 34 staff routes (contract 4.1 to 4.5), registered only in a servlet web application:
+
+| Route | Access | Answer |
+| --- | --- | --- |
+| `GET /api/staff/orders?status=&page=` | Moderator, Admin | `200` queue page |
+| `GET /api/staff/orders/{orderId}` | Moderator, Admin | `200` detail |
+| `POST /api/staff/orders/{orderId}/confirm` | Moderator, Admin (Bearer command) | `200` updated detail |
+
+The queue hands the whole query map to `StaffOrderRequests.queue`. The detail and the confirm parse the raw path segment first, so a malformed id is the same `404 NOT_FOUND` as an unknown one, before the body is read or any query runs. The confirm `consumes` JSON only (another `Content-Type` is `415`), reads the body as a `JsonNode` for `StaffOrderRequests.confirmVersion`, and passes the principal's `userId` as the audit actor. `RequestCorrelationFilter` adds `no-store` and `X-Request-ID`; no cookie is set. No log statement. Covered by `StaffOrderControllerTest` (U-B5) and the ITs.
