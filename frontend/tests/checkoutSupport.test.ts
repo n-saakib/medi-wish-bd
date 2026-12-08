@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import type { APIRequest, Request } from '@playwright/test';
+import type { APIRequest, APIRequestContext, Request } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  amountAfter, checkoutCopy, checkoutRouteOf, checkoutRoutes, checkoutTotal, containmentPattern, expectPlacementBody,
+  amountAfter, checkoutCopy, checkoutRouteOf, checkoutRoutes, checkoutTotal, containmentPattern, csrfToken, expectPlacementBody,
   guestPasswordPattern, illustrativeDeliveryFee, isDeliveryFeeRequest, isGuestBindingRequest, isPlacementRequest, moneyPlus,
   orderIdOf, orderScopeSql, parseStoredPlacement, placeGuestOrderThroughApi, secretForms, trackingNumberPattern,
 } from './browser/checkoutSupport';
@@ -178,5 +178,39 @@ describe('Ticket 33 checkout helpers', () => {
     expect(http.get).toHaveBeenCalledWith(`${apiUrl}/api/auth/csrf`);
     expect(post, 'nothing is posted after a failed step').not.toHaveBeenCalled();
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Ticket 30 checkout helpers', () => {
+  const answer = (status: number, body: unknown = null, headers: Record<string, string> = {}) => ({
+    status: () => status, url: () => `${apiUrl}/x`, json: async () => body, text: async () => JSON.stringify(body ?? ''),
+    headers: () => ({ 'cache-control': 'no-store', 'x-request-id': 'request-1', 'content-type': 'application/json', ...headers }),
+  });
+
+  it('reads the CSRF token of the context and fails on any other status than 200', async () => {
+    const get = vi.fn(async () => answer(200, { csrfToken: 'synthetic-token' }));
+    expect(await csrfToken({ get } as unknown as APIRequestContext)).toBe('synthetic-token');
+    expect(get).toHaveBeenCalledWith(`${apiUrl}/api/auth/csrf`);
+    const refused = vi.fn(async () => answer(403, { code: 'ACCESS_DENIED' }));
+    await expect(csrfToken({ get: refused } as unknown as APIRequestContext)).rejects.toThrow();
+  });
+
+  it('returns the placement\'s placedAt with the Tracking Number and password, posting with one CSRF token', async () => {
+    const quote = { lines: [], summary: { items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 },
+      pricedOn: '2026-12-08' };
+    const http = {
+      get: vi.fn(async () => answer(200, { csrfToken: 'synthetic-token' })),
+      fetch: vi.fn(async () => answer(200, quote)),
+      post: vi.fn()
+        .mockResolvedValueOnce(answer(204))
+        .mockResolvedValueOnce(answer(201, { order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' })),
+      dispose: vi.fn(async () => undefined),
+    };
+    const placed = await placeGuestOrderThroughApi({ request: { newContext: async () => http } as unknown as APIRequest }, [],
+      { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'House 1', city: 'Dhaka' });
+    expect(placed).toEqual({ trackingNumber: 'MW-7K3Q-92XD', password: 'H4F7-PQ2M-X9QZ', placedAt: placedOrder.placedAt });
+    const headers = http.post.mock.calls.map((call) => (call[1] as { headers: Record<string, string> }).headers['X-XSRF-TOKEN']);
+    expect(headers).toEqual(['synthetic-token', 'synthetic-token']);
+    expect(http.dispose).toHaveBeenCalledTimes(1);
   });
 });

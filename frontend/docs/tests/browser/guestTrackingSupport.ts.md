@@ -1,0 +1,13 @@
+# `tests/browser/guestTrackingSupport.ts`
+
+Source: [`../../../tests/browser/guestTrackingSupport.ts`](../../../tests/browser/guestTrackingSupport.ts)
+
+Shared helpers of the Ticket 30 guest Order tracking specs; not a spec. It is independent of production code, so a contract drift fails here. It builds on `checkoutSupport.ts` (`csrfToken`, `placeGuestOrderThroughApi`, `storedOrders`), `orderHistorySupport.ts` (`detailUi`, `expectOrderDetail`, `orderDetailKeys`, `orderHistoryCopy`), `cartSupport.ts`, `accountRecoverySupport.ts`, `profileSupport.ts`, `storefrontSupport.ts` and `testApi.ts`.
+
+- **Contract:** `guestTrackingRoutes`, `guestAccessCookieName`/`guestAccessCookiePath`, `guestTokenAudience`, `guestTokenType`, `guestTokenClaimKeys`, `guestAccessLifetimeSeconds`, `trackedOrderKeys`, `lookupAttemptLimit` (5) and `guestTrackingCopy` (plan §7.5 strings).
+- **Checks (pure):** `expectTrackedOrder(body, stored, placedAt)` reuses `expectOrderDetail` with a placeholder id and requires the exact keys without `id`; `setCookies`, `accessCookiesSet`, `expectOpened` (`204`, empty body, one cookie with the planned attributes), `expectSameRefusal(responses, {status, code}, absent)` and `tokenPayload` (decodes the signed token's claims for the key check).
+- **API:** `trackingApi(http)` with `lookup(body, {csrf, contentType})`, `current(query)`, `end({csrf})` and `raw`; `accessCookie(context)`.
+- **Database:** `unknownTrackingNumber`, `credentialVersion`, `bumpCredentialVersion`, `rotateGuestCredential` and `userCount`, scoped by the run's schema and a checked Tracking Number.
+- **Requests and pages:** `isLookupRequest`, `isCurrentRequest`, `isEndRequest`, `trackingResponseWhere`; `browserStoreText`, `trackingUi`, `mainTrackingLinks`, `guestPromptLink`, `trackOrder` (`TrackAnswer`), `expectTracked`, `expectRefusedTrack`, `expectTrackedView`, `expectEmptyForm`, `expectAccessNotice`, `endTracking` and `placeGuestOrderInBrowser` (`BrowserPlacement`, a guest checkout through the UI returning the Tracking Number, password and placement request).
+
+Assertion messages name the step or key, never the value; comparisons of passwords, cookies and bodies are booleans. Unit checks: [`tests/guestTrackingSupport.test.ts`](../guestTrackingSupport.test.ts.md). Written test-first on 2026-12-08.

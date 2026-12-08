@@ -283,6 +283,8 @@ describe('startTestApi', () => {
     // Ticket 25: the API refuses to start without a Delivery Fee; the run sets only the illustrative one.
     expect(illustrativeDeliveryFee).toBe('17.25');
     expect(env?.APP_CHECKOUT_DELIVERY_FEE).toBe(illustrativeDeliveryFee);
+    // Ticket 30: the run's one client address shares the guest lookup limiter, so its per-client bucket is raised.
+    expect(env?.APP_GUEST_ORDERS_LOOKUP_PER_CLIENT).toBe('1000');
     expect(directory).toBe(path.join(String(env?.APP_STORAGE_LOCAL_ROOT), String(env?.APP_STORAGE_NAMESPACE)));
     expect(env?.[testStorageVariable]).toBeUndefined();
     const capture = process.env[testNotificationCaptureVariable];

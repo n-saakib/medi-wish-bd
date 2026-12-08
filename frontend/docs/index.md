@@ -602,6 +602,24 @@ Browser, helper and integration tests for the signed-in Order history and Order 
 | `tests/orders.integration.test.ts` | [Order history against the real API](tests/orders.integration.test.ts.md) — anonymous `401`, placed Order listed and read, unknown id `404` |
 | `docs/ticket-33-e2e.md` | [ticket-33-e2e.md](ticket-33-e2e.md) — coverage map, commands and verification record |
 
+## Ticket 30 guest Order tracking acceptance tests
+
+Browser, helper and integration tests for viewing one guest Order by Tracking Number and password (`/track`, `/track/order`, `/api/guest-orders/lookup` and `/current`), written test-first on 2026-12-08 before the feature. `checkoutSupport.ts` exports `csrfToken` and returns `placedAt`, `testApi.ts` raises the per-client lookup limit, `matrix.spec.ts` walks `/track`, E2E-25-01 checks the placed view has no tracking link and E2E-33-01 checks the **Track it here** prompt (rows above). Coverage, commands and status: [ticket-30-e2e.md](ticket-30-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/guestTrackingSupport.test.ts` | [tests/guestTrackingSupport.test.ts](tests/guestTrackingSupport.test.ts.md) — unit checks of the contract, body, cookie, refusal and token checks, the API client, matchers and SQL helpers |
+| `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — tracking contract, checks, API client, SQL helpers, matchers and page helpers, not a spec |
+| `tests/browser/guestTrackingPages.spec.ts` | [tests/browser/guestTrackingPages.spec.ts](tests/browser/guestTrackingPages.spec.ts.md) — E2E-30-01, 02, 04 |
+| `tests/browser/guestTrackingApi.spec.ts` | [tests/browser/guestTrackingApi.spec.ts](tests/browser/guestTrackingApi.spec.ts.md) — E2E-30-03 API contract |
+| `tests/browser/guestTrackingRegression.spec.ts` | [tests/browser/guestTrackingRegression.spec.ts](tests/browser/guestTrackingRegression.spec.ts.md) — E2E-30-10, 15, 16, 17 |
+| `tests/browser/guestTrackingSecurity.spec.ts` | [tests/browser/guestTrackingSecurity.spec.ts](tests/browser/guestTrackingSecurity.spec.ts.md) — E2E-30-11–14 |
+| `tests/browser/guestTrackingSmoke.spec.ts` | [tests/browser/guestTrackingSmoke.spec.ts](tests/browser/guestTrackingSmoke.spec.ts.md) — E2E-30-20 smoke |
+| `tests/browser/guestTrackingA11y.spec.ts` | [tests/browser/guestTrackingA11y.spec.ts](tests/browser/guestTrackingA11y.spec.ts.md) — E2E-30-21 accessibility and layout |
+| `tests/browser/guestTrackingDemo.spec.ts` | [tests/browser/guestTrackingDemo.spec.ts](tests/browser/guestTrackingDemo.spec.ts.md) — E2E-30-30 opt-in demonstration |
+| `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — mismatch, open, read without `id`, end |
+| `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
+
 ## Ticket 23 guest cart implementation
 
 The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add** on every Product card, the Product page quantity form, the header cart link and `/cart`, priced only by `POST /api/cart/quote` ([flow](code-architecture.md#ticket-23-guest-cart-flow)). Sign-out clears the cart; an expired session keeps it.

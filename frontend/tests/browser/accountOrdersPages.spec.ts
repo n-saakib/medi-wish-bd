@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import { formatDateTime, recordPage } from './accountRecoverySupport';
 import { AddressApi, addressEdit, syntheticAddress } from './addressSupport';
 import { createCategory, expect, getProduct, token, updateProduct } from './catalogSupport';
@@ -17,6 +18,7 @@ import {
   historyResponseWhere, historyUi, openOrdersFromAccount, orderHistoryCopy, orderHistoryRoutes, orderSnapshot,
   seedAccountOrders, type OrderSnapshot,
 } from './orderHistorySupport';
+import { guestPromptLink, guestTrackingCopy, guestTrackingRoutes } from './guestTrackingSupport';
 import { ProfileApi, syntheticFullName, syntheticMobile, urlScanText } from './profileSupport';
 import { word } from './searchSupport';
 import { openStorefront, storefront, taka } from './storefrontSupport';
@@ -32,6 +34,12 @@ import { apiUrl } from './testApi';
  * no **My orders** link and `/account/orders` answers 404.
  */
 const t5 = (...extra: string[]) => ({ tag: ['@t33', '@t33-T5', ...extra] });
+
+/** My orders shows "Ordered as a guest? **Track it here**" with the link to `/track` (Ticket 30 plan §7.4). */
+async function expectGuestPrompt(page: Page): Promise<void> {
+  await expect(historyUi(page).main, 'the guest prompt line (Ticket 30)').toContainText(guestTrackingCopy.guestPrompt);
+  await expect(guestPromptLink(page)).toHaveAttribute('href', guestTrackingRoutes.formPage);
+}
 
 test.describe('E2E-33-01 history holds only signed-in Orders', () => {
   test('E2E-33-01 I1: the history holds only Orders placed while signed in, across a later registration with the guest mobile',
@@ -84,6 +92,7 @@ test.describe('E2E-33-01 history holds only signed-in Orders', () => {
         await expect(history.startShopping).toHaveAttribute('href', '/');
         await expect(history.rows).toHaveCount(0);
         await expect(history.pager).toHaveCount(0);
+        await expectGuestPrompt(page);
         await keepPageText();
       });
 
@@ -104,6 +113,7 @@ test.describe('E2E-33-01 history holds only signed-in Orders', () => {
         await expect(page).toHaveURL(orderHistoryRoutes.listPage);
         await expectHistoryResponse(await listed, { page: 0 });
         await expect(history.rowLink(a1), 'A1 is listed').toBeVisible();
+        await expectGuestPrompt(page);
         await keepPageText();
       });
 
