@@ -436,6 +436,8 @@ Bugs found (both in the test helper `tests/browser/staffOrdersSupport.ts`; no fe
 | `npx playwright test --grep "@t34\|@t30"` (Chrome and Edge) | **59 passed, 5 skipped** (demo cases without `MEDI_WISH_DEMO_DIR`, Chrome-only cases on Edge). A first attempt stopped at API start-up because the IT run's `-Dspring-boot.repackage.skip=true` had left a thin jar; rebuilt with `package` (environment block) |
 | `npm run verify` | lint, typecheck, 94 unit files / 2,302 tests, build passed |
 
+**Post-merge sanity on `dev` (2026-12-08, merge `3554184`, jar rebuilt with `mvnw -o -q -DskipTests package`).** `npx playwright test --grep "E2E-34-20"`: 2 passed (Chrome 4.2 s, Edge 2.8 s). With an API started through `startTestApi` (throwaway 55433 schema, `MEDI_WISH_API_URL` set): `npx vitest run --project integration tests/staffOrders.integration.test.ts` 2 passed (ran, not skipped); `npm run probe` `{"liveness":"up","readiness":"up"}`. The API was stopped and its role, schema and folders removed.
+
 ## Open items for the implementation plan
 
 Settled by plan §4, §7, §8.4 and the 2026-12-08 owner answers: routes, query keys, `415 INVALID_REQUEST` for a non-JSON confirm, size 20, sort, component-state tabs, `409 STALE_UPDATE` for every refused confirm (no `ORDER_STATUS_CONFLICT`, plan D7), the native dialog without a checkbox, one Admin/Moderator projection, a generic detail document title (no Tracking Number), the not-found view for a malformed id, status text only for the Customer, `ORDER_CONFIRMED` as email only, the review copy. Nothing is still open.
