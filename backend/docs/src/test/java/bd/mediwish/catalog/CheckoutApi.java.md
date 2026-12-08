@@ -9,3 +9,5 @@ Ticket 30 adds guest tracking helpers: `lookupGuest(trackingNumber, password)` (
 Ticket 44 adds `STAFF_GUEST_SEARCH` and `staffGuestSearch(actor, body)`: the raw `POST /api/staff/guest-orders/search` answer for a Map or a raw JSON string.
 
 Ticket 45 adds `regenerateGuestPassword(actor, orderId, body)`: the raw `POST /api/staff/orders/{id}/guest-password` answer for a path segment and a body sent as given, so malformed ids and raw JSON can be sent.
+
+Ticket 32: `placed` requires exactly `order, replayed, guestPassword, passwordEmail` (boolean) on a new guest `201`; helpers `sendPasswordEmail`, `passwordEmail` (the three-key body), `passwordEmailOffered` (the options read) and `setPasswordEmail` (the Admin PUT).

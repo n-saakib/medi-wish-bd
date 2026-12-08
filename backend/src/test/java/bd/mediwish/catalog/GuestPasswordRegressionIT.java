@@ -123,7 +123,9 @@ class GuestPasswordRegressionIT {
                         .flatMap(path -> info.getMethodsCondition().getMethods().stream()
                                 .map(method -> method.name() + " " + path)))
                 .collect(Collectors.toSet());
-        assertThat(routes).containsExactly(ROUTE);
+        // Ticket 32 adds the guest's own send of a just-shown password and the Admin option; neither resets a password.
+        assertThat(routes).containsExactlyInAnyOrder(ROUTE, "POST /api/checkout/guest-orders/password-email",
+                "GET /api/admin/settings/guest-password-email", "PUT /api/admin/settings/guest-password-email");
 
         var guest = placeGuest(checkout, List.of(line(product, 1)), mobile());
         var orders = checkout.fingerprint();

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  checkoutTotal, isUnknownOutcome, loadDeliveryFee, openGuestCheckout, placeAccountOrder, placeGuestOrder,
-  projectPlacedOrder, type PlacementBody,
+  checkoutTotal, isUnknownOutcome, loadDeliveryFee, loadGuestCheckoutOptions, openGuestCheckout, placeAccountOrder,
+  placeGuestOrder, projectPasswordEmailResult, projectPlacedOrder, sendGuestPasswordEmail, type PlacementBody,
 } from '../src/lib/checkout';
 import { apiErrorResponse, apiRoutes } from './fakeApi';
 
@@ -56,7 +56,7 @@ describe('checkout requests (U-F1)', () => {
   });
 
   it('posts the guest placement body exactly, with CSRF and the cookie', async () => {
-    const api = apiRoutes({ '/api/checkout/guest-orders': () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 }) });
+    const api = apiRoutes({ '/api/checkout/guest-orders': () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false }, { status: 201 }) });
     const result = await placeGuestOrder('csrf-1', guestBody, { baseUrl, fetch: api.fetch });
     const [request] = api.requests;
     expect(request.method).toBe('POST');
@@ -66,12 +66,20 @@ describe('checkout requests (U-F1)', () => {
     const sent = await request.text();
     expect(sent).toBe(JSON.stringify(guestBody));
     expect(sent).not.toMatch(/"price"|"name"|discount|saleUnit|seen/i);
-    expect(result).toEqual({ kind: 'placed', order, guestPassword: 'ABCD-EFGH-JKMN' });
+    expect(result).toEqual({ kind: 'placed', order, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false });
+  });
+
+  it('adds the optional checkout email as a top-level key and reads passwordEmail beside the password (Ticket 32)', async () => {
+    const api = apiRoutes({ '/api/checkout/guest-orders': () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: true }, { status: 201 }) });
+    const withEmail = { ...guestBody, email: 'sana@example.test' };
+    const result = await placeGuestOrder('csrf-1', withEmail, { baseUrl, fetch: api.fetch });
+    expect(JSON.parse(await api.requests[0].text())).toEqual(withEmail);
+    expect(result).toEqual({ kind: 'placed', order, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: true });
   });
 
   it('places an account Order through the Bearer request only, without CSRF or a guest fallback on 401', async () => {
     const session = accountSession(() => Response.json({ order, replayed: false }, { status: 201 }));
-    await expect(placeAccountOrder(session, accountBody)).resolves.toEqual({ kind: 'placed', order, guestPassword: null });
+    await expect(placeAccountOrder(session, accountBody)).resolves.toEqual({ kind: 'placed', order, guestPassword: null, passwordEmail: false });
     expect(session.calls).toHaveLength(1);
     expect(session.calls[0].path).toBe('/api/user/me/orders');
     expect(session.calls[0].init.method).toBe('POST');
@@ -124,7 +132,7 @@ describe('checkout requests (U-F1)', () => {
 });
 
 describe('projectPlacedOrder (U-F2)', () => {
-  const guestNew = { order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' };
+  const guestNew = { order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: true };
 
   it('accepts a guest 201 with a password and an account 201 or replay without one', () => {
     expect(projectPlacedOrder(guestNew, { guest: true, status: 201 })?.guestPassword).toBe('ABCD-EFGH-JKMN');
@@ -137,6 +145,18 @@ describe('projectPlacedOrder (U-F2)', () => {
     expect(projectPlacedOrder(guestNew, { guest: false, status: 201 })).toBeUndefined();
     expect(projectPlacedOrder({ order, replayed: false }, { guest: true, status: 201 })).toBeUndefined();
     expect(projectPlacedOrder({ ...guestNew, guestPassword: 'abcd-efgh-jkmn' }, { guest: true, status: 201 })).toBeUndefined();
+  });
+
+  it('requires a boolean passwordEmail exactly beside the guest password (Ticket 32 D5b)', () => {
+    expect(projectPlacedOrder(guestNew, { guest: true, status: 201 })?.passwordEmail).toBe(true);
+    expect(projectPlacedOrder({ ...guestNew, passwordEmail: false }, { guest: true, status: 201 })?.passwordEmail).toBe(false);
+    expect(projectPlacedOrder({ order, replayed: false }, { guest: false, status: 201 })?.passwordEmail).toBe(false);
+    const withoutFlag: Record<string, unknown> = { ...guestNew };
+    delete withoutFlag.passwordEmail;
+    expect(projectPlacedOrder(withoutFlag, { guest: true, status: 201 })).toBeUndefined();
+    expect(projectPlacedOrder({ ...guestNew, passwordEmail: 'true' }, { guest: true, status: 201 })).toBeUndefined();
+    expect(projectPlacedOrder({ order, replayed: true, passwordEmail: false }, { guest: true, status: 200 })).toBeUndefined();
+    expect(projectPlacedOrder({ order, replayed: false, passwordEmail: false }, { guest: false, status: 201 })).toBeUndefined();
   });
 
   it('rejects a mismatched replay flag, a bad Tracking Number, status, method, time or money', () => {
@@ -166,5 +186,52 @@ describe('checkoutTotal (U-F3)', () => {
   it('refuses a value that is not a 2-decimal money string', () => {
     expect(() => checkoutTotal('1.5', '0.00')).toThrow();
     expect(() => checkoutTotal('-1.00', '0.00')).toThrow();
+  });
+});
+
+describe('guest password email requests (Ticket 32)', () => {
+  const commandId = '0b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e';
+  const command = { commandId, trackingNumber: 'MW-7K3Q-92XD', password: 'ABCD-EFGH-JKMN' };
+
+  it('reads the checkout options anonymously and refuses anything but a boolean', async () => {
+    let body: unknown = { passwordEmail: true };
+    const api = apiRoutes({ '/api/checkout/options': () => Response.json(body) });
+    await expect(loadGuestCheckoutOptions(undefined, { baseUrl, fetch: api.fetch })).resolves.toEqual({ passwordEmail: true });
+    expect([api.requests[0].method, api.requests[0].credentials]).toEqual(['GET', 'omit']);
+    for (const bad of [{ passwordEmail: 'true' }, {}, [], null]) {
+      body = bad;
+      await expect(loadGuestCheckoutOptions(undefined, { baseUrl, fetch: api.fetch })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
+
+  it('posts exactly the three keys with CSRF and the cookie, and reads the outcome', async () => {
+    const api = apiRoutes({
+      '/api/checkout/guest-orders/password-email': () => Response.json({ commandId: commandId.toUpperCase(), outcome: 'SENT', replayed: false }),
+    });
+    const result = await sendGuestPasswordEmail('csrf-1', { ...command, email: 'other@example.test' } as typeof command,
+      { baseUrl, fetch: api.fetch });
+    const [request] = api.requests;
+    expect([request.method, request.credentials, request.headers.get('X-XSRF-TOKEN'), request.headers.get('Content-Type')])
+      .toEqual(['POST', 'include', 'csrf-1', 'application/json']);
+    expect(await request.text()).toBe(JSON.stringify(command));
+    expect(result).toEqual({ commandId: commandId.toUpperCase(), outcome: 'SENT', replayed: false });
+  });
+
+  it('keeps only the code and status of a refusal', async () => {
+    const api = apiRoutes({ '/api/checkout/guest-orders/password-email': () => apiErrorResponse(409, 'PASSWORD_EMAIL_UNAVAILABLE') });
+    const reason = await sendGuestPasswordEmail('csrf', command, { baseUrl, fetch: api.fetch }).catch((error: unknown) => error);
+    expect(reason).toMatchObject({ code: 'PASSWORD_EMAIL_UNAVAILABLE', status: 409 });
+    expect(isUnknownOutcome(reason)).toBe(false);
+  });
+
+  it('projects the send answer strictly', () => {
+    const answer = { commandId, outcome: 'UNKNOWN', replayed: true };
+    expect(projectPasswordEmailResult(answer, commandId)).toEqual(answer);
+    expect(projectPasswordEmailResult({ ...answer, outcome: 'SENDING' }, commandId)).toBeUndefined();
+    expect(projectPasswordEmailResult({ ...answer, email: 'a@example.test' }, commandId)).toBeUndefined();
+    expect(projectPasswordEmailResult({ ...answer, replayed: 'no' }, commandId)).toBeUndefined();
+    expect(projectPasswordEmailResult({ outcome: 'SENT', replayed: false }, commandId)).toBeUndefined();
+    expect(projectPasswordEmailResult(answer, '1b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e')).toBeUndefined();
+    expect(projectPasswordEmailResult([], commandId)).toBeUndefined();
   });
 });

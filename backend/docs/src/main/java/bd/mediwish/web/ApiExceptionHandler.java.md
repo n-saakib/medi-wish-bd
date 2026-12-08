@@ -57,3 +57,5 @@ Ticket 33 maps `bd.mediwish.order.OrderNotFoundException` to 404 NOT_FOUND with 
 Ticket 26 reuses the same `OrderNotFoundException` mapping for no Order with the requested Tracking Number on the staff notification status read; the Tracking Number is not echoed. Status parsing failures reuse InvalidRequestException (400 INVALID_REQUEST).
 
 Ticket 30 adds no mapping: guest Order lookups reuse `InvalidRequestException` (`400 INVALID_REQUEST`), `AuthenticationFailedException` (`401 AUTHENTICATION_FAILED`, identical for an unknown Tracking Number, a wrong password and an account Order), `TooManyAttemptsException` (`429 TOO_MANY_ATTEMPTS`) and `AuthenticationRequiredException` (`401 AUTHENTICATION_REQUIRED` for a missing, invalid, expired or revoked access cookie). No new code or message.
+
+Ticket 32 maps `PasswordEmailUnavailableException` to `409 PASSWORD_EMAIL_UNAVAILABLE`. The send otherwise reuses `AuthenticationFailedException` (401), `TooManyAttemptsException` (429), `RecoveryCommandConflictException` (`409 ID_CONFLICT`) and `InvalidRequestException` (400).

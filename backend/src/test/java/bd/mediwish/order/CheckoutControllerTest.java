@@ -1,6 +1,10 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
+import bd.mediwish.auth.RecoveryCommandConflictException;
+import bd.mediwish.auth.TooManyAttemptsException;
+import bd.mediwish.settings.StoreSettingsService;
 import bd.mediwish.testsupport.TestAuthSettings;
 import bd.mediwish.user.AccountClosingException;
 import bd.mediwish.user.UserProfile;
@@ -36,7 +40,10 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Ticket 25 U-B20 and U-B21: the four checkout routes over a mocked service (contract 4.1 to 4.4). */
+/**
+ * Ticket 25 U-B20 and U-B21: the four checkout routes over a mocked service (contract 4.1 to 4.4); Ticket 32 U1: the
+ * {@code passwordEmail} flag, the options read and the guest password email command (plan D5, D6, D10).
+ */
 class CheckoutControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String BINDING = "AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB";
@@ -45,6 +52,8 @@ class CheckoutControllerTest {
             new BigDecimal("17.25"), new BigDecimal("206.25"));
     private final UUID owner = UUID.randomUUID();
     private final CheckoutService checkout = mock(CheckoutService.class);
+    private final StoreSettingsService settings = mock(StoreSettingsService.class);
+    private final GuestPasswordEmailService passwordEmail = mock(GuestPasswordEmailService.class);
     private MockMvc mvc;
 
     @BeforeEach
@@ -55,7 +64,8 @@ class CheckoutControllerTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
         mvc = WebTestFixtures.catalogMvc(new CheckoutController(checkout, new DeliveryFee("17.25"),
-                new GuestCheckoutCookie(TestAuthSettings.properties(true), new SecureRandom()), JSON));
+                new GuestCheckoutCookie(TestAuthSettings.properties(true), new SecureRandom()), settings, passwordEmail,
+                JSON));
     }
 
     @AfterEach
@@ -67,20 +77,24 @@ class CheckoutControllerTest {
     @Test
     void newOrdersAnswer201ReplaysAnswer200AndOnlyANewGuestOrderShowsThePassword() throws Exception {
         when(checkout.placeForGuest(eq(GuestCheckoutCookie.hash(BINDING)), any()))
-                .thenReturn(PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ"), PlacementOutcome.replayed(ORDER));
+                .thenReturn(PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ", true),
+                        PlacementOutcome.replayed(ORDER), PlacementOutcome.createdForGuest(ORDER, "H4F7-PQ2M-X9QZ", false));
         when(checkout.placeForAccount(eq(owner), any()))
                 .thenReturn(PlacementOutcome.created(ORDER), PlacementOutcome.replayed(ORDER));
 
         JsonNode created = json(perform(guest(body())), 201, false);
-        assertThat(created.propertyNames()).containsExactly("order", "replayed", "guestPassword");
+        assertThat(created.propertyNames()).containsExactly("order", "replayed", "guestPassword", "passwordEmail");
         assertThat(created.get("order").toString()).isEqualTo("{\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\","
                 + "\"paymentMethod\":\"COD\",\"placedAt\":\"2026-12-06T09:15:30.123456Z\",\"summary\":{\"items\":\"189.00\","
                 + "\"saving\":\"6.00\",\"deliveryFee\":\"17.25\",\"total\":\"206.25\"}}");
         assertThat(created.get("replayed").booleanValue()).isFalse();
         assertThat(created.get("guestPassword").asString()).isEqualTo("H4F7-PQ2M-X9QZ");
+        assertThat(created.get("passwordEmail").isBoolean()).isTrue();
+        assertThat(created.get("passwordEmail").booleanValue()).isTrue();
         JsonNode guestReplay = json(perform(guest(body())), 200, false);
         assertThat(guestReplay.propertyNames()).containsExactly("order", "replayed");
         assertThat(guestReplay.get("replayed").booleanValue()).isTrue();
+        assertThat(json(perform(guest(body())), 201, false).get("passwordEmail").booleanValue()).isFalse();
 
         JsonNode account = json(perform(account(body())), 201, false);
         assertThat(account.propertyNames()).containsExactly("order", "replayed");
@@ -142,6 +156,70 @@ class CheckoutControllerTest {
         envelope(perform(account(body())), 409, "ACCOUNT_CLOSING", messages.getString("error.ACCOUNT_CLOSING"));
         assertThat(messages.getString("error.PLACEMENT_CONFLICT"))
                 .isEqualTo("This order request was already used with different details.");
+    }
+
+    // Ticket 32 U1 (D5a)
+    @Test
+    void theOptionsReadAnswersTheCurrentSetting() throws Exception {
+        when(settings.guestPasswordEmailEnabled()).thenReturn(false, true);
+        assertThat(json(perform(get("/api/checkout/options")), 200, false).toString())
+                .isEqualTo("{\"passwordEmail\":false}");
+        assertThat(json(perform(get("/api/checkout/options")), 200, false).toString())
+                .isEqualTo("{\"passwordEmail\":true}");
+        verifyNoInteractions(checkout, passwordEmail);
+    }
+
+    // Ticket 32 U1 (D6, D7, D10)
+    @Test
+    void thePasswordEmailCommandNeedsTheBindingTakesNoAddressAndAnswersTheOutcome() throws Exception {
+        var commandId = UUID.fromString("0b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e");
+        when(passwordEmail.send(eq(GuestCheckoutCookie.hash(BINDING)), any(), any()))
+                .thenReturn(new GuestPasswordEmailService.Result(commandId, "SENT", false),
+                        new GuestPasswordEmailService.Result(commandId, "UNKNOWN", true))
+                .thenThrow(new PasswordEmailUnavailableException(), new AuthenticationFailedException(),
+                        new TooManyAttemptsException(), new RecoveryCommandConflictException());
+
+        JsonNode sent = json(perform(send(sendBody())), 200, false);
+        assertThat(sent.toString()).isEqualTo("{\"commandId\":\"0b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e\","
+                + "\"outcome\":\"SENT\",\"replayed\":false}");
+        var captured = org.mockito.ArgumentCaptor.forClass(GuestPasswordEmailRequests.Send.class);
+        org.mockito.Mockito.verify(passwordEmail).send(eq(GuestCheckoutCookie.hash(BINDING)), captured.capture(),
+                eq("127.0.0.1"));
+        assertThat(captured.getValue()).isEqualTo(new GuestPasswordEmailRequests.Send(commandId, "MW-7K3Q-92XD",
+                "Q7NB3XKF8MPA"));
+        assertThat(json(perform(send(sendBody())), 200, false).toString()).isEqualTo("{\"commandId\":"
+                + "\"0b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e\",\"outcome\":\"UNKNOWN\",\"replayed\":true}");
+        var messages = ResourceBundle.getBundle("messages");
+        envelope(perform(send(sendBody())), 409, "PASSWORD_EMAIL_UNAVAILABLE",
+                messages.getString("error.PASSWORD_EMAIL_UNAVAILABLE"));
+        envelope(perform(send(sendBody())), 401, "AUTHENTICATION_FAILED", null);
+        envelope(perform(send(sendBody())), 429, "TOO_MANY_ATTEMPTS", null);
+        envelope(perform(send(sendBody())), 409, "ID_CONFLICT", null);
+
+        org.mockito.Mockito.clearInvocations(passwordEmail);
+        for (String bad : new String[] {"", "{", "{}", sendBody().replace("}", ",\"email\":\"a@example.com\"}"),
+                sendBody().replace("}", ",\"to\":\"a@example.com\"}"), sendBody().replace("0b7d4c1e-", "x")}) {
+            envelope(perform(send(bad)), 400, "INVALID_REQUEST", null);
+        }
+        // The binding is checked before the body is read.
+        for (String any : new String[] {sendBody(), "", "{"}) {
+            envelope(perform(post("/api/checkout/guest-orders/password-email").contentType(MediaType.APPLICATION_JSON)
+                    .content(any)), 403, "ACCESS_DENIED", null);
+        }
+        assertThat(perform(post("/api/checkout/guest-orders/password-email")
+                .cookie(new Cookie(GuestCheckoutCookie.NAME, BINDING)).contentType(MediaType.TEXT_PLAIN)
+                .content(sendBody())).getStatus()).isEqualTo(415);
+        verifyNoInteractions(passwordEmail, checkout);
+    }
+
+    private static String sendBody() {
+        return "{\"commandId\":\"0b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e\",\"trackingNumber\":\"MW-7K3Q-92XD\","
+                + "\"password\":\"Q7NB-3XKF-8MPA\"}";
+    }
+
+    private static RequestBuilder send(String body) {
+        return post("/api/checkout/guest-orders/password-email").cookie(new Cookie(GuestCheckoutCookie.NAME, BINDING))
+                .contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
     private static String body() {

@@ -33,6 +33,11 @@ final class GuestOrderRequests {
         if (node == null || !node.isObject() || !KEYS.equals(Set.copyOf(node.propertyNames()))) {
             throw new InvalidRequestException();
         }
+        return pair(node);
+    }
+
+    /** The normalized {@code trackingNumber} and {@code password} of an object whose keys the caller has checked. */
+    static Lookup pair(JsonNode node) {
         String trackingNumber = TrackingNumbers.normalize(text(node, "trackingNumber"));
         String password = text(node, "password");
         // Non-ASCII is refused before upper-casing, as for the Tracking Number.
@@ -42,7 +47,7 @@ final class GuestOrderRequests {
         return new Lookup(trackingNumber, canonical);
     }
 
-    private static JsonNode read(byte[] body, ObjectMapper json) {
+    static JsonNode read(byte[] body, ObjectMapper json) {
         if (body == null || body.length == 0) throw new InvalidRequestException();
         try {
             return json.readTree(body);
@@ -51,7 +56,7 @@ final class GuestOrderRequests {
         }
     }
 
-    private static String text(JsonNode body, String name) {
+    static String text(JsonNode body, String name) {
         JsonNode value = body.get(name);
         if (value == null || !value.isString()) throw new InvalidRequestException();
         return value.stringValue();

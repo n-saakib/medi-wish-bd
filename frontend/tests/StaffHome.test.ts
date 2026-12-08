@@ -164,3 +164,10 @@ it.each(['ADMIN', 'MODERATOR'])('lists Orders and Guest orders first for %s, and
   expect(links.some((link) => link.getAttribute('href') === '/admin/users')).toBe(role === 'ADMIN');
   expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Orders');
 });
+it.each(['ADMIN', 'MODERATOR'])('links Store settings only for an Admin (Ticket 32 D13): %s', async (role) => {
+  const { page } = await renderStaffHome({
+    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
+  });
+  const link = page.querySelector('nav[aria-label="Staff pages"] a[href="/admin/settings"]');
+  expect(link?.textContent ?? null).toBe(role === 'ADMIN' ? 'Store settings' : null);
+});

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   amountAfter, checkoutCopy, checkoutRouteOf, checkoutRoutes, checkoutTotal, containmentPattern, csrfToken, expectPlacementBody,
   guestPasswordPattern, illustrativeDeliveryFee, isDeliveryFeeRequest, isGuestBindingRequest, isPlacementRequest, moneyPlus,
-  orderIdOf, orderScopeSql, parseStoredPlacement, placeGuestOrderThroughApi, secretForms, trackingNumberPattern,
+  orderIdOf, orderScopeSql, parseStoredPlacement, placeGuestOrderInContext, placeGuestOrderThroughApi, secretForms,
+  syntheticRecipient, trackingNumberPattern,
 } from './browser/checkoutSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
@@ -59,7 +60,7 @@ describe('Ticket 25 checkout helpers', () => {
   });
 
   it('accepts a guest 201 with a password and a replay without one', () => {
-    const created = expectPlacementBody({ order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' },
+    const created = expectPlacementBody({ order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ', passwordEmail: false },
       { status: 201, guest: true });
     expect(created.order.trackingNumber).toBe('MW-7K3Q-92XD');
     expect(expectPlacementBody({ order: placedOrder, replayed: true }, { status: 200, guest: true }).replayed).toBe(true);
@@ -72,12 +73,28 @@ describe('Ticket 25 checkout helpers', () => {
     expect(() => expectPlacementBody({ order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' },
       { status: 201, guest: false })).toThrow();
     expect(() => expectPlacementBody({ order: placedOrder, replayed: false }, { status: 201, guest: true })).toThrow();
+    expect(() => expectPlacementBody({ order: placedOrder, replayed: false, passwordEmail: false }, { status: 201, guest: true }))
+      .toThrow();
     expect(() => expectPlacementBody({ order: { ...placedOrder, summary: { ...placedOrder.summary, deliveryFee: '60.00', total: '249.00' } },
       replayed: false }, { status: 201, guest: false })).toThrow();
     expect(() => expectPlacementBody({ order: { ...placedOrder, summary: { ...placedOrder.summary, total: '206.26' } },
       replayed: false }, { status: 201, guest: false })).toThrow();
     expect(() => expectPlacementBody({ order: { ...placedOrder, recipientName: 'x' }, replayed: false },
       { status: 201, guest: false })).toThrow();
+  });
+
+  it('requires the Ticket 32 boolean passwordEmail beside the password, and only there', () => {
+    const guest = { order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' };
+    expect(expectPlacementBody({ ...guest, passwordEmail: true }, { status: 201, guest: true, passwordEmail: true }).passwordEmail)
+      .toBe(true);
+    expect(() => expectPlacementBody(guest, { status: 201, guest: true }), 'a guest 201 without it').toThrow();
+    expect(() => expectPlacementBody({ ...guest, passwordEmail: 'true' }, { status: 201, guest: true }), 'a string').toThrow();
+    expect(() => expectPlacementBody({ ...guest, passwordEmail: false }, { status: 201, guest: true, passwordEmail: true }),
+      'another value than expected').toThrow();
+    expect(() => expectPlacementBody({ order: placedOrder, replayed: true, passwordEmail: true }, { status: 200, guest: true }),
+      'on a replay').toThrow();
+    expect(() => expectPlacementBody({ order: placedOrder, replayed: false, passwordEmail: false }, { status: 201, guest: false }),
+      'on an account answer').toThrow();
   });
 
   it('parses the stored placement exactly as stored and never echoes a malformed value', () => {
@@ -91,6 +108,7 @@ describe('Ticket 25 checkout helpers', () => {
   it('builds escaped ILIKE patterns only for token-like values', () => {
     expect(containmentPattern('H4F7-PQ2M-X9QZ')).toBe('%H4F7-PQ2M-X9QZ%');
     expect(containmentPattern('a_b.c')).toBe('%a\\_b.c%');
+    expect(containmentPattern('guest.ab12@example.test'), 'a synthetic checkout email (Ticket 32)').toBe('%guest.ab12@example.test%');
     for (const value of ['abc', "x'; DROP TABLE orders; --", 'a%b', 'a b']) {
       expect(() => containmentPattern(value), value).toThrow('token-like');
     }
@@ -203,7 +221,7 @@ describe('Ticket 30 checkout helpers', () => {
       fetch: vi.fn(async () => answer(200, quote)),
       post: vi.fn()
         .mockResolvedValueOnce(answer(204))
-        .mockResolvedValueOnce(answer(201, { order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' })),
+        .mockResolvedValueOnce(answer(201, { order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ', passwordEmail: false })),
       dispose: vi.fn(async () => undefined),
     };
     const placed = await placeGuestOrderThroughApi({ request: { newContext: async () => http } as unknown as APIRequest }, [],
@@ -212,5 +230,48 @@ describe('Ticket 30 checkout helpers', () => {
     const headers = http.post.mock.calls.map((call) => (call[1] as { headers: Record<string, string> }).headers['X-XSRF-TOKEN']);
     expect(headers).toEqual(['synthetic-token', 'synthetic-token']);
     expect(http.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Ticket 32 checkout helpers', () => {
+  const answer = (status: number, body: unknown = null) => ({
+    status: () => status, url: () => `${apiUrl}/x`, json: async () => body, text: async () => JSON.stringify(body ?? ''),
+    headers: () => ({ 'cache-control': 'no-store', 'x-request-id': 'request-1', 'content-type': 'application/json' }),
+  });
+  const quote = { lines: [], summary: { items: '0.00', saving: '0.00', availableLines: 0, unavailableLines: 0 }, pricedOn: '2026-12-09' };
+  const recipient = { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'House 1', city: 'Dhaka' };
+  const placementBody = (post: ReturnType<typeof vi.fn>) =>
+    JSON.parse((post.mock.calls[1][1] as { data: string }).data) as Record<string, unknown>;
+  const fakeContext = () => ({
+    get: vi.fn(async () => answer(200, { csrfToken: 'synthetic-token' })),
+    fetch: vi.fn(async () => answer(200, quote)),
+    post: vi.fn()
+      .mockResolvedValueOnce(answer(204))
+      .mockResolvedValueOnce(answer(201, { order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ', passwordEmail: true })),
+    dispose: vi.fn(async () => undefined),
+  });
+
+  it('builds a synthetic recipient without an email unless one is given', () => {
+    expect('email' in syntheticRecipient()).toBe(false);
+    expect(syntheticRecipient({ email: 'guest.ab12@example.test' }).email).toBe('guest.ab12@example.test');
+  });
+
+  it('sends the optional email as a top-level key and never inside the address', async () => {
+    const http = fakeContext();
+    await placeGuestOrderThroughApi({ request: { newContext: async () => http } as unknown as APIRequest }, [],
+      { ...recipient, email: 'in.address@example.test' } as typeof recipient, 'guest.ab12@example.test');
+    const body = placementBody(http.post);
+    expect(body.email).toBe('guest.ab12@example.test');
+    expect(body.address).toEqual(recipient);
+    expect(http.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends no email key when none is given, and places in a caller-held context without disposing it', async () => {
+    const http = fakeContext();
+    const placed = await placeGuestOrderInContext(http as unknown as APIRequestContext, 'synthetic-token', [], recipient);
+    expect('email' in placementBody(http.post)).toBe(false);
+    expect(placed.passwordEmail).toBe(true);
+    expect(http.get, 'the caller already holds the CSRF token').not.toHaveBeenCalled();
+    expect(http.dispose).not.toHaveBeenCalled();
   });
 });

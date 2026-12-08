@@ -5,11 +5,13 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalSession } from '../auth/SessionProvider';
 import { useAccountCart } from '../cart/accountCartStore';
-import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { errorMessageKey, type ApiClientOptions, type ErrorMessageKey } from '../lib/api';
 import { createAddress, loadAddresses, type AddressBook } from '../lib/addresses';
 import { formatTaka } from '../lib/catalog';
 import type { CartQuote } from '../lib/cartQuote';
-import type { CheckoutAddress, PlacementResult } from '../lib/checkout';
+import {
+  guestCsrfToken, isUnknownOutcome, sendGuestPasswordEmail, type CheckoutAddress, type PlacementResult,
+} from '../lib/checkout';
 import { Alert } from '../shell/Alert';
 
 type Props = {
@@ -22,13 +24,15 @@ type Props = {
   cartBefore?: CartQuote | null;
   /** Account only: the address typed for this placement, offered for the address book. Kept only in component state. */
   saveDraft?: CheckoutAddress | null;
+  /** Where the guest password email is sent (injected by tests, as `CheckoutView`'s). */
+  api?: ApiClientOptions;
 };
 
 /**
  * The "Order placed" view (plan §7.3), shown in place of the checkout form. The guest password of a new guest Order
  * lives only in this component's state: it goes when the page is hidden (`pagehide`) and when the view unmounts.
  */
-export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Props) {
+export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }: Props) {
   const t = useTranslations('checkout');
   const tStore = useTranslations('storefront');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -47,6 +51,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
   const trackingNumber = result.kind === 'conflict' ? result.trackingNumber : result.order.trackingNumber;
   const total = result.kind === 'conflict' ? null : result.order.summary.total;
   const already = result.kind !== 'placed';
+  const passwordEmail = result.kind === 'placed' && result.passwordEmail;
   const viewCart = cartBefore !== undefined && store.cart !== null && store.cart !== cartBefore && store.cart.lines.length > 0;
 
   // The status line is emptied first so that each copy is announced again, even of the same value.
@@ -88,6 +93,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
               <code>{password}</code>
               {copyButton(password, t('password'))}
             </div>
+            {passwordEmail && <PasswordEmail trackingNumber={trackingNumber} password={password} api={api} />}
           </>
         )}
         <p className="small muted mb-0" aria-live="polite">{copied ? t('copied', { label: copied }) : ''}</p>
@@ -99,6 +105,63 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null }: Pro
         {viewCart && <Link className="btn btn-secondary" href="/cart">{t('viewCart')}</Link>}
       </div>
     </main>
+  );
+}
+
+/** What the last send showed: `uncertain` is a lost or unreadable answer, retried with the same command id. */
+type EmailState = 'idle' | 'sent' | 'failed' | 'unknown' | 'uncertain' | 'unavailable';
+const emailAlerts = {
+  sent: { tone: 'success', key: 'emailSent' },
+  failed: { tone: 'warn', key: 'emailFailed' },
+  unknown: { tone: 'warn', key: 'emailUnknown' },
+  uncertain: { tone: 'warn', key: 'emailUnknown' },
+  unavailable: { tone: 'warn', key: 'emailUnavailable' },
+} as const;
+
+/**
+ * **Email it to me** (Ticket 32 plan D11): shown under the password while it is on screen and the Order may email it.
+ * One press sends the Tracking Number and password once to the Order's checkout email; the outcome replaces the button
+ * with one alert. FAILED and UNKNOWN offer **Try again** with a new command id, a lost answer with the same id (the
+ * API replays it); any refusal ends the offer. The password travels only in the request body.
+ */
+function PasswordEmail({ trackingNumber, password, api }: { trackingNumber: string; password: string; api?: ApiClientOptions }) {
+  const t = useTranslations('checkout');
+  const [state, setState] = useState<{ kind: EmailState; attempt: number }>({ kind: 'idle', attempt: 0 });
+  const [sending, setSending] = useState(false);
+  const flight = useRef(false);
+  const commandId = useRef<string | null>(null);
+
+  const send = async () => {
+    if (flight.current) return;
+    flight.current = true;
+    setSending(true);
+    let next: EmailState;
+    try {
+      commandId.current ??= crypto.randomUUID();
+      const sent = await sendGuestPasswordEmail(await guestCsrfToken(api),
+        { commandId: commandId.current, trackingNumber, password }, api);
+      next = sent.outcome === 'SENT' ? 'sent' : sent.outcome === 'FAILED' ? 'failed' : 'unknown';
+      commandId.current = null;
+    } catch (reason) {
+      next = isUnknownOutcome(reason) ? 'uncertain' : 'unavailable';
+      if (next === 'unavailable') commandId.current = null;
+    } finally {
+      flight.current = false;
+    }
+    setSending(false);
+    setState((previous) => ({ kind: next, attempt: previous.attempt + 1 }));
+  };
+
+  const alert = state.kind === 'idle' ? null : emailAlerts[state.kind];
+  const retryable = state.kind !== 'sent' && state.kind !== 'unavailable';
+  return (
+    <div className="stack-s">
+      {alert && <Alert key={state.attempt} tone={alert.tone} focusOnShow>{t(alert.key)}</Alert>}
+      {retryable && (
+        <button type="button" className="btn btn-secondary" disabled={sending} aria-busy={sending || undefined}
+          onClick={() => void send()}>{t(state.kind === 'idle' ? 'emailAction' : 'retry')}</button>
+      )}
+    </div>
   );
 }
 

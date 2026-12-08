@@ -11,3 +11,5 @@ Places one COD Order per placement identity `(scope, placementId)`; the scope is
 5. One `READ_COMMITTED` write. Account: User row lock, second lookup, `ACTIVE` check (`ACCOUNT_CLOSING`), stored cart equal to the requested lines as a map (`CHECKOUT_CHANGED`), saved address read by `(owner, id)` (`404`). Both modes then insert the Order with a new Tracking Number. Zero rows mean the placement's winner (answered from the second lookup) or a taken number (next number, at most five attempts, then `IllegalStateException`). Lines, the outbox row and, for an account, `CheckoutCart.empty` follow in the same transaction.
 
 `placedAt` is the injected Clock truncated to microseconds, so the answer equals the stored value. Nothing here logs.
+
+Ticket 32: the guest insert stores `request.email()` in `orders.guest_email`, and inside the same write the answer's `passwordEmail` is set when an email was given and [`StoreSettingsService`](../settings/StoreSettingsService.java.md) reports the option on (the settings read is skipped without an email). Account placements never read the option.

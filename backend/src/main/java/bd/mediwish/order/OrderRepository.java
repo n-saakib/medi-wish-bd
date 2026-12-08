@@ -27,10 +27,10 @@ class OrderRepository {
     private static final String INSERT_ORDER = """
             INSERT INTO orders (id, tracking_number, status, payment_method, customer_user_id, guest_binding_hash,
                 guest_password_verifier, placement_id, request_fingerprint, recipient_name, mobile, address_line, city,
-                items_total, saving_total, delivery_fee, original_total, priced_on, placed_at)
+                items_total, saving_total, delivery_fee, original_total, priced_on, placed_at, guest_email)
             VALUES (:id, :trackingNumber, 'PLACED', 'COD', CAST(:userId AS uuid), CAST(:bindingHash AS varchar),
                 CAST(:verifier AS varchar), :placementId, :fingerprint, :recipientName, :mobile, :addressLine, :city,
-                :items, :saving, :fee, :total, :pricedOn, :placedAt)
+                :items, :saving, :fee, :total, :pricedOn, :placedAt, CAST(:guestEmail AS varchar))
             ON CONFLICT DO NOTHING
             """;
     private static final String INSERT_LINES = """
@@ -57,9 +57,12 @@ class OrderRepository {
     /** A stored placement: the fingerprint it was placed with and what its answer shows. */
     record Placement(String fingerprint, PlacementOutcome.OrderSummary order) {}
 
-    /** The Order row to insert; the Tracking Number is chosen per attempt. {@code toString} leaves out personal data. */
+    /**
+     * The Order row to insert; the Tracking Number is chosen per attempt. {@code guestEmail} is the guest checkout email
+     * (Ticket 32), null for accounts. {@code toString} leaves out personal data.
+     */
     record NewOrder(UUID id, UUID userId, String bindingHash, String verifier, UUID placementId, String fingerprint,
-                    AddressFields address, CheckoutPricing.PricedOrder priced, Instant placedAt) {
+                    AddressFields address, CheckoutPricing.PricedOrder priced, Instant placedAt, String guestEmail) {
         @Override
         public String toString() {
             return "NewOrder[id=" + id + "]";
@@ -98,6 +101,7 @@ class OrderRepository {
                 .setParameter("total", priced.total())
                 .setParameter("pricedOn", priced.pricedOn())
                 .setParameter("placedAt", order.placedAt())
+                .setParameter("guestEmail", order.guestEmail())
                 .executeUpdate();
     }
 

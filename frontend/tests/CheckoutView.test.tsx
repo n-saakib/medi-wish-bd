@@ -40,6 +40,7 @@ let bindAnswer: Route;
 let csrfAnswer: Route;
 let feeAnswer: Route;
 let guestAnswer: Route;
+let optionsAnswer: Route;
 let guestBodies: unknown[];
 let api: ReturnType<typeof apiRoutes>;
 let server: ReturnType<typeof accountCartRoutes>;
@@ -60,10 +61,12 @@ beforeEach(() => {
   bindAnswer = () => new Response(null, { status: 204 });
   csrfAnswer = () => Response.json({ csrfToken: 'csrf' });
   feeAnswer = () => Response.json({ deliveryFee: '17.25' });
-  guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+  optionsAnswer = () => Response.json({ passwordEmail: false });
+  guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false }, { status: 201 });
   api = apiRoutes({
     '/api/auth/csrf': (request) => csrfAnswer(request),
     '/api/checkout/delivery-fee': (request) => feeAnswer(request),
+    '/api/checkout/options': (request) => optionsAnswer(request),
     '/api/cart/quote': cartQuoteRoute(() => catalog),
     '/api/checkout/guest-binding': (request) => bindAnswer(request),
     '/api/checkout/guest-orders': async (request) => {
@@ -254,7 +257,7 @@ describe('placement attempts (U-F8)', () => {
     expect(button.textContent).toBe('Placing order…');
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(button.disabled).toBe(true);
-    held.resolve(Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 }));
+    held.resolve(Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false }, { status: 201 }));
     await settle();
     expect(count('/api/checkout/guest-orders')).toBe(1);
     expect(count('/api/checkout/guest-binding')).toBe(1);
@@ -268,7 +271,7 @@ describe('placement attempts (U-F8)', () => {
     const id = stored()?.placementId;
     expect(id).toEqual(expect.any(String));
     expect(container.querySelector('.alert')?.textContent).toMatch(/Check/);
-    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false }, { status: 201 });
     await click(placeButton());
     expect((guestBodies[1] as { placementId: string }).placementId).toBe(id);
     expect(count('/api/checkout/guest-binding')).toBe(1);
@@ -450,7 +453,7 @@ describe('placement attempts (U-F8)', () => {
     expect(requiredElement<HTMLInputElement>(container, '#checkout-city').disabled).toBe(false);
     expect(placeButton()?.disabled).toBe(false);
     csrfAnswer = () => Response.json({ csrfToken: 'csrf' });
-    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false }, { status: 201 });
     await click(tryAgain());
     expect((guestBodies[1] as { placementId: string }).placementId).toBe(id);
     expect(count('/api/checkout/guest-binding')).toBe(1);
@@ -484,7 +487,7 @@ describe('placement answers (U-F9)', () => {
     const id = stored()?.placementId;
     expect(text()).toContain('New total ৳47.25');
     expect(requiredElement<HTMLInputElement>(container, '#checkout-addressLine').value).toBe(typed.addressLine);
-    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN' }, { status: 201 });
+    guestAnswer = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: false }, { status: 201 });
     await click(placeButton());
     expect(guestBodies[1]).toMatchObject({ placementId: id, expectedTotal: '47.25' });
   });
@@ -605,5 +608,85 @@ describe('after an Order (U-F10)', () => {
     held.resolve(apiErrorResponse(503, 'UNAVAILABLE'));
     await settle();
     expect(container.querySelector('a[href="/cart"]')).toBeNull();
+  });
+});
+
+describe('guest checkout email (Ticket 32 D12)', () => {
+  const emailInput = () => container.querySelector<HTMLInputElement>('#checkout-email');
+  const placedWithFlag = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: true }, { status: 201 });
+
+  it('reads the options once in guest mode and hides the field while the option is off', async () => {
+    await mountGuest();
+    expect(count('/api/checkout/options')).toBe(1);
+    expect(emailInput()).toBeNull();
+    expect(text()).not.toContain('Email (optional)');
+  });
+
+  it('never reads the options for an account checkout', async () => {
+    optionsAnswer = () => Response.json({ passwordEmail: true });
+    await mountAccount();
+    await click(container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[2]);
+    expect(paths()).not.toContain('/api/checkout/options');
+    expect(emailInput()).toBeNull();
+  });
+
+  it('shows the labelled optional field after City and sends a trimmed email only when given', async () => {
+    optionsAnswer = () => Response.json({ passwordEmail: true });
+    guestAnswer = placedWithFlag;
+    await mountGuest();
+    const input = emailInput()!;
+    expect([input.type, input.autocomplete, input.getAttribute('aria-describedby')]).toEqual(['email', 'email', 'checkout-email-hint']);
+    expect(requiredElement(container, 'label[for="checkout-email"]').textContent).toBe('Email (optional)');
+    expect(requiredElement(container, '#checkout-email-hint').textContent).toBe('Only used if you ask us to email your password.');
+    const ids = [...container.querySelectorAll('#checkout-form input')].map((item) => item.id);
+    expect(ids.indexOf('checkout-email')).toBe(ids.indexOf('checkout-city') + 1);
+    fill();
+    setInputValue(container, '#checkout-email', '  Sana@Example.test ');
+    await click(placeButton());
+    expect(guestBodies[0]).toMatchObject({ address: typed, email: 'Sana@Example.test' });
+    expect(Object.keys(guestBodies[0] as object).sort()).toEqual(['address', 'email', 'expectedTotal', 'lines', 'paymentMethod', 'placementId']);
+    expect([...container.querySelectorAll('button')].some((button) => button.textContent === 'Email it to me')).toBe(true);
+  });
+
+  it('omits the key when the field is blank', async () => {
+    optionsAnswer = () => Response.json({ passwordEmail: true });
+    await mountGuest();
+    fill();
+    setInputValue(container, '#checkout-email', '   ');
+    await click(placeButton());
+    expect(guestBodies).toHaveLength(1);
+    expect(guestBodies[0]).not.toHaveProperty('email');
+  });
+
+  it('marks an invalid email, focuses it after the recipient fields and sends nothing', async () => {
+    optionsAnswer = () => Response.json({ passwordEmail: true });
+    await mountGuest();
+    fill({ ...typed, mobile: '0170' });
+    setInputValue(container, '#checkout-email', 'a@');
+    await click(placeButton());
+    expect(document.activeElement).toBe(requiredElement(container, '#checkout-mobile'));
+    expect(emailInput()!.getAttribute('aria-invalid')).toBe('true');
+    fill(typed);
+    await click(placeButton());
+    expect(document.activeElement).toBe(emailInput());
+    expect(emailInput()!.getAttribute('aria-describedby')).toBe('checkout-email-hint checkout-email-error');
+    expect(requiredElement(container, '#checkout-email-error').textContent).toBe('Check this field.');
+    expect(count('/api/checkout/guest-binding') + count('/api/checkout/guest-orders')).toBe(0);
+    setInputValue(container, '#checkout-email', 'sana@example.test');
+    expect(emailInput()!.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it.each([
+    ['a rejected read', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['an error answer', () => apiErrorResponse(500, 'INTERNAL_ERROR')],
+  ] as [string, Route][])('hides the field after %s and places without an email key', async (_, answer) => {
+    optionsAnswer = answer;
+    await mountGuest();
+    expect(emailInput()).toBeNull();
+    fill();
+    await click(placeButton());
+    expect(guestBodies).toHaveLength(1);
+    expect(guestBodies[0]).not.toHaveProperty('email');
+    expect(requiredElement(container, 'h1').textContent).toBe('Order placed');
   });
 });

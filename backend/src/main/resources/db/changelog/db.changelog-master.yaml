@@ -1042,3 +1042,34 @@ databaseChangeLog:
                 CONSTRAINT uk_guest_password_regenerations_version UNIQUE (order_id, credential_version)
               );
               CREATE INDEX ix_guest_password_regenerations_order ON guest_password_regenerations (order_id, occurred_at);
+  - changeSet:
+      id: 032-guest-password-email
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE store_settings (
+                id SMALLINT PRIMARY KEY,
+                guest_password_email_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                updated_at TIMESTAMPTZ,
+                updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+                CONSTRAINT ck_store_settings_singleton CHECK (id = 1)
+              );
+              INSERT INTO store_settings (id) VALUES (1);
+              ALTER TABLE orders ADD COLUMN guest_email VARCHAR(254);
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_guest_email CHECK (customer_user_id IS NULL OR guest_email IS NULL);
+              CREATE TABLE guest_password_emails (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                credential_version INTEGER NOT NULL,
+                message_id CHAR(20) NOT NULL,
+                state VARCHAR(8) NOT NULL,
+                requested_at TIMESTAMPTZ NOT NULL,
+                completed_at TIMESTAMPTZ,
+                request_id VARCHAR(64),
+                CONSTRAINT uk_guest_password_emails_message UNIQUE (message_id),
+                CONSTRAINT ck_guest_password_emails_state CHECK (state IN ('SENDING', 'SENT', 'FAILED', 'UNKNOWN')),
+                CONSTRAINT ck_guest_password_emails_completed CHECK ((completed_at IS NULL) = (state = 'SENDING'))
+              );
+              CREATE INDEX ix_guest_password_emails_order ON guest_password_emails (order_id);

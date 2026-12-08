@@ -24,6 +24,8 @@ Only English is configured.
 
 **Ticket 25 strings.** `cart` adds `delivery`, `deliveryFailed`, `total` and `checkout` for the `/cart` summary. The new `checkout` namespace holds the page title, the guest sign-in prompt (rich text with a `<link>`), the Delivery and Payment section names, New address, Cash on Delivery, the Summary rows (`itemsCount` plural, `deliveryFee`, `total`, `youSave`), `placeOrder`/`placing` ("Placing order…"), `loadFailed`, `emptyUnavailable` (rich text linking to the cart), `closing`, `changed` (with the new total), `failed`, `retry`, and the Order placed view (`placed`, `payOnDelivery`, `saveTheseTitle`, `shownOnce`, `trackingNumber`, `password`, `copy` (visible text), `copyValue` ("Copy {label}", each Copy button's accessible name), `copied` ("{label} copied."), `alreadyPlaced`, `contactSupport`, `cartEmptied`, `continueShopping`, `viewCart`, `saveAddressPrompt`, `saveAddress`, `addressSaved`). No string interpolates a password or address.
 
+**Ticket 32 strings.** `checkout` adds the guest field `email` ("Email (optional)") and `emailHint`, and the Order placed send states `emailAction` ("Email it to me"), `emailSent`, `emailFailed`, `emailUnknown` and `emailUnavailable` (no string interpolates the password or an address). `staffHome.storeSettings` names the Admin link. The new `storeSettings` namespace holds `pageTitle`, `title`, `loading`, `loadFailed`, `retry`, `accessDenied` ("Only Admins can change store settings."), the `guestPasswordEmail` card `title`, `label` and `help`, `save` and `saved`.
+
 ## Verification
 
 Mounted tests assert catalog labels and bounded alerts. The production build resolves metadata and component keys. Ticket 11 browser checks assert the accepted copy and profile accessibility.

@@ -69,6 +69,7 @@ export function StaffHome() {
           <Link className="btn btn-secondary" href="/staff/guest-orders">{t('guestOrders')}</Link>
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/admin/users">{t('usersAndRoles')}</Link>}
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/staff/discounts">{t('discounts')}</Link>}
+          {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/admin/settings">{t('storeSettings')}</Link>}
           <Link className="btn btn-secondary" href="/staff/products">{t('products')}</Link>
           <Link className="btn btn-secondary" href="/staff/categories">{t('categories')}</Link>
         </nav>}

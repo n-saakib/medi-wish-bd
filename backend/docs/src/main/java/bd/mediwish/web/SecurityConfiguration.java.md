@@ -97,3 +97,7 @@ Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest`
 ## Ticket 45 guest password regeneration
 
 `STAFF_GUEST_PASSWORD` matches only `POST /api/staff/orders/{orderId}/guest-password`. It is its own matcher, not part of the reads or the confirm matcher. It is in `PROTECTED_ROUTES` (Bearer; a demoted Moderator answers `401`), `BEARER_COMMAND_ROUTES` (CSRF-exempt), the after-authorization 16 KiB body limit and `hasRole(MODERATOR)` (Admin through the hierarchy); Customer and Delivery Person get `403`, anonymous `401`. `GET` and other shapes stay deny-by-default. Covered by `GuestPasswordSecurityTest` and `StaffOrderSecurityTest`.
+
+## Ticket 32 guest password email and store settings
+
+`CHECKOUT_OPTIONS` (`GET /api/checkout/options`) is public beside `CHECKOUT_FEE`. `GUEST_CHECKOUT_COMMANDS` adds `POST /api/checkout/guest-orders/password-email`, so it is anonymous, CSRF-protected and under the pre-authorization 16 KiB body limit. `ADMIN_STORE_SETTINGS_READ` (`GET`) and `ADMIN_STORE_SETTINGS_COMMAND` (`PUT`) on `/api/admin/settings/guest-password-email` are in `PROTECTED_ROUTES` and `hasRole(ADMIN)` (Moderator, Customer, Delivery Person `403`; anonymous `401`); only the PUT is in `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the after-authorization body limit. Covered by `StoreSettingsSecurityTest` and `CheckoutSecurityTest`.

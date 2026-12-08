@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 25 real-HTTP checkout helper: listed Products, a browser guest session (CSRF pair and binding cookie), the two
  * placement routes, the Ticket 33 history reads, the Ticket 30 guest Order tracking routes, the Ticket 34 staff Order
- * routes, the Ticket 45 guest-password regeneration route and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of
+ * routes, the Ticket 45 guest-password regeneration route, the Ticket 32 checkout options, guest-password email and
+ * Admin option routes, and a row fingerprint of {@code orders}, {@code order_lines} and {@code outbox_events}. No checkout logic of
  * its own: expected totals come from the public price route plus the served Delivery Fee.
  */
 final class CheckoutApi {
@@ -38,6 +39,9 @@ final class CheckoutApi {
     static final String GUEST_PASSWORD = "[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}";
     static final String GUEST_LOOKUP = "/api/guest-orders/lookup";
     static final String GUEST_CURRENT = "/api/guest-orders/current";
+    static final String OPTIONS = "/api/checkout/options";
+    static final String PASSWORD_EMAIL = GUEST_ORDERS + "/password-email";
+    static final String STORE_SETTINGS = "/api/admin/settings/guest-password-email";
     private static final Pattern BINDING_COOKIE = Pattern.compile("MW_GUEST_CHECKOUT=([A-Za-z0-9_-]+);");
     private static final Pattern ACCESS_COOKIE = Pattern.compile("MW_GUEST_ORDER=([A-Za-z0-9_.-]+);");
 
@@ -93,6 +97,40 @@ final class CheckoutApi {
         var headers = csrfHeaders(guest.csrf(), guest.binding());
         headers.put("Content-Type", "application/json");
         return api.application().send("POST", GUEST_ORDERS, headers, encode(body));
+    }
+
+    /** Ticket 32: the raw send answer for a body (a Map, or a String sent as given) in the guest's checkout context. */
+    HttpResponse<String> sendPasswordEmail(Guest guest, Object body) throws Exception {
+        var headers = csrfHeaders(guest.csrf(), guest.binding());
+        headers.put("Content-Type", "application/json");
+        return api.application().send("POST", PASSWORD_EMAIL, headers,
+                body instanceof String text ? text : encode(body));
+    }
+
+    /** Ticket 32: the exact three-key send body, in contract order. */
+    static Map<String, Object> passwordEmail(UUID commandId, String trackingNumber, String password) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("commandId", commandId);
+        body.put("trackingNumber", trackingNumber);
+        body.put("password", password);
+        return body;
+    }
+
+    /** Ticket 32: the public checkout options read; exactly {@code passwordEmail}. */
+    boolean passwordEmailOffered() throws Exception {
+        var response = api.send("GET", OPTIONS, (CatalogTestApi.Actor) null, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+        var body = json(response);
+        assertThat(body.keySet()).containsExactly("passwordEmail");
+        return (Boolean) body.get("passwordEmail");
+    }
+
+    /** Ticket 32: the Admin turns the guest-password email option on or off; answers the stored value. */
+    void setPasswordEmail(boolean enabled) throws Exception {
+        var response = api.send("PUT", STORE_SETTINGS, admin, Map.of("enabled", enabled));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(json(response)).isEqualTo(Map.of("enabled", enabled));
     }
 
     /** Puts each line into the account cart, in order, through the real cart route. */
@@ -260,15 +298,16 @@ final class CheckoutApi {
 
     /**
      * A successful placement: the status, no cookie, and exactly {@code order}, {@code replayed} and, for a new guest
-     * Order only, {@code guestPassword}.
+     * Order only, {@code guestPassword} and the boolean {@code passwordEmail} (Ticket 32).
      */
     static Map<String, Object> placed(HttpResponse<String> response, int status, boolean guestPassword) {
         assertThat(response.statusCode()).as("placement status").isEqualTo(status);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
         if (guestPassword) {
-            assertThat(body.keySet()).containsExactly("order", "replayed", "guestPassword");
+            assertThat(body.keySet()).containsExactly("order", "replayed", "guestPassword", "passwordEmail");
             assertThat((String) body.get("guestPassword")).matches(GUEST_PASSWORD);
+            assertThat(body.get("passwordEmail")).isInstanceOf(Boolean.class);
         } else assertThat(body.keySet()).containsExactly("order", "replayed");
         assertThat(body.get("replayed")).isEqualTo(status == 200);
         var order = object(body.get("order"));

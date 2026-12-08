@@ -1,6 +1,7 @@
 package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
+import bd.mediwish.settings.StoreSettingsService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -25,7 +26,9 @@ import java.util.UUID;
 /**
  * Ticket 25 checkout routes: the public Delivery Fee, the guest binding, guest placement (binding cookie + CSRF) and
  * account placement (Bearer; the principal is the only owner input). A new Order answers {@code 201}, a replay
- * {@code 200}; only a new guest Order's answer holds the guest password.
+ * {@code 200}; only a new guest Order's answer holds the guest password, and beside it whether that password can be
+ * emailed ({@code passwordEmail}). Ticket 32 adds the public checkout options read and the guest password email
+ * command (binding cookie + CSRF), whose recipient is only ever the Order's stored checkout email.
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -33,20 +36,30 @@ class CheckoutController {
     private final CheckoutService checkout;
     private final DeliveryFee deliveryFee;
     private final GuestCheckoutCookie guestCookie;
+    private final StoreSettingsService settings;
+    private final GuestPasswordEmailService passwordEmail;
     private final ObjectMapper json;
 
     /** {@code json} is the application's mapper, the one Spring uses for {@code @RequestBody} on the account route. */
     CheckoutController(CheckoutService checkout, DeliveryFee deliveryFee, GuestCheckoutCookie guestCookie,
-                       ObjectMapper json) {
+                       StoreSettingsService settings, GuestPasswordEmailService passwordEmail, ObjectMapper json) {
         this.checkout = checkout;
         this.deliveryFee = deliveryFee;
         this.guestCookie = guestCookie;
+        this.settings = settings;
+        this.passwordEmail = passwordEmail;
         this.json = json;
     }
 
     @GetMapping("/api/checkout/delivery-fee")
     Map<String, String> deliveryFee() {
         return Map.of("deliveryFee", money(deliveryFee.current()));
+    }
+
+    /** Ticket 32 D5a: whether guest checkout offers the optional email field (the current Admin option). */
+    @GetMapping("/api/checkout/options")
+    Map<String, Boolean> options() {
+        return Map.of("passwordEmail", settings.guestPasswordEmailEnabled());
     }
 
     @PostMapping("/api/checkout/guest-binding")
@@ -62,6 +75,18 @@ class CheckoutController {
         String scope = guestCookie.requireScope(request);
         var placement = CheckoutRequests.parse(CheckoutRequest.Mode.GUEST, json(body));
         return answer(checkout.placeForGuest(scope, placement));
+    }
+
+    /**
+     * Ticket 32 D6: emails the newly displayed password of the caller's own guest Order. As for placement, the binding
+     * is checked before the body is read, so a missing binding answers {@code 403}.
+     */
+    @PostMapping(value = "/api/checkout/guest-orders/password-email", consumes = MediaType.APPLICATION_JSON_VALUE)
+    GuestPasswordEmailService.Result sendPasswordEmail(HttpServletRequest request,
+                                                       @RequestBody(required = false) byte[] body) {
+        String scope = guestCookie.requireScope(request);
+        var command = GuestPasswordEmailRequests.parse(body, json);
+        return passwordEmail.send(scope, command, request.getRemoteAddr());
     }
 
     @PostMapping(value = "/api/user/me/orders", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -96,7 +121,10 @@ class CheckoutController {
         var body = new LinkedHashMap<String, Object>();
         body.put("order", view);
         body.put("replayed", outcome.replayed());
-        if (outcome.guestPassword() != null) body.put("guestPassword", outcome.guestPassword());
+        if (outcome.guestPassword() != null) {
+            body.put("guestPassword", outcome.guestPassword());
+            body.put("passwordEmail", outcome.passwordEmail());
+        }
         return ResponseEntity.status(outcome.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(body);
     }
 

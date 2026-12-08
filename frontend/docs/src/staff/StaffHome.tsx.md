@@ -31,3 +31,7 @@ An **Orders** link to [`/staff/orders`](../staffOrders/StaffOrderList.tsx.md) is
 ## Ticket 44
 
 A **Guest orders** link to [`/staff/guest-orders`](../staffOrders/GuestOrderList.tsx.md) follows **Orders** for Admin and Moderator (`staffHome.guestOrders`).
+
+## Ticket 32
+
+A **Store settings** link to [`/admin/settings`](../admin/StoreSettings.tsx.md) follows Discounts for Admin only (`staffHome.storeSettings`).

@@ -654,6 +654,14 @@ E2E test plan for Admin and Moderator regenerating one guest Order's password af
 | `tests/browser/guestPasswordDemo.spec.ts` | [tests/browser/guestPasswordDemo.spec.ts](tests/browser/guestPasswordDemo.spec.ts.md) — E2E-45-30 opt-in demonstration |
 | `tests/staffGuestPassword.integration.test.ts` | [Guest password against the real API](tests/staffGuestPassword.integration.test.ts.md) — N-45-01 Customer `403`, regenerate, replay, not verified, bounded errors |
 
+## Ticket 32 guest password email acceptance tests
+
+E2E test plan for the optional immediate guest password email (Admin option on `/admin/settings`, the checkout **Email (optional)** field, **Email it to me** on the Order placed view): [ticket-32-e2e.md](ticket-32-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-32-e2e.md` | [ticket-32-e2e.md](ticket-32-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
+
 ## Ticket 34 staff Order review acceptance tests
 
 E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md). The specs, helpers and N-34-01 were written test-first on 2026-12-08; `notificationStatus.ts` (`awaitDeliveryState` event filter), `orderHistorySupport.ts` (`CONFIRMED`) and `staffRoles.spec.ts` (E2E-08-29 **Orders** link) changed with them.
@@ -868,3 +876,25 @@ The end-to-end test plan for support-assisted Customer recovery: an Admin recove
 | `tests/AccountRecoveryDialog.test.tsx` | [tests/AccountRecoveryDialog.test.tsx](tests/AccountRecoveryDialog.test.tsx.md) |
 | `tests/AccountRecoveryForm.test.tsx` | [tests/AccountRecoveryForm.test.tsx](tests/AccountRecoveryForm.test.tsx.md) |
 | `tests/accountRecovery.integration.test.ts` | [tests/accountRecovery.integration.test.ts](tests/accountRecovery.integration.test.ts.md) — real-backend recovery overview, check and completion (the Admin journey runs under the test API harness) |
+
+## Ticket 32 guest password email implementation
+
+Optional immediate guest password email (32.T3): an Admin turns the option on at `/admin/settings`; guest checkout then offers **Email (optional)**, and the Order placed view offers **Email it to me**, which sends the Tracking Number and password once to the checkout email ([flow](code-architecture.md#ticket-32-guest-password-email-flow)).
+
+| Project file | Documentation |
+| --- | --- |
+| `src/app/(staff)/admin/settings/page.tsx` | [`/admin/settings` route](src/app/(staff)/admin/settings/page.tsx.md) |
+| `src/admin/StoreSettings.tsx` | [Store settings page](src/admin/StoreSettings.tsx.md) — the guest order password email card |
+| `src/lib/storeSettings.ts` | [Store settings client](src/lib/storeSettings.ts.md) |
+| `src/lib/checkout.ts` | [Checkout client and projection](src/lib/checkout.ts.md) — options read, `email`, `passwordEmail`, send, `guestCsrfToken` |
+| `src/checkout/CheckoutView.tsx` | [Checkout view](src/checkout/CheckoutView.tsx.md) — guest **Email (optional)** field |
+| `src/checkout/OrderPlaced.tsx` | [Order placed view](src/checkout/OrderPlaced.tsx.md) — **Email it to me** and its states, `api` prop |
+| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Admin **Store settings** link |
+| `src/app/globals.css` | [Shared styles](src/app/globals.css.md) — `.check`, `.store-settings-foot` |
+| `messages/en.json` | [English strings](messages/en.json.md) — `checkout` email keys, `staffHome.storeSettings`, `storeSettings` namespace |
+| `tests/checkout.test.ts` | [Checkout client units](tests/checkout.test.ts.md) — Ticket 32 requests and projections |
+| `tests/storeSettings.test.ts` | [Store settings client units](tests/storeSettings.test.ts.md) |
+| `tests/StoreSettings.test.tsx` | [Store settings page units](tests/StoreSettings.test.tsx.md) |
+| `tests/CheckoutView.test.tsx` | [Checkout view units](tests/CheckoutView.test.tsx.md) — default options route, guest email field |
+| `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — **Email it to me** states |
+| `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — Store settings link |

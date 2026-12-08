@@ -171,7 +171,8 @@
       "DELIVERY_PERSON": "Delivery person"
     },
     "usersAndRoles": "Users and roles",
-    "discounts": "Discounts"
+    "discounts": "Discounts",
+    "storeSettings": "Store settings"
   },
   "profile": {
     "title": "Profile",
@@ -747,7 +748,14 @@
     "saveAddressPrompt": "Save this address to your address book?",
     "saveAddress": "Save address",
     "addressSaved": "Address saved.",
-    "myOrders": "My orders"
+    "myOrders": "My orders",
+    "email": "Email (optional)",
+    "emailHint": "Only used if you ask us to email your password.",
+    "emailAction": "Email it to me",
+    "emailSent": "We emailed your Tracking Number and password to the address you gave.",
+    "emailFailed": "We couldn't send the email. Your password still works; copy it before leaving.",
+    "emailUnknown": "We couldn't confirm the email was sent. Check your inbox; your password still works.",
+    "emailUnavailable": "Email isn't available for this order now. Copy your password before leaving."
   },
   "orders": {
     "title": "My orders",
@@ -916,5 +924,20 @@
       "note": "Enter the reason and notes.",
       "outcome": "Choose the outcome."
     }
+  },
+  "storeSettings": {
+    "pageTitle": "Store settings",
+    "title": "Store settings",
+    "loading": "Loading settings…",
+    "loadFailed": "We couldn't load the settings. Try again.",
+    "retry": "Try again",
+    "accessDenied": "Only Admins can change store settings.",
+    "guestPasswordEmail": {
+      "title": "Guest order password email",
+      "label": "Offer “Email it to yourself” on the order confirmation page",
+      "help": "Sent once, immediately, only while the password is on screen. Never retried later. Passwords are never sent by SMS."
+    },
+    "save": "Save",
+    "saved": "Setting saved."
   }
 }

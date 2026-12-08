@@ -13,6 +13,7 @@ import bd.mediwish.catalog.ProductRepository;
 import bd.mediwish.catalog.ProductRules;
 import bd.mediwish.catalog.PublicCartRequests.Line;
 import bd.mediwish.order.CheckoutRequest.Mode;
+import bd.mediwish.settings.StoreSettingsService;
 import bd.mediwish.user.AccountClosingException;
 import bd.mediwish.user.AccountState;
 import bd.mediwish.user.User;
@@ -68,8 +69,10 @@ class CheckoutServiceTest {
     private final CurrentPrices prices = mock(CurrentPrices.class);
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final StoreSettingsService settings = mock(StoreSettingsService.class);
     private final CheckoutService checkout = new CheckoutService(orders, users, carts, addresses, products, prices,
-            new DeliveryFee("17.25"), passwords, transactions, Clock.fixed(NOW, ZoneOffset.UTC), new SecureRandom());
+            new DeliveryFee("17.25"), passwords, settings, transactions, Clock.fixed(NOW, ZoneOffset.UTC),
+            new SecureRandom());
     private final User user = new User("synthetic", "01700000000", null, "encoded");
     private final UUID owner = user.id();
     private final UUID a = UUID.randomUUID();
@@ -297,6 +300,31 @@ class CheckoutServiceTest {
         verify(orders).insertLines(eq(captor.getValue().id()), any());
         verify(orders).insertOutbox(any(), eq(captor.getValue().id()), eq(STORED));
         verifyNoInteractions(carts, users, addresses);
+        assertThat(captor.getValue().guestEmail()).isNull();
+        assertThat(outcome.passwordEmail()).isFalse();
+        verifyNoInteractions(settings);
+    }
+
+    // Ticket 32 D3, D5b
+    @Test
+    void aGuestCheckoutEmailIsStoredAndOffersThePasswordEmailOnlyWhileTheOptionIsOn() {
+        var withEmail = new CheckoutRequest(placementId, List.of(new Line(a, 2)), null, address,
+                new BigDecimal("77.25"), "guest@example.com");
+        when(settings.guestPasswordEmailEnabled()).thenReturn(true, false);
+
+        var on = checkout.placeForGuest(BINDING, withEmail);
+        var off = checkout.placeForGuest(BINDING, withEmail);
+
+        assertThat(on.passwordEmail()).isTrue();
+        assertThat(off.passwordEmail()).as("stored even when the option is off (Q2)").isFalse();
+        assertThat(off.guestPassword()).isNotNull();
+        var captor = ArgumentCaptor.forClass(OrderRepository.NewOrder.class);
+        verify(orders, times(2)).insertOrder(captor.capture(), anyString());
+        assertThat(captor.getAllValues()).extracting(OrderRepository.NewOrder::guestEmail)
+                .containsExactly("guest@example.com", "guest@example.com");
+        assertThat(captor.getValue().fingerprint()).isEqualTo(PlacementFingerprint.of(Mode.GUEST, withEmail))
+                .isNotEqualTo(PlacementFingerprint.of(Mode.GUEST, manual));
+        assertThat(captor.getValue().toString()).doesNotContain("guest@example.com");
     }
 
     private static OrderRepository.Placement stored(Mode mode, CheckoutRequest request) {

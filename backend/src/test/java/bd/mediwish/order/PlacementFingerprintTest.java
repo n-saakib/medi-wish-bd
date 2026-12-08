@@ -65,6 +65,26 @@ class PlacementFingerprintTest {
                 .isEqualTo(PlacementFingerprint.of(Mode.GUEST, CheckoutRequests.parse(Mode.GUEST, plain)));
     }
 
+    // Ticket 32 U1 (D3): without an email the fingerprint is the pre-change v1 value, so stored Orders still replay.
+    @Test
+    void anEmailIsFingerprintedOnlyWhenGiven() {
+        var fixed = new CheckoutRequest(UUID.fromString("6f1c2d1e-5b8a-4c51-9a55-0d3e7f2c9b10"),
+                List.of(new Line(UUID.fromString("0d7f6a1e-1b2c-4d3e-8f40-5a6b7c8d9ea1"), 2)), null, ADDRESS,
+                new BigDecimal("206.25"));
+        // SHA-256 of "v1|GUEST|COD|206.25|lines=1|<id>x2|manual|11:Rahim Uddin|11:01712345678|8:House 12|5:Dhaka".
+        String v1 = "f5db19b471b0f612a1d81672b3d0c1e61a70a6c32d6fc9f66c354f2a2863c6eb";
+        assertThat(PlacementFingerprint.of(Mode.GUEST, fixed)).isEqualTo(v1);
+
+        var withEmail = new CheckoutRequest(fixed.placementId(), fixed.lines(), null, ADDRESS, fixed.expectedTotal(),
+                "guest@example.com");
+        String emailed = PlacementFingerprint.of(Mode.GUEST, withEmail);
+        assertThat(emailed).isNotEqualTo(v1).isEqualTo(PlacementFingerprint.sha256("v1|GUEST|COD|206.25|lines=1|"
+                + "0d7f6a1e-1b2c-4d3e-8f40-5a6b7c8d9ea1x2|manual|11:Rahim Uddin|11:01712345678|8:House 12|5:Dhaka"
+                + "|email:17:guest@example.com"));
+        assertThat(PlacementFingerprint.of(Mode.GUEST, new CheckoutRequest(fixed.placementId(), fixed.lines(), null,
+                ADDRESS, fixed.expectedTotal(), "other@example.com"))).isNotEqualTo(emailed);
+    }
+
     private static CheckoutRequest request(List<Line> lines, UUID saved, AddressFields address, String total) {
         return new CheckoutRequest(PLACEMENT, lines, saved, address, new BigDecimal(total));
     }

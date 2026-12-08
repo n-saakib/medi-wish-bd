@@ -11,7 +11,9 @@ import java.util.HexFormat;
 /**
  * The fingerprint of a normalized placement request (E4): SHA-256 hex of a versioned canonical string of the mode,
  * payment method, expected total, the lines in request order and the saved address id or the four address fields,
- * each length-prefixed. The scope is not part of it; equal fingerprints under one placement id are a replay.
+ * each length-prefixed, then the guest checkout email only when one was given (Ticket 32), so a stored fingerprint of a
+ * placement without an email still matches. The scope is not part of it; equal fingerprints under one placement id are
+ * a replay.
  */
 final class PlacementFingerprint {
     private PlacementFingerprint() {}
@@ -31,6 +33,9 @@ final class PlacementFingerprint {
                     address.city()}) {
                 canonical.append('|').append(field.length()).append(':').append(field);
             }
+        }
+        if (request.email() != null) {
+            canonical.append("|email:").append(request.email().length()).append(':').append(request.email());
         }
         return sha256(canonical.toString());
     }

@@ -53,3 +53,5 @@ Ticket 21 adds IMPORT_FILE_INVALID, IMPORT_COLUMNS_INVALID and IMPORT_TOO_MANY_R
 Ticket 24 adds CART_FULL (409) for a new account cart line beyond 50 Products, with an externalized message.
 
 Ticket 25 adds CHECKOUT_CHANGED (409: a price, Discount, Product or account cart changed after review) and PLACEMENT_CONFLICT (409: a placement id reused with other details), each with an externalized message.
+
+Ticket 32 adds PASSWORD_EMAIL_UNAVAILABLE (409: the guest-password email is not offered for this Order now, option off or no checkout email), with an externalized message.

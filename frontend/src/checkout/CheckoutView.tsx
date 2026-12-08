@@ -11,10 +11,10 @@ import { ApiError, type ApiClientOptions } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { requestCartQuote, type CartQuote, type QuoteRequestLine } from '../lib/cartQuote';
 import {
-  checkoutTotal, isUnknownOutcome, openGuestCheckout, placeAccountOrder, placeGuestOrder,
-  type CheckoutAddress, type PlacementBody, type PlacementResult,
+  checkoutTotal, guestCsrfToken, isUnknownOutcome, loadGuestCheckoutOptions, openGuestCheckout, placeAccountOrder,
+  placeGuestOrder, type CheckoutAddress, type PlacementBody, type PlacementResult,
 } from '../lib/checkout';
-import { createSessionClient, csrfToken } from '../lib/session';
+import { isProfileEmail } from '../lib/identifiers';
 import { Alert } from '../shell/Alert';
 import { OrderPlaced } from './OrderPlaced';
 import { clearPlacementId, readPlacementId, storePlacementId } from './placementAttempt';
@@ -95,6 +95,10 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
   const [book, setBook] = useState<{ attempt: number; book: AddressBook | null; failed: boolean } | null>(null);
   const [address, setAddress] = useState<CheckoutAddress>(blankAddress);
   const [invalid, setInvalid] = useState<Field[]>([]);
+  /** Ticket 32: whether the guest form offers the optional email (only after the options read answers on). */
+  const [emailOffered, setEmailOffered] = useState(false);
+  const [email, setEmail] = useState('');
+  const [emailInvalid, setEmailInvalid] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [frozen, setFrozen] = useState<Prepared | null>(null);
@@ -136,6 +140,20 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
 
   const fee = useDeliveryFee(api, lineCount !== null && lineCount > 0);
 
+  // ── Ticket 32: a guest checkout asks once whether to offer the optional email; a failed read keeps it hidden.
+  useEffect(() => {
+    if (account) return undefined;
+    let live = true;
+    const controller = new AbortController();
+    loadGuestCheckoutOptions(controller.signal, { baseUrl, fetch: fetcher }).then((options) => {
+      if (live) setEmailOffered(options.passwordEmail);
+    }, () => undefined);
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [account, baseUrl, fetcher]);
+
   // ── The address book (account): not needed, and not read, while the account is closing.
   const wantBook = account && current && store.status === 'ready' && !store.closing;
   useEffect(() => {
@@ -162,7 +180,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
 
   if (placed) {
     return <OrderPlaced result={placed.result} guest={!account} cartBefore={account ? placed.cartBefore ?? null : undefined}
-      saveDraft={placed.typed} />;
+      saveDraft={placed.typed} api={api} />;
   }
 
   const locked = phase !== 'idle';
@@ -215,7 +233,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     setPhase('sending');
     setNotice(null);
     const options = { baseUrl, fetch: fetcher };
-    const guestToken = () => (api ? createSessionClient(options).csrfToken() : csrfToken());
+    const guestToken = () => guestCsrfToken(api ? options : undefined);
     try {
       let body = sent.current?.body ?? null;
       let token: string | null = null;
@@ -308,11 +326,14 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     event?.preventDefault();
     if (flight.current || blocked || !quote) return;
     const typed = manual ? address : null;
+    const guestEmail = !account && emailOffered ? trim(email) : '';
+    const badEmail = guestEmail !== '' && !isProfileEmail(guestEmail);
     if (typed) {
       const fields = invalidFields(typed);
       setInvalid(fields);
-      if (fields.length > 0) {
-        document.getElementById(`checkout-${fields[0]}`)?.focus();
+      setEmailInvalid(badEmail);
+      if (fields.length > 0 || badEmail) {
+        document.getElementById(fields.length > 0 ? `checkout-${fields[0]}` : 'checkout-email')?.focus();
         return;
       }
     }
@@ -321,7 +342,8 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     };
     const lines = quote.lines.map(({ productId, quantity }) => ({ productId, quantity }));
     const request = trimmed
-      ? { paymentMethod: 'COD' as const, lines, address: trimmed, expectedTotal: totals.total }
+      ? { paymentMethod: 'COD' as const, lines, address: trimmed, expectedTotal: totals.total,
+        ...(guestEmail === '' ? {} : { email: guestEmail }) }
       : { paymentMethod: 'COD' as const, lines, savedAddressId: selected, expectedTotal: totals.total };
     void place({ request, totals, typed: trimmed });
   };
@@ -403,6 +425,22 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
                     )}
                   </div>
                 ))}
+                {!account && emailOffered && (
+                  <div className="field">
+                    <label htmlFor="checkout-email">{t('email')}</label>
+                    <input id="checkout-email" className="input" type="email" autoComplete="email" value={email}
+                      disabled={locked} aria-invalid={emailInvalid || undefined}
+                      aria-describedby={emailInvalid ? 'checkout-email-hint checkout-email-error' : 'checkout-email-hint'}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        setEmailInvalid(false);
+                      }} />
+                    <p id="checkout-email-hint" className="hint mb-0">{t('emailHint')}</p>
+                    {emailInvalid && (
+                      <p id="checkout-email-error" className="error-text mb-0" role="alert">{tAddresses('fieldInvalid')}</p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </section>
