@@ -165,6 +165,20 @@ describe('Staff Order details (U-F3)', () => {
     expect(document.activeElement).toBe(requiredElement(view, 'nav a'));
   });
 
+  it('hides Confirm order while a Try again reload is in flight', async () => {
+    let reads = 0;
+    const held = deferred<Response>();
+    const { view } = await mount(order.id, server(() => ++reads === 2 ? held.promise : Response.json(order),
+      () => apiErrorResponse(403, 'ACCESS_DENIED')));
+    await confirm(view);
+    await click(button(view, 'Try again'));
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+    expect(button(view.querySelector('.page-head')!, 'Confirm order')).toBeUndefined();
+    await act(async () => held.resolve(Response.json(order)));
+    await settle();
+    expect(button(view.querySelector('.page-head')!, 'Confirm order')).toBeDefined();
+  });
+
   it('keeps the Order and shows the failure for a refused confirm without a reload', async () => {
     const { view, requests } = await mount(order.id, server(() => Response.json(order), () => apiErrorResponse(403, 'ACCESS_DENIED')));
     await confirm(view);

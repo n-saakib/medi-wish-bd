@@ -47,6 +47,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState(false);
+  // True while a **Try again** reload is in flight: Confirm order is hidden so a late reload can't overwrite a confirm.
+  const [reloading, setReloading] = useState(false);
   const pendingRef = useRef(false);
   const ordersLink = useRef<HTMLAnchorElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -56,8 +58,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   useEffect(() => {
     let current = true;
     loadStaffOrderDetail({ authenticatedFetch }, orderId).then(
-      (loaded) => { if (current) setResult(loaded); },
-      (reason: unknown) => { if (current) setFailure(errorMessageKey(reason)); },
+      (loaded) => { if (current) { setResult(loaded); setReloading(false); } },
+      (reason: unknown) => { if (current) { setFailure(errorMessageKey(reason)); setReloading(false); } },
     );
     return () => { current = false; };
   }, [authenticatedFetch, orderId, attempt]);
@@ -68,6 +70,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     ordersLink.current?.focus();
     setFailure(null);
     setNotice(null);
+    setReloading(true);
     setAttempt((value) => value + 1);
   }
   function closeDialog() {
@@ -146,7 +149,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         </div>
         <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
       </div>
-      {order.status === 'PLACED' && <button ref={confirmButton} type="button" className="btn btn-primary"
+      {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
         onClick={() => dialog.current?.showModal()}>{t('confirm')}</button>}
     </div>
     {failureAlert}
