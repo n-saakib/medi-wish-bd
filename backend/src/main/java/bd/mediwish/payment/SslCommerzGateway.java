@@ -86,7 +86,8 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
     /**
      * The session request fields (impl 4.6 after V2); the store password is only ever written here. Name, address
      * line and city are cut to the documented 50 characters (the gateway copy is for its page and risk checks;
-     * delivery uses the Order); an email longer than that is not sent rather than sent broken.
+     * delivery uses the Order); an email longer than that is not sent rather than sent broken. {@code num_of_item} is
+     * {@code 1}, matching the one generic {@code product_name}, because V2 documents it as a one-digit integer.
      */
     MultiValueMap<String, String> form(GatewayRequest request) {
         var form = new HiddenForm();
@@ -107,7 +108,7 @@ final class SslCommerzGateway implements PaymentGateway, AutoCloseable {
         form.add("cus_country", "Bangladesh");
         form.add("cus_phone", request.mobile());
         form.add("shipping_method", "NO");
-        form.add("num_of_item", Integer.toString(request.lineCount()));
+        form.add("num_of_item", "1");
         form.add("product_name", "Medi Wish order");
         form.add("product_category", "Medicine");
         form.add("product_profile", "general");

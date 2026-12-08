@@ -70,6 +70,26 @@ class PaymentConfigurationTest {
     }
 
     @Test
+    void theBaseUrlMustBeAnOriginInEveryProfile() {
+        for (String base : new String[] {"https://sandbox.sslcommerz.com/gwprocess/v4/api.php",
+                "https://sandbox.sslcommerz.com/x/", "https://sandbox.sslcommerz.com?a=b",
+                "https://sandbox.sslcommerz.com/?a=b", "https://sandbox.sslcommerz.com#x",
+                "https://sandbox.sslcommerz.com/#"}) {
+            var properties = properties(base, "store", SECRET, "https://api", List.of("https://b"));
+            for (String[] profiles : new String[][] {{}, {"local"}, {"test"}}) {
+                assertThatThrownBy(() -> PaymentConfiguration.validate(properties, profiles)).as(base)
+                        .hasMessage(PaymentConfiguration.BASE_URL + PaymentConfiguration.ORIGIN_RULE)
+                        .message().doesNotContain("sslcommerz.com");
+            }
+        }
+        for (String base : new String[] {"https://sandbox.sslcommerz.com", "https://sandbox.sslcommerz.com/",
+                "http://127.0.0.1:9"}) {
+            assertThatCode(() -> PaymentConfiguration.validate(properties(base, "store", SECRET, "https://api",
+                    List.of("https://b")), "test")).as(base).doesNotThrowAnyException();
+        }
+    }
+
+    @Test
     void bothTimeoutsMustBePositiveBeforeTheGatewayIsBuilt() {
         var settings = new PaymentProperties.Sslcommerz("https://a", "store", SECRET, List.of("https://b"));
         for (Duration bad : new Duration[] {null, Duration.ZERO, Duration.ofSeconds(-1)}) {

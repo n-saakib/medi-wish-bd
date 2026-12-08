@@ -74,7 +74,7 @@ class SslCommerzGatewayTest {
                 Map.entry("cus_name", "Rahim Uddin"), Map.entry("cus_email", "buyer@example.test"),
                 Map.entry("cus_add1", "House 12, Road 5"), Map.entry("cus_city", "Dhaka"),
                 Map.entry("cus_country", "Bangladesh"), Map.entry("cus_phone", "01712345678"),
-                Map.entry("shipping_method", "NO"), Map.entry("num_of_item", "3"),
+                Map.entry("shipping_method", "NO"), Map.entry("num_of_item", "1"),
                 Map.entry("product_name", "Medi Wish order"), Map.entry("product_category", "Medicine"),
                 Map.entry("product_profile", "general"), Map.entry("emi_option", "0"));
 

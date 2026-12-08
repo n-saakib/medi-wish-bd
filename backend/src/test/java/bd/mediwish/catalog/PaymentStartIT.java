@@ -105,7 +105,7 @@ class PaymentStartIT {
         assertThat(call.tranId().equals(reference)).as("tran_id is the reference").isTrue();
         assertThat(List.of(order.tracking(), order.body().get("placementId").toString(), key.toString())
                 .contains(call.tranId())).as("tran_id is a fresh reference").isFalse();
-        assertMapped(call, order.total(), object(order.body().get("address")), 2);
+        assertMapped(call, order.total(), object(order.body().get("address")));
         var forbidden = new ArrayList<>(List.of((String) medicine.get("name"), (String) medicine.get("genericName"),
                 (String) equipment.get("name"), order.guest().binding(), order.body().get("placementId").toString(),
                 key.toString()));
@@ -158,7 +158,7 @@ class PaymentStartIT {
 
         var calls = payments.calls(order);
         assertThat(calls).hasSize(1);
-        assertMapped(calls.getFirst(), order.total(), address, 2);
+        assertMapped(calls.getFirst(), order.total(), address);
         assertThat(calls.getFirst().field("cus_email")).isEqualTo(customer.email());
         assertOmits("gateway form", String.join("\n", calls.getFirst().form().values()), List.of(
                 (String) medicine.get("name"), (String) medicine.get("genericName"), (String) equipment.get("name"),
@@ -249,8 +249,7 @@ class PaymentStartIT {
     }
 
     /** Impl 4.6 against the delivery snapshot; the guest {@code cus_email} is pending O1/V2 and not asserted here. */
-    private static void assertMapped(ControlledSslCommerz.Call call, String total, Map<String, Object> address,
-                                     int lineCount) {
+    private static void assertMapped(ControlledSslCommerz.Call call, String total, Map<String, Object> address) {
         assertThat(call.credentialMatches()).as("store id and password").isTrue();
         assertThat(call.form()).containsEntry("total_amount", total).containsEntry("currency", "BDT")
                 .containsEntry("success_url", PaymentTestApi.RETURN_URL)
@@ -266,7 +265,7 @@ class PaymentStartIT {
                 .containsEntry("product_name", "Medi Wish order")
                 .containsEntry("product_category", "Medicine")
                 .containsEntry("product_profile", "general")
-                .containsEntry("num_of_item", Integer.toString(lineCount));
+                .containsEntry("num_of_item", "1");
     }
 
     private List<String> outboxEvents(String tracking) throws Exception {

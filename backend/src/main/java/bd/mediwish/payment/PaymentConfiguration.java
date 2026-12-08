@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -36,6 +37,8 @@ public class PaymentConfiguration {
     public static final String HTTPS_RULE = " must use https outside the local and test profiles";
     /** Appended to a URL setting's name when it is not an absolute {@code http(s)} URL with a host and no user info. */
     public static final String URL_RULE = " must be an absolute http or https URL with a host";
+    /** Appended to the base URL's name when it has a path other than {@code /}, a query or a fragment. */
+    public static final String ORIGIN_RULE = " must be an origin without a path, query or fragment";
     /** Appended to a timeout setting's name when it is missing, zero or negative. */
     public static final String POSITIVE_RULE = " must be a positive duration";
 
@@ -55,7 +58,7 @@ public class PaymentConfiguration {
     /**
      * Throws {@link IllegalStateException} with the first broken rule: each required setting in turn, positive
      * timeouts, an absolute {@code http(s)} URL with a host for the base URL, the callback base URL and every page
-     * origin, then, outside the local and test profiles, {@code https} for each of them.
+     * origin, an origin only (no path beyond {@code /}, query or fragment) for the base URL, then, outside the local and test profiles, {@code https} for each of them.
      */
     static void validate(PaymentProperties properties, String... profiles) {
         var sslcommerz = properties.sslcommerz();
@@ -71,6 +74,7 @@ public class PaymentConfiguration {
         url(baseUrl, BASE_URL);
         url(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
         for (String origin : origins) url(origin, GATEWAY_PAGE_ORIGINS);
+        originOnly(baseUrl, BASE_URL);
         if (profiles.length > 0 && LOCAL_PROFILES.containsAll(Arrays.asList(profiles))) return;
         https(baseUrl, BASE_URL);
         https(properties.callbackBaseUrl(), CALLBACK_BASE_URL);
@@ -93,6 +97,16 @@ public class PaymentConfiguration {
     /** The adapter reads every URL setting through {@link SslCommerzGateway#origin}; one it cannot read is refused. */
     private static void url(String value, String setting) {
         if (SslCommerzGateway.origin(value) == null) throw new IllegalStateException(setting + URL_RULE);
+    }
+
+    /** The adapter appends the session path to the base URL, so a path, query or fragment would misroute it. */
+    private static void originOnly(String value, String setting) {
+        URI uri = URI.create(value.strip());
+        String path = uri.getRawPath();
+        if (path != null && !path.isEmpty() && !path.equals("/") || uri.getRawQuery() != null
+                || uri.getRawFragment() != null) {
+            throw new IllegalStateException(setting + ORIGIN_RULE);
+        }
     }
 
     private static void https(String value, String setting) {
