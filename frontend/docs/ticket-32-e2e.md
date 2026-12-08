@@ -189,3 +189,5 @@ Open: the two Edge timeouts stop with the page idle at the end of the case (afte
 | `npx playwright test --grep "@t32\|@t27\|@t25\|@cross-(08\|25\|26\|30\|45)-32"` (94 tests, 17 files) | 92 passed, 2 skipped (the Ticket 32 demo without `MEDI_WISH_DEMO_DIR`) |
 | N-32-01 and Ticket 27's `onlineCheckout.integration.test.ts` under `startTestApi`, each followed by `npm run probe` | 2 passed; 1 passed; `{"liveness":"up","readiness":"up"}` both times |
 | `npm run verify` | clean; 105 files, 2,620 unit tests passed; build passed |
+
+**Sanity on `dev` `bd044a3`, 2026-12-09.** Jar rebuilt in the main checkout (`.\mvnw.cmd -o -q -DskipTests package`). `npx playwright test --grep "E2E-32-20"`: 2 passed (Chrome, Edge). N-32-01 under `startTestApi`: 2 passed. `npm run probe`: `{"liveness":"up","readiness":"up"}`. The frontend server printed one Next error `digest` block during the Playwright build/start; nothing failed and it was not investigated.
