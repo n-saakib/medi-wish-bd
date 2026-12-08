@@ -42,6 +42,8 @@ class CheckoutSecurityTest {
     private static final String FEE = "/api/checkout/delivery-fee";
     private static final String BINDING = "/api/checkout/guest-binding";
     private static final String GUEST_ORDERS = "/api/checkout/guest-orders";
+    private static final String OPTIONS = "/api/checkout/options";
+    private static final String PASSWORD_EMAIL = GUEST_ORDERS + "/password-email";
     private static final String ACCOUNT_ORDERS = "/api/user/me/orders";
     private static final String TOKEN = "synthetic-csrf-token";
 
@@ -52,7 +54,7 @@ class CheckoutSecurityTest {
         assertThat(SecurityConfiguration.USER_ORDER_COMMANDS.matches(account)).isTrue();
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(account)).isTrue();
         assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(account)).isTrue();
-        for (String path : new String[] {BINDING, GUEST_ORDERS}) {
+        for (String path : new String[] {BINDING, GUEST_ORDERS, PASSWORD_EMAIL}) {
             var guest = new MockHttpServletRequest("POST", path);
             assertThat(SecurityConfiguration.GUEST_CHECKOUT_COMMANDS.matches(guest)).as(path).isTrue();
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(guest)).as(path).isFalse();
@@ -60,6 +62,9 @@ class CheckoutSecurityTest {
         }
         assertThat(SecurityConfiguration.CHECKOUT_FEE.matches(new MockHttpServletRequest("GET", FEE))).isTrue();
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(new MockHttpServletRequest("GET", FEE))).isFalse();
+        assertThat(SecurityConfiguration.CHECKOUT_OPTIONS.matches(new MockHttpServletRequest("GET", OPTIONS))).isTrue();
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(new MockHttpServletRequest("GET", OPTIONS)))
+                .isFalse();
     }
 
     @Test
@@ -89,7 +94,7 @@ class CheckoutSecurityTest {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
-            for (String path : new String[] {ACCOUNT_ORDERS, GUEST_ORDERS, BINDING}) {
+            for (String path : new String[] {ACCOUNT_ORDERS, GUEST_ORDERS, BINDING, PASSWORD_EMAIL}) {
                 mvc.perform(json(request(HttpMethod.POST, path), " ".repeat(16 * 1024 + 1)))
                         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
             }
@@ -106,14 +111,16 @@ class CheckoutSecurityTest {
     void guestCommandsAreAnonymousButNeedTheCsrfTokenAndTheFeeIsPublic() throws Exception {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
-            for (String path : new String[] {BINDING, GUEST_ORDERS}) {
+            for (String path : new String[] {BINDING, GUEST_ORDERS, PASSWORD_EMAIL}) {
                 mvc.perform(json(request(HttpMethod.POST, path), "{}")).andExpect(status().isForbidden())
                         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
                         .andExpect(header().string("Cache-Control", "no-store"));
                 mvc.perform(csrf(json(request(HttpMethod.POST, path), "{}"))).andExpect(status().isOk());
             }
-            mvc.perform(request(HttpMethod.GET, FEE)).andExpect(status().isOk())
-                    .andExpect(header().string("Cache-Control", "no-store"));
+            for (String path : new String[] {FEE, OPTIONS}) {
+                mvc.perform(request(HttpMethod.GET, path)).andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"));
+            }
             verifyNoInteractions(context.getBean(CurrentUserAuthentication.class));
         }
     }
@@ -123,13 +130,14 @@ class CheckoutSecurityTest {
     void otherMethodsAndPathsAreDenied() throws Exception {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
-            for (String path : new String[] {ACCOUNT_ORDERS, BINDING, GUEST_ORDERS, "/api/checkout/other",
+            for (String path : new String[] {ACCOUNT_ORDERS, BINDING, GUEST_ORDERS, PASSWORD_EMAIL, "/api/checkout/other",
                     ACCOUNT_ORDERS + "/" + UUID.randomUUID()}) {
                 mvc.perform(request(HttpMethod.GET, path)).andExpect(status().isUnauthorized())
                         .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
             }
             for (String[] write : new String[][] {{"PUT", ACCOUNT_ORDERS}, {"DELETE", ACCOUNT_ORDERS},
-                    {"PUT", GUEST_ORDERS}, {"DELETE", BINDING}, {"POST", FEE}, {"POST", "/api/checkout/other"}}) {
+                    {"PUT", GUEST_ORDERS}, {"DELETE", BINDING}, {"POST", FEE}, {"POST", OPTIONS}, {"PUT", PASSWORD_EMAIL},
+                    {"POST", PASSWORD_EMAIL + "/"}, {"POST", "/api/checkout/other"}}) {
                 mvc.perform(json(request(HttpMethod.valueOf(write[0]), write[1]), "{}"))
                         .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
             }
@@ -177,7 +185,7 @@ class CheckoutSecurityTest {
 
     @RestController
     static class ProbeController {
-        @RequestMapping({FEE, BINDING, GUEST_ORDERS, ACCOUNT_ORDERS, "/api/checkout/other"})
+        @RequestMapping({FEE, OPTIONS, BINDING, GUEST_ORDERS, PASSWORD_EMAIL, ACCOUNT_ORDERS, "/api/checkout/other"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

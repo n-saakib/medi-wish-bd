@@ -1,0 +1,7 @@
+# `tests/StoreSettings.test.tsx`
+
+Source: [source](<../../tests/StoreSettings.test.tsx>).
+
+## Purpose
+
+Ticket 32 mounted jsdom coverage of [`StoreSettings`](../src/admin/StoreSettings.tsx.md) through the real providers and a session client restoring an Admin: one card with its heading, the labelled checkbox described by its help text and **Save** disabled until changed (and again after changing back); a held save is disabled and `aria-busy`, sends exactly `{"enabled":true}`, then announces "Setting saved." and disables Save; a refused save shows the mapped error and keeps the change; a refused read leaves only the focused Admin-only alert with no form and no server text; loading, a failed read with **Try again**, then the form.

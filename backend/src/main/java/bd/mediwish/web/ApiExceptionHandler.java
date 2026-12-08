@@ -7,6 +7,7 @@ import bd.mediwish.cart.CartFullException;
 import bd.mediwish.order.CheckoutChangedException;
 import bd.mediwish.order.GuestCheckoutBindingException;
 import bd.mediwish.order.OrderNotFoundException;
+import bd.mediwish.order.PasswordEmailUnavailableException;
 import bd.mediwish.order.PlacementConflictException;
 import bd.mediwish.payment.PaymentChangedException;
 import bd.mediwish.payment.PaymentConflictException;
@@ -117,6 +118,11 @@ class ApiExceptionHandler {
     @ExceptionHandler(GuestCheckoutBindingException.class)
     ResponseEntity<ApiErrors.Body> guestCheckoutBinding(HttpServletRequest request) {
         return error(ApiError.ACCESS_DENIED, request);
+    }
+
+    @ExceptionHandler(PasswordEmailUnavailableException.class)
+    ResponseEntity<ApiErrors.Body> passwordEmailUnavailable(HttpServletRequest request) {
+        return error(ApiError.PASSWORD_EMAIL_UNAVAILABLE, request);
     }
 
     @ExceptionHandler(UserService.DuplicateUserException.class)

@@ -12,6 +12,7 @@ Strict parser for both placement routes (Ticket 25, contract 4.3). `parse(mode, 
 
 Shape failures throw `InvalidCatalogException` and address failures `InvalidAddressException`; both answer `400 INVALID_REQUEST` and echo nothing.
 
+Ticket 32: a guest body may carry `email`, a string that is trimmed and lower-cased (blank is null) and must be a valid email of at most 254 characters; a non-string, an invalid address, or any `email` on an account body is `400 INVALID_REQUEST`.
 ## Ticket 27 online payment start
 
 `paymentMethod` accepts exactly `COD` or `ONLINE` (D1); any other string (`online`, `CARD`, blank), a non-string or a missing key is `400 INVALID_REQUEST`.

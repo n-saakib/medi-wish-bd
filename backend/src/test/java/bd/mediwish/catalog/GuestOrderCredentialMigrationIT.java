@@ -110,9 +110,12 @@ class GuestOrderCredentialMigrationIT {
         return db.query("SELECT r::text FROM " + table + " r ORDER BY r::text", r -> r.getString(1));
     }
 
-    /** Every {@code orders} row as text over the columns that existed before 027 (034 later adds {@code version}). */
+    /**
+     * Every {@code orders} row as text over the columns that existed before 027 (034 later adds {@code version},
+     * 032 {@code guest_email}).
+     */
     private static List<String> orderColumns(TestDatabase db) throws SQLException {
-        return db.query("SELECT (to_jsonb(o) - 'guest_credential_version' - 'version')::text FROM orders o "
+        return db.query("SELECT (to_jsonb(o) - 'guest_credential_version' - 'version' - 'guest_email')::text FROM orders o "
                 + "ORDER BY o.id",
                 r -> r.getString(1));
     }

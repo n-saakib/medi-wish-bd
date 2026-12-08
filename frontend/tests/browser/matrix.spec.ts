@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cartCopy } from './cartSupport';
 import { checkoutPath } from './checkoutSupport';
+import { guestEmailCopy, guestEmailRoutes } from './guestPasswordEmailSupport';
 import { guestTrackingCopy, guestTrackingRoutes } from './guestTrackingSupport';
 import { orderHistoryCopy, orderHistoryRoutes } from './orderHistorySupport';
-import { register, syntheticCustomer } from './support';
+import { register, signedInAdmin, syntheticCustomer } from './support';
 import { apiUrl, frontendUrl } from './testApi';
 
 const disallowedOrigin = frontendUrl.replace('127.0.0.1', 'localhost');
@@ -124,6 +125,14 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(page.getByRole('button', { name: 'Signing in…' })).toBeDisabled();
       signIn();
       await expect(page.getByRole('alert').filter({ hasText: 'Those details don’t match an account.' })).toBeVisible();
+    });
+
+    // Ticket 32: the Admin's Store settings page (one card; Save stays disabled, so the walk skips it).
+    test('the Admin settings page keeps its layout, labels and keyboard order', async ({ page }) => {
+      await signedInAdmin(page);
+      await page.goto(guestEmailRoutes.settingsPage);
+      await expect(page.getByRole('heading', { level: 1, name: guestEmailCopy.settingsHeading, exact: true })).toBeVisible();
+      await expectAccessibleLayout(page);
     });
   });
 }

@@ -7,3 +7,5 @@ Ticket 34 IT-34-05 (tags `integration`, `migration`) for changeset `034-order-co
 - the full changelog installs on an empty schema (the index is `(status, placed_at, id)`, the actor reference is `ON DELETE SET NULL`) and a rerun is a no-op;
 - an upgrade from immediately before `034` with a guest and an account Order, their lines and outbox rows keeps every row (Orders compared without `version`) and sets every `version` to 0;
 - the constraints hold: `ck_orders_status`, `ck_orders_version`, the transition and version CHECKs of `order_status_changes`, `uk_order_status_changes_version`, both foreign keys, `uk_outbox_events_order` for `ORDER_CONFIRMED` and `ck_outbox_events_type`; deleting the actor keeps the audit row with a null actor.
+
+Ticket 32: `snapshot` also subtracts `orders.guest_email`, which changeset 032 adds as null.

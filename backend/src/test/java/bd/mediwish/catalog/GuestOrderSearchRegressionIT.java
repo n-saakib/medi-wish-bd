@@ -89,6 +89,8 @@ class GuestOrderSearchRegressionIT {
         assertThat(routes).containsExactlyInAnyOrder("POST /api/staff/guest-orders/search",
                 "POST /api/checkout/guest-orders", "POST /api/checkout/guest-orders/payment-attempts",
                 "POST /api/guest-orders/lookup",
-                "GET /api/guest-orders/current", "DELETE /api/guest-orders/current");
+                "GET /api/guest-orders/current", "DELETE /api/guest-orders/current",
+                // Ticket 32: the guest's own send of a just-shown password, not a staff route.
+                "POST /api/checkout/guest-orders/password-email");
     }
 }

@@ -5,10 +5,11 @@ import java.time.Instant;
 
 /**
  * The answer to a placement: the Order summary, whether it was a replay and, only for a newly created guest Order, the
- * once-only guest password. The factories are the only classification of which answers may hold the secret;
- * {@code toString} never shows it.
+ * once-only guest password and whether that password can be emailed now ({@code passwordEmail}, Ticket 32 D5b: the
+ * option was on at placement and a checkout email was stored). The factories are the only classification of which
+ * answers may hold the secret; {@code toString} never shows it.
  */
-record PlacementOutcome(OrderSummary order, boolean replayed, String guestPassword) {
+record PlacementOutcome(OrderSummary order, boolean replayed, String guestPassword, boolean passwordEmail) {
 
     /** What a placement answer shows of an Order; every amount at scale 2; a replay shows the stored status and method. */
     record OrderSummary(String trackingNumber, Instant placedAt, BigDecimal items, BigDecimal saving,
@@ -16,19 +17,22 @@ record PlacementOutcome(OrderSummary order, boolean replayed, String guestPasswo
 
     PlacementOutcome {
         if (guestPassword != null && replayed) throw new IllegalArgumentException("A replay never holds a password");
+        if (passwordEmail && guestPassword == null) {
+            throw new IllegalArgumentException("Only a new guest Order offers the password email");
+        }
     }
 
     static PlacementOutcome created(OrderSummary order) {
-        return new PlacementOutcome(order, false, null);
+        return new PlacementOutcome(order, false, null, false);
     }
 
-    static PlacementOutcome createdForGuest(OrderSummary order, String guestPassword) {
+    static PlacementOutcome createdForGuest(OrderSummary order, String guestPassword, boolean passwordEmail) {
         if (guestPassword == null) throw new IllegalArgumentException("A new guest Order has a password");
-        return new PlacementOutcome(order, false, guestPassword);
+        return new PlacementOutcome(order, false, guestPassword, passwordEmail);
     }
 
     static PlacementOutcome replayed(OrderSummary order) {
-        return new PlacementOutcome(order, true, null);
+        return new PlacementOutcome(order, true, null, false);
     }
 
     @Override

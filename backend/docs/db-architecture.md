@@ -492,3 +492,7 @@ Invariants:
 - **Idempotency.** `uk_payment_attempts_key (order_id, attempt_key)`; the same key with the same fingerprint replays, another fingerprint is `409 PAYMENT_CONFLICT`.
 - **Short transactions.** The attempt is committed `INITIATING` before the gateway call, which runs with no connection held; the outcome update is fenced on `state = 'INITIATING'`. A row left `INITIATING` (crash, failed record) is answered `VERIFYING`; Ticket 29 reconciles.
 - **Privacy.** Only `payment_attempts` stores the merchant reference, gateway URL and session key; none is logged or returned except the URL to its authorized caller.
+
+## Ticket 32 guest password email
+
+Changeset `032-guest-password-email` (after `027-online-payment-start` in the file) adds the single-row `store_settings` (`guest_password_email_enabled`, default false, with `updated_at` and `updated_by`), the nullable `orders.guest_email` (guest Orders only, `ck_orders_guest_email`) and `guest_password_emails`, one nonsecret outcome row per send command: Order FK, credential version, unique 20-symbol message id, state `SENDING`/`SENT`/`FAILED`/`UNKNOWN` with `completed_at` null exactly while `SENDING`, time and request id; index on `order_id`. It holds no recipient, text, password or hash. Existing rows are kept with `guest_email` null. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-32-guest-password-email-032).

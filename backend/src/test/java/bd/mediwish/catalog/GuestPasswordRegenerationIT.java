@@ -558,16 +558,17 @@ class GuestPasswordRegenerationIT {
             var tables = List.of("orders", "order_lines", "outbox_events", "users", "order_status_changes");
             var before = new HashMap<String, List<String>>();
             for (String table : tables) before.put(table, rows(db, table));
-            long tablesBefore = db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ?",
-                    Long.class, db.schema());
+            var tablesBefore = tableNames(db);
 
             migrateOnly(db, CHANGESET);
 
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
             assertThat(columns(db, TABLE)).isNotEmpty();
             assertThat(db.single("SELECT count(*) FROM guest_password_regenerations", Long.class)).isZero();
-            assertThat(db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ?", Long.class,
-                    db.schema())).as("only the one table is new").isEqualTo(tablesBefore + 1);
+            // migrateOnly applies 045 alone, so the later 027 and 032 changesets add none of their tables here.
+            var tablesAfter = new java.util.TreeSet<>(tableNames(db));
+            tablesAfter.removeAll(tablesBefore);
+            assertThat(tablesAfter).as("only the one table is new").containsExactly(TABLE);
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }
@@ -737,8 +738,15 @@ class GuestPasswordRegenerationIT {
                 r -> r.getString(1), db.schema(), table);
     }
 
+    /** Every row as text, without Ticket 32's {@code orders.guest_email}, which the upgrade adds as null. */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT r::text FROM " + table + " r ORDER BY r::text", r -> r.getString(1));
+        return db.query("SELECT (to_jsonb(r) - 'guest_email')::text FROM " + table + " r ORDER BY 1",
+                r -> r.getString(1));
+    }
+
+    private static List<String> tableNames(TestDatabase db) throws SQLException {
+        return db.query("SELECT table_name FROM information_schema.tables WHERE table_schema = ?",
+                r -> r.getString(1), db.schema());
     }
 
     /** As {@code GuestOrderSearchMigrationIT}: {@code beforeChangeset} stops just before 045 by its own id. */

@@ -9,6 +9,7 @@ import bd.mediwish.cart.CheckoutCart;
 import bd.mediwish.catalog.CurrentPrices;
 import bd.mediwish.catalog.ProductRepository;
 import bd.mediwish.catalog.PublicCartRequests;
+import bd.mediwish.settings.StoreSettingsService;
 import bd.mediwish.user.AccountClosingException;
 import bd.mediwish.user.AccountState;
 import bd.mediwish.user.UserRepository;
@@ -24,6 +25,7 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
@@ -33,6 +35,8 @@ import java.util.stream.Collectors;
  * replay lookup answers a known placement before anything else; pricing runs in one {@code REPEATABLE_READ} read-only
  * snapshot; a guest password is generated and Argon2-hashed outside any transaction (the pool has 4 connections); one
  * {@code READ_COMMITTED} write inserts the Order, its lines and its outbox row and, for an account, empties the cart.
+ * A new guest Order with a checkout email also reads the Ticket 32 option in that write, for the answer's
+ * {@code passwordEmail}.
  */
 @Service
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -47,6 +51,7 @@ class CheckoutService {
     private final CurrentPrices prices;
     private final DeliveryFee deliveryFee;
     private final PasswordEncoder passwords;
+    private final StoreSettingsService settings;
     private final Clock clock;
     private final RandomGenerator random;
     private final TransactionTemplate lookup;
@@ -55,7 +60,8 @@ class CheckoutService {
 
     CheckoutService(OrderRepository orders, UserRepository users, CheckoutCart carts, SavedAddressRepository addresses,
                     ProductRepository products, CurrentPrices prices, DeliveryFee deliveryFee, PasswordEncoder passwords,
-                    PlatformTransactionManager transactions, Clock clock, SecureRandom random) {
+                    StoreSettingsService settings, PlatformTransactionManager transactions, Clock clock,
+                    SecureRandom random) {
         this.orders = orders;
         this.users = users;
         this.carts = carts;
@@ -64,6 +70,7 @@ class CheckoutService {
         this.prices = prices;
         this.deliveryFee = deliveryFee;
         this.passwords = passwords;
+        this.settings = settings;
         this.clock = clock;
         this.random = random;
         this.lookup = new TransactionTemplate(transactions);
@@ -94,7 +101,7 @@ class CheckoutService {
                     : addresses.findById(new SavedAddress.Key(userId, request.savedAddressId()))
                             .map(SavedAddress::fields).orElseThrow(AddressNotFoundException::new);
             var order = newOrder(userId, null, null, request, fingerprint, address, priced);
-            return insert(order, placement, fingerprint, () -> carts.empty(userId), null);
+            return insert(order, placement, fingerprint, () -> carts.empty(userId), null, () -> false);
         });
     }
 
@@ -108,7 +115,9 @@ class CheckoutService {
         String password = GuestPasswords.generate(random);
         String verifier = passwords.encode(GuestPasswords.canonical(password));
         var order = newOrder(null, bindingHash, verifier, request, fingerprint, request.address(), priced);
-        return write.execute(status -> insert(order, placement, fingerprint, () -> {}, password));
+        BooleanSupplier passwordEmail =
+                () -> request.email() != null && settings.guestPasswordEmailEnabled();
+        return write.execute(status -> insert(order, placement, fingerprint, () -> {}, password, passwordEmail));
     }
 
     private CheckoutPricing.PricedOrder price(CheckoutRequest request) {
@@ -126,7 +135,8 @@ class CheckoutService {
                                               String fingerprint, AddressFields address,
                                               CheckoutPricing.PricedOrder priced) {
         return new OrderRepository.NewOrder(UUID.randomUUID(), userId, bindingHash, verifier, request.placementId(),
-                fingerprint, address, priced, clock.instant().truncatedTo(ChronoUnit.MICROS), request.paymentMethod());
+                fingerprint, address, priced, clock.instant().truncatedTo(ChronoUnit.MICROS), request.paymentMethod(),
+                request.email());
     }
 
     /**
@@ -134,7 +144,8 @@ class CheckoutService {
      * (answered as a replay or conflict, this attempt's data discarded) or a taken Tracking Number (next number).
      */
     private PlacementOutcome insert(OrderRepository.NewOrder order, Supplier<Optional<OrderRepository.Placement>> placement,
-                                    String fingerprint, Runnable afterInsert, String guestPassword) {
+                                    String fingerprint, Runnable afterInsert, String guestPassword,
+                                    BooleanSupplier passwordEmail) {
         for (int attempt = 0; attempt < TRACKING_ATTEMPTS; attempt++) {
             String trackingNumber = TrackingNumbers.next(random);
             if (orders.insertOrder(order, trackingNumber) == 1) {
@@ -145,7 +156,7 @@ class CheckoutService {
                 var summary = new PlacementOutcome.OrderSummary(trackingNumber, order.placedAt(), priced.items(),
                         priced.saving(), priced.deliveryFee(), priced.total(), "PLACED", order.paymentMethod());
                 return guestPassword == null ? PlacementOutcome.created(summary)
-                        : PlacementOutcome.createdForGuest(summary, guestPassword);
+                        : PlacementOutcome.createdForGuest(summary, guestPassword, passwordEmail.getAsBoolean());
             }
             var winner = placement.get();
             if (winner.isPresent()) return answer(winner.get(), fingerprint);

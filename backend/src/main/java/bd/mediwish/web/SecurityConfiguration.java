@@ -64,12 +64,19 @@ class SecurityConfiguration {
             route(HttpMethod.GET, "/api/user/me/orders/{orderId}"));
     /** Anonymous Delivery Fee read for display (always fresh). */
     static final RequestMatcher CHECKOUT_FEE = route(HttpMethod.GET, "/api/checkout/delivery-fee");
-    /** Guest binding, guest placement and guest payment start (Ticket 27): public, bound to the HttpOnly binding cookie and CSRF-protected. */
+    /** Ticket 32: anonymous checkout options read (whether the guest email field is offered; always fresh). */
+    static final RequestMatcher CHECKOUT_OPTIONS = route(HttpMethod.GET, "/api/checkout/options");
+    /** Ticket 27: guest payment start, bound to the HttpOnly binding cookie and CSRF-protected. */
     static final RequestMatcher GUEST_PAYMENT_START = route(HttpMethod.POST, "/api/checkout/guest-orders/payment-attempts");
+    /**
+     * Guest binding, guest placement, the Ticket 27 guest payment start and the Ticket 32 guest password email: public,
+     * bound to the HttpOnly binding cookie, CSRF-protected and body-limited before authorization.
+     */
     static final RequestMatcher GUEST_CHECKOUT_COMMANDS = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/checkout/guest-binding"),
             route(HttpMethod.POST, "/api/checkout/guest-orders"),
-            GUEST_PAYMENT_START);
+            GUEST_PAYMENT_START,
+            route(HttpMethod.POST, "/api/checkout/guest-orders/password-email"));
     /** Ticket 30 guest Order lookup: public, CSRF-protected and body-limited; it sets the guest Order access cookie. */
     static final RequestMatcher GUEST_ORDER_LOOKUP = route(HttpMethod.POST, "/api/guest-orders/lookup");
     /**
@@ -140,19 +147,25 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_GUEST_ORDER_SEARCH = route(HttpMethod.POST, "/api/staff/guest-orders/search");
     /** Ticket 45: staff regenerate one guest Order's password after recorded verification. */
     static final RequestMatcher STAFF_GUEST_PASSWORD = route(HttpMethod.POST, "/api/staff/orders/{orderId}/guest-password");
+    /** Ticket 32: the Admin store settings (today only the guest password email option): a Bearer read and command. */
+    static final RequestMatcher ADMIN_STORE_SETTINGS_READ =
+            route(HttpMethod.GET, "/api/admin/settings/guest-password-email");
+    static final RequestMatcher ADMIN_STORE_SETTINGS_COMMAND =
+            route(HttpMethod.PUT, "/api/admin/settings/guest-password-email");
     /**
      * Bearer-only commands need no CSRF cookie (a cross-site page cannot send the in-memory token); their JSON bodies
      * stay bounded.
      */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
             USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_PAYMENT_START, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
-            STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD);
+            STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD,
+            ADMIN_STORE_SETTINGS_COMMAND);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_PAYMENT_START, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_READS, STAFF_ORDER_CONFIRM,
-            STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD);
+            STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -219,7 +232,7 @@ class SecurityConfiguration {
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
-                        new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD), errors), AuthorizationFilter.class)
+                        new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND), errors), AuthorizationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(auth -> auth
@@ -228,7 +241,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.HEAD, "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                         .requestMatchers(PUBLIC_PRODUCT_PRICE, PUBLIC_PRODUCT_IMAGES, PUBLIC_CATALOG_READS, PUBLIC_CATALOG_VERSION,
                                 PUBLIC_PRODUCT_SEARCH, PUBLIC_CART_QUOTE).permitAll()
-                        .requestMatchers(CHECKOUT_FEE, GUEST_CHECKOUT_COMMANDS).permitAll()
+                        .requestMatchers(CHECKOUT_FEE, CHECKOUT_OPTIONS, GUEST_CHECKOUT_COMMANDS).permitAll()
                         .requestMatchers(GUEST_ORDER_ROUTES).permitAll()
                         .requestMatchers(CREDENTIAL_ROUTES).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
@@ -243,6 +256,7 @@ class SecurityConfiguration {
                         .requestMatchers(USER_ORDER_READS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
                                 ADMIN_ACCOUNT_RECOVERY).hasRole("ADMIN")
+                        .requestMatchers(ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND).hasRole("ADMIN")
                         .requestMatchers(STAFF_PRICING, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS).hasRole("ADMIN")
                         .requestMatchers(STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS).hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS).hasAnyRole("ADMIN", "MODERATOR")

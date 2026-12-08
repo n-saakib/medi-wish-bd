@@ -159,6 +159,44 @@ class CheckoutRequestsTest {
         assertThat(CheckoutRequests.parse(Mode.GUEST, spaced).toString()).doesNotContain("Rahim", "0171", "Dhaka");
     }
 
+    // Ticket 32 U1 (D3)
+    @Test
+    void theOptionalGuestEmailIsNormalizedAndAnythingElseIsRefused() {
+        assertThat(CheckoutRequests.parse(Mode.GUEST, guestBody()).email()).isNull();
+        var valid = guestBody();
+        valid.put("email", "  Guest.Name+Tag@Example.COM ");
+        var parsed = CheckoutRequests.parse(Mode.GUEST, valid);
+        assertThat(parsed.email()).isEqualTo("guest.name+tag@example.com");
+        assertThat(parsed.toString()).doesNotContain("guest", "example");
+
+        String longest = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(61);
+        assertThat(longest).hasSize(254);
+        var edge = guestBody();
+        edge.put("email", longest);
+        assertThat(CheckoutRequests.parse(Mode.GUEST, edge).email()).isEqualTo(longest);
+
+        for (String bad : List.of("", "   ", "guest", "guest@", "@example.com", "guest@example", "a b@example.com",
+                "guést@example.com", "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."
+                        + "d".repeat(62))) {
+            var body = guestBody();
+            body.put("email", bad);
+            invalid(Mode.GUEST, body);
+        }
+        for (JsonNode bad : List.<JsonNode>of(JSON.nullNode(), JSON.getNodeFactory().numberNode(5),
+                JSON.getNodeFactory().booleanNode(true), JSON.createArrayNode().add("guest@example.com"),
+                JSON.createObjectNode().put("to", "guest@example.com"))) {
+            var body = guestBody();
+            body.set("email", bad);
+            invalid(Mode.GUEST, body);
+        }
+        var account = accountBody();
+        account.put("email", "guest@example.com");
+        invalid(Mode.ACCOUNT, account);
+        var manualAccount = guestBody();
+        manualAccount.put("email", "guest@example.com");
+        invalid(Mode.ACCOUNT, manualAccount);
+    }
+
     private static void invalid(Mode mode, JsonNode body) {
         assertThatThrownBy(() -> CheckoutRequests.parse(mode, body)).isInstanceOf(InvalidCatalogException.class);
     }

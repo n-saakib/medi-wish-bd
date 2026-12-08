@@ -12,6 +12,7 @@ Places one COD Order per placement identity `(scope, placementId)`; the scope is
 
 `placedAt` is the injected Clock truncated to microseconds, so the answer equals the stored value. Nothing here logs.
 
+Ticket 32: the guest insert stores `request.email()` in `orders.guest_email`, and inside the same write the answer's `passwordEmail` is set when an email was given and [`StoreSettingsService`](../settings/StoreSettingsService.java.md) reports the option on (the settings read is skipped without an email). Account placements never read the option.
 ## Ticket 27 online payment start
 
 The chosen method is stored on the new Order and returned in its summary; nothing else in the five steps changes, so an `ONLINE` placement runs the same statements as COD (V10). Payment starts only afterwards, through `PaymentService` (place first, pay second).

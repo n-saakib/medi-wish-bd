@@ -433,3 +433,9 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 @media (max-width: 600px) {
   .line-item.no-thumb .right { grid-column: 2; justify-items: end; text-align: right; }
 }
+
+/* Ticket 32 Store settings (agent-docs/ui-design/admin-settings.html, guest-email card only). */
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check input { flex: none; width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand-600); }
+.check label { cursor: pointer; }
+.store-settings-foot { justify-content: flex-end; }

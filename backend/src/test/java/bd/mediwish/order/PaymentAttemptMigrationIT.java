@@ -296,8 +296,10 @@ class PaymentAttemptMigrationIT {
         });
     }
 
+    /** Every row as text, without Ticket 32's {@code orders.guest_email}, which the later 032 upgrade adds as null. */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT r::text FROM " + table + " r ORDER BY r::text", r -> r.getString(1));
+        return db.query("SELECT (to_jsonb(r) - 'guest_email')::text FROM " + table + " r ORDER BY 1",
+                r -> r.getString(1));
     }
 
     private static UUID user(TestDatabase db) throws Exception {

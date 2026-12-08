@@ -58,6 +58,7 @@ Ticket 26 reuses the same `OrderNotFoundException` mapping for no Order with the
 
 Ticket 30 adds no mapping: guest Order lookups reuse `InvalidRequestException` (`400 INVALID_REQUEST`), `AuthenticationFailedException` (`401 AUTHENTICATION_FAILED`, identical for an unknown Tracking Number, a wrong password and an account Order), `TooManyAttemptsException` (`429 TOO_MANY_ATTEMPTS`) and `AuthenticationRequiredException` (`401 AUTHENTICATION_REQUIRED` for a missing, invalid, expired or revoked access cookie). No new code or message.
 
+Ticket 32 maps `PasswordEmailUnavailableException` to `409 PASSWORD_EMAIL_UNAVAILABLE`. The send otherwise reuses `AuthenticationFailedException` (401), `TooManyAttemptsException` (429), `RecoveryCommandConflictException` (`409 ID_CONFLICT`) and `InvalidRequestException` (400).
 ## Ticket 27 online payment start
 
 Maps `PaymentConflictException`, `PaymentInProgressException`, `PaymentChangedException` and `PaymentUnavailableException` to their codes in the three-field envelope; none carries a value.

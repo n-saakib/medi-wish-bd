@@ -15,6 +15,7 @@ import {
   recipientOf, recordCheckout, secretForms, seedDiscountedProduct, storedOrders, storedPlacement, syntheticRecipient,
   tablesContaining, type CheckoutUi, type Recipient,
 } from './checkoutSupport';
+import { pinGuestEmailOptionOff } from './guestPasswordEmailSupport';
 import { mainTrackingLinks } from './guestTrackingSupport';
 import { setAccountState } from './profileSupport';
 import { escaped, word } from './searchSupport';
@@ -33,6 +34,9 @@ import { accessTokenLifetimeMs, apiUrl, grantRole } from './testApi';
  */
 const t5 = (...extra: string[]) => ({ tag: ['@t25', '@t25-T5', '@t25-ui', ...extra] });
 const t6 = (...extra: string[]) => ({ tag: ['@t25', '@t25-T6', '@t25-ui', ...extra] });
+
+// Ticket 32: these cases enumerate the guest checkout fields, so the guest email option is off for the whole file.
+pinGuestEmailOptionOff(test);
 
 /** Presses **Place order** and returns the first answered (not `401`) placement response. */
 async function placeOrder(page: Page, ui: CheckoutUi) {

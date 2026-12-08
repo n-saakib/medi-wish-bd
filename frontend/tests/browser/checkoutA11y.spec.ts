@@ -5,6 +5,7 @@ import { addFromCard, expectTargets, horizontalOverflow, openCart, seedCartProdu
 import {
   checkoutCopy, checkoutUi, openCheckoutByLink, placementResponseWhere, ready, syntheticRecipient, type CheckoutUi,
 } from './checkoutSupport';
+import { pinGuestEmailOptionOff } from './guestPasswordEmailSupport';
 import { hasFocusRing, word } from './searchSupport';
 import { openStorefront, storefront } from './storefrontSupport';
 
@@ -17,6 +18,9 @@ import { openStorefront, storefront } from './storefrontSupport';
  * **Checkout** link.
  */
 const a11y = (...extra: string[]) => ({ tag: ['@t25', '@t25-T7', '@a11y', '@compat', ...extra] });
+
+// Ticket 32: the Tab walk enumerates the guest checkout fields, so the guest email option is off for the whole file.
+pinGuestEmailOptionOff(test);
 
 async function noSideScroll(page: Page, state: string): Promise<void> {
   expect(await horizontalOverflow(page), `no horizontal scroll: ${state}`).toBe(0);

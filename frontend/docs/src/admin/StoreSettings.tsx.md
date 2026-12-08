@@ -1,0 +1,22 @@
+# `src/admin/StoreSettings.tsx`
+
+Source: [source](<../../../src/admin/StoreSettings.tsx>).
+
+## Purpose
+
+The Ticket 32 Store settings page body (plan D13; design `agent-docs/ui-design/admin-settings.html`, the **Guest order password email** card only). An Admin turns on or off the option that lets a guest email their just-displayed password once from the Order placed view.
+
+## Behavior
+
+- Uses `useSessionRedirect('staff')` and renders only in a staff session. It reads [`loadGuestPasswordEmailSetting`](../lib/storeSettings.ts.md) once, showing "Loading settings…" (`role="status"`) meanwhile.
+- One `section.card`: the h2 **Guest order password email**, a checkbox labelled "Offer “Email it to yourself” on the order confirmation page" with its help text linked by `aria-describedby`, and **Save** (the only, primary action) in the card foot. Save is disabled until the box differs from the saved value and while saving (`aria-busy`); a second press does nothing.
+- A save writes `saveGuestPasswordEmailSetting(enabled)`; success shows "Setting saved." (success `status` alert) and disables Save again; a refusal shows its mapped `errors` copy as a danger alert and keeps the change. Changing the box again clears either alert. Alerts appear only when they occur.
+- A refused read (`ACCESS_DENIED`, a Moderator) leaves only the focused danger alert "Only Admins can change store settings." and no form; another read failure shows "We couldn't load the settings. Try again." with **Try again**, which reads again.
+
+## Design deviations
+
+Only the guest-email card is built: the cancellation cutoff, Delivery fee and Change history cards belong to Tickets 38 and 60 (no history is kept, plan Q5), so the design's lead line about recorded changes is left out.
+
+## Verification
+
+[`tests/StoreSettings.test.tsx`](../../tests/StoreSettings.test.tsx.md); browser specs `guestPasswordEmailPages.spec.ts` (E2E-32-04), `guestPasswordEmailA11y.spec.ts` and `guestPasswordEmailDemo.spec.ts`.

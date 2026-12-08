@@ -21,3 +21,7 @@ U-F5: for Admin and Moderator, the first `Staff pages` link is **Orders** to `/s
 ## Ticket 44
 
 The second `Staff pages` link is **Guest orders** to `/staff/guest-orders` for Admin and Moderator.
+
+## Ticket 32
+
+**Store settings** to `/admin/settings` is present for Admin and absent for Moderator.

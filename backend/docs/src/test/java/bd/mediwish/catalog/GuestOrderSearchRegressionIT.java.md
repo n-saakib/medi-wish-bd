@@ -3,3 +3,5 @@
 Source: [`src/test/java/bd/mediwish/catalog/GuestOrderSearchRegressionIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/GuestOrderSearchRegressionIT.java)
 
 Ticket 44 R1 (C11), tagged `integration`, `regression`, `security`: no anonymous or Customer route returns Orders by mobile. Guest tracking still needs the Tracking Number and password; My orders lists only the customer's own Order and refuses a `mobile` parameter; the staff search is `403` for a Customer and `401` for anonymous; and the handler inventory for `guest-orders` paths is exactly the search, the guest checkout route, the Ticket 27 guest payment start (`POST /api/checkout/guest-orders/payment-attempts`) and the three Ticket 30 routes.
+
+Ticket 32 extends the exact `guest-orders` route inventory with `POST /api/checkout/guest-orders/password-email`, the guest's own send, not a staff route.
