@@ -226,7 +226,7 @@ p { margin: 0 0 .75rem; }
 .role-history { margin: 0; padding-left: 20px; }
 .role-history > * + * { margin-top: 8px; }
 .admin-users h1, .role-history { overflow-wrap: anywhere; }
-@media (max-width: 600px) { .admin-users .toolbar > .field { width: 100%; } .admin-users .select { width: 100%; } }
+@media (max-width: 600px) { .admin-users .toolbar > .field, .guest-orders .toolbar > .field { width: 100%; } .admin-users .select { width: 100%; } }
 
 /* Ticket 15: product images */
 .btn-danger { background: var(--danger); color: #fff; }

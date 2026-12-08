@@ -232,16 +232,24 @@ async function expectOrdersLinkFirst(page: Page): Promise<void> {
   await expect(page.getByRole('link', { name: 'Orders', exact: true })).toHaveAttribute('href', '/staff/orders');
 }
 
-test('E2E-08-29 StaffHome links Admins, and only Admins, to Users and roles; both to Orders',
-  { tag: ['@t08', '@t08-T5', '@cross-08-34'] }, async ({ page, browser }) => {
+/** Ticket 44: **Guest orders** is a Moderator and Admin link to `/staff/guest-orders`, after **Orders**. */
+async function expectGuestOrdersLink(page: Page): Promise<void> {
+  await expect(page.getByRole('navigation', { name: 'Staff pages' }).getByRole('link', { name: 'Guest orders', exact: true }))
+    .toHaveAttribute('href', '/staff/guest-orders');
+}
+
+test('E2E-08-29 StaffHome links Admins, and only Admins, to Users and roles; both to Orders and Guest orders',
+  { tag: ['@t08', '@t08-T5', '@cross-08-34', '@cross-08-44'] }, async ({ page, browser }) => {
     await signedInAdmin(page);
     await expectOrdersLinkFirst(page);
+    await expectGuestOrdersLink(page);
     await openUsersFromStaffHome(page);
 
     const moderatorPage = await secondBrowser(browser);
     await signedInModerator(moderatorPage);
     await expect(moderatorPage.getByRole('region', { name: 'Staff access verified' })).toBeVisible();
     await expectOrdersLinkFirst(moderatorPage);
+    await expectGuestOrdersLink(moderatorPage);
     await expect(moderatorPage.getByRole('link', { name: 'Users and roles' })).toHaveCount(0);
     await moderatorPage.context().close();
   });

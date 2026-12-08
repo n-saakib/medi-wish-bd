@@ -620,6 +620,23 @@ Browser, helper and integration tests for viewing one guest Order by Tracking Nu
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — mismatch, open, read without `id`, end |
 | `docs/ticket-30-e2e.md` | [ticket-30-e2e.md](ticket-30-e2e.md) — contract, coverage map, commands and status |
 
+## Ticket 44 guest Order lookup acceptance tests
+
+E2E test plan for the Admin and Moderator guest-Order list filtered by checkout mobile and Tracking Number, drafted on 2026-12-08 with the implementation plan. Cases E2E-44-01–04, 10–14, 20, 21, 30, N-44-01, cross-story tags with Tickets 08, 25, 30, 33 and 34, and the sanity subset: [ticket-44-e2e.md](ticket-44-e2e.md). The specs, helpers and N-44-01 were written test-first on 2026-12-08, not run against a server; `staffRoles.spec.ts` (E2E-08-29 **Guest orders** link) changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-44-e2e.md` | [ticket-44-e2e.md](ticket-44-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
+| `tests/guestOrdersSupport.test.ts` | [tests/guestOrdersSupport.test.ts](tests/guestOrdersSupport.test.ts.md) — unit checks of the search page checks, request body check, API client and matcher |
+| `tests/browser/guestOrdersSupport.ts` | [tests/browser/guestOrdersSupport.ts](tests/browser/guestOrdersSupport.ts.md) — guest Order search contract, checks, API client, matchers and page object, not a spec |
+| `tests/browser/guestOrdersPages.spec.ts` | [tests/browser/guestOrdersPages.spec.ts](tests/browser/guestOrdersPages.spec.ts.md) — E2E-44-01, 03 (browser), 04 |
+| `tests/browser/guestOrdersApi.spec.ts` | [tests/browser/guestOrdersApi.spec.ts](tests/browser/guestOrdersApi.spec.ts.md) — E2E-44-02 contract and projection, API halves of 03, 11, 12 |
+| `tests/browser/guestOrdersRegression.spec.ts` | [tests/browser/guestOrdersRegression.spec.ts](tests/browser/guestOrdersRegression.spec.ts.md) — E2E-44-10–14 |
+| `tests/browser/guestOrdersSmoke.spec.ts` | [tests/browser/guestOrdersSmoke.spec.ts](tests/browser/guestOrdersSmoke.spec.ts.md) — E2E-44-20 smoke |
+| `tests/browser/guestOrdersA11y.spec.ts` | [tests/browser/guestOrdersA11y.spec.ts](tests/browser/guestOrdersA11y.spec.ts.md) — E2E-44-21 accessibility and layout |
+| `tests/browser/guestOrdersDemo.spec.ts` | [tests/browser/guestOrdersDemo.spec.ts](tests/browser/guestOrdersDemo.spec.ts.md) — E2E-44-30 opt-in demonstration |
+| `tests/staffGuestOrders.integration.test.ts` | [Guest Order search against the real API](tests/staffGuestOrders.integration.test.ts.md) — N-44-01 Customer `403`, find by mobile and Tracking Number, bounded `400` |
+
 ## Ticket 34 staff Order review acceptance tests
 
 E2E test plan for the Admin and Moderator Order queue and the `Placed → Confirmed` command, drafted on 2026-12-08 and aligned with the implementation plan (routes, size 20, sort, `409 STALE_UPDATE` for every refused confirm, email-only `ORDER_CONFIRMED`) before any spec. Cases E2E-34-01–06, 10–16, 20, 21 and 30, N-34-01, cross-story tags with Tickets 03, 08, 12, 13, 14, 25, 26 and 33, and the sanity subset: [ticket-34-e2e.md](ticket-34-e2e.md). The specs, helpers and N-34-01 were written test-first on 2026-12-08; `notificationStatus.ts` (`awaitDeliveryState` event filter), `orderHistorySupport.ts` (`CONFIRMED`) and `staffRoles.spec.ts` (E2E-08-29 **Orders** link) changed with them.
@@ -789,9 +806,14 @@ Admin and Moderator Order review (34.T3): **Orders** is the first `/staff` link;
 | `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) |
 | `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details and Confirm order](src/staffOrders/StaffOrderDetail.tsx.md) |
 | `src/lib/staffOrders.ts` | [Staff Order client and projections](src/lib/staffOrders.ts.md) |
+| `src/app/(staff)/staff/guest-orders/page.tsx` | [`/staff/guest-orders` route](<src/app/(staff)/staff/guest-orders/page.tsx.md>) - Ticket 44 |
+| `src/staffOrders/GuestOrderList.tsx` | [Guest order lookup](src/staffOrders/GuestOrderList.tsx.md) - Ticket 44 filter by checkout mobile and Tracking Number |
+| `src/lib/staffGuestOrders.ts` | [Guest order search client](src/lib/staffGuestOrders.ts.md) - Ticket 44 mobile normalization, projection, `POST` search |
+| `tests/staffGuestOrders.test.ts` | [Guest order client units](tests/staffGuestOrders.test.ts.md) - Ticket 44 U-F1 |
+| `tests/GuestOrderList.test.tsx` | [Guest order lookup units](tests/GuestOrderList.test.tsx.md) - Ticket 44 U-F2 |
 | `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `CONFIRMED`, shared checks exported |
 | `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — stale and went-through notices use Ticket 30's `urgent` |
-| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first |
+| `src/staff/StaffHome.tsx` | [Staff home](src/staff/StaffHome.tsx.md) — Orders link first, Guest orders link second (Ticket 44) |
 | `messages/en.json` | [English strings](messages/en.json.md) — `staffOrders` namespace, `staffHome.orders`, `orders.status.CONFIRMED` |
 | `tests/staffOrders.test.ts` | [Staff Order client units](tests/staffOrders.test.ts.md) — U-F1 |
 | `tests/StaffOrderList.test.tsx` | [Staff Order queue units](tests/StaffOrderList.test.tsx.md) — U-F2 |
