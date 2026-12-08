@@ -99,6 +99,20 @@ class GuestLookupLimiterTest {
         assertThat(limiter.size()).as("every older window pruned").isEqualTo(2);
     }
 
+    // U-B2: windows, when the wall clock steps back
+    @Test
+    void anExpiredWindowBehindALiveHeadIsNotCounted() {
+        var limiter = limiter(100, 1);
+        assertThat(limiter.tryAcquire(A, "10.0.0.1")).isTrue();
+        clock.advance(Duration.ofMinutes(-1));
+        assertThat(limiter.tryAcquire(B, "10.0.0.2")).isTrue();
+        // 10.0.0.2's windows started one minute before the live head's, so they expire first and head pruning stops.
+        clock.advance(WINDOW);
+        assertThat(limiter.tryAcquire(A, "10.0.0.1")).as("the head is still live").isFalse();
+        assertThat(limiter.tryAcquire(B, "10.0.0.2")).as("its own window has expired").isTrue();
+        assertThat(limiter.size()).isEqualTo(4);
+    }
+
     // U-B2: the cap
     @Test
     void atTheCapTheOldestEntryIsEvictedButNeverThisCallsOwn() {

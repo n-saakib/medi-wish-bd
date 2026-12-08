@@ -12,6 +12,16 @@ import { csrfToken } from '../lib/session';
 import { Alert } from '../shell/Alert';
 import { OrderSnapshot } from './OrderDetail';
 
+/** Whether the component is still mounted, so an answer that arrives after the user left does not navigate. */
+function useMounted() {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  return mounted;
+}
+
 /** `/track`: the lookup form; a match opens `/track/order`. Nothing identifying ever enters the URL. */
 export function TrackOrder() {
   const router = useRouter();
@@ -23,7 +33,7 @@ type Field = 'trackingNumber' | 'password';
 
 /**
  * The Tracking Number and password form (design `track-order.html`). It checks the shape first and sends nothing for a
- * bad one; a match calls `onTracked`. A mismatch keeps the Tracking Number and clears the password. `method="post"`
+ * bad one; a match calls `onTracked`, unless the form has unmounted meanwhile. A mismatch keeps the Tracking Number and clears the password. `method="post"`
  * and nameless inputs keep a submit before hydration from putting anything in the URL or the request.
  */
 function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked: () => void }) {
@@ -37,6 +47,7 @@ function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked:
   const heading = useRef<HTMLHeadingElement>(null);
   const trackingNumberInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
+  const mounted = useMounted();
   useEffect(() => heading.current?.focus(), []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -59,6 +70,7 @@ function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked:
     } catch {
       outcome = 'unavailable';
     }
+    if (!mounted.current) return;
     if (outcome === 'opened') {
       onTracked();
       return;
@@ -109,7 +121,7 @@ function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked:
 /**
  * `/track/order`: the Order this browser's access cookie opens, read on every arrival (reload, Back and Forward).
  * Without access the form shows in place with a notice, and a match reloads the Order here. **Track another order**
- * ends access and leaves only after the API confirms it.
+ * ends access and leaves only after the API confirms it, and only while the view is still shown.
  */
 export function TrackedOrderView() {
   const t = useTranslations('tracking');
@@ -121,6 +133,7 @@ export function TrackedOrderView() {
   const [ending, setEnding] = useState(false);
   const [endFailed, setEndFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const mounted = useMounted();
 
   useEffect(() => {
     let current = true;
@@ -143,7 +156,7 @@ export function TrackedOrderView() {
     setEndFailed(false);
     try {
       await endTrackedOrder(await csrfToken());
-      router.push('/track');
+      if (mounted.current) router.push('/track');
     } catch {
       setEndFailed(true);
       setEnding(false);

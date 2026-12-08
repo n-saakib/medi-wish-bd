@@ -54,6 +54,7 @@ async function submit(view: HTMLElement, values: [string, string] = [trackingNum
   await settle();
 }
 
+const clockPath = 'path[d="M12 7v5l3 2"]';
 const alerts = (view: HTMLElement) => [...view.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
 
 describe('/track form (U-F3)', () => {
@@ -112,6 +113,7 @@ describe('/track form (U-F3)', () => {
 
   it.each([
     ['a 429', () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS'), 'Too many tries. Wait 10 minutes and try again.', 'alert-warn'],
+    ['a 403 (CSRF)', () => apiErrorResponse(403, 'ACCESS_DENIED'), 'We couldn’t reach Medi Wish. Try again.', 'alert-danger'],
     ['a 400', () => apiErrorResponse(400, 'INVALID_REQUEST'), 'Check the Tracking Number and password and try again.', 'alert-danger'],
     ['a 5xx', () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'), 'We couldn’t reach Medi Wish. Try again.', 'alert-danger'],
     ['a network failure', () => { throw new TypeError('offline'); }, 'We couldn’t reach Medi Wish. Try again.', 'alert-danger'],
@@ -121,8 +123,20 @@ describe('/track form (U-F3)', () => {
     await submit(view);
     expect(alerts(view)).toEqual([text]);
     expect(view.querySelector('.alert')?.classList.contains(tone)).toBe(true);
+    expect(view.querySelector(`.alert ${clockPath}`) !== null).toBe(tone === 'alert-warn');
     expect([input(view, 'Tracking Number').value, input(view, 'Password').value]).toEqual([trackingNumber, password]);
     expect(requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').disabled).toBe(false);
+  });
+
+  it('does not navigate when the lookup answers after the user left the page', async () => {
+    const answer = deferred<Response>();
+    serve({ '/api/guest-orders/lookup': () => answer.promise });
+    const view = await renderWithSession(createElement(TrackOrder));
+    await submit(view);
+    await unmountAll();
+    answer.resolve(new Response(null, { status: 204 }));
+    await settle();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
 
@@ -157,6 +171,20 @@ describe('/track/order view (U-F3)', () => {
     expect(sent('GET').map((request) => new URL(request.url).pathname)).toEqual(['/api/guest-orders/current', '/api/guest-orders/current']);
   });
 
+  it('focuses the in-place form heading and shows a refusal there without leaving', async () => {
+    serve({
+      '/api/guest-orders/current': () => apiErrorResponse(401, 'AUTHENTICATION_REQUIRED'),
+      '/api/guest-orders/lookup': () => apiErrorResponse(429, 'TOO_MANY_ATTEMPTS'),
+    });
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+    await submit(view);
+    expect(alerts(view)).toEqual(['Too many tries. Wait 10 minutes and try again.']);
+    expect(requiredElement(view, 'h1').textContent).toBe('Track your order');
+    expect(sent('GET')).toHaveLength(1);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it('shows a failed read with Try again, which reads again', async () => {
     let fail = true;
     serve({ '/api/guest-orders/current': () => (fail ? apiErrorResponse(500, 'INTERNAL_ERROR') : Response.json(tracked)) });
@@ -177,9 +205,24 @@ describe('/track/order view (U-F3)', () => {
     expect(sent('DELETE')).toHaveLength(1);
     expect(sent('DELETE')[0].headers.get('X-XSRF-TOKEN')).toBe('csrf');
     expect(router.push).not.toHaveBeenCalled();
+    const button = requiredElement<HTMLButtonElement>(view, 'button');
+    expect(button.disabled).toBe(true);
+    await act(async () => button.click());
+    expect(sent('DELETE')).toHaveLength(1);
     ended.resolve(new Response(null, { status: 204 }));
     await settle();
     expect(router.push).toHaveBeenCalledWith('/track');
+  });
+
+  it('does not navigate when ending access answers after the user left the page', async () => {
+    const ended = deferred<Response>();
+    serve({ '/api/guest-orders/current': (request) => (request.method === 'DELETE' ? ended.promise : Response.json(tracked)) });
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
+    await unmountAll();
+    ended.resolve(new Response(null, { status: 204 }));
+    await settle();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it('keeps the Order and shows the alert when ending access fails', async () => {

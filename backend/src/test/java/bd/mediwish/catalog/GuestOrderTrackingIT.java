@@ -137,15 +137,14 @@ class GuestOrderTrackingIT {
         String regenerated = open(checkout, a.trackingNumber(), donor.password());
         assertThat(tracked(checkout.trackedOrder(regenerated)).get("trackingNumber")).isEqualTo(a.trackingNumber());
 
-        // A token signed with the test secret for the current version, but already expired.
+        // Tokens forged with the test secret for the current version: a live one is accepted (the positive control),
+        // and the same token with only iat and exp in the past is refused.
         var current = api.database().query("SELECT id, guest_credential_version FROM orders WHERE tracking_number = ?",
                 row -> new Object[] {row.getObject(1, UUID.class), row.getInt(2)}, a.trackingNumber()).getFirst();
-        Instant issued = Instant.now().minusSeconds(3600);
-        String expired = Jwts.builder().issuer("medi-wish").audience().add("medi-wish-guest-order").and()
-                .subject(current[0].toString()).claim("typ", "guest-order+jwt").claim("ver", current[1])
-                .issuedAt(Date.from(issued)).expiration(Date.from(issued.plusSeconds(1800)))
-                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode((String) TestDatabase.syntheticAuthProperties()
-                        .get("app.auth.jwt-secret"))), Jwts.SIG.HS256).compact();
+        Instant now = Instant.now();
+        String live = forged(current, now.minusSeconds(60));
+        assertThat(tracked(checkout.trackedOrder(live)).get("trackingNumber")).isEqualTo(a.trackingNumber());
+        String expired = forged(current, now.minusSeconds(3600));
         assertError(checkout.trackedOrder(expired), 401, "AUTHENTICATION_REQUIRED");
         assertError(checkout.trackedOrder(regenerated + "x"), 401, "AUTHENTICATION_REQUIRED");
         assertError(checkout.trackedOrder(null), 401, "AUTHENTICATION_REQUIRED");
@@ -175,7 +174,7 @@ class GuestOrderTrackingIT {
         assertThat(accessCookie(ended)).as("the access cookie is cleared").isEmpty();
         assertThat(ended.headers().allValues("Set-Cookie")).singleElement().asString()
                 .contains("Max-Age=0", "Path=/api/guest-orders", "HttpOnly", "SameSite=Strict");
-        assertError(checkout.trackedOrder(null), 401, "AUTHENTICATION_REQUIRED");
+        // D13: ending access only clears the browser's cookie; the token itself stays valid until its exp.
     }
 
     // IT-1: C13
@@ -211,6 +210,15 @@ class GuestOrderTrackingIT {
         assertThat(accountCounts()).isEqualTo(counts);
         assertThat(api.database().single("SELECT customer_user_id IS NULL FROM orders WHERE tracking_number = ?",
                 Boolean.class, a.trackingNumber())).isTrue();
+    }
+
+    /** A guest Order access token for {@code current} (id, version), signed with the test secret, living 30 minutes. */
+    private static String forged(Object[] current, Instant issued) {
+        return Jwts.builder().issuer("medi-wish").audience().add("medi-wish-guest-order").and()
+                .subject(current[0].toString()).claim("typ", "guest-order+jwt").claim("ver", current[1])
+                .issuedAt(Date.from(issued)).expiration(Date.from(issued.plusSeconds(1800)))
+                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode((String) TestDatabase.syntheticAuthProperties()
+                        .get("app.auth.jwt-secret"))), Jwts.SIG.HS256).compact();
     }
 
     /** A new guest Order with these lines and mobile, through the real binding and placement routes. */

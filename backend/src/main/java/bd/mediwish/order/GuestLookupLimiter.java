@@ -28,7 +28,7 @@ class GuestLookupLimiter {
     private final int perClient;
     private final int perTrackingNumberAndClient;
     private final int maxEntries;
-    /** Every live window, oldest start first; only the head can be expired. */
+    /** Windows in insertion order; with a non-decreasing clock that is oldest start first. */
     private final LinkedHashMap<String, Window> windows = new LinkedHashMap<>();
 
     @Autowired
@@ -63,9 +63,9 @@ class GuestLookupLimiter {
         prune(now);
         String clientKey = "c|" + clientKey(client);
         String pairKey = "t|" + trackingNumber + "|" + clientKey;
-        Window byClient = windows.get(clientKey);
+        Window byClient = live(clientKey, now);
         if (byClient != null && byClient.count >= perClient) return false;
-        Window byPair = windows.get(pairKey);
+        Window byPair = live(pairKey, now);
         if (byPair != null && byPair.count >= perTrackingNumberAndClient) return false;
         if (byClient == null) windows.put(clientKey, byClient = new Window(now));
         if (byPair == null) windows.put(pairKey, byPair = new Window(now));
@@ -78,6 +78,17 @@ class GuestLookupLimiter {
     /** Current entry count, for tests. */
     synchronized int size() {
         return windows.size();
+    }
+
+    /**
+     * This key's window, or null when it has none or it has expired. The wall clock can step back, so an expired window
+     * may sit behind a live head that {@link #prune} stopped at; it is removed here and created again at the tail.
+     */
+    private Window live(String key, Instant now) {
+        Window found = windows.get(key);
+        if (found == null || now.isBefore(found.start.plus(window))) return found;
+        windows.remove(key);
+        return null;
     }
 
     /** Removes expired windows from the head only; the first live one ends the scan. */

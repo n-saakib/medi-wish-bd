@@ -11,10 +11,11 @@ The Ticket 30 guest tracking pages (plan §7.2–7.3, `agent-docs/ui-design/trac
   - `<form method="post" noValidate>` with nameless inputs: a submit before hydration puts nothing in the URL and sends no value.
   - A bad shape (plan D7) marks each bad field (`aria-invalid`, `aria-describedby`, a `p.error-text role="alert"`), focuses the first and sends nothing.
   - While the lookup runs, **Track** is disabled, reads "Checking…" and has `aria-busy`; a ref guard makes a double submit one request.
+  - An answer that arrives after the form unmounted (the user went elsewhere) is dropped, so it never navigates back.
   - Outcomes, each alert focused on show: a mismatch (danger) keeps the Tracking Number and clears the password; the limit shows a warn alert with the `clock` icon and `role="alert"` ("Too many tries. Wait 10 minutes and try again."); `400` shows "Check the Tracking Number and password and try again."; a network failure, `5xx`, `403` or an invalid answer shows "We couldn’t reach Medi Wish. Try again." Both fields are kept except after a mismatch.
 - `TrackedOrderView()` — the `/track/order` body, read on every arrival (reload, Back and Forward):
   - Loading: `h1` "Order details" and the status "Loading your order…".
-  - Found: the shared [`OrderSnapshot`](OrderDetail.tsx.md) with its Tracking Number `h1` focused, then a secondary **Track another order**, the view's only button. It sends `DELETE` and navigates to `/track` only after the `204`; on failure the Order stays and a focused danger alert says "We couldn’t reach Medi Wish. Try again."
+  - Found: the shared [`OrderSnapshot`](OrderDetail.tsx.md) with its Tracking Number `h1` focused, then a secondary **Track another order**, the view's only button. It is disabled while it runs, sends `DELETE` and navigates to `/track` only after the `204` and only if the view is still mounted; on failure the Order stays and a focused danger alert says "We couldn’t reach Medi Wish. Try again."
   - No access (`401`): the form in place, without a URL change, with the info alert "Enter your Tracking Number and password again."; a match reloads the Order in place.
   - Other failures: `h1` "Order details", a focused danger alert and **Try again**, which moves focus to the `h1` and reads again.
 

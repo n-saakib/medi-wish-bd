@@ -1,35 +1,16 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
 import type { ApiClientOptions, ApiFetch } from '../src/lib/api';
 import { createCatalogClient } from '../src/lib/catalog';
 import { checkoutTotal, loadDeliveryFee, openGuestCheckout, placeGuestOrder, trackingNumberPattern } from '../src/lib/checkout';
+import { endTrackedOrder, loadTrackedOrder, lookupGuestOrder } from '../src/lib/guestTracking';
 import { createSessionClient, type SessionClient } from '../src/lib/session';
 import { registerUser } from '../src/lib/user';
 import { grantRole, testSchemaVariable } from './browser/testApi';
 
 // Ticket 30 at the real API in plain Node (plan 8.3; E2E plan, Node integration test): a guest Order placed through the
-// real checkout client is opened, read and ended through the real tracking client (A15). Written test-first on
-// 2026-12-08: until T3 adds `src/lib/guestTracking.ts` the import below fails, and until T4 wires the routes the first
-// lookup does not answer `204`. Passwords and Tracking Numbers are never printed: failures name the step.
-
-/**
- * The tracking client of plan 7.5 (A15), as the test expects it. Each call takes `ApiClientOptions` last, as the other
- * clients do (`openGuestCheckout`, `placeGuestOrder`), so Node can pass the API URL and a cookie-carrying fetch.
- */
-type GuestTrackingClient = {
-  lookupGuestOrder(csrfToken: string, body: { trackingNumber: string; password: string }, options?: ApiClientOptions):
-    Promise<'opened' | 'mismatch' | 'limited' | 'invalid'>;
-  loadTrackedOrder(options?: ApiClientOptions): Promise<{ kind: 'found'; order: Record<string, unknown> } | { kind: 'noAccess' }>;
-  endTrackedOrder(csrfToken: string, options?: ApiClientOptions): Promise<void>;
-};
-
-/** Loads `src/lib/guestTracking.ts` at run time, so type checking passes before the module exists. */
-async function guestTrackingClient(): Promise<GuestTrackingClient> {
-  const location = pathToFileURL(path.resolve(import.meta.dirname, '../src/lib/guestTracking.ts')).href;
-  return await import(/* @vite-ignore */ location) as GuestTrackingClient;
-}
+// real checkout client is opened, read and ended through the real tracking client (A15). Passwords and Tracking Numbers
+// are never printed: failures name the step.
 
 function apiBase(): string {
   const baseUrl = process.env.MEDI_WISH_API_URL;
@@ -75,7 +56,6 @@ function cookieJar() {
 it.skipIf(!process.env[testSchemaVariable])('ticket 30: a guest Order opens, reads and ends through the real tracking client',
   { timeout: 15_000 }, async () => {
     const baseUrl = apiBase();
-    const client = await guestTrackingClient();
     const admin = syntheticUser('gtadmin');
     await registerUser(admin, { baseUrl });
     grantRole(admin.username, 'ADMIN');
@@ -112,19 +92,19 @@ it.skipIf(!process.env[testSchemaVariable])('ticket 30: a guest Order opens, rea
     const wrong = password.split('').reverse().join('');
     expect(wrong === password, 'the wrong password differs').toBe(false);
 
-    expect(await client.lookupGuestOrder(csrfToken, { trackingNumber, password: wrong }, options), 'a wrong password')
+    expect(await lookupGuestOrder(csrfToken, { trackingNumber, password: wrong }, options), 'a wrong password')
       .toBe('mismatch');
     expect(jar.has('MW_GUEST_ORDER'), 'a mismatch sets no access cookie').toBe(false);
-    expect(await client.lookupGuestOrder(csrfToken, { trackingNumber, password }, options), 'the right pair').toBe('opened');
+    expect(await lookupGuestOrder(csrfToken, { trackingNumber, password }, options), 'the right pair').toBe('opened');
     expect(jar.has('MW_GUEST_ORDER'), 'the lookup set the access cookie').toBe(true);
 
-    const found = await client.loadTrackedOrder(options);
+    const found = await loadTrackedOrder(options);
     if (found.kind !== 'found') throw new Error(`Expected the tracked Order, got ${found.kind}`);
     expect(found.order.trackingNumber === trackingNumber, 'the tracked Order is the placed one').toBe(true);
     expect(found.order).toMatchObject({ status: 'PLACED', paymentMethod: 'COD', summary: { total } });
     expect(found.order, 'the tracked Order carries no id').not.toHaveProperty('id');
 
-    await client.endTrackedOrder(csrfToken, options);
+    await endTrackedOrder(csrfToken, options);
     expect(jar.has('MW_GUEST_ORDER'), 'ending access cleared the cookie').toBe(false);
-    expect(await client.loadTrackedOrder(options), 'no access after the end').toEqual({ kind: 'noAccess' });
+    expect(await loadTrackedOrder(options), 'no access after the end').toEqual({ kind: 'noAccess' });
   });

@@ -755,8 +755,11 @@ Guest Order tracking (30.T3): the header **Track order** link and My orders' "Tr
 | `src/app/globals.css` | [Shared styles](src/app/globals.css.md) — `.alert-info` |
 | `messages/en.json` | [English strings](messages/en.json.md) — `tracking` namespace, `header.trackOrder`, `orders.guestPrompt` |
 | `next.config.ts` | [Tracking pages no-store](next.config.ts.md#ticket-30-tracking-pages-no-store) |
-| `tests/guestTracking.test.ts` | `tests/guestTracking.test.ts.md` — U-F2 (page pending) |
-| `tests/GuestTracking.test.tsx` | `tests/GuestTracking.test.tsx.md` — U-F3 (page pending) |
+| `tests/guestTracking.test.ts` | [Guest tracking client tests](tests/guestTracking.test.ts.md) — U-F2 |
+| `tests/GuestTracking.test.tsx` | [Tracking form and view tests](tests/GuestTracking.test.tsx.md) — U-F3 |
+| `tests/Alert.test.tsx` | [Alert tests](tests/Alert.test.tsx.md) — tones, roles, `icon`, `urgent`, `focusOnShow` |
+| `tests/SiteHeader.test.ts`, `tests/CartLink.test.tsx`, `tests/OrderHistory.test.tsx`, `tests/OrderPlaced.test.tsx`, `tests/nextConfig.test.ts`, `tests/orders.test.ts` | [SiteHeader](tests/SiteHeader.test.ts.md), [CartLink](tests/CartLink.test.tsx.md), [OrderHistory](tests/OrderHistory.test.tsx.md), [OrderPlaced](tests/OrderPlaced.test.tsx.md), [nextConfig](tests/nextConfig.test.ts.md), [orders](tests/orders.test.ts.md) — Ticket 30 U-F1 and U-F4 cases |
+| `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — static client import |
 
 ## Ticket 07 assisted account recovery
 
