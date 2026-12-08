@@ -111,18 +111,21 @@ class SecurityConfiguration {
     static final RequestMatcher ADMIN_ACCOUNT_RECOVERY_CHECK = route(HttpMethod.POST, "/api/admin/users/*/account-recovery");
     static final RequestMatcher ADMIN_ACCOUNT_RECOVERY = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/admin/users/*/account-recovery"), ADMIN_ACCOUNT_RECOVERY_CHECK);
+    /** Staff notification status read: POST so the Tracking Number stays out of the URL. */
+    static final RequestMatcher STAFF_ORDER_NOTIFICATION_STATUS =
+            route(HttpMethod.POST, "/api/staff/orders/notification-status");
     /**
      * Bearer-only commands need no CSRF cookie (a cross-site page cannot send the in-memory token); their JSON bodies
      * stay bounded.
      */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
             USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
-            STAFF_CATALOG_IMPORT);
+            STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
-            STAFF_CATALOG_IMPORT);
+            STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -183,7 +186,8 @@ class SecurityConfiguration {
                 // Public routes are bounded here; staff catalog and Admin profile-search commands after authorization below.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
                         PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_ACCOUNT_RECOVERY_CHECK, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS,
-                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS), errors), BoundedCorsFilter.class)
+                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, STAFF_ORDER_NOTIFICATION_STATUS), errors),
+                        BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
@@ -214,6 +218,8 @@ class SecurityConfiguration {
                         .requestMatchers(STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS).hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS).hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(STAFF_CATALOG_IMPORT).hasAnyRole("ADMIN", "MODERATOR")
+                        // Admin and Moderator; the role hierarchy lets ADMIN through.
+                        .requestMatchers(STAFF_ORDER_NOTIFICATION_STATUS).hasRole("MODERATOR")
                         .anyRequest().denyAll())
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint((request, response, exception) -> {

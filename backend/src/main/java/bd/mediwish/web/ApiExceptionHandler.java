@@ -228,14 +228,14 @@ class ApiExceptionHandler {
     @ExceptionHandler(UserNotFoundException.class)
     ResponseEntity<ApiErrors.Body> userNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }
 
+    @ExceptionHandler(OrderNotFoundException.class)
+    ResponseEntity<ApiErrors.Body> orderNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }
+
     @ExceptionHandler(InvalidAddressException.class)
     ResponseEntity<ApiErrors.Body> invalidAddress(HttpServletRequest request) { return error(ApiError.INVALID_REQUEST, request); }
 
     @ExceptionHandler(AddressNotFoundException.class)
     ResponseEntity<ApiErrors.Body> addressNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }
-
-    @ExceptionHandler(OrderNotFoundException.class)
-    ResponseEntity<ApiErrors.Body> orderNotFound(HttpServletRequest request) { return error(ApiError.NOT_FOUND, request); }
 
     @ExceptionHandler(AddressBookFullException.class)
     ResponseEntity<ApiErrors.Body> addressBookFull(HttpServletRequest request) { return error(ApiError.ADDRESS_BOOK_FULL, request); }

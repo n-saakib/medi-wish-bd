@@ -63,6 +63,20 @@ app:
   checkout:
     # Fixed Delivery Fee in BDT; an operational input with no default (a web start refuses a missing value).
     delivery-fee: ${APP_CHECKOUT_DELIVERY_FEE:}
+  notifications:
+    # Required for a web start. Only capture exists (local and test profiles only); hosted adapters are deferred.
+    provider: ${APP_NOTIFICATIONS_PROVIDER:}
+    # capture writes one JSON file per send into this existing, writable, absolute directory.
+    capture-directory: ${APP_NOTIFICATIONS_CAPTURE_DIRECTORY:}
+    # Off only delays sending from this process; committed intents stay queued.
+    worker-enabled: ${APP_NOTIFICATIONS_WORKER_ENABLED:true}
+    poll-interval: ${APP_NOTIFICATIONS_POLL_INTERVAL:PT5S}
+    # The lease must be longer than batch-size x provider-timeout.
+    lease: PT2M
+    provider-timeout: PT10S
+    max-attempts: 5
+    retry-base: PT30S
+    batch-size: 10
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   auth:

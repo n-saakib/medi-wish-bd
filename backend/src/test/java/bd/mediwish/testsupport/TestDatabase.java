@@ -247,7 +247,24 @@ public final class TestDatabase implements AutoCloseable {
         properties.putAll(syntheticStorageProperties(storageNamespace()));
         // Illustrative Ticket 25 Delivery Fee; never a real-looking amount.
         properties.put("app.checkout.delivery-fee", "17.25");
+        // Ticket 26: local capture adapter in this instance's own directory; ITs drive the worker with runOnce(now).
+        properties.put("app.notifications.provider", "capture");
+        properties.put("app.notifications.capture-directory", createCaptureDirectory().toString());
+        properties.put("app.notifications.worker-enabled", "false");
         return properties;
+    }
+
+    /** This instance's notification capture directory, {@code target/test-notification-capture/<namespace>}. */
+    public Path captureDirectory() {
+        return backendRoot().resolve("target/test-notification-capture").resolve(storageNamespace())
+                .toAbsolutePath().normalize();
+    }
+
+    /** The capture adapter never creates its directory, so it exists before any start. */
+    private Path createCaptureDirectory() {
+        try {
+            return Files.createDirectories(captureDirectory());
+        } catch (IOException error) { throw new IllegalStateException("Unable to create the capture directory", error); }
     }
 
     /** Supplies non-production auth configuration required by isolated application startups. */
@@ -267,20 +284,27 @@ public final class TestDatabase implements AutoCloseable {
     }
 
     private static Path storageRoot() {
+        return backendRoot().resolve("target/test-object-storage").toAbsolutePath().normalize();
+    }
+
+    private static Path backendRoot() {
         Path working = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
         Path parent = working.getParent();
         for (Path candidate : new Path[] { working, working.resolve("backend"), parent,
                 parent == null ? null : parent.resolve("backend") }) {
-            if (candidate != null && Files.isRegularFile(candidate.resolve("pom.xml")))
-                return candidate.resolve("target/test-object-storage").toAbsolutePath().normalize();
+            if (candidate != null && Files.isRegularFile(candidate.resolve("pom.xml"))) return candidate;
         }
         throw new IllegalStateException("Backend root not found");
     }
 
-    private void deleteStorage() {
-        Path root = storageRoot();
+    private void deleteStorage() { deleteNamespace(storageRoot()); }
+
+    private void deleteCaptureDirectory() { deleteNamespace(captureDirectory().getParent()); }
+
+    /** Deletes this instance's namespace directory under {@code root}, never anything outside it. */
+    private void deleteNamespace(Path root) {
         Path namespace = root.resolve(storageNamespace()).normalize();
-        if (!namespace.startsWith(root)) throw new IllegalStateException("Invalid test storage path");
+        if (!namespace.startsWith(root) || namespace.equals(root)) throw new IllegalStateException("Invalid test storage path");
         if (!Files.exists(namespace)) return;
         try (var paths = Files.walk(namespace)) {
             for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
@@ -300,6 +324,7 @@ public final class TestDatabase implements AutoCloseable {
             statement.execute("DROP SCHEMA " + schema + " CASCADE");
             created = false;
             deleteStorage();
+            deleteCaptureDirectory();
         }
     }
 }

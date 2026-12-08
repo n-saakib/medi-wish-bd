@@ -1,0 +1,5 @@
+# `NotificationConfigurationTest.java`
+
+Source: [`src/test/java/bd/mediwish/notification/NotificationConfigurationTest.java`](../../../../../../../src/test/java/bd/mediwish/notification/NotificationConfigurationTest.java)
+
+Ticket 26 U-N14 for [`NotificationConfiguration`](../../../../../main/java/bd/mediwish/notification/NotificationConfiguration.java.md), the sole owner of the start-check messages: valid `test` (and `local,test`) settings pass; a blank, unknown or upper-case provider gives `PROVIDER_RULE`; no profile, `prod` or a mixed list gives `CAPTURE_PROFILE_RULE`; a missing, blank, relative, absent, invalid or regular-file directory gives `CAPTURE_DIRECTORY_RULE`; a zero or negative `batch-size` or `max-attempts`, or a missing, zero or negative `poll-interval`, `provider-timeout` or `retry-base`, gives `POSITIVE_RULE` (checked before the lease; `max-attempts=1` and a 1 ms poll interval pass); `lease <= batch-size x provider-timeout` or no lease gives `LEASE_RULE`; rules apply in that order; the `StartCheck` phase is below `START_STOP_LIFECYCLE_PHASE` and `start()` validates; the gateway bean builds for any directory. 10 tests.

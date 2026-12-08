@@ -939,3 +939,35 @@ databaseChangeLog:
                 created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                 CONSTRAINT uk_outbox_events_order UNIQUE (order_id, event_type)
               );
+  - changeSet:
+      id: 026-notification-deliveries
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE notification_deliveries (
+                id UUID PRIMARY KEY,
+                outbox_event_id UUID NOT NULL REFERENCES outbox_events(id),
+                channel VARCHAR(8) NOT NULL CONSTRAINT ck_notification_deliveries_channel CHECK (channel IN ('SMS', 'EMAIL')),
+                dedupe_key CHAR(20) NOT NULL CONSTRAINT ck_notification_deliveries_key CHECK (dedupe_key ~ '^[0-9A-HJKMNP-TV-Z]{20}$'),
+                state VARCHAR(8) NOT NULL CONSTRAINT ck_notification_deliveries_state CHECK (state IN ('PENDING', 'SENDING', 'SENT', 'FAILED', 'UNKNOWN')),
+                attempts SMALLINT NOT NULL CONSTRAINT ck_notification_deliveries_attempts CHECK (attempts >= 0),
+                next_attempt_at TIMESTAMP WITH TIME ZONE,
+                claimed_until TIMESTAMP WITH TIME ZONE,
+                outcome VARCHAR(24) CONSTRAINT ck_notification_deliveries_outcome CHECK (outcome IN ('REJECTED', 'NO_RECIPIENT',
+                    'LOCAL_FAILURE', 'PROVIDER_UNAVAILABLE', 'PROVIDER_UNKNOWN', 'INTERRUPTED')),
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT uk_notification_deliveries_event_channel UNIQUE (outbox_event_id, channel),
+                CONSTRAINT uk_notification_deliveries_key UNIQUE (dedupe_key),
+                CONSTRAINT ck_notification_deliveries_shape CHECK (
+                     (state = 'PENDING' AND next_attempt_at IS NOT NULL AND claimed_until IS NULL)
+                  OR (state = 'SENDING' AND next_attempt_at IS NULL AND claimed_until IS NOT NULL AND attempts >= 1)
+                  OR (state = 'SENT' AND next_attempt_at IS NULL AND claimed_until IS NULL AND attempts >= 1 AND outcome IS NULL)
+                  OR (state = 'FAILED' AND next_attempt_at IS NULL AND claimed_until IS NULL AND outcome IS NOT NULL)
+                  OR (state = 'UNKNOWN' AND next_attempt_at IS NULL AND claimed_until IS NULL AND attempts >= 1
+                      AND outcome IN ('PROVIDER_UNKNOWN', 'INTERRUPTED')))
+              );
+              CREATE INDEX ix_notification_deliveries_due ON notification_deliveries (next_attempt_at) WHERE state = 'PENDING';
+              CREATE INDEX ix_notification_deliveries_lease ON notification_deliveries (claimed_until) WHERE state = 'SENDING';

@@ -1,0 +1,18 @@
+# `NotificationTestApi.java`
+
+Source: [`src/test/java/bd/mediwish/catalog/NotificationTestApi.java`](../../../../../../../src/test/java/bd/mediwish/catalog/NotificationTestApi.java)
+
+Shared Ticket 26 IT helper over [`CheckoutApi`](CheckoutApi.java.md). It holds no worker or provider reference, so every call reaches the current application context after a restart.
+
+| Area | Members |
+| --- | --- |
+| Time and the worker | `t0()` (micro-truncated now); `properties()` (`NotificationProperties` bean); `backoff(n)` from `retry-base` and the public `DeliveryPolicy.BACKOFF_FACTOR`/`MAX_BACKOFF`; `afterLease(claimedAt)`; `runOnce(now)` on `NotificationWorker`; `driveToTerminal` (a pass at each due time, proving no early resend one second before); `drain()` (passes far ahead until no unfanned event or open delivery remains, so later cases never meet earlier rows). |
+| Orders and Customers | `guestOrder`, `guestOrders(n)`, `accountOrder` through the real checkout routes, returning `Placed` (Tracking Number, total, guest password, mobile, body, order rows); `replay`; `assertOrderKept` (rows, `PLACED`, one delivery per channel, empty cart, replay adds no row); `rowCounts`; `customer(withEmail)` and `changeContacts` through the auth and profile routes. |
+| Status route | `statusResponse`, `status` and `statusBody` (exact 3.1 key sets, no Tracking Number echo), `event`, `channels`, `delivery`, `instant`. |
+| Stored deliveries | `deliveries`, `delivery(tracking, channel)` and `deliveryRow(key)` by SQL. |
+| Capture files | `captured(directory, channel, key)`: parses `<CHANNEL>-<dedupeKey>-<uuid>.json` files of one key. |
+| Processes and failures | `secondProcess(overrides)` and `process(...)` on the same schema; `withRollbackTrigger(marker)` and `withFailingTrigger(table)` install a deferred constraint trigger that fails at COMMIT (names validated). |
+| Privacy scans | `secretForms(password)`; `tablesContaining(values)` (token-like values only). |
+| SQL seeds | `seedOrder`, `seedCustomer`, `signIn`. |
+
+All data is synthetic; no value is logged.

@@ -36,3 +36,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 25 delivery fee
 
 `applicationProperties()` sets the illustrative `app.checkout.delivery-fee=17.25`, so every integration application starts with the required fee; a test overrides it to prove the startup refusal or a restart with another fee.
+
+## Ticket 26 notification capture
+
+`applicationProperties()` also sets `app.notifications.provider=capture`, `app.notifications.worker-enabled=false` (ITs drive `NotificationWorker.runOnce(now)`; earlier suites stay deterministic) and `app.notifications.capture-directory` to this instance's own `target/test-notification-capture/<storage namespace>`, created with `Files.createDirectories` because the adapter never creates it. `captureDirectory()` returns that absolute path. The backend root lookup is shared by the storage and capture roots (`backendRoot()`); `close()` deletes the capture namespace beside the storage namespace through one `deleteNamespace(root)`, which refuses any path outside or equal to its root.

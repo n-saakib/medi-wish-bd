@@ -149,7 +149,8 @@ substitute.
 | `catalog_version` | `bd.mediwish.catalog.CatalogVersion` (JDBC, no entity) | `SMALLINT` primary key with `ck_catalog_version_singleton` (`id = 1`); `generation` UUID default `gen_random_uuid()`; `version` BIGINT with `ck_catalog_version_non_negative`; `updated_at` | One row: the committed catalog version and its generation, used in storefront cache keys. Every catalog command that writes a catalog row increments it in its own transaction. |
 | `orders` | `bd.mediwish.order.OrderRepository` (native SQL, no entity) | UUID primary key; unique `tracking_number`; `PLACED`/`COD` checks; one owner (`ck_orders_actor`); partial unique placement indexes per account and per guest binding; copied address; `original_total = items_total + delivery_fee` | Ticket 25: one immutable COD Order per placement identity. |
 | `order_lines` | `OrderRepository` | Primary key `(order_id, line_number)`; unique `(order_id, item_type, item_id)`; quantity 1–99; unit, total and Discount checks | Ticket 25: the Product, price and Discount values copied at placement. |
-| `outbox_events` | `OrderRepository` | UUID primary key; `ORDER_PLACED` only; Order FK; unique `(order_id, event_type)` | Ticket 25: one event row per placed Order, written in the same transaction; no consumer yet. |
+| `outbox_events` | `OrderRepository` | UUID primary key; `ORDER_PLACED` only; Order FK; unique `(order_id, event_type)` | Ticket 25: one event row per placed Order, written in the same transaction; Ticket 26 delivers it and never changes it. |
+| `notification_deliveries` | `bd.mediwish.notification.NotificationRepository` (native SQL, no entity) | UUID primary key; FK `outbox_events`; unique `(outbox_event_id, channel)`; unique Crockford `dedupe_key`; state, outcome and shape checks; due and lease partial indexes | Ticket 26: delivery state per event and channel; no recipient or text stored. |
 | `DATABASECHANGELOG` | Liquibase | Tool-managed applied-change records | Migration history and checksum protection; not application domain data. |
 | `DATABASECHANGELOGLOCK` | Liquibase | Tool-managed migration lock | Prevents concurrent Liquibase updates; not application domain data. |
 
@@ -230,6 +231,7 @@ substitute.
 | `022-catalog-version` | Adds `catalog_version` with the singleton and non-negative checks and seeds the one row at version 0 with a random generation. | The storefront's cached catalog reads are keyed by this version, so an edit is visible on the next request after its commit; additive and forward-only. |
 | `024-account-recovery` | Adds `account_recovery_checks` with its checks, nullable `SET NULL` User FKs, the one-live-code partial unique index and the target/time index. | Ticket 07 support-assisted recovery; additive, existing tables unchanged. |
 | `025-orders` | Adds `orders` (two partial unique placement indexes, unique Tracking Number, owner and money checks), `order_lines` (snapshot lines, money and Discount checks) and `outbox_events` (one `ORDER_PLACED` per Order). | Ticket 25 durable COD Orders; additive, existing tables unchanged. |
+| `026-notification-deliveries` | Adds `notification_deliveries` (one row per outbox event and channel, unique dedupe key, state-shape check, due and lease partial indexes). | Ticket 26 durable notification delivery state; additive, `outbox_events` unchanged. |
 
 When a later ticket changes persistence, add a new append-only changeset and
 update this page in the same change. Do not rewrite an applied changeset to
@@ -383,6 +385,35 @@ Invariants:
 - **Retention:** account Orders reference `users` without cascade; closure erasure belongs to Ticket 47.
 
 `OrderMigrationIT` proves the fresh and upgrade paths, a no-op rerun and every constraint.
+
+## Ticket 26 notification deliveries
+
+Changeset `026-notification-deliveries` adds `notification_deliveries`; `outbox_events` stays immutable (an event is `QUEUED` until it has delivery rows, then `PROCESSED`). Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-26-notification-deliveries-026).
+
+```mermaid
+erDiagram
+    outbox_events ||--o{ notification_deliveries : "one per channel"
+    notification_deliveries {
+        UUID id PK
+        UUID outbox_event_id FK "unique with channel"
+        VARCHAR_8 channel "SMS or EMAIL"
+        CHAR_20 dedupe_key UK "Crockford, sent on every attempt"
+        VARCHAR_8 state "PENDING SENDING SENT FAILED UNKNOWN"
+        SMALLINT attempts
+        TIMESTAMPTZ next_attempt_at "PENDING only"
+        TIMESTAMPTZ claimed_until "SENDING only"
+        VARCHAR_24 outcome "null when SENT"
+        TIMESTAMPTZ created_at_updated_at
+    }
+```
+
+Invariants:
+
+- **Shape:** `ck_notification_deliveries_shape` allows a due time only while `PENDING` and a lease only while `SENDING`; `SENT` has no outcome, `FAILED` has one, `UNKNOWN` only `PROVIDER_UNKNOWN` or `INTERRUPTED`.
+- **Fan-out:** `uk_notification_deliveries_event_channel` and `INSERT ... ON CONFLICT DO NOTHING` keep one row per event and channel under concurrent workers.
+- **Claim and fence:** a claim is one `UPDATE ... RETURNING` over a `FOR UPDATE SKIP LOCKED` pick (index `ix_notification_deliveries_due`) that increments `attempts`; a result is written only while `attempts` still matches. Expired leases are found through `ix_notification_deliveries_lease`.
+- **Privacy:** no recipient, text or payload is stored; text is rendered at send time.
+- **Retention:** rows reference `outbox_events` without cascade; nothing deletes them in this ticket.
 
 ## Ticket 33 Order history reads
 
