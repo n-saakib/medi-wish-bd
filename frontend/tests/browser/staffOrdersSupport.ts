@@ -93,7 +93,7 @@ export const paymentCellText = /^\s*(Cash on Delivery|COD)\s*$/;
 export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
 export const queueItemKeys = ['id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber'];
 export const staffDetailKeys = [
-  'delivery', 'history', 'id', 'lines', 'orderType', 'payment', 'placedAt', 'review', 'status', 'summary',
+  'delivery', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment', 'placedAt', 'review', 'status', 'summary',
   'trackingNumber', 'version',
 ];
 export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'requiresReview', 'saleUnit', 'unitPrice'];
@@ -128,6 +128,8 @@ export type StaffOrderDetail = {
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
   history: HistoryEntry[];
+  /** Ticket 45 (D9): null for an account Order, exactly `{credentialVersion}` for a guest Order. */
+  guestAccess: { credentialVersion: number } | null;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -205,7 +207,8 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
  * `requireValidation`), totals and delivery snapshot; `orderType` from the stored customer; `review` `PENDING` exactly
  * when a stored line needs validation; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement
  * (`actor` null, `at` = `placedAt`), then one `CONFIRMED` entry when confirmed, and a `version` equal to the number of
- * transitions. `options` pins the id and `placedAt` when the caller knows them. No internal key. Pure.
+ * transitions, and `guestAccess` (Ticket 45): null for an account Order, exactly `{credentialVersion}` (integer from 1)
+ * for a guest Order. `options` pins the id and `placedAt` when the caller knows them. No internal key. Pure.
  */
 export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   options: { id?: string; placedAt?: string } = {}): StaffOrderDetail {
@@ -217,6 +220,13 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expect(staffOrderStatuses.includes(detail.status), 'status is known').toBe(true);
   expect(detail.status, 'status is the stored status').toBe(stored.status);
   expect(detail.orderType, 'orderType follows the stored customer').toBe(stored.customerUsername === null ? 'GUEST' : 'ACCOUNT');
+  if (detail.orderType === 'GUEST') {
+    expectKeys(detail.guestAccess, ['credentialVersion'], 'guestAccess');
+    expect(Number.isInteger(detail.guestAccess!.credentialVersion) && detail.guestAccess!.credentialVersion >= 1,
+      'guestAccess.credentialVersion is an integer from 1').toBe(true);
+  } else {
+    expect(detail.guestAccess, 'an account Order has no guestAccess').toBeNull();
+  }
   expect(detail.review, 'review follows the stored lines')
     .toBe(stored.lines.some((line) => line.requireValidation) ? 'PENDING' : 'NOT_REQUIRED');
   expectKeys(detail.payment, paymentKeys, 'payment');

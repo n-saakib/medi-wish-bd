@@ -13,3 +13,5 @@ Ticket 34 IT-34-01 to IT-34-03 (tags `integration`, `contract`), real HTTP, Post
 - **Rollback (C7).** A pre-seeded `ORDER_CONFIRMED` row makes the outbox insert fail: `500 INTERNAL_ERROR`, and status, version and audit are rolled back; once it is removed the confirm succeeds.
 
 The static `queue` and `detail` assertions (exact keys at every level, `no-store`, no cookie) are reused by IT-34-04 and IT-34-06.
+
+Ticket 45: the detail's key set now includes `guestAccess` (compared as a set, so its position is the implementation's): `{credentialVersion: 1}` for a guest Order, `null` for an account Order.

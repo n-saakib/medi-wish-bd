@@ -77,7 +77,7 @@ class StaffOrderViewsTest {
         JsonNode detail = JSON.valueToTree(detail(List.of(line(true)),
                 List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null))));
         assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history");
+                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "guestAccess");
         assertThat(detail.get("payment").propertyNames()).containsExactly("method", "state");
         assertThat(detail.get("lines").get(0).propertyNames()).containsExactly("name", "genericName", "saleUnit",
                 "quantity", "unitPrice", "lineTotal", "requiresReview");
@@ -86,6 +86,8 @@ class StaffOrderViewsTest {
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         assertThat(detail.get("history").get(1).propertyNames()).containsExactly("status", "at", "actor");
         assertThat(detail.get("history").get(1).get("actor").isNull()).isTrue();
+        assertThat(detail.get("guestAccess").propertyNames()).containsExactly("credentialVersion");
+        assertThat(detail.get("guestAccess").get("credentialVersion").intValue()).isEqualTo(1);
         assertThat(detail.get("version").isIntegralNumber()).isTrue();
         assertThat(keys(detail)).doesNotContainAnyElementsOf(FORBIDDEN);
         assertThat(keys(item)).doesNotContainAnyElementsOf(FORBIDDEN);
@@ -96,7 +98,7 @@ class StaffOrderViewsTest {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 1, true, "PLACED", "COD", PLACED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"));
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1);
         return StaffOrderViews.detail(header, lines, changes);
     }
 

@@ -47,6 +47,7 @@ const example = {
   }],
   summary: { items: '50.00', saving: '0.00', deliveryFee: '17.25', total: '67.25' },
   delivery: { recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka' },
+  guestAccess: { credentialVersion: 1 },
   history: [
     { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null },
     { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m' },
@@ -203,6 +204,22 @@ describe('expectStaffOrderDetail', () => {
       ['another id', detail({ id: idB })],
     ] as [string, unknown][]) {
       expect(() => expectStaffOrderDetail(body, stored, { id: idA }), what).toThrow();
+    }
+  });
+
+  it('requires guestAccess {credentialVersion >= 1} for a guest Order and null for an account Order', () => {
+    const account = { ...stored, customerUsername: 'customer.k' };
+    expect(expectStaffOrderDetail(detail({ orderType: 'ACCOUNT', guestAccess: null }), account).guestAccess).toBeNull();
+    for (const [what, body, order] of [
+      ['an account Order with guestAccess', detail({ orderType: 'ACCOUNT' }), account],
+      ['a guest Order with null', detail({ guestAccess: null }), stored],
+      ['a missing guestAccess', (() => { const rest: Record<string, unknown> = detail(); delete rest.guestAccess; return rest; })(), stored],
+      ['an extra key', detail({ guestAccess: { credentialVersion: 1, history: [] } }), stored],
+      ['version 0', detail({ guestAccess: { credentialVersion: 0 } }), stored],
+      ['a fractional version', detail({ guestAccess: { credentialVersion: 1.5 } }), stored],
+      ['a string version', detail({ guestAccess: { credentialVersion: '1' } }), stored],
+    ] as [string, unknown, typeof stored][]) {
+      expect(() => expectStaffOrderDetail(body, order), what).toThrow();
     }
   });
 

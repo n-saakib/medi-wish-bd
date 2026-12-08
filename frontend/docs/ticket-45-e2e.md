@@ -91,7 +91,7 @@ After the fresh answer: the password is visible once in the panel (selectable, `
 API on a fresh Order with a valid body: anonymous `401 AUTHENTICATION_REQUIRED` with `WWW-Authenticate: Bearer`, Customer and DeliveryPerson `403 ACCESS_DENIED` (an oversized body from these gets 401/403, not `400`), non-JSON `415`; other methods on the route copy `StaffOrderSecurityTest.otherMethodsAndPathShapesStayDenied` (Ticket 34): with a Bearer token, `GET` and `HEAD` answer `401` (deny-by-default) and `PUT`, `DELETE` and a `POST` with a trailing slash answer `403` (CSRF), anonymous `GET` is `401`; encoded-slash and traversal shapes answer `400`. Nothing changes: version, verifier fingerprint and audit count equal the baseline. Browser: Customer and DeliveryPerson opening the detail see no Guest password section and no staff page. A Moderator demoted by an Admin after loading the detail: **Record verification** gets `401`, the page goes to `/sign-in` and shows the expired-session status, as the existing step 3 of `staffOrdersRegression.spec.ts` asserts (`toHaveURL(/\/sign-in(?:\?|$)/)` and the `role=status` text `expiredStatus`), the revoked session's old token answers `401`, a fresh sign-in as the demoted user answers `403`. Tag `@cross-08-45`. Layer: API + browser.
 
 #### E2E-45-12 R1: no reset of registered accounts, no bulk or mobile reset (C10)
-An account Order's id: the API answers `404 ORDER_NOT_FOUND` (same body as an unknown or malformed id), its detail shows no **Guest password** section and `guestAccess` is `null`, and the account Customer's password still signs in. A Moderator calling the Ticket 07 account-recovery routes gets `403`. A guest Order and an account Order share a mobile: regenerating the guest Order leaves the account Order, its Customer's password and a sibling guest Order under the same mobile untouched (`userCredentialFingerprint` for the Customer's row, `orderRowFingerprint` and `credentialVersion` for the sibling Orders; `tableFingerprints` is not used because it is not deterministic on the shared cluster). The guest-orders list (Ticket 44) rows and the staff queue offer no regenerate control, and no route accepts a mobile or several Orders (a body with `mobile` or `orderIds` is `400`). The API log slice after the case holds neither this case's passwords nor its note text (positive control: a known later log line at the new offset). Tags `@cross-44-45`, `@cross-33-45`. Layer: API + browser.
+An account Order's id: the API answers `404 NOT_FOUND` (same body as an unknown or malformed id), its detail shows no **Guest password** section and `guestAccess` is `null`, and the account Customer's password still signs in. A Moderator calling the Ticket 07 account-recovery routes gets `403`. A guest Order and an account Order share a mobile: regenerating the guest Order leaves the account Order, its Customer's password and a sibling guest Order under the same mobile untouched (`userCredentialFingerprint` for the Customer's row, `orderRowFingerprint` and `credentialVersion` for the sibling Orders; `tableFingerprints` is not used because it is not deterministic on the shared cluster). The guest-orders list (Ticket 44) rows and the staff queue offer no regenerate control, and no route accepts a mobile or several Orders (a body with `mobile` or `orderIds` is `400`). The API log slice after the case holds neither this case's passwords nor its note text (positive control: a known later log line at the new offset). Tags `@cross-44-45`, `@cross-33-45`. Layer: API + browser.
 
 #### E2E-45-13 Stale credential version (D3, D11, AC4, C5)
 Browser: open the dialog at version 1, then `bumpCredentialVersion` through SQL, fill and **Record verification**. Answer `409 STALE_UPDATE`: the dialog closes, the detail reloads (new version, no new audit row) and the warning "The password changed meanwhile. Review the order before regenerating." shows; no password appears anywhere; a deliberate second attempt at the new version succeeds. API: stale body `409`, nothing written. The parallel races stay in backend IT C4. Tag `@cross-30-45` (credential version boundary). Layer: browser + API + DB.
@@ -162,8 +162,29 @@ Before the story closes, run on Chrome and Edge: `@t45`, `@t44`, `@t34`, `@t30`,
 
 ## Verification
 
-Pending.
+**Focused story-close run, 2026-12-08, `3fa0290` plus the Ticket 45 working changes.** Native Windows, cluster 55433, jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package`, ports 18115/3115 busy in another session, so `MEDI_WISH_TEST_PORT_SHIFT=30` (18145/3145; no code change); `TEST_DB_HOST`, `TEST_DB_PORT` and `PSQL` set. Playwright and the build never ran together.
+
+| Command (from `frontend` unless noted) | Result |
+| --- | --- |
+| Backend unit (`backend`): `.\mvnw.cmd -o -q test` | 1,633 passed |
+| Backend IT (`backend`), throwaway `TEST_DB_*` role: `.\mvnw.cmd -o verify "-Dtest=NoSuchTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dit.test=GuestPassword*IT,StaffOrder*IT,Guest*IT" "-Dspring-boot.repackage.skip=true"` (role dropped afterwards) | 57 passed |
+| `npm run lint`, `npm run typecheck`, `npm run build` | clean; build passed |
+| `npx vitest run` (unit, `TEST_DB_HOST`/`TEST_DB_PORT` set) | 99 files, 2,446 passed; the 4 focused files 127 passed |
+| `npx playwright test --grep "@t45"` (Chrome and Edge) | 34 passed, 2 skipped (E2E-45-30 without `MEDI_WISH_DEMO_DIR`) |
+| `npx playwright test --grep "@t34\|@t44\|@t30\|@cross-(08\|25\|30\|33\|34\|44)-45"` | 107 passed, 9 skipped (demo cases, Chrome-only cases on Edge) |
+| `npx playwright test tests/browser/staffRoles.spec.ts` plus E2E-45-30 with `MEDI_WISH_DEMO_DIR` outside the repository | 118 passed; `steps.txt` 8 PASS lines per browser |
+| N-45-01 and `npm run probe` under `startTestApi` (`MEDI_WISH_API_URL` set) | 2 passed, 0 skipped; liveness and readiness `up` |
+| In-app browser walk-through (synthetic data on the test API and `next start`) | the section, dialog, inline validation errors and result panel read cleanly; focus moves to the result heading; the password shows once with a live region and **Done** removes it, reloads once and returns focus to **Regenerate**; 375 px and desktop have no overflow |
+
+Review: five implementation review rounds (Sonnet reviewers); round 4 found one frontend gap (a new command id per dialog opening, fixed with a test), round 5 was clean on backend and frontend. Two minor round-5 notes stay open as follow-ups: re-enabling the fields after a refused retry that followed an uncertain answer, and the 64-character `request_id` bound.
+
+Observation, not a Ticket 45 defect: in the desktop app's browser pane a command posted after the 10-second test access token expired got a `401` from refresh and signed out. Ticket 34's **Confirm** does the same there, while curl and Playwright Chrome/Edge refresh normally (`[200,200]`), so it is pane-specific and pre-existing; recorded as a follow-up.
 
 ## Deviations while writing the specs
 
-Pending.
+- Reviewers ran on Sonnet because Opus and Fable were at their limit; the plans were written in this session; the backend changeset was started before the E2E review closed.
+- The implementation review loop reached its 5-round limit with one clean round instead of two consecutive clean rounds.
+- Notification side effects are asserted through the outbox only; the overlong note is checked as truncated by `maxlength`; the open dialog is asserted with `:modal`.
+- `anyPassword` matches only a whole password token (`(?<![0-9A-Z-])…(?![0-9A-Z-])`), because adjacent Tracking Numbers joined in `textContent` gave a false match.
+- E2E-45-05 pushes a `command` marker before the aborted record click (an aborted response fires no event); E2E-45-10, E2E-45-15 and the accessibility spec await the detail reload after **Done**, **Cancel** and Forward before navigating again.
+- E2E-45-30 runs only with `MEDI_WISH_DEMO_DIR` set, like the earlier demos.

@@ -134,19 +134,21 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_ORDER_CONFIRM = route(HttpMethod.POST, "/api/staff/orders/{orderId}/confirm");
     /** Ticket 44: staff guest-Order search; POST keeps the mobile and Tracking Number out of URLs. */
     static final RequestMatcher STAFF_GUEST_ORDER_SEARCH = route(HttpMethod.POST, "/api/staff/guest-orders/search");
+    /** Ticket 45: staff regenerate one guest Order's password after recorded verification. */
+    static final RequestMatcher STAFF_GUEST_PASSWORD = route(HttpMethod.POST, "/api/staff/orders/{orderId}/guest-password");
     /**
      * Bearer-only commands need no CSRF cookie (a cross-site page cannot send the in-memory token); their JSON bodies
      * stay bounded.
      */
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
             USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
-            STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH);
+            STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_READS, STAFF_ORDER_CONFIRM,
-            STAFF_GUEST_ORDER_SEARCH);
+            STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -213,7 +215,7 @@ class SecurityConfiguration {
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
-                        new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH), errors), AuthorizationFilter.class)
+                        new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD), errors), AuthorizationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(auth -> auth
@@ -243,7 +245,8 @@ class SecurityConfiguration {
                         .requestMatchers(STAFF_CATALOG_IMPORT).hasAnyRole("ADMIN", "MODERATOR")
                         // Admin and Moderator; the role hierarchy lets ADMIN through.
                         .requestMatchers(STAFF_ORDER_NOTIFICATION_STATUS).hasRole("MODERATOR")
-                        .requestMatchers(STAFF_ORDER_READS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH).hasRole("MODERATOR")
+                        .requestMatchers(STAFF_ORDER_READS, STAFF_ORDER_CONFIRM, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD)
+                                .hasRole("MODERATOR")
                         .anyRequest().denyAll())
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint((request, response, exception) -> {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  confirmStaffOrder, loadStaffOrderDetail, loadStaffOrderPage, projectStaffOrderDetail, projectStaffOrderPage,
+  confirmStaffOrder, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult, projectStaffOrderDetail,
+  projectStaffOrderPage, regenerateGuestPassword, type GuestPasswordCommand,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
 
@@ -18,7 +19,8 @@ function session(routes: Routes) {
   };
 }
 
-const detail = staffOrderBody(1);
+// The shared fixture is an ACCOUNT Order; Ticket 45 adds `guestAccess`, which is null for it.
+const detail = { ...staffOrderBody(1), guestAccess: null as { credentialVersion: number } | null };
 const item = staffOrderItem(detail);
 const confirmed = { ...detail, version: 1, status: 'CONFIRMED',
   history: [...detail.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'owner.admin' }] };
@@ -67,7 +69,7 @@ describe('Staff Order requests (U-F1)', () => {
   });
 
   it('refuses details for another Order id', async () => {
-    const client = session({ [detailPath]: () => Response.json(staffOrderBody(2)) });
+    const client = session({ [detailPath]: () => Response.json({ ...staffOrderBody(2), guestAccess: null }) });
     await expect(loadStaffOrderDetail(client, detail.id)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
@@ -99,7 +101,7 @@ describe('Staff Order requests (U-F1)', () => {
 
 describe('Staff Order projections (U-F1)', () => {
   it('accepts a Confirmed, reviewed guest Order with a deleted actor', () => {
-    const body = { ...confirmed, orderType: 'GUEST', review: 'PENDING',
+    const body = { ...confirmed, orderType: 'GUEST', review: 'PENDING', guestAccess: { credentialVersion: 1 },
       lines: [{ ...detail.lines[0], genericName: null, requiresReview: true }],
       history: [detail.history[0], { ...confirmed.history[1], actor: null }] };
     expect(projectStaffOrderDetail(body)).toEqual(body);
@@ -137,5 +139,103 @@ describe('Staff Order projections (U-F1)', () => {
     ['an extra delivery key', { ...detail, delivery: { ...detail.delivery, email: 'x@example.test' } }],
   ])('refuses details with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+});
+
+describe('Guest access projection (Ticket 45)', () => {
+  const guest = { ...detail, orderType: 'GUEST', guestAccess: { credentialVersion: 1 } };
+
+  it('accepts exactly the credential version of a guest Order and null for an account Order', () => {
+    expect(projectStaffOrderDetail(guest)?.guestAccess).toEqual({ credentialVersion: 1 });
+    expect(projectStaffOrderDetail({ ...guest, guestAccess: { credentialVersion: 2_147_483_647 } })?.guestAccess)
+      .toEqual({ credentialVersion: 2_147_483_647 });
+    expect(projectStaffOrderDetail(detail)?.guestAccess).toBeNull();
+  });
+
+  it.each([
+    ['a guest Order without access', { ...guest, guestAccess: null }],
+    ['an account Order with access', { ...detail, guestAccess: { credentialVersion: 1 } }],
+    ['an extra access key', { ...guest, guestAccess: { credentialVersion: 1, passwordHash: 'x' } }],
+    ['a missing access key', { ...guest, guestAccess: {} }],
+    ['version 0', { ...guest, guestAccess: { credentialVersion: 0 } }],
+    ['a fractional version', { ...guest, guestAccess: { credentialVersion: 1.5 } }],
+    ['a string version', { ...guest, guestAccess: { credentialVersion: '1' } }],
+    ['a missing guestAccess key', without(guest, 'guestAccess')],
+  ])('refuses details with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+});
+
+describe('Guest password regeneration (Ticket 45)', () => {
+  const commandId = '0b7d5a1e-3c2f-4a6b-9d8e-1f2a3b4c5d6e';
+  const command: GuestPasswordCommand = {
+    commandId, credentialVersion: 3, methods: ['PRODUCTS', 'CALLBACK'], outcome: 'VERIFIED', note: 'Caller named the products.',
+  };
+  const answer = { commandId, outcome: 'VERIFIED', recordedAt: '2026-12-08T09:00:00Z', credentialVersion: 4,
+    password: 'ABCD-EFGH-JKMN', replayed: false };
+  const path = `${detailPath}/guest-password`;
+
+  it('shows the password only for a fresh verified answer in the Crockford form', () => {
+    expect(projectGuestPasswordResult(answer)).toEqual(answer);
+  });
+
+  it.each([
+    ['a replayed verified answer', { ...answer, password: null, replayed: true }],
+    ['a not-verified answer', { ...answer, outcome: 'NOT_VERIFIED', password: null }],
+  ])('accepts %s only without a password', (_, body) => {
+    expect(projectGuestPasswordResult(body)).toEqual(body);
+  });
+
+  it.each([
+    ['a fresh verified answer without a password', { ...answer, password: null }],
+    ['a lowercase password', { ...answer, password: 'abcd-efgh-jkmn' }],
+    ['a password with an excluded letter', { ...answer, password: 'ABCD-EFGH-JKMU' }],
+    ['a password without dashes', { ...answer, password: 'ABCDEFGHJKMN' }],
+    ['a short password', { ...answer, password: 'ABCD-EFGH' }],
+    ['a replayed answer with a password', { ...answer, replayed: true }],
+    ['a not-verified answer with a password', { ...answer, outcome: 'NOT_VERIFIED' }],
+    ['another outcome', { ...answer, outcome: 'PENDING' }],
+    ['an extra key', { ...answer, note: 'x' }],
+    ['a missing key', without(answer, 'replayed')],
+    ['a bad command id', { ...answer, commandId: 'not-a-uuid' }],
+    ['a bad instant', { ...answer, recordedAt: 'yesterday' }],
+    ['version 0', { ...answer, credentialVersion: 0 }],
+    ['a non-boolean replay flag', { ...answer, replayed: 'false' }],
+  ])('refuses %s', (_, body) => {
+    expect(projectGuestPasswordResult(body)).toBeUndefined();
+  });
+
+  it('posts a JSON body of exactly the five command keys and reads the answer', async () => {
+    const client = session({ [path]: () => Response.json(answer) });
+    await expect(regenerateGuestPassword(client, detail.id, command)).resolves.toEqual(answer);
+    const [request] = client.api.requests;
+    expect(request.method).toBe('POST');
+    expect(request.headers.get('Content-Type')).toBe('application/json');
+    expect(client.urls()).toEqual([path]);
+    const body = JSON.parse(await request.text()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['commandId', 'credentialVersion', 'methods', 'note', 'outcome']);
+    expect(body).toEqual(command);
+  });
+
+  it('accepts an answer whose command id differs only in case', async () => {
+    const client = session({ [path]: () => Response.json({ ...answer, commandId: commandId.toUpperCase() }) });
+    await expect(regenerateGuestPassword(client, detail.id, command)).resolves.toMatchObject({ password: 'ABCD-EFGH-JKMN' });
+  });
+
+  it.each([[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [403, 'ACCESS_DENIED'], [500, 'INTERNAL_ERROR']])(
+    'keeps only the code of a %i refusal', async (status, code) => {
+      const client = session({ [path]: () => apiErrorResponse(status, code) });
+      await expect(regenerateGuestPassword(client, detail.id, command)).rejects.toMatchObject({ code, status });
+    });
+
+  it('refuses an answer for another command id', async () => {
+    const other = '11111111-2222-4333-8444-555555555555';
+    const client = session({ [path]: () => Response.json({ ...answer, commandId: other }) });
+    await expect(regenerateGuestPassword(client, detail.id, command)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it('refuses a malformed answer', async () => {
+    const client = session({ [path]: () => Response.json({ ...answer, password: null }) });
+    await expect(regenerateGuestPassword(client, detail.id, command)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 });

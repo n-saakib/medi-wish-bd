@@ -879,5 +879,42 @@
     "confirmWentThrough": "Your confirmation went through.",
     "notFoundTitle": "Order not found",
     "notFound": "This order can’t be found."
+  },
+  "staffGuestPassword": {
+    "heading": "Guest password",
+    "sectionText": "Regenerate only after you verify the caller owns this order. A matching mobile number alone isn't enough.",
+    "regenerate": "Regenerate password",
+    "dialogTitle": "Regenerate password · {trackingNumber}",
+    "methodsLegend": "How did you verify?",
+    "methods": {
+      "PRODUCTS": "Caller described the ordered products",
+      "ADDRESS": "Caller confirmed the delivery address",
+      "CALLBACK": "Call-back to the checkout mobile",
+      "OTHER": "Other"
+    },
+    "noteLabel": "Reason and notes",
+    "noteHint": "Don't write the password, ID document numbers or payment details here.",
+    "outcomeLegend": "Outcome",
+    "outcomes": {
+      "VERIFIED": "Verified",
+      "NOT_VERIFIED": "Not verified · record only"
+    },
+    "cancel": "Cancel",
+    "record": "Record verification",
+    "secretHeading": "New password",
+    "shownOnce": "Shown once, to you only. Read it to the verified customer now. The old password and any open tracking sessions for this order stop working. Other orders are unaffected.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "resultHeading": "Result",
+    "done": "Done",
+    "notVerified": "Verification recorded. The password wasn't changed.",
+    "replayed": "The password was regenerated, but it can't be shown again. If the customer doesn't have it, regenerate again.",
+    "stale": "The password changed meanwhile. Review the order before regenerating.",
+    "uncertain": "We couldn't confirm the result. Try again.",
+    "validation": {
+      "methods": "Choose how you verified the caller.",
+      "note": "Enter the reason and notes.",
+      "outcome": "Choose the outcome."
+    }
   }
 }
