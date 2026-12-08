@@ -181,3 +181,11 @@ Defect found and fixed: E2E-32-02 failed at "the card has an Add button". Its in
 Open: the two Edge timeouts stop with the page idle at the end of the case (after sign-out, and after the last Forward exit). Both cases end with `recordPage(...).settled()`, which waits on every recorded `response.text()`. A body read that never settles after a navigation is the likely cause, but it is unconfirmed. It is intermittent and pre-existing harness behavior (Tickets 34 and 45), and each case passes alone, so it is recorded as a follow-up, not a Ticket 32 failure.
 
 **In-app browser check, 2026-12-09, same build.** The test stack ran on 18115/3115 with a synthetic Admin and Product. Desktop: `/admin/settings` showed one card with Save disabled until the box changed; saving showed **Setting saved.** At 375 px, guest checkout showed **Email (optional)** with its hint, the Order placed view showed **Email it to me** under the password, and pressing it showed the sent status and removed the button. Desktop: an invalid email blocked placement with an inline field error, and an Order placed with no email showed no button. The console had no errors from these pages; the one 401 came from the session check after sign-out.
+
+**After merging `dev` (Ticket 27 online payment start), 2026-12-09, `fef5fe9`.** Same environment, jar rebuilt after the merge.
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx playwright test --grep "@t32\|@t27\|@t25\|@cross-(08\|25\|26\|30\|45)-32"` (94 tests, 17 files) | 92 passed, 2 skipped (the Ticket 32 demo without `MEDI_WISH_DEMO_DIR`) |
+| N-32-01 and Ticket 27's `onlineCheckout.integration.test.ts` under `startTestApi`, each followed by `npm run probe` | 2 passed; 1 passed; `{"liveness":"up","readiness":"up"}` both times |
+| `npm run verify` | clean; 105 files, 2,620 unit tests passed; build passed |
