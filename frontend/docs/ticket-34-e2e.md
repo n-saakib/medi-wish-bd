@@ -428,6 +428,14 @@ Bugs found (both in the test helper `tests/browser/staffOrdersSupport.ts`; no fe
 | `npm run verify` | lint, typecheck, 90 unit files / 2,228 tests, build passed |
 | In-app browser walk-through (synthetic data on the test API and `next start`, 3115) | Moderator: `/staff` shows **Orders**; Placed tab lists the guest and account Orders oldest first; detail shows lines, Total, closed disclosures; the dialog confirms, "Order confirmed." shows, the chip reads Confirmed and focus stays on the `h1`; History shows Confirmed with the actor; the Confirmed tab lists it; 375 px has no page overflow (the table scrolls in its card). Customer: My orders shows the Order as Confirmed; `/staff/orders` sends a Customer back to `/account` |
 
+**Merged with `dev` (Ticket 30), `915ac92`, 2026-12-08.** Conflicts were in docs, the changelog (027 then 034), `CheckoutApi`, the two migration ITs (row snapshots drop both `guest_credential_version` and `version`), `Alert` (Ticket 30's `urgent` replaces Ticket 34's `role`) and `lib/orders.ts` (the shared detail/tracked projection accepts `CONFIRMED`). Ticket 34 merged second, so it adds `@cross-30-34` (E2E-34-22).
+
+| Command | Result |
+| --- | --- |
+| Backend, throwaway role (dropped, no `mw_it_%` schema left): `-Dtest=StaffOrder*Test,ChannelRuleTest,OrderMessagesTest,NotificationStatusSecurityTest,SecurityConfigurationTest,GuestOrder*Test -Dit.test=StaffOrderIT,StaffOrderAccessIT,OrderConfirmationMigrationIT,OrderNotification*IT,GuestOrderCredentialMigrationIT,GuestOrderTrackingIT,OrderHistoryIT,OrderMigrationIT` | 83 unit and 72 integration tests, 0 failed |
+| `npx playwright test --grep "@t34\|@t30"` (Chrome and Edge) | **59 passed, 5 skipped** (demo cases without `MEDI_WISH_DEMO_DIR`, Chrome-only cases on Edge). A first attempt stopped at API start-up because the IT run's `-Dspring-boot.repackage.skip=true` had left a thin jar; rebuilt with `package` (environment block) |
+| `npm run verify` | lint, typecheck, 94 unit files / 2,302 tests, build passed |
+
 ## Open items for the implementation plan
 
 Settled by plan §4, §7, §8.4 and the 2026-12-08 owner answers: routes, query keys, `415 INVALID_REQUEST` for a non-JSON confirm, size 20, sort, component-state tabs, `409 STALE_UPDATE` for every refused confirm (no `ORDER_STATUS_CONFLICT`, plan D7), the native dialog without a checkbox, one Admin/Moderator projection, a generic detail document title (no Tracking Number), the not-found view for a malformed id, status text only for the Customer, `ORDER_CONFIRMED` as email only, the review copy. Nothing is still open.
