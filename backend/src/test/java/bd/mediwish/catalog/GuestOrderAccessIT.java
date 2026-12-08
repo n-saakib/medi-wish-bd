@@ -106,8 +106,11 @@ class GuestOrderAccessIT {
         var plain = trackingHeaders(checkout.csrf(), null, false);
         plain.put("Content-Type", "text/plain");
         assertError(api.application().send("POST", GUEST_LOOKUP, plain, valid), 415, "INVALID_REQUEST");
-        assertError(api.application().send("POST", GUEST_LOOKUP, trackingHeaders(checkout.csrf(), null, true),
-                " ".repeat(16 * 1024 + 1)), 400, "INVALID_REQUEST");
+        // A valid lookup padded past 16 KiB would open access without the body limit.
+        var oversized = api.application().send("POST", GUEST_LOOKUP, trackingHeaders(checkout.csrf(), null, true),
+                valid.replace("}", " ".repeat(16 * 1024) + "}"));
+        assertError(oversized, 400, "INVALID_REQUEST");
+        assertThat(oversized.headers().allValues("Set-Cookie")).isEmpty();
 
         var noCsrf = trackingHeaders(null, null, true);
         assertError(api.application().send("POST", GUEST_LOOKUP, noCsrf, valid), 403, "ACCESS_DENIED");

@@ -20,4 +20,4 @@ Alerts are rendered only when a message exists; pages do not keep empty alert re
 
 ## Verification
 
-The sign-in, registration and account tests assert alert roles, text and focus.
+The sign-in, registration and account tests assert alert roles, text and focus. `tests/Alert.test.tsx` covers the `info` tone and the `icon` and `urgent` props.
