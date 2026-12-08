@@ -53,9 +53,9 @@ describe('CartLink (U-F47)', () => {
     const header = await renderWithSession(createElement(SiteHeader), createSessionSource({
       restoreSession: vi.fn(() => restore.promise),
     }));
-    expect(Array.from(header.querySelectorAll('nav a'), (link) => link.getAttribute('href'))).toEqual(['/cart']);
+    expect(Array.from(header.querySelectorAll('nav a'), (link) => link.getAttribute('href'))).toEqual(['/track', '/cart']);
     await act(async () => restore.resolve(null));
-    expect(Array.from(header.querySelectorAll('nav a'), (link) => link.getAttribute('href'))).toEqual(['/sign-in', '/cart']);
+    expect(Array.from(header.querySelectorAll('nav a'), (link) => link.getAttribute('href'))).toEqual(['/track', '/sign-in', '/cart']);
     expect(requiredElement(header, 'nav').getAttribute('aria-label')).toBe('Account and cart');
   });
 });

@@ -7,6 +7,7 @@
     "brand": "Medi Wish",
     "accountNav": "Account and cart",
     "signIn": "Sign in",
+    "trackOrder": "Track order",
     "backHome": "Back to home",
     "signOut": "Sign out"
   },
@@ -746,6 +747,27 @@
     "placedEvent": "Placed",
     "notFoundTitle": "Order not found",
     "notFound": "We couldn't find this order.",
+    "retry": "Try again",
+    "guestPrompt": "Ordered as a guest? <link>Track it here</link>"
+  },
+  "tracking": {
+    "title": "Track your order",
+    "trackingNumberLabel": "Tracking Number",
+    "trackingNumberPlaceholder": "MW-XXXX-XXXX",
+    "passwordLabel": "Password",
+    "trackingNumberInvalid": "Enter the Tracking Number as shown, like MW-7K3Q-92XD.",
+    "passwordInvalid": "Enter the 12-character password, like XXXX-XXXX-XXXX.",
+    "submit": "Track",
+    "submitting": "Checking…",
+    "mismatch": "Tracking Number and password don’t match.",
+    "tooManyAttempts": "Too many tries. Wait 10 minutes and try again.",
+    "invalid": "Check the Tracking Number and password and try again.",
+    "unavailable": "We couldn’t reach Medi Wish. Try again.",
+    "accessEnded": "Enter your Tracking Number and password again.",
+    "lostPassword": "Lost your password? Contact Medi Wish support to get a new password.",
+    "signedInPrompt": "Ordered while signed in? <link>My orders</link>",
+    "trackAnother": "Track another order",
+    "loading": "Loading your order…",
     "retry": "Try again"
   }
 }
