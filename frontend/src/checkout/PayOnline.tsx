@@ -12,6 +12,9 @@ import {
 import { createSessionClient, csrfToken } from '../lib/session';
 import { Alert } from '../shell/Alert';
 
+/** How long the button stays busy after `OPEN` if the tab has not left (navigation stopped or blocked). */
+const GATEWAY_WAIT_MS = 10_000;
+
 type Props = {
   trackingNumber: string;
   /** The Order total shown, sent as `expectedAmount`. */
@@ -33,7 +36,8 @@ type View =
  * **Pay {total} online** on the "Order placed" view of an ONLINE Order. The first press mints an `attemptKey`, held only
  * in this component; every resend (Try again, Check again) sends the same key and body, so it can only replay. Only
  * `PAYMENT_UNAVAILABLE` (no session was opened) drops the key, so the next press starts a new attempt. An `OPEN` answer
- * sends the tab to the gateway page; the checkout's `pagehide` discards this view, so Back never offers Pay again.
+ * sends the tab to the gateway page; the checkout's `pagehide` discards this view, so Back never offers Pay again. If the
+ * tab has not left after `GATEWAY_WAIT_MS` (10 s), the button is pressable again with the same key.
  */
 export function PayOnline({ trackingNumber, total, guest, api }: Props) {
   const t = useTranslations('checkout');
@@ -45,6 +49,7 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
   const attemptKey = useRef<string | null>(null);
   const flight = useRef(false);
   const live = useRef(false);
+  const reopen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const notice = useRef<HTMLElement>(null);
   // Counts answers, so a repeated outcome (Check again answering VERIFYING again) still moves focus and re-announces.
   const [answers, setAnswers] = useState(0);
@@ -52,7 +57,10 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
 
   useEffect(() => {
     live.current = true;
-    return () => { live.current = false; };
+    return () => {
+      live.current = false;
+      clearTimeout(reopen.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -79,8 +87,15 @@ export function PayOnline({ trackingNumber, total, guest, api }: Props) {
       // Leaving the view ends the attempt (D6): a late answer neither opens the gateway nor updates the view.
       if (!live.current) return;
       if (started.attempt.state === 'OPEN') {
-        // The button stays busy while the tab leaves for the gateway page.
+        // The button stays busy while the tab leaves for the gateway page. If the tab is still here after a while (Stop,
+        // Esc, an unreachable or blocked page), the button is pressable again: the next press resends the same key and
+        // body, so it can only replay. Unmounting (including the checkout's `pagehide` discard) clears the timer.
         openGatewayPage(started.attempt.gatewayUrl);
+        reopen.current = setTimeout(() => {
+          if (!live.current) return;
+          flight.current = false;
+          setSending(false);
+        }, GATEWAY_WAIT_MS);
         return;
       }
       setView({ kind: 'verifying' });

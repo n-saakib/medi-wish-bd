@@ -77,6 +77,28 @@ describe('Pay online (Ticket 27 U-F3)', () => {
     expect(button('Opening payment…')?.disabled).toBe(true);
   });
 
+  it('makes Pay pressable again with the same key if the tab has not left 10 s after OPEN, and not after unmount', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mountGuest();
+      await press('Pay ৳117.25 online');
+      await act(async () => { vi.advanceTimersByTime(9_000); });
+      expect(button('Opening payment…')?.disabled).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(1_000); });
+      const pay = button('Pay ৳117.25 online');
+      expect(pay?.disabled).toBe(false);
+      expect(pay?.hasAttribute('aria-busy')).toBe(false);
+      answer = () => opened(true);
+      await press('Pay ৳117.25 online');
+      expect(sent.map((request) => request.body)).toEqual([sent[0].body, sent[0].body]);
+      expect(openGatewayPage).toHaveBeenCalledTimes(2);
+      await unmountAll();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends one request for a double click and reads "Opening payment…" while busy', async () => {
     const held = deferred<Response>();
     answer = () => held.promise;
