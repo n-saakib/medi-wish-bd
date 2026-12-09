@@ -77,4 +77,17 @@ Record each run with revision, date, commands and counts per file and browser; k
 | `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55432 npx vitest run --project unit tests/dispatchSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/manualReviewSupport.test.ts tests/guestOrdersSupport.test.ts tests/guestTrackingSupport.test.ts` | 6 files, 127 passed (15, 38, 20, 18, 15, 21) |
 | `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55432 npx vitest run --project unit` | 106 files, 2677 passed |
 
-Branch verification and post-merge sanity: **Pending**.
+**Branch verification, 2026-12-10** (test cluster 55433, ports 18115/3115, no port switch).
+
+| Revision and command (from `frontend`) | Result |
+| --- | --- |
+| `1cbd671`: `npx playwright test` on the five dispatch specs (Chrome, Edge) | 17 passed, 8 failed, 3 skipped: E2E-40-01, 12, 13 and 21 failed on both browsers because the `dispatchUi` card locator filtered with a `main`-rooted heading; fixed in `d1887f6` (the card is the region named by its heading) |
+| `1cbd671`: the 34 earlier specs that import `orderHistorySupport` or `staffOrdersSupport` (Chrome) | 109 passed |
+| `1cbd671`: N-40-01 through the `testApi.ts` harness | 2 passed |
+| `d1887f6`: the five dispatch specs (Chrome, Edge) | 25 passed, 3 skipped (API-40-01 to 03 are Chrome only) |
+| `1578b4d` (after merging `dev` at `e541af8`): `npx tsc --noEmit`, `npm run lint`, `vitest --project unit` | clean, clean, 110 files / 2799 passed |
+| `1578b4d`: the five dispatch specs (Chrome, Edge) | 25 passed, 3 skipped |
+| `1578b4d`: N-40-01 and `npm run probe` through the harness | 2 passed; `{"liveness":"up","readiness":"up"}` |
+| In-app browser walk-through at `d1887f6` (synthetic data, test API and `next start` on 3115) | Staff Ready tab lists Ready Orders newest first; Mark ready dialog offers only the two DeliveryPeople (not the Moderator), "Order is ready for delivery.", the card names the assignee, History "Ready for delivery … (to the assignee)"; the change dialog leaves out the current assignee and Escape returns focus. The DeliveryPerson lands on `/account` with **My deliveries**; cards show contact, address, closed products and **Cash to collect**; the unapproved Order shows only "Not ready for pickup yet. Check with the store." with no button; pickup says "Picked up." with focus on the heading; On the way has no buttons; no horizontal overflow at 375 px. The Customer sees "Out for delivery", no My deliveries link, and `/delivery` redirects to `/account` |
+
+Post-merge sanity on `dev`: **Pending**.
