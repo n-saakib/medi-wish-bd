@@ -199,7 +199,10 @@ p { margin: 0 0 .75rem; }
 
 /* Ticket 40 delivery page: the design's brand header, a narrow column and the cash panel. */
 .delivery-top { background: var(--brand-700); color: #fff; position: sticky; top: 0; z-index: 10; }
-.delivery-top .container { max-width: 640px; display: flex; align-items: center; justify-content: space-between; height: 60px; }
+.delivery-top .container { max-width: 640px; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; }
+.delivery-top .row { flex-wrap: nowrap; gap: 8px; min-width: 0; }
+.delivery-top .username { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.delivery-top .logo, .delivery-top .icon-btn { flex-shrink: 0; }
 .delivery-top .logo { color: #fff; font-size: 1.05rem; }
 .delivery-top .logo-mark { background: rgba(255,255,255,.15); width: 32px; height: 32px; }
 .delivery-top .icon-btn { color: #fff; }

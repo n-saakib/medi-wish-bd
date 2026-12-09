@@ -73,6 +73,8 @@ type ActionProps = {
   order: Order;
   /** The signed-in username: a lost answer whose reload shows this user's command went through. */
   username: string;
+  /** Called when a command starts, so the page clears its last notice or failure and the next outcome is announced again. */
+  onStart: () => void;
   /** Called once a command has finished; the dialog has closed by then. */
   onOutcome: (outcome: DispatchOutcome) => void;
 };
@@ -81,7 +83,7 @@ type ActionProps = {
  * Ticket 40 (§10.1, OD3): the page's primary **Mark ready for delivery** on a Confirmed Order. Its dialog asks for the
  * delivery person; there is no separate assign step.
  */
-export function MarkReadyAction({ order, username, onOutcome }: ActionProps) {
+export function MarkReadyAction({ order, username, onStart, onOutcome }: ActionProps) {
   const t = useTranslations('dispatch');
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -89,7 +91,7 @@ export function MarkReadyAction({ order, username, onOutcome }: ActionProps) {
   return <>
     <button ref={button} type="button" className="btn btn-primary" onClick={() => setOpen(true)}>{t('markReady')}</button>
     {open && <DeliveryPersonDialog mode="ready" order={order} username={username} returnFocus={returnFocus}
-      onClose={(outcome) => { setOpen(false); if (outcome) onOutcome(outcome); }} />}
+      onStart={onStart} onClose={(outcome) => { setOpen(false); if (outcome) onOutcome(outcome); }} />}
   </>;
 }
 
@@ -98,7 +100,7 @@ export function MarkReadyAction({ order, username, onOutcome }: ActionProps) {
  * "Not assigned". While the Order is Ready for delivery it also offers **Change delivery person** (OD4; no unassign),
  * with a warning when the assignee can no longer deliver (OD11). After dispatch, or once cancelled, only the username.
  */
-export function DeliveryPersonCard({ order, username, locked, onOutcome }: ActionProps & {
+export function DeliveryPersonCard({ order, username, locked, onStart, onOutcome }: ActionProps & {
   /** True while a reload is in flight: the change control is hidden so a late reload can't overwrite a change. */
   locked: boolean;
 }) {
@@ -119,7 +121,7 @@ export function DeliveryPersonCard({ order, username, locked, onOutcome }: Actio
       </div>}
     </div>
     {open && <DeliveryPersonDialog mode="change" order={order} username={username} returnFocus={returnFocus}
-      onClose={(outcome) => { setOpen(false); if (outcome) onOutcome(outcome); }} />}
+      onStart={onStart} onClose={(outcome) => { setOpen(false); if (outcome) onOutcome(outcome); }} />}
   </section>;
 }
 
@@ -128,8 +130,8 @@ export function DeliveryPersonCard({ order, username, locked, onOutcome }: Actio
  * dialog opens (the current assignee is left out of a change); an empty list says who can fix it and a failed read
  * shows the error, and neither can be submitted. Escape and **Back** send nothing and return focus to the opener.
  */
-function DeliveryPersonDialog({ mode, order, username, returnFocus, onClose }: {
-  mode: Mode; order: Order; username: string; returnFocus: () => void;
+function DeliveryPersonDialog({ mode, order, username, returnFocus, onStart, onClose }: {
+  mode: Mode; order: Order; username: string; returnFocus: () => void; onStart: () => void;
   onClose: (outcome?: DispatchOutcome) => void;
 }) {
   const t = useTranslations('dispatch');
@@ -174,6 +176,7 @@ function DeliveryPersonDialog({ mode, order, username, returnFocus, onClose }: {
     if (flight.current || !person) return;
     flight.current = true;
     setBusy(true);
+    onStart();
     let outcome: DispatchOutcome;
     try {
       outcome = await sendCommand({ authenticatedFetch }, order, mode, person, username);

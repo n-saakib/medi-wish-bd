@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
-import { adminUser, apiErrorResponse, restoredStaff, staffOrderBody } from './fakeApi';
+import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const params = vi.hoisted(() => ({ orderId: '' }));
@@ -204,6 +204,29 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
     expect(card(view)!.textContent).not.toContain('can no longer deliver');
     expect(history(view).slice(2)).toEqual(['Ready for delivery · 6 Dec 2026, 4:30 pm · mod.one (to rider.one)',
       `Delivery person changed to rider.two · 6 Dec 2026, 4:45 pm · ${adminUser.username}`]);
+  });
+
+  it('announces and focuses a repeated change again: the status clears when the next command starts', async () => {
+    const second = deferred<Response>();
+    const first = changedBy(adminUser.username);
+    const back: Body = { ...first, version: 4, deliveryPerson: { username: 'rider.one', eligible: true },
+      assignments: [...first.assignments, { deliveryPerson: 'rider.one', at: '2026-12-06T11:00:00Z', actor: adminUser.username }] };
+    let commandsSent = 0;
+    const { view } = await mount(server(readyBy('mod.one'), () => ++commandsSent === 1 ? Response.json(first) : second.promise));
+    await click(button(card(view)!, 'Change delivery person'));
+    await choose(view, 'rider.two');
+    await click(button(openDialog(view)!, 'Change'));
+    expect(requiredElement(view, '[role="status"].alert').textContent).toBe('Delivery person changed.');
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+
+    await click(button(card(view)!, 'Change delivery person'));
+    await choose(view, 'rider.one');
+    await click(button(openDialog(view)!, 'Change'));
+    expect(view.querySelector('[role="status"].alert')).toBeNull();
+    await act(async () => second.resolve(Response.json(back)));
+    await settle();
+    expect(requiredElement(view, '[role="status"].alert').textContent).toBe('Delivery person changed.');
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
   });
 
   it('says a lost change went through when the reload shows this user\'s assignment', async () => {

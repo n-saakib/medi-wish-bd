@@ -37,6 +37,7 @@ A guest Order's detail (`order.guestAccess` present) renders [`GuestPasswordSect
 - One header primary action by status: **Confirm order** (Placed), **Mark ready for delivery** (Confirmed, from [`DispatchSection`](DispatchSection.tsx.md)), none otherwise. Both are hidden while a **Try again** reload runs.
 - The **Manual review** card also shows on a pending Ready Order; **Approve** is primary only when the header shows no primary action (Ready, not Placed or Confirmed).
 - The **Delivery person** card sits after the products card and before the disclosures, on a Confirmed Order or once someone is assigned.
+- A dispatch command starting (`onStart`) clears the notice and failure, so a second identical outcome is a text change that is announced and moves focus to the heading again.
 - Outcomes: `ready` and `changed` are told in the page's persistent polite status region while focus moves to the heading; `dispatchWentThrough` and the shared `stale` are urgent alerts.
 - **History** adds "Ready for delivery · time · actor (to person)" (a deleted assignee reads "a former user"), "Delivery person changed to … · time · actor" for later assignments and "Out for delivery · time · actor".
 

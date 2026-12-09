@@ -80,4 +80,4 @@ Ticket 37 adds `.btn-danger-outline` (Reject order on the card; its hover darken
 
 ## Ticket 40
 
-Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky brand header, 640 px container, white logo and sign-out icon), `.delivery-wrap` (640 px column), `.delivery-card` (head row, address row with `pin`, 44 px call link, larger cash amount) and `.panel-tint` (the cash panel).
+Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky brand header, 640 px container with a 12 px gap and a non-wrapping row whose `.username` truncates with an ellipsis, white logo and sign-out icon), `.delivery-wrap` (640 px column), `.delivery-card` (head row, address row with `pin`, 44 px call link, larger cash amount) and `.panel-tint` (the cash panel).

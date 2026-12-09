@@ -85,6 +85,8 @@ const path = '/api/staff/orders';
  * about 74 KB, so the detail bound is 128 KiB rather than Ticket 33's 64 KiB.
  */
 const maxDetailBytes = 128 * 1024;
+/** 200 people at up to about 210 bytes each (a 50-character username of 3-byte characters) is about 42 KB. */
+const maxDeliveryPeopleBytes = 64 * 1024;
 const maxHistoryEntries = 50;
 /** Every reassignment adds one; generous so a busy Order still loads within the byte bound. */
 const maxAssignments = 200;
@@ -438,7 +440,7 @@ export function regenerateGuestPassword(session: Session, orderId: string, comma
 export function loadDeliveryPeople(session: Session): Promise<DeliveryPeople> {
   return session.authenticatedFetch(deliveryPeoplePath, { method: 'GET' }, async (response) => {
     if (response.status !== 200) throw await boundedError(response);
-    const people = projectDeliveryPeople(await readJsonResponse(response));
+    const people = projectDeliveryPeople(await readJsonResponse(response, maxDeliveryPeopleBytes));
     if (!people) throw invalidResponse(response.status);
     return people;
   });

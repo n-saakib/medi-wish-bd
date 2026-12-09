@@ -106,6 +106,11 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
   }
+  /** When a Mark ready or change command starts: clear the last outcome, so a repeated one is announced and focused again. */
+  function dispatchStarted() {
+    setFailure(null);
+    setNotice(null);
+  }
   /** After a Mark ready or change command has finished and its dialog closed (Ticket 40 §10.1). */
   function dispatched(outcome: DispatchOutcome) {
     setFailure(outcome.failure ?? null);
@@ -195,7 +200,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
         onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
       {order.status === 'CONFIRMED' && !reloading && <MarkReadyAction order={order} username={username}
-        onOutcome={dispatched} />}
+        onStart={dispatchStarted} onOutcome={dispatched} />}
     </div>
     {failureAlert}
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
@@ -214,7 +219,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
     <OrderContent order={order} dispatch={assignable && <DeliveryPersonCard order={order} username={username}
-      locked={reloading} onOutcome={dispatched} />} />
+      locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
       credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"

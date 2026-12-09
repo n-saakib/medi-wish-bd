@@ -40,14 +40,17 @@ function uncertain(reason: unknown): boolean {
   return !(reason instanceof ApiError) || reason.status === 0 || reason.code === 'INVALID_RESPONSE' || reason.status >= 500;
 }
 
-/** Whether the Order `orderId` is among the first On the way pages (bounded), so a lost or refused pickup took place. */
-async function pickedUp(session: Pick<SessionClient, 'authenticatedFetch'>, orderId: string): Promise<boolean> {
+/**
+ * Whether the Order `orderId` is among the first On the way pages (bounded): `yes` when found, `no` when every page was
+ * read without it, `unknown` when the bound was reached first, so a lost or refused pickup is not proven either way.
+ */
+async function onTheWay(session: Pick<SessionClient, 'authenticatedFetch'>, orderId: string): Promise<'yes' | 'no' | 'unknown'> {
   for (let page = 0; page < maxOutPages; page += 1) {
     const out = await loadDeliveryOrders(session, 'OUT_FOR_DELIVERY', page);
-    if (out.items.some((item) => item.id === orderId)) return true;
-    if ((page + 1) * out.size >= out.totalItems) return false;
+    if (out.items.some((item) => item.id === orderId)) return 'yes';
+    if ((page + 1) * out.size >= out.totalItems) return 'no';
   }
-  return false;
+  return 'unknown';
 }
 
 /**
@@ -100,10 +103,14 @@ function Deliveries() {
   /**
    * Sends one pickup, then reads the Ready page again. `200` is picked up and `404` no longer assigned. A `409` is
    * changed, unless the Order is now On the way. After a lost answer an Order still Ready keeps the failure; otherwise
-   * it is picked up when On the way and no longer assigned when gone. Other refusals show the failure.
+   * it is picked up when On the way, no longer assigned only when proven gone (the whole Ready list is one page and
+   * every On the way page was read) and changed when that cannot be told. Other refusals show the failure. The last
+   * outcome is cleared first, so a repeated one is announced and focused again.
    */
   async function pickUp(item: DeliveryOrder): Promise<void> {
     const session = { authenticatedFetch };
+    setFailure(null);
+    setMessage(null);
     let outcome: Message | 'check' | ErrorMessageKey;
     let lost: unknown = null;
     try {
@@ -123,17 +130,24 @@ function Deliveries() {
       const stillReady = ready.items.some((entry) => entry.id === item.id);
       if (outcome === 'check') {
         if (stillReady) failed = errorMessageKey(lost);
-        else message = await pickedUp(session, item.id) ? 'done' : 'notAssigned';
+        else {
+          const out = await onTheWay(session, item.id);
+          message = out === 'yes' ? 'done' : out === 'no' && ready.totalItems <= ready.size ? 'notAssigned' : 'changed';
+        }
       } else if (outcome === 'changed') {
-        message = !stillReady && await pickedUp(session, item.id) ? 'done' : 'changed';
+        message = !stillReady && await onTheWay(session, item.id) === 'yes' ? 'done' : 'changed';
       } else if (outcome === 'done' || outcome === 'notAssigned') message = outcome;
       else failed = outcome;
     } catch (reason) {
       failed = errorMessageKey(outcome === 'check' ? lost : reason);
     }
-    setLoaded(ready);
     setFailure(failed);
     setMessage(message);
+    if (ready && ready.items.length === 0 && ready.totalItems > 0 && query.page > 0) {
+      // The last card of a later page was picked up: read the new last page instead of showing a blank list.
+      setLoaded(null);
+      setQuery({ ...query, page: Math.ceil(ready.totalItems / ready.size) - 1 });
+    } else setLoaded(ready);
   }
 
   const end = loaded ? loaded.page * loaded.size + loaded.items.length : 0;

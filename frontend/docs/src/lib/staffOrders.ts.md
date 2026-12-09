@@ -40,7 +40,7 @@ The Ticket 34 staff Order API boundary (plan §4): the queue, one Order's detail
 - The detail projection requires `deliveryPerson` (`null` or exactly `{username, eligible}`) and `assignments` (at most 200 entries of exactly `{deliveryPerson|null, at, actor|null}`, oldest first). `deliveryPerson` must be null with no assignments and must be set once Ready or Out for delivery.
 - `staffOrderTimeline` merges reviews, status changes and assignments by time (ties: review, status, assignment). The `READY_FOR_DELIVERY` line carries the first assignee as `deliveryPerson` (null for a deleted user); each later assignment is an `assignment` line.
 - `statusChipClass` gives `chip chip-brand` to Ready and Out for delivery.
-- `projectDeliveryPeople` and `loadDeliveryPeople` read `GET /api/staff/delivery-people` (exact keys, at most 200 people, lower-case ids, a count that equals the items under the cap).
+- `projectDeliveryPeople` and `loadDeliveryPeople` read `GET /api/staff/delivery-people` (exact keys, at most 200 people, lower-case ids, a count that equals the items under the cap). The read is bounded at 64 KiB, enough for 200 people with 50-character 3-byte usernames, not the default 16 KiB.
 - `markReadyForDelivery` and `changeDeliveryPerson` post exactly `{version, deliveryPersonId}` to `…/ready` and `…/assignment` and read the detail answer. Neither retries.
 
 Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (Dispatch client, Ticket 40 U-F1).

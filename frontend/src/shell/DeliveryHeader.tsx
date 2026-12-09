@@ -15,7 +15,7 @@ export function DeliveryHeader() {
         <Logo />
         {profile && (
           <div className="row">
-            <span className="small">{profile.username}</span>
+            <span className="small username" title={profile.username}>{profile.username}</span>
             <button className="icon-btn" type="button" aria-label={t('signOut')} title={t('signOut')}
               onClick={() => void signOut()} disabled={signingOut}>
               <Icon name="logout" />

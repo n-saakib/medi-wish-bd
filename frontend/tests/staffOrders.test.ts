@@ -391,6 +391,14 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
     expect(client.api.requests[0].method).toBe('GET');
   });
 
+  it('reads a full picker list of 200 people with the longest usernames, which exceeds the default 16 KiB bound', async () => {
+    const items = Array.from({ length: 200 }, (_, index) => ({ id: personId, username: `${String(index).padStart(3, '0')}${'r'.repeat(47)}` }));
+    const body = { items, totalItems: 200 };
+    expect(JSON.stringify(body).length).toBeGreaterThan(16 * 1024);
+    const client = session({ '/api/staff/delivery-people': () => Response.json(body) });
+    await expect(loadDeliveryPeople(client)).resolves.toEqual(body);
+  });
+
   it.each([
     ['an extra key', { ...people, page: 0 }],
     ['an extra person key', { items: [{ id: personId, username: 'rider.one', role: 'DELIVERY_PERSON' }], totalItems: 1 }],

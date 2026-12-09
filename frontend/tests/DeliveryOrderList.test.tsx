@@ -46,6 +46,30 @@ async function mount(lists: Lists, pickup: () => Response | Promise<Response> = 
   return { view, requests };
 }
 
+/** Like `mount`, but the lists are paged by 20 from live arrays; `pickup` answers with the request's path. */
+async function mountPaged(ready: Item[], out: Item[], pickup: (path: string) => Response | Promise<Response>,
+  firstReady: Item[] = ready) {
+  const requests: { path: string; method: string }[] = [];
+  let reads = 0;
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue({ user: rider, staff: false }),
+    authenticatedFetch: async (path, init, read) => {
+      requests.push({ path, method: init.method ?? 'GET' });
+      const url = new URL(path, 'https://api.example.test');
+      const status = url.searchParams.get('status');
+      if (!status) return read(await pickup(path));
+      const pageNumber = Number(url.searchParams.get('page'));
+      // The first Ready read may show a list that then changes, as when another Order left meanwhile.
+      const items = status === 'READY_FOR_DELIVERY' ? (reads++ === 0 ? firstReady : ready) : out;
+      return read(Response.json({ items: items.slice(pageNumber * 20, pageNumber * 20 + 20), page: pageNumber, size: 20,
+        totalItems: items.length }));
+    },
+  });
+  const view = await renderWithSession(createElement('main', null, createElement(DeliveryOrderList)), source);
+  await settle();
+  return { view, requests };
+}
+
 const button = (container: ParentNode, name: string) =>
   [...container.querySelectorAll('button')].find((candidate) => candidate.textContent === name) as HTMLButtonElement;
 const cards = (view: HTMLElement) => [...view.querySelectorAll<HTMLElement>('article.delivery-card')];
@@ -154,6 +178,56 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     expect(polite(view)).toBe(copy);
     expect(view.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+  });
+
+  it('announces a repeated outcome again: the status clears when the next pickup starts, then says Picked up. again', async () => {
+    const second = deliveryOrderBody(2);
+    const ready = [first, second];
+    const answer = deferred<Response>();
+    let hold = false;
+    const { view } = await mountPaged(ready, [], (path) => {
+      const item = path.includes(first.id) ? first : second;
+      ready.splice(ready.indexOf(item), 1);
+      return hold ? answer.promise : Response.json(outOf(item));
+    });
+    await pickUp(view);
+    expect(polite(view)).toBe('Picked up.');
+    hold = true;
+    await click(button(cards(view)[0], 'Picked up'));
+    await click(button(openDialog(view)!, 'Picked up'));
+    expect(polite(view)).toBe('');
+    await act(async () => answer.resolve(Response.json(outOf(second))));
+    await settle();
+    expect(polite(view)).toBe('Picked up.');
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+  });
+
+  it('does not claim the Order is no longer assigned when it may be on another Ready page', async () => {
+    const others = Array.from({ length: 21 }, (_, index) => deliveryOrderBody(index + 10));
+    const { view } = await mountPaged(others, [], () => Promise.reject(new TypeError('network')), [first, ...others]);
+    await pickUp(view);
+    expect(polite(view)).toBe('This order changed. Check it and try again.');
+  });
+
+  it('does not claim the Order is no longer assigned when the On the way pages read do not cover all of them', async () => {
+    const out = Array.from({ length: 101 }, (_, index) => outOf(deliveryOrderBody(index + 10)));
+    const { view, requests } = await mountPaged([], out, () => Promise.reject(new TypeError('network')), [first]);
+    await pickUp(view);
+    expect(lists(requests).filter((path) => path.includes('OUT_FOR_DELIVERY'))).toHaveLength(5);
+    expect(polite(view)).toBe('This order changed. Check it and try again.');
+  });
+
+  it('reloads the previous page, not a blank list, after the last card of a later Ready page is picked up', async () => {
+    const all = Array.from({ length: 21 }, (_, index) => deliveryOrderBody(index + 1));
+    const last = all[20];
+    const { view, requests } = await mountPaged(all, [], () => { all.pop(); return Response.json(outOf(last)); });
+    await click(button(view, 'Next'));
+    expect(cards(view)).toHaveLength(1);
+    await pickUp(view);
+    expect(lists(requests).slice(-2)).toEqual(['/api/delivery/orders?status=READY_FOR_DELIVERY&page=1',
+      '/api/delivery/orders?status=READY_FOR_DELIVERY&page=0']);
+    expect(polite(view)).toBe('Picked up.');
+    expect(cards(view)).toHaveLength(20);
   });
 
   it('shows the failure with Try again after a lost answer when the Order is still Ready, and Try again only reloads', async () => {
