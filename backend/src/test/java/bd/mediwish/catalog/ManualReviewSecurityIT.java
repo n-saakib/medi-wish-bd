@@ -100,7 +100,7 @@ class ManualReviewSecurityIT {
 
         // The guest's own access cookie never authorizes a staff route.
         var lookup = checkout.lookupGuest(guest.tracking(), guest.guestPassword());
-        assertThat(lookup.statusCode()).isEqualTo(200);
+        assertThat(lookup.statusCode()).isEqualTo(204);
         String cookie = CheckoutApi.accessCookie(lookup);
         var cookieHeaders = Map.of("Cookie", "MW_GUEST_ORDER=" + cookie, "Content-Type", "application/json");
         assertError(api.application().send("POST", STAFF_ORDERS + "/" + id + "/approve", cookieHeaders,

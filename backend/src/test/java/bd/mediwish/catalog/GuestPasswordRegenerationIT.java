@@ -566,10 +566,11 @@ class GuestPasswordRegenerationIT {
             assertThat(columns(db, TABLE)).isNotEmpty();
             assertThat(db.single("SELECT count(*) FROM guest_password_regenerations", Long.class)).isZero();
             // Ticket 32: its changeset 032 follows 045 in the file and adds two tables of its own.
+            // Ticket 37: its changeset 037 follows them and adds the order_reviews ledger.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
             assertThat(tablesAfter).as("only these tables are new")
-                    .containsExactly("guest_password_emails", TABLE, "store_settings");
+                    .containsExactly("guest_password_emails", TABLE, "order_reviews", "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }

@@ -147,7 +147,7 @@ final class ManualReviewTestApi {
     HttpResponse<String> customerView(Placed order) throws Exception {
         if (!order.guest()) return checkout.detail(order.customer(), order.id());
         var lookup = checkout.lookupGuest(order.tracking(), order.guestPassword());
-        assertThat(lookup.statusCode()).as("guest lookup").isEqualTo(200);
+        assertThat(lookup.statusCode()).as("guest lookup").isEqualTo(204);
         return checkout.trackedOrder(CheckoutApi.accessCookie(lookup));
     }
 

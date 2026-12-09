@@ -124,7 +124,9 @@ class StaffOrderRequestsTest {
                 .isInstanceOf(InvalidRequestException.class);
 
         for (String reason : new String[] {"", " ", "   \n\t ", "r".repeat(501), "r".repeat(499) + "\uD83D\uDE00",
-                "a\u0000b", "a\rb", "a\tb", "a\u001Bb", "a\u007Fb", "a\u0085b"}) {
+                "a\u0000b", "a\rb", "a\tb", "a\u001Bb", "a\u007Fb", "a\u0085b",
+                // An unpaired surrogate, high or low, inside or at either end: PgJDBC would store it as '?'.
+                "a\uD83Db", "a\uDE00b", "\uD83D", "r\uDE00", "\uDE00\uD83D"}) {
             assertThatThrownBy(() -> reject(0, reason)).as("length " + reason.length())
                     .isInstanceOf(InvalidRequestException.class);
         }

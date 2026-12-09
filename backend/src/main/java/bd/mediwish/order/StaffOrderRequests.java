@@ -70,8 +70,8 @@ final class StaffOrderRequests {
 
     /**
      * Exactly {@code version} (as confirm) and {@code reason}: a JSON string of 1 to 500 UTF-16 code units after
-     * {@link String#strip()} (so whitespace-only is refused), with no control character but a line feed. Anything else
-     * is 400.
+     * {@link String#strip()} (so whitespace-only is refused), with no control character but a line feed and no unpaired
+     * surrogate (the database would store it as {@code ?}). Anything else is 400.
      */
     static Reject reject(JsonNode body) {
         if (body == null || !body.isObject() || !REJECT_KEYS.equals(Set.copyOf(body.propertyNames())))
@@ -81,7 +81,8 @@ final class StaffOrderRequests {
         if (!value.isString()) throw new InvalidRequestException();
         String reason = value.asString().strip();
         if (reason.isEmpty() || reason.length() > MAX_REASON
-                || reason.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c)))
+                || reason.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))
+                || reason.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
             throw new InvalidRequestException();
         return new Reject(version, reason);
     }

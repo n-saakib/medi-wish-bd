@@ -149,10 +149,10 @@ class ManualReviewPerformanceIT {
                 + "sale_unit, require_validation, quantity, selling_price, mrp, unit_price, unit_saving, line_total) "
                 + "SELECT o.id, 1, 'PRODUCT', gen_random_uuid(), 'Synthetic', NULL, '1 piece', "
                 + "(get_byte(uuid_send(o.id), 0) % 3 = 0), 1, 10, NULL, 10, 0, 10 FROM orders o "
-                + "WHERE o.tracking_number LIKE 'MW-____-R%'");
+                + "WHERE o.guest_password_verifier = '$argon2id$synthetic'");
         api.database().update("INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, "
                 + "reason, actor_user_id, occurred_at, request_id) SELECT gen_random_uuid(), o.id, 'APPROVED', 1, 1, NULL, "
-                + "NULL, now(), NULL FROM orders o WHERE o.tracking_number LIKE 'MW-____-R%' "
+                + "NULL, now(), NULL FROM orders o WHERE o.guest_password_verifier = '$argon2id$synthetic' "
                 + "AND get_byte(uuid_send(o.id), 1) % 5 = 0");
         for (String table : List.of("orders", "order_lines", "order_reviews")) api.database().update("ANALYZE " + table);
         // As StaffOrderRepository.PAGE and PENDING_FILTER since Ticket 37.

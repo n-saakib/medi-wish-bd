@@ -19,4 +19,4 @@ Source: [`src/orders/OrderHistory.tsx`](../../../src/orders/OrderHistory.tsx)
 
 ## Ticket 37
 
-A rejected Order shows only the **Cancelled** chip (`chip-danger`); no reason, review or approval wording is shown (OQ4) and there is no action.
+A rejected Order shows only the **Cancelled** chip (`chip-danger`, via `orderStatusChipClass`); no reason, review or approval wording is shown (OQ4) and there is no action.

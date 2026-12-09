@@ -167,19 +167,30 @@ function projectLine(line: unknown): StaffOrderLine | undefined {
 
 /**
  * A review entry (Ticket 37 §4.3): exact keys, a known decision, a revision from 1, an instant, a bounded actor and a
- * reason exactly on a rejection (1–500 UTF-16 code units, not blank).
+ * reason exactly on a rejection that the D10 client check accepts (1–500 UTF-16 code units after strip, no control
+ * character but a line feed).
  */
 function projectReview(entry: unknown): StaffOrderReview | undefined {
   if (!keys(entry, ['decision', 'contentsRevision', 'at', 'actor', 'reason'])
     || (entry.decision !== 'APPROVED' && entry.decision !== 'REJECTED') || !isVersion(entry.contentsRevision)
     || !isInstant(entry.at) || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
   if (entry.decision === 'APPROVED' ? entry.reason !== null
-    : typeof entry.reason !== 'string' || entry.reason.length > rejectionReasonMaxLength || javaStrip(entry.reason) === '')
-    return undefined;
+    : typeof entry.reason !== 'string' || rejectionReasonProblem(entry.reason) !== null) return undefined;
   return {
     decision: entry.decision, contentsRevision: entry.contentsRevision, at: entry.at, actor: entry.actor,
     reason: entry.reason as string | null,
   };
+}
+
+/**
+ * Whether the detail's `review` agrees with its decisions and status (D2): `NOT_REQUIRED` has no decision, `APPROVED`
+ * has an approval, and `REJECTED` is a Cancelled Order whose last decision is the rejection.
+ */
+function reviewAgrees(review: ReviewState, status: OrderStatus, reviews: StaffOrderReview[]): boolean {
+  if (review === 'NOT_REQUIRED') return reviews.length === 0;
+  if (review === 'APPROVED') return reviews.some((entry) => entry.decision === 'APPROVED');
+  if (review === 'REJECTED') return status === 'CANCELLED' && reviews.at(-1)?.decision === 'REJECTED';
+  return true;
 }
 
 function projectEvent(entry: unknown): StaffOrderEvent | undefined {
@@ -190,7 +201,8 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
 
 /**
  * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD`/`NOT_COLLECTED`, 1–50 lines, the
- * Order's own delivery snapshot and a history of 1–50 entries that starts with the placement; otherwise undefined.
+ * Order's own delivery snapshot, a history of 1–50 entries that starts with the placement, and a `review` that agrees
+ * with the decisions and status; otherwise undefined.
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
   if (!keys(body, ['id', 'trackingNumber', 'version', 'orderType', 'status', 'review', 'payment', 'placedAt', 'lines',
@@ -209,7 +221,8 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
   const delivery = projectDelivery(body.delivery);
   const guestAccess = projectGuestAccess(body.guestAccess, body.orderType);
   if (lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
-    || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined) return undefined;
+    || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined
+    || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
     status: body.status, review: body.review, payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: body.placedAt,

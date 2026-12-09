@@ -14,6 +14,7 @@ import {
   type StaffOrderDetail as Order, type StaffOrderDetailResult,
 } from '../lib/staffOrders';
 import { Alert } from '../shell/Alert';
+import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
@@ -149,6 +150,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
 
   const order = result?.kind === 'found' ? result.order : null;
+  const decided = notice === 'approved' || notice === 'rejected' ? notice : null;
   const breadcrumb = <nav className="breadcrumb storefront-breadcrumb" aria-label={t('breadcrumb')}>
     <Link ref={ordersLink} href="/staff/orders">{t('title')}</Link>
     {order && <><span aria-hidden="true">/</span><span className="mono">{order.trackingNumber}</span></>}
@@ -185,8 +187,11 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {notice === 'stale' && <Alert tone="warn" urgent focusOnShow>{t('stale')}</Alert>}
     {notice === 'wentThrough' && <Alert tone="success" urgent focusOnShow>{t('confirmWentThrough')}</Alert>}
     {notice === 'guestPasswordStale' && <Alert tone="warn" urgent focusOnShow>{guestPassword('stale')}</Alert>}
-    {notice === 'approved' && <Alert tone="success">{review('approved')}</Alert>}
-    {notice === 'rejected' && <Alert tone="success">{review('rejected')}</Alert>}
+    {/* Mounted empty with the Order, so a decision's message is a text change in a live region screen readers
+        already track while focus moves to the heading. */}
+    <div role="status" className={decided ? 'alert alert-success' : undefined}>
+      {decided && <><Icon name="check" /><p>{review(decided)}</p></>}
+    </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
       primary={order.status !== 'PLACED'} onOutcome={reviewed} />}

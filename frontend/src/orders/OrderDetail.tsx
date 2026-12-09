@@ -9,7 +9,7 @@ import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
-import { loadOrderDetail, type OrderDetailResult, type TrackedOrder } from '../lib/orders';
+import { loadOrderDetail, orderStatusChipClass, type OrderDetailResult, type TrackedOrder } from '../lib/orders';
 import { Alert } from '../shell/Alert';
 
 /**
@@ -93,7 +93,7 @@ export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedO
         <h1 ref={heading} className="mono mb-0" tabIndex={focusHeading ? -1 : undefined}>{order.trackingNumber}</h1>
         <p className="muted mb-0">{t('placedLine', { date: placed, payment: t('cashOnDelivery') })}</p>
       </div>
-      <span className={order.status === 'CANCELLED' ? 'chip chip-danger' : 'chip chip-info'}>{t(`status.${order.status}`)}</span>
+      <span className={orderStatusChipClass(order.status)}>{t(`status.${order.status}`)}</span>
     </div>
     <section className="card" aria-label={t('productsLabel')}>
       <div className="card-body">

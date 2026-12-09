@@ -41,6 +41,9 @@ export const isInstant = (value: unknown): value is string =>
 export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
 export const isOrderStatus = (value: unknown): value is OrderStatus =>
   value === 'PLACED' || value === 'CONFIRMED' || value === 'CANCELLED';
+/** The customer status chip class: danger for a Cancelled Order, info otherwise. */
+export const orderStatusChipClass = (status: OrderStatus): string =>
+  status === 'CANCELLED' ? 'chip chip-danger' : 'chip chip-info';
 
 /** A list page (plan §4.2): exact keys, at most `size` items, each with a known status and a 2-decimal total; otherwise undefined. */
 export function projectOrderPage(body: unknown): OrderPage | undefined {

@@ -442,5 +442,6 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 
 /* Ticket 37: manual Order review (design staff-order-detail.html, account-orders.html). */
 .btn-danger-outline { background: var(--surface); color: var(--danger); border-color: #f0b8b2; }
+.btn-danger-outline:hover { border-color: var(--danger); background: var(--danger-50); }
 .chip-danger { background: var(--danger-50); color: var(--danger); border-color: #f4c3be; }
 .review-reason { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -252,6 +252,28 @@ describe('Manual review card (Ticket 37 U-F3)', () => {
     expect(requiredElement(view, 'h1').textContent).toBe('Order not found');
   });
 
+  it('ignores Escape and a browser close while the answer is held, then sends one request and shows the outcome', async () => {
+    const answer = deferred<Response>();
+    const reason = 'Synthetic: stock could not be confirmed';
+    const { view, requests } = await mount(server(pending, () => answer.promise));
+    await reject(view, reason);
+    const dialog = openDialog(view)!;
+    const cancel = new Event('cancel', { cancelable: true });
+    await act(async () => { dialog.dispatchEvent(cancel); });
+    expect(cancel.defaultPrevented).toBe(true);
+    await act(async () => { dialog.close(); });
+    await settle();
+    expect(openDialog(view)).toBe(dialog);
+    await act(async () => { dialog.querySelector('form')!.requestSubmit(); });
+    expect(commands(requests)).toHaveLength(1);
+    await act(async () => answer.resolve(Response.json(rejectedBy(adminUser.username, reason))));
+    await settle();
+    expect(commands(requests)).toEqual([{ path: `${detailPath}/reject`, method: 'POST',
+      body: JSON.stringify({ version: 0, reason }) }]);
+    expect(openDialog(view)).toBeNull();
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Order rejected and cancelled.');
+  });
+
   it('keeps the Order and shows the failure for a refused command without a reload', async () => {
     const { view, requests } = await mount(server(pending, () => apiErrorResponse(403, 'ACCESS_DENIED')));
     await approve(view);
