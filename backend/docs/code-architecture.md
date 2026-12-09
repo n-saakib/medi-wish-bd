@@ -241,7 +241,7 @@ locks the User, replaces their role with `ADMIN`, revokes the User's sessions
 `refused: <reason>` without the username and exits 0 or 1. The bootstrap is
 never reopened; the provisioned User is the Super Admin while they hold `ADMIN`.
 The command needs `APP_ENVIRONMENT` like a web start (Ticket 54): it is refused
-without it and claims or checks the database schema before Liquibase runs.
+without it, checks the schema owner before Liquibase runs and claims an unclaimed schema after it, like a web start.
 
 ### Authenticated profile
 

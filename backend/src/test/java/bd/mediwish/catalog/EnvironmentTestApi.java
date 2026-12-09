@@ -15,7 +15,6 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -56,19 +55,15 @@ final class EnvironmentTestApi {
         };
     }
 
-    /** Inside the harness's 3 s socket timeout, so a lock wait that ends in a socket error cannot pass as prompt. */
-    static final Duration PROMPT_REFUSAL = Duration.ofMillis(2500);
-
     /**
-     * Starts a process that must be refused promptly (within {@link #PROMPT_REFUSAL}) and returns the refusal; a process
-     * that starts, or a refusal that took longer, fails the case.
+     * Starts a process that must be refused and returns the refusal; a process that starts fails the case. Refusal
+     * before the claim lock is waited on is proven by {@link #assertClaimRefused}, which rejects any timeout cause, not
+     * by timing the context start.
      */
     static Throwable refusedStart(Map<String, Object> properties) {
-        long started = System.nanoTime();
         try {
             TestApplication.start(properties).close();
         } catch (RuntimeException refused) {
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).as("refused promptly").isLessThan(PROMPT_REFUSAL);
             return refused;
         }
         throw new AssertionError("the start was not refused");

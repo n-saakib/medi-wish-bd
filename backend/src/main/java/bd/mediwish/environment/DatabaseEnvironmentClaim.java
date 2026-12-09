@@ -81,8 +81,10 @@ public class DatabaseEnvironmentClaim implements BeanPostProcessor {
     }
 
     /**
-     * Runs one step on a fresh connection; on failure rolls back, and always restores autocommit and closes it. A failure
-     * of {@code getConnection()} itself propagates as the datasource reported it.
+     * Runs one step on a fresh connection and closes it. A failing step is rolled back and its failure is kept as the
+     * primary one (a rollback or close failure is added as suppressed). An {@link SQLException}, including one from
+     * {@code getConnection()}, is wrapped in a {@link BeanInitializationException}; runtime exceptions and errors
+     * propagate as reported.
      */
     private static void run(SpringLiquibase liquibase, Step step) {
         Connection connection;
@@ -94,11 +96,13 @@ public class DatabaseEnvironmentClaim implements BeanPostProcessor {
         try (connection) {
             try {
                 step.run(connection);
-            } catch (RuntimeException | SQLException failure) {
-                if (!connection.getAutoCommit()) connection.rollback();
+            } catch (Throwable failure) {
+                try {
+                    if (!connection.getAutoCommit()) connection.rollback();
+                } catch (Throwable rollback) {
+                    failure.addSuppressed(rollback);
+                }
                 throw failure;
-            } finally {
-                connection.setAutoCommit(true);
             }
         } catch (SQLException failure) {
             throw new BeanInitializationException("The database claim failed", failure);

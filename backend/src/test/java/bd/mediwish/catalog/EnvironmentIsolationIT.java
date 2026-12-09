@@ -233,8 +233,8 @@ class EnvironmentIsolationIT {
 
     /**
      * Stops the owner and, holding the owner schema's claim lock, starts the misrouted process: only the pre-Liquibase
-     * check can refuse it promptly (within {@code EnvironmentTestApi.PROMPT_REFUSAL}) with the rule; without it the start would block in the post-migration claim until
-     * the socket timeout. Then the owner restarts and serves.
+     * check can refuse it with the rule; without it the start would block in the post-migration claim until
+     * the socket timeout, which {@code assertClaimRefused} rejects. Then the owner restarts and serves.
      */
     private static void assertMisroutedStartRefused(Instance owner, Map<String, Object> misrouted, Path misroutedCaptures,
                                                     CapturedOutput output) throws Exception {
