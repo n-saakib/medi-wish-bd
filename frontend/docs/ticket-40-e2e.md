@@ -90,4 +90,9 @@ Record each run with revision, date, commands and counts per file and browser; k
 | `1578b4d`: N-40-01 and `npm run probe` through the harness | 2 passed; `{"liveness":"up","readiness":"up"}` |
 | In-app browser walk-through at `d1887f6` (synthetic data, test API and `next start` on 3115) | Staff Ready tab lists Ready Orders newest first; Mark ready dialog offers only the two DeliveryPeople (not the Moderator), "Order is ready for delivery.", the card names the assignee, History "Ready for delivery … (to the assignee)"; the change dialog leaves out the current assignee and Escape returns focus. The DeliveryPerson lands on `/account` with **My deliveries**; cards show contact, address, closed products and **Cash to collect**; the unapproved Order shows only "Not ready for pickup yet. Check with the store." with no button; pickup says "Picked up." with focus on the heading; On the way has no buttons; no horizontal overflow at 375 px. The Customer sees "Out for delivery", no My deliveries link, and `/delivery` redirects to `/account` |
 
-Post-merge sanity on `dev`: **Pending**.
+**Post-merge sanity on `dev`, 2026-12-10, `65b3df6`** (merge of `45b9dfd`; jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package`; test cluster 55433, ports 18115/3115).
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx playwright test tests/browser/dispatchSmoke.spec.ts` (E2E-40-20, Chrome and Edge) | 2 passed |
+| N-40-01 through the `testApi.ts` harness: `npx vitest run --project integration tests/deliveryOrders.integration.test.ts && npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
