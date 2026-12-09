@@ -206,6 +206,17 @@ describe('Ticket 53 named meter consumer', () => {
     expect(JSON.stringify(result)).not.toMatch(/MW-SYNTH-0042|synthetic-admin-access-token/);
   });
 
+  it('U-53-F1 reads a custom gauge reported as "NaN" before the first pass or check as no value', async () => {
+    const name = 'mediwish.notifications.worker.heartbeat.age';
+    const { fetch } = recordingFetch(() => Response.json({
+      name, baseUnit: 'seconds', measurements: [{ statistic: 'VALUE', value: 'NaN' }], availableTags: [],
+    }));
+
+    expect(await readMetric(baseUrl, token, name, { fetch })).toEqual({
+      state: 'ok', value: { name, measurements: [{ statistic: 'VALUE', value: null }] },
+    });
+  });
+
   it.each([
     [401, 'AUTHENTICATION_REQUIRED', 'unauthenticated'],
     [403, 'ACCESS_DENIED', 'forbidden'],

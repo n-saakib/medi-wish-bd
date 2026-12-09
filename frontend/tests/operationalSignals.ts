@@ -15,7 +15,8 @@ export type Operations = {
   activeAlerts: string[];
 };
 export type OperationalHealth = { status: 'UP' | 'DOWN' | 'OUT_OF_SERVICE'; operations: Operations };
-export type Metric = { name: string; measurements: { statistic: string; value: number }[] };
+/** `value` is `null` when the server reports `"NaN"` (a custom gauge before the worker's first pass or the first check). */
+export type Metric = { name: string; measurements: { statistic: string; value: number | null }[] };
 
 type ReadOptions = { fetch?: typeof globalThis.fetch; timeoutMs?: number };
 
@@ -91,14 +92,17 @@ export function readOperationalHealth(baseUrl: string, token: string, options: R
   });
 }
 
-/** Reads one named meter, keeping only its name and numeric measurements. */
+/** Reads one named meter, keeping only its name and numeric measurements (`"NaN"` becomes `null`). */
 export function readMetric(baseUrl: string, token: string, name: string, options: ReadOptions = {}): Promise<SignalResult<Metric>> {
   return read(new URL(`/actuator/metrics/${encodeURIComponent(name)}`, baseUrl), token, options, [200], { 404: 'not-found' }, (_status, body) => {
     const metric = record(body);
     if (metric.name !== name || !Array.isArray(metric.measurements)) throw new InvalidResponse();
     const measurements = metric.measurements.map((item: unknown) => {
       const measurement = record(item);
-      if (typeof measurement.statistic !== 'string' || typeof measurement.value !== 'number') throw new InvalidResponse();
+      if (typeof measurement.statistic !== 'string') throw new InvalidResponse();
+      // Actuator's Jackson writes a NaN gauge as the string "NaN": no value yet, not a malformed body.
+      if (measurement.value === 'NaN') return { statistic: measurement.statistic, value: null };
+      if (typeof measurement.value !== 'number') throw new InvalidResponse();
       return { statistic: measurement.statistic, value: measurement.value };
     });
     return { name, measurements };

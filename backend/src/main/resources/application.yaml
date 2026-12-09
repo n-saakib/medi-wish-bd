@@ -106,8 +106,9 @@ app:
     environment: ${APP_MONITORING_ENVIRONMENT:unnamed}
     # Comma list of alert email addresses; empty sends no email (alerts are still shown in health and logged).
     alert-recipients: ${APP_MONITORING_ALERT_RECIPIENTS:}
-    # Placeholder thresholds, not production values. worker-stall-after must exceed 2 x lease + poll-interval.
-    worker-stall-after: PT5M
+    # Placeholder thresholds, not production values. worker-stall-after must exceed 2 x lease + poll-interval
+    # (PT4M5S by default), so a longer APP_NOTIFICATIONS_POLL_INTERVAL needs a longer worker-stall-after.
+    worker-stall-after: ${APP_MONITORING_WORKER_STALL_AFTER:PT5M}
     pending-age-alert: PT15M
     exhausted-window: PT1H
     # 5xx answers outside /actuator per check interval.

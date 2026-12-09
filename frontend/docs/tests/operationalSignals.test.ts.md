@@ -14,7 +14,7 @@ Ticket 53 **U-53-F1**: unit tests for the 53.T3 consumer of the staff diagnostic
 - **Bounded states:** `401` → `unauthenticated`, `403` → `forbidden`, `500` → `server-error`; a timeout or a failed connection → `unavailable`. No envelope message, request id or error text is copied.
 - **Invalid bodies:** non-JSON, a status that disagrees with the HTTP status, no `operations` component, an unknown `operations` status or worker state, a non-list of alerts and an unexpected HTTP status → `invalid-response`.
 - **Strict projection:** the result holds only the overall `status` and the seven `operations` keys of 4.2 (other components are dropped); the token, recipient, Tracking Number, SQL, disk path, database name and `groups` never appear in the serialized result.
-- **Named meter:** `GET {base}/actuator/metrics/{name}` keeps only `name` and numeric `measurements` (tag values are dropped); the same bounded states plus `404` → `not-found`; a different name, missing or non-numeric measurements → `invalid-response`.
+- **Named meter:** `GET {base}/actuator/metrics/{name}` keeps only `name` and numeric `measurements` (tag values are dropped); a custom gauge answered as `"NaN"` is `ok` with `value: null`; the same bounded states plus `404` → `not-found`; a different name, missing or non-numeric measurements → `invalid-response`.
 
 Written test-first on 2026-12-09, before `tests/operationalSignals.ts` existed.
 

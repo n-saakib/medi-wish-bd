@@ -47,6 +47,7 @@ class OperationalSignalsIT {
     private static final String SERVER_ERRORS = "HTTP_SERVER_ERRORS";
     private static final Map<String, Object> ROUTED = Map.of("app.monitoring.alert-recipients", OPS_A);
     private static final Duration TWO_HOURS = Duration.ofHours(2);
+    private static final String HEARTBEAT_AGE = "mediwish.notifications.worker.heartbeat.age";
 
     @BeforeEach
     void resetProviders() { ControlledNotificationProviders.reset(); }
@@ -56,6 +57,7 @@ class OperationalSignalsIT {
     void aStoppedWorkerRaisesStallAndOverdueAndResolves() throws Exception {
         try (var m = MonitoringTestApi.start(with(STALL, ROUTED))) {
             Instant lastPass = m.awaitLastPass();
+            assertThat(gaugeValue(m, HEARTBEAT_AGE)).as("after a worker pass").isInstanceOf(Number.class);
             var order = m.notifications.guestOrder();                       // checkout 201 while the worker is idle
 
             m.check(lastPass.plus(TWO_HOURS).plusSeconds(1));
@@ -357,6 +359,10 @@ class OperationalSignalsIT {
         try (var m = MonitoringTestApi.start(Map.of())) {
             var before = json(m.health());
             assertThat(component(before, "operations").get("status")).as("before the first check").isEqualTo("UNKNOWN");
+            for (String gauge : List.of(HEARTBEAT_AGE, "mediwish.notifications.oldest.age",
+                    "mediwish.notifications.exhausted.recent")) {
+                assertThat(gaugeValue(m, gauge)).as(gauge + " before the first check").isEqualTo("NaN");
+            }
 
             m.check(t0());
 
@@ -379,6 +385,10 @@ class OperationalSignalsIT {
             assertThat(details.get("oldestOverdue")).asInstanceOf(MAP).containsOnlyKeys("due", "expiredLease", "queued");
             assertThat(details.get("recentlyExhausted")).isInstanceOf(Integer.class);
             assertThat(details.get("activeAlerts")).isInstanceOf(List.class);
+
+            assertThat(gaugeValue(m, "mediwish.notifications.oldest.age")).as("after a check").isInstanceOf(Number.class);
+            assertThat(gaugeValue(m, "mediwish.notifications.exhausted.recent")).as("after a check").isInstanceOf(Number.class);
+            assertThat(gaugeValue(m, HEARTBEAT_AGE)).as("worker disabled").isEqualTo("NaN");
 
             assertThat(metric(m, "/actuator/metrics").get("names")).asInstanceOf(LIST).contains(
                     "mediwish.notifications.worker.heartbeat.age", "mediwish.notifications.worker.failures",
@@ -479,6 +489,13 @@ class OperationalSignalsIT {
         return ((List<?>) metric(m, path).get("measurements")).stream().map(Map.class::cast)
                 .filter(entry -> statistic.equals(entry.get("statistic")))
                 .mapToDouble(entry -> ((Number) entry.get("value")).doubleValue()).findFirst().orElseThrow();
+    }
+
+    /** The HTTP {@code VALUE} of a custom gauge: a number, or the string {@code "NaN"} that Actuator writes for no value. */
+    private static Object gaugeValue(MonitoringTestApi m, String gauge) throws Exception {
+        return ((List<?>) metric(m, "/actuator/metrics/" + gauge).get("measurements")).stream().map(Map.class::cast)
+                .filter(entry -> "VALUE".equals(entry.get("statistic"))).map(entry -> entry.get("value"))
+                .findFirst().orElseThrow();
     }
 
     private static double failures(MonitoringTestApi m, String step) {
