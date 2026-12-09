@@ -35,7 +35,10 @@ final class AlertBook {
         this.recipients = List.copyOf(recipients);
     }
 
-    /** Applies the alerts firing at {@code now} (with their values) and returns every notice now due. */
+    /**
+     * Applies the alerts firing at {@code now} (with their values) and returns every notice now due: the unsent
+     * resolved notices first, then the unsent firing notices.
+     */
     List<Notice> apply(Map<OperationalAlert, String> firing, Instant now) {
         for (var alert : List.copyOf(active.keySet())) {
             if (firing.containsKey(alert)) continue;
@@ -49,9 +52,9 @@ final class AlertBook {
             for (String recipient : recipients) unsent.put(recipient, notice(alert, State.FIRING, recipient, now, value));
             return new Episode(unsent, new HashSet<>());
         }));
-        var due = new ArrayList<Notice>();
+        // Earlier episodes' resolved notices go first, so a re-fired alert's FIRING email is the latest one sent.
+        var due = new ArrayList<Notice>(unsentResolved.values());
         active.values().forEach(episode -> due.addAll(episode.unsent().values()));
-        due.addAll(unsentResolved.values());
         return due;
     }
 

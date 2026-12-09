@@ -16,7 +16,7 @@ Ticket 53 **U-53-F1**: unit tests for the 53.T3 consumer of the staff diagnostic
 - **Strict projection:** the result holds only the overall `status` and the seven `operations` keys of 4.2 (other components are dropped); the token, recipient, Tracking Number, SQL, disk path, database name and `groups` never appear in the serialized result.
 - **Named meter:** `GET {base}/actuator/metrics/{name}` keeps only `name` and numeric `measurements` (tag values are dropped); the same bounded states plus `404` → `not-found`; a different name, missing or non-numeric measurements → `invalid-response`.
 
-Written test-first on 2026-12-09: the file fails to load until T3 adds `tests/operationalSignals.ts`.
+Written test-first on 2026-12-09, before `tests/operationalSignals.ts` existed.
 
 ## Running
 

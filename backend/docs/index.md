@@ -815,7 +815,7 @@ Verification: not recorded in this page; see the Ticket 32 resolution.
 
 ## Ticket 53: health signal tests
 
-Backend tests written before the Ticket 53 implementation (E2E plan in the Ticket 53 drafts): worker heartbeat and failure counters, the operations monitor and its alert emails, and Admin/Moderator-only diagnostics. ITs drive `OperationalMonitor.runOnce(now)` and `NotificationWorker.runOnce(now)` with explicit instants. Security alerts are deferred to Ticket 63.
+Backend tests for Ticket 53, written test-first on 2026-12-09 (E2E plan in the Ticket 53 drafts): worker heartbeat and failure counters, the operations monitor and its alert emails, and Admin/Moderator-only diagnostics. ITs drive `OperationalMonitor.runOnce(now)` and `NotificationWorker.runOnce(now)` with explicit instants. Security alerts are deferred to Ticket 63.
 
 | Area | Mirror |
 | --- | --- |

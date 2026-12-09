@@ -16,7 +16,7 @@ Skipped when `MEDI_WISH_TEST_SCHEMA` is unset, because it uses `grantRole`. A fr
 4. The Customer's health read is `{ state: 'forbidden' }`.
 5. No result contains an access token, password or mobile.
 
-Time limit 60 s. Written test-first on 2026-12-09: it fails to load until T3 adds the consumer, and its reads fail until T4 exposes the protected routes.
+Time limit 60 s. Written test-first on 2026-12-09, before the consumer and the protected routes existed.
 
 ## Running
 

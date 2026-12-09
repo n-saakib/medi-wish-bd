@@ -33,10 +33,11 @@ class MonitoringConfigurationTest {
     }
 
     @Test
-    void checkIntervalPendingAgeAndExhaustedWindowMustBePositive() {
+    void checkIntervalWorkerStallPendingAgeAndExhaustedWindowMustBePositive() {
         for (Duration invalid : Arrays.asList(null, Duration.ZERO, Duration.ofSeconds(-1))) {
             refused(new MonitoringProperties(true, invalid, "unnamed", List.of(), Duration.ofMinutes(5),
                     Duration.ofMinutes(15), Duration.ofHours(1), 10), POSITIVE_RULE, null);
+            refused(withStall(invalid), POSITIVE_RULE, null);
             refused(new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),
                     invalid, Duration.ofHours(1), 10), POSITIVE_RULE, null);
             refused(new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),

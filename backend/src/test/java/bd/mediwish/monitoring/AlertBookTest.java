@@ -126,6 +126,19 @@ class AlertBookTest {
     }
 
     @Test
+    void anUnsentResolvedNoticeOfAnEarlierEpisodeIsDueBeforeTheReopenedFiringNotice() {
+        var book = new AlertBook(List.of(A));
+        book.apply(OVERDUE, T0).forEach(book::accepted);
+        book.apply(Map.of(), T0.plusSeconds(60));
+
+        var due = book.apply(OVERDUE, T0.plusSeconds(120));
+
+        assertThat(due).extracting(AlertBook.Notice::state)
+                .containsExactly(AlertBook.State.RESOLVED, AlertBook.State.FIRING);
+        assertThat(due).extracting(AlertBook.Notice::since).containsExactly(T0.plusSeconds(60), T0.plusSeconds(120));
+    }
+
+    @Test
     void withoutRecipientsAnAlertIsTrackedButNoNoticeIsQueued() {
         var book = new AlertBook(List.of());
 
