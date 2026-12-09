@@ -13,7 +13,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static bd.mediwish.catalog.EnvironmentTestApi.assertClaimRefused;
 import static bd.mediwish.catalog.EnvironmentTestApi.changesets;
@@ -66,11 +70,12 @@ class EnvironmentIdentityMigrationIT {
         try (var db = TestDatabase.create()) {
             migrate(db, true);
             seed(db);
-            var before = rows(db, KEPT);
+            var columns = columns(db);
+            var before = keptRows(db, columns);
 
             migrate(db, false);
 
-            assertThat(rows(db, KEPT)).isEqualTo(before);
+            assertThat(keptRows(db, columns)).isEqualTo(before);
             assertThat(tableExists(db, TABLE)).isTrue();
             assertThat(identity(db)).isEmpty();
         }
@@ -84,14 +89,15 @@ class EnvironmentIdentityMigrationIT {
         try (var db = TestDatabase.create()) {
             migrate(db, true);
             seed(db);
-            var before = rows(db, KEPT);
+            var columns = columns(db);
+            var before = keptRows(db, columns);
             assertThat(tableExists(db, TABLE)).as("pre-054").isFalse();
 
             try (var testing = TestApplication.start(db.applicationProperties())) {
                 assertThat(identity(db)).containsExactly("testing");
                 assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET))
                         .isOne();
-                assertThat(rows(db, KEPT)).isEqualTo(before);
+                assertThat(keptRows(db, columns)).isEqualTo(before);
             }
 
             long changesets = changesets(db);
@@ -120,6 +126,35 @@ class EnvironmentIdentityMigrationIT {
         for (String table : List.of("orders", "outbox_events")) {
             assertThat(db.single("SELECT count(*) FROM " + table, Long.class)).as(table).isPositive();
         }
+    }
+
+    /** The pre-054 columns of each kept table, in column order. */
+    private static Map<String, List<String>> columns(TestDatabase db) throws SQLException {
+        var columns = new LinkedHashMap<String, List<String>>();
+        for (String table : KEPT) {
+            columns.put(table, db.query("SELECT column_name FROM information_schema.columns "
+                    + "WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position",
+                    row -> row.getString(1), db.schema(), table));
+        }
+        return columns;
+    }
+
+    /**
+     * Every row of the kept tables over their pre-054 columns only, as {@code rows} prints them: changesets after 054
+     * (such as {@code 040-dispatch}) may add columns, which must not count as a changed row.
+     */
+    private static List<String> keptRows(TestDatabase db, Map<String, List<String>> columns) throws SQLException {
+        var rows = new ArrayList<String>();
+        for (var table : columns.entrySet()) {
+            var names = table.getValue().stream()
+                    .peek(name -> {
+                        if (!name.matches("[a-z_]{1,63}")) throw new IllegalArgumentException("Unsafe column name");
+                    })
+                    .map(name -> "r." + name).collect(Collectors.joining(", "));
+            rows.addAll(db.query("SELECT '" + table.getKey() + "|' || ROW(" + names + ")::text AS line FROM "
+                    + table.getKey() + " r ORDER BY line", row -> row.getString(1)));
+        }
+        return rows;
     }
 
     /** As {@code GuestPasswordRegenerationIT}: {@code beforeChangeset} stops just before 054 by its own id. */

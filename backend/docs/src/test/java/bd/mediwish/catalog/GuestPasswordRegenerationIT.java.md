@@ -20,3 +20,7 @@ Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 add
 ## Ticket 54
 
 The C9 upgrade case expects changeset `054-environment-identity` to add `environment_identity` to the new-table set (empty until an application start claims it).
+
+## Ticket 40
+
+The C9 upgrade case expects changeset `040-dispatch` (after 054) to add `order_assignments` to the new-table set, and `rows()` also drops its nullable `orders` columns `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at` (null after the upgrade).

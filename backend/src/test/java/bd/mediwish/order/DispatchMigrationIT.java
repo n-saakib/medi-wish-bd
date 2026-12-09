@@ -22,15 +22,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 40 IT-40-08 (K19, AC6): changeset {@code 040-dispatch} on an empty schema with a no-op rerun; as an upgrade
- * from {@code 037-manual-order-review} over Orders in every earlier status, every row unchanged, the three new
- * {@code orders} columns null and no {@code order_assignments} row; every new or widened constraint probed by name,
+ * from {@code 054-environment-identity} (the changeset before 040 since the Ticket 54 merge) over Orders in every
+ * earlier status, every row unchanged, the three new {@code orders} columns null and no {@code order_assignments} row; every new or widened constraint probed by name,
  * the partial index and the {@code ON DELETE SET NULL} references.
  */
 @Tag("integration") @Tag("migration")
 @DisplayName("IT-40-08 dispatch migration")
 class DispatchMigrationIT {
     private static final String CHANGESET = "040-dispatch";
-    private static final String PREVIOUS = "037-manual-order-review";
+    private static final String PREVIOUS = "054-environment-identity";
     private static final String VERIFIER = "'$argon2id$v=19$m=19456,t=2,p=1$synthetic$synthetic'";
 
     // IT-40-08: empty schema, rerun
@@ -64,7 +64,7 @@ class DispatchMigrationIT {
         }
     }
 
-    // IT-40-08: upgrade from 037
+    // IT-40-08: upgrade from the changeset before 040 (054 after the Ticket 54 merge)
     @Test
     void upgradeFromTheChangesetBeforeKeepsEveryRowWithTheNewColumnsNull() throws Exception {
         try (var db = TestDatabase.create()) {

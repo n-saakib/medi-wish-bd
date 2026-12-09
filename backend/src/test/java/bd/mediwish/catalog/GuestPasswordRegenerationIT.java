@@ -568,10 +568,11 @@ class GuestPasswordRegenerationIT {
             // Ticket 32: its changeset 032 follows 045 in the file and adds two tables of its own.
             // Ticket 37: its changeset 037 follows them and adds the order_reviews ledger.
             // Ticket 54: changeset 054 adds the empty environment_identity table (claimed only by an application start).
+            // Ticket 40: changeset 040 follows 054 and adds the order_assignments ledger.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
-            assertThat(tablesAfter).as("only these tables are new").containsExactly(
-                    "environment_identity", "guest_password_emails", TABLE, "order_reviews", "store_settings");
+            assertThat(tablesAfter).as("only these tables are new").containsExactly("environment_identity",
+                    "guest_password_emails", TABLE, "order_assignments", "order_reviews", "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }
@@ -743,10 +744,12 @@ class GuestPasswordRegenerationIT {
 
     /**
      * Every row as text, without Ticket 32's {@code orders.guest_email} (null after the upgrade) and Ticket 37's
-     * {@code orders.contents_revision} (1 after the upgrade).
+     * {@code orders.contents_revision} (1 after the upgrade) and Ticket 40's {@code orders.delivery_person_user_id},
+     * {@code dispatched_contents_revision} and {@code dispatched_at} (null after the upgrade).
      */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision')::text FROM " + table + " r ORDER BY 1",
+        return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision' - 'delivery_person_user_id'"
+                + " - 'dispatched_contents_revision' - 'dispatched_at')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 
