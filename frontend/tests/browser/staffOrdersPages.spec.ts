@@ -472,8 +472,9 @@ test.describe('E2E-34-05 status, review and payment stay separate', () => {
       const mSession = await ApiSession.signIn(m);
       const queue = queueUi(page);
       const detail = staffDetailUi(page);
+      // Ticket 37 added Approve and Reject order to a pending review (E2E-37-01 owns them); later tickets' controls stay absent.
       const laterControls = detail.main
-        .getByRole('button', { name: /dispatch|ready|deliver|assign|cancel|revis|review|approve|collect/i })
+        .getByRole('button', { name: /dispatch|ready|deliver|assign|cancel|revis|collect/i })
         .or(detail.main.getByRole('link', { name: /dispatch|ready|deliver|assign|cancel|revis|approve|collect/i }));
       try {
         await test.step('queue rows: A1 reads Review pending beside Placed; G1 reads Not needed', async () => {
