@@ -3,3 +3,5 @@
 Source: [`src/test/java/bd/mediwish/notification/ChannelRuleTest.java`](../../../../../../../src/test/java/bd/mediwish/notification/ChannelRuleTest.java)
 
 Ticket 26 U-N7 for [`ChannelRule`](../../../../../main/java/bd/mediwish/notification/ChannelRule.java.md): `ORDER_PLACED` is SMS only without an owner email (guest or account without one), SMS then EMAIL with one. Ticket 34: `ORDER_CONFIRMED` is EMAIL only, with or without the flag; every event type yields at least one channel for each Order its row is written for (an exhaustive switch over the types, so a new type fails to compile until it is listed). 3 tests.
+
+Ticket 37 (U-B5): `ORDER_REJECTED` follows the `ORDER_PLACED` channels.

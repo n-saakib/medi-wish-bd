@@ -13,3 +13,5 @@ Ticket 37 helpers for the manual Order review specs ([`ticket-37-e2e.md`](../../
 - **Requests and pages:** `isApproveRequest`, `isRejectRequest`, `isReviewQueueRequest` (`RequestMatch`); `approveResponseWhere`, `rejectResponseWhere` (skip a `401`); `countReviewCommands(page)` (`sent(path)`, `all()`, `outcomes(path)`); `reviewUi(page)` extends `staffDetailUi` with the card, the page's **Approve** and **Reject order** (outside the dialog), both dialogs and their controls, the reason field, counter and error, the live regions, the went-through alert and file inputs; `approveInPage`, `rejectInPage` and `historyLine(kind, time, user)`.
 
 Assertion messages name the step or key, never a Tracking Number, id, reason, contact or password. Unit checks: [`tests/manualReviewSupport.test.ts`](../manualReviewSupport.test.ts.md). Written test-first on 2026-12-09.
+
+T3 replaced the `wentThrough` placeholder pattern with the exact copy "Your decision went through.".

@@ -9,30 +9,46 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** Ticket 34 input parsing: the staff queue's {@code status} and {@code page}, the Order id and the confirm body. */
+/**
+ * Ticket 34 input parsing: the staff queue's {@code status} and {@code page}, the Order id and the confirm body; Ticket
+ * 37 adds the queue's {@code review} filter and the approve and reject bodies.
+ */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
-    private static final Set<String> QUEUE_KEYS = Set.of("status", "page");
+    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "page");
     private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED");
+    private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
+    private static final int MAX_REASON = 500;
     /** The largest integer a JavaScript client holds exactly. */
     private static final long MAX_VERSION = (1L << 53) - 1;
 
     private StaffOrderRequests() {}
 
-    /** {@code status} {@code null} means every status. */
-    record Queue(String status, int page) {}
+    /** {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue instead. */
+    record Queue(String status, boolean reviewPending, int page) {}
+
+    /** {@code reason} is staff-entered text sent to the customer; it never appears in the text form. */
+    record Reject(long version, String reason) {
+        @Override
+        public String toString() {
+            return "Reject[version=" + version + "]";
+        }
+    }
 
     /**
-     * Only {@code status} ({@code PLACED} or {@code CONFIRMED}; absent means all) and {@code page} (0-based, absent
-     * means 0). Any other key, a repeated or empty value, or a non-canonical number is 400.
+     * Only {@code status} ({@code PLACED} or {@code CONFIRMED}; absent means all) or {@code review} (only
+     * {@code PENDING}, the Review queue), never both, and {@code page} (0-based, absent means 0). Any other key or
+     * value, a repeated or empty value, or a non-canonical number is 400.
      */
     static Queue queue(MultiValueMap<String, String> query) {
         if (!QUEUE_KEYS.containsAll(query.keySet())) throw new InvalidRequestException();
         String status = single(query, "status");
         if (status != null && !STATUSES.contains(status)) throw new InvalidRequestException();
+        String review = single(query, "review");
+        if (review != null && (!"PENDING".equals(review) || status != null)) throw new InvalidRequestException();
         String page = single(query, "page");
         if (page != null && !PAGE.matcher(page).matches()) throw new InvalidRequestException();
-        return new Queue(status, page == null ? 0 : Integer.parseInt(page));
+        return new Queue(status, review != null, page == null ? 0 : Integer.parseInt(page));
     }
 
     /** As Ticket 33: a lower-case canonical UUID; anything else answers like an unknown Order. */
@@ -44,7 +60,33 @@ final class StaffOrderRequests {
     static long confirmVersion(JsonNode body) {
         if (body == null || !body.isObject() || !Set.of("version").equals(Set.copyOf(body.propertyNames())))
             throw new InvalidRequestException();
-        JsonNode value = body.get("version");
+        return version(body.get("version"));
+    }
+
+    /** The approve body follows the confirm rule: exactly {@code {"version": n}}, no note (owner OQ5). */
+    static long approveVersion(JsonNode body) {
+        return confirmVersion(body);
+    }
+
+    /**
+     * Exactly {@code version} (as confirm) and {@code reason}: a JSON string of 1 to 500 UTF-16 code units after
+     * {@link String#strip()} (so whitespace-only is refused), with no control character but a line feed. Anything else
+     * is 400.
+     */
+    static Reject reject(JsonNode body) {
+        if (body == null || !body.isObject() || !REJECT_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        JsonNode value = body.get("reason");
+        if (!value.isString()) throw new InvalidRequestException();
+        String reason = value.asString().strip();
+        if (reason.isEmpty() || reason.length() > MAX_REASON
+                || reason.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c)))
+            throw new InvalidRequestException();
+        return new Reject(version, reason);
+    }
+
+    private static long version(JsonNode value) {
         if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 0
                 || value.longValue() > MAX_VERSION) throw new InvalidRequestException();
         return value.longValue();

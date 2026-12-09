@@ -3,8 +3,11 @@ import { keys, safeText } from './addresses';
 import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
 import type { SessionClient } from './session';
 
-/** An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`). */
-export type OrderStatus = 'PLACED' | 'CONFIRMED';
+/**
+ * An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`; Ticket 37 adds `CANCELLED`, which a
+ * rejected Order shows with no reason, owner OQ4).
+ */
+export type OrderStatus = 'PLACED' | 'CONFIRMED' | 'CANCELLED';
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
@@ -36,7 +39,8 @@ export const isCount = (value: unknown, minimum = 0): value is number =>
 export const isInstant = (value: unknown): value is string =>
   boundedText(value, maxTimestampLength) && !Number.isNaN(Date.parse(value));
 export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
-export const isOrderStatus = (value: unknown): value is OrderStatus => value === 'PLACED' || value === 'CONFIRMED';
+export const isOrderStatus = (value: unknown): value is OrderStatus =>
+  value === 'PLACED' || value === 'CONFIRMED' || value === 'CANCELLED';
 
 /** A list page (plan §4.2): exact keys, at most `size` items, each with a known status and a 2-decimal total; otherwise undefined. */
 export function projectOrderPage(body: unknown): OrderPage | undefined {
@@ -70,7 +74,7 @@ export function projectDelivery(value: unknown): CheckoutAddress | undefined {
 
 const trackedOrderKeys = ['trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'];
 
-/** The checks shared by both detail views: a known status (`PLACED` or `CONFIRMED`), `COD` only, 1–50 stored lines, then summary and delivery. */
+/** The checks shared by both detail views: a known status (`PLACED`, `CONFIRMED` or `CANCELLED`), `COD` only, 1–50 stored lines, then summary and delivery. */
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
   if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status) || body.paymentMethod !== 'COD'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50

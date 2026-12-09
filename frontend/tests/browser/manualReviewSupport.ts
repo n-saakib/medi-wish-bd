@@ -35,8 +35,8 @@ export const reviewRoutes = {
 
 /**
  * The English `manualReview` strings of implementation plan §7.2 and the `ORDER_REJECTED` texts of §4.6. The plan does
- * not give `manualReview.wentThrough`; `wentThrough` matches Ticket 34's "Your confirmation went through." pattern
- * (e2e page, Deviations).
+ * not give `manualReview.wentThrough`; T3 chose "Your decision went through." after Ticket 34's "Your confirmation went
+ * through." (e2e page, Deviations).
  */
 export const manualReviewCopy = {
   card: 'Manual review',
@@ -55,7 +55,7 @@ export const manualReviewCopy = {
   approved: 'Order approved.',
   rejected: 'Order rejected and cancelled.',
   checkReason: 'Check the reason and try again.',
-  wentThrough: /went through\.$/,
+  wentThrough: 'Your decision went through.',
   /** `notification.ORDER_REJECTED.sms` and `.email.body` (owner OQ3). */
   rejectionText: (trackingNumber: string, reason: string) =>
     `Medi Wish: your order ${trackingNumber} was not approved and has been cancelled. Reason: ${reason}`,

@@ -16,8 +16,8 @@ import java.util.UUID;
 
 /**
  * Ticket 34 staff routes (Admin and Moderator, authorized in {@code SecurityConfiguration}): the Order queue, one
- * Order's details and its confirmation. The Order is named only by its UUID, never by Tracking Number; the actor of a
- * confirmation is the principal.
+ * Order's details and its confirmation; Ticket 37 adds the Review queue filter and the approve and reject commands.
+ * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -31,7 +31,7 @@ class StaffOrderController {
     @GetMapping("/api/staff/orders")
     StaffOrderViews.QueuePage queue(@RequestParam MultiValueMap<String, String> query) {
         var request = StaffOrderRequests.queue(query);
-        return orders.queue(request.status(), request.page());
+        return orders.queue(request.status(), request.reviewPending(), request.page());
     }
 
     @GetMapping("/api/staff/orders/{orderId}")
@@ -44,5 +44,20 @@ class StaffOrderController {
                                         @PathVariable String orderId, @RequestBody JsonNode body) {
         UUID id = StaffOrderRequests.orderId(orderId);
         return orders.confirm(id, StaffOrderRequests.confirmVersion(body), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/approve", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail approve(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                        @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        return orders.approve(id, StaffOrderRequests.approveVersion(body), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/reject", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail reject(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                       @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        var request = StaffOrderRequests.reject(body);
+        return orders.reject(id, request.version(), request.reason(), actorId);
     }
 }

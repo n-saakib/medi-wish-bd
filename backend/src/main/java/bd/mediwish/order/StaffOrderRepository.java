@@ -13,28 +13,44 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Ticket 34 native SQL for the staff Order queue, details and confirmation, in the caller's transaction. Reads only
- * {@code orders}, {@code order_lines} and {@code order_status_changes}; {@code users} is read only for the audit
- * actor's username and, under the confirm lock, whether the Order's customer has an email. No statement selects the
- * customer's user id, the guest password verifier, the placement identity or discount internals; the detail reads
- * only the guest credential version (Ticket 45). The only {@code UPDATE}
- * sets {@code status} and {@code version}; the snapshot columns are never written.
+ * Ticket 34 native SQL for the staff Order queue, details and confirmation, and Ticket 37's manual review, in the
+ * caller's transaction. Reads only {@code orders}, {@code order_lines}, {@code order_status_changes} and
+ * {@code order_reviews}; {@code users} is read only for the audit actor's username and, under the confirm lock, whether
+ * the Order's customer has an email. No statement selects the customer's user id, the guest password verifier, the
+ * placement identity or discount internals; the detail reads only the guest credential version (Ticket 45). The
+ * {@code UPDATE}s set only {@code status} ({@code CONFIRMED}, or {@code CANCELLED} on rejection) and {@code version};
+ * the snapshot columns and {@code contents_revision} are never written. Review state is derived (Ticket 37 D2) from
+ * the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog.
  */
 @Repository
 class StaffOrderRepository {
-    private static final String COUNT_ALL = "SELECT count(*) FROM orders";
-    private static final String COUNT_STATUS = "SELECT count(*) FROM orders WHERE status = :status";
-    /** {@code %1$s} is the optional status filter, {@code %2$s} the sort direction. */
+    private static final String STATUS_FILTER = "WHERE o.status = :status";
+    /**
+     * The Review queue (Ticket 37 D12): {@code PLACED} or {@code CONFIRMED}, a flagged line, no rejection and no
+     * approval of the current contents revision. The only SQL copy of {@link ReviewState}'s {@code PENDING} rule.
+     */
+    private static final String PENDING_FILTER = """
+            WHERE o.status IN ('PLACED', 'CONFIRMED')
+              AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation)
+              AND NOT EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id
+                  AND (r.decision = 'REJECTED' OR (r.decision = 'APPROVED' AND r.contents_revision = o.contents_revision)))
+            """;
+    /** {@code %1$s} is the optional filter. */
+    private static final String COUNT = "SELECT count(*) FROM orders o %1$s";
+    /** {@code %1$s} is the optional filter, {@code %2$s} the sort direction. */
     private static final String PAGE = """
             SELECT o.id, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, o.status,
                 EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation),
+                EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'),
+                EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED'
+                    AND r.contents_revision = o.contents_revision),
                 o.payment_method, o.original_total
             FROM orders o %1$s ORDER BY o.placed_at %2$s, o.id %2$s LIMIT :limit OFFSET :offset
             """;
     private static final String HEADER = """
             SELECT id, tracking_number, version, customer_user_id IS NULL, status, payment_method, placed_at,
                 items_total, saving_total, delivery_fee, original_total, recipient_name, mobile, address_line, city,
-                guest_credential_version
+                guest_credential_version, contents_revision
             FROM orders WHERE id = :id
             """;
     private static final String LINES = """
@@ -46,21 +62,44 @@ class StaffOrderRepository {
             LEFT JOIN users u ON u.id = c.actor_user_id
             WHERE c.order_id = :id ORDER BY c.occurred_at, c.order_version
             """;
+    private static final String REVIEWS = """
+            SELECT r.decision, r.contents_revision, r.occurred_at, u.username, r.reason FROM order_reviews r
+            LEFT JOIN users u ON u.id = r.actor_user_id
+            WHERE r.order_id = :id ORDER BY r.occurred_at, r.order_version
+            """;
     private static final String LOCK = """
             SELECT o.status, o.version, u.email IS NOT NULL FROM orders o
             LEFT JOIN users u ON u.id = o.customer_user_id
             WHERE o.id = :id FOR UPDATE OF o
             """;
+    /** No sub-select: inputs read here would come from the statement's pre-wait snapshot (Ticket 37 D7). */
+    private static final String LOCK_FOR_REVIEW =
+            "SELECT status, version, contents_revision FROM orders WHERE id = :id FOR UPDATE";
+    private static final String REVIEW_INPUTS = """
+            SELECT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = :id AND l.require_validation),
+                EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = :id AND r.decision = 'REJECTED'),
+                EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = :id AND r.decision = 'APPROVED'
+                    AND r.contents_revision = :revision)
+            """;
     private static final String MARK_CONFIRMED =
             "UPDATE orders SET status = 'CONFIRMED', version = version + 1 WHERE id = :id";
+    private static final String MARK_CANCELLED =
+            "UPDATE orders SET status = 'CANCELLED', version = version + 1 WHERE id = :id";
+    private static final String BUMP_VERSION = "UPDATE orders SET version = version + 1 WHERE id = :id";
     private static final String INSERT_STATUS_CHANGE = """
             INSERT INTO order_status_changes (id, order_id, from_status, to_status, order_version, actor_user_id,
                 occurred_at, request_id)
-            VALUES (:id, :orderId, 'PLACED', 'CONFIRMED', :version, :actor, :occurredAt, CAST(:requestId AS varchar))
+            VALUES (:id, :orderId, :fromStatus, :toStatus, :version, :actor, :occurredAt, CAST(:requestId AS varchar))
+            """;
+    private static final String INSERT_REVIEW = """
+            INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, reason, actor_user_id,
+                occurred_at, request_id)
+            VALUES (:id, :orderId, :decision, :revision, :version, CAST(:reason AS varchar), :actor, :occurredAt,
+                CAST(:requestId AS varchar))
             """;
     private static final String INSERT_OUTBOX = """
             INSERT INTO outbox_events (id, event_type, order_id, created_at)
-            VALUES (:id, 'ORDER_CONFIRMED', :orderId, :createdAt)
+            VALUES (:id, :eventType, :orderId, :createdAt)
             """;
 
     private final EntityManager entities;
@@ -72,26 +111,38 @@ class StaffOrderRepository {
     /** The Order's state under its row lock; {@code customerHasEmail} is false for a guest Order. Never returned. */
     record ConfirmLock(String status, long version, boolean customerHasEmail) {}
 
-    /** Orders with {@code status}, or all Orders when it is {@code null}. */
-    long count(String status) {
-        Query query = status == null ? entities.createNativeQuery(COUNT_ALL)
-                : entities.createNativeQuery(COUNT_STATUS).setParameter("status", status);
+    /** Ticket 37: the Order's state under its row lock, before the review inputs are read. */
+    record ReviewLock(String status, long version, int contentsRevision) {}
+
+    /**
+     * The Review queue when {@code reviewPending}, else Orders with {@code status}, or all Orders when it is
+     * {@code null}.
+     */
+    long count(String status, boolean reviewPending) {
+        Query query = entities.createNativeQuery(COUNT.formatted(filter(status, reviewPending)));
+        if (status != null && !reviewPending) query.setParameter("status", status);
         return ((Number) query.getSingleResult()).longValue();
     }
 
     /**
-     * One page: {@code PLACED} oldest first (the longest-waiting Order on top), {@code CONFIRMED} and all newest
-     * first. {@code offset} is a {@code long} so the last valid page cannot overflow.
+     * One page: {@code PLACED} and the Review queue oldest first (the longest-waiting Order on top), {@code CONFIRMED}
+     * and all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
      */
-    List<StaffOrderViews.QueueItem> page(String status, long offset, int limit) {
-        String sql = PAGE.formatted(status == null ? "" : "WHERE o.status = :status",
-                "PLACED".equals(status) ? "ASC" : "DESC");
+    List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, long offset, int limit) {
+        String sql = PAGE.formatted(filter(status, reviewPending),
+                reviewPending || "PLACED".equals(status) ? "ASC" : "DESC");
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
-        if (status != null) query.setParameter("status", status);
+        if (status != null && !reviewPending) query.setParameter("status", status);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.QueueItem.of((UUID) row[0],
-                (String) row[1], instant(row[2]), (Boolean) row[3], (String) row[4], (Boolean) row[5],
-                (String) row[6], (BigDecimal) row[7])).toList();
+                (String) row[1], instant(row[2]), (Boolean) row[3], (String) row[4],
+                ReviewState.of((Boolean) row[5], (Boolean) row[6], (Boolean) row[7]), (String) row[8],
+                (BigDecimal) row[9])).toList();
+    }
+
+    private static String filter(String status, boolean reviewPending) {
+        if (reviewPending) return PENDING_FILTER;
+        return status == null ? "" : STATUS_FILTER;
     }
 
     Optional<StaffOrderViews.Header> header(UUID orderId) {
@@ -103,7 +154,7 @@ class StaffOrderRepository {
                 OrderHistoryViews.Summary.of((BigDecimal) row[7], (BigDecimal) row[8], (BigDecimal) row[9],
                         (BigDecimal) row[10]),
                 new OrderHistoryViews.Delivery((String) row[11], (String) row[12], (String) row[13],
-                        (String) row[14]), ((Number) row[15]).intValue()));
+                        (String) row[14]), ((Number) row[15]).intValue(), ((Number) row[16]).intValue()));
     }
 
     /** The lines in placement order. */
@@ -121,6 +172,13 @@ class StaffOrderRepository {
                 instant(row[1]), (String) row[2])).toList();
     }
 
+    /** The recorded review decisions oldest first, with the actor's username ({@code null} once deleted). */
+    List<StaffOrderViews.ReviewEntry> reviews(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(REVIEWS).setParameter("id", orderId).getResultList();
+        return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.ReviewEntry.of((String) row[0],
+                ((Number) row[1]).intValue(), instant(row[2]), (String) row[3], (String) row[4])).toList();
+    }
+
     /** Locks the Order row (not the customer's) until the transaction ends; empty when no Order has the id. */
     Optional<ConfirmLock> lockForConfirm(UUID orderId) {
         List<?> rows = entities.createNativeQuery(LOCK).setParameter("id", orderId).getResultList();
@@ -129,16 +187,48 @@ class StaffOrderRepository {
         return Optional.of(new ConfirmLock((String) row[0], ((Number) row[1]).longValue(), (Boolean) row[2]));
     }
 
-    void markConfirmed(UUID orderId) {
-        int rows = entities.createNativeQuery(MARK_CONFIRMED).setParameter("id", orderId).executeUpdate();
-        if (rows != 1) throw new IllegalStateException("Order was not updated");
+    /**
+     * Ticket 37: locks the Order row and reads only its own columns; the review inputs are read afterwards by
+     * {@link #reviewState}, so they see every decision committed before the lock was granted (D7). Every writer of
+     * {@code order_reviews} or {@code contents_revision} holds this lock and bumps {@code version}.
+     */
+    Optional<ReviewLock> lockForReview(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(LOCK_FOR_REVIEW).setParameter("id", orderId).getResultList();
+        if (rows.isEmpty()) return Optional.empty();
+        Object[] row = (Object[]) rows.getFirst();
+        return Optional.of(new ReviewLock((String) row[0], ((Number) row[1]).longValue(),
+                ((Number) row[2]).intValue()));
     }
 
-    /** The audit row of {@code PLACED -> CONFIRMED}; {@code version} is the Order's version after the change. */
-    void insertStatusChange(UUID id, UUID orderId, long version, UUID actor, Instant occurredAt, String requestId) {
+    /** The review state of the Order's contents {@code revision}, from its line snapshot and recorded decisions. */
+    ReviewState reviewState(UUID orderId, int revision) {
+        Object[] row = (Object[]) entities.createNativeQuery(REVIEW_INPUTS).setParameter("id", orderId)
+                .setParameter("revision", revision).getSingleResult();
+        return ReviewState.of((Boolean) row[0], (Boolean) row[1], (Boolean) row[2]);
+    }
+
+    void markConfirmed(UUID orderId) {
+        update(MARK_CONFIRMED, orderId);
+    }
+
+    /** Ticket 37 rejection: the whole Order is cancelled. */
+    void markCancelled(UUID orderId) {
+        update(MARK_CANCELLED, orderId);
+    }
+
+    /** Ticket 37 approval: review state is staff-visible content, so it bumps the version without a transition. */
+    void bumpVersion(UUID orderId) {
+        update(BUMP_VERSION, orderId);
+    }
+
+    /** The audit row of {@code from -> to}; {@code version} is the Order's version after the change. */
+    void insertStatusChange(UUID id, UUID orderId, String from, String to, long version, UUID actor,
+                            Instant occurredAt, String requestId) {
         entities.createNativeQuery(INSERT_STATUS_CHANGE)
                 .setParameter("id", id)
                 .setParameter("orderId", orderId)
+                .setParameter("fromStatus", from)
+                .setParameter("toStatus", to)
                 .setParameter("version", version)
                 .setParameter("actor", actor)
                 .setParameter("occurredAt", occurredAt)
@@ -146,13 +236,38 @@ class StaffOrderRepository {
                 .executeUpdate();
     }
 
-    /** The {@code ORDER_CONFIRMED} intent; as Ticket 25's, it carries no payload. */
-    void insertOutbox(UUID id, UUID orderId, Instant createdAt) {
+    /**
+     * One Ticket 37 decision row: {@code APPROVED} with a {@code null} reason or {@code REJECTED} with the stripped
+     * reason; {@code version} is the Order's version after the decision.
+     */
+    void insertReview(UUID id, UUID orderId, ReviewState decision, int revision, long version, String reason,
+                      UUID actor, Instant occurredAt, String requestId) {
+        entities.createNativeQuery(INSERT_REVIEW)
+                .setParameter("id", id)
+                .setParameter("orderId", orderId)
+                .setParameter("decision", decision.name())
+                .setParameter("revision", revision)
+                .setParameter("version", version)
+                .setParameter("reason", reason)
+                .setParameter("actor", actor)
+                .setParameter("occurredAt", occurredAt)
+                .setParameter("requestId", requestId)
+                .executeUpdate();
+    }
+
+    /** An {@code ORDER_CONFIRMED} or {@code ORDER_REJECTED} intent; as Ticket 25's, it carries no payload. */
+    void insertOutbox(UUID id, UUID orderId, String eventType, Instant createdAt) {
         entities.createNativeQuery(INSERT_OUTBOX)
                 .setParameter("id", id)
+                .setParameter("eventType", eventType)
                 .setParameter("orderId", orderId)
                 .setParameter("createdAt", createdAt)
                 .executeUpdate();
+    }
+
+    private void update(String sql, UUID orderId) {
+        int rows = entities.createNativeQuery(sql).setParameter("id", orderId).executeUpdate();
+        if (rows != 1) throw new IllegalStateException("Order was not updated");
     }
 
     private static Instant instant(Object value) {

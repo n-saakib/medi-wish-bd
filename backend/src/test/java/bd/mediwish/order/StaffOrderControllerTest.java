@@ -31,12 +31,17 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Ticket 34 U-B5: the three staff Order routes over a mocked service (contract 4.1 to 4.5). */
+/**
+ * Ticket 34 U-B5: the three staff Order routes over a mocked service (contract 4.1 to 4.5). Ticket 37 U-B6: the Review
+ * queue key and the approve and reject commands (status codes, {@code no-store}, envelopes).
+ */
 class StaffOrderControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final UUID ID = UUID.fromString("3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10");
     private static final String DETAIL = "/api/staff/orders/" + ID;
     private static final String CONFIRM = DETAIL + "/confirm";
+    private static final String APPROVE = DETAIL + "/approve";
+    private static final String REJECT = DETAIL + "/reject";
     private final UUID actor = UUID.randomUUID();
     private final StaffOrderService orders = mock(StaffOrderService.class);
     private MockMvc mvc;
@@ -60,9 +65,9 @@ class StaffOrderControllerTest {
     @Test
     void theQueueTheDetailAndTheConfirmAnswerTheContract() throws Exception {
         var item = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", Instant.parse("2026-12-08T04:42:10.123456Z"), true,
-                "PLACED", true, "COD", new BigDecimal("67.25"));
-        when(orders.queue("PLACED", 0)).thenReturn(new StaffOrderViews.QueuePage(List.of(item), 0, 20, 1));
-        when(orders.queue(null, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
+                "PLACED", ReviewState.PENDING, "COD", new BigDecimal("67.25"));
+        when(orders.queue("PLACED", false, 0)).thenReturn(new StaffOrderViews.QueuePage(List.of(item), 0, 20, 1));
+        when(orders.queue(null, false, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
         when(orders.detail(ID)).thenReturn(detail("PLACED", 0));
         when(orders.confirm(ID, 0, actor)).thenReturn(detail("CONFIRMED", 1));
 
@@ -82,11 +87,84 @@ class StaffOrderControllerTest {
                 + "\"summary\":{\"items\":\"50.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"67.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01711111111\","
                 + "\"addressLine\":\"House 4, Road 2\",\"city\":\"Dhaka\"},"
-                + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null}],\"guestAccess\":{\"credentialVersion\":1}}");
+                + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null}],\"reviews\":[],"
+                + "\"guestAccess\":{\"credentialVersion\":1}}");
         var confirmed = ok(perform(post(CONFIRM).contentType("application/json").content("{\"version\":0}")));
         assertThat(confirmed.get("status").asString()).isEqualTo("CONFIRMED");
         assertThat(confirmed.get("version").asLong()).isEqualTo(1);
         verify(orders).confirm(ID, 0, actor);
+    }
+
+    // U-B6
+    @Test
+    void theReviewQueueApproveAndRejectAnswerTheContract() throws Exception {
+        when(orders.queue(null, true, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
+        when(orders.approve(ID, 0, actor)).thenReturn(detail("PLACED", 1, List.of(
+                StaffOrderViews.ReviewEntry.of("APPROVED", 1, Instant.parse("2026-12-08T05:00:00Z"), "moderator.m",
+                        null))));
+        when(orders.reject(ID, 1, "Synthetic: needs a check", actor)).thenReturn(detail("CANCELLED", 2, List.of(
+                StaffOrderViews.ReviewEntry.of("REJECTED", 1, Instant.parse("2026-12-08T06:00:00Z"), "moderator.m",
+                        "Synthetic: needs a check"))));
+
+        assertThat(ok(perform(get("/api/staff/orders").param("review", "PENDING").param("page", "1"))).toString())
+                .isEqualTo("{\"items\":[],\"page\":1,\"size\":20,\"totalItems\":3}");
+        var approved = ok(perform(post(APPROVE).contentType("application/json").content("{\"version\":0}")));
+        assertThat(approved.get("review").asString()).isEqualTo("APPROVED");
+        assertThat(approved.get("reviews").toString()).isEqualTo("[{\"decision\":\"APPROVED\",\"contentsRevision\":1,"
+                + "\"at\":\"2026-12-08T05:00:00Z\",\"actor\":\"moderator.m\",\"reason\":null}]");
+        var rejected = ok(perform(post(REJECT).contentType("application/json")
+                .content("{\"version\":1,\"reason\":\"  Synthetic: needs a check \"}")));
+        assertThat(rejected.get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(rejected.get("review").asString()).isEqualTo("REJECTED");
+        assertThat(rejected.get("reviews").get(0).get("reason").asString()).isEqualTo("Synthetic: needs a check");
+        verify(orders).queue(null, true, 1);
+        verify(orders).approve(ID, 0, actor);
+        verify(orders).reject(ID, 1, "Synthetic: needs a check", actor);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // U-B6
+    @Test
+    void badReviewQueriesAndBodiesAreInvalidRequestsBeforeTheService() throws Exception {
+        envelope(perform(get("/api/staff/orders").param("review", "APPROVED")), 400, "INVALID_REQUEST");
+        envelope(perform(get("/api/staff/orders").param("review", "PENDING").param("status", "PLACED")), 400,
+                "INVALID_REQUEST");
+        envelope(perform(get("/api/staff/orders").param("review", "PENDING", "PENDING")), 400, "INVALID_REQUEST");
+        envelope(perform(get("/api/staff/orders").param("status", "CANCELLED")), 400, "INVALID_REQUEST");
+        for (String body : new String[] {"", "{", "{}", "{\"version\":-1}", "{\"version\":0,\"note\":\"ok\"}",
+                "{\"version\":0,\"lines\":[1]}"}) {
+            envelope(perform(post(APPROVE).contentType("application/json").content(body)), 400, "INVALID_REQUEST");
+        }
+        for (String body : new String[] {"{\"version\":0}", "{\"version\":0,\"reason\":\"   \"}",
+                "{\"version\":0,\"reason\":\"" + "r".repeat(501) + "\"}", "{\"version\":0,\"reason\":null}",
+                "{\"version\":0,\"reason\":\"a\\u0000b\"}", "{\"version\":0,\"reason\":\"x\",\"partial\":true}"}) {
+            JsonNode refused = envelope(perform(post(REJECT).contentType("application/json").content(body)), 400,
+                    "INVALID_REQUEST");
+            assertThat(refused.toString()).doesNotContain("rrrr");
+        }
+        envelope(perform(post(APPROVE).contentType("text/plain").content("{\"version\":0}")), 415, "INVALID_REQUEST");
+        envelope(perform(post(REJECT).contentType("text/plain").content("{\"version\":0,\"reason\":\"x\"}")), 415,
+                "INVALID_REQUEST");
+        verifyNoInteractions(orders);
+    }
+
+    // U-B6
+    @Test
+    void refusedOrUnknownReviewCommandsAreStaleOrNotFound() throws Exception {
+        UUID absent = UUID.randomUUID();
+        when(orders.approve(ID, 3, actor)).thenThrow(new StaleUpdateException());
+        when(orders.reject(ID, 3, "Synthetic reason", actor)).thenThrow(new StaleUpdateException());
+        when(orders.approve(absent, 0, actor)).thenThrow(new OrderNotFoundException());
+
+        envelope(perform(post(APPROVE).contentType("application/json").content("{\"version\":3}")), 409,
+                "STALE_UPDATE");
+        JsonNode stale = envelope(perform(post(REJECT).contentType("application/json")
+                .content("{\"version\":3,\"reason\":\"Synthetic reason\"}")), 409, "STALE_UPDATE");
+        assertThat(stale.toString()).doesNotContain("Synthetic reason").doesNotContain(ID.toString());
+        envelope(perform(post("/api/staff/orders/" + absent + "/approve").contentType("application/json")
+                .content("{\"version\":0}")), 404, "NOT_FOUND");
+        envelope(perform(post("/api/staff/orders/NOT-A-UUID/reject").contentType("application/json")
+                .content("{\"version\":0,\"reason\":\"x\"}")), 404, "NOT_FOUND");
     }
 
     // U-B5
@@ -137,14 +215,19 @@ class StaffOrderControllerTest {
     }
 
     private static StaffOrderViews.OrderDetail detail(String status, long version) {
+        return detail(status, version, List.of());
+    }
+
+    private static StaffOrderViews.OrderDetail detail(String status, long version,
+                                                      List<StaffOrderViews.ReviewEntry> reviews) {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", version, true, status, "COD",
                 Instant.parse("2026-12-08T04:42:10.123456Z"),
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1);
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1);
         return StaffOrderViews.detail(header, List.of(StaffOrderViews.OrderLine.of("Napa Extra 500 mg",
                 "Paracetamol + Caffeine", "Strip of 10 tablets", 2, new BigDecimal("25.00"), new BigDecimal("50.00"),
-                true)), List.of());
+                true)), List.of(), reviews);
     }
 
     private MockHttpServletResponse perform(RequestBuilder request) throws Exception {

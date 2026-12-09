@@ -12,3 +12,5 @@ Ticket 33 IT-1 (I1), real HTTP and PostgreSQL through `CheckoutApi` and `Account
 - **Confirmed (Ticket 34 C13).** After a Moderator confirms K's Order through the staff route, K's detail and list item read `CONFIRMED`, the list item equal to its stored row.
 
 The static `page` and `detail` assertions (exact keys at every level, Tracking Number format, canonical id) are reused by IT-3 and P-1.
+
+Ticket 37 (cross-33-37): a staff rejection reads back `CANCELLED` in the owner's detail and history, with no review data or reason.

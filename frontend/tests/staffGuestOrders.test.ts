@@ -41,11 +41,15 @@ describe('projectGuestOrderPage', () => {
     expect(projectGuestOrderPage(page([item]))).toEqual({ items: [item], page: 0, size: 20, totalItems: 1 });
   });
 
+  it('accepts a Cancelled (rejected) guest Order (Ticket 37 U-F4)', () => {
+    expect(projectGuestOrderPage(page([{ ...item, status: 'CANCELLED' }]))?.items[0].status).toBe('CANCELLED');
+  });
+
   it.each([
     ['an extra page key', { ...page([item]), extra: 1 }],
     ['an extra item key', page([{ ...item, email: 'a@b.test' }])],
     ['a missing item key', page([without(item, 'mobile')])],
-    ['an unknown status', page([{ ...item, status: 'CANCELLED' }])],
+    ['an unknown status', page([{ ...item, status: 'SHIPPED' }])],
     ['a short mobile', page([{ ...item, mobile: '0171100000' }])],
     ['a bad total', page([{ ...item, total: '1480' }])],
     ['an empty recipient', page([{ ...item, recipientName: '' }])],

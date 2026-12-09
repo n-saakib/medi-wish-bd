@@ -11,3 +11,5 @@ The Ticket 34 staff projection records, in the JSON key order of contract 4.2 an
 Covered by `StaffOrderViewsTest` (U-B3).
 
 Ticket 45 adds `guestAccess` as the last `OrderDetail` key: `GuestAccess(credentialVersion)` for a guest Order (the expected version of the regeneration command) and `null` for an account Order. `Header` carries `guestCredentialVersion`. The verifier is never part of any record.
+
+Ticket 37: `QueueItem.of` takes a `ReviewState`; `OrderDetail` gains `reviews` (`ReviewEntry`: `decision`, `contentsRevision`, `at`, `actor`, `reason`; `toString` omits the reason); the detail's `review` is derived by `ReviewState.of` from the lines, the rejection and the approval of the header's `contentsRevision`.

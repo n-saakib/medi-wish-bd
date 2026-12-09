@@ -11,8 +11,9 @@ import java.util.Locale;
  * Renders English message text at send time from {@code messages.properties} ({@code notification.<TYPE>.sms},
  * {@code .email.subject}, {@code .email.body}, for the channels the type uses). {@code ORDER_PLACED} takes the Tracking
  * Number and the total as the placement answer shows it ({@code 29.25}); {@code ORDER_CONFIRMED} (email only) takes the
- * Tracking Number. Nothing rendered is stored. A missing key or an unexpected fact throws, which the worker records as
- * {@code LOCAL_FAILURE}.
+ * Tracking Number; {@code ORDER_REJECTED} (Ticket 37) takes the Tracking Number and the rejection reason verbatim.
+ * Nothing rendered is stored. A missing key or an unexpected fact (such as a rejection without a reason) throws, which
+ * the worker records as {@code LOCAL_FAILURE}.
  */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -44,6 +45,10 @@ class OrderMessages {
                 yield new Object[] {order.trackingNumber(), total};
             }
             case ORDER_CONFIRMED -> new Object[] {order.trackingNumber()};
+            case ORDER_REJECTED -> {
+                if (order.rejectionReason() == null) throw new IllegalStateException("Missing rejection reason");
+                yield new Object[] {order.trackingNumber(), order.rejectionReason()};
+            }
         };
         return messages.getMessage("notification." + type.name() + "." + part, arguments, Locale.ENGLISH);
     }

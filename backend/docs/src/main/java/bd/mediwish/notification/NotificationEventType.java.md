@@ -3,3 +3,5 @@
 Source: [`src/main/java/bd/mediwish/notification/NotificationEventType.java`](../../../../../../../src/main/java/bd/mediwish/notification/NotificationEventType.java)
 
 The outbox event types the worker delivers: `ORDER_PLACED` and, from Ticket 34, `ORDER_CONFIRMED` (written by the staff confirm only for an account Order whose customer has an email). Fan-out selects only these names, so an unsupported stored type stays `QUEUED` (IT-26-07). Adding a type needs a `ChannelRule` and `OrderMessages` case (both switches are exhaustive) and the message keys of its channels.
+
+Ticket 37 adds `ORDER_REJECTED`, written by the staff reject transaction (changeset `037-manual-order-review` widens `ck_outbox_events_type`).

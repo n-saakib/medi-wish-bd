@@ -14,3 +14,5 @@ Ticket 45 I1 (C1 to C9) on real PostgreSQL with Orders placed over HTTP. Passwor
 - **Migration (C9).** The full changelog creates the table with its checks; an upgrade from `044` keeps every row and adds only the empty audit table.
 
 Ticket 32: the 044 upgrade compares rows as `to_jsonb(r) - 'guest_email'`, and "only one new table" became the explicit set `guest_password_regenerations`, `store_settings`, `guest_password_emails` (032 follows 045 in the file).
+
+Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 adds as 1.

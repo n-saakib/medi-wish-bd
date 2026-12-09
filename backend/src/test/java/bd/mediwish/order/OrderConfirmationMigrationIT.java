@@ -119,8 +119,10 @@ class OrderConfirmationMigrationIT {
 
     /** Every {@code orders} row without {@code version}, then the lines, outbox and audit rows, as text. */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
-        // Ticket 32's changeset 032 adds orders.guest_email (null) after 034.
-        var rows = new ArrayList<>(db.query("SELECT (to_jsonb(r) - 'version' - 'guest_email')::text FROM orders r ORDER BY 1",
+        // Ticket 32's changeset 032 adds orders.guest_email (null) and Ticket 37's 037 orders.contents_revision (1)
+        // after 034.
+        var rows = new ArrayList<>(db.query("SELECT (to_jsonb(r) - 'version' - 'guest_email' - 'contents_revision')::text "
+                + "FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
         for (String table : List.of("order_lines", "outbox_events", "notification_deliveries")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));

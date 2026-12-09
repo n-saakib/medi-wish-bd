@@ -86,6 +86,7 @@ describe('Staff Order queue (U-F2)', () => {
 
   it.each([
     ['Placed', 'No placed orders.'],
+    ['Review', 'No orders waiting for review.'],
     ['Confirmed', 'No confirmed orders.'],
     ['All', 'No orders yet.'],
   ])('shows the %s tab empty state with no table or pager', async (tab, copy) => {
@@ -108,6 +109,40 @@ describe('Staff Order queue (U-F2)', () => {
     expect(queries).toEqual(['?status=PLACED&page=0', '?status=PLACED&page=0']);
     expect(view.querySelectorAll('tbody tr')).toHaveLength(20);
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+  });
+
+  it('offers Review between Placed and Confirmed and reads it with review=PENDING, oldest first', async () => {
+    const pending = [{ ...placed[1], review: 'PENDING' }, { ...confirmed, review: 'PENDING' }];
+    const { view, queries } = await mount((status, page) => queue(status === null ? pending : placed)(status, page));
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent))
+      .toEqual(['Placed', 'Review', 'Confirmed', 'All']);
+    await click(button(view, 'Review'));
+    expect(button(view, 'Review').getAttribute('aria-pressed')).toBe('true');
+    expect(queries).toEqual(['?status=PLACED&page=0', '?review=PENDING&page=0']);
+    expect(requiredElement(view, 'caption').textContent).toBe('Orders waiting for review, oldest first');
+    expect([...view.querySelectorAll('tbody tr')].map((row) => cells(row).slice(2, 4)))
+      .toEqual([['Placed', 'Review pending'], ['Confirmed', 'Review pending']]);
+  });
+
+  it('shows a failed Review tab load with Try again, which reloads the Review tab', async () => {
+    let reads = 0;
+    const { view, queries } = await mount((status, page) => status === null && ++reads === 1
+      ? apiErrorResponse(503, 'INTERNAL_ERROR') : queue([])(status, page));
+    await click(button(view, 'Review'));
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('The request could not be completed.');
+    await click(button(view, 'Try again'));
+    expect(queries.slice(1)).toEqual(['?review=PENDING&page=0', '?review=PENDING&page=0']);
+    expect(requiredElement(view, 'p.card').textContent).toBe('No orders waiting for review.');
+  });
+
+  it('shows Approved, Rejected and Cancelled on the All tab', async () => {
+    const decided = [{ ...placed[2], review: 'APPROVED' }, { ...placed[3], status: 'CANCELLED', review: 'REJECTED' }];
+    const { view } = await mount((status, page) => queue(status === null ? decided : placed)(status, page));
+    await click(button(view, 'All'));
+    const rows = [...view.querySelectorAll('tbody tr')];
+    expect(rows.map((row) => cells(row).slice(2, 4))).toEqual([['Placed', 'Approved'], ['Cancelled', 'Rejected']]);
+    expect([...rows[1].querySelectorAll('.chip')].map((chip) => chip.className))
+      .toEqual(['chip chip-danger', 'chip chip-danger']);
   });
 
   it('shows only the answer for the last tab', async () => {

@@ -177,6 +177,19 @@ class GuestOrderTrackingIT {
         // D13: ending access only clears the browser's cookie; the token itself stays valid until its exp.
     }
 
+    // Ticket 37 (cross-30-37): a rejected guest Order tracks as Cancelled, with no review data or reason.
+    @Test
+    void aRejectedGuestOrderTracksAsCancelled() throws Exception {
+        var review = new ManualReviewTestApi(checkout);
+        var order = review.flagged(null);
+        assertThat(review.reject(api.actor("MODERATOR"), order.id(), 0, "Synthetic tracking reason").statusCode())
+                .isEqualTo(200);
+
+        var current = checkout.trackedOrder(open(checkout, order.tracking(), order.guestPassword()));
+        assertThat(tracked(current)).containsEntry("status", "CANCELLED");
+        assertThat(current.body()).doesNotContain("Synthetic tracking reason", "review", "reason");
+    }
+
     // IT-1: C13
     @Test
     void trackingNeverTouchesAnAccountAndALaterRegistrationSeesNoHistory() throws Exception {

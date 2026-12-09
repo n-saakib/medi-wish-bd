@@ -306,6 +306,7 @@ export function staffOrderBody(index: number) {
     lines: [{ name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
       unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
     summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null }],
+    reviews: [] as { decision: string; contentsRevision: number; at: string; actor: string | null; reason: string | null }[],
   };
 }
 

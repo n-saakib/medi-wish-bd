@@ -443,7 +443,7 @@ Decided 2026-12-09; recorded in the implementation plan's section 13 (OQ1–OQ8)
 
 Recorded 2026-12-09, when the specs were written test-first:
 
-- **Went-through copy.** The implementation plan gives no text for the "your decision went through" alert after a lost answer; `manualReviewCopy.wentThrough` is the pattern `/went through\.$/` (Ticket 34's is "Your confirmation went through."). Replace it with the exact `messages/` string when T3 adds it.
+- **Went-through copy.** The implementation plan gives no text for the "your decision went through" alert after a lost answer; `manualReviewCopy.wentThrough` was the pattern `/went through\.$/` (Ticket 34's is "Your confirmation went through."). T3 replaced it with the exact `messages/` string "Your decision went through." (2026-12-09).
 - **Version check.** `expectStaffOrderDetail` takes `DetailExpectation` `{id?, placedAt?, review?, version?}`. The Ticket 37 specs pass `version: orderVersion(tn)` (SQL `orders.version`); without it the version is derived as confirmations plus review decisions (a rejection's cancellation adds nothing), so Ticket 34 callers keep working unchanged.
 - **Status lists.** Section 13 asks to split the item status list from the queue filters. `staffOrderStatuses` keeps its name as the item and detail list (now with `CANCELLED`, so `guestOrdersSupport.ts` needs no edit), and the new `queueStatusFilters` (`PLACED`, `CONFIRMED`) and `queueFilters` (`PLACED`, `REVIEW`, `CONFIRMED`, `ALL`) are the queue's; `?status=CANCELLED` stays invalid.
 - **Money check.** "No money moved" is `moneyFingerprint(tn)`: the accepted Order values plus the row counts of whichever money tables exist in the run schema, compared before and after, instead of a fixed table list.

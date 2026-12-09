@@ -467,3 +467,29 @@ Changeset `045-guest-password-regeneration` creates `guest_password_regeneration
 ## Ticket 32 guest password email
 
 Changeset `032-guest-password-email` (after 045 in the file) adds the single-row `store_settings` (`guest_password_email_enabled`, default false, with `updated_at` and `updated_by`), the nullable `orders.guest_email` (guest Orders only, `ck_orders_guest_email`) and `guest_password_emails`, one nonsecret outcome row per send command: Order FK, credential version, unique 20-symbol message id, state `SENDING`/`SENT`/`FAILED`/`UNKNOWN` with `completed_at` null exactly while `SENDING`, time and request id; index on `order_id`. It holds no recipient, text, password or hash. Existing rows are kept with `guest_email` null. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-32-guest-password-email-032).
+
+## Ticket 37 manual review
+
+Changeset `037-manual-order-review`; column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+```mermaid
+erDiagram
+    orders ||--o{ order_reviews : "approvals per revision, at most one rejection"
+    users |o--o{ order_reviews : "actor, SET NULL"
+    order_reviews {
+        uuid id PK
+        uuid order_id FK
+        varchar decision "APPROVED or REJECTED"
+        int contents_revision
+        bigint order_version "unique per Order"
+        varchar reason "rejection only, 1 to 500"
+        uuid actor_user_id FK
+        timestamptz occurred_at
+        varchar request_id
+    }
+```
+
+- `orders.contents_revision INTEGER NOT NULL DEFAULT 1` (`ck_orders_contents_revision`); Ticket 39 will raise it on a material revision, which voids earlier approvals.
+- `ck_orders_status` admits `CANCELLED`; `ck_order_status_changes_transition` admits `PLACED|CONFIRMED → CANCELLED`; `ck_outbox_events_type` admits `ORDER_REJECTED`.
+- `order_reviews` constraints: `ck_order_reviews_decision`, `_revision`, `_version`, `_reason` (rejection needs a non-blank reason, approval has none), `uk_order_reviews_version`, partial unique `uk_order_reviews_approval (order_id, contents_revision)` and `uk_order_reviews_rejection (order_id)`.
+- The review state is derived from these rows (never stored). Additive only; rollback is a forward fix.

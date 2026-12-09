@@ -15,3 +15,5 @@ Ticket 34 IT-34-01 to IT-34-03 (tags `integration`, `contract`), real HTTP, Post
 The static `queue` and `detail` assertions (exact keys at every level, `no-store`, no cookie) are reused by IT-34-04 and IT-34-06.
 
 Ticket 45: the detail's key set now includes `guestAccess` (compared as a set, so its position is the implementation's): `{credentialVersion: 1}` for a guest Order, `null` for an account Order.
+
+Ticket 37: the detail key set includes `reviews` (entries keyed `decision`, `contentsRevision`, `at`, `actor`, `reason`), and the expected queue items derive `review` as D2 does (rejection, approval of the current revision).

@@ -9,3 +9,5 @@ Ticket 34 IT-34-05 (tags `integration`, `migration`) for changeset `034-order-co
 - the constraints hold: `ck_orders_status`, `ck_orders_version`, the transition and version CHECKs of `order_status_changes`, `uk_order_status_changes_version`, both foreign keys, `uk_outbox_events_order` for `ORDER_CONFIRMED` and `ck_outbox_events_type`; deleting the actor keeps the audit row with a null actor.
 
 Ticket 32: `snapshot` also subtracts `orders.guest_email`, which changeset 032 adds as null.
+
+Ticket 37 (V4): the snapshot also drops `contents_revision`, which changeset 037 adds as 1.

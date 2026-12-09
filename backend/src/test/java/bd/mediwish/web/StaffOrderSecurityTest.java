@@ -40,12 +40,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Ticket 34 U-B6: the staff Order routes through the production filter chain, without PostgreSQL: the actor matrix,
  * the CSRF exemption of the Bearer confirm, its body limit after authorization, and path shapes that never reach a
- * handler (plan V1).
+ * handler (plan V1). Ticket 37 U-B7 adds the approve and reject commands to each of these.
  */
 class StaffOrderSecurityTest {
     private static final String ORDERS = "/api/staff/orders";
     private static final String DETAIL = ORDERS + "/" + UUID.fromString("3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10");
     private static final String CONFIRM = DETAIL + "/confirm";
+    private static final String APPROVE = DETAIL + "/approve";
+    private static final String REJECT = DETAIL + "/reject";
     private static final String BODY = "{\"version\":0}";
 
     // U-B6
@@ -61,6 +63,23 @@ class StaffOrderSecurityTest {
         assertThat(SecurityConfiguration.STAFF_ORDER_CONFIRM.matches(confirm)).isTrue();
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(confirm)).isTrue();
         assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(confirm)).isTrue();
+        for (String path : new String[] {APPROVE, REJECT}) {
+            var review = new MockHttpServletRequest("POST", path);
+            assertThat(SecurityConfiguration.STAFF_ORDER_REVIEW.matches(review)).as(path).isTrue();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(review)).as(path).isTrue();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(review)).as(path).isTrue();
+            assertThat(SecurityConfiguration.STAFF_ORDER_CONFIRM.matches(review)).as(path).isFalse();
+            for (String[] other : new String[][] {{"GET", path}, {"POST", path + "/"}, {"PUT", path},
+                    {"DELETE", path}}) {
+                assertThat(SecurityConfiguration.STAFF_ORDER_REVIEW.matches(
+                        new MockHttpServletRequest(other[0], other[1]))).as(other[0] + " " + other[1]).isFalse();
+            }
+        }
+        for (String path : new String[] {ORDERS, DETAIL, CONFIRM, DETAIL + "/guest-password", DETAIL + "/approval",
+                ORDERS + "/approve"}) {
+            assertThat(SecurityConfiguration.STAFF_ORDER_REVIEW.matches(new MockHttpServletRequest("POST", path)))
+                    .as(path).isFalse();
+        }
         for (String[] other : new String[][] {{"GET", ORDERS + "/"}, {"GET", DETAIL + "/"}, {"GET", CONFIRM},
                 {"POST", ORDERS}, {"POST", DETAIL}, {"POST", CONFIRM + "/"}, {"PUT", CONFIRM}, {"HEAD", DETAIL}, {"POST", "/api/staff/guest-orders/search"}, {"POST", DETAIL + "/guest-password"},
                 {"GET", DETAIL + "/guest-password"}}) {
@@ -82,12 +101,13 @@ class StaffOrderSecurityTest {
 
     // U-B6
     @Test
-    void onlyModeratorAndAdminPassAndTheConfirmNeedsNoCsrf() throws Exception {
+    void onlyModeratorAndAdminPassAndTheCommandsNeedNoCsrf() throws Exception {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
             when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
-            for (String[] route : new String[][] {{"GET", ORDERS}, {"GET", DETAIL}, {"POST", CONFIRM}}) {
+            for (String[] route : new String[][] {{"GET", ORDERS}, {"GET", DETAIL}, {"POST", CONFIRM},
+                    {"POST", APPROVE}, {"POST", REJECT}}) {
                 for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
                         "ADMIN"}) {
                     var call = request(HttpMethod.valueOf(route[0]), route[1]);
@@ -114,21 +134,25 @@ class StaffOrderSecurityTest {
         }
     }
 
-    // U-B6
+    // U-B6, U-B7
     @Test
-    void theConfirmBodyIsBoundedOnlyAfterAuthorization() throws Exception {
+    void theCommandBodiesAreBoundedOnlyAfterAuthorization() throws Exception {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
             String oversized = BODY + " ".repeat(16 * 1024 - BODY.length() + 1);
-            when(users.authenticate("actor")).thenReturn(actor("CUSTOMER"));
-            mvc.perform(json(request(HttpMethod.POST, CONFIRM), oversized).header("Authorization", "Bearer actor"))
-                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-            when(users.authenticate("actor")).thenReturn(actor("MODERATOR"));
-            mvc.perform(json(request(HttpMethod.POST, CONFIRM), oversized).header("Authorization", "Bearer actor"))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-            mvc.perform(json(request(HttpMethod.POST, CONFIRM), BODY + " ".repeat(16 * 1024 - BODY.length()))
-                    .header("Authorization", "Bearer actor")).andExpect(status().isOk());
+            for (String path : new String[] {CONFIRM, APPROVE, REJECT}) {
+                when(users.authenticate("actor")).thenReturn(actor("CUSTOMER"));
+                mvc.perform(json(request(HttpMethod.POST, path), oversized).header("Authorization", "Bearer actor"))
+                        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                mvc.perform(json(request(HttpMethod.POST, path), oversized))
+                        .andExpect(status().isUnauthorized());
+                when(users.authenticate("actor")).thenReturn(actor("MODERATOR"));
+                mvc.perform(json(request(HttpMethod.POST, path), oversized).header("Authorization", "Bearer actor"))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                mvc.perform(json(request(HttpMethod.POST, path), BODY + " ".repeat(16 * 1024 - BODY.length()))
+                        .header("Authorization", "Bearer actor")).andExpect(status().isOk());
+            }
         }
     }
 
@@ -143,7 +167,9 @@ class StaffOrderSecurityTest {
             for (String[] denied : new String[][] {{"GET", ORDERS + "/", "401"}, {"GET", DETAIL + "/", "401"},
                     {"GET", CONFIRM, "401"}, {"HEAD", DETAIL, "401"}, {"POST", CONFIRM + "/", "403"},
                     {"POST", DETAIL, "403"}, {"POST", ORDERS, "403"}, {"PUT", CONFIRM, "403"},
-                    {"DELETE", DETAIL, "403"}}) {
+                    {"DELETE", DETAIL, "403"}, {"GET", APPROVE, "401"}, {"GET", REJECT, "401"},
+                    {"POST", APPROVE + "/", "403"}, {"POST", REJECT + "/", "403"}, {"PUT", APPROVE, "403"},
+                    {"DELETE", REJECT, "403"}}) {
                 var call = request(HttpMethod.valueOf(denied[0]), denied[1]).header("Authorization", "Bearer actor");
                 if (!denied[0].equals("GET") && !denied[0].equals("HEAD")) json(call, BODY);
                 mvc.perform(call).andExpect(status().is(Integer.parseInt(denied[2])));
@@ -154,8 +180,12 @@ class StaffOrderSecurityTest {
                 mvc.perform(request(HttpMethod.GET, URI.create(raw)).header("Authorization", "Bearer actor"))
                         .andExpect(status().isBadRequest());
             }
-            mvc.perform(json(request(HttpMethod.POST, URI.create(ORDERS + "/a%2Fb/confirm")), BODY)
-                    .header("Authorization", "Bearer actor")).andExpect(status().isBadRequest());
+            for (String raw : new String[] {ORDERS + "/a%2Fb/confirm", ORDERS + "/a%2Fb/approve",
+                    ORDERS + "/a%2Fb/reject", DETAIL + "%2Fapprove", DETAIL + "/../" + DETAIL.substring(ORDERS.length() + 1)
+                    + "/reject", DETAIL + "/approve%00", DETAIL + "/reject%2F"}) {
+                mvc.perform(json(request(HttpMethod.POST, URI.create(raw)), BODY)
+                        .header("Authorization", "Bearer actor")).andExpect(status().isBadRequest());
+            }
         }
     }
 
@@ -197,7 +227,8 @@ class StaffOrderSecurityTest {
     @RestController
     static class ProbeController {
         @RequestMapping({ORDERS, ORDERS + "/", ORDERS + "/{id}", ORDERS + "/{id}/", ORDERS + "/{id}/confirm",
-                ORDERS + "/{id}/confirm/"})
+                ORDERS + "/{id}/confirm/", ORDERS + "/{id}/approve", ORDERS + "/{id}/approve/",
+                ORDERS + "/{id}/reject", ORDERS + "/{id}/reject/"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

@@ -55,3 +55,5 @@ Ticket 26: `notification.ORDER_PLACED.sms`, `.email.subject` and `.email.body`, 
 Ticket 34: `notification.ORDER_CONFIRMED.email.subject` and `.email.body` only (email only, no `.sms` key), English, with `{0}` the Tracking Number and no other argument: "Your Medi Wish order {0} is confirmed" and "Medi Wish: your order {0} is confirmed and is being prepared for delivery." (owner wording, OQ1).
 
 Ticket 32: error.PASSWORD_EMAIL_UNAVAILABLE = Email isn't available for this order now. Email text `guestPasswordEmail.subject` (no secret) and `guestPasswordEmail.body`, with `{0}` the Tracking Number and `{1}` the display password and a note that it cannot be sent again; rendered by [`GuestPasswordEmailMessages`](../java/bd/mediwish/order/GuestPasswordEmailMessages.java.md) at send time and never stored.
+
+Ticket 37 adds `notification.ORDER_REJECTED.sms`, `.email.subject` and `.email.body` (Tracking Number `{0}`, reason `{1}`).

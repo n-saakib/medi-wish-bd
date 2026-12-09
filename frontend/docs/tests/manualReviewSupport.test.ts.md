@@ -12,3 +12,5 @@ Unit checks of [`browser/manualReviewSupport.ts`](browser/manualReviewSupport.ts
 - **Matchers and waiters:** the approve, reject and Review-queue matchers tell their routes apart from confirm and detail on the API origin; the response waiters skip a `401`.
 
 18 tests; run with `npx vitest run --project unit tests/manualReviewSupport.test.ts` with `TEST_DB_HOST` and `TEST_DB_PORT` set as in [`ticket-37-e2e.md`](../ticket-37-e2e.md). Written test-first on 2026-12-09.
+
+`manualReviewCopy.wentThrough` is now the exact string "Your decision went through." (T3).

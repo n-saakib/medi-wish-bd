@@ -80,7 +80,7 @@ function OrderList() {
               <Link className="orders-link mono strong" href={`/account/orders/${order.id}`}>{order.trackingNumber}</Link>
               <div className="small muted">{formatDateTime(order.placedAt)}</div>
             </td>
-            <td><span className="chip chip-info">{t(`status.${order.status}`)}</span></td>
+            <td><span className={order.status === 'CANCELLED' ? 'chip chip-danger' : 'chip chip-info'}>{t(`status.${order.status}`)}</span></td>
             <td className="num strong">{formatTaka(order.total, currency)}</td>
           </tr>)}</tbody>
         </table></div>

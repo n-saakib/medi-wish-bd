@@ -9,3 +9,5 @@ Pure parsing of the Ticket 34 inputs (contract 4.2 to 4.4, D10, D12):
 - `confirmVersion(body)`: the body must be a JSON object with exactly the key `version`, an integral number from 0 to 2^53-1 (no string, fraction, exponent form, `null` or negative). Anything else throws `InvalidRequestException`.
 
 Covered by `StaffOrderRequestsTest` (U-B1).
+
+Ticket 37: the queue key `review` (only `PENDING`, never with `status`); `approveVersion` (exactly `version`); `reject` (exactly `version` and `reason`; the reason is a string, stripped with `String.strip()`, 1 to 500 UTF-16 code units, no control character except line feed, D10). `Reject.toString()` omits the reason.

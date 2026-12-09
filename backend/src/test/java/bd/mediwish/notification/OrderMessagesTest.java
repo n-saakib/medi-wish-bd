@@ -13,7 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ticket 26 U-N8 to U-N11 and Ticket 34 U-B4: English message text from the production bundle, with no password path.
+ * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4 and Ticket 37 U-B5: English message text from the production bundle, with no
+ * password path.
  */
 class OrderMessagesTest {
     private static final String TRACKING = "MW-7K2D-9QXA";
@@ -65,10 +66,42 @@ class OrderMessagesTest {
             assertThat(text.chars()).allMatch(c -> c >= 0x20 && c < 0x7f);
         }
         // No payment wording, so any payment method renders; there is no SMS text for a confirmation.
-        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", "buyer@example.test");
+        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", "buyer@example.test",
+                null);
         assertThat(messages.emailBody(NotificationEventType.ORDER_CONFIRMED, card)).contains(TRACKING);
         assertThatThrownBy(() -> messages.sms(NotificationEventType.ORDER_CONFIRMED, order))
                 .isInstanceOf(NoSuchMessageException.class);
+    }
+
+    // U-B5
+    @Test
+    void theRejectionNoticeCarriesTheTrackingNumberAndTheReasonVerbatim() {
+        String reason = "Synthetic: we couldn't check {0} and '{1}'\nPlease contact us";
+        var order = rejected(reason, "buyer@example.test");
+        String text = "Medi Wish: your order " + TRACKING + " was not approved and has been cancelled. Reason: " + reason;
+        assertThat(messages.sms(NotificationEventType.ORDER_REJECTED, order)).isEqualTo(text);
+        assertThat(messages.emailBody(NotificationEventType.ORDER_REJECTED, order)).isEqualTo(text);
+        assertThat(messages.emailSubject(NotificationEventType.ORDER_REJECTED, order))
+                .isEqualTo("Your Medi Wish order " + TRACKING + " was not approved");
+        for (String rendered : new String[] {messages.sms(NotificationEventType.ORDER_REJECTED, order),
+                messages.emailSubject(NotificationEventType.ORDER_REJECTED, order)}) {
+            assertThat(rendered).doesNotContain("10.00", "buyer@example.test", "01700000000")
+                    .doesNotContainIgnoringCase("password").doesNotContainIgnoringCase("refund");
+        }
+        String bangla = "\u09AA\u09B0\u09C0\u0995\u09CD\u09B7\u09BE";
+        assertThat(messages.sms(NotificationEventType.ORDER_REJECTED, rejected(bangla, null))).endsWith("Reason: " + bangla);
+        // Any payment method renders: the text has no payment wording.
+        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", null, "x");
+        assertThat(messages.sms(NotificationEventType.ORDER_REJECTED, card)).endsWith("Reason: x");
+    }
+
+    // U-B5
+    @Test
+    void aRejectionNoticeWithoutAReasonThrowsForTheWorkerToRecordAsLocalFailure() {
+        assertThatThrownBy(() -> messages.sms(NotificationEventType.ORDER_REJECTED, rejected(null, null)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> messages.emailBody(NotificationEventType.ORDER_REJECTED, rejected(null, "a@b.test")))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     // U-N10, as changed by Ticket 34 U-B4: the keys of the channels each type can use.
@@ -79,6 +112,7 @@ class OrderMessagesTest {
             String[] parts = switch (type) {
                 case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
                 case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
+                case ORDER_REJECTED -> new String[] {"sms", "email.subject", "email.body"};
             };
             for (String part : parts) {
                 String key = "notification." + type.name() + "." + part;
@@ -93,7 +127,7 @@ class OrderMessagesTest {
 
     @Test
     void anUnexpectedFactThrowsForTheWorkerToRecordAsLocalFailure() {
-        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", null);
+        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", null, null);
         assertThatThrownBy(() -> messages.sms(NotificationEventType.ORDER_PLACED, card))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> messages.sms(NotificationEventType.ORDER_PLACED, order("1.005", null)))
@@ -102,14 +136,20 @@ class OrderMessagesTest {
 
     // U-N11
     @Test
-    void theMessageFactsHaveExactlyFiveComponentsAndNoPassword() {
+    void theMessageFactsHaveExactlySixComponentsAndNoPassword() {
+        // Ticket 37 added the rejection reason; the text form still prints nothing.
         assertThat(Arrays.stream(OrderMessage.class.getRecordComponents()).map(RecordComponent::getName))
-                .containsExactly("trackingNumber", "total", "paymentMethod", "mobile", "email");
+                .containsExactly("trackingNumber", "total", "paymentMethod", "mobile", "email", "rejectionReason");
         assertThat(order("1", "buyer@example.test").toString()).isEqualTo("OrderMessage[]");
+        assertThat(rejected("secret-reason", null).toString()).isEqualTo("OrderMessage[]");
     }
 
     private static OrderMessage order(String total, String email) {
-        return new OrderMessage(TRACKING, new BigDecimal(total), "COD", "01700000000", email);
+        return new OrderMessage(TRACKING, new BigDecimal(total), "COD", "01700000000", email, null);
+    }
+
+    private static OrderMessage rejected(String reason, String email) {
+        return new OrderMessage(TRACKING, new BigDecimal("10.00"), "COD", "01700000000", email, reason);
     }
 
     private static void assertGsm7(String text) {

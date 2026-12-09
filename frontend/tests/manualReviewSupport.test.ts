@@ -66,7 +66,7 @@ describe('contract', () => {
     expect(manualReviewCopy.reasonLabel).toBe('Reason (sent to the customer as written)');
     expect([manualReviewCopy.approved, manualReviewCopy.rejected]).toEqual(['Order approved.', 'Order rejected and cancelled.']);
     expect(manualReviewCopy.customerStatus).toBe('Cancelled');
-    expect(manualReviewCopy.wentThrough.test('Your approval went through.')).toBe(true);
+    expect(manualReviewCopy.wentThrough).toBe('Your decision went through.');
     expect(historyLine('APPROVED', '8 Dec 2026, 11:00 am', 'moderator.m')).toBe('Approved · 8 Dec 2026, 11:00 am · moderator.m');
     expect(historyLine('REJECTED', 't', 'u')).toBe('Rejected · t · u');
     expect(historyLine('CANCELLED', 't', 'u')).toBe('Cancelled · t · u');

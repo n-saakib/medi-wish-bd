@@ -19,3 +19,7 @@ The Ticket 33 Order history API boundary (plan §4, D14): the signed-in account'
 ## Verification
 
 [`tests/orders.test.ts`](../../tests/orders.test.ts.md) (U-F1).
+
+## Ticket 37
+
+`OrderStatus` adds `CANCELLED` (a rejected Order). The account list and detail, the tracked Order and the staff guest search (through `isOrderStatus`) accept it; Customer views show only "Cancelled", never the reason or the review (OQ4).

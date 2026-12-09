@@ -16,3 +16,7 @@ Source: [`src/orders/OrderHistory.tsx`](../../../src/orders/OrderHistory.tsx)
 ## Verification
 
 [`tests/OrderHistory.test.tsx`](../../tests/OrderHistory.test.tsx.md) (U-F2); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
+
+## Ticket 37
+
+A rejected Order shows only the **Cancelled** chip (`chip-danger`); no reason, review or approval wording is shown (OQ4) and there is no action.
