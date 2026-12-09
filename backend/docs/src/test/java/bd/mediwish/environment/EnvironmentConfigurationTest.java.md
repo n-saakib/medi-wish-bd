@@ -1,0 +1,5 @@
+# `EnvironmentConfigurationTest.java`
+
+Source: [`src/test/java/bd/mediwish/environment/EnvironmentConfigurationTest.java`](../../../../../../../src/test/java/bd/mediwish/environment/EnvironmentConfigurationTest.java)
+
+Ticket 54 U-54-02 (`regression`, surefire). Runs [`EnvironmentConfiguration`](../../../../../main/java/bd/mediwish/environment/EnvironmentConfiguration.java.md) in a plain non-web `ApplicationContextRunner` with a probe `DataSource` singleton that records its creation and, where a row needs it, a lazy stub `SpringLiquibase` definition (counted, never run). The system environment and properties sources are removed, so an inherited `APP_ENVIRONMENT` or `SPRING_LIQUIBASE_*` cannot change a row. Valid `production`/`testing` (with Liquibase default and tracking schemas set) register the identity and the claim; a missing, blank or unknown identity fails with `DeploymentEnvironment.RULE`; zero or two Liquibase definitions, or any `spring.liquibase.url`, `user` or `password` (an empty value included), fail with `LIQUIBASE_RULE` (pinned literally here once). Every refusal happens before the probe is created and echoes no configured value.

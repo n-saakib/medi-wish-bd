@@ -23,7 +23,7 @@ class AlertRulesTest {
     private static final Instant NOW = Instant.parse("2026-12-09T08:15:00.123456Z");
     private static final Duration MICRO = Duration.ofNanos(1_000);
     private static final MonitoringProperties PROPERTIES = new MonitoringProperties(false, Duration.ofMinutes(1),
-            "unnamed", List.of(), Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofHours(1), 10);
+            List.of(), Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofHours(1), 10);
     private static final NotificationSignals.Backlog EMPTY = new NotificationSignals.Backlog(null, null, null, 0);
     private static final NotificationSignals.Worker HEALTHY =
             new NotificationSignals.Worker(true, NOW.minusSeconds(10), NOW.minus(Duration.ofHours(3)));

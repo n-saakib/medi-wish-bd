@@ -105,6 +105,7 @@ describe('apiEnvironment', () => {
       SPRING_CONFIG_ADDITIONAL_LOCATION: 'file:./elsewhere.yaml',
       DB_NAME: 'medi_wish_dev',
       APP_AUTH_JWT_SECRET: 'inherited',
+      APP_ENVIRONMENT: 'production',
       JAVA_TOOL_OPTIONS: '-Dspring.datasource.url=jdbc:postgresql://elsewhere/x',
       JDK_JAVA_OPTIONS: '-Dspring.profiles.active=dev',
       _JAVA_OPTIONS: '-Dspring.profiles.active=dev',
@@ -296,6 +297,23 @@ describe('startTestApi', () => {
     expect(process.env[testSchemaVariable]).toBeUndefined();
     expect(process.env[testStorageVariable]).toBeUndefined();
     expectDirectoriesRemoved(directory, capture);
+  });
+
+  it('U-54-04 starts the API as the testing environment, replacing an inherited production identity', async () => {
+    vi.stubEnv('APP_ENVIRONMENT', 'production');
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    const stop = await startTestApi();
+    try {
+      const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
+      // Ticket 54: the API refuses to start without an identity, and the harness is always `testing` (decision D1).
+      expect(env?.APP_ENVIRONMENT).toBe('testing');
+      expect(Object.keys(env ?? {}).filter((name) => /^app_environment$/i.test(name))).toEqual(['APP_ENVIRONMENT']);
+      expect(process.env.APP_ENVIRONMENT).toBe('production');
+    } finally {
+      await stop();
+    }
   });
 
   it('gives the API the capture notification provider in a run-owned directory created before the spawn', async () => {

@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.environment.DeploymentEnvironment;
 import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
 
@@ -24,10 +25,16 @@ final class DiscountTestApi implements AutoCloseable {
     static DiscountTestApi start() throws Exception { return start(3); }
 
     static DiscountTestApi start(int socketTimeoutSeconds, Class<?>... extraSources) throws Exception {
+        return start(DeploymentEnvironment.TESTING, socketTimeoutSeconds, extraSources);
+    }
+
+    /** Ticket 54: the same fixture under one deployment identity (see {@code TestDatabase#applicationProperties}). */
+    static DiscountTestApi start(DeploymentEnvironment environment, int socketTimeoutSeconds, Class<?>... extraSources)
+            throws Exception {
         Class<?>[] sources = new Class<?>[extraSources.length + 1];
         sources[0] = MovableDiscountCalendar.class;
         System.arraycopy(extraSources, 0, sources, 1, extraSources.length);
-        var catalog = CatalogTestApi.start(socketTimeoutSeconds, sources);
+        var catalog = CatalogTestApi.start(environment, socketTimeoutSeconds, sources);
         try {
             var api = new DiscountTestApi(catalog);
             api.today(TODAY);
@@ -38,6 +45,7 @@ final class DiscountTestApi implements AutoCloseable {
         }
     }
 
+    CatalogTestApi catalog() { return catalog; }
     TestDatabase database() { return catalog.database(); }
     TestApplication application() { return catalog.application(); }
     void today(LocalDate date) { application().bean(MovableDiscountCalendar.Calendar.class).set(date); }

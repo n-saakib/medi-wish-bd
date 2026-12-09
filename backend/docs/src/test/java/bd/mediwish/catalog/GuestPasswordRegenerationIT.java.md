@@ -16,3 +16,7 @@ Ticket 45 I1 (C1 to C9) on real PostgreSQL with Orders placed over HTTP. Passwor
 Ticket 32: the 044 upgrade compares rows as `to_jsonb(r) - 'guest_email'`, and "only one new table" became the explicit set `guest_password_regenerations`, `store_settings`, `guest_password_emails` (032 follows 045 in the file). Ticket 37 adds `order_reviews` to that set (its changeset follows them).
 
 Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 adds as 1.
+
+## Ticket 54
+
+The C9 upgrade case expects changeset `054-environment-identity` to add `environment_identity` to the new-table set (empty until an application start claims it).

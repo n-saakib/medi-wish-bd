@@ -293,6 +293,9 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
     api = spawn('java', ['-jar', jarPath], {
       env: {
         ...apiEnvironment(process.env),
+        // Ticket 54: the API refuses to start without an environment identity; test runs are always `testing`, and
+        // `apiEnvironment` has already dropped any inherited `APP_ENVIRONMENT`.
+        APP_ENVIRONMENT: 'testing',
         SPRING_PROFILES_ACTIVE: 'test',
         SERVER_ADDRESS: '127.0.0.1',
         SERVER_PORT: new URL(apiUrl).port,
