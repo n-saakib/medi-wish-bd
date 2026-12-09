@@ -271,8 +271,12 @@ test.describe('E2E-37-14 private data stays out of URLs, titles, storage, consol
 
       await test.step('reject A and G (a markup reason) in the browser, reload, read History and sign out', async () => {
         for (const [order, reason] of [[a, reasonA], [g, markup]] as const) {
+          const opened = staffDetailResponseWhere(page);
           const served = await page.goto(staffOrderRoutes.detailPage(order.orderId));
           expect(served?.headers()['cache-control'], 'the detail page').toBe('no-store');
+          // The reload waits for the opened page's detail read: reloading while its refresh is in flight aborts the
+          // rotated cookie, and the reloaded page's refresh is then a replay that ends the session (by design).
+          await expectDetail(await opened, order, 'PENDING');
           await expectDetail(await (async () => { const answered = staffDetailResponseWhere(page); await page.reload();
             return answered; })(), order, 'PENDING');
           await keep();

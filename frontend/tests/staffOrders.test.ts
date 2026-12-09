@@ -342,6 +342,8 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
     ['499 units and an emoji (501)', `${'x'.repeat(499)}😀`, 'tooLong'],
     ['a tab inside', 'stock\tcheck', 'control'],
     ['a DEL inside', 'stock\u007Fcheck', 'control'],
+    ['a lone high surrogate inside', 'a\uD83Db', 'control'],
+    ['a lone low surrogate at the end', 'stock\uDE00', 'control'],
     ['500 units after strip', ` ${'x'.repeat(500)}\n`, null],
     ['498 units and an emoji (500)', `${'x'.repeat(498)}😀`, null],
     ['one character', 'x', null],

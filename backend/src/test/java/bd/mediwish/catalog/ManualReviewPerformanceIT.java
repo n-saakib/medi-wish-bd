@@ -79,8 +79,8 @@ class ManualReviewPerformanceIT {
     void reviewCommandsQueueAndDetailCostAFixedNumberOfStatements() throws Exception {
         var one = review.flagged(customer);
         assertThat(queue(checkout.staffQueue(moderator, REVIEW_QUEUE)).get("totalItems")).isEqualTo(1);
-        statements("warm-up", () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
-        long queueOne = statements("Review queue of 1", () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
+        statements("warm-up", 200, () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
+        long queueOne = statements("Review queue of 1", 200, () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
 
         var lines = new ArrayList<Map<String, Object>>();
         lines.add(line(review.flaggedProduct().get("id"), 1));
@@ -91,9 +91,11 @@ class ManualReviewPerformanceIT {
         for (int i = 2; i < 25; i++) others.add(review.flagged(customer));
         review.plain(customer);
         assertThat(items(queue(checkout.staffQueue(moderator, REVIEW_QUEUE)), "items")).hasSize(20);
-        long queueTwenty = statements("Review queue of 25 (page 0)", () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
-        long queueLast = statements("Review queue page 1", () -> checkout.staffQueue(moderator, REVIEW_QUEUE + "&page=1"));
-        long queuePast = statements("Review queue past the end",
+        long queueTwenty = statements("Review queue of 25 (page 0)", 200,
+                () -> checkout.staffQueue(moderator, REVIEW_QUEUE));
+        long queueLast = statements("Review queue page 1", 200,
+                () -> checkout.staffQueue(moderator, REVIEW_QUEUE + "&page=1"));
+        long queuePast = statements("Review queue past the end", 200,
                 () -> checkout.staffQueue(moderator, REVIEW_QUEUE + "&page=9"));
         assertThat(queueTwenty).as("a page of 20 costs as a page of 1").isEqualTo(queueOne);
         assertThat(queueLast).isEqualTo(queueOne);
@@ -102,18 +104,18 @@ class ManualReviewPerformanceIT {
             assertError(checkout.staffQueue(moderator, REVIEW_QUEUE + "&page=" + page), 400, "INVALID_REQUEST");
         }
 
-        long detailOne = statements("detail of 1 line", () -> checkout.staffDetail(moderator, one.id()));
-        long detailFifty = statements("detail of 50 lines", () -> checkout.staffDetail(moderator, fifty.id()));
+        long detailOne = statements("detail of 1 line", 200, () -> checkout.staffDetail(moderator, one.id()));
+        long detailFifty = statements("detail of 50 lines", 200, () -> checkout.staffDetail(moderator, fifty.id()));
         assertThat(items(review.detail(moderator, fifty.id()), "lines")).hasSize(MAX_LINES);
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
 
         // Reviews on other Orders do not change a command's cost.
-        long approveOne = statements("approve, 1 line", () -> review.approve(moderator, one.id(), 0));
-        long approveFifty = statements("approve, 50 lines", () -> review.approve(moderator, fifty.id(), 0));
-        long rejectAccount = statements("reject, account", () -> review.reject(moderator, others.get(0).id(), 0,
+        long approveOne = statements("approve, 1 line", 200, () -> review.approve(moderator, one.id(), 0));
+        long approveFifty = statements("approve, 50 lines", 200, () -> review.approve(moderator, fifty.id(), 0));
+        long rejectAccount = statements("reject, account", 200, () -> review.reject(moderator, others.get(0).id(), 0,
                 "Synthetic reason"));
         var guest = review.mixed(null);
-        long rejectGuest = statements("reject, guest", () -> review.reject(moderator, guest.id(), 0,
+        long rejectGuest = statements("reject, guest", 200, () -> review.reject(moderator, guest.id(), 0,
                 "Synthetic reason"));
         assertThat(approveOne).as("lock, review inputs, version, review row, then the detail")
                 .isEqualTo(detailOne + 4);
@@ -122,10 +124,11 @@ class ManualReviewPerformanceIT {
                 .isEqualTo(detailOne + 6);
         assertThat(rejectGuest).as("the outbox row is written for a guest too").isEqualTo(rejectAccount);
 
-        long staleVersion = statements("approve refused (stale version)",
+        long staleVersion = statements("approve refused (stale version)", 409,
                 () -> review.approve(moderator, others.get(1).id(), 7));
-        long staleState = statements("approve refused (already approved)", () -> review.approve(moderator, one.id(), 1));
-        long missing = statements("approve refused (not found)",
+        long staleState = statements("approve refused (already approved)", 409,
+                () -> review.approve(moderator, one.id(), 1));
+        long missing = statements("approve refused (not found)", 404,
                 () -> review.approve(moderator, java.util.UUID.randomUUID(), 0));
         assertThat(staleState).as("the refusal reads the review inputs, writes nothing").isEqualTo(staleVersion + 1);
         assertThat(missing).isEqualTo(staleVersion);
@@ -177,13 +180,13 @@ class ManualReviewPerformanceIT {
         System.out.printf("Ticket 37 V2 Review queue over 10,000 Orders: %d ms%n", (System.nanoTime() - started) / 1_000_000);
     }
 
-    /** Statements prepared while one request is answered; prints the count and time for information. */
-    private long statements(String label, Callable<HttpResponse<String>> request) throws Exception {
+    /** Statements prepared while one request is answered with {@code status}; prints the count and time. */
+    private long statements(String label, int status, Callable<HttpResponse<String>> request) throws Exception {
         statistics.clear();
         long started = System.nanoTime();
         var response = request.call();
         long millis = (System.nanoTime() - started) / 1_000_000;
-        assertThat(response.statusCode()).as(label).isIn(200, 404, 409);
+        assertThat(response.statusCode()).as(label).isEqualTo(status);
         long count = statistics.getPrepareStatementCount();
         System.out.printf("Ticket 37 IT-37-09 %s: %d statements, %d ms%n", label, count, millis);
         return count;

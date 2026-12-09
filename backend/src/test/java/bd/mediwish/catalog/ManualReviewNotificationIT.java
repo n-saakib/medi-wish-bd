@@ -70,6 +70,10 @@ class ManualReviewNotificationIT {
         notifications.drain();
         reject(order, REASON);
         assertThat(reviews.outboxEvents(order.id())).containsExactly("ORDER_PLACED", "ORDER_REJECTED");
+        // Test-only: change the stored reason after the intent is written; the notice must carry the new text.
+        String updated = REASON + " (updated)";
+        assertThat(api.database().update("UPDATE order_reviews SET reason = ? WHERE order_id = ? "
+                + "AND decision = 'REJECTED'", updated, UUID.fromString(order.id()))).isOne();
 
         notifications.runOnce(t0());
         var deliveries = NotificationTestApi.deliveries(api.database(), order.tracking(), "ORDER_REJECTED");
@@ -79,7 +83,7 @@ class ManualReviewNotificationIT {
             assertThat(delivery.attempts()).isOne();
         });
         assertThat(ControlledNotificationProviders.calls()).hasSize(2)
-                .allSatisfy(call -> assertThat(call.text()).endsWith("Reason: " + REASON));
+                .allSatisfy(call -> assertThat(call.text()).endsWith("Reason: " + updated));
     }
 
     // IT-37-07: row b (owner OQ6)

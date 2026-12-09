@@ -181,6 +181,7 @@ class ManualReviewSecurityIT {
                 "c1\u0085reason")) {
             bodies.add(rejectBody(0, reason));
         }
+        bodies.add("{\"version\":0,\"reason\":\"a\\uD83Db\"}");          // raw JSON: an escaped lone surrogate
         for (Object body : bodies) {
             var answer = review.reject(moderator, id, body);
             assertError(answer, 400, "INVALID_REQUEST");

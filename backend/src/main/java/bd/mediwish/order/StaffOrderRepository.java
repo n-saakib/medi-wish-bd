@@ -33,7 +33,8 @@ class StaffOrderRepository {
             WHERE o.status IN ('PLACED', 'CONFIRMED')
               AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation)
               AND NOT EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id
-                  AND (r.decision = 'REJECTED' OR (r.decision = 'APPROVED' AND r.contents_revision = o.contents_revision)))
+                  AND (r.decision = 'REJECTED'
+                      OR (r.decision = 'APPROVED' AND r.contents_revision = o.contents_revision)))
             """;
     /** {@code %1$s} is the optional filter. */
     private static final String COUNT = "SELECT count(*) FROM orders o %1$s";

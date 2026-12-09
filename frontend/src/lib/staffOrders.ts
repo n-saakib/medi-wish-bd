@@ -75,8 +75,11 @@ export const rejectionReasonMaxLength = 500;
  */
 const javaWhitespace = '\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000';
 const javaStripPattern = new RegExp(`^[${javaWhitespace}]+|[${javaWhitespace}]+$`, 'g');
-/** Java `Character.isISOControl` except line feed, which a reason may hold. */
-const reasonControlPattern = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
+/**
+ * Java `Character.isISOControl` except line feed, which a reason may hold, and an unpaired surrogate (the server
+ * refuses it; with the `u` flag the surrogate range matches only a lone half, not a pair).
+ */
+const reasonControlPattern = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\uD800-\uDFFF]/u;
 
 /** `text` as Java `String.strip()` returns it. Pure. */
 export function javaStrip(text: string): string {
@@ -187,6 +190,8 @@ function projectReview(entry: unknown): StaffOrderReview | undefined {
  * has an approval, and `REJECTED` is a Cancelled Order whose last decision is the rejection.
  */
 function reviewAgrees(review: ReviewState, status: OrderStatus, reviews: StaffOrderReview[]): boolean {
+  // Ticket 39 must revisit this: once revisions can clear the last flagged line, a NOT_REQUIRED Order may carry
+  // earlier decisions, so "NOT_REQUIRED has no decision" will no longer hold.
   if (review === 'NOT_REQUIRED') return reviews.length === 0;
   if (review === 'APPROVED') return reviews.some((entry) => entry.decision === 'APPROVED');
   if (review === 'REJECTED') return status === 'CANCELLED' && reviews.at(-1)?.decision === 'REJECTED';

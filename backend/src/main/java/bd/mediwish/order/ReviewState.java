@@ -22,7 +22,10 @@ public enum ReviewState {
         return approvedCurrent ? APPROVED : PENDING;
     }
 
-    /** Whether review lets the Order be dispatched: only when no review is required or the current contents are approved. */
+    /**
+     * Whether review lets the Order be dispatched: only when no review is required or the current contents are
+     * approved.
+     */
     public boolean permitsDispatch() {
         return this == NOT_REQUIRED || this == APPROVED;
     }

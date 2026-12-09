@@ -14,9 +14,9 @@ import java.util.UUID;
 /**
  * Native SQL over {@code notification_deliveries} in the caller's transaction, reading {@code outbox_events},
  * {@code orders} and {@code users} only (E14), plus, for an {@code ORDER_REJECTED} message, the rejection reason from
- * {@code order_reviews} (Ticket 37 D9; the outbox stays payload-free). Every statement goes through the {@link EntityManager}, so Hibernate
- * statistics count it. Times are always the worker's {@code now}, never the database clock. No statement selects the
- * guest password verifier.
+ * {@code order_reviews} (Ticket 37 D9; the outbox stays payload-free). Every statement goes through the
+ * {@link EntityManager}, so Hibernate statistics count it. Times are always the worker's {@code now}, never the
+ * database clock. No statement selects the guest password verifier.
  */
 @Repository
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

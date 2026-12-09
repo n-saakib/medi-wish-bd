@@ -4,7 +4,7 @@ Source: [`src/test/java/bd/mediwish/catalog/ManualReviewNotificationIT.java`](..
 
 Ticket 37 IT-37-07 (C10; AC3; tags `integration`, `contract`; `@cross-26-37`). The worker is off. Each case delivers the fixture's placement notices first, then rejects, then runs one `NotificationWorker.runOnce`, and asserts only `ORDER_REJECTED` deliveries.
 
-- **a. Intent.** A rejection writes exactly one `ORDER_REJECTED` outbox row. `outbox_events` has no reason column, so the sent text's reason is read at send time from `order_reviews` (D9). The SMS and the email are each sent once.
+- **a. Intent.** A rejection writes exactly one `ORDER_REJECTED` outbox row. `outbox_events` has no reason column, so the sent text's reason is read at send time from `order_reviews` (D9): between the reject and the worker pass the test updates that `order_reviews.reason` in SQL, and both messages carry the updated text. The SMS and the email are each sent once.
 - **b. No other intent (OQ6).** None of the following changes any outbox row: an approval, a replayed approve, a stale reject, a reject after an approval, or an approve or reject of a plain Order.
 - **c. Channels (OQ1).** The rejection notice uses the same channels as `ORDER_PLACED`:
   - An account with an email gets an SMS to the delivery mobile and an email to the account email.

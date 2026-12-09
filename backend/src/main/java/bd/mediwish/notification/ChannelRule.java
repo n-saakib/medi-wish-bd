@@ -14,7 +14,8 @@ final class ChannelRule {
 
     static List<NotificationChannel> channels(NotificationEventType type, boolean ownerHasEmail) {
         return switch (type) {
-            case ORDER_PLACED, ORDER_REJECTED -> ownerHasEmail ? List.of(NotificationChannel.SMS, NotificationChannel.EMAIL)
+            case ORDER_PLACED, ORDER_REJECTED -> ownerHasEmail
+                    ? List.of(NotificationChannel.SMS, NotificationChannel.EMAIL)
                     : List.of(NotificationChannel.SMS);
             case ORDER_CONFIRMED -> List.of(NotificationChannel.EMAIL);
         };
