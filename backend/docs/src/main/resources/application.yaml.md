@@ -14,7 +14,7 @@ This file contains safe runtime defaults and environment-backed connection setti
 | `spring.datasource` | Builds a PostgreSQL URL from `DB_HOST`, `DB_PORT`, and required `DB_NAME`, with a two-second connect limit and a three-second `socketTimeout`. The socket timeout applies to every statement, not only health checks, so no query may run longer than three seconds; long-running work needs its own deliberate configuration. `DB_USERNAME` and `DB_PASSWORD` are required environment values. Hikari is bounded to four connections, allows zero idle connections, and fails acquisition/validation after one second. These limits keep a small launch deployment responsive when the database is unavailable. |
 | `spring.jpa` | Disables open-in-view and sets Hibernate `ddl-auto` to `validate`. JPA can validate the schema, while Liquibase remains the only schema owner. |
 | `spring.liquibase` | Runs `classpath:db/changelog/db.changelog-master.yaml` at startup so migrations are versioned and repeatable. |
-| `management` | Exposes only the health endpoint, disables endpoint discovery, returns read-only health data, hides details/components, and defines minimal liveness/readiness groups. Liveness checks process state; readiness also includes the database. |
+| `management` | Exposes only the `health` and `metrics` endpoints (both read-only), disables endpoint discovery, shows root health details and components only to `ADMIN`/`MODERATOR` (Ticket 53), and defines minimal liveness/readiness groups that never show details or components. Liveness checks process state; readiness also includes the database. |
 | `server.max-http-request-header-size` | Caps request headers at 16 KB to bound input handling. |
 | `app.cors.allowed-origins` | Reads explicit credentialed browser origins from `APP_CORS_ALLOWED_ORIGINS`. When unset, only a process whose active profiles are all `local` or `test` may use the loopback frontend origins; a profileless process and any other profile fail startup. Wildcard origins are rejected. |
 | `app.auth` | Binds `AuthProperties`: access/refresh lifetimes (`PT15M`/`P30D`, each at least one second), JWT issuer/audience, the Base64 HMAC secret from `APP_AUTH_JWT_SECRET` (validated by `JwtAccessTokenCodec`) and `cookie.secure`, which defaults to true through `APP_AUTH_COOKIE_SECURE`. Only `local`/`test` processes may set the cookie flag to false. There is no dummy-verifier setting. `app.auth.current-password` allows `attempts-per-window: 5` wrong current passwords per User per `window: PT1H` on email or mobile changes before `429 TOO_MANY_ATTEMPTS`. |
@@ -27,7 +27,7 @@ This file contains safe runtime defaults and environment-backed connection setti
 
 ## Use cases and limits
 
-The file supports local startup, packaged startup and health checks with the same property names. It does not configure production secrets, external providers, business features or deployment infrastructure. Those concerns belong to later feature/configuration changes and should preserve the no-detail health/error boundary.
+The file supports local startup, packaged startup and health checks with the same property names. It does not configure production secrets, external providers, business features or deployment infrastructure. Those concerns belong to later feature/configuration changes and should keep the public probes free of details and the full health and metrics readable only by Admin and Moderator, and preserve the bounded error boundary.
 
 ## Verification
 
