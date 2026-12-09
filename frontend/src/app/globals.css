@@ -439,3 +439,9 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .check input { flex: none; width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand-600); }
 .check label { cursor: pointer; }
 .store-settings-foot { justify-content: flex-end; }
+
+/* Ticket 37: manual Order review (design staff-order-detail.html, account-orders.html). */
+.btn-danger-outline { background: var(--surface); color: var(--danger); border-color: #f0b8b2; }
+.btn-danger-outline:hover { border-color: var(--danger); background: var(--danger-50); }
+.chip-danger { background: var(--danger-50); color: var(--danger); border-color: #f4c3be; }
+.review-reason { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -264,9 +264,10 @@ class OrderNotificationMigrationIT {
     /** Every row as text, without the columns later changesets add to {@code orders}. */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
         // Every column except Ticket 30's guest_credential_version (changeset 027, after 026) and Ticket 34's
-        // orders.version (changeset 034, 0 after the upgrade) and Ticket 32's orders.guest_email (changeset 032, null);
-        // other tables have none of these keys.
-        return db.query("SELECT (to_jsonb(r) - 'guest_credential_version' - 'version' - 'guest_email')::text AS row FROM "
+        // orders.version (changeset 034, 0 after the upgrade), Ticket 32's orders.guest_email (changeset 032, null) and
+        // Ticket 37's orders.contents_revision (changeset 037, 1); other tables have none of these keys.
+        return db.query("SELECT (to_jsonb(r) - 'guest_credential_version' - 'version' - 'guest_email' "
+                + "- 'contents_revision')::text AS row FROM "
                 + table
                 + " r ORDER BY row", r -> r.getString(1));
     }

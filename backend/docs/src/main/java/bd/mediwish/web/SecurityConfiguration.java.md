@@ -105,3 +105,5 @@ Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest`
 ## Ticket 53 diagnostics
 
 `OPERATIONS_DIAGNOSTICS` matches only `GET /actuator/health`, `GET /actuator/metrics` and `GET /actuator/metrics/{name}`. It is in `PROTECTED_ROUTES` (Bearer tokens are read there) and `hasAnyRole(ADMIN, MODERATOR)`; Customer and Delivery Person get `403`, anonymous `401`. Other methods on these paths, the health sub-paths and every other `/actuator` path stay deny-by-default (`401` without a token). The public `/actuator/health/liveness` and `/actuator/health/readiness` rules are unchanged and show status only. Covered by `OperationsSecurityTest` and `DiagnosticsAccessIT`.
+
+Ticket 37 adds `STAFF_ORDER_REVIEW` (POST approve and reject): a Bearer command route (CSRF-exempt), protected, body limit after authorization, and `hasRole("MODERATOR")` (Admin through the role hierarchy).

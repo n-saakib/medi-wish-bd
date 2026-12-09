@@ -257,7 +257,9 @@ class NotificationWorkerTest {
                 facts("CARD", MOBILE, null), facts("COD", null, null),
                 Optional.of(new NotificationRepository.Facts("ORDER_SHIPPED", order("COD", MOBILE, null))),
                 Optional.of(new NotificationRepository.Facts("ORDER_PLACED",
-                        new OrderMessage(TRACKING, null, "COD", MOBILE, null))))) {
+                        new OrderMessage(TRACKING, null, "COD", MOBILE, null, null))),
+                // Ticket 37: a rejection notice whose reason cannot be read is never sent without it.
+                Optional.of(new NotificationRepository.Facts("ORDER_REJECTED", order("COD", MOBILE, null))))) {
             var claim = deliverOne(NotificationChannel.SMS, facts);
 
             worker().runOnce(NOW);
@@ -427,7 +429,7 @@ class NotificationWorkerTest {
     }
 
     private static OrderMessage order(String payment, String mobile, String email) {
-        return new OrderMessage(TRACKING, new BigDecimal("29.25"), payment, mobile, email);
+        return new OrderMessage(TRACKING, new BigDecimal("29.25"), payment, mobile, email, null);
     }
 
     // U-53-08

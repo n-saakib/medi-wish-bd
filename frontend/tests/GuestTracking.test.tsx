@@ -155,6 +155,14 @@ describe('/track/order view (U-F3)', () => {
     expect(view.querySelectorAll('a')).toHaveLength(0);
   });
 
+  it('shows a rejected Order only as Cancelled, with no reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
+    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'CANCELLED' }) });
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    await settle();
+    expect(requiredElement(view, '.chip').textContent).toBe('Cancelled');
+    expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
+  });
+
   it('shows the form with the notice in place without access, and a match reloads the Order here', async () => {
     let access = false;
     serve({

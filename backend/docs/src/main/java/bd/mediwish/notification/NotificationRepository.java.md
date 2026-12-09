@@ -17,3 +17,5 @@ Native SQL through the `EntityManager` (so Hibernate statistics count every stat
 ## Ticket 53 backlog read
 
 `backlog(now, exhaustedSince)` is one statement of four scalar subqueries: the oldest due `PENDING` `next_attempt_at`, the oldest expired `SENDING` `claimed_until`, the oldest known-type `outbox_events.created_at` with no delivery row yet, and the count of `FAILED`/`UNKNOWN` rows updated after `exhaustedSince`, excluding the expected outcomes `REJECTED` and `NO_RECIPIENT`. Each instant becomes an age at `now` (`null` when none). It returns counts and ages only, never a Tracking Number or contact, and writes nothing.
+
+Ticket 37 amends the E14 boundary: `MESSAGE_FACTS` also reads `order_reviews`, only the rejection `reason` and only for an `ORDER_REJECTED` event (`CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason ...) END`), so the reason is read at send time and never copied into the outbox. No other column of `order_reviews` is read.

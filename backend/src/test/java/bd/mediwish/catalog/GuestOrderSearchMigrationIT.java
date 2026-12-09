@@ -85,9 +85,12 @@ class GuestOrderSearchMigrationIT {
                 .stream().filter(tables::contains).count();
     }
 
-    /** Every row as text, without Ticket 32's {@code orders.guest_email}, which changeset 032 adds as null. */
+    /**
+     * Every row as text, without Ticket 32's {@code orders.guest_email} (changeset 032 adds it as null) and Ticket 37's
+     * {@code orders.contents_revision} (changeset 037 adds it as 1).
+     */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'guest_email')::text FROM " + table + " r ORDER BY 1",
+        return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 

@@ -102,6 +102,11 @@ describe('Order history projections (U-F1)', () => {
     expect(projectOrderDetail({ ...detail, placedAt })?.placedAt).toBe(placedAt);
   });
 
+  it('accepts a Cancelled Order in the list and the details (Ticket 37 U-F4)', () => {
+    expect(projectOrderPage(page([{ ...listItem, status: 'CANCELLED' }]))?.items[0].status).toBe('CANCELLED');
+    expect(projectOrderDetail({ ...detail, status: 'CANCELLED' })?.status).toBe('CANCELLED');
+  });
+
   it('accepts a Confirmed Order in the list and the details (Ticket 34, U-F4)', () => {
     expect(projectOrderPage(page([{ ...listItem, status: 'CONFIRMED' }]))?.items[0].status).toBe('CONFIRMED');
     expect(projectOrderDetail({ ...detail, status: 'CONFIRMED' })?.status).toBe('CONFIRMED');
@@ -118,7 +123,7 @@ describe('Order history projections (U-F1)', () => {
     ['a missing item key', page([without(listItem, 'total')])],
     ['an upper-case id', page([{ ...listItem, id: listItem.id.toUpperCase() }])],
     ['a bad Tracking Number', page([{ ...listItem, trackingNumber: 'MW-IIII-0000' }])],
-    ['another status', page([{ ...listItem, status: 'CANCELLED' }])],
+    ['another status', page([{ ...listItem, status: 'SHIPPED' }])],
     ['bad money', page([{ ...listItem, total: '71.2' }])],
     ['a bad instant', page([{ ...listItem, placedAt: 'yesterday' }])],
     ['more items than the size', page(Array.from({ length: 3 }, () => listItem), { size: 2 })],
@@ -131,7 +136,7 @@ describe('Order history projections (U-F1)', () => {
     ['a missing key', without(detail, 'delivery')],
     ['an upper-case id', { ...detail, id: detail.id.toUpperCase() }],
     ['a bad Tracking Number', { ...detail, trackingNumber: 'MW-7K3Q' }],
-    ['another status', { ...detail, status: 'CANCELLED' }],
+    ['another status', { ...detail, status: 'SHIPPED' }],
     ['another payment', { ...detail, paymentMethod: 'ONLINE' }],
     ['no lines', { ...detail, lines: [] }],
     ['51 lines', { ...detail, lines: Array.from({ length: 51 }, () => detail.lines[0]) }],
@@ -157,6 +162,10 @@ describe('tracked Order projection (Ticket 30 U-F1)', () => {
     expect(projectOrderDetail(detail)).toEqual(detail);
     expect(projectOrderDetail(tracked)).toBeUndefined();
     expect(id).toBe(detail.id);
+  });
+
+  it('accepts a Cancelled tracked Order (Ticket 37 U-F4)', () => {
+    expect(projectTrackedOrder({ ...tracked, status: 'CANCELLED' })?.status).toBe('CANCELLED');
   });
 
   it('accepts a Confirmed tracked Order (Ticket 34 @cross-30-34)', () => {

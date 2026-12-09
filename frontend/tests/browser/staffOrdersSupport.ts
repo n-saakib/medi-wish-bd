@@ -27,6 +27,9 @@ export const staffOrderRoutes = {
   queue: '/api/staff/orders',
   detail: (orderId: string) => `/api/staff/orders/${orderId}`,
   confirm: (orderId: string) => `/api/staff/orders/${orderId}/confirm`,
+  /** Ticket 37 review commands (§4.1). */
+  approve: (orderId: string) => `/api/staff/orders/${orderId}/approve`,
+  reject: (orderId: string) => `/api/staff/orders/${orderId}/reject`,
   queuePage: '/staff/orders',
   detailPage: (orderId: string) => `/staff/orders/${orderId}`,
 } as const;
@@ -34,30 +37,57 @@ export const staffOrderRoutes = {
 /** The fixed queue page size (D10). */
 export const staffQueuePageSize = 20;
 
-export const staffOrderStatuses = ['PLACED', 'CONFIRMED'] as const;
+/**
+ * The fulfillment statuses a queue item, a detail and a history entry may carry: Ticket 34's two plus `CANCELLED`
+ * (Ticket 37 D13: a rejection cancels the whole Order). Not the queue filters: `?status=CANCELLED` stays invalid.
+ */
+export const staffOrderStatuses = ['PLACED', 'CONFIRMED', 'CANCELLED'] as const;
 export type StaffOrderStatus = typeof staffOrderStatuses[number];
-/** A queue tab: a status filter, or `ALL` (no `status` key). */
-export type QueueFilter = StaffOrderStatus | 'ALL';
-export const reviewStates = ['PENDING', 'NOT_REQUIRED'] as const;
+/** The `status` values the queue accepts (Ticket 37 D12 keeps Ticket 34's two). */
+export const queueStatusFilters = ['PLACED', 'CONFIRMED'] as const;
+export type QueueStatusFilter = typeof queueStatusFilters[number];
+/**
+ * The queue tabs (Ticket 37 V5): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval queue) or `ALL`
+ * (neither key). Split from `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
+ */
+export const queueFilters = ['PLACED', 'CONFIRMED', 'REVIEW', 'ALL'] as const;
+export type QueueFilter = typeof queueFilters[number];
+/** The derived Manual Order Review states (Ticket 37 D2, D13). */
+export const reviewStates = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
 export type ReviewState = typeof reviewStates[number];
+/** The recorded review decisions of a detail's `reviews` entries (Ticket 37 D4). */
+export const reviewDecisions = ['APPROVED', 'REJECTED'] as const;
+export type ReviewDecision = typeof reviewDecisions[number];
+/** The longest rejection reason in UTF-16 code units (Ticket 37 D10). */
+export const reasonMaxLength = 500;
 export const orderTypes = ['GUEST', 'ACCOUNT'] as const;
 export type OrderType = typeof orderTypes[number];
 
-/** The English `staffOrders` strings of plan §7.2–7.3 and §13 as the specs read them. */
+/**
+ * The English `staffOrders` strings of plan §7.2–7.3 and §13 as the specs read them, with Ticket 37's Review tab,
+ * review chips, `Cancelled` status and history entries (Ticket 37 plan §7.1, §7.2, §7.4).
+ */
 export const staffOrdersCopy = {
   /** The `/staff` link and the queue heading. */
   ordersLink: 'Orders',
   title: 'Orders',
-  tabs: { PLACED: 'Placed', CONFIRMED: 'Confirmed', ALL: 'All' },
+  /** In page order (Ticket 37 §7.4: Review between Placed and Confirmed). */
+  tabs: { PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', ALL: 'All' },
+  /** `staffOrders.caption.REVIEW` (Ticket 37 §7.1); the other tabs' captions are Ticket 34's and not pinned. */
+  caption: { REVIEW: 'Orders waiting for review, oldest first' },
   columns: ['Order', 'Type', 'Status', 'Review', 'Payment', 'Total'],
-  status: { PLACED: 'Placed', CONFIRMED: 'Confirmed' },
-  review: { PENDING: 'Review pending', NOT_REQUIRED: 'Not needed' },
+  status: { PLACED: 'Placed', CONFIRMED: 'Confirmed', CANCELLED: 'Cancelled' },
+  /** The queue's Review column; the detail shows no chip for `NOT_REQUIRED` (Ticket 37 §7.2). */
+  review: { PENDING: 'Review pending', NOT_REQUIRED: 'Not needed', APPROVED: 'Approved', REJECTED: 'Rejected' },
   type: { GUEST: 'Guest', ACCOUNT: 'Account' },
   cashOnDelivery: 'Cash on Delivery',
   showing: (from: number, to: number, total: number) => `Showing ${from}–${to} of ${total}`,
   previous: 'Previous',
   next: 'Next',
-  empty: { PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', ALL: 'No orders yet.' },
+  empty: {
+    PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', REVIEW: 'No orders waiting for review.',
+    ALL: 'No orders yet.',
+  },
   retry: 'Try again',
   meta: (time: string) => `Placed ${time} · Cash on Delivery`,
   confirm: 'Confirm order',
@@ -76,6 +106,10 @@ export const staffOrdersCopy = {
   history: 'History',
   placedEntry: (time: string) => `Placed · ${time}`,
   confirmedEntry: (time: string, username: string) => `Confirmed · ${time} · ${username}`,
+  /** Ticket 37 History lines (`staffOrders.historyEntry.*`); a rejection's reason follows on the next line. */
+  approvedEntry: (time: string, username: string) => `Approved · ${time} · ${username}`,
+  rejectedEntry: (time: string, username: string) => `Rejected · ${time} · ${username}`,
+  cancelledEntry: (time: string, username: string) => `Cancelled · ${time} · ${username}`,
   /** `staffOrders.confirmed`, the polite live region after a `200`. */
   confirmed: 'Order confirmed.',
   /** `staffOrders.stale`, the neutral alert after any `409`. */
@@ -93,14 +127,16 @@ export const paymentCellText = /^\s*(Cash on Delivery|COD)\s*$/;
 export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
 export const queueItemKeys = ['id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber'];
 export const staffDetailKeys = [
-  'delivery', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment', 'placedAt', 'review', 'status', 'summary',
-  'trackingNumber', 'version',
+  'delivery', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment', 'placedAt', 'review', 'reviews', 'status',
+  'summary', 'trackingNumber', 'version',
 ];
 export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'requiresReview', 'saleUnit', 'unitPrice'];
 export const staffSummaryKeys = detailSummaryKeys;
 export const staffDeliveryKeys = detailDeliveryKeys;
 export const paymentKeys = ['method', 'state'];
 export const historyEntryKeys = ['actor', 'at', 'status'];
+/** One `reviews` entry of the detail (Ticket 37 §4.3, D13). */
+export const reviewEntryKeys = ['actor', 'at', 'contentsRevision', 'decision', 'reason'];
 
 /**
  * Keys that never leave the server in the staff projection (D3), at any depth: Ticket 33's `forbiddenOrderKeys`
@@ -122,12 +158,17 @@ export type StaffLine = {
   requiresReview: boolean;
 };
 export type HistoryEntry = { status: StaffOrderStatus; at: string; actor: string | null };
+export type ReviewEntry = {
+  decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
+};
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: StaffOrderStatus;
   review: ReviewState; payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffLine[];
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
   history: HistoryEntry[];
+  /** Ticket 37: recorded decisions, oldest first; `[]` when none. */
+  reviews: ReviewEntry[];
   /** Ticket 45 (D9): null for an account Order, exactly `{credentialVersion}` for a guest Order. */
   guestAccess: { credentialVersion: number } | null;
 };
@@ -162,8 +203,9 @@ function expectInstant(value: unknown, what: string): void {
 /**
  * Asserts a queue body of plan §4.2 and returns it typed: exact keys, `page`, `size: 20`, the item count a consistent
  * count and page give (`min(20, totalItems − page × 20)`, so a page past the end is empty), each item with exact keys,
- * a lower-case UUID, a Tracking Number, known enums, `COD`, a UTC instant and a money total; for a filtered tab every
- * item has that status. Sort (D10): Placed `placedAt` ascending with ids ascending on equal `placedAt` strings;
+ * a lower-case UUID, a Tracking Number, known enums, `COD`, a UTC instant and a money total; for a status tab every
+ * item has that status, and for the Review tab (Ticket 37 D12) every item is `PLACED` or `CONFIRMED` with review
+ * `PENDING`. Sort (D10): Placed and Review `placedAt` ascending with ids ascending on equal `placedAt` strings;
  * Confirmed and All descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or
  * 6 fraction digits), ids only on equal strings. No internal key. Pure.
  */
@@ -176,7 +218,7 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
   expect(Array.isArray(view.items), 'items is an array').toBe(true);
   const expectedCount = Math.max(0, Math.min(staffQueuePageSize, view.totalItems - view.page * staffQueuePageSize));
   expect(view.items.length, 'the item count of this page of totalItems').toBe(expectedCount);
-  const ascending = options.status === 'PLACED';
+  const ascending = options.status === 'PLACED' || options.status === 'REVIEW';
   for (const [index, item] of view.items.entries()) {
     expectKeys(item, queueItemKeys, `item ${index}`);
     expect(lowerUuid.test(item.id), `item ${index} id is a lower-case UUID`).toBe(true);
@@ -184,8 +226,13 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
     expectInstant(item.placedAt, `item ${index} placedAt`);
     expect(orderTypes.includes(item.orderType), `item ${index} orderType`).toBe(true);
     expect(staffOrderStatuses.includes(item.status), `item ${index} status`).toBe(true);
-    if (options.status !== 'ALL') expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
     expect(reviewStates.includes(item.review), `item ${index} review`).toBe(true);
+    if (options.status === 'REVIEW') {
+      expect(item.status === 'PLACED' || item.status === 'CONFIRMED', `item ${index} is Placed or Confirmed`).toBe(true);
+      expect(item.review, `item ${index} waits for review`).toBe('PENDING');
+    } else if (options.status !== 'ALL') {
+      expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
+    }
     expect(item.paymentMethod, `item ${index} paymentMethod`).toBe('COD');
     expect(moneyPattern.test(item.total), `item ${index} total is a money string`).toBe(true);
     if (index === 0) continue;
@@ -201,21 +248,65 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
   return view;
 }
 
+/** What `expectStaffOrderDetail` pins beyond the stored snapshot. */
+export type DetailExpectation = {
+  id?: string; placedAt?: string;
+  /**
+   * The expected review state (Ticket 37). Default: Ticket 34's derivation for an Order nobody reviewed, `PENDING`
+   * when a stored line needs validation, else `NOT_REQUIRED`.
+   */
+  review?: ReviewState;
+  /**
+   * The expected `version`, read by the caller from SQL `orders.version` (`orderVersion`) at the same moment, because
+   * an approval and a contents revision bump it without a transition (Ticket 37 D6, P2). Default: one per
+   * confirmation, one per review decision (a rejection's cancellation shares its decision's bump), exact while no
+   * contents revision was seeded.
+   */
+  version?: number;
+};
+
 /**
- * Asserts a staff detail body of plan §4.3 against the database snapshot `stored` and returns it typed: exact keys at
- * every level; the stored Tracking Number, status, lines (with `genericName` and `requiresReview` from
- * `requireValidation`), totals and delivery snapshot; `orderType` from the stored customer; `review` `PENDING` exactly
- * when a stored line needs validation; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement
- * (`actor` null, `at` = `placedAt`), then one `CONFIRMED` entry when confirmed, and a `version` equal to the number of
- * transitions, and `guestAccess` (Ticket 45): null for an account Order, exactly `{credentialVersion}` (integer from 1)
- * for a guest Order. `options` pins the id and `placedAt` when the caller knows them. No internal key. Pure.
+ * Java `String.strip()`'s whitespace (`Character.isWhitespace`): Unicode space separators except the no-break ones
+ * (U+00A0, U+2007, U+202F), plus tab, line feed, U+000B, form feed, carriage return and U+001C–U+001F (D10).
+ */
+const javaWhitespace = '\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000';
+const javaStripPattern = new RegExp(`^[${javaWhitespace}]+|[${javaWhitespace}]+$`, 'g');
+
+/** `text` as Java `strip()` returns it: a leading or trailing U+00A0 or U+202F is kept. Pure. */
+export function javaStrip(text: string): string {
+  return text.replace(javaStripPattern, '');
+}
+
+function isReviewEntry(value: unknown): boolean {
+  if (!isObject(value) || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(reviewEntryKeys)) return false;
+  const entry = value as ReviewEntry;
+  const reasonValid = entry.decision === 'APPROVED' ? entry.reason === null
+    : typeof entry.reason === 'string' && javaStrip(entry.reason) !== '' && entry.reason.length <= reasonMaxLength;
+  return reviewDecisions.includes(entry.decision) && Number.isInteger(entry.contentsRevision)
+    && entry.contentsRevision >= 1 && (entry.actor === null || (typeof entry.actor === 'string' && entry.actor !== ''))
+    && reasonValid;
+}
+
+/**
+ * Asserts a staff detail body of plan §4.3 (Ticket 37 §4.3 adds `reviews`) against the database snapshot `stored`
+ * and returns it typed: exact keys at every level; the stored Tracking Number, status, lines (with `genericName` and
+ * `requiresReview` from `requireValidation`), totals and delivery snapshot; `orderType` from the stored customer;
+ * `review` as `expected.review` (default: derived from the lines, for an Order nobody reviewed), `NOT_REQUIRED`
+ * exactly when no stored line needs validation and then no `reviews`; `reviews` oldest first, each with exact keys, a
+ * known decision, a revision from 1, a UTC instant not before the placement, and a reason only on a rejection (1–500
+ * UTF-16 code units, not blank); `REJECTED` exactly when a rejection is recorded, which is then the last entry and
+ * matches the `CANCELLED` history entry's time and actor (Ticket 37 D8); `APPROVED` only with an approval and no
+ * rejection; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement (`actor` null, `at` =
+ * `placedAt`), then at most one `CONFIRMED` and a final `CANCELLED`, as the status says; `version` as
+ * `expected.version` (default in `DetailExpectation`); and `guestAccess` (Ticket 45): null for an account Order,
+ * exactly `{credentialVersion}` (integer from 1) for a guest Order. No internal key. Pure.
  */
 export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
-  options: { id?: string; placedAt?: string } = {}): StaffOrderDetail {
+  expected: DetailExpectation = {}): StaffOrderDetail {
   expectKeys(body, staffDetailKeys, 'staff Order detail');
   const detail = body as StaffOrderDetail;
   expect(lowerUuid.test(detail.id), 'id is a lower-case UUID').toBe(true);
-  if (options.id !== undefined) expect(detail.id === options.id, 'the expected Order id').toBe(true);
+  if (expected.id !== undefined) expect(detail.id === expected.id, 'the expected Order id').toBe(true);
   expect(detail.trackingNumber === stored.trackingNumber, 'the stored Tracking Number').toBe(true);
   expect(staffOrderStatuses.includes(detail.status), 'status is known').toBe(true);
   expect(detail.status, 'status is the stored status').toBe(stored.status);
@@ -227,12 +318,15 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   } else {
     expect(detail.guestAccess, 'an account Order has no guestAccess').toBeNull();
   }
-  expect(detail.review, 'review follows the stored lines')
-    .toBe(stored.lines.some((line) => line.requireValidation) ? 'PENDING' : 'NOT_REQUIRED');
+  const flagged = stored.lines.some((line) => line.requireValidation);
+  expect(reviewStates.includes(detail.review), 'review is known').toBe(true);
+  expect(detail.review, 'review is the expected state')
+    .toBe(expected.review ?? (flagged ? 'PENDING' : 'NOT_REQUIRED'));
+  expect(detail.review === 'NOT_REQUIRED', 'review is NOT_REQUIRED exactly when no stored line needs it').toBe(!flagged);
   expectKeys(detail.payment, paymentKeys, 'payment');
   expect(detail.payment, 'COD, not collected').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
   expectInstant(detail.placedAt, 'placedAt');
-  if (options.placedAt !== undefined) expect(detail.placedAt, 'placedAt').toBe(options.placedAt);
+  if (expected.placedAt !== undefined) expect(detail.placedAt, 'placedAt').toBe(expected.placedAt);
 
   expect(Array.isArray(detail.lines), 'lines is an array').toBe(true);
   expect(detail.lines.length, 'one line per stored line').toBe(stored.lines.length);
@@ -256,19 +350,58 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expect(Array.isArray(detail.history) && detail.history.length > 0, 'history has the placement').toBe(true);
   for (const [index, entry] of detail.history.entries()) {
     expectKeys(entry, historyEntryKeys, `history ${index}`);
+    expect(staffOrderStatuses.includes(entry.status), `history ${index} status is known`).toBe(true);
     expectInstant(entry.at, `history ${index} at`);
     expect(entry.actor === null || (typeof entry.actor === 'string' && entry.actor.length > 0), `history ${index} actor`)
       .toBe(true);
   }
   expect(detail.history[0], 'the placement entry').toEqual({ status: 'PLACED', at: detail.placedAt, actor: null });
   const transitions = detail.history.slice(1);
-  expect(transitions.map((entry) => entry.status), 'one CONFIRMED entry once confirmed')
-    .toEqual(detail.status === 'CONFIRMED' ? ['CONFIRMED'] : []);
+  const statuses = transitions.map((entry) => entry.status);
+  const allowed = { PLACED: [[]], CONFIRMED: [['CONFIRMED']], CANCELLED: [['CANCELLED'], ['CONFIRMED', 'CANCELLED']] };
+  expect(allowed[detail.status].some((path) => JSON.stringify(path) === JSON.stringify(statuses)),
+    'the transitions lead to the status (at most one CONFIRMED, then a final CANCELLED)').toBe(true);
   for (const [index, entry] of transitions.entries()) {
     expect(Date.parse(entry.at) >= Date.parse(detail.placedAt), `transition ${index} is not before the placement`).toBe(true);
+    if (index > 0) {
+      expect(Date.parse(entry.at) >= Date.parse(transitions[index - 1].at), `transition ${index} follows the previous one`)
+        .toBe(true);
+    }
   }
+
+  expect(Array.isArray(detail.reviews), 'reviews is an array').toBe(true);
+  for (const [index, entry] of detail.reviews.entries()) {
+    expectKeys(entry, reviewEntryKeys, `review ${index}`);
+    expect(isReviewEntry(entry), `review ${index} has a known decision, a revision from 1, an actor and a reason only on a rejection`)
+      .toBe(true);
+    expectInstant(entry.at, `review ${index} at`);
+    expect(Date.parse(entry.at) >= Date.parse(detail.placedAt), `review ${index} is not before the placement`).toBe(true);
+    if (index > 0) {
+      expect(Date.parse(entry.at) >= Date.parse(detail.reviews[index - 1].at), `review ${index} is not older than review ${index - 1}`)
+        .toBe(true);
+    }
+  }
+  if (!flagged) expect(detail.reviews.length, 'an Order that needs no review has no decision').toBe(0);
+  const rejections = detail.reviews.filter((entry) => entry.decision === 'REJECTED');
+  expect(rejections.length <= 1, 'at most one rejection').toBe(true);
+  expect(detail.review === 'REJECTED', 'REJECTED exactly when a rejection is recorded').toBe(rejections.length === 1);
+  if (rejections.length === 1) {
+    expect(detail.reviews.at(-1)?.decision, 'the rejection is the last decision').toBe('REJECTED');
+    expect(detail.status, 'a rejected Order is cancelled').toBe('CANCELLED');
+    const cancelled = transitions.at(-1)!;
+    expect(cancelled.at === rejections[0].at && cancelled.actor === rejections[0].actor,
+      'the cancellation has the rejection\'s time and actor').toBe(true);
+  }
+  if (detail.review === 'APPROVED') {
+    expect(detail.reviews.some((entry) => entry.decision === 'APPROVED'), 'APPROVED has a recorded approval').toBe(true);
+  }
+
   expect(Number.isInteger(detail.version) && detail.version >= 0, 'version is a non-negative integer').toBe(true);
-  expect(detail.version, 'version counts the transitions').toBe(transitions.length);
+  const cancelledWithoutRejection = statuses.includes('CANCELLED') && rejections.length === 0 ? 1 : 0;
+  const derived = statuses.filter((status) => status === 'CONFIRMED').length + detail.reviews.length
+    + cancelledWithoutRejection;
+  expect(detail.version, expected.version === undefined ? 'version counts the changes' : 'version is orders.version')
+    .toBe(expected.version ?? derived);
   expectNoForbiddenKeys(body);
   return detail;
 }
@@ -317,33 +450,40 @@ export async function expectQueueResponse(response: APIResponse | Response,
   return expectQueuePage(await expectStaffJson(response), options);
 }
 
-/** A `200` detail (or confirm) response that passes `expectStaffOrderDetail`. */
+/** A `200` detail (or confirm, approve or reject) response that passes `expectStaffOrderDetail`. */
 export async function expectStaffDetailResponse(response: APIResponse | Response, stored: StoredOrder,
-  options: { id?: string; placedAt?: string } = {}): Promise<StaffOrderDetail> {
-  return expectStaffOrderDetail(await expectStaffJson(response), stored, options);
+  expected: DetailExpectation = {}): Promise<StaffOrderDetail> {
+  return expectStaffOrderDetail(await expectStaffJson(response), stored, expected);
 }
 
 const pagePattern = /^(0|[1-9][0-9]{0,8})$/;
 
 /**
  * Asserts a queue request's query (`URL.search`) uses only plan §4.2's keys, each at most once: `status` (`PLACED` or
- * `CONFIRMED`; absent for All) and `page`. Returns the filter and page it asks for (page 0 when absent). Pure.
+ * `CONFIRMED`), or Ticket 37's `review` (`PENDING` only, never with `status`, D12), and `page`. Returns the tab and
+ * page it asks for (`REVIEW` for `review=PENDING`, `ALL` for neither key, page 0 when absent). Pure.
  */
 export function expectQueueQuery(search: string): { status: QueueFilter; page: number } {
   const params = new URLSearchParams(search);
   const keys = [...params.keys()];
-  expect(keys.every((key) => key === 'status' || key === 'page'), 'only the status and page keys').toBe(true);
+  expect(keys.every((key) => key === 'status' || key === 'review' || key === 'page'), 'only the status, review and page keys')
+    .toBe(true);
   expect(new Set(keys).size, 'no repeated key').toBe(keys.length);
   const status = params.get('status');
+  const review = params.get('review');
   const page = params.get('page');
-  if (status !== null) expect(staffOrderStatuses.includes(status as StaffOrderStatus), 'a known status').toBe(true);
+  expect(status !== null && review !== null, 'never status and review together').toBe(false);
+  if (status !== null) expect(queueStatusFilters.includes(status as QueueStatusFilter), 'a known status').toBe(true);
+  if (review !== null) expect(review, 'the only review filter').toBe('PENDING');
   if (page !== null) expect(pagePattern.test(page), 'a page number').toBe(true);
-  return { status: (status ?? 'ALL') as QueueFilter, page: page === null ? 0 : Number(page) };
+  const filter: QueueFilter = review !== null ? 'REVIEW' : (status ?? 'ALL') as QueueFilter;
+  return { status: filter, page: page === null ? 0 : Number(page) };
 }
 
-/** The queue query for a tab and page: `?status=PLACED&page=0`, or `?page=0` for All. */
+/** The queue query for a tab and page: `?status=PLACED&page=0`, `?review=PENDING&page=0` for Review, `?page=0` for All. */
 export function queueQuery(status: QueueFilter, page = 0): string {
-  return status === 'ALL' ? `?page=${page}` : `?status=${status}&page=${page}`;
+  if (status === 'ALL') return `?page=${page}`;
+  return status === 'REVIEW' ? `?review=PENDING&page=${page}` : `?status=${status}&page=${page}`;
 }
 
 // ───────────────────────────────────────────── API ─────────────────────────────────────────────
@@ -422,12 +562,14 @@ export type StatusEvent = {
   hasRequestId: boolean;
 };
 
-function checkedTrackingNumber(helper: string, trackingNumber: string): string {
+/** `trackingNumber` after checking its shape, so it can go into SQL; throws naming `helper` otherwise. */
+export function checkedTrackingNumber(helper: string, trackingNumber: string): string {
   if (!trackingNumberPattern.test(trackingNumber)) throw new Error(`${helper} accepts only a Tracking Number`);
   return trackingNumber;
 }
 
-function orderIdSql(schema: string, trackingNumber: string): string {
+/** The SQL sub-select of the id of the Order with a checked `trackingNumber`. */
+export function orderIdSql(schema: string, trackingNumber: string): string {
   return `(SELECT id FROM ${schema}.orders WHERE tracking_number = '${trackingNumber}')`;
 }
 
@@ -640,6 +782,8 @@ export function staffDetailUi(page: Page) {
     chips: main.locator('.chip'),
     statusChip: (status: StaffOrderStatus) => chip(staffOrdersCopy.status[status]),
     reviewPendingChip: chip(staffOrdersCopy.review.PENDING),
+    /** A review chip (Ticket 37 §7.2); `NOT_REQUIRED` has none on the detail, so it is not offered here. */
+    reviewChip: (review: Exclude<ReviewState, 'NOT_REQUIRED'>) => chip(staffOrdersCopy.review[review]),
     guestChip: chip(staffOrdersCopy.type.GUEST),
     meta: main.getByText(/^Placed .+ · Cash on Delivery$/),
     /** The page's **Confirm order** button (never the dialog's). */
@@ -672,13 +816,15 @@ export function staffDetailUi(page: Page) {
 export type StaffDetailUi = ReturnType<typeof staffDetailUi>;
 
 /**
- * Opens `orderId`'s staff detail page and returns its checked answer. The confirm control is offered only for
- * `PLACED`, so the caller asserts the control against the returned status.
+ * Opens `orderId`'s staff detail page and returns its checked answer (`expected` as `expectStaffOrderDetail`'s, for
+ * a reviewed Order). The confirm control is offered only for `PLACED`, so the caller asserts the control against the
+ * returned status.
  */
-export async function openStaffDetail(page: Page, orderId: string, stored: StoredOrder): Promise<StaffOrderDetail> {
+export async function openStaffDetail(page: Page, orderId: string, stored: StoredOrder,
+  expected: Omit<DetailExpectation, 'id'> = {}): Promise<StaffOrderDetail> {
   const answered = staffDetailResponseWhere(page);
   await page.goto(staffOrderRoutes.detailPage(orderId));
-  return expectStaffDetailResponse(await answered, stored, { id: orderId });
+  return expectStaffDetailResponse(await answered, stored, { ...expected, id: orderId });
 }
 
 /**

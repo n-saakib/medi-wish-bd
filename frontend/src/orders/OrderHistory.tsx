@@ -8,7 +8,7 @@ import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
-import { loadOrderPage, type OrderPage } from '../lib/orders';
+import { loadOrderPage, orderStatusChipClass, type OrderPage } from '../lib/orders';
 import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
 
@@ -80,7 +80,7 @@ function OrderList() {
               <Link className="orders-link mono strong" href={`/account/orders/${order.id}`}>{order.trackingNumber}</Link>
               <div className="small muted">{formatDateTime(order.placedAt)}</div>
             </td>
-            <td><span className="chip chip-info">{t(`status.${order.status}`)}</span></td>
+            <td><span className={orderStatusChipClass(order.status)}>{t(`status.${order.status}`)}</span></td>
             <td className="num strong">{formatTaka(order.total, currency)}</td>
           </tr>)}</tbody>
         </table></div>

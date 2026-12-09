@@ -12,3 +12,5 @@ Shared helpers of the Ticket 30 guest Order tracking specs; not a spec. It is in
 - **Boolean waits:** `expectEmptyValue(field, what)`, `expectTextHolds(locator, text, what, holds)` and `expectTrackingHeading(page, trackingNumber)` poll a boolean, so a failure prints only the step, never a password, Tracking Number or recipient value.
 
 Assertion messages name the step or key, never the value; comparisons of passwords, cookies and bodies are booleans. Unit checks: [`tests/guestTrackingSupport.test.ts`](../guestTrackingSupport.test.ts.md). Written test-first on 2026-12-08.
+
+Ticket 37 (written test-first on 2026-12-09): `expectTrackedView` checks the status chip with `customerStatusText(stored.status)` instead of a fixed "Placed", so a rejected guest Order is shown as "Cancelled".

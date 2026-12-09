@@ -10,3 +10,5 @@ Source: [`../../tests/guestOrdersSupport.test.ts`](../../tests/guestOrdersSuppor
 - **`expectGuestResponse`:** accepts a `200` with `no-store`, refuses caching, a cookie and a missing request id.
 - **`expectSearchRequestBody`:** accepts the three keys, refuses others and non-JSON.
 - **API client and matcher:** the client posts exactly the given body with an optional Bearer token and content type; `staffDetailVersion` reads the detail version; `isGuestSearchRequest` matches only the API search `POST`.
+
+Ticket 37 (2026-12-09): the bad-item case uses status `SHIPPED`, because `CANCELLED` is now a valid staff status (`staffOrderStatuses`).

@@ -219,6 +219,23 @@ class OrderHistoryIT {
                 .satisfies(item -> assertThat(item).containsEntry("status", "CONFIRMED").isEqualTo(stored(tracking)));
     }
 
+    // Ticket 37 (cross-33-37): a staff rejection reads back Cancelled in the owner's history and detail, no reason.
+    @Test
+    void aRejectedOrderReadsBackCancelled() throws Exception {
+        var customer = api.actor("CUSTOMER");
+        var review = new ManualReviewTestApi(checkout);
+        var order = review.flagged(customer);
+        assertThat(review.reject(api.actor("MODERATOR"), order.id(), 0, "Synthetic history reason").statusCode())
+                .isEqualTo(200);
+
+        var shown = checkout.detail(customer, order.id());
+        assertThat(detail(shown)).containsEntry("status", "CANCELLED");
+        assertThat(shown.body()).doesNotContain("Synthetic history reason", "review", "reason");
+        assertThat(items(page(checkout.history(customer, "")), "items")).singleElement()
+                .satisfies(item -> assertThat(item).containsEntry("status", "CANCELLED")
+                        .isEqualTo(stored(order.tracking())));
+    }
+
     /** Fills the cart and places one Order (typed address, or the saved one); returns its Tracking Number. */
     private String place(CatalogTestApi.Actor actor, List<Map<String, Object>> lines, UUID savedAddress)
             throws Exception {

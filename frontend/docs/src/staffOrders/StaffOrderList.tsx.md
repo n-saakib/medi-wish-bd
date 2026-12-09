@@ -19,3 +19,7 @@ No per-row "Open" button and no separate Placed column: the Tracking Number is t
 ## Verification
 
 [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F2); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).
+
+## Ticket 37
+
+The tabs are **Placed**, **Review**, **Confirmed**, **All**. Review lists pending, not-cancelled Orders oldest first ("Orders waiting for review, oldest first"; empty: "No orders waiting for review."). Status and review chips use `statusChipClass`/`reviewChipClass` (Cancelled and Rejected red, Approved green, Review pending amber), each with its text so status is never shown by colour alone.

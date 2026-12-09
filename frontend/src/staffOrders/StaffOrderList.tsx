@@ -8,13 +8,16 @@ import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
-import { loadStaffOrderPage, type StaffOrderFilter, type StaffOrderPage } from '../lib/staffOrders';
+import {
+  loadStaffOrderPage, reviewChipClass, statusChipClass, type StaffOrderFilter, type StaffOrderPage,
+} from '../lib/staffOrders';
 import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
 
-const filters: StaffOrderFilter[] = ['PLACED', 'CONFIRMED', 'ALL'];
+/** Ticket 37 §7.4: Review (the Pending Approval queue, oldest first) between Placed and Confirmed. */
+const filters: StaffOrderFilter[] = ['PLACED', 'REVIEW', 'CONFIRMED', 'ALL'];
 
-/** `/staff/orders`: every placed Order for Admins and Moderators, by status tab. A session change starts the queue again. */
+/** `/staff/orders`: every placed Order for Admins and Moderators, by status or review tab. A session change starts the queue again. */
 export function StaffOrderList() {
   const session = useSession();
   const t = useTranslations('staffOrders');
@@ -91,8 +94,8 @@ function Queue() {
               <div className="small muted">{formatDateTime(order.placedAt)}</div>
             </td>
             <td>{t(`type.${order.orderType}`)}</td>
-            <td><span className={order.status === 'CONFIRMED' ? 'chip chip-info' : 'chip'}>{t(`status.${order.status}`)}</span></td>
-            <td><span className={order.review === 'PENDING' ? 'chip chip-warn' : 'chip'}>{t(`review.${order.review}`)}</span></td>
+            <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span></td>
+            <td><span className={reviewChipClass(order.review)}>{t(`review.${order.review}`)}</span></td>
             <td>{t('cod')}</td>
             <td className="num strong">{formatTaka(order.total, currency)}</td>
           </tr>)}</tbody>

@@ -16,3 +16,5 @@ Shared Ticket 26 IT helper over [`CheckoutApi`](CheckoutApi.java.md). It holds n
 | SQL seeds | `seedOrder`, `seedCustomer`, `signIn`. |
 
 All data is synthetic; no value is logged.
+
+Ticket 37 (V6): `drain()` counts unfanned `ORDER_REJECTED` events as open work too.

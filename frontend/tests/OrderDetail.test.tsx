@@ -156,3 +156,11 @@ it('shows a Confirmed Order as Confirmed with no action (Ticket 34, U-F4)', asyn
   expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
   expect(buttons(view)).toEqual([]);
 });
+
+it('shows a rejected Order only as Cancelled with no action, reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
+  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CANCELLED' }));
+  const chip = requiredElement(view, '.chip');
+  expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
+  expect(buttons(view)).toEqual([]);
+  expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
+});

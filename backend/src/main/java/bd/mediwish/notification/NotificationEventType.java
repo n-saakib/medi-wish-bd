@@ -8,5 +8,7 @@ package bd.mediwish.notification;
 enum NotificationEventType {
     ORDER_PLACED,
     /** Ticket 34: written only for an account Order whose customer has an email at confirmation. */
-    ORDER_CONFIRMED
+    ORDER_CONFIRMED,
+    /** Ticket 37: written by every rejection; channels as {@code ORDER_PLACED}, the reason read at send time. */
+    ORDER_REJECTED
 }

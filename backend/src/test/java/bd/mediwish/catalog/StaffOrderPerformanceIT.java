@@ -89,7 +89,8 @@ class StaffOrderPerformanceIT {
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
         String unknown = UUID.randomUUID().toString();
         long missing = statements("detail not found", () -> checkout.staffDetail(moderator, unknown));
-        assertThat(missing).as("not found skips the lines and history queries").isEqualTo(detailOne - 2);
+        // Ticket 37 adds the reviews read, which a missing Order skips too.
+        assertThat(missing).as("not found skips the lines, history and reviews queries").isEqualTo(detailOne - 3);
 
         long account = statements("confirm, account with email",
                 () -> checkout.staffConfirm(moderator, large, Map.of("version", 0)));
@@ -118,13 +119,17 @@ class StaffOrderPerformanceIT {
                 + "10, 0, 0, 10, current_date, now() - g * interval '1 minute' FROM generate_series(1, 10000) g");
         api.database().update("ANALYZE orders");
         api.database().update("ANALYZE order_lines");
+        // As StaffOrderRepository.PAGE since Ticket 37 (review inputs from order_reviews).
         String page = "SELECT o.id, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, o.status, "
                 + "EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation), "
+                + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'), "
+                + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED' "
+                + "AND r.contents_revision = o.contents_revision), "
                 + "o.payment_method, o.original_total FROM orders o %s ORDER BY o.placed_at %s, o.id %2$s "
                 + "LIMIT 20 OFFSET 0";
         for (String sql : List.of(page.formatted("WHERE o.status = 'PLACED'", "ASC"),
                 page.formatted("WHERE o.status = 'CONFIRMED'", "DESC"), page.formatted("", "DESC"),
-                "SELECT count(*) FROM orders WHERE status = 'PLACED'", "SELECT count(*) FROM orders")) {
+                "SELECT count(*) FROM orders o WHERE o.status = 'PLACED'", "SELECT count(*) FROM orders o")) {
             var plan = api.database().query("EXPLAIN (ANALYZE) " + sql, row -> row.getString(1));
             System.out.println("Ticket 34 V2 plan: " + String.join(" | ", plan));
         }

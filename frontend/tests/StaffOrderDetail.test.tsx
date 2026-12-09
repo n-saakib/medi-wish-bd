@@ -89,7 +89,7 @@ describe('Staff Order details (U-F3)', () => {
     expect(disclosures[0].textContent).toContain('01712345678');
     expect(disclosures[1].textContent).toContain('Cash on Delivery · not collected');
     expect(requiredElement(disclosures[2], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
-    expect(buttons(view)).toEqual(['Confirm order', 'Regenerate password', 'Cancel', 'Confirm order']);
+    expect(buttons(view)).toEqual(['Confirm order', 'Approve', 'Reject order', 'Regenerate password', 'Cancel', 'Confirm order']);
     expect(dialog(view).open).toBe(false);
   });
 
@@ -211,6 +211,47 @@ describe('Staff Order details (U-F3)', () => {
     await click(button(view, 'Try again'));
     expect(requests).toHaveLength(2);
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+  });
+});
+
+describe('Review state on the Order details (Ticket 37 U-F5)', () => {
+  const at = '2026-12-06T11:00:00.000001Z';
+  const approval = { decision: 'APPROVED', contentsRevision: 1, at: '2026-12-06T10:30:00Z', actor: 'mod.one', reason: null };
+  const rejection = { decision: 'REJECTED', contentsRevision: 1, at, actor: 'owner.admin', reason: 'Synthetic reason' };
+  const card = (view: HTMLElement) => view.querySelector('#manual-review-heading');
+  const chips = (view: HTMLElement) => [...view.querySelectorAll('.page-head .chip')].map((chip) => [chip.textContent, chip.className]);
+
+  it.each([
+    ['a pending Placed Order', { ...order, review: 'PENDING' }, true],
+    ['a pending Confirmed Order', { ...confirmedBy('mod.one'), review: 'PENDING' }, true],
+    ['a pending Cancelled Order', { ...order, version: 1, status: 'CANCELLED', review: 'PENDING',
+      history: [...order.history, { status: 'CANCELLED', at, actor: 'mod.one' }] }, false],
+    ['an approved Order', { ...order, version: 1, review: 'APPROVED', reviews: [approval] }, false],
+    ['an Order that needs no review', order, false],
+  ])('offers the Manual review card for %s: %s', async (_, body, shown) => {
+    const { view } = await mount(order.id, server(() => Response.json(body), () => Response.json({})));
+    expect(card(view) !== null).toBe(shown);
+  });
+
+  it('shows Cancelled and Rejected chips, no Confirm order, and History with the decision before its cancellation', async () => {
+    const rejected = { ...confirmedBy('mod.one'), version: 2, status: 'CANCELLED', review: 'REJECTED',
+      history: [...confirmedBy('mod.one').history, { status: 'CANCELLED', at, actor: 'owner.admin' }],
+      reviews: [approval, rejection] };
+    const { view } = await mount(order.id, server(() => Response.json(rejected), () => Response.json({})));
+    expect(chips(view)).toEqual([['Cancelled', 'chip chip-danger'], ['Rejected', 'chip chip-danger']]);
+    expect(buttons(view)).toEqual([]);
+    expect([...view.querySelectorAll('details li')].map((entry) => entry.textContent)).toEqual([
+      'Placed · 6 Dec 2026, 3:15 pm', 'Confirmed · 6 Dec 2026, 4:00 pm · mod.one', 'Approved · 6 Dec 2026, 4:30 pm · mod.one',
+      'Rejected · 6 Dec 2026, 5:00 pm · owner.adminSynthetic reason', 'Cancelled · 6 Dec 2026, 5:00 pm · owner.admin']);
+  });
+
+  it('shows an Approved chip and no chip when no review is needed', async () => {
+    const { view } = await mount(order.id, server(() => Response.json({ ...order, review: 'APPROVED', reviews: [approval] }),
+      () => Response.json({})));
+    expect(chips(view)).toEqual([['Placed', 'chip'], ['Approved', 'chip chip-success']]);
+    await unmountAll();
+    const { view: plain } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
+    expect(chips(plain)).toEqual([['Placed', 'chip']]);
   });
 });
 

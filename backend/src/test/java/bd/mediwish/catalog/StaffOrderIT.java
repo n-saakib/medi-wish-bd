@@ -329,13 +329,16 @@ class StaffOrderIT {
                 : api.database().single("SELECT count(*) FROM orders WHERE status = ?", Long.class, status);
     }
 
-    /** The queue items the stored rows should produce, in the D10 order. */
+    /** The queue items the stored rows should produce, in the D10 order; review as Ticket 37 D2 derives it. */
     private List<Map<String, Object>> stored(String status, int page) throws Exception {
         String direction = "PLACED".equals(status) ? "ASC" : "DESC";
         String where = status == null ? "" : "WHERE o.status = '" + status + "' ";
         return api.database().query("SELECT o.id::text, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, "
                 + "o.status, EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation), "
-                + "o.payment_method, o.original_total::text FROM orders o " + where
+                + "o.payment_method, o.original_total::text, "
+                + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'), "
+                + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED' "
+                + "AND r.contents_revision = o.contents_revision) FROM orders o " + where
                 + "ORDER BY o.placed_at " + direction + ", o.id " + direction + " LIMIT 20 OFFSET " + page * 20, row -> {
                     var item = new LinkedHashMap<String, Object>();
                     item.put("id", row.getString(1));
@@ -343,7 +346,8 @@ class StaffOrderIT {
                     item.put("placedAt", row.getObject(3, OffsetDateTime.class).toInstant().toString());
                     item.put("orderType", row.getBoolean(4) ? "GUEST" : "ACCOUNT");
                     item.put("status", row.getString(5));
-                    item.put("review", row.getBoolean(6) ? "PENDING" : "NOT_REQUIRED");
+                    item.put("review", !row.getBoolean(6) ? "NOT_REQUIRED" : row.getBoolean(9) ? "REJECTED"
+                            : row.getBoolean(10) ? "APPROVED" : "PENDING");
                     item.put("paymentMethod", row.getString(7));
                     item.put("total", row.getString(8));
                     return (Map<String, Object>) item;
@@ -432,8 +436,9 @@ class StaffOrderIT {
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
         // Ticket 45 adds guestAccess; its position among the keys is the implementation's, so the set is exact.
+        // Ticket 37 adds reviews (the recorded review decisions).
         assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "guestAccess");
+                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "guestAccess");
         if ("GUEST".equals(body.get("orderType"))) {
             assertThat(object(body.get("guestAccess")).keySet()).containsExactly("credentialVersion");
             assertThat(object(body.get("guestAccess")).get("credentialVersion")).isInstanceOf(Integer.class);
@@ -448,6 +453,9 @@ class StaffOrderIT {
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         for (var entry : items(body, "history")) assertThat(entry.keySet()).containsExactly("status", "at", "actor");
+        for (var entry : items(body, "reviews")) {
+            assertThat(entry.keySet()).containsExactly("decision", "contentsRevision", "at", "actor", "reason");
+        }
         return body;
     }
 }

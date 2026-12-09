@@ -16,13 +16,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 34 U-B3: derived Order type, review and payment, money and time formats, history order, and the exact JSON
- * key sets of contract 4.2 and 4.3 with no customer identity.
+ * key sets of contract 4.2 and 4.3 with no customer identity. Ticket 37 U-B4: review from the recorded decisions for
+ * the current contents revision, {@code reviews} in order with their nulls, and the widened key set.
  */
 class StaffOrderViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final UUID ID = UUID.fromString("3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10");
     private static final Instant PLACED = Instant.parse("2026-12-08T04:42:10.123456Z");
     private static final Instant CONFIRMED = Instant.parse("2026-12-08T05:10:02.000001Z");
+    private static final Instant DECIDED = Instant.parse("2026-12-08T06:01:00.000001Z");
     private static final Set<String> FORBIDDEN = Set.of("customerUserId", "userId", "username", "email",
             "savedAddresses", "guestBindingHash", "guestPasswordVerifier", "placementId", "requestFingerprint",
             "pricedOn", "itemId", "discountId", "discountKind", "discountValue", "mrp", "sellingPrice");
@@ -30,17 +32,21 @@ class StaffOrderViewsTest {
     // U-B3
     @Test
     void theQueueItemDerivesTypeAndReviewAndFormatsMoneyAndTime() {
-        var guest = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED", true, "COD",
-                new BigDecimal("67.25"));
+        var guest = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED", ReviewState.PENDING,
+                "COD", new BigDecimal("67.25"));
         assertThat(guest).isEqualTo(new StaffOrderViews.QueueItem(ID, "MW-7K3Q-92XD", "2026-12-08T04:42:10.123456Z",
                 "GUEST", "PLACED", "PENDING", "COD", "67.25"));
-        var account = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CONFIRMED", false, "COD",
-                new BigDecimal("100"));
+        var account = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CONFIRMED",
+                ReviewState.NOT_REQUIRED, "COD", new BigDecimal("100"));
         assertThat(account.orderType()).isEqualTo("ACCOUNT");
         assertThat(account.review()).isEqualTo("NOT_REQUIRED");
         assertThat(account.total()).isEqualTo("100.00");
-        assertThatThrownBy(() -> StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "PLACED", false,
-                "COD", new BigDecimal("1.005"))).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "PLACED",
+                ReviewState.NOT_REQUIRED, "COD", new BigDecimal("1.005"))).isInstanceOf(ArithmeticException.class);
+        for (var state : ReviewState.values()) {
+            assertThat(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CANCELLED", state, "COD",
+                    BigDecimal.ONE).review()).isEqualTo(state.name());
+        }
     }
 
     // U-B3
@@ -51,6 +57,38 @@ class StaffOrderViewsTest {
         assertThat(flagged.payment()).isEqualTo(new StaffOrderViews.Payment("COD", "NOT_COLLECTED"));
         assertThat(flagged.orderType()).isEqualTo("GUEST");
         assertThat(detail(List.of(line(false)), List.of()).review()).isEqualTo("NOT_REQUIRED");
+    }
+
+    // U-B4
+    @Test
+    void theDetailDerivesReviewFromTheDecisionsForTheCurrentRevision() {
+        var approved1 = StaffOrderViews.ReviewEntry.of("APPROVED", 1, CONFIRMED, "moderator.m", null);
+        var rejected = StaffOrderViews.ReviewEntry.of("REJECTED", 1, DECIDED, "admin.x", "Synthetic reason");
+        assertThat(detail(List.of(line(true)), List.of(), List.of(approved1), 1).review()).isEqualTo("APPROVED");
+        assertThat(detail(List.of(line(true)), List.of(), List.of(rejected), 1).review()).isEqualTo("REJECTED");
+        // An approval of an older revision no longer counts; it stays in the list.
+        var stale = detail(List.of(line(true)), List.of(), List.of(approved1), 2);
+        assertThat(stale.review()).isEqualTo("PENDING");
+        assertThat(stale.reviews()).containsExactly(approved1);
+        var approved2 = StaffOrderViews.ReviewEntry.of("APPROVED", 2, DECIDED, "admin.x", null);
+        assertThat(detail(List.of(line(true)), List.of(), List.of(approved1, approved2), 2).review())
+                .isEqualTo("APPROVED");
+        // Without a flagged line nothing is ever pending or approved.
+        assertThat(detail(List.of(line(false)), List.of(), List.of(approved1), 1).review()).isEqualTo("NOT_REQUIRED");
+    }
+
+    // U-B4
+    @Test
+    void reviewEntriesKeepTheirOrderAndNullsAndTheTextFormHasNoReason() {
+        var approved = StaffOrderViews.ReviewEntry.of("APPROVED", 1, CONFIRMED, null, null);
+        var rejected = StaffOrderViews.ReviewEntry.of("REJECTED", 2, DECIDED, "admin.x", "secret-reason");
+        var detail = detail(List.of(line(true)), List.of(), List.of(approved, rejected), 2);
+        assertThat(detail.reviews()).containsExactly(
+                new StaffOrderViews.ReviewEntry("APPROVED", 1, "2026-12-08T05:10:02.000001Z", null, null),
+                new StaffOrderViews.ReviewEntry("REJECTED", 2, "2026-12-08T06:01:00.000001Z", "admin.x",
+                        "secret-reason"));
+        assertThat(rejected.toString()).doesNotContain("secret-reason");
+        assertThat(detail(List.of(line(true)), List.of()).reviews()).isEmpty();
     }
 
     // U-B3
@@ -67,17 +105,23 @@ class StaffOrderViewsTest {
     // U-B3
     @Test
     void theJsonHoldsExactlyTheContractKeysAndNoCustomerIdentity() {
-        var item = JSON.valueToTree(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED", false,
-                "COD", new BigDecimal("67.25")));
+        var item = JSON.valueToTree(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED",
+                ReviewState.NOT_REQUIRED, "COD", new BigDecimal("67.25")));
         assertThat(item.propertyNames()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
                 "review", "paymentMethod", "total");
         JsonNode page = JSON.valueToTree(new StaffOrderViews.QueuePage(List.of(), 0, 20, 0));
         assertThat(page.propertyNames()).containsExactly("items", "page", "size", "totalItems");
 
         JsonNode detail = JSON.valueToTree(detail(List.of(line(true)),
-                List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null))));
+                List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null)),
+                List.of(StaffOrderViews.ReviewEntry.of("APPROVED", 1, DECIDED, null, null)), 1));
         assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "guestAccess");
+                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "guestAccess");
+        assertThat(detail.get("review").asString()).isEqualTo("APPROVED");
+        assertThat(detail.get("reviews").get(0).propertyNames()).containsExactly("decision", "contentsRevision", "at",
+                "actor", "reason");
+        assertThat(detail.get("reviews").get(0).get("reason").isNull()).isTrue();
+        assertThat(detail.get("reviews").get(0).get("contentsRevision").intValue()).isEqualTo(1);
         assertThat(detail.get("payment").propertyNames()).containsExactly("method", "state");
         assertThat(detail.get("lines").get(0).propertyNames()).containsExactly("name", "genericName", "saleUnit",
                 "quantity", "unitPrice", "lineTotal", "requiresReview");
@@ -95,11 +139,18 @@ class StaffOrderViewsTest {
 
     private static StaffOrderViews.OrderDetail detail(List<StaffOrderViews.OrderLine> lines,
                                                       List<StaffOrderViews.HistoryEntry> changes) {
+        return detail(lines, changes, List.of(), 1);
+    }
+
+    private static StaffOrderViews.OrderDetail detail(List<StaffOrderViews.OrderLine> lines,
+                                                      List<StaffOrderViews.HistoryEntry> changes,
+                                                      List<StaffOrderViews.ReviewEntry> reviews, int revision) {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 1, true, "PLACED", "COD", PLACED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1);
-        return StaffOrderViews.detail(header, lines, changes);
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1,
+                revision);
+        return StaffOrderViews.detail(header, lines, changes, reviews);
     }
 
     private static StaffOrderViews.OrderLine line(boolean requiresReview) {

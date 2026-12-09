@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.testsupport.TestDatabase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
@@ -265,7 +266,7 @@ class ConcurrentDiscountIT {
             var updated = executor.submit(() -> api.send("PUT", "/api/staff/discounts/" + discount.get("id"), admin,
                     DiscountTestApi.updateBody(discount, Map.of("value", "20"))));
             try {
-                awaitBlocked(api, blockerPid, 1);
+                awaitBlocked(api.database(), blockerPid, 1);
                 // The mutation is demonstrably in flight; an MVCC read must see the complete committed old value.
                 var old = api.send("GET", "/api/products/" + product.get("id") + "/price", null, null);
                 assertThat(old.statusCode()).isEqualTo(200);
@@ -408,7 +409,7 @@ class ConcurrentDiscountIT {
             var one = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return first.call(); });
             var two = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return second.call(); });
             try {
-                awaitBlocked(api, blockerPid, 2);
+                awaitBlocked(api.database(), blockerPid, 2);
             } finally {
                 blocker.rollback();
             }
@@ -416,16 +417,20 @@ class ConcurrentDiscountIT {
         }
     }
 
-    private static void awaitBlocked(DiscountTestApi api, int blockerPid, int expected) throws Exception {
+    /**
+     * Waits up to 7 s until exactly {@code expected} requests wait, directly or transitively, on the lock held by
+     * {@code blockerPid}. Package-private since Ticket 37 (its concurrency and recovery ITs observe Order row locks).
+     */
+    static void awaitBlocked(TestDatabase database, int blockerPid, int expected) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(7).toNanos();
         do {
-            Long blocked = api.database().single("WITH RECURSIVE blocked_requests(pid) AS (SELECT ?::integer UNION "
+            Long blocked = database.single("WITH RECURSIVE blocked_requests(pid) AS (SELECT ?::integer UNION "
                     + "SELECT a.pid FROM pg_stat_activity a JOIN blocked_requests b ON b.pid = ANY(pg_blocking_pids(a.pid)) "
                     + "WHERE a.datname = current_database() AND a.usename = current_user AND a.wait_event_type = 'Lock') "
                     + "SELECT count(*) FROM blocked_requests WHERE pid <> ?", Long.class, blockerPid, blockerPid);
             if (blocked == expected) return;
             Thread.yield();
         } while (System.nanoTime() < deadline);
-        throw new AssertionError("Expected discount requests were not observed waiting on the controlled PostgreSQL lock");
+        throw new AssertionError("Expected requests were not observed waiting on the controlled PostgreSQL lock");
     }
 }

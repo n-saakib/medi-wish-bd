@@ -19,3 +19,5 @@ Ticket 33 U-F2: mounted jsdom coverage of [`OrderHistory`](../src/orders/OrderHi
 ## Ticket 34
 
 U-F4: a Confirmed Order's row shows the "Confirmed" chip.
+
+**Ticket 37 (U-F4).** A rejected Order shows only the red Cancelled chip and no review wording.

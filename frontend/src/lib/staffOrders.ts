@@ -6,10 +6,15 @@ import {
 } from './orders';
 import type { SessionClient } from './session';
 
-/** A queue tab: one status, or `ALL` (no `status` key). */
-export type StaffOrderFilter = OrderStatus | 'ALL';
+/**
+ * A queue tab: `PLACED` or `CONFIRMED` (`?status=`), `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`) or
+ * `ALL` (neither key). `CANCELLED` is no tab: cancelled Orders appear only under All.
+ */
+export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'REVIEW' | 'ALL';
 export type OrderType = 'GUEST' | 'ACCOUNT';
-export type ReviewState = 'PENDING' | 'NOT_REQUIRED';
+/** Ticket 37 D2: derived by the server from recorded decisions; `PENDING` until the current contents are approved. */
+export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export type ReviewDecision = 'APPROVED' | 'REJECTED';
 export type StaffOrderItem = {
   id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: OrderStatus; review: ReviewState;
   paymentMethod: 'COD'; total: string;
@@ -21,10 +26,18 @@ export type StaffOrderLine = {
 };
 /** One status change; `actor` is the staff username, or null for the placement and a deleted actor. */
 export type StaffOrderEvent = { status: OrderStatus; at: string; actor: string | null };
+/** One recorded review decision (Ticket 37 §4.3); `reason` only on a rejection, `actor` null for a deleted actor. */
+export type StaffOrderReview = {
+  decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
+};
+/** One History line: a status change or a review decision, merged by time (Ticket 37 §7.2). */
+export type StaffOrderTimelineEntry = { kind: 'status'; entry: StaffOrderEvent } | { kind: 'review'; entry: StaffOrderReview };
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: OrderStatus; review: ReviewState;
   payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
   delivery: CheckoutAddress; history: StaffOrderEvent[];
+  /** Ticket 37: the review decisions, oldest first; empty when none. */
+  reviews: StaffOrderReview[];
   /** Ticket 45: a guest Order's current credential version; null for an account Order. */
   guestAccess: { credentialVersion: number } | null;
 };
@@ -53,8 +66,67 @@ const path = '/api/staff/orders';
 const maxDetailBytes = 128 * 1024;
 const maxHistoryEntries = 50;
 
+/** The longest rejection reason, in UTF-16 code units after stripping (Ticket 37 D10). */
+export const rejectionReasonMaxLength = 500;
+/**
+ * Java `Character.isWhitespace`, the set `String.strip()` removes (D10): tab, line feed, U+000B, form feed, carriage
+ * return, U+001C–U+001F and the Unicode space separators except the no-break ones (U+00A0, U+2007, U+202F). Unlike
+ * `trim()`, U+00A0, U+2007, U+202F and U+FEFF are kept and counted, as the server does.
+ */
+const javaWhitespace = '\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000';
+const javaStripPattern = new RegExp(`^[${javaWhitespace}]+|[${javaWhitespace}]+$`, 'g');
+/**
+ * Java `Character.isISOControl` except line feed, which a reason may hold, and an unpaired surrogate (the server
+ * refuses it; with the `u` flag the surrogate range matches only a lone half, not a pair).
+ */
+const reasonControlPattern = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\uD800-\uDFFF]/u;
+
+/** `text` as Java `String.strip()` returns it. Pure. */
+export function javaStrip(text: string): string {
+  return text.replace(javaStripPattern, '');
+}
+
+/** Why a typed rejection reason would be refused (D10), or null when the server accepts its stripped form. Pure. */
+export function rejectionReasonProblem(reason: string): 'required' | 'tooLong' | 'control' | null {
+  const stripped = javaStrip(reason);
+  if (stripped === '') return 'required';
+  if (stripped.length > rejectionReasonMaxLength) return 'tooLong';
+  return reasonControlPattern.test(stripped) ? 'control' : null;
+}
+
+/**
+ * The History disclosure's lines (Ticket 37 §7.2): status changes and review decisions merged by time, oldest first. On
+ * an equal time (a rejection and its cancellation share one) the review decision comes first. Pure.
+ */
+export function staffOrderTimeline(order: Pick<StaffOrderDetail, 'history' | 'reviews'>): StaffOrderTimelineEntry[] {
+  const entries: StaffOrderTimelineEntry[] = [
+    ...order.reviews.map((entry) => ({ kind: 'review' as const, entry })),
+    ...order.history.map((entry) => ({ kind: 'status' as const, entry })),
+  ];
+  // A stable sort keeps each list's own order and, on a tie, the reviews first.
+  return entries.sort((a, b) => compareInstants(a.entry.at, b.entry.at));
+}
+
+/** Compares two ISO-8601 instants to the microsecond the API prints (`Date.parse` keeps only milliseconds). */
+function compareInstants(a: string, b: string): number {
+  const fraction = (value: string) => Number((/\.(\d+)/.exec(value)?.[1] ?? '').padEnd(9, '0').slice(3, 9));
+  return (Date.parse(a) - Date.parse(b)) || (fraction(a) - fraction(b));
+}
+
+/** The staff chip class of a fulfillment status (the chip holds its text, so status is not shown by color alone). */
+export function statusChipClass(status: OrderStatus): string {
+  return status === 'CONFIRMED' ? 'chip chip-info' : status === 'CANCELLED' ? 'chip chip-danger' : 'chip';
+}
+
+/** The staff chip class of a review state (the detail shows no chip for `NOT_REQUIRED`). */
+export function reviewChipClass(review: ReviewState): string {
+  return review === 'PENDING' ? 'chip chip-warn' : review === 'APPROVED' ? 'chip chip-success'
+    : review === 'REJECTED' ? 'chip chip-danger' : 'chip';
+}
+
 const isOrderType = (value: unknown): value is OrderType => value === 'GUEST' || value === 'ACCOUNT';
-const isReviewState = (value: unknown): value is ReviewState => value === 'PENDING' || value === 'NOT_REQUIRED';
+const isReviewState = (value: unknown): value is ReviewState =>
+  value === 'NOT_REQUIRED' || value === 'PENDING' || value === 'APPROVED' || value === 'REJECTED';
 const isOutcome = (value: unknown): value is RegenerationOutcome => value === 'VERIFIED' || value === 'NOT_VERIFIED';
 const isVersion = (value: unknown): value is number => isCount(value, 1) && value <= 2_147_483_647;
 const guestPasswordPattern = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/;
@@ -96,6 +168,36 @@ function projectLine(line: unknown): StaffOrderLine | undefined {
   };
 }
 
+/**
+ * A review entry (Ticket 37 §4.3): exact keys, a known decision, a revision from 1, an instant, a bounded actor and a
+ * reason exactly on a rejection that the D10 client check accepts (1–500 UTF-16 code units after strip, no control
+ * character but a line feed).
+ */
+function projectReview(entry: unknown): StaffOrderReview | undefined {
+  if (!keys(entry, ['decision', 'contentsRevision', 'at', 'actor', 'reason'])
+    || (entry.decision !== 'APPROVED' && entry.decision !== 'REJECTED') || !isVersion(entry.contentsRevision)
+    || !isInstant(entry.at) || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
+  if (entry.decision === 'APPROVED' ? entry.reason !== null
+    : typeof entry.reason !== 'string' || rejectionReasonProblem(entry.reason) !== null) return undefined;
+  return {
+    decision: entry.decision, contentsRevision: entry.contentsRevision, at: entry.at, actor: entry.actor,
+    reason: entry.reason as string | null,
+  };
+}
+
+/**
+ * Whether the detail's `review` agrees with its decisions and status (D2): `NOT_REQUIRED` has no decision, `APPROVED`
+ * has an approval, and `REJECTED` is a Cancelled Order whose last decision is the rejection.
+ */
+function reviewAgrees(review: ReviewState, status: OrderStatus, reviews: StaffOrderReview[]): boolean {
+  // Ticket 39 must revisit this: once revisions can clear the last flagged line, a NOT_REQUIRED Order may carry
+  // earlier decisions, so "NOT_REQUIRED has no decision" will no longer hold.
+  if (review === 'NOT_REQUIRED') return reviews.length === 0;
+  if (review === 'APPROVED') return reviews.some((entry) => entry.decision === 'APPROVED');
+  if (review === 'REJECTED') return status === 'CANCELLED' && reviews.at(-1)?.decision === 'REJECTED';
+  return true;
+}
+
 function projectEvent(entry: unknown): StaffOrderEvent | undefined {
   if (!keys(entry, ['status', 'at', 'actor']) || !isOrderStatus(entry.status) || !isInstant(entry.at)
     || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
@@ -104,28 +206,33 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
 
 /**
  * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD`/`NOT_COLLECTED`, 1–50 lines, the
- * Order's own delivery snapshot and a history of 1–50 entries that starts with the placement; otherwise undefined.
+ * Order's own delivery snapshot, a history of 1–50 entries that starts with the placement, and a `review` that agrees
+ * with the decisions and status; otherwise undefined.
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
   if (!keys(body, ['id', 'trackingNumber', 'version', 'orderType', 'status', 'review', 'payment', 'placedAt', 'lines',
-    'summary', 'delivery', 'history', 'guestAccess'])
+    'summary', 'delivery', 'history', 'reviews', 'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
     || !keys(body.payment, ['method', 'state']) || body.payment.method !== 'COD' || body.payment.state !== 'NOT_COLLECTED'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total']) || !Array.isArray(body.history)
-    || body.history.length < 1 || body.history.length > maxHistoryEntries) return undefined;
+    || body.history.length < 1 || body.history.length > maxHistoryEntries || !Array.isArray(body.reviews)
+    || body.reviews.length > maxHistoryEntries) return undefined;
   const lines = body.lines.map(projectLine);
   const history = body.history.map(projectEvent);
+  const reviews = body.reviews.map(projectReview);
   const summary = projectSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
   const guestAccess = projectGuestAccess(body.guestAccess, body.orderType);
-  if (lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED' || !summary
-    || !delivery || guestAccess === undefined) return undefined;
+  if (lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
+    || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined
+    || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
     status: body.status, review: body.review, payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: body.placedAt,
-    lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[], guestAccess,
+    lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[],
+    reviews: reviews as StaffOrderReview[], guestAccess,
   };
 }
 
@@ -147,23 +254,32 @@ export function projectGuestPasswordResult(body: unknown): GuestPasswordResult |
   };
 }
 
+/** Whether `item` belongs on the `filter` tab: its status, or for `REVIEW` a pending review of an open Order (D12). */
+function onTab(item: StaffOrderItem, filter: StaffOrderFilter): boolean {
+  if (filter === 'ALL') return true;
+  if (filter === 'REVIEW') return item.review === 'PENDING' && item.status !== 'CANCELLED';
+  return item.status === filter;
+}
+
 /**
- * `GET /api/staff/orders?status={status}&page={page}` (no `status` for `ALL`). The count and the page are read in one
- * snapshot, so the item count must agree with `totalItems`, and a filtered page lists only its status.
+ * `GET /api/staff/orders?status={status}&page={page}`, `?review=PENDING&page={page}` for `REVIEW`, or neither key for
+ * `ALL`. The count and the page are read in one snapshot, so the item count must agree with `totalItems`, and a
+ * filtered page lists only its tab's Orders.
  */
 export function loadStaffOrderPage(session: Session, filter: StaffOrderFilter, page: number): Promise<StaffOrderPage> {
-  const query = filter === 'ALL' ? `?page=${page}` : `?status=${filter}&page=${page}`;
+  const query = filter === 'ALL' ? `?page=${page}`
+    : filter === 'REVIEW' ? `?review=PENDING&page=${page}` : `?status=${filter}&page=${page}`;
   return session.authenticatedFetch(`${path}${query}`, { method: 'GET' }, async (response) => {
     if (response.status !== 200) throw await boundedError(response);
     const loaded = projectStaffOrderPage(await readJsonResponse(response));
     if (!loaded || loaded.page !== page
       || loaded.items.length !== Math.min(loaded.size, Math.max(0, loaded.totalItems - page * loaded.size))
-      || (filter !== 'ALL' && loaded.items.some((item) => item.status !== filter))) throw invalidResponse(response.status);
+      || loaded.items.some((item) => !onTab(item, filter))) throw invalidResponse(response.status);
     return loaded;
   });
 }
 
-/** Reads a detail or confirm answer for `orderId`: a `200` detail of that Order, or the bounded error. */
+/** Reads a detail or command answer for `orderId`: a `200` detail of that Order, or the bounded error. */
 async function readDetail(response: Response, orderId: string): Promise<StaffOrderDetail> {
   if (response.status !== 200) throw await boundedError(response);
   const order = projectStaffOrderDetail(await readJsonResponse(response, maxDetailBytes));
@@ -194,6 +310,28 @@ export async function loadStaffOrderDetail(session: Session, orderId: string): P
 export function confirmStaffOrder(session: Session, orderId: string, version: number): Promise<StaffOrderDetail> {
   return session.authenticatedFetch(`${path}/${orderId}/confirm`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/approve` with exactly `{"version": n}` (Ticket 37 D11): the approved detail, or the
+ * bounded error (every refusal is `409 STALE_UPDATE`, D5). Never retried here: a lost answer may have committed.
+ */
+export function approveStaffOrder(session: Session, orderId: string, version: number): Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/approve`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/reject` with exactly `{"version": n, "reason": "…"}`: the rejected (Cancelled)
+ * detail, or the bounded error. `reason` is the caller's stripped reason that `rejectionReasonProblem` accepted; the
+ * server checks it again (D10). Never retried here.
+ */
+export function rejectStaffOrder(session: Session, orderId: string, version: number, reason: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/reject`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, reason }),
   }, (response) => readDetail(response, orderId));
 }
 

@@ -3,7 +3,7 @@ import type { APIRequestContext, APIResponse, Page, Response } from '@playwright
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredOrder } from './browser/checkoutSupport';
 import {
-  customerOrderStatuses, detailDeliveryKeys, detailLineKeys, detailResponseWhere, detailSummaryKeys, expectHistoryPage,
+  customerOrderStatuses, customerStatusText, detailDeliveryKeys, detailLineKeys, detailResponseWhere, detailSummaryKeys, expectHistoryPage,
   expectOrderDetail, expectSameNotFound, forbiddenOrderKeys, historyApi, historyItemKeys, historyPageKeys, historyPageSize,
   historyResponseWhere, holdsAny, isDetailRequest, isHistoryRequest, orderDetailKeys, orderHistoryCopy,
   orderHistoryRoutes, orderSnapshot, rawAccountPlacement,
@@ -106,7 +106,7 @@ describe('expectHistoryPage', () => {
     expect(() => expectHistoryPage(page([item()], { size: 50 }), { page: 0 })).toThrow();
     expect(() => expectHistoryPage({ ...page([item()]), next: 1 }, { page: 0 })).toThrow();
     expect(() => expectHistoryPage(page(Array.from({ length: 21 }, () => item())), { page: 0 })).toThrow();
-    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'CANCELLED' },
+    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'SHIPPED' },
       { total: '206.2' }, { placedAt: 'yesterday' }]) {
       expect(() => expectHistoryPage(page([item(bad)]), { page: 0 }), JSON.stringify(bad)).toThrow();
     }
@@ -118,10 +118,10 @@ describe('Ticket 34: Confirmed Orders in the Customer projection', () => {
   it('accepts CONFIRMED in a history item, keeps the order checks and still refuses other statuses', () => {
     const body = page([item({ status: 'CONFIRMED' }), item({ id: idB, placedAt: '2026-12-06T09:15:29Z' })]);
     expect(expectHistoryPage(body, { page: 0 }).items[0].status).toBe('CONFIRMED');
-    for (const status of ['CANCELLED', 'confirmed', 'DELIVERED', null]) {
+    for (const status of ['SHIPPED', 'confirmed', 'cancelled', 'DELIVERED', null]) {
       expect(() => expectHistoryPage(page([item({ status })]), { page: 0 }), String(status)).toThrow();
     }
-    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED']);
+    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED', 'CANCELLED']);
     expect(orderHistoryCopy.statusConfirmed).toBe('Confirmed');
   });
 
@@ -130,6 +130,26 @@ describe('Ticket 34: Confirmed Orders in the Customer projection', () => {
       .toBe('CONFIRMED');
     expect(() => expectOrderDetail(detail({ status: 'CONFIRMED' }), stored, placed)).toThrow();
     expect(() => expectOrderDetail(detail(), { ...stored, status: 'CONFIRMED' }, placed)).toThrow();
+  });
+});
+
+describe('Ticket 37: Cancelled Orders in the Customer projection', () => {
+  it('accepts CANCELLED in a history item and a detail only when the database holds CANCELLED', () => {
+    expect(expectHistoryPage(page([item({ status: 'CANCELLED' })]), { page: 0 }).items[0].status).toBe('CANCELLED');
+    const cancelled = { ...stored, status: 'CANCELLED' };
+    expect(expectOrderDetail(detail({ status: 'CANCELLED' }), cancelled, placed).status).toBe('CANCELLED');
+    expect(() => expectOrderDetail(detail({ status: 'CANCELLED' }), stored, placed)).toThrow();
+    expect(() => expectOrderDetail(detail(), cancelled, placed)).toThrow();
+  });
+
+  it('keeps the review, reviews, reason and reviewer out of the Customer keys and names the chip "Cancelled"', () => {
+    for (const keys of [historyItemKeys, orderDetailKeys]) {
+      expect(keys.filter((key) => ['review', 'reviews', 'reason', 'actor', 'history'].includes(key))).toEqual([]);
+    }
+    expect(() => expectOrderDetail({ ...detail({ status: 'CANCELLED' }), reason: 'x' }, { ...stored, status: 'CANCELLED' },
+      placed)).toThrow();
+    expect(orderHistoryCopy.statusCancelled).toBe('Cancelled');
+    expect(customerOrderStatuses.map(customerStatusText)).toEqual(['Placed', 'Confirmed', 'Cancelled']);
   });
 });
 

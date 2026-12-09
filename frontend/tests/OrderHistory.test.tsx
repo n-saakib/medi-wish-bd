@@ -187,3 +187,10 @@ it('shows a Confirmed Order as Confirmed (Ticket 34, U-F4)', async () => {
   const { view } = await mount(fromRoutes(orderRoutes([{ ...orderDetailBody(1), status: 'CONFIRMED' }])));
   expect(requiredElement(view, 'tbody .chip').textContent).toBe('Confirmed');
 });
+
+it('shows a rejected Order only as Cancelled, with no reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
+  const { view } = await mount(fromRoutes(orderRoutes([{ ...orderDetailBody(1), status: 'CANCELLED' }])));
+  const chip = requiredElement(view, 'tbody .chip');
+  expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
+  expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
+});

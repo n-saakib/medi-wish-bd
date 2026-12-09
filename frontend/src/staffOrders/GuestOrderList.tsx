@@ -12,6 +12,7 @@ import { normalizeTrackingNumber } from '../lib/guestTracking';
 import {
   formatGuestMobile, normalizeGuestMobile, searchGuestOrders, type GuestOrderFilters, type GuestOrderPage,
 } from '../lib/staffGuestOrders';
+import { statusChipClass } from '../lib/staffOrders';
 import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
 
@@ -140,7 +141,7 @@ function Search() {
               </td>
               <td>{order.recipientName}</td>
               <td>{formatGuestMobile(order.mobile)}</td>
-              <td><span className={order.status === 'CONFIRMED' ? 'chip chip-info' : 'chip'}>{t(`status.${order.status}`)}</span></td>
+              <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span></td>
               <td className="num strong">{formatTaka(order.total, currency)}</td>
             </tr>)}</tbody>
           </table></div>}

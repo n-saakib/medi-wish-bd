@@ -9,7 +9,8 @@ import {
   ready, trackingNumberPattern, type PlacementBody, type Recipient, type StoredOrder,
 } from './checkoutSupport';
 import {
-  detailUi, expectOrderDetail, orderDetailKeys, orderHistoryCopy, type OrderDetail,
+  customerStatusText, detailUi, expectOrderDetail, orderDetailKeys, orderHistoryCopy, type CustomerOrderStatus,
+  type OrderDetail,
 } from './orderHistorySupport';
 import { expectError } from './profileSupport';
 import { copyText, escaped } from './searchSupport';
@@ -481,7 +482,8 @@ export async function expectRefusedTrack(answer: TrackAnswer, status: number): P
 }
 
 /**
- * The page shows the tracked Order `stored` (plan §7.3; A12): on `/track/order`, its Tracking Number as h1, "Placed",
+ * The page shows the tracked Order `stored` (plan §7.3; A12): on `/track/order`, its Tracking Number as h1, its
+ * status chip ("Placed"; Ticket 34's "Confirmed" and Ticket 37's "Cancelled" by the stored status),
  * the date line in Dhaka time when `placedAt` is given, exactly its lines with meta and totals, Delivery and Total, and
  * **Track another order**.
  */
@@ -489,7 +491,7 @@ export async function expectTrackedView(page: Page, stored: StoredOrder, placedA
   const ui = trackingUi(page);
   await expect(page).toHaveURL(guestTrackingRoutes.orderPage);
   await expectTrackingHeading(page, stored.trackingNumber);
-  await expect(ui.chip).toHaveText(orderHistoryCopy.statusPlaced);
+  await expect(ui.chip).toHaveText(customerStatusText(stored.status as CustomerOrderStatus));
   if (placedAt !== undefined) await expect(ui.dateLine).toHaveText(orderHistoryCopy.placedLine(formatDateTime(placedAt)));
   await expect(ui.lines).toHaveCount(stored.lines.length);
   for (const line of stored.lines) {

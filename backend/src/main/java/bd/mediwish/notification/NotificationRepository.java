@@ -14,9 +14,10 @@ import java.util.UUID;
 
 /**
  * Native SQL over {@code notification_deliveries} in the caller's transaction, reading {@code outbox_events},
- * {@code orders} and {@code users} only (E14). Every statement goes through the {@link EntityManager}, so Hibernate
- * statistics count it. Times are always the worker's {@code now}, never the database clock. No statement selects the
- * guest password verifier.
+ * {@code orders} and {@code users} only (E14), plus, for an {@code ORDER_REJECTED} message, the rejection reason from
+ * {@code order_reviews} (Ticket 37 D9; the outbox stays payload-free). Every statement goes through the
+ * {@link EntityManager}, so Hibernate statistics count it. Times are always the worker's {@code now}, never the
+ * database clock. No statement selects the guest password verifier.
  */
 @Repository
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -58,7 +59,9 @@ class NotificationRepository {
             RETURNING d.id, d.attempts, d.channel, CAST(d.dedupe_key AS varchar), d.outbox_event_id
             """;
     private static final String MESSAGE_FACTS = """
-            SELECT e.event_type, o.tracking_number, o.original_total, o.payment_method, o.mobile, u.email
+            SELECT e.event_type, o.tracking_number, o.original_total, o.payment_method, o.mobile, u.email,
+                CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason FROM order_reviews r
+                    WHERE r.order_id = o.id AND r.decision = 'REJECTED') END
             FROM outbox_events e
             JOIN orders o ON o.id = e.order_id
             LEFT JOIN users u ON u.id = o.customer_user_id
@@ -161,7 +164,8 @@ class NotificationRepository {
     Optional<Facts> messageFacts(UUID eventId) {
         return rows(entities.createNativeQuery(MESSAGE_FACTS).setParameter("eventId", eventId).getResultList())
                 .stream().map(row -> new Facts((String) row[0], new OrderMessage((String) row[1],
-                        (BigDecimal) row[2], (String) row[3], (String) row[4], (String) row[5]))).findFirst();
+                        (BigDecimal) row[2], (String) row[3], (String) row[4], (String) row[5],
+                        (String) row[6]))).findFirst();
     }
 
     /**

@@ -143,7 +143,8 @@
     "colTotal": "Total",
     "status": {
       "PLACED": "Placed",
-      "CONFIRMED": "Confirmed"
+      "CONFIRMED": "Confirmed",
+      "CANCELLED": "Cancelled"
     },
     "showing": "Showing {start}–{end} of {total}",
     "emptyPage": "No guest orders on this page.",
@@ -772,7 +773,8 @@
     "pageStatus": "Page {page} of {pages}",
     "status": {
       "PLACED": "Placed",
-      "CONFIRMED": "Confirmed"
+      "CONFIRMED": "Confirmed",
+      "CANCELLED": "Cancelled"
     },
     "detailTitle": "Order details",
     "backToOrders": "My orders",
@@ -819,11 +821,13 @@
     "filterLabel": "Order status",
     "tabs": {
       "PLACED": "Placed",
+      "REVIEW": "Review",
       "CONFIRMED": "Confirmed",
       "ALL": "All"
     },
     "caption": {
       "PLACED": "Placed orders, oldest first",
+      "REVIEW": "Orders waiting for review, oldest first",
       "CONFIRMED": "Confirmed orders, newest first",
       "ALL": "All orders, newest first"
     },
@@ -835,10 +839,13 @@
     "colTotal": "Total",
     "status": {
       "PLACED": "Placed",
-      "CONFIRMED": "Confirmed"
+      "CONFIRMED": "Confirmed",
+      "CANCELLED": "Cancelled"
     },
     "review": {
       "PENDING": "Review pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
       "NOT_REQUIRED": "Not needed"
     },
     "type": {
@@ -852,6 +859,7 @@
     "next": "Next",
     "empty": {
       "PLACED": "No placed orders.",
+      "REVIEW": "No orders waiting for review.",
       "CONFIRMED": "No confirmed orders.",
       "ALL": "No orders yet."
     },
@@ -879,7 +887,10 @@
     "history": "History",
     "historyEntry": {
       "PLACED": "Placed · {time}",
-      "CONFIRMED": "Confirmed · {time} · {actor}"
+      "CONFIRMED": "Confirmed · {time} · {actor}",
+      "CANCELLED": "Cancelled · {time} · {actor}",
+      "APPROVED": "Approved · {time} · {actor}",
+      "REJECTED": "Rejected · {time} · {actor}"
     },
     "formerStaff": "Staff",
     "confirmed": "Order confirmed.",
@@ -887,6 +898,29 @@
     "confirmWentThrough": "Your confirmation went through.",
     "notFoundTitle": "Order not found",
     "notFound": "This order can’t be found."
+  },
+  "manualReview": {
+    "heading": "Manual review",
+    "text": "This order contains products marked for review. Approve after your manual check, or reject the whole order.",
+    "approve": "Approve",
+    "reject": "Reject order",
+    "approveTitle": "Approve this order?",
+    "approveBody": "You have checked the products marked for review. The approval covers the order's current contents; a later change to those products needs a new review.",
+    "keepReviewing": "Keep reviewing",
+    "rejectTitle": "Reject this order?",
+    "rejectBody": "The whole order is cancelled and the customer is sent the reason as written. This can't be undone.",
+    "reasonLabel": "Reason (sent to the customer as written)",
+    "reasonCount": "{count}/{max}",
+    "reasonInvalid": {
+      "required": "Enter the reason.",
+      "tooLong": "Shorten the reason to 500 characters or fewer.",
+      "control": "Remove tabs and other special characters from the reason."
+    },
+    "keepOrder": "Keep order",
+    "checkReason": "Check the reason and try again.",
+    "approved": "Order approved.",
+    "rejected": "Order rejected and cancelled.",
+    "wentThrough": "Your decision went through."
   },
   "staffGuestPassword": {
     "heading": "Guest password",

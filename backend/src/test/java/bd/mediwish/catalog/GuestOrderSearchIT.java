@@ -230,6 +230,21 @@ class GuestOrderSearchIT {
         assertError(search(api.actor("CUSTOMER"), "{\"x\":\"" + "a".repeat(17 * 1024) + "\"}"), 403, "ACCESS_DENIED");
     }
 
+    // Ticket 37 (cross-44-37): a rejected guest Order is found with status CANCELLED and the same keys.
+    @Test
+    void aRejectedGuestOrderIsFoundCancelled() throws Exception {
+        var review = new ManualReviewTestApi(checkout);
+        var order = review.flagged(null);
+        assertThat(review.reject(moderator, order.id(), 0, "Synthetic search reason").statusCode()).isEqualTo(200);
+
+        var answer = found(moderator, Map.of("trackingNumber", order.tracking()));
+        assertThat(items(answer, "items")).singleElement().satisfies(item -> {
+            assertThat(item.keySet()).containsExactlyElementsOf(KEYS);
+            assertThat(item).containsEntry("id", order.id()).containsEntry("status", "CANCELLED");
+        });
+        assertThat(answer.toString()).doesNotContain("Synthetic search reason");
+    }
+
     // C10
     @Test
     void theLogHoldsNeitherTheMobileNorAnyTrackingNumber(CapturedOutput output) throws Exception {

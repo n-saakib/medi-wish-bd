@@ -19,3 +19,7 @@ No Placed column (the time sits under the Tracking Number, as in the Orders queu
 ## Verification
 
 [`tests/GuestOrderList.test.tsx`](../../tests/GuestOrderList.test.tsx.md); browser specs `guestOrders*.spec.ts` ([ticket-44-e2e.md](../../ticket-44-e2e.md)).
+
+## Ticket 37
+
+A rejected guest Order shows the **Cancelled** chip (`statusChipClass`, red).

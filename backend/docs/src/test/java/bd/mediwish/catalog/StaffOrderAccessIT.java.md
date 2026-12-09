@@ -11,3 +11,5 @@ Ticket 34 IT-34-04 (R1, tags `integration`, `regression`):
 - **Logs (4.6).** After reads, a bad query, a Tracking Number as id, stale and successful confirms, the captured output holds the status log line but no Order id, Tracking Number or delivery value.
 
 Ticket 45 widens the route inventory (V3): the handler paths under `/api/staff/orders` are exactly five, the fifth being `POST …/{orderId}/guest-password`.
+
+Ticket 37 widens the route inventory (V3) to exactly seven: Ticket 45's five plus `POST …/{orderId}/approve` and `POST …/{orderId}/reject`.

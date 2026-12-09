@@ -33,7 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
  * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
- * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly five routes, the fifth being Ticket 45's guest-password command (V3);
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly seven routes: Ticket
+ * 26's status read, Ticket 34's three, Ticket 45's guest-password command and Ticket 37's approve and reject (V3);
  * reads and confirms leave no Order data in the log (4.6).
  */
 @Tag("integration")
@@ -156,9 +157,9 @@ class StaffOrderAccessIT {
                 "ACCESS_DENIED");
     }
 
-    // IT-34-04: V3 route inventory
+    // IT-34-04: V3 route inventory, Ticket 37 (two review commands, no line-level, upload or customer review route)
     @Test
-    void theStaffOrderRoutesAreExactlyTheFiveKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheSevenKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -168,7 +169,8 @@ class StaffOrderAccessIT {
                 .collect(Collectors.toSet());
         assertThat(routes).containsExactlyInAnyOrder("POST " + NotificationTestApi.STATUS, "GET " + STAFF_ORDERS,
                 "GET " + STAFF_ORDERS + "/{orderId}", "POST " + STAFF_ORDERS + "/{orderId}/confirm",
-                "POST " + STAFF_ORDERS + "/{orderId}/guest-password");
+                "POST " + STAFF_ORDERS + "/{orderId}/guest-password", "POST " + STAFF_ORDERS + "/{orderId}/approve",
+                "POST " + STAFF_ORDERS + "/{orderId}/reject");
     }
 
     // IT-34-04: 4.6

@@ -63,6 +63,12 @@ const type = async (input: HTMLInputElement, value: string) => {
 const range = (view: HTMLElement) => requiredElement(view, '.pager [aria-live]').textContent;
 
 describe('Guest order lookup (U-F2)', () => {
+  it('shows a rejected guest Order as Cancelled (Ticket 37 U-F4)', async () => {
+    const { view } = await mount(list([{ ...guest(1), status: 'CANCELLED' }]));
+    const chip = requiredElement(view, 'tbody .chip');
+    expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
+  });
+
   it('opens on the unfiltered page 1 with the table, notes and range', async () => {
     const { view, bodies } = await mount(list(orders));
     expect(bodies).toEqual([{ page: 0 }]);

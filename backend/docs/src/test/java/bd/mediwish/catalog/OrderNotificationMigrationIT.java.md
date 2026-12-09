@@ -12,3 +12,5 @@ Ticket 26 IT-26-07 (tags `integration`, `migration`) for changeset `026-notifica
 Ticket 30: the full upgrade now also applies `027`, in the same row comparison (above), and the upgrade asserts both existing Orders read version `1`.
 
 Ticket 32: `rows` also subtracts `guest_email`, which changeset 032 adds as null.
+
+Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 adds as 1.
