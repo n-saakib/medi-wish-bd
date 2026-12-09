@@ -195,3 +195,5 @@ Open: the two Edge timeouts stop with the page idle at the end of the case (afte
 | `npx playwright test --grep "E2E-32-02"` | 2 passed (Chrome, Edge) |
 
 The E2E-32-02 Chrome failure did not repeat alone and is recorded as intermittent with an unconfirmed cause.
+
+**Sanity on `dev` `bc8a6eb` (the revert merge), 2026-12-09.** Jar rebuilt in the main checkout. `npx playwright test tests/browser/checkoutSmoke.spec.ts tests/browser/guestPasswordEmailSmoke.spec.ts`: 4 passed (E2E-25-11 and E2E-32-20 on Chrome and Edge). Under `startTestApi`: `tests/checkout.integration.test.ts` and N-32-01 `tests/guestPasswordEmail.integration.test.ts` 2 files / 4 tests passed; `npm run probe`: `{"liveness":"up","readiness":"up"}`. Throwaway role dropped (0 `mw_%` roles or schemas left).
