@@ -1,6 +1,6 @@
 # Ticket 37 E2E and higher-level test plan
 
-Approve or reject flagged Orders before dispatch. Worktree `worktrees\ticket-37-manual-review`, cut from `dev` at `e17b0fc` (Tickets 01–26, 30, 32–34, 44, 45 and 62 delivered; Ticket 27 reverted; release 1 is COD only; Tickets 35, 38, 39 and 40 not built). **Status: plan drafted 2026-12-09; aligned with `37-implementation-plan.md` and the owner decisions of 2026-12-09; no spec, helper or IT written and nothing run.**
+Approve or reject flagged Orders before dispatch. Worktree `worktrees\ticket-37-manual-review`, cut from `dev` at `e17b0fc` (Tickets 01–26, 30, 32–34, 44, 45 and 62 delivered; Ticket 27 reverted; release 1 is COD only; Tickets 35, 38, 39 and 40 not built). **Status: plan drafted 2026-12-09; aligned with `37-implementation-plan.md` and the owner decisions of 2026-12-09. The specs, `manualReviewSupport.ts`, the Ticket 34/33/30 helper updates, their unit tests and N-37-01 were written test-first on 2026-12-09 (see Deviations); the browser specs and N-37-01 fail until the feature exists and have not been run against a server.**
 
 **Behavior authority.** `37-implementation-plan.md` (same folder) owns the behavior contract (routes, payloads, error codes, states, copy; its sections 4–7) and the acceptance case ids C1–C19 (its 8.1), which every case below cites. On any conflict the implementation plan wins and this page is updated. **Test authority:** this plan owns the higher-level case content, case ids and the IT class names in section 7, which the implementation plan adopted (its 8.3).
 
@@ -404,7 +404,7 @@ From the worktree, cluster 55433 up; throwaway role exactly as Ticket 26 section
 .\mvnw.cmd -o -q -DskipTests package
 # frontend
 # $env:MEDI_WISH_TEST_PORT_SHIFT='100'   # only if 18115 or 3115 is busy
-npx vitest run --project unit tests/manualReviewSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/guestTrackingSupport.test.ts
+npx vitest run --project unit tests/manualReviewSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/guestOrdersSupport.test.ts tests/guestTrackingSupport.test.ts
 npx playwright test --project=chrome --grep "@t37-T5"
 npx playwright test --grep "@t37"
 npx playwright test --grep "@cross-(03|08|14|25|26|30|33|34|44)-37"
@@ -439,6 +439,32 @@ Decided 2026-12-09; recorded in the implementation plan's section 13 (OQ1–OQ8)
 - **P4** `ORDER_REJECTED` through the Ticket 26 outbox and worker; `ck_outbox_events_type`, `ck_orders_status` widened; no new sender.
 - **P5** Same `review` key with widened values; new detail key `reviews`; Ticket 34 helper updates in section 13 and implementation V5.
 
+## Deviations while writing the specs
+
+Recorded 2026-12-09, when the specs were written test-first:
+
+- **Went-through copy.** The implementation plan gives no text for the "your decision went through" alert after a lost answer; `manualReviewCopy.wentThrough` is the pattern `/went through\.$/` (Ticket 34's is "Your confirmation went through."). Replace it with the exact `messages/` string when T3 adds it.
+- **Version check.** `expectStaffOrderDetail` takes `DetailExpectation` `{id?, placedAt?, review?, version?}`. The Ticket 37 specs pass `version: orderVersion(tn)` (SQL `orders.version`); without it the version is derived as confirmations plus review decisions (a rejection's cancellation adds nothing), so Ticket 34 callers keep working unchanged.
+- **Status lists.** Section 13 asks to split the item status list from the queue filters. `staffOrderStatuses` keeps its name as the item and detail list (now with `CANCELLED`, so `guestOrdersSupport.ts` needs no edit), and the new `queueStatusFilters` (`PLACED`, `CONFIRMED`) and `queueFilters` (`PLACED`, `REVIEW`, `CONFIRMED`, `ALL`) are the queue's; `?status=CANCELLED` stays invalid.
+- **Money check.** "No money moved" is `moneyFingerprint(tn)`: the accepted Order values plus the row counts of whichever money tables exist in the run schema, compared before and after, instead of a fixed table list.
+- **Customer views.** `guestTrackingSupport.expectTrackedView` checks the chip with the stored status (`customerStatusText`, new in `orderHistorySupport.ts`) instead of a fixed "Placed".
+- **Helper names.** Besides the plan's `flaggedOrder`, `mixedOrder` and `plainOrder`, the fixtures are `seedReviewProducts` (one flagged and one plain Product), `accountReviewOrder` and `guestReviewOrder`; each Order fixture returns `{trackingNumber, orderId, placedAt}` (guest also `password`). `checkedTrackingNumber` and `orderIdSql` are now exported from `staffOrdersSupport.ts`.
+- **Reason privacy.** `reviewRows` returns the stored reason's length, never its text, so a failing SQL comparison cannot print a reason.
+- **E2E-37-01 button emphasis.** Step 3's "**Approve** secondary; **Confirm order** primary" is not asserted in the browser: Ticket 34's specs assert no button styling, so no helper reads a primary or secondary variant. U-F3 (`ManualReviewSection.test.tsx`, D18) owns it; the spec checks both buttons are offered and records both contexts (`recordPage`).
+- **E2E-37-30 step 6.** A Customer is refused through the API (`403`) and, signed in, is sent from both staff Order pages to `/account` (Ticket 34's `expectTurnedAway` behaviour).
+- **Unit command.** `guestOrdersSupport.test.ts` changed (a negative fixture), so it joins the unit command in section 16.
+- The SQL-reader unit rows need `TEST_DB_HOST`/`TEST_DB_PORT` set; `psql` itself is mocked.
+
 ## Verification
 
-Not run. Record each run here with revision, date, commands and counts.
+Record each run here with revision, date, commands and counts per file and browser. Keep environment blocks separate from failures.
+
+**Test-first authoring check, 2026-12-09, `4271b1c` plus uncommitted test files.** No browser spec and no N-37-01 has run against a server yet (they must fail until the feature exists); no server was started and no database touched.
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx tsc --noEmit` | clean |
+| `npx eslint tests --max-warnings 0` | clean |
+| `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npx vitest run --project unit tests/manualReviewSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/guestOrdersSupport.test.ts tests/guestTrackingSupport.test.ts` | 5 files, 108 passed (18, 34, 20, 15, 21) |
+| `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npx vitest run --project unit` | 103 files, 2537 passed |
+| `npx playwright test --list --grep @t37` | 32 tests in 6 files (16 cases × Chrome and Edge; API-37-01–03 skip on Edge and E2E-37-30 without `MEDI_WISH_DEMO_DIR` at run time) |

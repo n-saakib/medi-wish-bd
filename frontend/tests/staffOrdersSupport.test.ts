@@ -11,8 +11,9 @@ import {
   acceptedSnapshot, captureNames, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
   expectStaffJson, expectStaleAnswer,
   expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
-  isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueItemKeys, queuePageKeys,
-  queueQuery, queueResponseWhere, signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
+  isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
+  queuePageKeys, queueQuery, queueResponseWhere, queueStatusFilters, reviewDecisions, reviewEntryKeys, reviewStates,
+  signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
   staffLineKeys, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffQueuePageSize, staffSummaryKeys, statusEvents,
   storedOrderOf,
 } from './browser/staffOrdersSupport';
@@ -52,6 +53,7 @@ const example = {
     { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null },
     { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m' },
   ],
+  reviews: [] as unknown[],
 };
 const detail = (overrides: Record<string, unknown> = {}) => ({ ...structuredClone(example), ...overrides });
 
@@ -88,7 +90,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetAllMocks();
 describe('contract', () => {
   it('keeps the key lists sorted and every projected key out of the forbidden list', () => {
     for (const keys of [queuePageKeys, queueItemKeys, staffDetailKeys, staffLineKeys, staffSummaryKeys, staffDeliveryKeys,
-      paymentKeys, historyEntryKeys]) {
+      paymentKeys, historyEntryKeys, reviewEntryKeys]) {
       expect(keys).toEqual([...keys].sort());
       expect(keys.filter((key) => forbiddenStaffOrderKeys.includes(key))).toEqual([]);
     }
@@ -116,11 +118,35 @@ describe('contract', () => {
       .toBe('Confirmed · 8 Dec 2026, 11:10 am · moderator.m');
     expect(staffOrdersCopy.confirmationSubject(tracking)).toBe('Your Medi Wish order MW-7K3Q-92XD is confirmed');
     expect(staffOrdersCopy.confirmationSubject(tracking).startsWith(`Your Medi Wish order ${tracking}`)).toBe(true);
+    expect(staffOrderRoutes.approve(idA)).toBe(`/api/staff/orders/${idA}/approve`);
+    expect(staffOrderRoutes.reject(idA)).toBe(`/api/staff/orders/${idA}/reject`);
+    expect(staffOrdersCopy.approvedEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
+      .toBe('Approved · 8 Dec 2026, 11:10 am · moderator.m');
+    expect(staffOrdersCopy.rejectedEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
+      .toBe('Rejected · 8 Dec 2026, 11:10 am · moderator.m');
+    expect(staffOrdersCopy.cancelledEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
+      .toBe('Cancelled · 8 Dec 2026, 11:10 am · moderator.m');
   });
 
-  it('builds a queue query with only status and page', () => {
+  it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
+    expect(queueFilters).toEqual(['PLACED', 'CONFIRMED', 'REVIEW', 'ALL']);
+    expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED']);
+    expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
+    expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
+    expect(Object.keys(staffOrdersCopy.tabs)).toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'ALL']);
+    expect(staffOrdersCopy.tabs.REVIEW).toBe('Review');
+    expect(staffOrdersCopy.caption.REVIEW).toBe('Orders waiting for review, oldest first');
+    expect(staffOrdersCopy.empty.REVIEW).toBe('No orders waiting for review.');
+    expect(staffOrdersCopy.status.CANCELLED).toBe('Cancelled');
+    expect(staffOrdersCopy.review).toEqual({
+      PENDING: 'Review pending', NOT_REQUIRED: 'Not needed', APPROVED: 'Approved', REJECTED: 'Rejected',
+    });
+  });
+
+  it('builds a queue query with only status or review, and page', () => {
     expect(queueQuery('PLACED')).toBe('?status=PLACED&page=0');
     expect(queueQuery('CONFIRMED', 3)).toBe('?status=CONFIRMED&page=3');
+    expect(queueQuery('REVIEW', 2)).toBe('?review=PENDING&page=2');
     expect(queueQuery('ALL', 1)).toBe('?page=1');
   });
 });
@@ -157,12 +183,34 @@ describe('expectQueuePage', () => {
     expect(() => expectQueuePage(queue([], { page: 1, totalItems: 41 }), { page: 1, status: 'PLACED' })).toThrow();
   });
 
+  it('accepts Ticket 37\'s Cancelled status and Approved or Rejected review in the All and Placed tabs', () => {
+    expect(() => expectQueuePage(queue([item({ status: 'CANCELLED', review: 'REJECTED' })]), { page: 0, status: 'ALL' }))
+      .not.toThrow();
+    expect(() => expectQueuePage(queue([item({ review: 'APPROVED' })]), { page: 0, status: 'PLACED' })).not.toThrow();
+    expect(() => expectQueuePage(queue([item({ status: 'CANCELLED' })]), { page: 0, status: 'PLACED' })).toThrow();
+  });
+
+  it('holds the Review tab to pending Placed or Confirmed items, oldest first', () => {
+    const older = item({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+    const newer = item({ placedAt: '2026-12-08T04:42:10.123456Z', status: 'CONFIRMED' });
+    expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'REVIEW' }).items).toHaveLength(2);
+    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'REVIEW' }), 'newest first').toThrow();
+    expect(() => expectQueuePage(queue([item({ id: idA }), item({ id: idB })]), { page: 0, status: 'REVIEW' }))
+      .not.toThrow();
+    expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'REVIEW' }), 'ids descending')
+      .toThrow();
+    for (const bad of [{ review: 'APPROVED' }, { review: 'REJECTED', status: 'CANCELLED' }, { review: 'NOT_REQUIRED' },
+      { status: 'CANCELLED' }]) {
+      expect(() => expectQueuePage(queue([item(bad)]), { page: 0, status: 'REVIEW' }), JSON.stringify(bad)).toThrow();
+    }
+  });
+
   it('refuses a wrong page, size, extra key, bad item and a nested forbidden key', () => {
     expect(() => expectQueuePage(queue([item()]), { page: 1, status: 'PLACED' })).toThrow();
     expect(() => expectQueuePage(queue([item()], { size: 50 }), { page: 0, status: 'PLACED' })).toThrow();
     expect(() => expectQueuePage({ ...queue([item()]), counts: {} }, { page: 0, status: 'PLACED' })).toThrow();
-    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'CANCELLED' },
-      { review: 'APPROVED' }, { orderType: 'STAFF' }, { paymentMethod: 'CARD' }, { total: '67.2' },
+    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'SHIPPED' },
+      { review: 'ON_HOLD' }, { orderType: 'STAFF' }, { paymentMethod: 'CARD' }, { total: '67.2' },
       { placedAt: '2026-12-08T10:42:10+06:00' }]) {
       expect(() => expectQueuePage(queue([item(bad)]), { page: 0, status: 'ALL' }), JSON.stringify(bad)).toThrow();
     }
@@ -230,6 +278,93 @@ describe('expectStaffOrderDetail', () => {
   });
 });
 
+describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
+  const approval = { decision: 'APPROVED', contentsRevision: 1, at: '2026-12-08T05:00:00Z', actor: 'moderator.m', reason: null };
+  const rejection = {
+    decision: 'REJECTED', contentsRevision: 1, at: '2026-12-08T05:20:00Z', actor: 'admin.a', reason: 'Out of stock locally.',
+  };
+  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: rejection.actor };
+  const cancelledStored: StoredOrder = { ...stored, status: 'CANCELLED' };
+  const plainStored: StoredOrder = { ...placedStored, lines: [{ ...stored.lines[0], requireValidation: false }] };
+  const plainLine = { ...example.lines[0], requiresReview: false };
+  const approvedPlaced = () => detail({ status: 'PLACED', review: 'APPROVED', version: 1, history: [example.history[0]],
+    reviews: [approval] });
+  const rejectedPlaced = () => detail({ status: 'CANCELLED', review: 'REJECTED', version: 1,
+    history: [example.history[0], cancelled], reviews: [rejection] });
+
+  it('accepts an approved Order and a rejected, cancelled Order with the expected review', () => {
+    expect(expectStaffOrderDetail(approvedPlaced(), placedStored, { review: 'APPROVED' }).reviews).toHaveLength(1);
+    expect(expectStaffOrderDetail(rejectedPlaced(), cancelledStored, { review: 'REJECTED' }).status).toBe('CANCELLED');
+    const confirmedThenRejected = detail({ status: 'CANCELLED', review: 'REJECTED', version: 2,
+      history: [...example.history, cancelled], reviews: [rejection] });
+    expect(expectStaffOrderDetail(confirmedThenRejected, cancelledStored, { review: 'REJECTED' }).version).toBe(2);
+    const approvedThenRejected = detail({ status: 'CANCELLED', review: 'REJECTED', version: 2,
+      history: [example.history[0], cancelled], reviews: [approval, rejection] });
+    expect(() => expectStaffOrderDetail(approvedThenRejected, cancelledStored, { review: 'REJECTED' })).not.toThrow();
+  });
+
+  it('defaults to the derived review and refuses a state the caller did not expect', () => {
+    expect(() => expectStaffOrderDetail(approvedPlaced(), placedStored), 'APPROVED where PENDING was derived').toThrow();
+    expect(() => expectStaffOrderDetail(placedDetail(), placedStored, { review: 'APPROVED' }), 'PENDING').toThrow();
+    expect(() => expectStaffOrderDetail(detail({ status: 'PLACED', review: 'APPROVED', version: 0,
+      history: [example.history[0]], lines: [plainLine] }), plainStored, { review: 'APPROVED' }), 'unflagged APPROVED')
+      .toThrow();
+    expect(expectStaffOrderDetail(detail({ status: 'PLACED', review: 'NOT_REQUIRED', version: 0,
+      history: [example.history[0]], lines: [plainLine] }), plainStored).review).toBe('NOT_REQUIRED');
+  });
+
+  it('checks the version against the expected orders.version when one is given', () => {
+    // An approval after a contents revision: version 2 with one decision (Ticket 37 P2 seed).
+    const revised = detail({ ...approvedPlaced(), version: 2, reviews: [{ ...approval, contentsRevision: 2 }] });
+    expect(() => expectStaffOrderDetail(revised, placedStored, { review: 'APPROVED' }), 'derived 1').toThrow();
+    expect(expectStaffOrderDetail(revised, placedStored, { review: 'APPROVED', version: 2 }).version).toBe(2);
+    expect(() => expectStaffOrderDetail(approvedPlaced(), placedStored, { review: 'APPROVED', version: 2 })).toThrow();
+  });
+
+  it('refuses drift in reviews, the rejection and the cancellation', () => {
+    const cases: [string, unknown, StoredOrder, Parameters<typeof expectStaffOrderDetail>[2]][] = [
+      ['a missing reviews key', (() => { const rest: Record<string, unknown> = placedDetail(); delete rest.reviews; return rest; })(),
+        placedStored, {}],
+      ['an extra review key', detail({ ...approvedPlaced(), reviews: [{ ...approval, note: 'x' }] }), placedStored, { review: 'APPROVED' }],
+      ['an unknown decision', detail({ ...approvedPlaced(), reviews: [{ ...approval, decision: 'ON_HOLD' }] }), placedStored,
+        { review: 'APPROVED' }],
+      ['an approval with a reason', detail({ ...approvedPlaced(), reviews: [{ ...approval, reason: 'ok' }] }), placedStored,
+        { review: 'APPROVED' }],
+      ['revision 0', detail({ ...approvedPlaced(), reviews: [{ ...approval, contentsRevision: 0 }] }), placedStored,
+        { review: 'APPROVED' }],
+      ['a non-UTC review time', detail({ ...approvedPlaced(), reviews: [{ ...approval, at: '2026-12-08T11:00:00+06:00' }] }),
+        placedStored, { review: 'APPROVED' }],
+      ['a review before the placement', detail({ ...approvedPlaced(), reviews: [{ ...approval, at: '2026-12-08T04:00:00Z' }] }),
+        placedStored, { review: 'APPROVED' }],
+      ['APPROVED without an approval', detail({ ...approvedPlaced(), reviews: [], version: 0 }), placedStored, { review: 'APPROVED' }],
+      ['a rejection without a reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: null }] }),
+        cancelledStored, { review: 'REJECTED' }],
+      ['a blank reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: '   ' }] }), cancelledStored,
+        { review: 'REJECTED' }],
+      ['a 501-unit reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: 'x'.repeat(501) }] }),
+        cancelledStored, { review: 'REJECTED' }],
+      ['a rejection without the cancellation', detail({ ...rejectedPlaced(), status: 'PLACED', history: [example.history[0]] }),
+        placedStored, { review: 'REJECTED' }],
+      ['a cancellation by another actor', detail({ ...rejectedPlaced(), history: [example.history[0], { ...cancelled, actor: 'x' }] }),
+        cancelledStored, { review: 'REJECTED' }],
+      ['a cancellation at another time', detail({ ...rejectedPlaced(),
+        history: [example.history[0], { ...cancelled, at: '2026-12-08T05:21:00Z' }] }), cancelledStored, { review: 'REJECTED' }],
+      ['a rejection not last', detail({ ...rejectedPlaced(), reviews: [rejection, { ...approval, at: '2026-12-08T05:30:00Z' }],
+        version: 2 }), cancelledStored, { review: 'REJECTED' }],
+      ['reviews out of order', detail({ ...rejectedPlaced(), reviews: [{ ...approval, at: '2026-12-08T05:30:00Z' }, rejection],
+        version: 2 }), cancelledStored, { review: 'REJECTED' }],
+      ['CANCELLED before CONFIRMED', detail({ ...rejectedPlaced(), history: [example.history[0], cancelled, example.history[1]],
+        version: 2 }), cancelledStored, { review: 'REJECTED' }],
+      ['a cancelled Order still REVIEW pending', detail({ ...rejectedPlaced(), review: 'PENDING' }), cancelledStored, {}],
+      ['a decision on an Order that needs none', detail({ status: 'PLACED', review: 'NOT_REQUIRED', version: 1,
+        history: [example.history[0]], lines: [plainLine], reviews: [approval] }), plainStored, {}],
+    ];
+    for (const [what, body, order, expected] of cases) {
+      expect(() => expectStaffOrderDetail(body, order, expected), what).toThrow();
+    }
+  });
+});
+
 describe('answers and queries', () => {
   it('reads a private staff answer and refuses caching or a cookie', async () => {
     await expect(expectStaffJson(fakeResponse(200, queue([])))).resolves.toEqual(queue([]));
@@ -262,8 +397,13 @@ describe('answers and queries', () => {
     await expect(expectStaleAnswer(fakeResponse(409, stale, { 'cache-control': 'private' })), 'cacheable').rejects.toThrow();
   });
 
-  it('accepts only the status and page keys in a queue request', () => {
+  it('accepts only the status or review key and page in a queue request', () => {
     expect(expectQueueQuery('?status=PLACED&page=2')).toEqual({ status: 'PLACED', page: 2 });
+    expect(expectQueueQuery('?review=PENDING&page=1')).toEqual({ status: 'REVIEW', page: 1 });
+    for (const bad of ['?status=CANCELLED', '?review=APPROVED', '?review=pending', '?review=PENDING&status=PLACED',
+      '?review=PENDING&review=PENDING']) {
+      expect(() => expectQueueQuery(bad), bad).toThrow();
+    }
     expect(expectQueueQuery('?page=0')).toEqual({ status: 'ALL', page: 0 });
     expect(expectQueueQuery('')).toEqual({ status: 'ALL', page: 0 });
     for (const bad of ['?status=placed', '?status=PLACED&status=CONFIRMED', '?page=-1', '?page=01', '?size=20',
@@ -402,6 +542,9 @@ describe('request matchers and waiters', () => {
     expect(isConfirmRequest(at(`/api/staff/orders/${idA}/confirm`), 'POST')).toBe(true);
     expect(isConfirmRequest(at(`/api/staff/orders/${idA}/confirm`), 'GET')).toBe(false);
     expect(isConfirmRequest(at(`/api/staff/orders/${idA}`), 'POST')).toBe(false);
+    expect(isStaffDetailRequest(at(`/api/staff/orders/${idA}/approve`), 'GET')).toBe(false);
+    expect(isConfirmRequest(at(`/api/staff/orders/${idA}/approve`), 'POST')).toBe(false);
+    expect(isConfirmRequest(at(`/api/staff/orders/${idA}/reject`), 'POST')).toBe(false);
   });
 
   it('waits for the next answered response of each route, skipping a 401', () => {

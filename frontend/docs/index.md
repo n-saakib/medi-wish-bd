@@ -902,8 +902,23 @@ Optional immediate guest password email (32.T3): an Admin turns the option on at
 
 ## Ticket 37 manual Order review acceptance tests
 
-E2E test plan for Admin and Moderator approval or reasoned rejection of Orders that contain requireValidation Products (the **Review** tab, `POST /api/staff/orders/{id}/approve` and `/reject`, the `ORDER_REJECTED` SMS and email), drafted and reviewed on 2026-12-09 against the implementation plan and the owner decisions of 2026-12-09. Cases E2E-37-01–04, 11–16, 20, 21 and 30, API-37-01–03, N-37-01, cross-story tags, and the sanity subset: [ticket-37-e2e.md](ticket-37-e2e.md).
+E2E test plan for Admin and Moderator approval or reasoned rejection of Orders that contain requireValidation Products (the **Review** tab, `POST /api/staff/orders/{id}/approve` and `/reject`, the `ORDER_REJECTED` SMS and email), drafted and reviewed on 2026-12-09 against the implementation plan and the owner decisions of 2026-12-09. Cases E2E-37-01–04, 11–16, 20, 21 and 30, API-37-01–03, N-37-01, cross-story tags, and the sanity subset: [ticket-37-e2e.md](ticket-37-e2e.md). The specs, helpers and N-37-01 were written test-first on 2026-12-09; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, `guestTrackingSupport.ts` and their unit tests changed with them.
 
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-37-e2e.md` | [ticket-37-e2e.md](ticket-37-e2e.md) — cases, isolation, cross-story map, commands and verification record |
+| `tests/manualReviewSupport.test.ts` | [tests/manualReviewSupport.test.ts](tests/manualReviewSupport.test.ts.md) — unit checks of the review contract, reason rules, checks, API client, SQL readers and matchers |
+| `tests/browser/manualReviewSupport.ts` | [tests/browser/manualReviewSupport.ts](tests/browser/manualReviewSupport.ts.md) — review contract, checks, API client, fixtures, SQL readers, matchers and page object, not a spec |
+| `tests/browser/manualReviewApi.spec.ts` | [tests/browser/manualReviewApi.spec.ts](tests/browser/manualReviewApi.spec.ts.md) — API-37-01–03, Chrome only |
+| `tests/browser/manualReviewPages.spec.ts` | [tests/browser/manualReviewPages.spec.ts](tests/browser/manualReviewPages.spec.ts.md) — E2E-37-01–04 |
+| `tests/browser/manualReviewRegression.spec.ts` | [tests/browser/manualReviewRegression.spec.ts](tests/browser/manualReviewRegression.spec.ts.md) — E2E-37-11–16 |
+| `tests/browser/manualReviewSmoke.spec.ts` | [tests/browser/manualReviewSmoke.spec.ts](tests/browser/manualReviewSmoke.spec.ts.md) — E2E-37-20 smoke |
+| `tests/browser/manualReviewA11y.spec.ts` | [tests/browser/manualReviewA11y.spec.ts](tests/browser/manualReviewA11y.spec.ts.md) — E2E-37-21 accessibility and layout |
+| `tests/browser/manualReviewDemo.spec.ts` | [tests/browser/manualReviewDemo.spec.ts](tests/browser/manualReviewDemo.spec.ts.md) — E2E-37-30 opt-in demonstration |
+| `tests/manualReview.integration.test.ts` | [Manual review against the real API](tests/manualReview.integration.test.ts.md) — N-37-01 anonymous `401`, Customer `403`, blank reason `400`, approve and stale `409` |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 37: Review filter, `CANCELLED`, `reviews`, approve and reject routes, expected review and version |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 37 unit rows; negatives use `SHIPPED`/`ON_HOLD` |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 37: `CANCELLED` status and `customerStatusText` |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 37: Cancelled Orders in the Customer projection |
+| `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — Ticket 37: the tracked chip follows the stored status |
+| `tests/guestOrdersSupport.test.ts` | [tests/guestOrdersSupport.test.ts](tests/guestOrdersSupport.test.ts.md) — Ticket 37: bad-item status `SHIPPED` |
