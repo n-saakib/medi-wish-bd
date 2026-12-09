@@ -44,3 +44,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 30 lookup limits
 
 `applicationProperties()` sets `app.guest-orders.lookup-limits.per-client` and `per-tracking-number-and-client` to `1000`, so suites that open many guest Orders from one address are not throttled; `GuestOrderLookupLimitIT` restarts with lowered limits.
+
+## Ticket 53 monitoring off
+
+`applicationProperties()` sets `app.monitoring.enabled=false`, so no scheduled monitor check runs in tests; ITs call `OperationalMonitor.runOnce(now)` with explicit instants (R-53-06 enables it explicitly).

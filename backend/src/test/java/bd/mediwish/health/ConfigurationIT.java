@@ -1,13 +1,16 @@
 package bd.mediwish.health;
 
 import bd.mediwish.MediWishApplication;
+import bd.mediwish.monitoring.MonitoringConfiguration;
 import bd.mediwish.notification.NotificationConfiguration;
 import bd.mediwish.testsupport.TestDatabase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -16,6 +19,7 @@ import org.springframework.core.env.MapPropertySource;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -123,6 +127,8 @@ class ConfigurationIT {
                     .hasRootCauseMessage(NotificationConfiguration.PROVIDER_RULE);
             var withoutNotifications = new HashMap<>(database.applicationProperties());
             withoutNotifications.keySet().removeIf(key -> key.startsWith("app.notifications."));
+            // Ticket 53 R-53-05: cleared explicitly, so an APP_NOTIFICATIONS_PROVIDER in the environment cannot supply it.
+            withoutNotifications.put("app.notifications.provider", "");
             assertThatCode(() -> run(withoutNotifications, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
             assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
                     String.valueOf(properties.get("app.auth.jwt-secret")));
@@ -140,6 +146,48 @@ class ConfigurationIT {
                     .hasRootCauseMessage(NotificationConfiguration.LEASE_RULE);
             assertThat(output.getAll()).doesNotContain(String.valueOf(properties.get("spring.datasource.password")),
                     String.valueOf(properties.get("app.auth.jwt-secret")));
+        }
+    }
+
+    /** Ticket 53 CT-53-04: each invalid 3.2 monitoring value refuses a web start with a constant, value-free message. */
+    @ParameterizedTest(name = "{0}={1}")
+    @MethodSource("invalidMonitoringSettings")
+    void anInvalidMonitoringSettingFailsAWebStartWithoutEchoingIt(String property, String value, String rule,
+                                                                  CapturedOutput output) throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            properties.put(property, value);
+            assertThatThrownBy(() -> run(properties, "test"))
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasRootCauseMessage(rule);
+            assertThat(output.getAll()).doesNotContain("ops-secret-without-at",
+                    String.valueOf(properties.get("spring.datasource.password")),
+                    String.valueOf(properties.get("app.auth.jwt-secret")));
+        }
+    }
+
+    static Stream<Arguments> invalidMonitoringSettings() {
+        return Stream.of(
+                Arguments.of("app.monitoring.check-interval", "PT0S", MonitoringConfiguration.POSITIVE_RULE),
+                Arguments.of("app.monitoring.pending-age-alert", "PT0S", MonitoringConfiguration.POSITIVE_RULE),
+                Arguments.of("app.monitoring.exhausted-window", "-PT1S", MonitoringConfiguration.POSITIVE_RULE),
+                Arguments.of("app.monitoring.environment", " ", MonitoringConfiguration.ENVIRONMENT_RULE),
+                Arguments.of("app.monitoring.alert-recipients", "ops-a@example.test,ops-secret-without-at",
+                        MonitoringConfiguration.RECIPIENTS_RULE),
+                // default lease PT2M and poll interval PT5S: worker-stall-after must exceed PT4M5S
+                Arguments.of("app.monitoring.worker-stall-after", "PT4M5S", MonitoringConfiguration.WORKER_STALL_RULE),
+                Arguments.of("app.monitoring.http-server-errors-alert", "0", MonitoringConfiguration.SERVER_ERRORS_RULE));
+    }
+
+    /** Ticket 53 CT-53-04: the non-web command neither needs nor checks a monitoring setting. */
+    @Test
+    void theNonWebCommandNeedsNoMonitoringSetting() throws Exception {
+        try (var database = TestDatabase.create()) {
+            var properties = new HashMap<>(database.applicationProperties());
+            properties.keySet().removeIf(key -> key.startsWith("app.monitoring."));
+            properties.put("app.monitoring.worker-stall-after", "PT1S");
+            properties.put("app.monitoring.alert-recipients", "ops-secret-without-at");
+            assertThatCode(() -> run(properties, WebApplicationType.NONE, "test")).doesNotThrowAnyException();
         }
     }
 

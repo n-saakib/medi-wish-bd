@@ -251,6 +251,8 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("app.notifications.provider", "capture");
         properties.put("app.notifications.capture-directory", createCaptureDirectory().toString());
         properties.put("app.notifications.worker-enabled", "false");
+        // Ticket 53: no scheduled monitor check; ITs call OperationalMonitor.runOnce(now) with explicit instants.
+        properties.put("app.monitoring.enabled", "false");
         // Ticket 30: every request comes from 127.0.0.1, so shared-app ITs never meet the guest lookup limiter; only
         // GuestOrderLookupLimitIT lowers these.
         properties.put("app.guest-orders.lookup-limits.per-client", "1000");

@@ -1,5 +1,6 @@
 package bd.mediwish.notification;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -40,7 +41,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Ticket 26 U-N15 to U-N18: the worker pass with a mocked repository, fake transactions and a fake ticker. */
+/**
+ * Ticket 26 U-N15 to U-N18 and Ticket 53 U-53-08 (heartbeat and per-step failure counter): the worker pass with a mocked
+ * repository, fake transactions, a fake ticker and real {@link NotificationSignals}.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerTest {
     private static final Instant NOW = Instant.parse("2026-12-07T10:00:00.123456Z");
@@ -51,7 +55,9 @@ class NotificationWorkerTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
 
     private final NotificationRepository repository = mock(NotificationRepository.class);
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final FakeTransactions transactions = new FakeTransactions();
+    private final NotificationSignals signals = signals(true);
     private final List<OutgoingSms> smsSent = new ArrayList<>();
     private final List<OutgoingEmail> emailsSent = new ArrayList<>();
     private SendResult smsAnswer = new SendResult.Accepted();
@@ -182,8 +188,8 @@ class NotificationWorkerTest {
         worker(true).poll();
         verify(repository).claimNext(NOW, NOW.plus(LEASE));
         var disabled = mock(NotificationRepository.class);
-        new NotificationWorker(disabled, sms, email, messages(), properties(false), transactions,
-                Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), () -> 0L).poll();
+        new NotificationWorker(disabled, sms, email, messages(), properties(false),
+                signals(false), transactions, Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), () -> 0L).poll();
         verify(disabled, never()).claimNext(any(), any());
     }
 
@@ -424,18 +430,65 @@ class NotificationWorkerTest {
         return new OrderMessage(TRACKING, new BigDecimal("29.25"), payment, mobile, email);
     }
 
+    // U-53-08
+    @Test
+    void aPassRecordsTheHeartbeatEvenWhenTheQueueIsEmptyOrAStepFails() {
+        signals.bindTo(registry);
+        when(repository.claimNext(any(), any())).thenReturn(Optional.empty());
+        worker().runOnce(NOW.plusNanos(789));
+        assertThat(signals.worker().lastPassAt()).as("empty queue, truncated").isEqualTo(NOW);
+
+        when(repository.pendingFanOut(anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
+        worker().runOnce(NOW.plusSeconds(5));
+        assertThat(signals.worker().lastPassAt()).as("after a failed step").isEqualTo(NOW.plusSeconds(5));
+
+        when(repository.claimNext(any(), any())).thenThrow(new DataAccessResourceFailureException("down"));
+        worker().runOnce(NOW.plusSeconds(10));
+        assertThat(signals.worker().lastPassAt()).as("after a claim failure").isEqualTo(NOW.plusSeconds(10));
+    }
+
+    @Test
+    void eachFailedStepIncrementsItsOwnCounter() {
+        signals.bindTo(registry);
+        when(repository.expiredLeases(any(), anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
+        when(repository.pendingFanOut(anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
+        var first = claim(NotificationChannel.SMS, 1);
+        var second = claim(NotificationChannel.SMS, 1);
+        when(repository.claimNext(any(), any())).thenReturn(Optional.of(first), Optional.of(second), Optional.empty());
+        when(repository.messageFacts(any())).thenReturn(facts("COD", MOBILE, null));
+        when(repository.record(eq(first.id()), anyInt(), anyBoolean(), any(), any()))
+                .thenThrow(new DataAccessResourceFailureException("down"));
+
+        worker().runOnce(NOW);
+
+        assertThat(failures("recover")).isEqualTo(1.0);
+        assertThat(failures("fan-out")).isEqualTo(1.0);
+        assertThat(failures("record")).isEqualTo(1.0);
+        assertThat(failures("claim")).isZero();
+        assertThat(failures("deliver")).isZero();
+        assertThat(failures("facts")).isZero();
+    }
+
+    private double failures(String step) {
+        return registry.get("mediwish.notifications.worker.failures").tag("step", step).counter().count();
+    }
+
+    private NotificationSignals signals(boolean enabled) {
+        return new NotificationSignals(repository, properties(enabled), transactions, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
     private NotificationWorker worker() {
         return worker(() -> 0L);
     }
 
     private NotificationWorker worker(boolean enabled) {
-        return new NotificationWorker(repository, sms, email, messages(), properties(enabled), transactions,
-                Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), () -> 0L);
+        return new NotificationWorker(repository, sms, email, messages(), properties(enabled), signals,
+                transactions, Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), () -> 0L);
     }
 
     private NotificationWorker worker(LongSupplier ticker) {
-        return new NotificationWorker(repository, sms, email, messages(), properties(false), transactions,
-                Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), ticker);
+        return new NotificationWorker(repository, sms, email, messages(), properties(false), signals,
+                transactions, Clock.fixed(NOW, ZoneOffset.UTC), new Random(26), ticker);
     }
 
     private static NotificationProperties properties(boolean enabled) {

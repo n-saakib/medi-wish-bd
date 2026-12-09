@@ -899,3 +899,12 @@ Optional immediate guest password email (32.T3): an Admin turns the option on at
 | `tests/CheckoutView.test.tsx` | [Checkout view units](tests/CheckoutView.test.tsx.md) — default options route, guest email field |
 | `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — **Email it to me** states |
 | `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — Store settings link |
+
+## Ticket 53 health signals acceptance tests
+
+Frontend tests for the 53.T3 consumer of the staff diagnostics (Admin and Moderator, owner decision 2026-12-09) (`GET /actuator/health`, `GET /actuator/metrics/{name}`), written test-first on 2026-12-09 before `tests/operationalSignals.ts` exists. `src/lib/health.ts` and `tools/health-probe.ts` stay public-only and unchanged.
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/operationalSignals.test.ts` | [Operational signals consumer units](tests/operationalSignals.test.ts.md) — U-53-F1 |
+| `tests/operationalSignals.integration.test.ts` | [Operational signals against the real API](tests/operationalSignals.integration.test.ts.md) — N-53-01, S-53-04 with `npm run probe` |
