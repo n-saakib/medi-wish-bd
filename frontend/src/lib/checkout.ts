@@ -10,16 +10,6 @@ export const guestPasswordPattern = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{
 const moneyPattern = /^[0-9]{1,11}\.[0-9]{2}$/;
 const maxErrorCodeLength = 64;
 const maxTimestampLength = 40;
-const maxGatewayUrlLength = 1024;
-/** Opening a payment waits up to 25 s on the gateway (connect + provider timeouts), so it gets more than the 10 s default. */
-export const paymentStartTimeoutMs = 30_000;
-
-/** How an Order is paid: Cash on Delivery, or online through the payment gateway (Ticket 27). */
-export type PaymentMethod = 'COD' | 'ONLINE';
-export const isPaymentMethod = (value: unknown): value is PaymentMethod => value === 'COD' || value === 'ONLINE';
-/** An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`); shared with `orders.ts`. */
-export type OrderStatus = 'PLACED' | 'CONFIRMED';
-export const isOrderStatus = (value: unknown): value is OrderStatus => value === 'PLACED' || value === 'CONFIRMED';
 
 export type CheckoutAddress = { recipientName: string; mobile: string; addressLine: string; city: string };
 /**
@@ -28,14 +18,13 @@ export type CheckoutAddress = { recipientName: string; mobile: string; addressLi
  */
 export type PlacementBody = {
   placementId: string;
-  paymentMethod: PaymentMethod;
+  paymentMethod: 'COD';
   lines: QuoteRequestLine[];
   expectedTotal: string;
   email?: string;
 } & ({ address: CheckoutAddress } | { savedAddressId: string });
 export type OrderSummary = { items: string; saving: string; deliveryFee: string; total: string };
-/** The placed Order; a replay carries the stored status, which may already be `CONFIRMED`. */
-export type PlacedOrder = { trackingNumber: string; status: OrderStatus; paymentMethod: PaymentMethod; placedAt: string; summary: OrderSummary };
+export type PlacedOrder = { trackingNumber: string; status: 'PLACED'; paymentMethod: 'COD'; placedAt: string; summary: OrderSummary };
 /**
  * A new Order (`guestPassword` only for a guest; `passwordEmail` true only when a guest may email it, Ticket 32), a replay
  * of the stored one, or a conflict naming the existing one.
@@ -44,16 +33,6 @@ export type PlacementResult =
   | { kind: 'placed'; order: PlacedOrder; guestPassword: string | null; passwordEmail: boolean }
   | { kind: 'replayed'; order: PlacedOrder }
   | { kind: 'conflict'; trackingNumber: string };
-/** The initiation body (Ticket 27 plan §4.3): exactly these keys. */
-export type PaymentStartBody = { trackingNumber: string; attemptKey: string; expectedAmount: string };
-/**
- * A Payment Attempt as the initiation answers it: `OPEN` with the gateway page to go to, or `VERIFYING` (the outcome
- * of opening it is not known yet, so the customer must not pay again).
- */
-export type PaymentAttempt =
-  | { state: 'OPEN'; amount: string; currency: 'BDT'; gatewayUrl: string }
-  | { state: 'VERIFYING'; amount: string; currency: 'BDT' };
-export type PaymentStart = { attempt: PaymentAttempt; replayed: boolean };
 
 type Session = Pick<SessionClient, 'authenticatedFetch'>;
 
@@ -83,63 +62,17 @@ export function projectPlacedOrder(value: unknown, { guest, status }: { guest: b
   if (withPassword && typeof value.passwordEmail !== 'boolean') return undefined;
   const order = value.order;
   if (!isRecord(order) || typeof order.trackingNumber !== 'string' || !trackingNumberPattern.test(order.trackingNumber)
-    || !isOrderStatus(order.status) || !isPaymentMethod(order.paymentMethod) || !boundedText(order.placedAt, maxTimestampLength)
+    || order.status !== 'PLACED' || order.paymentMethod !== 'COD' || !boundedText(order.placedAt, maxTimestampLength)
     || Number.isNaN(Date.parse(order.placedAt))) {
     return undefined;
   }
-  // A new Order is always PLACED; only a replay may answer a later status (a D4 replay after a confirm is CONFIRMED).
-  if (status === 201 && order.status !== 'PLACED') return undefined;
   const summary = projectSummary(order.summary);
   if (!summary) return undefined;
   return {
-    order: {
-      trackingNumber: order.trackingNumber, status: order.status, paymentMethod: order.paymentMethod, placedAt: order.placedAt, summary,
-    },
+    order: { trackingNumber: order.trackingNumber, status: 'PLACED', paymentMethod: 'COD', placedAt: order.placedAt, summary },
     guestPassword: withPassword ? value.guestPassword as string : null,
     passwordEmail: withPassword && value.passwordEmail === true,
   };
-}
-
-function hasExactKeys(value: Record<string, unknown>, expected: string[]): boolean {
-  const actual = Object.keys(value);
-  return actual.length === expected.length && expected.every((key) => Object.hasOwn(value, key));
-}
-
-function isGatewayUrl(value: unknown): value is string {
-  if (!boundedText(value, maxGatewayUrlLength)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The initiation answer of `status` (201 new, 200 replay): exact keys, `replayed` matching the status, a two-decimal
- * amount in `BDT`, and a `gatewayUrl` (absolute `http(s)`, at most 1024 characters) on `OPEN` only; otherwise undefined.
- * The server checks the URL's origin against its allowed gateway origins.
- */
-export function projectPaymentAttempt(value: unknown, status: number): PaymentStart | undefined {
-  if (!isRecord(value) || Array.isArray(value) || (status !== 200 && status !== 201) || !hasExactKeys(value, ['attempt', 'replayed'])
-    || value.replayed !== (status === 200)) return undefined;
-  const attempt = value.attempt;
-  if (!isRecord(attempt) || Array.isArray(attempt) || !isMoney(attempt.amount) || attempt.currency !== 'BDT') return undefined;
-  if (attempt.state === 'OPEN' && hasExactKeys(attempt, ['state', 'amount', 'currency', 'gatewayUrl'])
-    && isGatewayUrl(attempt.gatewayUrl)) {
-    return { attempt: { state: 'OPEN', amount: attempt.amount, currency: 'BDT', gatewayUrl: attempt.gatewayUrl }, replayed: value.replayed };
-  }
-  if (attempt.state === 'VERIFYING' && hasExactKeys(attempt, ['state', 'amount', 'currency'])) {
-    return { attempt: { state: 'VERIFYING', amount: attempt.amount, currency: 'BDT' }, replayed: value.replayed };
-  }
-  return undefined;
-}
-
-async function readPaymentStart(response: Response): Promise<PaymentStart> {
-  if (response.status !== 200 && response.status !== 201) throw await boundedError(response);
-  const started = projectPaymentAttempt(await readJsonResponse(response), response.status);
-  if (!started) throw invalidResponse(response.status);
-  return started;
 }
 
 /**
@@ -263,27 +196,6 @@ export function placeAccountOrder(session: Session, body: PlacementBody): Promis
   return session.authenticatedFetch('/api/user/me/orders', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }, (response) => readPlacement(response, false));
-}
-
-/** `POST /api/checkout/guest-orders/payment-attempts` with the binding cookie and the CSRF token (Ticket 27). */
-export function startGuestPayment(csrfToken: string, body: PaymentStartBody, options: ApiClientOptions = {}): Promise<PaymentStart> {
-  return apiRequest(options.fetch ?? fetch, endpoint('/api/checkout/guest-orders/payment-attempts', options.baseUrl), {
-    method: 'POST', credentials: 'include',
-    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken },
-    body: JSON.stringify(body),
-  }, readPaymentStart, { timeoutMs: paymentStartTimeoutMs });
-}
-
-/** `POST /api/user/me/orders/payment-attempts` through the session's Bearer request (Ticket 27). */
-export function startAccountPayment(session: Session, body: PaymentStartBody): Promise<PaymentStart> {
-  return session.authenticatedFetch('/api/user/me/orders/payment-attempts', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  }, readPaymentStart, { timeoutMs: paymentStartTimeoutMs });
-}
-
-/** Sends this tab to the gateway page of an `OPEN` attempt; its own function so that unit tests can observe it. */
-export function openGatewayPage(gatewayUrl: string): void {
-  window.location.assign(gatewayUrl);
 }
 
 /** `items + fee`, exact in paisa (no floating point). */

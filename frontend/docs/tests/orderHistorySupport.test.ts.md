@@ -11,6 +11,5 @@ Source: [`../../tests/orderHistorySupport.test.ts`](../../tests/orderHistorySupp
 - `expectSameNotFound` accepts equal envelopes apart from `requestId` and refuses a different message, a `200` and a private value in the text.
 - `orderSnapshot` drops the outbox count and scopes the SQL by Tracking Number; `historyApi` sends the list, page and detail paths with the client's headers and lets `raw` override one; `rawAccountPlacement` posts the exact placement body without a status check.
 - `isHistoryRequest` and `isDetailRequest` tell the list from the detail route (GET, API origin, exact path); the response waiters skip a `401`; `holdsAny` finds any value.
-- Ticket 27 (2026-12-08): the online date line and an `ONLINE` detail.
 
-20 tests; run with `npx vitest run --project unit tests/orderHistorySupport.test.ts`. Written test-first on 2026-12-07.
+18 tests; run with `npx vitest run --project unit tests/orderHistorySupport.test.ts`. Written test-first on 2026-12-07.

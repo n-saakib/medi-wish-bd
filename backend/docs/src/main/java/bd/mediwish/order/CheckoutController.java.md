@@ -16,6 +16,3 @@ The guest route takes its body as raw bytes and reads the JSON only after the bi
 ## Ticket 32 guest password email
 
 `GET /api/checkout/options` (public, no CSRF) answers `200 {"passwordEmail": boolean}`, the Admin option from [`StoreSettingsService`](../settings/StoreSettingsService.java.md). `POST /api/checkout/guest-orders/password-email` (anonymous, CSRF, binding cookie, JSON only) checks the binding before reading the body, parses it with [`GuestPasswordEmailRequests`](GuestPasswordEmailRequests.java.md) (no address key) and answers [`GuestPasswordEmailService`](GuestPasswordEmailService.java.md)'s `200 {"commandId", "outcome": SENT|FAILED|UNKNOWN, "replayed"}`; errors `400`, `401 AUTHENTICATION_FAILED`, `403`, `409 ID_CONFLICT`, `409 PASSWORD_EMAIL_UNAVAILABLE`, `415`, `429`. A new guest placement answers `passwordEmail` beside `guestPassword`: true only when a checkout email was given and the option is on.
-## Ticket 27 online payment start
-
-The placement answer's `order.status` and `order.paymentMethod` now come from the stored Order (`PLACED` or, on a replay after a staff confirm, `CONFIRMED`; `COD` or `ONLINE`) instead of constants (D4).

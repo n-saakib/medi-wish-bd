@@ -255,28 +255,7 @@ public final class TestDatabase implements AutoCloseable {
         // GuestOrderLookupLimitIT lowers these.
         properties.put("app.guest-orders.lookup-limits.per-client", "1000");
         properties.put("app.guest-orders.lookup-limits.per-tracking-number-and-client", "1000");
-        properties.putAll(syntheticPaymentProperties());
         return properties;
-    }
-
-    /** Ticket 27 placeholder base URL: an unbound loopback port, so a connection is refused and nothing is contacted. */
-    public static final String PAYMENT_PLACEHOLDER_BASE_URL = "http://127.0.0.1:9";
-    /** Ticket 27 fixed synthetic callback origin: IT applications start on a random port that changes on restart. */
-    public static final String PAYMENT_CALLBACK_BASE_URL = "http://callback.mediwish.test";
-
-    /**
-     * Ticket 27 (D16, P7): every payment setting a web start requires, with random synthetic store values, so every IT
-     * starts and none contacts a gateway. {@code PaymentTestApi} overrides the base URL and page origins with its stub.
-     */
-    public static Map<String, Object> syntheticPaymentProperties() {
-        String random = UUID.randomUUID().toString().replace("-", "");
-        return Map.of(
-                "app.payments.sslcommerz.base-url", PAYMENT_PLACEHOLDER_BASE_URL,
-                "app.payments.sslcommerz.store-id", "teststore" + random.substring(0, 12),
-                "app.payments.sslcommerz.store-password", "synthetic" + random.substring(12),
-                "app.payments.sslcommerz.gateway-page-origins", PAYMENT_PLACEHOLDER_BASE_URL,
-                "app.payments.callback-base-url", PAYMENT_CALLBACK_BASE_URL,
-                "app.payments.provider-timeout", "PT2S");
     }
 
     /** This instance's notification capture directory, {@code target/test-notification-capture/<namespace>}. */

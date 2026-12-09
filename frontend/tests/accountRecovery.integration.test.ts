@@ -104,4 +104,4 @@ it.skipIf(!process.env[testSchemaVariable])('ticket 07: an Admin records checks 
   const completed = await loadRecoveryOverview(await signedIn(admin), customerUser.id);
   expect(completed.pendingCodeExpiresAt).toBeNull();
   expect(completed.checks[0]).toMatchObject({ checkId: issued.checkId, completedAt: expect.any(String) });
-}, 30_000);
+});

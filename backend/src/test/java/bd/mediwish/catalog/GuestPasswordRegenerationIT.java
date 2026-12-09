@@ -560,15 +560,16 @@ class GuestPasswordRegenerationIT {
             for (String table : tables) before.put(table, rows(db, table));
             var tablesBefore = tableNames(db);
 
-            migrateOnly(db, CHANGESET);
+            migrate(db, false);
 
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
             assertThat(columns(db, TABLE)).isNotEmpty();
             assertThat(db.single("SELECT count(*) FROM guest_password_regenerations", Long.class)).isZero();
-            // migrateOnly applies 045 alone, so the later 027 and 032 changesets add none of their tables here.
+            // Ticket 32: its changeset 032 follows 045 in the file and adds two tables of its own.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
-            assertThat(tablesAfter).as("only the one table is new").containsExactly(TABLE);
+            assertThat(tablesAfter).as("only these tables are new")
+                    .containsExactly("guest_password_emails", TABLE, "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }
@@ -765,21 +766,5 @@ class GuestPasswordRegenerationIT {
                 } else migrations.update(new Contexts(), new LabelExpression());
             }
         }
-    }
-
-    /**
-     * Applies only the next pending changeset, which must be {@code changeset}, so the upgrade measures 045 alone
-     * and not the later changesets (such as {@code 027-online-payment-start}) that run after it.
-     */
-    private static void migrateOnly(TestDatabase db, String changeset) throws Exception {
-        try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
-            var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            target.setDefaultSchemaName(db.schema());
-            target.setLiquibaseSchemaName(db.schema());
-            try (var migrations = new Liquibase("db/changelog/db.changelog-master.yaml", resources, target)) {
-                migrations.update(1, new Contexts(), new LabelExpression());
-            }
-        }
-        assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, changeset)).isOne();
     }
 }

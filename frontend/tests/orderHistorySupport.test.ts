@@ -249,21 +249,3 @@ describe('request matchers and waiters', () => {
     expect(holdsAny('anything', [])).toBe(false);
   });
 });
-
-describe('Ticket 27 order history helpers', () => {
-  const online = { ...stored, paymentMethod: 'ONLINE' };
-
-  it('labels the date line with the method, Cash on Delivery by default', () => {
-    expect(orderHistoryCopy.placedLine('6 Dec 2026, 3:15 pm', 'ONLINE')).toBe('6 Dec 2026, 3:15 pm · Online payment');
-    expect(orderHistoryCopy.placedLine('6 Dec 2026, 3:15 pm', 'COD')).toBe('6 Dec 2026, 3:15 pm · Cash on Delivery');
-    expect(orderHistoryCopy.onlinePayment).toBe('Online payment');
-  });
-
-  it('accepts an ONLINE detail only against an ONLINE row, and the pinned method must match', () => {
-    const body = detail({ paymentMethod: 'ONLINE' });
-    expect(expectOrderDetail(body, online, { ...placed, paymentMethod: 'ONLINE' }).paymentMethod).toBe('ONLINE');
-    expect(() => expectOrderDetail(body, stored, placed)).toThrow();
-    expect(() => expectOrderDetail(detail(), online, placed)).toThrow();
-    expect(() => expectOrderDetail(detail(), stored, { ...placed, paymentMethod: 'ONLINE' })).toThrow();
-  });
-});

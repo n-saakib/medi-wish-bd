@@ -6,7 +6,7 @@ import { formatDateTime, storedText, type RequestMatch } from './accountRecovery
 import { addFromCard, openCart, summaryRow, waitForHydration } from './cartSupport';
 import {
   checkoutUi, csrfToken, expectPlacementResponse, fillRecipient, openCheckoutByLink, placementBodyOf, placementResponseWhere,
-  ready, trackingNumberPattern, type PaymentMethod, type PlacementBody, type Recipient, type StoredOrder,
+  ready, trackingNumberPattern, type PlacementBody, type Recipient, type StoredOrder,
 } from './checkoutSupport';
 import {
   detailUi, expectOrderDetail, orderDetailKeys, orderHistoryCopy, type OrderDetail,
@@ -104,13 +104,11 @@ export type TrackedOrder = Omit<OrderDetail, 'id'>;
  * D11 keys (no `id`), then the line, summary and delivery checks of Ticket 33's `expectOrderDetail`, so the snapshot
  * comparison is not duplicated. `placedAt` comes from the placement answer. Pure.
  */
-export function expectTrackedOrder(body: unknown, stored: StoredOrder,
-  options: { placedAt: string; paymentMethod?: PaymentMethod }): TrackedOrder {
+export function expectTrackedOrder(body: unknown, stored: StoredOrder, options: { placedAt: string }): TrackedOrder {
   expect(isObject(body), 'the tracked Order is a JSON object').toBe(true);
   expect('id' in (body as object), 'the tracked Order carries no id').toBe(false);
   expect(Object.keys(body as object).sort(), 'tracked Order keys').toEqual(trackedOrderKeys);
-  expectOrderDetail({ ...(body as object), id: absentId }, stored,
-    { id: absentId, placedAt: options.placedAt, paymentMethod: options.paymentMethod });
+  expectOrderDetail({ ...(body as object), id: absentId }, stored, { id: absentId, placedAt: options.placedAt });
   return body as TrackedOrder;
 }
 
@@ -485,17 +483,14 @@ export async function expectRefusedTrack(answer: TrackAnswer, status: number): P
 /**
  * The page shows the tracked Order `stored` (plan §7.3; A12): on `/track/order`, its Tracking Number as h1, "Placed",
  * the date line in Dhaka time when `placedAt` is given, exactly its lines with meta and totals, Delivery and Total, and
- * **Track another order**. Ticket 27: the date line carries the stored method's label ("Online payment" for `ONLINE`).
+ * **Track another order**.
  */
 export async function expectTrackedView(page: Page, stored: StoredOrder, placedAt?: string): Promise<void> {
   const ui = trackingUi(page);
   await expect(page).toHaveURL(guestTrackingRoutes.orderPage);
   await expectTrackingHeading(page, stored.trackingNumber);
   await expect(ui.chip).toHaveText(orderHistoryCopy.statusPlaced);
-  const method: PaymentMethod = stored.paymentMethod === 'ONLINE' ? 'ONLINE' : 'COD';
-  if (placedAt !== undefined) {
-    await expect(ui.dateLine).toHaveText(orderHistoryCopy.placedLine(formatDateTime(placedAt), method));
-  }
+  if (placedAt !== undefined) await expect(ui.dateLine).toHaveText(orderHistoryCopy.placedLine(formatDateTime(placedAt)));
   await expect(ui.lines).toHaveCount(stored.lines.length);
   for (const line of stored.lines) {
     const row = ui.line(line.name);

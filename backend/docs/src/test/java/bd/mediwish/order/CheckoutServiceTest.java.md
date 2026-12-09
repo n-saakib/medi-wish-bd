@@ -15,6 +15,3 @@ Ticket 25 U-B13 to U-B17 for [`CheckoutService`](../../../../../main/java/bd/med
 10 tests.
 
 Ticket 32: a guest without an email stores none, answers `passwordEmail:false` and never reads the option; with an email it is stored, fingerprinted and offered only while the option is on; `toString` stays redacted.
-## Ticket 27 online payment start
-
-Requests and summaries carry the payment method (`COD`); behavior unchanged.

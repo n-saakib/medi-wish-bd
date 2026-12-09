@@ -11,6 +11,3 @@ Native SQL over `orders`, `order_lines` and `outbox_events` through the `EntityM
 - `insertOutbox(id, orderId, createdAt)`: one `ORDER_PLACED` row.
 
 Ticket 32: `insertOrder` also writes `guest_email` (`CAST(:guestEmail AS varchar)`, null for account Orders and guests without an email); `NewOrder` carries it as its last component.
-## Ticket 27 online payment start
-
-The insert writes `payment_method` from `NewOrder.paymentMethod` (was the constant `COD`); the placement lookup also reads `status` and `payment_method`, so a replay answers the stored values (D4).

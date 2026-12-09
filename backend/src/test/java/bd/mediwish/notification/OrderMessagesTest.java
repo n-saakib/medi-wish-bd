@@ -50,27 +50,6 @@ class OrderMessagesTest {
         }
     }
 
-    // Ticket 27 U-B10: an ONLINE Order has its own wording with the same facts; COD keeps its text.
-    @Test
-    void anOnlineOrderSaysItIsToBePaidOnline() {
-        var online = new OrderMessage(TRACKING, new BigDecimal("29.25"), "ONLINE", "01700000000", "buyer@example.test");
-        String sms = messages.sms(NotificationEventType.ORDER_PLACED, online);
-        assertThat(sms).isEqualTo("Medi Wish: your order MW-7K2D-9QXA is placed. Total Tk 29.25, to be paid online. "
-                + "Keep your Tracking Number to follow your order.");
-        assertGsm7(sms);
-        var largest = new OrderMessage(TRACKING, new BigDecimal("99999999999.99"), "ONLINE", "01700000000", null);
-        assertThat(messages.sms(NotificationEventType.ORDER_PLACED, largest)).hasSizeLessThanOrEqualTo(160);
-        assertThat(messages.emailSubject(NotificationEventType.ORDER_PLACED, online))
-                .isEqualTo("Your Medi Wish order " + TRACKING);
-        String body = messages.emailBody(NotificationEventType.ORDER_PLACED, online);
-        assertThat(body).contains("Tracking Number: " + TRACKING, "Total: Tk 29.25", "Payment: online")
-                .doesNotContain("cash on delivery", "buyer@example.test", "01700000000")
-                .doesNotContainIgnoringCase("password");
-        assertThat(body.chars()).allMatch(c -> c == '\n' || (c >= 0x20 && c < 0x7f));
-        assertThat(messages.emailBody(NotificationEventType.ORDER_PLACED, order("29.25", null)))
-                .contains("Payment: cash on delivery");
-    }
-
     // U-B4
     @Test
     void theConfirmationEmailCarriesOnlyTheTrackingNumber() {

@@ -1,5 +1,0 @@
-# `PaymentStartOutcomeIT.java`
-
-Source: [`src/test/java/bd/mediwish/catalog/PaymentStartOutcomeIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/PaymentStartOutcomeIT.java)
-
-Ticket 27 IT-27-04 (recovery; C10 to C12), 10 tests. `FAILED` leaves `NOT_OPENED` and answers `503 PAYMENT_UNAVAILABLE` (the same key stays `503` without a call), and a new key then opens a new attempt with a new reference (O6). A refused connection (a second process pointed at the closed placeholder port) makes no call and is accepted on either V6 branch, which the test prints. `MALFORMED`, `MALFORMED_NO_URL`, `RESET_AFTER_RECEIPT`, `ERROR_5XX`, `ERROR_429`, `ERROR_400_JSON`, `FOREIGN_URL` and a `HOLD` past `provider-timeout` each answer `201 VERIFYING` (the hold within the timeout plus 2 s), leave one `UNKNOWN` row without a URL (also after the late answer), replay `200 VERIFYING` for the same key and `409 PAYMENT_IN_PROGRESS` for a new key, with no further call. The foreign URL and session key appear in no answer and not in the captured log. Liveness and readiness stay `UP`.

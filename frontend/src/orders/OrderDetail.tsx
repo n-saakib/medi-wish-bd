@@ -91,7 +91,7 @@ export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedO
     <div className="row-between">
       <div>
         <h1 ref={heading} className="mono mb-0" tabIndex={focusHeading ? -1 : undefined}>{order.trackingNumber}</h1>
-        <p className="muted mb-0">{t('placedLine', { date: placed, payment: t(order.paymentMethod === 'ONLINE' ? 'onlinePayment' : 'cashOnDelivery') })}</p>
+        <p className="muted mb-0">{t('placedLine', { date: placed, payment: t('cashOnDelivery') })}</p>
       </div>
       <span className="chip chip-info">{t(`status.${order.status}`)}</span>
     </div>

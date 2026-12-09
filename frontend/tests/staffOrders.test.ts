@@ -107,12 +107,6 @@ describe('Staff Order projections (U-F1)', () => {
     expect(projectStaffOrderDetail(body)).toEqual(body);
   });
 
-  it('accepts an ONLINE Order in the queue and the detail, still not collected (Ticket 27, U-F5)', () => {
-    expect(projectStaffOrderPage(page([{ ...item, paymentMethod: 'ONLINE' }]))?.items[0].paymentMethod).toBe('ONLINE');
-    const online = { ...detail, payment: { method: 'ONLINE', state: 'NOT_COLLECTED' } };
-    expect(projectStaffOrderDetail(online)).toEqual(online);
-  });
-
   it.each([
     ['an extra page key', page([item], { sort: 'placedAt' })],
     ['an extra item key', page([{ ...item, mobile: '01712345678' }])],
@@ -120,7 +114,7 @@ describe('Staff Order projections (U-F1)', () => {
     ['another type', page([{ ...item, orderType: 'STAFF' }])],
     ['another status', page([{ ...item, status: 'CANCELLED' }])],
     ['another review state', page([{ ...item, review: 'APPROVED' }])],
-    ['an unknown payment', page([{ ...item, paymentMethod: 'CARD' }])],
+    ['another payment', page([{ ...item, paymentMethod: 'ONLINE' }])],
     ['bad money', page([{ ...item, total: '71.2' }])],
   ])('refuses a queue page with %s', (_, body) => {
     expect(projectStaffOrderPage(body)).toBeUndefined();
@@ -131,7 +125,6 @@ describe('Staff Order projections (U-F1)', () => {
     ['a missing key', without(detail, 'version')],
     ['a negative version', { ...detail, version: -1 }],
     ['a collected payment', { ...detail, payment: { method: 'COD', state: 'COLLECTED' } }],
-    ['an unknown payment method', { ...detail, payment: { method: 'CARD', state: 'NOT_COLLECTED' } }],
     ['an extra payment key', { ...detail, payment: { ...detail.payment, reference: 'x' } }],
     ['no lines', { ...detail, lines: [] }],
     ['a missing line key', { ...detail, lines: [without(detail.lines[0], 'requiresReview')] }],
