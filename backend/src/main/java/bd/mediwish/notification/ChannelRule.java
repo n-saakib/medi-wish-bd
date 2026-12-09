@@ -3,18 +3,19 @@ package bd.mediwish.notification;
 import java.util.List;
 
 /**
- * Which channels an event is delivered on (E11, D4). No setting or preference is consulted. {@code ORDER_PLACED}: SMS
- * to the Order's delivery mobile always, and email only when the Order's owning account has an email at fan-out (guests
- * get SMS only). {@code ORDER_CONFIRMED} (Ticket 34): email only; its row is written only when the customer has an
- * email. Rule: every type yields at least one channel for each Order its row is written for, so no written event can
- * stay without a delivery.
+ * Which channels an event is delivered on (E11, D4). No setting or preference is consulted. {@code ORDER_PLACED} and
+ * Ticket 37's {@code ORDER_REJECTED}: SMS to the Order's delivery mobile always, and email only when the Order's owning
+ * account has an email at fan-out (guests get SMS only; a guest checkout email is not used). {@code ORDER_CONFIRMED}
+ * (Ticket 34): email only; its row is written only when the customer has an email. Rule: every type yields at least
+ * one channel for each Order its row is written for, so no written event can stay without a delivery.
  */
 final class ChannelRule {
     private ChannelRule() {}
 
     static List<NotificationChannel> channels(NotificationEventType type, boolean ownerHasEmail) {
         return switch (type) {
-            case ORDER_PLACED -> ownerHasEmail ? List.of(NotificationChannel.SMS, NotificationChannel.EMAIL)
+            case ORDER_PLACED, ORDER_REJECTED -> ownerHasEmail
+                    ? List.of(NotificationChannel.SMS, NotificationChannel.EMAIL)
                     : List.of(NotificationChannel.SMS);
             case ORDER_CONFIRMED -> List.of(NotificationChannel.EMAIL);
         };

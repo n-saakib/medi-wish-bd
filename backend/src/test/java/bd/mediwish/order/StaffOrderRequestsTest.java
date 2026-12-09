@@ -12,22 +12,25 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 34 U-B1: the queue's two query keys, the Order id path segment and the confirm body (contract 4.1, 4.4). */
+/**
+ * Ticket 34 U-B1: the queue's query keys, the Order id path segment and the confirm body (contract 4.1, 4.4). Ticket 37
+ * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10).
+ */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     // U-B1
     @Test
     void theQueueTakesOnlyAKnownStatusAndACanonicalPage() {
-        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, 0));
+        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "PLACED")))
-                .isEqualTo(new StaffOrderRequests.Queue("PLACED", 0));
+                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "CONFIRMED", "page", "3")))
-                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", 3));
+                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, 3));
         assertThat(StaffOrderRequests.queue(query("page", "999999999")).page()).isEqualTo(999_999_999);
 
         for (String[] bad : new String[][] {{"status", "placed"}, {"status", ""}, {"status", "ALL"},
-                {"status", "DELIVERED"}, {"page", "-1"}, {"page", "01"}, {"page", ""}, {"page", "1000000000"},
+                {"status", "DELIVERED"}, {"status", "CANCELLED"}, {"page", "-1"}, {"page", "01"}, {"page", ""}, {"page", "1000000000"},
                 {"page", "1.0"}, {"size", "50"}, {"sort", "placedAt"}, {"trackingNumber", "MW-7K3Q-92XD"}}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query(bad))).as(Arrays.toString(bad))
                     .isInstanceOf(InvalidRequestException.class);
@@ -38,6 +41,25 @@ class StaffOrderRequestsTest {
         var pages = new LinkedMultiValueMap<String, String>();
         pages.put("page", List.of("0", "1"));
         assertThatThrownBy(() -> StaffOrderRequests.queue(pages)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // U-B2
+    @Test
+    void theReviewKeyTakesOnlyPendingAndNeverWithAStatus() {
+        assertThat(StaffOrderRequests.queue(query("review", "PENDING")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, 0));
+        assertThat(StaffOrderRequests.queue(query("review", "PENDING", "page", "2")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, 2));
+
+        for (String[] bad : new String[][] {{"review", "APPROVED"}, {"review", "REJECTED"}, {"review", "NOT_REQUIRED"},
+                {"review", "pending"}, {"review", ""}, {"review", "PENDING", "status", "PLACED"},
+                {"status", "CONFIRMED", "review", "PENDING"}}) {
+            assertThatThrownBy(() -> StaffOrderRequests.queue(query(bad))).as(Arrays.toString(bad))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        var repeated = new LinkedMultiValueMap<String, String>();
+        repeated.put("review", List.of("PENDING", "PENDING"));
+        assertThatThrownBy(() -> StaffOrderRequests.queue(repeated)).isInstanceOf(InvalidRequestException.class);
     }
 
     // U-B1
@@ -69,6 +91,66 @@ class StaffOrderRequestsTest {
                     .isInstanceOf(InvalidRequestException.class);
         }
         assertThatThrownBy(() -> StaffOrderRequests.confirmVersion(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // U-B2
+    @Test
+    void theApproveBodyFollowsTheConfirmRuleAndTakesNoNote() {
+        assertThat(StaffOrderRequests.approveVersion(JSON.readTree("{\"version\":3}"))).isEqualTo(3);
+        for (String bad : new String[] {"{}", "{\"version\":-1}", "{\"version\":\"3\"}",
+                "{\"version\":3,\"note\":\"checked\"}", "{\"version\":3,\"reason\":\"x\"}",
+                "{\"version\":3,\"lines\":[]}", "{\"version\":3,\"actor\":\"x\"}"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.approveVersion(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
+    // U-B2
+    @Test
+    void theRejectBodyIsAVersionAndAStrippedReasonOfOneTo500CodeUnits() {
+        assertThat(reject(3, "  Synthetic: needs a prescriber's check {0}\n  ")).isEqualTo(
+                new StaffOrderRequests.Reject(3, "Synthetic: needs a prescriber's check {0}"));
+        assertThat(reject(0, "x").reason()).isEqualTo("x");
+        assertThat(reject(0, "a\nb").reason()).isEqualTo("a\nb");
+        assertThat(reject(0, "r".repeat(500)).reason()).hasSize(500);
+        assertThat(reject(0, " ".repeat(10) + "r".repeat(500) + "\t").reason()).hasSize(500);
+        assertThat(reject(0, "\u09B0".repeat(500)).reason()).hasSize(500);
+        // A non-BMP character counts as two UTF-16 code units: 498 + 2 = 500 accepted.
+        assertThat(reject(0, "r".repeat(498) + "\uD83D\uDE00").reason()).hasSize(500);
+        // Java's strip() keeps U+00A0, U+202F and U+FEFF, so they are stored and counted.
+        assertThat(reject(0, "\u00A0r\u202F").reason()).isEqualTo("\u00A0r\u202F");
+        assertThat(reject(0, "\uFEFFr").reason()).isEqualTo("\uFEFFr");
+        assertThatThrownBy(() -> reject(0, "\u00A0" + "r".repeat(499) + "\u202F"))
+                .isInstanceOf(InvalidRequestException.class);
+
+        for (String reason : new String[] {"", " ", "   \n\t ", "r".repeat(501), "r".repeat(499) + "\uD83D\uDE00",
+                "a\u0000b", "a\rb", "a\tb", "a\u001Bb", "a\u007Fb", "a\u0085b",
+                // An unpaired surrogate, high or low, inside or at either end: PgJDBC would store it as '?'.
+                "a\uD83Db", "a\uDE00b", "\uD83D", "r\uDE00", "\uDE00\uD83D"}) {
+            assertThatThrownBy(() -> reject(0, reason)).as("length " + reason.length())
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        for (String bad : new String[] {"{}", "{\"version\":0}", "{\"reason\":\"x\"}",
+                "{\"version\":0,\"reason\":null}", "{\"version\":0,\"reason\":5}",
+                "{\"version\":0,\"reason\":[\"x\"]}", "{\"version\":-1,\"reason\":\"x\"}",
+                "{\"version\":\"0\",\"reason\":\"x\"}", "{\"version\":0,\"reason\":\"x\",\"note\":\"y\"}",
+                "{\"version\":0,\"reason\":\"x\",\"lineIds\":[]}", "[]", "null"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.reject(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.reject(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // U-B2
+    @Test
+    void theRejectTextFormHasNoReason() {
+        assertThat(new StaffOrderRequests.Reject(3, "secret-reason").toString())
+                .isEqualTo("Reject[version=3]").doesNotContain("secret-reason");
+    }
+
+    private static StaffOrderRequests.Reject reject(long version, String reason) {
+        var body = JSON.createObjectNode().put("version", version).put("reason", reason);
+        return StaffOrderRequests.reject(body);
     }
 
     private static LinkedMultiValueMap<String, String> query(String... pairs) {

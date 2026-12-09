@@ -24,3 +24,10 @@ The design's separate back link is the breadcrumb's Orders link. Stale and went-
 ## Ticket 45 guest password section
 
 A guest Order's detail (`order.guestAccess` present) renders [`GuestPasswordSection`](GuestPasswordSection.tsx.md) after the Order cards; an account Order has none. The section's `onClosed(change)` reloads the detail only after its dialog has closed (`none` does nothing): `reload` clears the notice and reloads, `stale` also shows "The password changed meanwhile. Review the order before regenerating." (`role=alert`, focused). The reload therefore never unmounts a password still on screen.
+
+## Ticket 37 manual review
+
+- Chips: status through `statusChipClass` and the review chip for every state except not-required (Review pending, Approved, Rejected).
+- While the review is pending and the Order is Placed or Confirmed (D18), [`ManualReviewSection`](ManualReviewSection.tsx.md) renders before the Products card; it is hidden while a reload runs. **Approve** is the primary action only when **Confirm order** is not shown (a Confirmed Order), so the page keeps one primary action.
+- Outcomes from the section: "Order approved." / "Order rejected and cancelled." (text set in one `role=status` region mounted empty with the Order, so it is announced while the heading takes focus), the stale notice, "Your decision went through." (`role=alert`, focused) or the failure alert with **Try again** (reload only). A rejected Order is Cancelled: no card and no Confirm order.
+- **History** uses `staffOrderTimeline`: "Approved · {time} · {actor}", "Rejected · {time} · {actor}" followed by the reason as written (`.review-reason`, line breaks kept), and "Cancelled · {time} · {actor}".

@@ -1,0 +1,11 @@
+# `ManualReviewMigrationIT.java`
+
+Source: [`src/test/java/bd/mediwish/order/ManualReviewMigrationIT.java`](../../../../../../../src/test/java/bd/mediwish/order/ManualReviewMigrationIT.java)
+
+Ticket 37 IT-37-08 (tags `integration`, `migration`; C19, AC6) for changeset `037-manual-order-review`, with `OrderConfirmationMigrationIT`'s `migrate`, insert and `failure` patterns. 3 tests:
+
+- **Empty schema.** The full changelog installs; `order_reviews` is empty with its two partial unique indexes and `uk_order_reviews_version`; the actor reference is `ON DELETE SET NULL`; a rerun applies nothing and changes no row.
+- **Upgrade.** Migrated up to `032-guest-password-email` (asserted as the changeset just before 037 in changelog order), flagged and plain Orders, `PLACED` and `CONFIRMED` (with a status-change row), are upgraded: `orders` unchanged apart from `contents_revision = 1`; lines, status changes, outbox and users unchanged; no review row; flagged Orders derive `PENDING` with the gate closed and plain ones `NOT_REQUIRED` (`ReviewState.of` over SQL-read inputs, reachable in `bd.mediwish.order`).
+- **Constraints by name.** `ck_order_reviews_decision`, `ck_order_reviews_reason` (approval with a reason; rejection with a blank or null reason), `ck_order_reviews_revision`, `ck_order_reviews_version`, the `VARCHAR(500)` reason length, `uk_order_reviews_version`, `uk_order_reviews_approval` (a second approval of one revision; a new revision may be approved), `uk_order_reviews_rejection`, the Order reference, `ck_orders_contents_revision`, `ck_orders_status` (`CANCELLED` allowed), `ck_order_status_changes_transition` (`CONFIRMED → PLACED` and `CANCELLED → CONFIRMED` fail; `PLACED|CONFIRMED → CANCELLED` pass) and `ck_outbox_events_type` (`ORDER_REJECTED` allowed once per Order, an unknown type refused). Deleting the actor keeps the review rows with a null actor.
+
+Forward-fix only: the changeset is additive; the rollback is recorded on the changelog page.

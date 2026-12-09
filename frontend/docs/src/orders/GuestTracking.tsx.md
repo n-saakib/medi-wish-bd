@@ -26,3 +26,7 @@ No "Forgot password?" link and no "or reset your password" in the limit copy (Ti
 ## Verification
 
 `tests/GuestTracking.test.tsx` (U-F3); browser specs `guestTracking*.spec.ts` ([ticket-30-e2e.md](../../ticket-30-e2e.md)).
+
+## Ticket 37
+
+A rejected tracked Order shows only **Cancelled** through `OrderSnapshot`; no reason or review is shown (OQ4).

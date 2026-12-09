@@ -566,10 +566,11 @@ class GuestPasswordRegenerationIT {
             assertThat(columns(db, TABLE)).isNotEmpty();
             assertThat(db.single("SELECT count(*) FROM guest_password_regenerations", Long.class)).isZero();
             // Ticket 32: its changeset 032 follows 045 in the file and adds two tables of its own.
+            // Ticket 37: its changeset 037 follows them and adds the order_reviews ledger.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
             assertThat(tablesAfter).as("only these tables are new")
-                    .containsExactly("guest_password_emails", TABLE, "store_settings");
+                    .containsExactly("guest_password_emails", TABLE, "order_reviews", "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }
@@ -739,9 +740,12 @@ class GuestPasswordRegenerationIT {
                 r -> r.getString(1), db.schema(), table);
     }
 
-    /** Every row as text, without Ticket 32's {@code orders.guest_email}, which the upgrade adds as null. */
+    /**
+     * Every row as text, without Ticket 32's {@code orders.guest_email} (null after the upgrade) and Ticket 37's
+     * {@code orders.contents_revision} (1 after the upgrade).
+     */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'guest_email')::text FROM " + table + " r ORDER BY 1",
+        return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 

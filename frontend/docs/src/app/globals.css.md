@@ -75,3 +75,5 @@ Ticket 33 ports `.narrow` (720 px, the Order details column) from the design, wi
 Ticket 30 ports the design's `.alert-info` tone (the in-place "Enter your Tracking Number and password again." notice); the tracking pages otherwise reuse existing styles.
 
 Ticket 32 ports the design's `.check` row (checkbox beside its label and help; an 18 px box with the brand accent and a pointer on the label) for the Store settings card and adds `.store-settings-foot` (Save right-aligned in the card foot). The checkout email field and the Order placed send reuse existing styles.
+
+Ticket 37 adds `.btn-danger-outline` (Reject order on the card; its hover darkens the border and tints the background, as `.btn-secondary:hover`), `.chip-danger` (Cancelled and Rejected chips) and `.review-reason` (`white-space: pre-wrap`, `overflow-wrap: anywhere`) for the reason textarea and the History reason.

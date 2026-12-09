@@ -3,3 +3,5 @@
 Source: [`src/main/java/bd/mediwish/notification/ChannelRule.java`](../../../../../../../src/main/java/bd/mediwish/notification/ChannelRule.java)
 
 `channels(type, ownerHasEmail)`: `ORDER_PLACED` is SMS always, plus email when the Order's owning account has an email at fan-out (guests get SMS only). `ORDER_CONFIRMED` (Ticket 34) is email only, unconditionally: its row is written only for an account with an email, and an email removed before sending ends the delivery `FAILED`/`NO_RECIPIENT`. No preference or guest-password email setting is consulted. The Ticket 26 rule "every type includes SMS" became "every type yields at least one channel for each Order its row is written for" (Ticket 34 D9). Unit test: [`ChannelRuleTest`](../../../../../test/java/bd/mediwish/notification/ChannelRuleTest.java.md).
+
+Ticket 37 (D9): `ORDER_REJECTED` shares the `ORDER_PLACED` branch: SMS to the delivery mobile always, email only when the account has an email (a guest's checkout email is not used).

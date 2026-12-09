@@ -10,18 +10,22 @@ import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
 import {
-  confirmStaffOrder, loadStaffOrderDetail, type StaffOrderDetail as Order, type StaffOrderDetailResult,
+  confirmStaffOrder, loadStaffOrderDetail, reviewChipClass, staffOrderTimeline, statusChipClass,
+  type StaffOrderDetail as Order, type StaffOrderDetailResult,
 } from '../lib/staffOrders';
 import { Alert } from '../shell/Alert';
+import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
+import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
 
-/** What the last confirm attempt left to say; a load or confirm failure is shown with **Try again** instead. */
-type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale';
+/** What the last command left to say; a load or command failure is shown with **Try again** instead. */
+type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough';
 
 /**
- * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed. The view
- * is keyed by session and Order id, so an answer for an earlier session or Order is never shown.
+ * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed and the
+ * **Manual review** card while its review is pending (Ticket 37 D18). The view is keyed by session and Order id, so an
+ * answer for an earlier session or Order is never shown.
  */
 export function StaffOrderDetail() {
   const session = useSession();
@@ -43,6 +47,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const t = useTranslations('staffOrders');
   const errors = useTranslations('errors');
   const guestPassword = useTranslations('staffGuestPassword');
+  const review = useTranslations('manualReview');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -67,6 +72,10 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     );
     return () => { current = false; };
   }, [authenticatedFetch, orderId, attempt]);
+  // A decision removes the card that held focus; the heading keeps focus in the page. Alerts take focus themselves.
+  useEffect(() => {
+    if (notice === 'approved' || notice === 'rejected') heading.current?.focus();
+  }, [notice]);
 
   // The breadcrumb's Orders link is the first node of every view, so **Try again** can move focus to it before its
   // own button unmounts.
@@ -84,6 +93,12 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     setNotice(change === 'stale' ? 'guestPasswordStale' : null);
     setReloading(true);
     setAttempt((value) => value + 1);
+  }
+  /** After a review command has finished and its dialog closed (Ticket 37 §7.2). */
+  function reviewed(outcome: ReviewOutcome) {
+    setFailure(outcome.failure ?? null);
+    setNotice(outcome.notice ?? null);
+    if (outcome.order) setResult(outcome.order);
   }
   function closeDialog() {
     if (!pendingRef.current) dialog.current?.close();
@@ -135,6 +150,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
 
   const order = result?.kind === 'found' ? result.order : null;
+  const decided = notice === 'approved' || notice === 'rejected' ? notice : null;
   const breadcrumb = <nav className="breadcrumb storefront-breadcrumb" aria-label={t('breadcrumb')}>
     <Link ref={ordersLink} href="/staff/orders">{t('title')}</Link>
     {order && <><span aria-hidden="true">/</span><span className="mono">{order.trackingNumber}</span></>}
@@ -156,8 +172,9 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       <div>
         <div className="row">
           <h1 ref={heading} tabIndex={-1} className="mono">{order.trackingNumber}</h1>
-          <span className={order.status === 'CONFIRMED' ? 'chip chip-info' : 'chip'}>{t(`status.${order.status}`)}</span>
-          {order.review === 'PENDING' && <span className="chip chip-warn">{t('review.PENDING')}</span>}
+          <span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span>
+          {order.review !== 'NOT_REQUIRED' && <span className={reviewChipClass(order.review)}>
+            {t(`review.${order.review}`)}</span>}
           {order.orderType === 'GUEST' && <span className="chip">{t('type.GUEST')}</span>}
         </div>
         <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
@@ -170,6 +187,14 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {notice === 'stale' && <Alert tone="warn" urgent focusOnShow>{t('stale')}</Alert>}
     {notice === 'wentThrough' && <Alert tone="success" urgent focusOnShow>{t('confirmWentThrough')}</Alert>}
     {notice === 'guestPasswordStale' && <Alert tone="warn" urgent focusOnShow>{guestPassword('stale')}</Alert>}
+    {/* Mounted empty with the Order, so a decision's message is a text change in a live region screen readers
+        already track while focus moves to the heading. */}
+    <div role="status" className={decided ? 'alert alert-success' : undefined}>
+      {decided && <><Icon name="check" /><p>{review(decided)}</p></>}
+    </div>
+    {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
+    {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
+      primary={order.status !== 'PLACED'} onOutcome={reviewed} />}
     <OrderContent order={order} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
       credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
@@ -188,6 +213,11 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       </div>
     </dialog>}
   </>;
+}
+
+/** Whether the Manual review card is offered: review pending and the Order Placed or Confirmed (D18). */
+function reviewable(order: Pick<Order, 'status' | 'review'>): boolean {
+  return order.review === 'PENDING' && (order.status === 'PLACED' || order.status === 'CONFIRMED');
 }
 
 function NotFound() {
@@ -242,10 +272,11 @@ function OrderContent({ order }: { order: Order }) {
     <details className="card card-pad order-more">
       <summary className="strong">{t('history')}</summary>
       <ol className="timeline small mt-16">
-        {order.history.map((entry, index) => <li key={index}>
-          <time dateTime={entry.at}>{t(`historyEntry.${entry.status}`, {
+        {staffOrderTimeline(order).map(({ kind, entry }, index) => <li key={index}>
+          <time dateTime={entry.at}>{t(`historyEntry.${kind === 'status' ? entry.status : entry.decision}`, {
             time: formatDateTime(entry.at), actor: entry.actor ?? t('formerStaff'),
           })}</time>
+          {kind === 'review' && entry.reason !== null && <p className="review-reason mb-0">{entry.reason}</p>}
         </li>)}
       </ol>
     </details>

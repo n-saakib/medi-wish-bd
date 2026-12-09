@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  confirmStaffOrder, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult, projectStaffOrderDetail,
-  projectStaffOrderPage, regenerateGuestPassword, type GuestPasswordCommand,
+  approveStaffOrder, confirmStaffOrder, javaStrip, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
+  projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectionReasonProblem, rejectStaffOrder,
+  staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
 
@@ -112,8 +113,8 @@ describe('Staff Order projections (U-F1)', () => {
     ['an extra item key', page([{ ...item, mobile: '01712345678' }])],
     ['a missing item key', page([without(item, 'review')])],
     ['another type', page([{ ...item, orderType: 'STAFF' }])],
-    ['another status', page([{ ...item, status: 'CANCELLED' }])],
-    ['another review state', page([{ ...item, review: 'APPROVED' }])],
+    ['another status', page([{ ...item, status: 'SHIPPED' }])],
+    ['another review state', page([{ ...item, review: 'ON_HOLD' }])],
     ['another payment', page([{ ...item, paymentMethod: 'ONLINE' }])],
     ['bad money', page([{ ...item, total: '71.2' }])],
   ])('refuses a queue page with %s', (_, body) => {
@@ -237,5 +238,135 @@ describe('Guest password regeneration (Ticket 45)', () => {
   it('refuses a malformed answer', async () => {
     const client = session({ [path]: () => Response.json({ ...answer, password: null }) });
     await expect(regenerateGuestPassword(client, detail.id, command)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+});
+
+describe('Manual review client (Ticket 37 U-F1)', () => {
+  const approval = { decision: 'APPROVED', contentsRevision: 1, at: '2026-12-06T10:00:00.123456Z', actor: 'mod.one', reason: null };
+  const rejection = { decision: 'REJECTED', contentsRevision: 1, at: '2026-12-06T11:00:00.000001Z', actor: null,
+    reason: 'Synthetic: stock could not be confirmed' };
+  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: 'mod.one' };
+  const rejected = { ...detail, version: 1, status: 'CANCELLED', review: 'REJECTED',
+    history: [...detail.history, cancelled], reviews: [rejection] };
+
+  it.each([
+    ['an approved Order', { ...detail, version: 1, review: 'APPROVED', reviews: [approval] }],
+    ['a rejected, Cancelled Order with a deleted reviewer', rejected],
+    ['an approval and a later re-review', { ...detail, version: 2, review: 'PENDING',
+      reviews: [approval, { ...approval, contentsRevision: 2 }] }],
+  ])('accepts %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toEqual(body);
+  });
+
+  it.each(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'])('accepts a %s queue item, and a Cancelled one', (review) => {
+    const items = [{ ...item, review }, { ...item, status: 'CANCELLED', review }];
+    expect(projectStaffOrderPage(page(items))?.items).toEqual(items);
+  });
+
+  it.each([
+    ['no reviews key', without(rejected, 'reviews')],
+    ['reviews that are not a list', { ...rejected, reviews: {} }],
+    ['51 reviews', { ...rejected, reviews: Array.from({ length: 51 }, () => approval) }],
+    ['an extra review key', { ...rejected, reviews: [{ ...rejection, note: 'x' }] }],
+    ['a missing review key', { ...rejected, reviews: [without(rejection, 'reason')] }],
+    ['an unknown decision', { ...rejected, reviews: [{ ...rejection, decision: 'WITHDRAWN' }] }],
+    ['revision 0', { ...rejected, reviews: [{ ...rejection, contentsRevision: 0 }] }],
+    ['a reason on an approval', { ...rejected, reviews: [{ ...approval, reason: 'x' }] }],
+    ['a rejection without a reason', { ...rejected, reviews: [{ ...rejection, reason: null }] }],
+    ['a blank rejection reason', { ...rejected, reviews: [{ ...rejection, reason: ' \n ' }] }],
+    ['a 501-unit reason', { ...rejected, reviews: [{ ...rejection, reason: 'x'.repeat(501) }] }],
+    ['a tab in the reason', { ...rejected, reviews: [{ ...rejection, reason: 'stock\tcheck' }] }],
+    ['REJECTED on an Order that is not Cancelled', { ...rejected, status: 'PLACED', history: detail.history }],
+    ['REJECTED without a rejection', { ...rejected, reviews: [approval] }],
+    ['REJECTED whose last decision is an approval', { ...rejected, reviews: [rejection, approval] }],
+    ['APPROVED without an approval', { ...detail, version: 1, review: 'APPROVED', reviews: [] }],
+    ['NOT_REQUIRED with a decision', { ...detail, version: 1, review: 'NOT_REQUIRED', reviews: [approval] }],
+    ['a bad review instant', { ...rejected, reviews: [{ ...rejection, at: 'today' }] }],
+    ['an unknown review state', { ...rejected, review: 'ON_HOLD' }],
+    ['an unknown history status', { ...rejected, history: [...detail.history, { ...cancelled, status: 'SHIPPED' }] }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+
+  it('accepts a 500-unit reason with a non-BMP character', () => {
+    const reason = `${'x'.repeat(498)}😀`;
+    expect(projectStaffOrderDetail({ ...rejected, reviews: [{ ...rejection, reason }] })?.reviews[0].reason).toBe(reason);
+  });
+
+  it('reads the Review tab with only review=PENDING and its page, listing pending open Orders only', async () => {
+    const pending = { ...item, review: 'PENDING' };
+    const client = session({ '/api/staff/orders': () => Response.json(page([pending, { ...pending, status: 'CONFIRMED' }])) });
+    await expect(loadStaffOrderPage(client, 'REVIEW', 0)).resolves.toMatchObject({ totalItems: 2 });
+    expect(client.urls()).toEqual(['/api/staff/orders?review=PENDING&page=0']);
+    for (const stray of [{ ...pending, review: 'APPROVED' }, { ...pending, status: 'CANCELLED' }]) {
+      const refused = session({ '/api/staff/orders': () => Response.json(page([stray])) });
+      await expect(loadStaffOrderPage(refused, 'REVIEW', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    }
+  });
+
+  it('approves with a JSON body of exactly the version and reads the approved detail', async () => {
+    const approved = { ...detail, version: 1, review: 'APPROVED', reviews: [approval] };
+    const client = session({ [`${detailPath}/approve`]: () => Response.json(approved) });
+    await expect(approveStaffOrder(client, detail.id, 0)).resolves.toEqual(approved);
+    const [request] = client.api.requests;
+    expect([request.method, request.headers.get('Content-Type'), await request.text()])
+      .toEqual(['POST', 'application/json', '{"version":0}']);
+  });
+
+  it('rejects with a JSON body of exactly the version and reason and reads the Cancelled detail', async () => {
+    const client = session({ [`${detailPath}/reject`]: () => Response.json(rejected) });
+    await expect(rejectStaffOrder(client, detail.id, 0, rejection.reason)).resolves.toEqual(rejected);
+    const [request] = client.api.requests;
+    expect([request.method, request.headers.get('Content-Type')]).toEqual(['POST', 'application/json']);
+    expect(JSON.parse(await request.text())).toEqual({ version: 0, reason: rejection.reason });
+  });
+
+  it.each([
+    ['approve', 409, 'STALE_UPDATE'], ['approve', 404, 'NOT_FOUND'], ['reject', 400, 'INVALID_REQUEST'],
+    ['reject', 409, 'STALE_UPDATE'],
+  ] as const)('keeps only the code of a %s %i refusal', async (command, status, code) => {
+    const client = session({ [`${detailPath}/${command}`]: () => apiErrorResponse(status, code) });
+    const sent = command === 'approve' ? approveStaffOrder(client, detail.id, 0) : rejectStaffOrder(client, detail.id, 0, 'x');
+    await expect(sent).rejects.toMatchObject({ code, status });
+  });
+
+  it('refuses a command answer for another Order', async () => {
+    const client = session({ [`${detailPath}/approve`]: () => Response.json({ ...staffOrderBody(2), guestAccess: null }) });
+    await expect(approveStaffOrder(client, detail.id, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it.each([
+    ['empty', '', 'required'],
+    ['whitespace only', ' \t\n\u2003\u3000 ', 'required'],
+    ['501 units after strip', `  ${'x'.repeat(501)}  `, 'tooLong'],
+    ['499 units and an emoji (501)', `${'x'.repeat(499)}😀`, 'tooLong'],
+    ['a tab inside', 'stock\tcheck', 'control'],
+    ['a DEL inside', 'stock\u007Fcheck', 'control'],
+    ['a lone high surrogate inside', 'a\uD83Db', 'control'],
+    ['a lone low surrogate at the end', 'stock\uDE00', 'control'],
+    ['500 units after strip', ` ${'x'.repeat(500)}\n`, null],
+    ['498 units and an emoji (500)', `${'x'.repeat(498)}😀`, null],
+    ['one character', 'x', null],
+    ['a line feed inside', 'line one\nline two', null],
+    ['a no-break space only', '\u00A0', null],
+  ] as const)('checks a reason that is %s', (_, reason, problem) => {
+    expect(rejectionReasonProblem(reason)).toBe(problem);
+  });
+
+  it('strips exactly Java\'s whitespace, keeping and counting U+00A0, U+2007, U+202F and U+FEFF', () => {
+    expect(javaStrip('\u001C\t x \r\n\u001F')).toBe('x');
+    for (const kept of ['\u00A0', '\u2007', '\u202F', '\uFEFF']) {
+      expect(javaStrip(` ${kept}x${kept} `)).toBe(`${kept}x${kept}`);
+      expect(javaStrip(`${kept}${'x'.repeat(499)}`).length).toBe(500);
+    }
+    expect(rejectionReasonProblem(`\u00A0${'x'.repeat(500)}`)).toBe('tooLong');
+  });
+
+  it('merges History by time to the microsecond, a decision before a status change at the same time', () => {
+    const order = projectStaffOrderDetail({ ...rejected, history: [
+      detail.history[0], { status: 'CONFIRMED', at: '2026-12-06T10:00:00.123457Z', actor: 'mod.one' }, cancelled,
+    ], reviews: [approval, rejection] }) as StaffOrderDetail;
+    expect(staffOrderTimeline(order).map(({ kind, entry }) => kind === 'status' ? entry.status : entry.decision))
+      .toEqual(['PLACED', 'APPROVED', 'CONFIRMED', 'REJECTED', 'CANCELLED']);
   });
 });

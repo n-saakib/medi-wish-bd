@@ -469,3 +469,15 @@ A guest may give an optional checkout email; while the Admin option is on, the c
 - **Privacy.** The outcome row holds no recipient, text, password or hash; nothing new is logged.
 
 Mirrors: [`GuestPasswordEmailRequests.java.md`](src/main/java/bd/mediwish/order/GuestPasswordEmailRequests.java.md), [`GuestPasswordEmailService.java.md`](src/main/java/bd/mediwish/order/GuestPasswordEmailService.java.md), [`GuestPasswordEmailRepository.java.md`](src/main/java/bd/mediwish/order/GuestPasswordEmailRepository.java.md), [`GuestPasswordEmailMessages.java.md`](src/main/java/bd/mediwish/order/GuestPasswordEmailMessages.java.md), [`PasswordEmailUnavailableException.java.md`](src/main/java/bd/mediwish/order/PasswordEmailUnavailableException.java.md).
+
+## Ticket 37 manual Order review
+
+Moderators and Admins approve or reject Orders that hold a line requiring validation, on the Ticket 34 classes in `bd.mediwish.order` (no new layer): `StaffOrderController` → `StaffOrderRequests` → `StaffOrderService` → `StaffOrderRepository` → `StaffOrderViews`, plus the public enum `ReviewState`. `web` adds the `STAFF_ORDER_REVIEW` matcher; `notification` gains `ORDER_REJECTED`.
+
+- **State (D2).** Derived, never stored: `NOT_REQUIRED` (no flagged snapshot line), else `REJECTED` (a rejection row), else `APPROVED` (an approval for the current `orders.contents_revision`), else `PENDING`. `ReviewState.permitsDispatch()` is the review part of the gate Tickets 39 and 40 will read. A catalog flag change never changes it.
+- **Routes (D1, D11, D12).** `POST /api/staff/orders/{orderId}/approve` (`{"version": n}`) and `…/reject` (`{"version": n, "reason": "…"}`), `hasRole(MODERATOR)`, CSRF-exempt Bearer commands with the post-authorization body limit; the queue gains `review=PENDING` (exclusive with `status`, oldest first). The detail gains `reviews` (decision, revision, time, actor, reason).
+- **Commands (D5 to D8).** One `READ_COMMITTED` transaction: lock the row, then read the review inputs in a second statement (D7); a missing Order is `404`; another version, a status other than `PLACED`/`CONFIRMED` or a review other than `PENDING` is `409 STALE_UPDATE` with no write. Both bump `version`. Approve writes one `APPROVED` row (no outbox row). Reject sets `CANCELLED` and writes the `REJECTED` row with the reason, a status change and an `ORDER_REJECTED` outbox row at one instant.
+- **Reason (D10).** A string, stripped, 1 to 500 UTF-16 units, no control character but line feed. It is shown to staff and sent in the notice; it is never logged (`Reject` and `ReviewEntry` `toString` omit it) and customers and guests see only `CANCELLED`.
+- **Notice (D9).** `ORDER_REJECTED` uses the `ORDER_PLACED` channels; the worker reads the reason at send time from `order_reviews` (E14 amended).
+
+No new log statement or error code; rejection is not a money refund (release 1 is cash on delivery).

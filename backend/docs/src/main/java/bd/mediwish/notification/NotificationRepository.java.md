@@ -13,3 +13,5 @@ Native SQL through the `EntityManager` (so Hibernate statistics count every stat
 | `messageFacts(eventId)` | Event type, Tracking Number, total, payment method, mobile and the owner's current email. |
 | `record(id, attempt, accepted, transition, now)` | Applies a `DeliveryPolicy` transition only when `attempts` still equals the attempt and the row is `SENDING`, or, for an accepted result, was meanwhile recovered to `PENDING`/`UNKNOWN` without a new claim (E7 fence). `updated_at` becomes `GREATEST(updated_at, now)`, so a late accepted result recorded with its older pass time never moves it backwards. Returns 0 for a late result. |
 | `status(trackingNumber)` | One statement: the Order left-joined to its events and deliveries, events by creation, SMS before EMAIL. |
+
+Ticket 37 amends the E14 boundary: `MESSAGE_FACTS` also reads `order_reviews`, only the rejection `reason` and only for an `ORDER_REJECTED` event (`CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason ...) END`), so the reason is read at send time and never copied into the outbox. No other column of `order_reviews` is read.

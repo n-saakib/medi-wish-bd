@@ -92,7 +92,7 @@ describe('expectGuestPage', () => {
     expect(() => expectGuestPage(page([item()]), { page: 1 })).toThrow();
     expect(() => expectGuestPage(page([item()], { size: 50 }), { page: 0 })).toThrow();
     expect(() => expectGuestPage({ ...page([item()]), counts: {} }, { page: 0 })).toThrow();
-    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'CANCELLED' },
+    for (const bad of [{ id: idA.toUpperCase() }, { trackingNumber: 'MW-7K3Q-92XI' }, { status: 'SHIPPED' },
       { mobile: '1711000000' }, { mobile: '+8801711000000' }, { total: '1480.0' }, { recipientName: '' },
       { recipientName: 'x'.repeat(101) }, { placedAt: '2026-12-08T10:42:10+06:00' }]) {
       expect(() => expectGuestPage(page([item(bad)]), { page: 0 }), JSON.stringify(bad)).toThrow();

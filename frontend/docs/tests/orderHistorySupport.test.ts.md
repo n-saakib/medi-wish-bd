@@ -13,3 +13,5 @@ Source: [`../../tests/orderHistorySupport.test.ts`](../../tests/orderHistorySupp
 - `isHistoryRequest` and `isDetailRequest` tell the list from the detail route (GET, API origin, exact path); the response waiters skip a `401`; `holdsAny` finds any value.
 
 18 tests; run with `npx vitest run --project unit tests/orderHistorySupport.test.ts`. Written test-first on 2026-12-07.
+
+Ticket 37 (written test-first on 2026-12-09) brings the file to 20 tests: a "Cancelled Orders in the Customer projection" block accepts a `CANCELLED` item and detail and maps each status to its chip text; negative status cases use `SHIPPED`.

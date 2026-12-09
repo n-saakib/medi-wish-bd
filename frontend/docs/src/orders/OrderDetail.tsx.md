@@ -18,3 +18,7 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 ## Ticket 30 shared snapshot
 
 `OrderSnapshot({ order, focusHeading? })` is exported for the guest tracked view ([`GuestTracking.tsx`](GuestTracking.tsx.md), plan D16). It takes a `TrackedOrder` (the detail without `id`), so both views render one snapshot. With `focusHeading` the Tracking Number `h1` gets `tabIndex=-1` and focus on mount; the account view does not pass it and is unchanged.
+
+## Ticket 37
+
+A rejected Order shows only the **Cancelled** chip (`chip-danger`, via `orderStatusChipClass`); no reason, review or approval wording is shown (OQ4) and there is no action.

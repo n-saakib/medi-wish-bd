@@ -16,3 +16,5 @@ Ticket 33 U-F3: mounted jsdom coverage of [`OrderDetail`](../src/orders/OrderDet
 ## Ticket 34
 
 U-F4: a Confirmed Order shows the "Confirmed" chip and still no action.
+
+**Ticket 37 (U-F4).** A rejected Order shows only the red Cancelled chip, no action and no review wording.

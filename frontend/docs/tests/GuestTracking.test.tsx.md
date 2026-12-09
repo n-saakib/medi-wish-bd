@@ -12,3 +12,5 @@ Ticket 30 U-F3: mounted jsdom coverage of [`TrackOrder` and `TrackedOrderView`](
 The plan's shared `guestTrackingRoutes` fake (§8.2) is not used: each case declares its routes inline with `apiRoutes` and `deferred`, which these few routes need no helper for.
 
 Run with `npx vitest run --project unit tests/GuestTracking.test.tsx`.
+
+**Ticket 37 (U-F4).** A rejected tracked Order shows only Cancelled and no review wording.

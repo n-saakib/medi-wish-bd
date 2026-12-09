@@ -18,3 +18,9 @@ Ticket 34 native SQL through the `EntityManager`, in the caller's transaction.
 No statement selects the customer's user id, username or email, the guest password verifier (only its version, Ticket 45), the placement identity or discount internals (D3); the only `UPDATE` writes `status` and `version` (D14). Statement counts are fixed (queue 2, detail 3; confirm adds 4 with an outbox row, 3 without): `StaffOrderPerformanceIT`.
 
 Ticket 45: `header(id)` also selects `guest_credential_version` (only the version; no statement selects the guest password verifier). The detail's statement count is unchanged.
+
+Ticket 37:
+
+- Queue: `PENDING_FILTER` (status `PLACED`/`CONFIRMED`, a flagged line, no rejection, no approval of the current `contents_revision`), sorted oldest first; `PAGE` selects three review inputs (flagged, rejected, approved for the current revision) and builds the item through `ReviewState.of`.
+- Detail: `HEADER` carries `contents_revision`; `reviews(orderId)` reads `order_reviews` with the actor's username, oldest first.
+- Commands: `lockForReview` (`SELECT status, version, contents_revision ... FOR UPDATE`, no sub-select, D7), then `reviewState(orderId, revision)` in a second statement; `markCancelled`, `bumpVersion`, `insertReview`; `insertStatusChange` takes the from and to status and `insertOutbox` the event type.

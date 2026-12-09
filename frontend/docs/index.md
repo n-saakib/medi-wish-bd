@@ -852,6 +852,26 @@ Admin and Moderator Order review (34.T3): **Orders** is the first `/staff` link;
 | `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — U-F5 |
 | `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — `staffOrderBody`, `staffOrderItem` |
 
+## Ticket 37 manual Order review implementation
+
+Admin and Moderator approval or rejection of flagged Orders (37.T3): the **Review** queue tab, the **Manual review** card with Approve and Reject order dialogs, review chips and History entries, and Cancelled on Customer views ([flow](code-architecture.md#ticket-37-manual-review-flow)).
+
+| Source | Documentation |
+|---|---|
+| `src/staffOrders/ManualReviewSection.tsx` | [Manual review card and dialogs](src/staffOrders/ManualReviewSection.tsx.md) |
+| `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details](src/staffOrders/StaffOrderDetail.tsx.md) — card placement, outcomes, chips, merged History |
+| `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) — Review tab, chip styles |
+| `src/staffOrders/GuestOrderList.tsx` | [Guest order lookup](src/staffOrders/GuestOrderList.tsx.md) — Cancelled chip |
+| `src/lib/staffOrders.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — reviews, approve, reject, reason rules, timeline, chip classes |
+| `src/lib/orders.ts` | [Order history client](src/lib/orders.ts.md) — `CANCELLED` |
+| `src/orders/OrderHistory.tsx`, `src/orders/OrderDetail.tsx`, `src/orders/GuestTracking.tsx` | [OrderHistory](src/orders/OrderHistory.tsx.md), [OrderDetail](src/orders/OrderDetail.tsx.md), [GuestTracking](src/orders/GuestTracking.tsx.md) — Cancelled only |
+| `src/app/globals.css` | [Shared styles](src/app/globals.css.md) — `.btn-danger-outline`, `.chip-danger`, `.review-reason` |
+| `messages/en.json` | [English strings](messages/en.json.md) — `manualReview` namespace, Review tab, Cancelled/Approved/Rejected |
+| `tests/ManualReviewSection.test.tsx` | [Manual review card units](tests/ManualReviewSection.test.tsx.md) — U-F3 |
+| `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md) — U-F1, U-F2, U-F5 |
+| `tests/orders.test.ts`, `tests/staffGuestOrders.test.ts`, `tests/OrderHistory.test.tsx`, `tests/OrderDetail.test.tsx`, `tests/GuestTracking.test.tsx`, `tests/GuestOrderList.test.tsx` | [orders](tests/orders.test.ts.md), [staffGuestOrders](tests/staffGuestOrders.test.ts.md), [OrderHistory](tests/OrderHistory.test.tsx.md), [OrderDetail](tests/OrderDetail.test.tsx.md), [GuestTracking](tests/GuestTracking.test.tsx.md), [GuestOrderList](tests/GuestOrderList.test.tsx.md) — U-F4 Cancelled |
+| `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — `reviews` |
+
 ## Ticket 07 assisted account recovery
 
 The end-to-end test plan for support-assisted Customer recovery: an Admin recovery check with password re-entry on `/admin/users/<id>`, a one-time code, and completion at `/recover-access`. It covers 24 scenarios per browser (23 without the opt-in demo), by sub-ticket T4 to T8, plus the earlier stories to rerun. The specs were written test-first in `b7164d2`; the feature files follow the specs in the table. Contract names and labels come from §0 of the Ticket 07 implementation plan: [ticket-07-e2e.md](ticket-07-e2e.md).
@@ -899,3 +919,26 @@ Optional immediate guest password email (32.T3): an Admin turns the option on at
 | `tests/CheckoutView.test.tsx` | [Checkout view units](tests/CheckoutView.test.tsx.md) — default options route, guest email field |
 | `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — **Email it to me** states |
 | `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — Store settings link |
+
+## Ticket 37 manual Order review acceptance tests
+
+E2E test plan for Admin and Moderator approval or reasoned rejection of Orders that contain requireValidation Products (the **Review** tab, `POST /api/staff/orders/{id}/approve` and `/reject`, the `ORDER_REJECTED` SMS and email), drafted and reviewed on 2026-12-09 against the implementation plan and the owner decisions of 2026-12-09. Cases E2E-37-01–04, 11–16, 20, 21 and 30, API-37-01–03, N-37-01, cross-story tags, and the sanity subset: [ticket-37-e2e.md](ticket-37-e2e.md). The specs, helpers and N-37-01 were written test-first on 2026-12-09; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, `guestTrackingSupport.ts` and their unit tests changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-37-e2e.md` | [ticket-37-e2e.md](ticket-37-e2e.md) — cases, isolation, cross-story map, commands and verification record |
+| `tests/manualReviewSupport.test.ts` | [tests/manualReviewSupport.test.ts](tests/manualReviewSupport.test.ts.md) — unit checks of the review contract, reason rules, checks, API client, SQL readers and matchers |
+| `tests/browser/manualReviewSupport.ts` | [tests/browser/manualReviewSupport.ts](tests/browser/manualReviewSupport.ts.md) — review contract, checks, API client, fixtures, SQL readers, matchers and page object, not a spec |
+| `tests/browser/manualReviewApi.spec.ts` | [tests/browser/manualReviewApi.spec.ts](tests/browser/manualReviewApi.spec.ts.md) — API-37-01–03, Chrome only |
+| `tests/browser/manualReviewPages.spec.ts` | [tests/browser/manualReviewPages.spec.ts](tests/browser/manualReviewPages.spec.ts.md) — E2E-37-01–04 |
+| `tests/browser/manualReviewRegression.spec.ts` | [tests/browser/manualReviewRegression.spec.ts](tests/browser/manualReviewRegression.spec.ts.md) — E2E-37-11–16 |
+| `tests/browser/manualReviewSmoke.spec.ts` | [tests/browser/manualReviewSmoke.spec.ts](tests/browser/manualReviewSmoke.spec.ts.md) — E2E-37-20 smoke |
+| `tests/browser/manualReviewA11y.spec.ts` | [tests/browser/manualReviewA11y.spec.ts](tests/browser/manualReviewA11y.spec.ts.md) — E2E-37-21 accessibility and layout |
+| `tests/browser/manualReviewDemo.spec.ts` | [tests/browser/manualReviewDemo.spec.ts](tests/browser/manualReviewDemo.spec.ts.md) — E2E-37-30 opt-in demonstration |
+| `tests/manualReview.integration.test.ts` | [Manual review against the real API](tests/manualReview.integration.test.ts.md) — N-37-01 anonymous `401`, Customer `403`, blank reason `400`, approve and stale `409` |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 37: Review filter, `CANCELLED`, `reviews`, approve and reject routes, expected review and version |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 37 unit rows; negatives use `SHIPPED`/`ON_HOLD` |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 37: `CANCELLED` status and `customerStatusText` |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 37: Cancelled Orders in the Customer projection |
+| `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — Ticket 37: the tracked chip follows the stored status |
+| `tests/guestOrdersSupport.test.ts` | [tests/guestOrdersSupport.test.ts](tests/guestOrdersSupport.test.ts.md) — Ticket 37: bad-item status `SHIPPED` |

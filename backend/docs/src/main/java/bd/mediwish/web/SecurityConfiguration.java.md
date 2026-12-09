@@ -101,3 +101,5 @@ Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest`
 ## Ticket 32 guest password email and store settings
 
 `CHECKOUT_OPTIONS` (`GET /api/checkout/options`) is public beside `CHECKOUT_FEE`. `GUEST_CHECKOUT_COMMANDS` adds `POST /api/checkout/guest-orders/password-email`, so it is anonymous, CSRF-protected and under the pre-authorization 16 KiB body limit. `ADMIN_STORE_SETTINGS_READ` (`GET`) and `ADMIN_STORE_SETTINGS_COMMAND` (`PUT`) on `/api/admin/settings/guest-password-email` are in `PROTECTED_ROUTES` and `hasRole(ADMIN)` (Moderator, Customer, Delivery Person `403`; anonymous `401`); only the PUT is in `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the after-authorization body limit. Covered by `StoreSettingsSecurityTest` and `CheckoutSecurityTest`.
+
+Ticket 37 adds `STAFF_ORDER_REVIEW` (POST approve and reject): a Bearer command route (CSRF-exempt), protected, body limit after authorization, and `hasRole("MODERATOR")` (Admin through the role hierarchy).
