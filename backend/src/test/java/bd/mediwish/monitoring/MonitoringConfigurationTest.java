@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
-import static bd.mediwish.monitoring.MonitoringConfiguration.ENVIRONMENT_RULE;
 import static bd.mediwish.monitoring.MonitoringConfiguration.POSITIVE_RULE;
 import static bd.mediwish.monitoring.MonitoringConfiguration.RECIPIENTS_RULE;
 import static bd.mediwish.monitoring.MonitoringConfiguration.SERVER_ERRORS_RULE;
@@ -35,21 +34,13 @@ class MonitoringConfigurationTest {
     @Test
     void checkIntervalWorkerStallPendingAgeAndExhaustedWindowMustBePositive() {
         for (Duration invalid : Arrays.asList(null, Duration.ZERO, Duration.ofSeconds(-1))) {
-            refused(new MonitoringProperties(true, invalid, "unnamed", List.of(), Duration.ofMinutes(5),
+            refused(new MonitoringProperties(true, invalid, List.of(), Duration.ofMinutes(5),
                     Duration.ofMinutes(15), Duration.ofHours(1), 10), POSITIVE_RULE, null);
             refused(withStall(invalid), POSITIVE_RULE, null);
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),
+            refused(new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
                     invalid, Duration.ofHours(1), 10), POSITIVE_RULE, null);
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),
+            refused(new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
                     Duration.ofMinutes(15), invalid, 10), POSITIVE_RULE, null);
-        }
-    }
-
-    @Test
-    void theEnvironmentLabelMustNotBeBlank() {
-        for (String invalid : Arrays.asList(null, "", "   ")) {
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), invalid, List.of(), Duration.ofMinutes(5),
-                    Duration.ofMinutes(15), Duration.ofHours(1), 10), ENVIRONMENT_RULE, null);
         }
     }
 
@@ -65,7 +56,7 @@ class MonitoringConfigurationTest {
     @Test
     void theServerErrorThresholdIsAtLeastOne() {
         for (int invalid : new int[] {0, -1}) {
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),
+            refused(new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
                     Duration.ofMinutes(15), Duration.ofHours(1), invalid), SERVER_ERRORS_RULE, null);
         }
     }
@@ -110,17 +101,17 @@ class MonitoringConfigurationTest {
     }
 
     private static MonitoringProperties monitoring() {
-        return new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),
+        return new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
                 Duration.ofMinutes(15), Duration.ofHours(1), 10);
     }
 
     private static MonitoringProperties withRecipients(String... recipients) {
-        return new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(recipients),
+        return new MonitoringProperties(true, Duration.ofMinutes(1), List.of(recipients),
                 Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofHours(1), 10);
     }
 
     private static MonitoringProperties withStall(Duration stall) {
-        return new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), stall,
+        return new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), stall,
                 Duration.ofMinutes(15), Duration.ofHours(1), 10);
     }
 

@@ -1,0 +1,5 @@
+# `DeploymentEnvironment.java`
+
+Source: [`src/main/java/bd/mediwish/environment/DeploymentEnvironment.java`](../../../../../../../src/main/java/bd/mediwish/environment/DeploymentEnvironment.java)
+
+Ticket 54 deployment identity of one process: `PRODUCTION` or `TESTING`. `value()` is the lower-case name used in configuration (`app.environment`), in the `environment_identity` row and in alert-email subjects. `parse` accepts exactly `production` or `testing` (no trimming, no case folding) and otherwise throws `IllegalStateException` with `RULE` (`app.environment must be production or testing`), which never echoes the configured value. Registered as a singleton by [`EnvironmentConfiguration`](EnvironmentConfiguration.java.md); consumed by [`DatabaseEnvironmentClaim`](DatabaseEnvironmentClaim.java.md), [`StorageConfiguration`](../storage/StorageConfiguration.java.md) and [`AlertMessages`](../monitoring/AlertMessages.java.md). Unit test: [`DeploymentEnvironmentTest`](../../../../../test/java/bd/mediwish/environment/DeploymentEnvironmentTest.java.md).

@@ -73,6 +73,9 @@ server:
   max-http-request-header-size: 16KB
 
 app:
+  # Ticket 54: required deployment identity, exactly production or testing; it claims the database schema on first
+  # start and keys the storage namespace prefix (testing: test-; production: not test-). No default.
+  environment: ${APP_ENVIRONMENT:}
   storage:
     provider: ${APP_STORAGE_PROVIDER:}
     local-root: ${APP_STORAGE_LOCAL_ROOT:}
@@ -102,8 +105,6 @@ app:
     # Ticket 53. Only whether this process runs the scheduled check; health and metrics are always tracked.
     enabled: ${APP_MONITORING_ENABLED:true}
     check-interval: PT1M
-    # Label in alert emails, for example testing or production.
-    environment: ${APP_MONITORING_ENVIRONMENT:unnamed}
     # Comma list of alert email addresses; empty sends no email (alerts are still shown in health and logged).
     alert-recipients: ${APP_MONITORING_ALERT_RECIPIENTS:}
     # Placeholder thresholds, not production values. worker-stall-after must exceed 2 x lease + poll-interval

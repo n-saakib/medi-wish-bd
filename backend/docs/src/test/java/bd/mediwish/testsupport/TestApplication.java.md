@@ -22,3 +22,7 @@ Profiled test startup defaults `app.mail.transport` to `memory` without overridi
 ## Ticket 25 restart with changes
 
 `restart(Map<String, Object> changes)` merges the changes into the launch properties and restarts on the same schema, as an operator changing configuration between deployments would; the changed properties stay for later restarts. `CheckoutRecoveryIT` uses it to change the Delivery Fee and restore it.
+
+## Ticket 54 stop
+
+`stop()` closes the context but keeps the properties and HTTP client, so a case can start another process against the stopped instance's schema (IT-54-03, M-54-01) and then `restart()` the owner.

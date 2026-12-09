@@ -1,5 +1,7 @@
 package bd.mediwish.testsupport;
 
+import bd.mediwish.environment.DeploymentEnvironment;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,6 +32,8 @@ public final class TestDatabase implements AutoCloseable {
     private final String password;
     private final String schema = "mw_it_" + UUID.randomUUID().toString().replace("-", "");
     private boolean created;
+    /** Ticket 54: the non-{@code test-} namespace of the production variant, recorded once it is handed out. */
+    private String productionNamespace;
 
     private TestDatabase() {
         var settings = loadSettings();
@@ -230,6 +234,21 @@ public final class TestDatabase implements AutoCloseable {
         return applicationProperties(port);
     }
 
+    /**
+     * Ticket 54: this schema's properties under one deployment identity. {@code TESTING} is the default harness;
+     * {@code PRODUCTION} is an in-process, locally simulated production instance: {@code app.environment=production}
+     * and the non-{@code test-} namespace {@code it-prod-<schema suffix>} under the same storage root, recorded here and
+     * deleted by {@link #close()} with the same confinement as the default namespace.
+     */
+    public Map<String, Object> applicationProperties(DeploymentEnvironment environment) {
+        Map<String, Object> properties = new HashMap<>(applicationProperties());
+        if (environment == DeploymentEnvironment.TESTING) return properties;
+        productionNamespace = "it-prod-" + schema.substring("mw_it_".length());
+        properties.put("app.environment", environment.value());
+        properties.put("app.storage.namespace", productionNamespace);
+        return properties;
+    }
+
     public Map<String, Object> applicationProperties(int connectionPort) {
         Map<String, Object> properties = new HashMap<>();
         properties.put("server.port", "0");
@@ -243,6 +262,8 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("spring.jpa.properties.hibernate.default_schema", schema);
         // Keeps JobRunr's tables in this schema too when the compatibility profile puts it on the classpath.
         properties.put("jobrunr.database.table-prefix", schema + ".");
+        // Ticket 54: development and automated tests run as the testing environment; the production variant overrides it.
+        properties.put("app.environment", "testing");
         properties.putAll(syntheticAuthProperties());
         properties.putAll(syntheticStorageProperties(storageNamespace()));
         // Illustrative Ticket 25 Delivery Fee; never a real-looking amount.
@@ -303,13 +324,19 @@ public final class TestDatabase implements AutoCloseable {
         throw new IllegalStateException("Backend root not found");
     }
 
-    private void deleteStorage() { deleteNamespace(storageRoot()); }
+    private void deleteStorage() {
+        try {
+            deleteNamespace(storageRoot(), storageNamespace());
+        } finally {
+            if (productionNamespace != null) deleteNamespace(storageRoot(), productionNamespace);
+        }
+    }
 
-    private void deleteCaptureDirectory() { deleteNamespace(captureDirectory().getParent()); }
+    private void deleteCaptureDirectory() { deleteNamespace(captureDirectory().getParent(), storageNamespace()); }
 
-    /** Deletes this instance's namespace directory under {@code root}, never anything outside it. */
-    private void deleteNamespace(Path root) {
-        Path namespace = root.resolve(storageNamespace()).normalize();
+    /** Deletes one namespace directory this instance recorded under {@code root}, never anything outside it. */
+    private void deleteNamespace(Path root, String name) {
+        Path namespace = root.resolve(name).normalize();
         if (!namespace.startsWith(root) || namespace.equals(root)) throw new IllegalStateException("Invalid test storage path");
         if (!Files.exists(namespace)) return;
         try (var paths = Files.walk(namespace)) {
@@ -329,8 +356,11 @@ public final class TestDatabase implements AutoCloseable {
             verifyDatabase(connection);
             statement.execute("DROP SCHEMA " + schema + " CASCADE");
             created = false;
-            deleteStorage();
-            deleteCaptureDirectory();
+            try {
+                deleteStorage();
+            } finally {
+                deleteCaptureDirectory();
+            }
         }
     }
 }

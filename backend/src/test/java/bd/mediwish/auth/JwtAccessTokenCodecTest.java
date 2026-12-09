@@ -4,6 +4,7 @@ import bd.mediwish.testsupport.TestAuthSettings;
 import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -94,8 +95,10 @@ class JwtAccessTokenCodecTest {
         assertThatThrownBy(() -> codecAt(NOW, longSecret).verify(hs512)).isInstanceOf(AuthenticationRequiredException.class);
     }
 
+    /** Ticket 54 R-54-01: a blank or unusable secret has no fallback key; startup is refused. */
     @ParameterizedTest
-    @ValueSource(strings = {"AAAAAAAAAAAAAAAAAAAAAA==", "not base64 secret-value!"})
+    @Tag("regression")
+    @ValueSource(strings = {"AAAAAAAAAAAAAAAAAAAAAA==", "not base64 secret-value!", ""})
     void anUnusableSecretFailsStartupWithoutQuotingIt(String secret) {
         assertThatThrownBy(() -> codecAt(NOW, secret))
                 .isInstanceOf(IllegalStateException.class)

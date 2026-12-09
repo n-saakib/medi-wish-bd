@@ -1111,3 +1111,15 @@ databaseChangeLog:
               );
               CREATE UNIQUE INDEX uk_order_reviews_approval ON order_reviews (order_id, contents_revision) WHERE decision = 'APPROVED';
               CREATE UNIQUE INDEX uk_order_reviews_rejection ON order_reviews (order_id) WHERE decision = 'REJECTED';
+  - changeSet:
+      id: 054-environment-identity
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE environment_identity (
+                id SMALLINT PRIMARY KEY CHECK (id = 1),
+                environment TEXT NOT NULL CHECK (environment IN ('production', 'testing')),
+                claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );

@@ -48,3 +48,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 53 monitoring off
 
 `applicationProperties()` sets `app.monitoring.enabled=false`, so no scheduled monitor check runs in tests; ITs call `OperationalMonitor.runOnce(now)` with explicit instants (R-53-06 enables it explicitly).
+
+## Ticket 54 environment identity
+
+`applicationProperties()` sets `app.environment=testing`, so every automated start runs under the testing identity. `applicationProperties(DeploymentEnvironment)` returns the same map for `TESTING`; for `PRODUCTION` it sets `app.environment=production` and a non-`test-` storage namespace `it-prod-<run suffix>` (the locally simulated production instance P). That name is recorded, and `close()` deletes it beside the test namespace through the same confined `deleteNamespace(root, name)`, which refuses any path outside or equal to its root. Each delete is attempted even if an earlier one fails (`try`/`finally`).

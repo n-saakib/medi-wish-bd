@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.environment.DeploymentEnvironment;
 import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,11 +50,17 @@ final class CatalogTestApi implements AutoCloseable {
     }
 
     static CatalogTestApi start(int socketTimeoutSeconds, Class<?>... testConfigurations) throws Exception {
+        return start(DeploymentEnvironment.TESTING, socketTimeoutSeconds, testConfigurations);
+    }
+
+    /** Ticket 54: an instance under one deployment identity, on its own schema, namespace and capture directory. */
+    static CatalogTestApi start(DeploymentEnvironment environment, int socketTimeoutSeconds,
+                                Class<?>... testConfigurations) throws Exception {
         TestDatabase database = TestDatabase.create();
         try {
-            return new CatalogTestApi(database,
-                    TestApplication.start(applicationProperties(database.applicationProperties(), socketTimeoutSeconds),
-                            testConfigurations));
+            return new CatalogTestApi(database, TestApplication.start(
+                    applicationProperties(database.applicationProperties(environment), socketTimeoutSeconds),
+                    testConfigurations));
         } catch (Exception failure) {
             database.close();
             throw failure;

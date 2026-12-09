@@ -23,7 +23,6 @@ import java.util.stream.Stream;
 public class MonitoringConfiguration {
     public static final String POSITIVE_RULE =
             "app.monitoring.check-interval, worker-stall-after, pending-age-alert and exhausted-window must be positive";
-    public static final String ENVIRONMENT_RULE = "app.monitoring.environment must not be blank";
     public static final String RECIPIENTS_RULE =
             "app.monitoring.alert-recipients must be a comma list of addresses, each with one @ and no whitespace";
     public static final String SERVER_ERRORS_RULE = "app.monitoring.http-server-errors-alert must be at least 1";
@@ -36,7 +35,7 @@ public class MonitoringConfiguration {
     }
 
     /**
-     * Throws {@link IllegalStateException} with the first broken rule: positive durations, environment, recipients,
+     * Throws {@link IllegalStateException} with the first broken rule: positive durations, recipients,
      * server-error threshold, then the stall rule. The stall rule is skipped when the notification lease or poll
      * interval is missing or not positive, which the notification start check reports.
      */
@@ -44,9 +43,6 @@ public class MonitoringConfiguration {
         if (Stream.of(monitoring.checkInterval(), monitoring.workerStallAfter(), monitoring.pendingAgeAlert(),
                 monitoring.exhaustedWindow()).anyMatch(duration -> duration == null || !duration.isPositive())) {
             throw new IllegalStateException(POSITIVE_RULE);
-        }
-        if (monitoring.environment() == null || monitoring.environment().isBlank()) {
-            throw new IllegalStateException(ENVIRONMENT_RULE);
         }
         if (!monitoring.alertRecipients().stream().allMatch(MonitoringConfiguration::address)) {
             throw new IllegalStateException(RECIPIENTS_RULE);

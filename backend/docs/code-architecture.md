@@ -82,6 +82,11 @@ flowchart LR
         CORR[RequestCorrelationFilter<br/>X-Request-ID + no-store]
     end
 
+    subgraph ENVIRONMENT[bd.mediwish.environment — deployment identity]
+        ENVCFG[EnvironmentConfiguration<br/>pre-bean app.environment + Liquibase check]
+        CLAIM[DatabaseEnvironmentClaim<br/>per-schema claim around migration]
+    end
+
     CONFIG[application.yaml<br/>Datasource, auth, CORS]
     LIQ[Liquibase<br/>versioned schema migrations]
     DB[(PostgreSQL 18)]
@@ -137,6 +142,10 @@ flowchart LR
     CONFIG --> CFG
     CONFIG --> SEC
     CONFIG --> LIQ
+    CONFIG --> ENVCFG
+    ENVCFG --> CLAIM
+    CLAIM -.->|before and after migration| LIQ
+    CLAIM --> DB
     LIQ --> DB
     UR -->|JPA/Hibernate| DB
 ```
@@ -231,6 +240,8 @@ locks the User, replaces their role with `ADMIN`, revokes the User's sessions
 (`staff-provisioned`) and writes an audit event. It logs `provisioned` or
 `refused: <reason>` without the username and exits 0 or 1. The bootstrap is
 never reopened; the provisioned User is the Super Admin while they hold `ADMIN`.
+The command needs `APP_ENVIRONMENT` like a web start (Ticket 54): it is refused
+without it, checks the schema owner before Liquibase runs and claims an unclaimed schema after it, like a web start.
 
 ### Authenticated profile
 
@@ -270,6 +281,7 @@ sequenceDiagram
 | Correlation/privacy | One server-generated `X-Request-ID` on every response; default `no-store`, except successful attached public image GET/HEAD uses `public, max-age=60`. Logs contain status and correlation only. Security audit events take the request ID from the MDC and store no passwords, contacts or usernames. | `RequestCorrelationFilter`, `SecurityAuditLog` |
 | Operations diagnostics | Actuator `health` and `metrics` only, Admin or Moderator (Ticket 53); liveness and readiness public with status only; scheduled operations check with alert email. | `bd.mediwish.monitoring`, `SecurityConfiguration`, `application.yaml` |
 | Database | PostgreSQL 18; Liquibase migrations; Hibernate validation only; every statement bounded by the three-second socket timeout. | `db.changelog-master.yaml`, `application.yaml`, JPA mappings |
+| Environment isolation | Required `app.environment` (`production` or `testing`) checked before any bean for every application type; Liquibase must run on the application datasource; the schema is claimed per environment around migration; the storage namespace prefix and alert subject follow the identity (Ticket 54). | `bd.mediwish.environment`, `StorageConfiguration`, `AlertMessages` |
 
 Update this page when a backend package, route, adapter, persistence boundary,
 authentication transport or authorization rule changes. Do not diagram planned
@@ -291,7 +303,7 @@ Changing the email or mobile requires `currentPassword`. After the no-op and ver
 
 Inspection validates PNG/JPEG input, 3 MiB and 4096-pixel limits, then re-encodes outside a database transaction. Two decode permits bound concurrent decoding. Mutations lock the Product row, preserve contiguous positions, enforce replay/retired-ID rules, and check the deferred unique-order constraint before committing. Remove and replace delete the previous object synchronously after commit; guarded compensation removes a newly created unreferenced object after rollback. Logged warnings exclude object keys and request data.
 
-`bd.mediwish.storage.ObjectStorage` is the provider boundary: create-only put, optional streamed get and idempotent delete. `LocalObjectStorage` confines canonical Product-owned keys to the configured root and namespace. `StorageConfiguration` checks required settings after singleton construction and refuses local storage outside local/test profiles. Servlet-only beans keep the first-Admin offline command independent of image storage. Hosted adapters and orphan sweeping remain Ticket 57 scope.
+`bd.mediwish.storage.ObjectStorage` is the provider boundary: create-only put, optional streamed get and idempotent delete. `LocalObjectStorage` confines canonical Product-owned keys to the configured root and namespace. `StorageConfiguration` checks required settings after singleton construction and refuses local storage outside local/test profiles. Since Ticket 54 the namespace prefix follows the deployment identity, not the profile: `testing` requires `test-`, `production` refuses it, so the two environments never share a namespace directory (roots must still not nest). Servlet-only beans keep the first-Admin offline command independent of image storage. Hosted adapters and orphan sweeping remain Ticket 57 scope.
 ## Ticket 16 current-pricing boundary
 
 The catalog feature owns Discount entities, command rules/audit repositories, Dhaka calendar, exact-decimal calculator, CurrentPrices and derived Product history. Staff commands reuse pricing authorization, lock one Discount row and commit its audit snapshot atomically. Repeatable-read Product/Discount reads capture the business date once and batch candidate lookup, target labels/counts and usernames. CurrentPrices is the shared immutable-snapshot boundary for carts (the Ticket 23 guest cart quote reads it) and accepted Orders; no Order persistence or background scheduler is added here.
@@ -488,3 +500,11 @@ Moderators and Admins approve or reject Orders that hold a line requiring valida
 - **Notice (D9).** `ORDER_REJECTED` uses the `ORDER_PLACED` channels; the worker reads the reason at send time from `order_reviews` (E14 amended).
 
 No new log statement or error code; rejection is not a money refund (release 1 is cash on delivery).
+
+## Ticket 54 environment isolation
+
+The new `bd.mediwish.environment` feature package gives every process one deployment identity, `app.environment` (`APP_ENVIRONMENT`, no default), exactly `production` or `testing`. `EnvironmentConfiguration` registers a static `BeanFactoryPostProcessor` that runs after the context initializers and before any singleton: it parses the identity (`app.environment must be production or testing`), requires exactly one `SpringLiquibase` definition and no bound `spring.liquibase.url`, `user` or `password` (relaxed binding; `the database claim requires Liquibase on the application datasource`), and registers the `DeploymentEnvironment` singleton. A refused start opens no connection and writes nothing. It applies to web starts and the first-Admin command; Spring profiles stay orthogonal (they still gate local adapters).
+
+`DatabaseEnvironmentClaim` is a `BeanPostProcessor` on the `SpringLiquibase` bean, on a connection from Liquibase's own datasource. Before migration it refuses a Liquibase default schema other than `current_schema()` and a schema whose `environment_identity` row names the other environment (`the database belongs to another environment`), so no changeset runs. After migration it inserts and reads the owner in one transaction under `pg_advisory_xact_lock(54, hashtext(current_schema()))`, refusing a lost first-start race. Database, outbox and delivery work records, sessions, refresh hashes and guest-order grants therefore all belong to one environment: a token from the other environment fails the existing database lookups (`401` or no grant) even with a shared JWT secret, so no token audience changed.
+
+The storage namespace prefix follows the identity (`StorageConfiguration`) and alert emails are labelled with it (`AlertMessages`); `app.monitoring.environment` was removed. Messaging stays capture-only under `local`/`test` profiles for both identities. Not exposed in health, info or any route. Release 1 is COD only, so gateway credentials and callbacks are not applicable. Limits: checked at startup and per schema; a fresh or pre-054 schema is claimed by its first start; a manual re-stamp of `environment_identity` bypasses the claim; hosted storage, adapters and telemetry tagging are Ticket 57.

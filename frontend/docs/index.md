@@ -956,3 +956,15 @@ E2E test plan for Admin and Moderator approval or reasoned rejection of Orders t
 | `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 37: Cancelled Orders in the Customer projection |
 | `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — Ticket 37: the tracked chip follows the stored status |
 | `tests/guestOrdersSupport.test.ts` | [tests/guestOrdersSupport.test.ts](tests/guestOrdersSupport.test.ts.md) — Ticket 37: bad-item status `SHIPPED` |
+
+## Ticket 54 environment isolation tests
+
+Frontend side of the Ticket 54 E2E plan (testing cannot affect production data or integrations), written test-first on 2026-12-09. The browser-test API now starts as the `testing` environment (`APP_ENVIRONMENT=testing`, an inherited value dropped); the 54.T3 consumer replays each environment's credentials on the other; the two-jar demo runs P (`production`, cluster 55432) and T (`testing`, 55433) and is skipped unless `MEDI_WISH_T54_DEMO=1`. No product UI changes.
+
+| Project file | Documentation |
+| --- | --- |
+| `tools/environment-isolation-probe.ts` | [Environment isolation probe](tools/environment-isolation-probe.ts.md) — 54.T3 consumer: Bearer, refresh and guest-order replays, names, statuses and pass/fail only |
+| `tests/environmentIsolationProbe.test.ts` | [Probe units](tests/environmentIsolationProbe.test.ts.md) — U-54-04 |
+| `tests/environmentIsolation.demo.integration.test.ts` | [Two-jar demo](tests/environmentIsolation.demo.integration.test.ts.md) — N-54-01, N-54-02 (UAT-54-01), explicit only |
+| `tests/browser/testApi.ts` | [Test API](tests/browser/testApi.ts.md) — Ticket 54: `APP_ENVIRONMENT=testing` |
+| `tests/testApi.test.ts` | [Harness units](tests/testApi.test.ts.md) — U-54-04 row: an inherited `production` identity is replaced by `testing` |

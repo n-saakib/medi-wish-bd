@@ -42,8 +42,8 @@ class OperationalAlertIT {
     @Tag("contract")
     @DisplayName("IT-53-06 CT-53-03 @cross-26-53 each recipient gets each notice with only the 4.4 fields and no rows")
     void eachRecipientGetsEachNoticeWithOnlyTheAllowedFields() throws Exception {
-        try (var m = MonitoringTestApi.start(Map.of("app.monitoring.alert-recipients", OPS_A + "," + OPS_B,
-                "app.monitoring.environment", "it-53"))) {
+        // Ticket 54 E5: the subject label is the deployment identity; the harness runs as testing.
+        try (var m = MonitoringTestApi.start(Map.of("app.monitoring.alert-recipients", OPS_A + "," + OPS_B))) {
             var order = m.notifications.guestOrder();
             long outbox = count(m, "outbox_events");
             long deliveries = count(m, "notification_deliveries");
@@ -56,7 +56,7 @@ class OperationalAlertIT {
                     .containsExactlyInAnyOrder(OPS_A, OPS_B);
             String pendingAge = m.monitoring().pendingAgeAlert().toString();
             assertThat(emails).allSatisfy(email -> {
-                assertThat(email.subject()).isEqualTo("Medi Wish it-53: "
+                assertThat(email.subject()).isEqualTo("Medi Wish testing: "
                         + MESSAGES.getString("monitoring.alert." + OVERDUE + ".title") + " FIRING");
                 assertThat(email.text().lines()).containsExactly("Alert: " + OVERDUE, "State: FIRING",
                         "Since: " + at, "Value: " + pendingAge, "Details: GET /actuator/health (Admin or Moderator).");
@@ -73,7 +73,8 @@ class OperationalAlertIT {
     }
 
     @Test
-    @DisplayName("IT-53-06 @cross-26-53 without recipients an alert is logged unrouted and still shown in health")
+    @Tag("regression")
+    @DisplayName("IT-53-06 R-54-01 @cross-26-53 without recipients an alert is logged unrouted and still shown in health")
     void withoutRecipientsAnAlertIsLoggedUnroutedAndShown(CapturedOutput output) throws Exception {
         try (var m = MonitoringTestApi.start(Map.of())) {
             var order = m.notifications.guestOrder();
