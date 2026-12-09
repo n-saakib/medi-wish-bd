@@ -499,9 +499,13 @@ erDiagram
 - `order_reviews` constraints: `ck_order_reviews_decision`, `_revision`, `_version`, `_reason` (rejection needs a non-blank reason, approval has none), `uk_order_reviews_version`, partial unique `uk_order_reviews_approval (order_id, contents_revision)` and `uk_order_reviews_rejection (order_id)`.
 - The review state is derived from these rows (never stored). Additive only; rollback is a forward fix.
 
+## Ticket 54 environment identity
+
+Changeset `054-environment-identity` creates the empty, at-most-one-row table `environment_identity` (`id SMALLINT` primary key `CHECK (id = 1)`, `environment TEXT NOT NULL CHECK (environment IN ('production', 'testing'))`, `claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()`), per schema. Only `DatabaseEnvironmentClaim` writes the row, on the schema's first application start after the changeset (first-Admin command included), under the transaction advisory lock `(54, hashtext(current_schema()))`; later starts of the other identity are refused before any changeset. The identity is not a Liquibase parameter, so the checksum is identity-independent and a direct changelog run leaves the table empty. A pre-054 schema (for example `medi_wish_dev`) is claimed by its first post-upgrade start. Never re-stamp the row by hand. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
 ## Ticket 40 dispatch
 
-Changeset `040-dispatch` (after `037-manual-order-review`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+Changeset `040-dispatch` (appended after `054-environment-identity`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
 
 ```mermaid
 erDiagram

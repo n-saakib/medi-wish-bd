@@ -42,6 +42,14 @@ public final class TestApplication implements AutoCloseable {
         return application;
     }
 
+    /**
+     * Ticket 54: stops the application but keeps this handle, so a case can start another process on the same schema
+     * while this one is down and then {@link #restart()} it; the schema is kept.
+     */
+    public void stop() {
+        context.close();
+    }
+
     /** Stops the application and starts it again with the same properties; the schema is kept. */
     public void restart() {
         context.close();

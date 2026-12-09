@@ -138,7 +138,11 @@ No recipient, message text or rendered payload is stored. `OrderNotificationMigr
 
 Ticket 37 adds changeset `037-manual-order-review`: `orders.contents_revision INTEGER NOT NULL DEFAULT 1` (`ck_orders_contents_revision`), `ck_orders_status` admits `CANCELLED`, `ck_order_status_changes_transition` admits `PLACED|CONFIRMED -> CANCELLED`, `ck_outbox_events_type` admits `ORDER_REJECTED`, and the table `order_reviews` (`ck_order_reviews_decision`, `_revision`, `_version`, `_reason`, `uk_order_reviews_version`, partial unique `uk_order_reviews_approval` per revision and `uk_order_reviews_rejection` per Order; actor FK `ON DELETE SET NULL`). Additive; rollback is a forward fix.
 
-Ticket 40, changeset `040-dispatch` (after `037-manual-order-review`):
+## Ticket 54 environment identity (054)
+
+`054-environment-identity` (raw SQL, appended after `037-manual-order-review`) creates the empty table `environment_identity` (`id SMALLINT` primary key with `CHECK (id = 1)`, so at most one row; `environment TEXT NOT NULL` with `CHECK (environment IN ('production', 'testing'))`; `claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()`). The identity is not a Liquibase parameter or precondition, so the checksum does not depend on it and a direct changelog run leaves the table empty. Only [`DatabaseEnvironmentClaim`](../../../java/bd/mediwish/environment/DatabaseEnvironmentClaim.java.md) writes the row, on a schema's first start after this changeset; a pre-054 schema is claimed by its first post-upgrade start. Never re-stamp the row by hand. Proven by `EnvironmentIdentityMigrationIT` (empty and upgrade from `037-manual-order-review`, constraints). Additive; rollback is a forward fix.
+
+Ticket 40, changeset `040-dispatch` (appended after `054-environment-identity`):
 
 - `orders` gains `delivery_person_user_id` (FK to `users`), `dispatched_contents_revision` and `dispatched_at`; `ck_orders_status` adds `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`; `ck_orders_assignee` requires an assignee while Ready or Out (a Cancelled Order may keep one); `ck_orders_dispatch` requires both dispatched columns exactly when Out, with the revision between 1 and `contents_revision`.
 - Partial index `ix_orders_delivery_person (delivery_person_user_id, status, placed_at, id)` for Ready and Out.

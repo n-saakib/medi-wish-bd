@@ -12,3 +12,7 @@ Verified 2026-09-27 on the working tree over `bef3b76`: `./mvnw.cmd -o test` pas
 
 
 Ticket 05 supplies the required synthetic Recovery settings to direct AuthProperties construction; existing behavior and assertions stay unchanged.
+
+## Ticket 54 R-54-01
+
+`anUnusableSecretFailsStartupWithoutQuotingIt` is tagged `regression` (no fallback key) and gains a blank `""` row.

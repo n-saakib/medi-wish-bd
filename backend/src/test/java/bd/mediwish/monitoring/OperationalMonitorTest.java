@@ -1,5 +1,6 @@
 package bd.mediwish.monitoring;
 
+import bd.mediwish.environment.DeploymentEnvironment;
 import bd.mediwish.notification.EmailTransport;
 import bd.mediwish.notification.NotificationSignals;
 import bd.mediwish.notification.OutgoingEmail;
@@ -279,7 +280,7 @@ class OperationalMonitorTest {
         verify(signals, never()).backlog(any(), any());
 
         var enabled = new OperationalMonitor(signals, registry, email, messages(properties(List.of())),
-                new MonitoringProperties(true, Duration.ofMinutes(1), "unnamed", List.of(), Duration.ofMinutes(5),
+                new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
                         Duration.ofMinutes(15), Duration.ofHours(1), 10), Clock.fixed(NOW, ZoneOffset.UTC));
         enabled.poll();
         verify(signals).backlog(NOW, NOW.minus(Duration.ofHours(1)));
@@ -321,7 +322,7 @@ class OperationalMonitorTest {
     }
 
     private static MonitoringProperties properties(List<String> recipients) {
-        return new MonitoringProperties(false, Duration.ofMinutes(1), "unit", recipients, Duration.ofMinutes(5),
+        return new MonitoringProperties(false, Duration.ofMinutes(1), recipients, Duration.ofMinutes(5),
                 Duration.ofMinutes(15), Duration.ofHours(1), 10);
     }
 
@@ -329,6 +330,6 @@ class OperationalMonitorTest {
         var source = new ResourceBundleMessageSource();
         source.setBasename("messages");
         source.setDefaultEncoding("UTF-8");
-        return new AlertMessages(source, properties);
+        return new AlertMessages(source, properties, DeploymentEnvironment.TESTING);
     }
 }

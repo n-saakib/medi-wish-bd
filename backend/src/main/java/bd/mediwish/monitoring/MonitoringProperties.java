@@ -11,8 +11,8 @@ import java.util.List;
  * {@link MonitoringConfiguration}'s. The thresholds are engineering placeholders, not production values.
  */
 @ConfigurationProperties("app.monitoring")
-public record MonitoringProperties(boolean enabled, Duration checkInterval, String environment,
-                                   List<String> alertRecipients, Duration workerStallAfter, Duration pendingAgeAlert,
+public record MonitoringProperties(boolean enabled, Duration checkInterval, List<String> alertRecipients,
+                                   Duration workerStallAfter, Duration pendingAgeAlert,
                                    Duration exhaustedWindow, int httpServerErrorsAlert) {
     public MonitoringProperties {
         alertRecipients = alertRecipients == null ? List.of() : List.copyOf(alertRecipients);

@@ -18,10 +18,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Real multipart/public HTTP companion to the guarded PostgreSQL catalog fixture. */
 final class ProductImageTestApi implements AutoCloseable {
     final CatalogTestApi catalog;
+    private final boolean ownsCatalog;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    private ProductImageTestApi(CatalogTestApi catalog) { this.catalog = catalog; }
+    private ProductImageTestApi(CatalogTestApi catalog, boolean ownsCatalog) { this.catalog = catalog; this.ownsCatalog = ownsCatalog; }
     static ProductImageTestApi start() throws Exception { return start(3); }
-    static ProductImageTestApi start(int socketTimeoutSeconds) throws Exception { return new ProductImageTestApi(CatalogTestApi.start(socketTimeoutSeconds)); }
+    static ProductImageTestApi start(int socketTimeoutSeconds) throws Exception { return new ProductImageTestApi(CatalogTestApi.start(socketTimeoutSeconds), true); }
+    /** Ticket 54: image routes on a fixture the caller owns; {@link #close()} then closes only this client. */
+    static ProductImageTestApi over(CatalogTestApi catalog) { return new ProductImageTestApi(catalog, false); }
     String path(Object productId) { return "/api/staff/products/" + productId + "/images"; }
     HttpResponse<String> upload(CatalogTestApi.Actor actor, Object productId, UUID imageId, byte[] bytes,
             String type, String filename, Map<String, String> fields) throws Exception {
@@ -73,5 +76,5 @@ final class ProductImageTestApi implements AutoCloseable {
         write(out, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n");
     }
     private static void write(ByteArrayOutputStream out, String text) { out.writeBytes(text.getBytes(StandardCharsets.UTF_8)); }
-    @Override public void close() throws Exception { try { client.close(); } finally { catalog.close(); } }
+    @Override public void close() throws Exception { try { client.close(); } finally { if (ownsCatalog) catalog.close(); } }
 }

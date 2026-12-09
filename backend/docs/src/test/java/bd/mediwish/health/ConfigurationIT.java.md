@@ -38,3 +38,20 @@ Ticket 25 adds `aBlankDeliveryFeeFailsAWebStartButNotTheNonWebCommand`: with `ap
 Ticket 26 (CFG-26-01) adds two cases. `aBlankNotificationProviderFailsAWebStartButTheNonWebCommandNeedsNoNotificationSetting`: with `app.notifications.provider` blank, a web start fails with root cause `IllegalStateException` and message `NotificationConfiguration.PROVIDER_RULE`, while a `WebApplicationType.NONE` start with every `app.notifications.*` key removed succeeds. `aLeaseNoLongerThanABatchOfProviderTimeoutsFailsAWebStart`: `batch-size=50` (50 × `PT10S` ≥ the `PT2M` lease) fails with `NotificationConfiguration.LEASE_RULE`. Both assert the datasource password and JWT secret stay out of the captured output. The rule messages themselves are owned by `NotificationConfigurationTest` (U-N14); `localAdapterRefusesHostedProfiles` is unchanged because the notification check runs as a `SmartLifecycle` after the storage guard.
 
 Ticket 53: R-53-05 clears `app.notifications.provider` explicitly in the CFG-26-01 non-web row, so an `APP_NOTIFICATIONS_PROVIDER` environment variable cannot supply it. CT-53-04 adds `anInvalidMonitoringSettingFailsAWebStartWithoutEchoingIt` (each invalid 3.2 value, including `worker-stall-after=PT4M5S`, fails a web start with the matching `MonitoringConfiguration` rule constant and no echoed recipient) and `theNonWebCommandNeedsNoMonitoringSetting`.
+
+## Ticket 54 environment isolation
+
+Expected edits: the datasource case sets `app.environment=testing` explicitly (its base is `syntheticAuthProperties()`); the `dev-images` storage row expects `StorageConfiguration.TEST_NAMESPACE_RULE`; `localAdapterRefusesHostedProfiles` runs with the production identity so it still reaches `LOCAL_PROFILE_RULE`; the `MonitoringConfiguration.ENVIRONMENT_RULE` row is removed; `anInvalidAuthSettingFailsStartupWithAValidDatasource` and `aBlankNotificationProviderFails...` are tagged `regression` (R-54-01).
+
+New cases (refusals are read through `NestedExceptionUtils.getMostSpecificCause`, which must be an `IllegalStateException`; the database password, JWT secret and other tracked values are checked with `ApiAssertions.assertOmits`, which never prints them):
+
+| Method | Case |
+| --- | --- |
+| `aMissingOrInvalidIdentityRefusesEveryStartBeforeMigration` | CT-54-01: identity missing, blank or `staging`, and missing on the first-Admin command (started with `WebApplicationType.NONE`, because the type is fixed before initializers see the property) → `DeploymentEnvironment.RULE` (pinned to `app.environment must be production or testing`); no table in the run schema, no capture file, no namespace directory, no echoed value. A missing row fails with an environment-block message if `APP_ENVIRONMENT` is set in the test process. |
+| `aStartWithoutAnIdentityIsRefused` | S-54-02 (`sanity`): the missing row alone. |
+| `theNamespacePrefixRuleFollowsTheIdentity` | CT-54-03: `testing` + `it-t54-<hex>` under `local` → `TEST_NAMESPACE_RULE`; `production` + `test-t54-<hex>` under `test` → `NON_TEST_NAMESPACE_RULE`; no namespace or root echoed, no directory created; a directory a broken guard created is deleted in `finally`, confined to the storage root. |
+| `aStartThatCouldBypassTheClaimIsRefused` | CT-54-04 / R-54-05 (`contract`, `regression`): Liquibase disabled, its auto-configuration excluded, or any of `spring.liquibase.url/user/password` set → `EnvironmentConfiguration.LIQUIBASE_RULE`, no table, marker value not echoed. |
+| `aLiquibaseDefaultSchemaOtherThanTheClaimedOneIsRefused` | CT-54-04 / R-54-05: `spring.liquibase.default-schema=public` → `LIQUIBASE_RULE`, run schema empty, `public` table count unchanged; aborted as an environment block when the role can create in `public`. |
+| `aTestingStartRefusesALiveProviderOrNoCaptureDirectory` | R-54-01 (`regression`): `provider=ssl-wireless` or a blank capture directory on a testing start is refused; nothing captured. |
+
+Written test-first on 2026-12-09; compiles against the Ticket 54 production classes. Not yet run.

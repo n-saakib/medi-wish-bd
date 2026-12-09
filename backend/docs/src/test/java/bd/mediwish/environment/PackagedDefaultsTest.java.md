@@ -1,0 +1,5 @@
+# `PackagedDefaultsTest.java`
+
+Source: [`src/test/java/bd/mediwish/environment/PackagedDefaultsTest.java`](../../../../../../../src/test/java/bd/mediwish/environment/PackagedDefaultsTest.java)
+
+Ticket 54 R-54-01 (`regression`, surefire). Reads the packaged `application.yaml` from the classpath with `YamlPropertiesFactoryBean`, without resolving placeholders, so an inherited `APP_*` variable cannot change the result. `app.auth.jwt-secret`, `app.monitoring.alert-recipients`, `app.storage.local-root` and `app.environment` must each be exactly `${NAME:}` (empty default); `app.monitoring.environment` must be absent. Written test-first on 2026-12-09; passes with the Ticket 54 `application.yaml` (unit run, 2026-12-09).
