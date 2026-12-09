@@ -1,12 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
   checkoutTotal, isUnknownOutcome, loadDeliveryFee, loadGuestCheckoutOptions, openGuestCheckout, placeAccountOrder,
-  placeGuestOrder, projectPasswordEmailResult, projectPaymentAttempt, projectPlacedOrder, sendGuestPasswordEmail,
-  startAccountPayment, startGuestPayment, type PlacementBody,
+  placeGuestOrder, projectPasswordEmailResult, projectPlacedOrder, sendGuestPasswordEmail, type PlacementBody,
 } from '../src/lib/checkout';
-import { createSessionClient } from '../src/lib/session';
-import { apiErrorResponse, apiRoutes, installFakeLocks, sessionBody, stalledRoute } from './fakeApi';
+import { apiErrorResponse, apiRoutes } from './fakeApi';
 
 const baseUrl = 'https://api.example.test';
 const placementId = '5f0c3b7a-8d21-4e6f-9a10-2b3c4d5e6f70';
@@ -173,111 +171,6 @@ describe('projectPlacedOrder (U-F2)', () => {
     expect(account({ summary: { ...order.summary, total: '206.3' } })).toBeUndefined();
     expect(account({ summary: { ...order.summary, items: 189 } })).toBeUndefined();
     expect(projectPlacedOrder([], { guest: false, status: 201 })).toBeUndefined();
-  });
-});
-
-describe('online payment (Ticket 27 U-F1)', () => {
-  const gatewayUrl = 'https://sandbox.sslcommerz.example/gwprocess/v4/gw.php?Q=pay&SESSIONKEY=synthetic';
-  const opened = { attempt: { state: 'OPEN', amount: '206.25', currency: 'BDT', gatewayUrl }, replayed: false };
-  const verifying = { attempt: { state: 'VERIFYING', amount: '206.25', currency: 'BDT' }, replayed: true };
-  const start = { trackingNumber: 'MW-7K3Q-92XD', attemptKey: '5d1c2b7a-8e9f-4a0b-b1c2-d3e4f5a6b7c8', expectedAmount: '206.25' };
-  afterEach(() => vi.useRealTimers());
-
-  it('sends the chosen method in the placement body and reads an ONLINE Order', async () => {
-    const online = { ...order, paymentMethod: 'ONLINE' };
-    const session = accountSession(() => Response.json({ order: online, replayed: false }, { status: 201 }));
-    const body: PlacementBody = { ...accountBody, paymentMethod: 'ONLINE' };
-    await expect(placeAccountOrder(session, body)).resolves.toEqual({ kind: 'placed', order: online, guestPassword: null,
-      passwordEmail: false });
-    expect(JSON.parse(String(session.calls[0].init.body))).toMatchObject({ paymentMethod: 'ONLINE' });
-  });
-
-  it('accepts a replay whose stored status is CONFIRMED and refuses an unknown status or method, or a new Order that is not PLACED', () => {
-    expect(projectPlacedOrder({ order: { ...order, status: 'CONFIRMED' }, replayed: true }, { guest: true, status: 200 })?.order.status)
-      .toBe('CONFIRMED');
-    expect(projectPlacedOrder({ order: { ...order, paymentMethod: 'ONLINE' }, replayed: true }, { guest: false, status: 200 })
-      ?.order.paymentMethod).toBe('ONLINE');
-    expect(projectPlacedOrder({ order: { ...order, status: 'SHIPPED' }, replayed: true }, { guest: true, status: 200 })).toBeUndefined();
-    expect(projectPlacedOrder({ order: { ...order, paymentMethod: 'online' }, replayed: true }, { guest: true, status: 200 }))
-      .toBeUndefined();
-    expect(projectPlacedOrder({ order: { ...order, status: 'CONFIRMED' }, replayed: false }, { guest: false, status: 201 }))
-      .toBeUndefined();
-  });
-
-  it('accepts an OPEN 201 and a VERIFYING 200 replay', () => {
-    expect(projectPaymentAttempt(opened, 201)).toEqual(opened);
-    expect(projectPaymentAttempt(verifying, 200)).toEqual(verifying);
-    expect(projectPaymentAttempt({ ...opened, attempt: { ...opened.attempt, gatewayUrl: 'http://127.0.0.1:3119/gateway/x' } }, 201))
-      .not.toBeUndefined();
-  });
-
-  it.each([
-    ['an extra key', { ...opened, reference: 'MWP0' }, 201],
-    ['an extra attempt key', { ...opened, attempt: { ...opened.attempt, sessionKey: 'x' } }, 201],
-    ['a URL on VERIFYING', { ...verifying, attempt: { ...verifying.attempt, gatewayUrl } }, 200],
-    ['no URL on OPEN', { ...opened, attempt: { state: 'OPEN', amount: '206.25', currency: 'BDT' } }, 201],
-    ['a relative URL', { ...opened, attempt: { ...opened.attempt, gatewayUrl: '/gateway/x' } }, 201],
-    ['a javascript: URL', { ...opened, attempt: { ...opened.attempt, gatewayUrl: 'javascript:alert(1)' } }, 201],
-    ['an over-long URL', { ...opened, attempt: { ...opened.attempt, gatewayUrl: `https://a.example/${'x'.repeat(1010)}` } }, 201],
-    ['another currency', { ...opened, attempt: { ...opened.attempt, currency: 'USD' } }, 201],
-    ['bad money', { ...opened, attempt: { ...opened.attempt, amount: '206.3' } }, 201],
-    ['an unknown state', { ...verifying, attempt: { ...verifying.attempt, state: 'UNKNOWN' } }, 200],
-    ['a mismatched replay flag', opened, 200],
-    ['another status', opened, 202],
-  ])('refuses an initiation answer with %s', (_, body, status) => {
-    expect(projectPaymentAttempt(body, status)).toBeUndefined();
-  });
-
-  it('posts the guest initiation body exactly, with CSRF and the cookie', async () => {
-    const api = apiRoutes({ '/api/checkout/guest-orders/payment-attempts': () => Response.json(opened, { status: 201 }) });
-    await expect(startGuestPayment('csrf-1', start, { baseUrl, fetch: api.fetch })).resolves.toEqual(opened);
-    const [request] = api.requests;
-    expect(request.method).toBe('POST');
-    expect(request.credentials).toBe('include');
-    expect(request.headers.get('X-XSRF-TOKEN')).toBe('csrf-1');
-    expect(await request.text()).toBe(JSON.stringify(start));
-  });
-
-  it('keeps only the code and status of a refusal and reads a malformed answer as invalid', async () => {
-    const refused = accountSession(() => apiErrorResponse(409, 'PAYMENT_IN_PROGRESS'));
-    await expect(startAccountPayment(refused, start)).rejects.toMatchObject({ code: 'PAYMENT_IN_PROGRESS', status: 409 });
-    const malformed = accountSession(() => Response.json({ ...opened, replayed: true }, { status: 201 }));
-    await expect(startAccountPayment(malformed, start)).rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 201 });
-  });
-
-  it('waits up to 30 s for an account initiation through the session, not the 10 s default', async () => {
-    const locks = installFakeLocks();
-    try {
-      const api = apiRoutes({
-        '/api/auth/login': () => Response.json(sessionBody('access')),
-        '/api/user/me/orders/payment-attempts': stalledRoute,
-      });
-      const session = createSessionClient({ fetch: api.fetch });
-      await session.signIn('sana', 'password');
-      vi.useFakeTimers();
-      const settled = vi.fn();
-      const operation = startAccountPayment(session, start);
-      operation.then(settled, settled);
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(settled).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(20_000);
-      await expect(operation).rejects.toMatchObject({ code: 'REQUEST_FAILED', status: 0 });
-      expect(api.requests.at(-1)?.headers.get('Authorization')).toBe('Bearer access');
-    } finally {
-      locks.restore();
-    }
-  });
-
-  it('waits up to 30 s for a guest initiation', async () => {
-    vi.useFakeTimers();
-    const api = apiRoutes({ '/api/checkout/guest-orders/payment-attempts': stalledRoute });
-    const settled = vi.fn();
-    const operation = startGuestPayment('csrf', start, { baseUrl, fetch: api.fetch });
-    operation.then(settled, settled);
-    await vi.advanceTimersByTimeAsync(29_999);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(operation).rejects.toMatchObject({ code: 'REQUEST_FAILED' });
   });
 });
 

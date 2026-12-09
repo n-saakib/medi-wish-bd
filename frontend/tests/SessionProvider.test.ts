@@ -137,21 +137,6 @@ describe('SessionProvider actions', () => {
     expect(session.current()).toMatchObject({ profile: null, notice: 'sessionExpired' });
   });
 
-  it('forwards request options to the source (Ticket 27)', async () => {
-    const authenticatedFetch = vi.fn().mockResolvedValue('ok');
-    const session = await mountProvider(createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch,
-    }));
-    const read = vi.fn();
-
-    await act(async () => {
-      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, read, { timeoutMs: 30_000 }))
-        .resolves.toBe('ok');
-    });
-
-    expect(authenticatedFetch).toHaveBeenCalledWith('/api/user/me', { method: 'GET' }, read, { timeoutMs: 30_000 });
-  });
-
   it('keeps the session when a protected request fails for another reason', async () => {
     const failure = new ApiError('INTERNAL_ERROR', 500);
     const session = await mountProvider(createSessionSource({

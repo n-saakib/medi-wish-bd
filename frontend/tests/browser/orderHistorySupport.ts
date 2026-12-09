@@ -5,7 +5,7 @@ import type { RequestMatch } from './accountRecoverySupport';
 import type { QuoteRequestLine } from './cartSupport';
 import {
   checkoutRoutes, moneyPattern, placeAccountOrderThroughApi, storedOrders, syntheticRecipient, trackingNumberPattern,
-  type PaymentMethod, type PlacementBody, type Recipient, type StoredOrder,
+  type PlacementBody, type Recipient, type StoredOrder,
 } from './checkoutSupport';
 import { expectError, type ProfileApi } from './profileSupport';
 import { copyPattern, lowerUuid } from './storefrontSupport';
@@ -54,11 +54,7 @@ export const orderHistoryCopy = {
   detailTitle: 'Order details',
   backToOrders: 'My orders',
   cashOnDelivery: 'Cash on Delivery',
-  /** Ticket 27 (A16): the method label of an `ONLINE` Order on the account detail and the tracked view. */
-  onlinePayment: 'Online payment',
-  /** The date line; Ticket 27: with the label of `method` (default `COD`). */
-  placedLine: (date: string, method: PaymentMethod = 'COD') =>
-    `${date} · ${method === 'ONLINE' ? 'Online payment' : 'Cash on Delivery'}`,
+  placedLine: (date: string) => `${date} · Cash on Delivery`,
   lineMeta: (saleUnit: string, quantity: number, unitPrice: string) => `${saleUnit} · ${quantity} × ${unitPrice}`,
   delivery: 'Delivery',
   total: 'Total',
@@ -91,7 +87,7 @@ export type HistoryItem = { id: string; trackingNumber: string; status: Customer
 export type HistoryPage = { items: HistoryItem[]; page: number; size: number; totalItems: number };
 export type DetailLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
 export type OrderDetail = {
-  id: string; trackingNumber: string; status: CustomerOrderStatus; paymentMethod: PaymentMethod; placedAt: string; lines: DetailLine[];
+  id: string; trackingNumber: string; status: CustomerOrderStatus; paymentMethod: 'COD'; placedAt: string; lines: DetailLine[];
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
 };
@@ -162,18 +158,15 @@ export function expectHistoryPage(body: unknown, options: { page: number }): His
 
 /**
  * Asserts a detail body of plan §4.3 against the database snapshot `stored` and returns it typed. `StoredOrder` holds
- * neither the Order id nor `placed_at`, so both come from the list item or the placement answer. Ticket 27: the
- * method is the stored one, and also `options.paymentMethod` when the caller pins it. Pure.
+ * neither the Order id nor `placed_at`, so both come from the list item or the placement answer. Pure.
  */
-export function expectOrderDetail(body: unknown, stored: StoredOrder,
-  options: { id: string; placedAt: string; paymentMethod?: PaymentMethod }): OrderDetail {
+export function expectOrderDetail(body: unknown, stored: StoredOrder, options: { id: string; placedAt: string }): OrderDetail {
   expectKeys(body, orderDetailKeys, 'Order detail');
   const detail = body as OrderDetail;
   expect(detail.id === options.id, 'id').toBe(true);
   expect(detail.trackingNumber === stored.trackingNumber, 'the stored Tracking Number').toBe(true);
   expect(detail.status, 'status').toBe(stored.status);
   expect(detail.paymentMethod, 'paymentMethod').toBe(stored.paymentMethod);
-  if (options.paymentMethod !== undefined) expect(detail.paymentMethod, 'the expected paymentMethod').toBe(options.paymentMethod);
   expect(detail.placedAt, 'placedAt').toBe(options.placedAt);
   expect(Array.isArray(detail.lines), 'lines is an array').toBe(true);
   expect(detail.lines.length, 'one line per stored line').toBe(stored.lines.length);
@@ -389,10 +382,7 @@ export function detailUi(page: Page) {
     main,
     heading: main.getByRole('heading', { level: 1 }),
     trackingHeading: (trackingNumber: string) => main.getByRole('heading', { level: 1, name: trackingNumber, exact: true }),
-    /** The date line with either method label (Ticket 27); `dateLineFor` pins the method. */
-    dateLine: main.getByText(/ · (Cash on Delivery|Online payment)$/),
-    dateLineFor: (method: PaymentMethod) =>
-      main.getByText(method === 'ONLINE' ? / · Online payment$/ : / · Cash on Delivery$/),
+    dateLine: main.getByText(/ · Cash on Delivery$/),
     chip: main.locator('.chip'),
     lines: main.locator('.line-item'),
     line: (name: string) => main.locator('.line-item').filter({ hasText: name }),

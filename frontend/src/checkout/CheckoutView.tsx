@@ -12,7 +12,7 @@ import { formatTaka } from '../lib/catalog';
 import { requestCartQuote, type CartQuote, type QuoteRequestLine } from '../lib/cartQuote';
 import {
   checkoutTotal, guestCsrfToken, isUnknownOutcome, loadGuestCheckoutOptions, openGuestCheckout, placeAccountOrder,
-  placeGuestOrder, type CheckoutAddress, type PaymentMethod, type PlacementBody, type PlacementResult,
+  placeGuestOrder, type CheckoutAddress, type PlacementBody, type PlacementResult,
 } from '../lib/checkout';
 import { isProfileEmail } from '../lib/identifiers';
 import { Alert } from '../shell/Alert';
@@ -100,7 +100,6 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
   const [email, setEmail] = useState('');
   const [emailInvalid, setEmailInvalid] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>('COD');
   const [phase, setPhase] = useState<Phase>('idle');
   const [frozen, setFrozen] = useState<Prepared | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -343,9 +342,9 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     };
     const lines = quote.lines.map(({ productId, quantity }) => ({ productId, quantity }));
     const request = trimmed
-      ? { paymentMethod: method, lines, address: trimmed, expectedTotal: totals.total,
+      ? { paymentMethod: 'COD' as const, lines, address: trimmed, expectedTotal: totals.total,
         ...(guestEmail === '' ? {} : { email: guestEmail }) }
-      : { paymentMethod: method, lines, savedAddressId: selected, expectedTotal: totals.total };
+      : { paymentMethod: 'COD' as const, lines, savedAddressId: selected, expectedTotal: totals.total };
     void place({ request, totals, typed: trimmed });
   };
 
@@ -447,23 +446,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
           </section>
           <section className="card card-pad" aria-labelledby="checkout-payment">
             <h2 id="checkout-payment" className="card-title">{t('payment')}</h2>
-            {/* The method is part of the frozen request: locked with the other inputs while sending or unknown (plan D3). */}
-            <div className="grid-2" role="radiogroup" aria-labelledby="checkout-payment">
-              <label className={`choice${method === 'COD' ? ' is-selected' : ''}`}>
-                <input type="radio" name="checkout-payment" value="COD" checked={method === 'COD'} disabled={locked}
-                  onChange={() => setMethod('COD')} />
-                <span><strong>{t('cashOnDelivery')}</strong></span>
-              </label>
-              <label className={`choice${method === 'ONLINE' ? ' is-selected' : ''}`}>
-                <input type="radio" name="checkout-payment" value="ONLINE" checked={method === 'ONLINE'} disabled={locked}
-                  aria-labelledby="checkout-payment-online" aria-describedby="checkout-payment-online-methods"
-                  onChange={() => setMethod('ONLINE')} />
-                <span>
-                  <strong id="checkout-payment-online">{t('payOnline')}</strong><br />
-                  <span id="checkout-payment-online-methods" className="small muted">{t('payOnlineMethods')}</span>
-                </span>
-              </label>
-            </div>
+            <p className="mb-0"><strong>{t('cashOnDelivery')}</strong></p>
           </section>
         </form>
         <aside className="card sticky" aria-label={t('summary')}>

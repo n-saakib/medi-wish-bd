@@ -7,14 +7,14 @@ Source: [`src/staffOrders/StaffOrderList.tsx`](../../../src/staffOrders/StaffOrd
 `StaffOrderList()` is the `/staff/orders` body (Ticket 34 plan §7.1, `agent-docs/ui-design/staff-orders.html`) for Admins and Moderators, read through [`loadStaffOrderPage`](../lib/staffOrders.ts.md). Guarded by `useSessionRedirect('staff')`; the queue is keyed by session generation.
 
 - `h1` "Orders" and a `pill-tabs` group of **Placed**, **Confirmed** and **All** buttons with `aria-pressed`. The tab and page live only in component state (D16): a reload opens Placed page 1 and the URL has no query. A tab change clears the rows and reads page 1 (pressing the current tab reads it again).
-- Rows: one table with an sr-only caption per tab and the columns Order (the Tracking Number as the row's only link, to `/staff/orders/{id}`, with the placed time under it), Type, Status chip, Review chip, Payment ("COD" or "Online", Ticket 27) and Total.
+- Rows: one table with an sr-only caption per tab and the columns Order (the Tracking Number as the row's only link, to `/staff/orders/{id}`, with the placed time under it), Type, Status chip, Review chip, Payment ("COD") and Total.
 - Pager (whenever Orders exist): "Showing {start}–{end} of {total}" in a polite live region (or "No orders on this page." past the end) and Previous/Next, disabled at the ends. A page turn keeps the rows and pager mounted (`usePagerFocus`).
 - Empty: one per-tab sentence; no table or pager. Loading: a status line. Failure: a focused danger alert and **Try again**, which focuses the heading and reads the same tab and page again; no rows or empty state.
 - Only the answer for the last request is shown.
 
 ## Design deviations
 
-No per-row "Open" button and no separate Placed column: the Tracking Number is the one link and the placed time sits under it. Payment shows "COD" (or "Online"), as in the design's table.
+No per-row "Open" button and no separate Placed column: the Tracking Number is the one link and the placed time sits under it. Payment shows "COD", as in the design's table.
 
 ## Verification
 

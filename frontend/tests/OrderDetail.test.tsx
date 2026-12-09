@@ -151,12 +151,6 @@ describe('Order details (U-F3)', () => {
   });
 });
 
-it('labels an ONLINE Order "Online payment" (Ticket 27, U-F5)', async () => {
-  const { view } = await mount(order.id, () => Response.json({ ...order, paymentMethod: 'ONLINE' }));
-  expect(view.textContent).toContain('6 Dec 2026, 3:15 pm · Online payment');
-  expect(view.textContent).not.toContain('Cash on Delivery');
-});
-
 it('shows a Confirmed Order as Confirmed with no action (Ticket 34, U-F4)', async () => {
   const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED' }));
   expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');

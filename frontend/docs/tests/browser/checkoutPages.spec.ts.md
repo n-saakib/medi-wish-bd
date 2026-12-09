@@ -10,7 +10,6 @@ Ticket 25 page journeys of COD checkout:
 - **E2E-25-04a/b** a Product deactivated, or repriced, while checkout is open is refused with the changed notice; the typed recipient fields stay (04b) and placing again keeps the placement id.
 - **E2E-25-05** a closing account is refused, stays refused after a reload, and its `/cart` offers no **Checkout**.
 - **E2E-25-06** blank and invalid recipient fields are linked errors that send nothing; Bengali and HTML-looking text is stored as typed.
-- Since Ticket 27, E2E-25-01 also checks that Cash on Delivery is the checked default.
 - **E2E-25-07** a guest signs in from checkout and the merged account cart checks out to the default address.
 - **E2E-25-13** a Moderator sees the same **Checkout** link and form and places an Order on its own account.
 

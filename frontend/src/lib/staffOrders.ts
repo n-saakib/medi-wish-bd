@@ -1,8 +1,6 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys } from './addresses';
-import {
-  isMoney, isPaymentMethod, projectSummary, type CheckoutAddress, type OrderSummary, type PaymentMethod,
-} from './checkout';
+import { isMoney, projectSummary, type CheckoutAddress, type OrderSummary } from './checkout';
 import {
   isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, projectDelivery, type OrderStatus,
 } from './orders';
@@ -14,7 +12,7 @@ export type OrderType = 'GUEST' | 'ACCOUNT';
 export type ReviewState = 'PENDING' | 'NOT_REQUIRED';
 export type StaffOrderItem = {
   id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: OrderStatus; review: ReviewState;
-  paymentMethod: PaymentMethod; total: string;
+  paymentMethod: 'COD'; total: string;
 };
 export type StaffOrderPage = { items: StaffOrderItem[]; page: number; size: number; totalItems: number };
 export type StaffOrderLine = {
@@ -25,7 +23,7 @@ export type StaffOrderLine = {
 export type StaffOrderEvent = { status: OrderStatus; at: string; actor: string | null };
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: OrderStatus; review: ReviewState;
-  payment: { method: PaymentMethod; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
+  payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
   delivery: CheckoutAddress; history: StaffOrderEvent[];
   /** Ticket 45: a guest Order's current credential version; null for an account Order. */
   guestAccess: { credentialVersion: number } | null;
@@ -69,7 +67,7 @@ function projectGuestAccess(value: unknown, orderType: OrderType): StaffOrderDet
     ? { credentialVersion: value.credentialVersion } : undefined;
 }
 
-/** A queue page (plan §4.2): exact keys, at most `size` items, each with known enums (method `COD` or `ONLINE`) and a 2-decimal total. */
+/** A queue page (plan §4.2): exact keys, at most `size` items, each with known enums, `COD` and a 2-decimal total. */
 export function projectStaffOrderPage(body: unknown): StaffOrderPage | undefined {
   if (!keys(body, ['items', 'page', 'size', 'totalItems']) || !isCount(body.page) || !isCount(body.size, 1)
     || !isCount(body.totalItems) || !Array.isArray(body.items) || body.items.length > body.size) return undefined;
@@ -78,10 +76,10 @@ export function projectStaffOrderPage(body: unknown): StaffOrderPage | undefined
     if (!keys(item, ['id', 'trackingNumber', 'placedAt', 'orderType', 'status', 'review', 'paymentMethod', 'total'])
       || !isOrderId(item.id) || !isTrackingNumber(item.trackingNumber) || !isInstant(item.placedAt)
       || !isOrderType(item.orderType) || !isOrderStatus(item.status) || !isReviewState(item.review)
-      || !isPaymentMethod(item.paymentMethod) || !isMoney(item.total)) return undefined;
+      || item.paymentMethod !== 'COD' || !isMoney(item.total)) return undefined;
     items.push({
       id: item.id, trackingNumber: item.trackingNumber, placedAt: item.placedAt, orderType: item.orderType,
-      status: item.status, review: item.review, paymentMethod: item.paymentMethod, total: item.total,
+      status: item.status, review: item.review, paymentMethod: 'COD', total: item.total,
     });
   }
   return { items, page: body.page, size: body.size, totalItems: body.totalItems };
@@ -105,7 +103,7 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
 }
 
 /**
- * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD` or `ONLINE` with `NOT_COLLECTED`, 1–50 lines, the
+ * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD`/`NOT_COLLECTED`, 1–50 lines, the
  * Order's own delivery snapshot and a history of 1–50 entries that starts with the placement; otherwise undefined.
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
@@ -113,7 +111,7 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
     'summary', 'delivery', 'history', 'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
-    || !keys(body.payment, ['method', 'state']) || !isPaymentMethod(body.payment.method) || body.payment.state !== 'NOT_COLLECTED'
+    || !keys(body.payment, ['method', 'state']) || body.payment.method !== 'COD' || body.payment.state !== 'NOT_COLLECTED'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total']) || !Array.isArray(body.history)
     || body.history.length < 1 || body.history.length > maxHistoryEntries) return undefined;
@@ -126,7 +124,7 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
     || !delivery || guestAccess === undefined) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
-    status: body.status, review: body.review, payment: { method: body.payment.method, state: 'NOT_COLLECTED' }, placedAt: body.placedAt,
+    status: body.status, review: body.review, payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: body.placedAt,
     lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[], guestAccess,
   };
 }

@@ -107,11 +107,6 @@ describe('Order history projections (U-F1)', () => {
     expect(projectOrderDetail({ ...detail, status: 'CONFIRMED' })?.status).toBe('CONFIRMED');
   });
 
-  it('accepts an ONLINE Order in the details and the tracked view (Ticket 27, U-F5)', () => {
-    expect(projectOrderDetail({ ...detail, paymentMethod: 'ONLINE' })?.paymentMethod).toBe('ONLINE');
-    expect(projectTrackedOrder({ ...without(detail, 'id'), paymentMethod: 'ONLINE' })?.paymentMethod).toBe('ONLINE');
-  });
-
   it('accepts an empty history', () => {
     expect(projectOrderPage(page([]))).toEqual({ items: [], page: 0, size: 20, totalItems: 0 });
   });
@@ -137,8 +132,7 @@ describe('Order history projections (U-F1)', () => {
     ['an upper-case id', { ...detail, id: detail.id.toUpperCase() }],
     ['a bad Tracking Number', { ...detail, trackingNumber: 'MW-7K3Q' }],
     ['another status', { ...detail, status: 'CANCELLED' }],
-    ['an unknown payment', { ...detail, paymentMethod: 'CARD' }],
-    ['a lower-case payment', { ...detail, paymentMethod: 'online' }],
+    ['another payment', { ...detail, paymentMethod: 'ONLINE' }],
     ['no lines', { ...detail, lines: [] }],
     ['51 lines', { ...detail, lines: Array.from({ length: 51 }, () => detail.lines[0]) }],
     ['quantity 0', { ...detail, lines: [{ ...detail.lines[0], quantity: 0 }] }],

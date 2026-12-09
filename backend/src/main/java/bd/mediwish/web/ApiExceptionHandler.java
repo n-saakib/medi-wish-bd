@@ -9,10 +9,6 @@ import bd.mediwish.order.GuestCheckoutBindingException;
 import bd.mediwish.order.OrderNotFoundException;
 import bd.mediwish.order.PasswordEmailUnavailableException;
 import bd.mediwish.order.PlacementConflictException;
-import bd.mediwish.payment.PaymentChangedException;
-import bd.mediwish.payment.PaymentConflictException;
-import bd.mediwish.payment.PaymentInProgressException;
-import bd.mediwish.payment.PaymentUnavailableException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.auth.CurrentPasswordInvalidException;
@@ -102,18 +98,6 @@ class ApiExceptionHandler {
     }
 
     record PlacementConflictBody(ApiError code, String message, String requestId, String trackingNumber) {}
-
-    @ExceptionHandler(PaymentConflictException.class)
-    ResponseEntity<ApiErrors.Body> paymentConflict(HttpServletRequest request) { return error(ApiError.PAYMENT_CONFLICT, request); }
-
-    @ExceptionHandler(PaymentInProgressException.class)
-    ResponseEntity<ApiErrors.Body> paymentInProgress(HttpServletRequest request) { return error(ApiError.PAYMENT_IN_PROGRESS, request); }
-
-    @ExceptionHandler(PaymentChangedException.class)
-    ResponseEntity<ApiErrors.Body> paymentChanged(HttpServletRequest request) { return error(ApiError.PAYMENT_CHANGED, request); }
-
-    @ExceptionHandler(PaymentUnavailableException.class)
-    ResponseEntity<ApiErrors.Body> paymentUnavailable(HttpServletRequest request) { return error(ApiError.PAYMENT_UNAVAILABLE, request); }
 
     @ExceptionHandler(GuestCheckoutBindingException.class)
     ResponseEntity<ApiErrors.Body> guestCheckoutBinding(HttpServletRequest request) {

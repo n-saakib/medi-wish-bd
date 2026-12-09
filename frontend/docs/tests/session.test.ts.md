@@ -18,5 +18,3 @@ Unit coverage for the browser session client in [`src/lib/session.ts`](../src/li
 - **Timeouts and storage:** a sign-in, refresh or logout the API never answers is still pending at 9 999 ms and fails with `REQUEST_FAILED` at 10 seconds; no browser storage is touched.
 
 On 2026-09-27 this suite passed as part of `npm run test:unit`.
-
-Ticket 27: `authenticatedFetch` honors a 30 s `timeoutMs` option (still pending at 10 s, `REQUEST_FAILED` at 30 s).

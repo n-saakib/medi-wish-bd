@@ -32,10 +32,6 @@ export const checkoutRoutes = {
   guestBinding: '/api/checkout/guest-binding',
   guestOrders: '/api/checkout/guest-orders',
   accountOrders: '/api/user/me/orders',
-  /** Ticket 27 (A3): the guest initiation route (binding cookie + CSRF). */
-  guestPaymentAttempts: '/api/checkout/guest-orders/payment-attempts',
-  /** Ticket 27 (A3): the account initiation route (Bearer, CSRF-exempt). */
-  accountPaymentAttempts: '/api/user/me/orders/payment-attempts',
 } as const;
 export const bindingCookieName = 'MW_GUEST_CHECKOUT';
 export const placementStorageKey = 'mediwish.checkout';
@@ -58,9 +54,6 @@ export const checkoutCopy = {
   newAddress: 'New address',
   payment: 'Payment',
   cashOnDelivery: 'Cash on Delivery',
-  /** Ticket 27 (A13): the second payment radio and its accessible description. */
-  payOnline: 'Pay online',
-  payOnlineMethods: 'bKash, Nagad, Rocket, card',
   name: 'Name',
   mobile: 'Mobile',
   address: 'Address',
@@ -78,9 +71,6 @@ export const checkoutCopy = {
   retry: 'Try again',
   placed: 'Order placed',
   payOnDelivery: (total: string) => `Pay ${total} in cash on delivery.`,
-  /** Ticket 27 (A13): the ONLINE "Order placed" line and its one primary button (`total` as `taka` shows it). */
-  payOnlineNote: (total: string) => `Pay ${total} online to complete your order.`,
-  payNow: (total: string) => `Pay ${total} online`,
   saveTheseTitle: 'Save these to track your order',
   shownOnce: 'The password is shown only once.',
   trackingNumber: 'Tracking Number',
@@ -137,11 +127,9 @@ export function checkoutTotal(items: string, fee: string = illustrativeDeliveryF
 export type Recipient = { recipientName: string; mobile: string; addressLine: string; city: string };
 /** A recipient with Ticket 32's optional guest checkout email (a top-level body key, never part of `address`). */
 export type GuestRecipient = Recipient & { email?: string };
-/** Ticket 27 (A1): the two accepted payment methods. */
-export type PaymentMethod = 'COD' | 'ONLINE';
 export type PlacementBody = {
   placementId: string;
-  paymentMethod: PaymentMethod;
+  paymentMethod: 'COD';
   lines: QuoteRequestLine[];
   address?: Recipient;
   savedAddressId?: string;
@@ -152,9 +140,8 @@ export type PlacementBody = {
 export type OrderSummary = { items: string; saving: string; deliveryFee: string; total: string };
 export type PlacedOrder = {
   trackingNumber: string;
-  /** `PLACED`, or `CONFIRMED` on a replay after a Ticket 34 confirm (A1). */
-  status: 'PLACED' | 'CONFIRMED';
-  paymentMethod: PaymentMethod;
+  status: 'PLACED';
+  paymentMethod: 'COD';
   placedAt: string;
   summary: OrderSummary;
 };
@@ -165,16 +152,13 @@ const placedOrderKeys = ['paymentMethod', 'placedAt', 'status', 'summary', 'trac
 const orderSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
 
 /** What a placement check expects: the status, the route, and on a guest `201` optionally the Ticket 32 flag's value. */
-export type PlacementExpectation = {
-  status: 200 | 201; guest: boolean; passwordEmail?: boolean; method?: PaymentMethod; orderStatus?: PlacedOrder['status'];
-};
+export type PlacementExpectation = { status: 200 | 201; guest: boolean; passwordEmail?: boolean };
 
 /**
  * Asserts a success body of plan §4.3 and returns it typed: `201` new (`replayed: false`) or `200` replay
  * (`replayed: true`); `guestPassword` and Ticket 32's boolean `passwordEmail` (plan D5b) present exactly on a guest
  * `201`, `passwordEmail` equal to `options.passwordEmail` when given; Delivery Fee = the illustrative fee and
- * total = items + fee. Pure, so `tests/checkoutSupport.test.ts` covers it. Ticket 27: `method` is the expected
- * `paymentMethod` (default `COD`) and `orderStatus` the expected status (default `PLACED`; a replay may be `CONFIRMED`).
+ * total = items + fee. Pure, so `tests/checkoutSupport.test.ts` covers it.
  */
 export function expectPlacementBody(body: unknown, options: PlacementExpectation): PlacementAnswer {
   expect(body !== null && typeof body === 'object', 'a JSON object').toBe(true);
@@ -191,8 +175,8 @@ export function expectPlacementBody(body: unknown, options: PlacementExpectation
   const order = answer.order;
   expect(Object.keys(order).sort(), 'order keys').toEqual(placedOrderKeys);
   expect(trackingNumberPattern.test(order.trackingNumber), 'trackingNumber format').toBe(true);
-  expect(order.status).toBe(options.orderStatus ?? 'PLACED');
-  expect(order.paymentMethod).toBe(options.method ?? 'COD');
+  expect(order.status).toBe('PLACED');
+  expect(order.paymentMethod).toBe('COD');
   expect(Number.isNaN(Date.parse(order.placedAt)), 'placedAt is an instant').toBe(false);
   expect(Object.keys(order.summary).sort(), 'summary keys').toEqual(orderSummaryKeys);
   for (const key of orderSummaryKeys) {
@@ -225,8 +209,7 @@ export async function expectPlacementResponse(response: AnyResponse,
   for (const [index, value] of (options.absent ?? []).entries()) {
     expect(text.includes(value), `request value ${index} is not in the response`).toBe(false);
   }
-  const { status, guest, passwordEmail, method, orderStatus } = options;
-  return expectPlacementBody(JSON.parse(text), { status, guest, passwordEmail, method, orderStatus });
+  return expectPlacementBody(JSON.parse(text), { status: options.status, guest: options.guest, passwordEmail: options.passwordEmail });
 }
 
 /**
@@ -261,9 +244,6 @@ const checkoutRequest = (method: string, routes: string[]): CheckoutMatch => (re
   && routes.includes(checkoutRouteOf(request.url()) ?? '');
 /** `POST` to either placement route (preflights excluded). */
 export const isPlacementRequest = checkoutRequest('POST', [checkoutRoutes.guestOrders, checkoutRoutes.accountOrders]);
-/** Ticket 27: `POST` to either initiation route (A3; preflights excluded). */
-export const isInitiationRequest = checkoutRequest('POST',
-  [checkoutRoutes.guestPaymentAttempts, checkoutRoutes.accountPaymentAttempts]);
 /** `GET /api/checkout/delivery-fee`. */
 export const isDeliveryFeeRequest = checkoutRequest('GET', [checkoutRoutes.deliveryFee]);
 /** `POST /api/checkout/guest-binding`. */
@@ -274,24 +254,11 @@ export function placementBodyOf(request: Request): PlacementBody | null {
   return quoteBody(request) as PlacementBody | null;
 }
 
-/** Ticket 27 (A3): the exact initiation body; `attemptKey` is never printed. */
-export type InitiationBody = { trackingNumber: string; attemptKey: string; expectedAmount: string };
-
-/** The JSON body of an initiation request, or `null`. */
-export function initiationBodyOf(request: Request): InitiationBody | null {
-  return quoteBody(request) as InitiationBody | null;
-}
-
-export type CheckoutCallKind = 'placement' | 'binding' | 'fee' | 'initiation';
-/**
- * One checkout request attempt; `status` is `0` when it failed before any response. `body` is the placement body of a
- * placement, `initiation` the body of an initiation (Ticket 27), otherwise `null`.
- */
-export type CheckoutCall = { kind: CheckoutCallKind; route: string; status: number; body: PlacementBody | null;
-  initiation: InitiationBody | null; postData: string | null };
+export type CheckoutCallKind = 'placement' | 'binding' | 'fee';
+/** One checkout request attempt; `status` is `0` when it failed before any response. */
+export type CheckoutCall = { kind: CheckoutCallKind; route: string; status: number; body: PlacementBody | null; postData: string | null };
 
 function kindOf(request: Request): CheckoutCallKind | null {
-  if (isInitiationRequest(request)) return 'initiation';
   if (isPlacementRequest(request)) return 'placement';
   if (isGuestBindingRequest(request)) return 'binding';
   if (isDeliveryFeeRequest(request)) return 'fee';
@@ -309,8 +276,7 @@ export function recordCheckout(page: Page) {
     const kind = kindOf(request);
     if (kind === null) return;
     calls.push({ kind, route: checkoutRouteOf(request.url())!, status,
-      body: kind === 'placement' ? placementBodyOf(request) : null,
-      initiation: kind === 'initiation' ? initiationBodyOf(request) : null, postData: request.postData() });
+      body: kind === 'placement' ? placementBodyOf(request) : null, postData: request.postData() });
   };
   page.on('response', (response) => note(response.request(), response.status()));
   page.on('requestfailed', (request) => note(request, 0));
@@ -320,10 +286,6 @@ export function recordCheckout(page: Page) {
     placements: () => of('placement'),
     bindings: () => of('binding'),
     fees: () => of('fee'),
-    /** Ticket 27: the initiation requests (failed ones kept, `401` left out); each holds its body. */
-    initiations: () => of('initiation'),
-    /** Ticket 27: the distinct `attemptKey`s of every initiation attempt the page sent. */
-    attemptKeys: () => [...new Set(calls.filter((call) => call.kind === 'initiation').map((call) => call.initiation?.attemptKey))],
     /** The distinct `placementId`s of every placement attempt the page sent (`401` and failed attempts included). */
     placementIds: () => [...new Set(calls.filter((call) => call.kind === 'placement').map((call) => call.body?.placementId))],
   };
@@ -597,18 +559,9 @@ export function checkoutUi(page: Page) {
     /** Ticket 32's guest **Email (optional)** field and its hint, present only when the option is on (plan D12). */
     email,
     emailHint: main.getByText(checkoutCopy.emailHint, { exact: true }),
-    /** The saved-address radios only (Ticket 27 narrows it: the payment radios are `payment`, never counted here). */
-    radios: main.getByRole('radio').and(main.locator(':not([name="checkout-payment"])')),
+    radios: main.getByRole('radio'),
     newAddress: main.getByRole('radio', { name: checkoutCopy.newAddress }),
     cashOnDelivery: main.getByText(checkoutCopy.cashOnDelivery, { exact: true }),
-    /** Ticket 27 (A13): the two payment radios, kept out of `fields`. */
-    payment: {
-      group: main.locator('input[name="checkout-payment"]'),
-      cod: main.getByRole('radio', { name: checkoutCopy.cashOnDelivery, exact: true }),
-      online: main.getByRole('radio', { name: checkoutCopy.payOnline, exact: true }),
-    },
-    /** Ticket 27 (A13): the ONLINE "Order placed" primary button **Pay ৳X online** (any amount). */
-    payNow: main.getByRole('button', { name: /^Pay ৳[0-9,]+\.[0-9]{2} online$/ }),
     summary: main.locator('.totals'),
     placeOrder: main.getByRole('button', { name: new RegExp(`^(${escaped(checkoutCopy.placeOrder)}|${escaped(checkoutCopy.placing)})$`) }),
     tryAgain: main.getByRole('button', { name: checkoutCopy.retry, exact: true }),
@@ -751,21 +704,21 @@ export async function seedDiscountedProduct(admin: ApiActor, categoryId: string,
 /**
  * Places an account Order through the real API for `customer`: seeds the account cart with `lines`, prices them with
  * the public quote, and posts the placement with `address`. Returns the `201` body. Used as a fixture (E2E-12-14) and by
- * the smoke spec; the browser flow is what the page specs test. Ticket 27: `method` defaults to `COD`.
+ * the smoke spec; the browser flow is what the page specs test.
  */
 export async function placeAccountOrderThroughApi(http: APIRequestContext, customer: Customer, lines: QuoteRequestLine[],
-  address: Recipient, method: PaymentMethod = 'COD'): Promise<PlacementAnswer> {
+  address: Recipient): Promise<PlacementAnswer> {
   await accountCartApi(http, customer).seed(lines);
   const quote = await cartApi(http).quote(lines);
   const auth = ProfileApi.forUser(http, customer);
   const response = await http.post(`${apiUrl}${checkoutRoutes.accountOrders}`, {
     headers: await auth.headers({ 'Content-Type': 'application/json' }),
     data: JSON.stringify({
-      placementId: randomUUID(), paymentMethod: method, lines, address: recipientOf(address),
+      placementId: randomUUID(), paymentMethod: 'COD', lines, address: recipientOf(address),
       expectedTotal: checkoutTotal(quote.summary.items),
     } satisfies PlacementBody),
   });
-  return expectPlacementResponse(response, { status: 201, guest: false, method });
+  return expectPlacementResponse(response, { status: 201, guest: false });
 }
 
 /**
@@ -779,70 +732,38 @@ export async function csrfToken(http: APIRequestContext): Promise<string> {
   return token;
 }
 
-/** A guest placement kept open (Ticket 27): its live context, CSRF token, sent body and checked `201` answer. */
-export type OpenGuestPlacement = { http: APIRequestContext; csrf: string; body: PlacementBody; answer: PlacementAnswer };
-
 /**
  * Places a guest Order through the real API in `http`, whose CSRF `token` it sends: the public quote for
  * `expectedTotal`, the guest binding (re-set unchanged when the context already holds one), then the guest placement
- * with `method` (Ticket 27), the four `address` fields of `recipient` and, when given, Ticket 32's top-level `email`,
- * checked as a guest `201`. Returns the sent body and the answer; the caller keeps the context.
+ * with the four `address` fields of `recipient` and, when given, Ticket 32's top-level `email`, checked as a guest
+ * `201`. Returns the answer; the caller keeps the context.
  */
-async function postGuestPlacementInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
-  recipient: Recipient, email: string | undefined, method: PaymentMethod): Promise<{ body: PlacementBody; answer: PlacementAnswer }> {
+export async function placeGuestOrderInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
+  recipient: Recipient, email?: string): Promise<PlacementAnswer> {
   const quote = await cartApi(http).quote(lines);
   const binding = await http.post(`${apiUrl}${checkoutRoutes.guestBinding}`, { headers: { 'X-XSRF-TOKEN': token } });
   expect(binding.status(), 'the guest binding').toBe(204);
-  const body: PlacementBody = {
-    placementId: randomUUID(), paymentMethod: method, lines, address: recipientOf(recipient),
-    expectedTotal: checkoutTotal(quote.summary.items), ...(email === undefined ? {} : { email }),
-  };
   const response = await http.post(`${apiUrl}${checkoutRoutes.guestOrders}`, {
     headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
-    data: JSON.stringify(body),
+    data: JSON.stringify({
+      placementId: randomUUID(), paymentMethod: 'COD', lines, address: recipientOf(recipient),
+      expectedTotal: checkoutTotal(quote.summary.items), ...(email === undefined ? {} : { email }),
+    } satisfies PlacementBody),
   });
-  return { body, answer: await expectPlacementResponse(response, { status: 201, guest: true, method }) };
+  return expectPlacementResponse(response, { status: 201, guest: true });
 }
 
 /**
- * Places a guest Order in `http` with `postGuestPlacementInContext` (Ticket 32: optional `email`; Ticket 27: `method`,
- * default `COD`). Returns the answer; the caller keeps the context.
- */
-export async function placeGuestOrderInContext(http: APIRequestContext, token: string, lines: QuoteRequestLine[],
-  recipient: Recipient, email?: string, method: PaymentMethod = 'COD'): Promise<PlacementAnswer> {
-  return (await postGuestPlacementInContext(http, token, lines, recipient, email, method)).answer;
-}
-
-/**
- * Places a guest Order through the real API in a new request context and keeps the context (Ticket 27): CSRF token,
- * then `postGuestPlacementInContext` with `method` and Ticket 32's optional `email`. The caller disposes `http` (also on
- * failure after this returns); on a failure here it is disposed. The binding and CSRF token in `http` let the caller
- * replay the placement or initiate a payment for this Order.
- */
-export async function openGuestPlacement(playwright: { request: APIRequest }, lines: QuoteRequestLine[],
-  recipient: Recipient, method: PaymentMethod = 'COD', email?: string): Promise<OpenGuestPlacement> {
-  const http = await playwright.request.newContext({ baseURL: apiUrl });
-  try {
-    const csrf = await csrfToken(http);
-    const { body, answer } = await postGuestPlacementInContext(http, csrf, lines, recipient, email, method);
-    return { http, csrf, body, answer };
-  } catch (reason) {
-    await http.dispose();
-    throw reason;
-  }
-}
-
-/**
- * Places a guest Order through the real API in its own request context (Ticket 33 fixture) with `openGuestPlacement`,
- * then disposes the context. Returns the Tracking Number, the once-only password and the placement's `placedAt`
- * (Ticket 30); none is ever printed. Ticket 27: `method` defaults to `COD`; Ticket 32: the optional checkout `email`.
+ * Places a guest Order through the real API in its own request context (Ticket 33 fixture): CSRF token, then
+ * `placeGuestOrderInContext` with Ticket 32's optional `email`. The context is disposed afterwards. Returns the
+ * Tracking Number, the once-only password and the placement's `placedAt` (Ticket 30); none is ever printed.
  */
 export async function placeGuestOrderThroughApi(playwright: { request: APIRequest }, lines: QuoteRequestLine[],
-  recipient: Recipient, method: PaymentMethod = 'COD', email?: string):
-  Promise<{ trackingNumber: string; password: string; placedAt: string }> {
-  const { http, answer } = await openGuestPlacement(playwright, lines, recipient, method, email);
+  recipient: Recipient, email?: string): Promise<{ trackingNumber: string; password: string; placedAt: string }> {
+  const http = await playwright.request.newContext({ baseURL: apiUrl });
   try {
-    return { trackingNumber: answer.order.trackingNumber, password: answer.guestPassword!, placedAt: answer.order.placedAt };
+    const body = await placeGuestOrderInContext(http, await csrfToken(http), lines, recipient, email);
+    return { trackingNumber: body.order.trackingNumber, password: body.guestPassword!, placedAt: body.order.placedAt };
   } finally {
     await http.dispose();
   }

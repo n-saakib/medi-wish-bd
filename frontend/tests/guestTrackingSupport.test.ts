@@ -103,14 +103,6 @@ describe('expectTrackedOrder', () => {
       .toThrow();
     expect(() => expectTrackedOrder(tracked(), stored, { placedAt: '2026-12-08T09:41:12Z' })).toThrow();
   });
-
-  it('Ticket 27: accepts an ONLINE tracked Order only against an ONLINE row and the pinned method', () => {
-    const online = { ...stored, paymentMethod: 'ONLINE' };
-    expect(expectTrackedOrder(tracked({ paymentMethod: 'ONLINE' }), online, { placedAt, paymentMethod: 'ONLINE' }).paymentMethod)
-      .toBe('ONLINE');
-    expect(() => expectTrackedOrder(tracked({ paymentMethod: 'ONLINE' }), stored, { placedAt })).toThrow();
-    expect(() => expectTrackedOrder(tracked(), stored, { placedAt, paymentMethod: 'ONLINE' })).toThrow();
-  });
 });
 
 describe('expectOpened', () => {

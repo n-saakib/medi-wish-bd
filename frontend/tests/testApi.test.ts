@@ -5,12 +5,10 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import startTestApi, {
-  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, gatewayStubPort, gatewayStubUrl, illustrativeDeliveryFee,
-  paymentProviderTimeout, psql as executeSql, grantRole, makeSuperAdmin, portShift, removeRole, rolledBackSql, sessionStates,
-  tableFingerprints, testGatewayStorePasswordVariable, testGatewayUrlVariable, testNotificationCaptureVariable,
+  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, illustrativeDeliveryFee, psql as executeSql, grantRole, makeSuperAdmin,
+  portShift, removeRole, rolledBackSql, sessionStates, tableFingerprints, testNotificationCaptureVariable,
   testSchemaVariable, testStorageVariable,
 } from './browser/testApi';
-import { storePasswordVariable, stubControlPaths } from './browser/paymentGatewayStub';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
 vi.mock('node:fs', () => ({ openSync: vi.fn(() => 99), closeSync: vi.fn(), mkdirSync: vi.fn(), readFileSync: vi.fn(), rmSync: vi.fn() }));
@@ -19,105 +17,38 @@ vi.mock('node:net', async (importOriginal) => {
   return { ...actual, connect: vi.fn() };
 });
 
-/**
- * Socket outcomes are controlled: setup units never depend on another ticket's occupied port. `busyPort`, when given,
- * is the only port that answers; otherwise `answer` applies to every port.
- */
-function portProbe(answer: 'connect' | 'error', busyPort?: number) {
-  vi.mocked(connect).mockImplementation(((port: number) => {
+/** Socket outcomes are controlled: setup units never depend on another ticket's occupied port. */
+function portProbe(answer: 'connect' | 'error') {
+  vi.mocked(connect).mockImplementation(() => {
     const socket = new Socket();
-    const listening = busyPort === undefined ? answer === 'connect' : port === busyPort;
-    queueMicrotask(() => listening ? socket.emit('connect')
+    queueMicrotask(() => answer === 'connect' ? socket.emit('connect')
       : socket.emit('error', new Error('controlled connection refusal')));
     return socket;
-  }) as unknown as typeof connect);
+  });
 }
 
 const psql = vi.mocked(execFileSync);
 const sqlSent = () => psql.mock.calls.map(([, , options]) => String((options as { input: string }).input));
 
-type FakeChild = EventEmitter & { kill: ReturnType<typeof vi.fn> };
-
-/** A child process whose `kill` makes it exit, as a real one does. */
-function killableChild(): FakeChild {
-  const child: FakeChild = Object.assign(new EventEmitter(), { kill: vi.fn(() => { child.emit('exit', 143); }) });
-  return child;
-}
-
-/** Ticket 27: the gateway stub children spawned by `startTestApi`, newest last; each exits when killed. */
-let stubChildren: FakeChild[] = [];
-
-/**
- * Routes `spawn`: the API (`java`) gets `api()`; anything else is the gateway stub (Ticket 27), which gets `stub()` or a
- * fresh killable child.
- */
-function routeSpawn(api: () => unknown, stub: () => FakeChild = killableChild) {
-  vi.mocked(spawn).mockImplementation(((command: string) => {
-    if (command === 'java') return api();
-    const child = stub();
-    stubChildren.push(child);
-    return child;
-  }) as unknown as typeof spawn);
-}
-
-/** The API child: one that exits when killed, or at once when `exitsAtStartup`. */
+/** A child process that exits when killed, or at once when `exitsAtStartup`. */
 function fakeApiProcess(exitsAtStartup: boolean) {
-  routeSpawn(() => {
-    const child = killableChild();
+  vi.mocked(spawn).mockImplementation(() => {
+    const child = Object.assign(new EventEmitter(), { kill: () => child.emit('exit', 143) });
     if (exitsAtStartup) setTimeout(() => child.emit('exit', 1), 0);
-    return child;
+    return child as unknown as ReturnType<typeof spawn>;
   });
 }
 
-/** Spawns `child` as the API (and a killable stub). */
-function apiSpawn(child: EventEmitter) {
-  routeSpawn(() => child);
-}
-
-/** The spawn calls of the API and of the gateway stub. */
-const apiSpawns = () => vi.mocked(spawn).mock.calls.filter(([command]) => command === 'java');
-const stubSpawns = () => vi.mocked(spawn).mock.calls.filter(([command]) => command !== 'java');
-/** The environment the API was spawned with. */
-const apiEnv = () => apiSpawns()[0]?.[2]?.env;
-/** The invocation order of the first API spawn and of the first stub spawn. */
-function spawnOrder(command: 'api' | 'stub'): number {
-  const calls = vi.mocked(spawn).mock.calls;
-  const index = calls.findIndex(([file]) => (file === 'java') === (command === 'api'));
-  return vi.mocked(spawn).mock.invocationCallOrder[index] ?? Number.NaN;
-}
-
-/**
- * The API readiness fetches. `fetch` is routed: the gateway stub's readiness URL answers `stubAnswer` (default `200`), and
- * everything else (the API's readiness) goes to this mock.
- */
-const apiFetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
-let stubAnswer: (init?: RequestInit) => Promise<Response> = () => Promise.resolve(new Response(null, { status: 200 }));
-const stubFetches: string[] = [];
-function routeFetch() {
-  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-    if (String(url).startsWith(gatewayStubUrl)) {
-      stubFetches.push(String(url));
-      return stubAnswer(init);
-    }
-    return apiFetch(String(url), init);
-  }));
-}
-
 /** Stays pending until the supplied request signal actually aborts, as a listener withholding HTTP headers does. */
-function stalledAnswer(signals: AbortSignal[]) {
-  return (_url: string, options?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+function stalledReadiness(): AbortSignal[] {
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal('fetch', vi.fn((_url: string, options?: RequestInit) => new Promise<Response>((_resolve, reject) => {
     const signal = options?.signal;
     if (signal) {
       signals.push(signal);
       signal.addEventListener('abort', () => reject(new Error('controlled readiness abort')), { once: true });
     }
-  });
-}
-
-/** The API readiness stalls as `stalledAnswer` describes; the stub stays ready. */
-function stalledReadiness(): AbortSignal[] {
-  const signals: AbortSignal[] = [];
-  apiFetch.mockImplementation(stalledAnswer(signals));
+  })));
   return signals;
 }
 
@@ -153,12 +84,7 @@ beforeEach(() => {
   vi.mocked(openSync).mockReturnValue(99);
   vi.mocked(readFileSync).mockReturnValue('Started MediWishApplication in 1 second');
   portProbe('error');
-  stubChildren = [];
-  stubFetches.length = 0;
-  stubAnswer = () => Promise.resolve(new Response(null, { status: 200 }));
-  apiFetch.mockImplementation(() => Promise.resolve(new Response(null, { status: 200 })));
-  routeFetch();
-  fakeApiProcess(false);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
 });
 
 afterEach(() => {
@@ -206,7 +132,7 @@ describe('portShift', () => {
     fakeApiProcess(false);
 
     const stop = await startTestApi();
-    const env = apiEnv();
+    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
     expect(env?.SERVER_PORT).toBe(new URL(apiUrl).port);
     expect(env?.APP_CORS_ALLOWED_ORIGINS).toBe(`${frontendUrl},${cachedSiteUrl}`);
     await stop();
@@ -272,14 +198,14 @@ describe('startTestApi', () => {
     databaseAnswers('t');
     vi.mocked(readFileSync).mockReturnValue('Port already in use');
     const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
-    apiSpawn(child);
+    vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
     const pending = startTestApi();
     const failure = expect(pending).rejects.toThrow('The test API exited during startup');
     await vi.advanceTimersByTimeAsync(0);
     const role = process.env[testSchemaVariable];
     const directory = process.env[testStorageVariable];
     const capture = process.env[testNotificationCaptureVariable];
-    expect(apiFetch).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
     child.emit('exit', 1);
     await vi.advanceTimersByTimeAsync(500);
     await failure;
@@ -299,9 +225,9 @@ describe('startTestApi', () => {
     vi.setSystemTime(0);
     databaseAnswers('t');
     const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
-    apiSpawn(child);
+    vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
     let answer: ((response: Response) => void) | undefined;
-    apiFetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; }));
     const pending = startTestApi();
     const failure = expect(pending).rejects.toThrow('The test API exited during startup');
     await vi.advanceTimersByTimeAsync(0);
@@ -342,7 +268,7 @@ describe('startTestApi', () => {
     fakeApiProcess(false);
 
     const stop = await startTestApi();
-    const env = apiEnv();
+    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
     const role = env?.DB_USERNAME;
     expect(role).toMatch(/^mw_browser_[0-9a-f]{12}$/);
     expect(env).toMatchObject({ DB_NAME: 'medi_wish_test', SPRING_PROFILES_ACTIVE: 'test' });
@@ -377,7 +303,7 @@ describe('startTestApi', () => {
     fakeApiProcess(false);
 
     const stop = await startTestApi();
-    const env = apiEnv();
+    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
     const namespace = String(env?.APP_STORAGE_NAMESPACE);
     const capture = process.env[testNotificationCaptureVariable];
     // Ticket 26: `apiEnvironment` drops inherited `APP_*`, so the run sets every notification setting the API needs.
@@ -390,7 +316,7 @@ describe('startTestApi', () => {
     const created = vi.mocked(mkdirSync).mock.calls.findIndex(([directory]) => directory === capture);
     expect(vi.mocked(mkdirSync).mock.calls[created]).toEqual([capture, { recursive: true }]);
     expect(vi.mocked(mkdirSync).mock.invocationCallOrder[created])
-      .toBeLessThan(spawnOrder('api'));
+      .toBeLessThan(vi.mocked(spawn).mock.invocationCallOrder[0] ?? 0);
 
     await stop();
     expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
@@ -402,7 +328,7 @@ describe('startTestApi', () => {
     vi.setSystemTime(0);
     databaseAnswers('t');
     const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
-    apiSpawn(child);
+    vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
     const signals = stalledReadiness();
     const pending = startTestApi();
     const failure = expect(pending).rejects.toThrow('The test API was not ready within 120 seconds');
@@ -443,7 +369,7 @@ describe('startTestApi', () => {
     vi.setSystemTime(0);
     databaseAnswers('t');
     const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
-    apiSpawn(child);
+    vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
     const signals = stalledReadiness();
     const pending = startTestApi();
     const failure = expect(pending).rejects.toThrow('The test API exited during startup');
@@ -478,10 +404,10 @@ describe('startTestApi', () => {
     expect(signals).toHaveLength(1);
     expect(signals[0]?.aborted).toBe(true);
     expect(sqlSent().some((sql) => sql.includes('DROP OWNED'))).toBe(false);
-    apiFetch.mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 200 }));
     await vi.advanceTimersByTimeAsync(500);
     const stop = await pending;
-    expect(apiFetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
     await stop();
   });
@@ -516,7 +442,7 @@ describe('startTestApi', () => {
   ] as const)('drops the run-owned role when %s', async (_, exitsAtStartup, migrated, message) => {
     databaseAnswers(migrated);
     fakeApiProcess(exitsAtStartup);
-    if (exitsAtStartup) apiFetch.mockRejectedValue(new TypeError('connection refused'));
+    if (exitsAtStartup) vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('connection refused')));
 
     await expect(startTestApi()).rejects.toThrow(message);
     expect(sqlSent().at(-1)).toMatch(/DROP OWNED BY mw_browser_[0-9a-f]{12} CASCADE; .* DROP ROLE mw_browser_[0-9a-f]{12};/);
@@ -533,7 +459,7 @@ describe('startTestApi', () => {
       vi.mocked(mkdirSync).mockImplementationOnce(() => undefined).mockImplementationOnce(() => { throw failure; });
     }
     if (stage === 'log') vi.mocked(openSync).mockImplementationOnce(() => { throw failure; });
-    if (stage === 'spawn') routeSpawn(() => { throw failure; });
+    if (stage === 'spawn') vi.mocked(spawn).mockImplementationOnce(() => { throw failure; });
     await expect(startTestApi()).rejects.toThrow(failure);
     expect(sqlSent().at(-1)).toMatch(/DROP ROLE mw_browser_[0-9a-f]{12};/);
     expectDirectoriesRemoved(ownedStorage, ownedCapture);
@@ -571,157 +497,6 @@ describe('startTestApi', () => {
   });
 
 
-});
-
-describe('the payment gateway stub (Ticket 27)', () => {
-  it('runs on port 3119 shifted with the other ports', () => {
-    expect(gatewayStubPort - Number(new URL(frontendUrl).port)).toBe(3119 - 3115);
-    expect(gatewayStubUrl).toBe(`http://127.0.0.1:${gatewayStubPort}`);
-  });
-
-  it('refuses to start while another process holds the stub port, before touching the database', async () => {
-    portProbe('error', gatewayStubPort);
-    await expect(startTestApi()).rejects.toThrow(`${gatewayStubUrl} is already in use; stop that process first`);
-    expect(connect).toHaveBeenCalledWith(gatewayStubPort, '127.0.0.1');
-    expect(psql).not.toHaveBeenCalled();
-    expect(spawn).not.toHaveBeenCalled();
-    expect(mkdirSync).not.toHaveBeenCalled();
-  });
-
-  it('starts the stub as a Node child with the store password, ready before the API is spawned', async () => {
-    databaseAnswers('t');
-    const stop = await startTestApi();
-    expect(stubSpawns()).toHaveLength(1);
-    const [command, args, options] = stubSpawns()[0] ?? [];
-    expect(command).toBe(process.execPath);
-    expect(args).toEqual([expect.stringMatching(/[\\/]tests[\\/]browser[\\/]paymentGatewayStub\.ts$/), String(gatewayStubPort)]);
-    const stubEnv = (options as { env: NodeJS.ProcessEnv; stdio: string }).env;
-    expect((options as { stdio: string }).stdio).toBe('ignore');
-    expect(stubEnv[storePasswordVariable]).toBe(apiEnv()?.APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD);
-    expect(Object.keys(stubEnv).some((key) => /^(APP_|SPRING_|DB_)/i.test(key))).toBe(false);
-    expect(stubFetches).toEqual([`${gatewayStubUrl}${stubControlPaths.calls}`]);
-    expect(spawnOrder('stub')).toBeLessThan(spawnOrder('api'));
-    const stubReady = vi.mocked(fetch).mock.invocationCallOrder[0] ?? Number.NaN;
-    expect(stubReady).toBeLessThan(spawnOrder('api'));
-    await stop();
-  });
-
-  it('points the API payment settings at the stub with random synthetic store values and a 2-second bound', async () => {
-    databaseAnswers('t');
-    const stop = await startTestApi();
-    const env = apiEnv();
-    expect(env).toMatchObject({
-      APP_PAYMENTS_SSLCOMMERZ_BASE_URL: gatewayStubUrl,
-      APP_PAYMENTS_SSLCOMMERZ_GATEWAY_PAGE_ORIGINS: gatewayStubUrl,
-      APP_PAYMENTS_CALLBACK_BASE_URL: apiUrl,
-      APP_PAYMENTS_PROVIDER_TIMEOUT: 'PT2S',
-    });
-    expect(paymentProviderTimeout).toBe('PT2S');
-    expect(env?.APP_PAYMENTS_SSLCOMMERZ_STORE_ID).toMatch(/^mwtest[0-9a-f]{12}$/);
-    expect(env?.APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD).toMatch(/^[0-9a-f]{36}$/);
-    // Workers get the stub origin and the store password for the secret scans; the API never sees the worker variables.
-    expect(process.env[testGatewayUrlVariable]).toBe(gatewayStubUrl);
-    expect(process.env[testGatewayStorePasswordVariable]).toBe(env?.APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD);
-    expect(env?.[testGatewayUrlVariable]).toBeUndefined();
-    expect(env?.[testGatewayStorePasswordVariable]).toBeUndefined();
-    await stop();
-    expect(process.env[testGatewayUrlVariable]).toBeUndefined();
-    expect(process.env[testGatewayStorePasswordVariable]).toBeUndefined();
-  });
-
-  it('draws fresh store values for every run', async () => {
-    databaseAnswers('t');
-    await (await startTestApi())();
-    await (await startTestApi())();
-    const [first, second] = apiSpawns().map(([, , options]) => options?.env);
-    expect(first?.APP_PAYMENTS_SSLCOMMERZ_STORE_ID).not.toBe(second?.APP_PAYMENTS_SSLCOMMERZ_STORE_ID);
-    expect(first?.APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD).not.toBe(second?.APP_PAYMENTS_SSLCOMMERZ_STORE_PASSWORD);
-  });
-
-  it('stops the stub after the API on teardown, before dropping the database objects', async () => {
-    databaseAnswers('t');
-    const api = killableChild();
-    routeSpawn(() => api);
-    const stop = await startTestApi();
-    const stub = stubChildren[0];
-    expect(stub?.kill).not.toHaveBeenCalled();
-    await stop();
-    expect(api.kill).toHaveBeenCalledExactlyOnceWith();
-    expect(stub?.kill).toHaveBeenCalledExactlyOnceWith();
-    const apiKilled = api.kill.mock.invocationCallOrder[0] ?? Number.NaN;
-    const stubKilled = stub?.kill.mock.invocationCallOrder[0] ?? Number.NaN;
-    const dropped = psql.mock.invocationCallOrder.at(-1) ?? Number.NaN;
-    expect(apiKilled).toBeLessThan(stubKilled);
-    expect(stubKilled).toBeLessThan(dropped);
-    expect(sqlSent().at(-1)).toMatch(/DROP ROLE mw_browser_[0-9a-f]{12};/);
-  });
-
-  it('stays importable by plain Node: every relative import names its .ts file', async () => {
-    // `npm run test:integration` and `npm run probe` import testApi.ts with Node's ESM loader (docs page), which needs
-    // explicit extensions; Vitest and Playwright would hide a missing one.
-    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
-    const source = fs.readFileSync(path.join(import.meta.dirname, 'browser', 'testApi.ts'), 'utf8');
-    const relative = [...source.matchAll(/from '(\.[^']*)'/g)].map(([, specifier]) => specifier);
-    expect(relative).toEqual(['./paymentGatewayStub.ts']);
-  });
-
-  it('stops the stub when the API fails to start', async () => {
-    databaseAnswers('t');
-    fakeApiProcess(true);
-    apiFetch.mockRejectedValue(new TypeError('connection refused'));
-    await expect(startTestApi()).rejects.toThrow('The test API exited during startup');
-    expect(stubChildren[0]?.kill).toHaveBeenCalledExactlyOnceWith();
-    expect(process.env[testGatewayUrlVariable]).toBeUndefined();
-    expect(process.env[testGatewayStorePasswordVariable]).toBeUndefined();
-  });
-
-  it('does not spawn the API and cleans up when the stub exits during startup', async () => {
-    databaseAnswers('t');
-    routeSpawn(() => killableChild(), () => {
-      const child = killableChild();
-      setTimeout(() => child.emit('exit', 1), 0);
-      return child;
-    });
-    stubAnswer = () => Promise.reject(new TypeError('connection refused'));
-    await expect(startTestApi()).rejects.toThrow('The payment gateway stub exited during startup');
-    expect(apiSpawns()).toHaveLength(0);
-    expect(stubChildren[0]?.kill).not.toHaveBeenCalled();
-    expect(sqlSent().filter((sql) => sql.includes('DROP OWNED'))).toHaveLength(1);
-    expectDirectoriesRemoved(ownedStorage, ownedCapture);
-    expect(closeSync).toHaveBeenCalledExactlyOnceWith(99);
-    expect(process.env[testSchemaVariable]).toBeUndefined();
-    expect(process.env[testGatewayUrlVariable]).toBeUndefined();
-  });
-
-  it('stops a stub that is never ready within 15 seconds, without spawning the API', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    vi.setSystemTime(0);
-    databaseAnswers('t');
-    const signals: AbortSignal[] = [];
-    stubAnswer = (init) => stalledAnswer(signals)('', init);
-    const pending = startTestApi();
-    const failure = expect(pending).rejects.toThrow('The payment gateway stub was not ready within 15 seconds');
-    await vi.advanceTimersByTimeAsync(15_000);
-    await failure;
-    expect(signals.length).toBeGreaterThan(1);
-    expect(signals.every((signal) => signal.aborted)).toBe(true);
-    expect(stubChildren[0]?.kill).toHaveBeenCalledExactlyOnceWith();
-    expect(apiSpawns()).toHaveLength(0);
-    expect(sqlSent().filter((sql) => sql.includes('DROP OWNED'))).toHaveLength(1);
-    expectDirectoriesRemoved(ownedStorage, ownedCapture);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it('waits for a stub that answers only after a few tries', async () => {
-    databaseAnswers('t');
-    let tries = 0;
-    stubAnswer = () => (++tries < 3 ? Promise.reject(new TypeError('connection refused'))
-      : Promise.resolve(new Response(null, { status: 200 })));
-    const stop = await startTestApi();
-    expect(tries).toBe(3);
-    expect(apiSpawns()).toHaveLength(1);
-    await stop();
-  });
 });
 
 describe('grantRole', () => {

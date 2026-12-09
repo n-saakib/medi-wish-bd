@@ -632,19 +632,6 @@ it.each([
   await expect(operation).rejects.toMatchObject(requestFailed);
 });
 
-it('honours a longer timeout passed to an authenticated request (Ticket 27)', async () => {
-  const { client } = await signedInClient({ '/api/user/me': stalledRoute });
-  vi.useFakeTimers();
-  const settled = vi.fn();
-
-  const operation = client.authenticatedFetch('/api/user/me', { method: 'GET' }, readJson, { timeoutMs: 30_000 });
-  operation.then(settled, settled);
-  await vi.advanceTimersByTimeAsync(29_999);
-  expect(settled).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(1);
-  await expect(operation).rejects.toMatchObject(requestFailed);
-});
-
 it('keeps the access token out of browser storage', async () => {
   let storageCalls = 0;
   const storage = {

@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PlacementOutcomeTest {
     private static final PlacementOutcome.OrderSummary ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
             Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("189.00"), new BigDecimal("6.00"),
-            new BigDecimal("17.25"), new BigDecimal("206.25"), "PLACED", PaymentMethod.COD);
+            new BigDecimal("17.25"), new BigDecimal("206.25"));
 
     // U-B12
     @Test

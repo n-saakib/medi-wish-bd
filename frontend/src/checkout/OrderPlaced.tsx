@@ -13,7 +13,6 @@ import {
   guestCsrfToken, isUnknownOutcome, sendGuestPasswordEmail, type CheckoutAddress, type PlacementResult,
 } from '../lib/checkout';
 import { Alert } from '../shell/Alert';
-import { PayOnline } from './PayOnline';
 
 type Props = {
   result: PlacementResult;
@@ -25,17 +24,13 @@ type Props = {
   cartBefore?: CartQuote | null;
   /** Account only: the address typed for this placement, offered for the address book. Kept only in component state. */
   saveDraft?: CheckoutAddress | null;
-  /**
-   * Where the guest password email (Ticket 32) and the guest payment start (Ticket 27) are sent (injected by tests, as
-   * `CheckoutView`'s); the account payment start goes through the session.
-   */
+  /** Where the guest password email is sent (injected by tests, as `CheckoutView`'s). */
   api?: ApiClientOptions;
 };
 
 /**
  * The "Order placed" view (plan §7.3), shown in place of the checkout form. The guest password of a new guest Order
- * lives only in this component's state: it goes when the page is hidden (`pagehide`) and when the view unmounts. An
- * ONLINE Order (new or replayed; a conflict knows no amount) offers **Pay {total} online** as its one primary action.
+ * lives only in this component's state: it goes when the page is hidden (`pagehide`) and when the view unmounts.
  */
 export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }: Props) {
   const t = useTranslations('checkout');
@@ -57,7 +52,6 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }
   const total = result.kind === 'conflict' ? null : result.order.summary.total;
   const already = result.kind !== 'placed';
   const passwordEmail = result.kind === 'placed' && result.passwordEmail;
-  const online = result.kind !== 'conflict' && result.order.paymentMethod === 'ONLINE';
   const viewCart = cartBefore !== undefined && store.cart !== null && store.cart !== cartBefore && store.cart.lines.length > 0;
 
   // The status line is emptied first so that each copy is announced again, even of the same value.
@@ -79,7 +73,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }
     <main className="container page narrow-s stack">
       <div className="center">
         <h1 tabIndex={-1} ref={heading}>{t('placed')}</h1>
-        {total && !online && <p className="muted">{t('payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
+        {total && <p className="muted">{t('payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
       </div>
       <section className="secret" aria-labelledby="checkout-secret-title">
         <h2 id="checkout-secret-title" className="secret-title mb-0">{t('saveTheseTitle')}</h2>
@@ -104,10 +98,9 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }
         )}
         <p className="small muted mb-0" aria-live="polite">{copied ? t('copied', { label: copied }) : ''}</p>
       </section>
-      {online && total && <PayOnline trackingNumber={trackingNumber} total={total} guest={guest} api={api} />}
       {saveDraft && <SaveAddress draft={saveDraft} />}
       <div className="row placed-actions">
-        <Link className={`btn ${online ? 'btn-secondary' : 'btn-primary'}`} href="/">{t('continueShopping')}</Link>
+        <Link className="btn btn-primary" href="/">{t('continueShopping')}</Link>
         {!guest && <Link className="btn btn-secondary" href="/account/orders">{t('myOrders')}</Link>}
         {viewCart && <Link className="btn btn-secondary" href="/cart">{t('viewCart')}</Link>}
       </div>

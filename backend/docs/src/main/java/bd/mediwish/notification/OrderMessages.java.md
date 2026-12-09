@@ -3,7 +3,3 @@
 Source: [`src/main/java/bd/mediwish/notification/OrderMessages.java`](../../../../../../../src/main/java/bd/mediwish/notification/OrderMessages.java)
 
 Renders `notification.<TYPE>.sms`, `.email.subject` and `.email.body` from `messages.properties` in English. `ORDER_PLACED` passes `{0}` the Tracking Number and `{1}` the total as a 2-decimal string (`29.25`) and requires payment method `COD`, since its text says cash on delivery. `ORDER_CONFIRMED` (Ticket 34) passes only `{0}` the Tracking Number, has no payment dependency and no `.sms` key (email only), so asking for its SMS throws. A missing key, a non-COD Order or a total with more than two decimals throws; the worker records that as `LOCAL_FAILURE`. Nothing rendered is stored. Unit test: [`OrderMessagesTest`](../../../../../test/java/bd/mediwish/notification/OrderMessagesTest.java.md).
-
-## Ticket 27 online payment start
-
-`ORDER_PLACED` for an `ONLINE` Order reads `notification.ORDER_PLACED.online.{sms,email.subject,email.body}` (same facts, "to be paid online"); COD keeps its keys; any other method still throws (`LOCAL_FAILURE`).
