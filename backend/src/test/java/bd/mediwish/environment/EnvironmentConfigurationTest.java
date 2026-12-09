@@ -73,7 +73,7 @@ class EnvironmentConfigurationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"spring.liquibase.url=jdbc:postgresql://other.invalid/other", "spring.liquibase.user=other",
-            "spring.liquibase.password=other", "spring.liquibase.password="})
+            "spring.liquibase.password=other", "spring.liquibase.password=", "spring.liquibase.URL=jdbc:postgresql://other.invalid/other"})
     void aSeparateLiquibaseConnectionIsRefused(String property) {
         refused(withLiquibase(runner).withPropertyValues("app.environment=testing", property),
                 EnvironmentConfiguration.LIQUIBASE_RULE);
