@@ -899,3 +899,11 @@ Optional immediate guest password email (32.T3): an Admin turns the option on at
 | `tests/CheckoutView.test.tsx` | [Checkout view units](tests/CheckoutView.test.tsx.md) — default options route, guest email field |
 | `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — **Email it to me** states |
 | `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — Store settings link |
+
+## Ticket 37 manual Order review acceptance tests
+
+E2E test plan for Admin and Moderator approval or reasoned rejection of Orders that contain requireValidation Products (the **Review** tab, `POST /api/staff/orders/{id}/approve` and `/reject`, the `ORDER_REJECTED` SMS and email), drafted and reviewed on 2026-12-09 against the implementation plan and the owner decisions of 2026-12-09. Cases E2E-37-01–04, 11–16, 20, 21 and 30, API-37-01–03, N-37-01, cross-story tags, and the sanity subset: [ticket-37-e2e.md](ticket-37-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-37-e2e.md` | [ticket-37-e2e.md](ticket-37-e2e.md) — cases, isolation, cross-story map, commands and verification record |
