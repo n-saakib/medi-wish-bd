@@ -38,19 +38,20 @@ export const staffOrderRoutes = {
 export const staffQueuePageSize = 20;
 
 /**
- * The fulfillment statuses a queue item, a detail and a history entry may carry: Ticket 34's two plus `CANCELLED`
- * (Ticket 37 D13: a rejection cancels the whole Order). Not the queue filters: `?status=CANCELLED` stays invalid.
+ * The fulfillment statuses a queue item, a detail and a history entry may carry: Ticket 34's two, `CANCELLED`
+ * (Ticket 37 D13: a rejection cancels the whole Order) and Ticket 40's `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`
+ * (Ticket 40 D1). Not the queue filters: `?status=CANCELLED` and `?status=OUT_FOR_DELIVERY` stay invalid.
  */
-export const staffOrderStatuses = ['PLACED', 'CONFIRMED', 'CANCELLED'] as const;
+export const staffOrderStatuses = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED'] as const;
 export type StaffOrderStatus = typeof staffOrderStatuses[number];
-/** The `status` values the queue accepts (Ticket 37 D12 keeps Ticket 34's two). */
-export const queueStatusFilters = ['PLACED', 'CONFIRMED'] as const;
+/** The `status` values the queue accepts: Ticket 34's two and Ticket 40's Ready tab (Ticket 40 plan 10.2, D19). */
+export const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY'] as const;
 export type QueueStatusFilter = typeof queueStatusFilters[number];
 /**
- * The queue tabs (Ticket 37 V5): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval queue) or `ALL`
- * (neither key). Split from `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
+ * The queue tabs (Ticket 37 V5, Ticket 40 10.2): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval
+ * queue) or `ALL` (neither key). Split from `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
  */
-export const queueFilters = ['PLACED', 'CONFIRMED', 'REVIEW', 'ALL'] as const;
+export const queueFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'REVIEW', 'ALL'] as const;
 export type QueueFilter = typeof queueFilters[number];
 /** The derived Manual Order Review states (Ticket 37 D2, D13). */
 export const reviewStates = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
@@ -65,18 +66,26 @@ export type OrderType = typeof orderTypes[number];
 
 /**
  * The English `staffOrders` strings of plan §7.2–7.3 and §13 as the specs read them, with Ticket 37's Review tab,
- * review chips, `Cancelled` status and history entries (Ticket 37 plan §7.1, §7.2, §7.4).
+ * review chips, `Cancelled` status and history entries (Ticket 37 plan §7.1, §7.2, §7.4), and Ticket 40's Ready tab
+ * and status chips (Ticket 40 plan 10.2, C15). Ticket 40's caption and empty texts are not worded by its plan; the
+ * values here are the test-first proposal T3 aligns with (docs/ticket-40-e2e.md, Deviations).
  */
 export const staffOrdersCopy = {
   /** The `/staff` link and the queue heading. */
   ordersLink: 'Orders',
   title: 'Orders',
   /** In page order (Ticket 37 §7.4: Review between Placed and Confirmed). */
-  tabs: { PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', ALL: 'All' },
-  /** `staffOrders.caption.REVIEW` (Ticket 37 §7.1); the other tabs' captions are Ticket 34's and not pinned. */
-  caption: { REVIEW: 'Orders waiting for review, oldest first' },
+  tabs: { PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready', ALL: 'All' },
+  /**
+   * `staffOrders.caption.REVIEW` (Ticket 37 §7.1) and Ticket 40's `staffOrders.caption.READY_FOR_DELIVERY` (newest
+   * first, 10.2); the other tabs' captions are Ticket 34's and not pinned.
+   */
+  caption: { REVIEW: 'Orders waiting for review, oldest first', READY_FOR_DELIVERY: 'Orders ready for delivery, newest first' },
   columns: ['Order', 'Type', 'Status', 'Review', 'Payment', 'Total'],
-  status: { PLACED: 'Placed', CONFIRMED: 'Confirmed', CANCELLED: 'Cancelled' },
+  status: {
+    PLACED: 'Placed', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready for delivery', OUT_FOR_DELIVERY: 'Out for delivery',
+    CANCELLED: 'Cancelled',
+  },
   /** The queue's Review column; the detail shows no chip for `NOT_REQUIRED` (Ticket 37 §7.2). */
   review: { PENDING: 'Review pending', NOT_REQUIRED: 'Not needed', APPROVED: 'Approved', REJECTED: 'Rejected' },
   type: { GUEST: 'Guest', ACCOUNT: 'Account' },
@@ -86,7 +95,7 @@ export const staffOrdersCopy = {
   next: 'Next',
   empty: {
     PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', REVIEW: 'No orders waiting for review.',
-    ALL: 'No orders yet.',
+    READY_FOR_DELIVERY: 'No orders ready for delivery.', ALL: 'No orders yet.',
   },
   retry: 'Try again',
   meta: (time: string) => `Placed ${time} · Cash on Delivery`,
@@ -127,8 +136,8 @@ export const paymentCellText = /^\s*(Cash on Delivery|COD)\s*$/;
 export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
 export const queueItemKeys = ['id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber'];
 export const staffDetailKeys = [
-  'delivery', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment', 'placedAt', 'review', 'reviews', 'status',
-  'summary', 'trackingNumber', 'version',
+  'assignments', 'delivery', 'deliveryPerson', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment',
+  'placedAt', 'review', 'reviews', 'status', 'summary', 'trackingNumber', 'version',
 ];
 export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'requiresReview', 'saleUnit', 'unitPrice'];
 export const staffSummaryKeys = detailSummaryKeys;
@@ -137,6 +146,11 @@ export const paymentKeys = ['method', 'state'];
 export const historyEntryKeys = ['actor', 'at', 'status'];
 /** One `reviews` entry of the detail (Ticket 37 §4.3, D13). */
 export const reviewEntryKeys = ['actor', 'at', 'contentsRevision', 'decision', 'reason'];
+/** Ticket 40 (§4.3, D19): the detail's `deliveryPerson` when assigned, and one `assignments` entry. */
+export const deliveryPersonKeys = ['eligible', 'username'];
+export const assignmentEntryKeys = ['actor', 'at', 'deliveryPerson'];
+/** The statuses that hold an assignee (Ticket 40 `ck_orders_assignee`). */
+export const assignedStatuses: readonly StaffOrderStatus[] = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'];
 
 /**
  * Keys that never leave the server in the staff projection (D3), at any depth: Ticket 33's `forbiddenOrderKeys`
@@ -161,6 +175,8 @@ export type HistoryEntry = { status: StaffOrderStatus; at: string; actor: string
 export type ReviewEntry = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
 };
+/** Ticket 40 (§4.3): an assignment entry; `deliveryPerson` and `actor` are usernames, null for a deleted user. */
+export type AssignmentEntry = { deliveryPerson: string | null; at: string; actor: string | null };
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: StaffOrderStatus;
   review: ReviewState; payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffLine[];
@@ -169,6 +185,10 @@ export type StaffOrderDetail = {
   history: HistoryEntry[];
   /** Ticket 37: recorded decisions, oldest first; `[]` when none. */
   reviews: ReviewEntry[];
+  /** Ticket 40 (D19): null until assigned; `eligible` is evaluated at read time. */
+  deliveryPerson: { username: string; eligible: boolean } | null;
+  /** Ticket 40 (D19): every assignment, oldest first; `[]` before Mark ready. */
+  assignments: AssignmentEntry[];
   /** Ticket 45 (D9): null for an account Order, exactly `{credentialVersion}` for a guest Order. */
   guestAccess: { credentialVersion: number } | null;
 };
@@ -190,7 +210,10 @@ function expectKeys(value: unknown, keys: string[], what: string): void {
 }
 
 function expectNoForbiddenKeys(body: unknown): void {
-  const found = keysDeep(body).filter((key) => forbiddenStaffOrderKeys.includes(key));
+  // Ticket 40's `deliveryPerson` is exactly `{username, eligible}` (checked by `expectStaffOrderDetail`); its staff
+  // username is the one allowed `username` key, so it is left out of this scan.
+  const scanned = isObject(body) && 'deliveryPerson' in body ? { ...body, deliveryPerson: null } : body;
+  const found = keysDeep(scanned).filter((key) => forbiddenStaffOrderKeys.includes(key));
   expect(found, 'no internal Order or profile field').toEqual([]);
 }
 
@@ -204,9 +227,9 @@ function expectInstant(value: unknown, what: string): void {
  * Asserts a queue body of plan §4.2 and returns it typed: exact keys, `page`, `size: 20`, the item count a consistent
  * count and page give (`min(20, totalItems − page × 20)`, so a page past the end is empty), each item with exact keys,
  * a lower-case UUID, a Tracking Number, known enums, `COD`, a UTC instant and a money total; for a status tab every
- * item has that status, and for the Review tab (Ticket 37 D12) every item is `PLACED` or `CONFIRMED` with review
- * `PENDING`. Sort (D10): Placed and Review `placedAt` ascending with ids ascending on equal `placedAt` strings;
- * Confirmed and All descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or
+ * item has that status, and for the Review tab (Ticket 37 D12, Ticket 40 D6) every item is `PLACED`, `CONFIRMED` or
+ * `READY_FOR_DELIVERY` with review `PENDING`. Sort (D10): Placed and Review `placedAt` ascending with ids ascending on
+ * equal `placedAt` strings; Confirmed, Ready (Ticket 40 10.2) and All descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or
  * 6 fraction digits), ids only on equal strings. No internal key. Pure.
  */
 export function expectQueuePage(body: unknown, options: { page: number; status: QueueFilter }): QueuePage {
@@ -228,7 +251,8 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
     expect(staffOrderStatuses.includes(item.status), `item ${index} status`).toBe(true);
     expect(reviewStates.includes(item.review), `item ${index} review`).toBe(true);
     if (options.status === 'REVIEW') {
-      expect(item.status === 'PLACED' || item.status === 'CONFIRMED', `item ${index} is Placed or Confirmed`).toBe(true);
+      expect(reviewableStatuses.includes(item.status), `item ${index} is Placed, Confirmed or Ready for delivery`)
+        .toBe(true);
       expect(item.review, `item ${index} waits for review`).toBe('PENDING');
     } else if (options.status !== 'ALL') {
       expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
@@ -248,6 +272,12 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
   return view;
 }
 
+/**
+ * The statuses in which a pending review is listed and decided: Ticket 37 D5's `PLACED` and `CONFIRMED`, widened by
+ * Ticket 40 D6 to `READY_FOR_DELIVERY` (approve and reject stay allowed until pickup).
+ */
+export const reviewableStatuses: readonly StaffOrderStatus[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY'];
+
 /** What `expectStaffOrderDetail` pins beyond the stored snapshot. */
 export type DetailExpectation = {
   id?: string; placedAt?: string;
@@ -259,8 +289,8 @@ export type DetailExpectation = {
   /**
    * The expected `version`, read by the caller from SQL `orders.version` (`orderVersion`) at the same moment, because
    * an approval and a contents revision bump it without a transition (Ticket 37 D6, P2). Default: one per
-   * confirmation, one per review decision (a rejection's cancellation shares its decision's bump), exact while no
-   * contents revision was seeded.
+   * confirmation, Mark ready and pickup, one per reassignment (`assignments.length − 1`, Ticket 40 K9), one per review
+   * decision (a rejection's cancellation shares its decision's bump), exact while no contents revision was seeded.
    */
   version?: number;
 };
@@ -288,7 +318,8 @@ function isReviewEntry(value: unknown): boolean {
 }
 
 /**
- * Asserts a staff detail body of plan §4.3 (Ticket 37 §4.3 adds `reviews`) against the database snapshot `stored`
+ * Asserts a staff detail body of plan §4.3 (Ticket 37 §4.3 adds `reviews`, Ticket 40 §4.3 adds `deliveryPerson` and
+ * `assignments`, checked by `expectAssignments`) against the database snapshot `stored`
  * and returns it typed: exact keys at every level; the stored Tracking Number, status, lines (with `genericName` and
  * `requiresReview` from `requireValidation`), totals and delivery snapshot; `orderType` from the stored customer;
  * `review` as `expected.review` (default: derived from the lines, for an Order nobody reviewed), `NOT_REQUIRED`
@@ -297,7 +328,8 @@ function isReviewEntry(value: unknown): boolean {
  * UTF-16 code units, not blank); `REJECTED` exactly when a rejection is recorded, which is then the last entry and
  * matches the `CANCELLED` history entry's time and actor (Ticket 37 D8); `APPROVED` only with an approval and no
  * rejection; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement (`actor` null, `at` =
- * `placedAt`), then at most one `CONFIRMED` and a final `CANCELLED`, as the status says; `version` as
+ * `placedAt`), then `CONFIRMED`, `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY` in order or a final `CANCELLED` before
+ * pickup, as the status says; `version` as
  * `expected.version` (default in `DetailExpectation`); and `guestAccess` (Ticket 45): null for an account Order,
  * exactly `{credentialVersion}` (integer from 1) for a guest Order. No internal key. Pure.
  */
@@ -358,9 +390,16 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expect(detail.history[0], 'the placement entry').toEqual({ status: 'PLACED', at: detail.placedAt, actor: null });
   const transitions = detail.history.slice(1);
   const statuses = transitions.map((entry) => entry.status);
-  const allowed = { PLACED: [[]], CONFIRMED: [['CONFIRMED']], CANCELLED: [['CANCELLED'], ['CONFIRMED', 'CANCELLED']] };
+  const allowed: Record<StaffOrderStatus, string[][]> = {
+    PLACED: [[]],
+    CONFIRMED: [['CONFIRMED']],
+    READY_FOR_DELIVERY: [['CONFIRMED', 'READY_FOR_DELIVERY']],
+    OUT_FOR_DELIVERY: [['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY']],
+    CANCELLED: [['CANCELLED'], ['CONFIRMED', 'CANCELLED'], ['CONFIRMED', 'READY_FOR_DELIVERY', 'CANCELLED']],
+  };
   expect(allowed[detail.status].some((path) => JSON.stringify(path) === JSON.stringify(statuses)),
-    'the transitions lead to the status (at most one CONFIRMED, then a final CANCELLED)').toBe(true);
+    'the transitions lead to the status (Placed → Confirmed → Ready → Out, or a final CANCELLED before pickup)')
+    .toBe(true);
   for (const [index, entry] of transitions.entries()) {
     expect(Date.parse(entry.at) >= Date.parse(detail.placedAt), `transition ${index} is not before the placement`).toBe(true);
     if (index > 0) {
@@ -396,14 +435,60 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
     expect(detail.reviews.some((entry) => entry.decision === 'APPROVED'), 'APPROVED has a recorded approval').toBe(true);
   }
 
+  expectAssignments(detail, transitions);
+
   expect(Number.isInteger(detail.version) && detail.version >= 0, 'version is a non-negative integer').toBe(true);
   const cancelledWithoutRejection = statuses.includes('CANCELLED') && rejections.length === 0 ? 1 : 0;
-  const derived = statuses.filter((status) => status === 'CONFIRMED').length + detail.reviews.length
-    + cancelledWithoutRejection;
+  const counted: string[] = ['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'];
+  const derived = statuses.filter((status) => counted.includes(status)).length + detail.reviews.length
+    + cancelledWithoutRejection + Math.max(0, detail.assignments.length - 1);
   expect(detail.version, expected.version === undefined ? 'version counts the changes' : 'version is orders.version')
     .toBe(expected.version ?? derived);
   expectNoForbiddenKeys(body);
   return detail;
+}
+
+/**
+ * Ticket 40 (§4.3, D19): `deliveryPerson` is null exactly while no assignment exists, else exactly `{username,
+ * eligible}` naming the last assignment's person (unless that user was deleted); `assignments` oldest first, each
+ * with exact keys and a UTC instant not before the previous one; an assignee exactly when the history passed Mark
+ * ready; the first assignment shares the `READY_FOR_DELIVERY` entry's time and actor (one command, one instant). Pure.
+ */
+function expectAssignments(detail: StaffOrderDetail, transitions: HistoryEntry[]): void {
+  expect(Array.isArray(detail.assignments), 'assignments is an array').toBe(true);
+  for (const [index, entry] of detail.assignments.entries()) {
+    expectKeys(entry, assignmentEntryKeys, `assignment ${index}`);
+    expectInstant(entry.at, `assignment ${index} at`);
+    for (const key of ['deliveryPerson', 'actor'] as const) {
+      expect(entry[key] === null || (typeof entry[key] === 'string' && entry[key] !== ''), `assignment ${index} ${key}`)
+        .toBe(true);
+    }
+    if (index > 0) {
+      expect(Date.parse(entry.at) >= Date.parse(detail.assignments[index - 1].at),
+        `assignment ${index} is not older than assignment ${index - 1}`).toBe(true);
+    }
+  }
+  const ready = transitions.find((entry) => entry.status === 'READY_FOR_DELIVERY');
+  expect(detail.assignments.length > 0, 'assignments exist exactly when the Order was marked ready').toBe(ready !== undefined);
+  if (assignedStatuses.includes(detail.status)) {
+    expect(detail.deliveryPerson !== null, 'a Ready or Out-for-delivery Order has a delivery person').toBe(true);
+  }
+  if (detail.assignments.length === 0) {
+    expect(detail.deliveryPerson, 'no delivery person before Mark ready').toBeNull();
+    return;
+  }
+  expect(detail.assignments[0].at === ready!.at && detail.assignments[0].actor === ready!.actor,
+    'the first assignment has the Mark ready entry\'s time and actor').toBe(true);
+  if (detail.deliveryPerson !== null) {
+    expectKeys(detail.deliveryPerson, deliveryPersonKeys, 'deliveryPerson');
+    expect(typeof detail.deliveryPerson.username === 'string' && detail.deliveryPerson.username !== '',
+      'deliveryPerson.username').toBe(true);
+    expect(typeof detail.deliveryPerson.eligible, 'deliveryPerson.eligible is a boolean').toBe('boolean');
+    const last = detail.assignments.at(-1)!.deliveryPerson;
+    if (last !== null) {
+      expect(detail.deliveryPerson.username === last, 'deliveryPerson is the last assignment\'s person').toBe(true);
+    }
+  }
 }
 
 /**
@@ -459,8 +544,8 @@ export async function expectStaffDetailResponse(response: APIResponse | Response
 const pagePattern = /^(0|[1-9][0-9]{0,8})$/;
 
 /**
- * Asserts a queue request's query (`URL.search`) uses only plan §4.2's keys, each at most once: `status` (`PLACED` or
- * `CONFIRMED`), or Ticket 37's `review` (`PENDING` only, never with `status`, D12), and `page`. Returns the tab and
+ * Asserts a queue request's query (`URL.search`) uses only plan §4.2's keys, each at most once: `status` (`PLACED`,
+ * `CONFIRMED` or Ticket 40's `READY_FOR_DELIVERY`), or Ticket 37's `review` (`PENDING` only, never with `status`, D12), and `page`. Returns the tab and
  * page it asks for (`REVIEW` for `review=PENDING`, `ALL` for neither key, page 0 when absent). Pure.
  */
 export function expectQueueQuery(search: string): { status: QueueFilter; page: number } {

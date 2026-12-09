@@ -126,8 +126,8 @@ final class NotificationTestApi {
     private long openWork() throws SQLException {
         return api.database().single("SELECT (SELECT count(*) FROM notification_deliveries "
                 + "WHERE state IN ('PENDING', 'SENDING')) + (SELECT count(*) FROM outbox_events e "
-                + "WHERE e.event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED') AND NOT EXISTS "
-                + "(SELECT 1 FROM notification_deliveries d "
+                + "WHERE e.event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY') "
+                + "AND NOT EXISTS (SELECT 1 FROM notification_deliveries d "
                 + "WHERE d.outbox_event_id = e.id))", Long.class);
     }
 

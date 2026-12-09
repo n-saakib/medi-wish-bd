@@ -956,3 +956,25 @@ E2E test plan for Admin and Moderator approval or reasoned rejection of Orders t
 | `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 37: Cancelled Orders in the Customer projection |
 | `tests/browser/guestTrackingSupport.ts` | [tests/browser/guestTrackingSupport.ts](tests/browser/guestTrackingSupport.ts.md) — Ticket 37: the tracked chip follows the stored status |
 | `tests/guestOrdersSupport.test.ts` | [tests/guestOrdersSupport.test.ts](tests/guestOrdersSupport.test.ts.md) — Ticket 37: bad-item status `SHIPPED` |
+
+## Ticket 40 dispatch acceptance tests
+
+E2E test plan for staff marking a Confirmed Order ready for an eligible DeliveryPerson, changing the delivery person, and the assignee's pickup gated by the current review (`/delivery`, `GET /api/staff/delivery-people`, `POST /api/staff/orders/{id}/ready` and `/assignment`, `GET /api/delivery/orders`, `POST /api/delivery/orders/{id}/pickup`). Cases E2E-40-01–04, 11–15, 20, 21 and 30, API-40-01–03, N-40-01, cross-story tags and the sanity subset: [ticket-40-e2e.md](ticket-40-e2e.md). Written test-first on 2026-12-09; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and E2E-34-05 changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-40-e2e.md` | [ticket-40-e2e.md](ticket-40-e2e.md) — cases, isolation rules, commands, deviations and verification record |
+| `tests/dispatchSupport.test.ts` | [tests/dispatchSupport.test.ts](tests/dispatchSupport.test.ts.md) — unit checks of the dispatch contract, checks, API client, SQL readers and matchers |
+| `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — dispatch contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/dispatchApi.spec.ts` | [tests/browser/dispatchApi.spec.ts](tests/browser/dispatchApi.spec.ts.md) — API-40-01–03, Chrome only |
+| `tests/browser/dispatchPages.spec.ts` | [tests/browser/dispatchPages.spec.ts](tests/browser/dispatchPages.spec.ts.md) — E2E-40-01–04 |
+| `tests/browser/dispatchRegression.spec.ts` | [tests/browser/dispatchRegression.spec.ts](tests/browser/dispatchRegression.spec.ts.md) — E2E-40-11–15 |
+| `tests/browser/dispatchSmoke.spec.ts` | [tests/browser/dispatchSmoke.spec.ts](tests/browser/dispatchSmoke.spec.ts.md) — E2E-40-20 smoke |
+| `tests/browser/dispatchA11y.spec.ts` | [tests/browser/dispatchA11y.spec.ts](tests/browser/dispatchA11y.spec.ts.md) — E2E-40-21 accessibility and layout |
+| `tests/browser/dispatchDemo.spec.ts` | [tests/browser/dispatchDemo.spec.ts](tests/browser/dispatchDemo.spec.ts.md) — E2E-40-30 opt-in demonstration |
+| `tests/deliveryOrders.integration.test.ts` | [Dispatch against the real API](tests/deliveryOrders.integration.test.ts.md) — N-40-01 anonymous `401`, Customer `403`, gated pickup `404`/`409`/`200`/replay `409` |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 40: Ready and Out statuses, Ready tab, `deliveryPerson`, `assignments`, derived version |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 40 unit rows for the Ready tab and dispatch details |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 40: Ready for delivery and Out for delivery |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 40: five customer statuses |
+| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — Ticket 40: E2E-34-05 allows the dispatch controls |

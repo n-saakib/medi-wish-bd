@@ -53,6 +53,9 @@ export const orderHistoryCopy = {
   statusConfirmed: 'Confirmed',
   /** `orders.status.CANCELLED` (Ticket 37 owner OQ4: customers see "Cancelled" only, never the reason or reviewer). */
   statusCancelled: 'Cancelled',
+  /** `orders.status.READY_FOR_DELIVERY` and `.OUT_FOR_DELIVERY` (Ticket 40 D20: status text only, no assignee). */
+  statusReady: 'Ready for delivery',
+  statusOut: 'Out for delivery',
   detailTitle: 'Order details',
   backToOrders: 'My orders',
   cashOnDelivery: 'Cash on Delivery',
@@ -82,15 +85,17 @@ export const forbiddenOrderKeys = [
 ];
 
 /**
- * The fulfillment statuses a Customer projection may carry: `PLACED`, `CONFIRMED` since Ticket 34 (D15) and
- * `CANCELLED` since Ticket 37 (a rejection cancels the Order).
+ * The fulfillment statuses a Customer projection may carry: `PLACED`, `CONFIRMED` since Ticket 34 (D15),
+ * `CANCELLED` since Ticket 37 (a rejection cancels the Order) and `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY` since
+ * Ticket 40 (D20, T33-PREREQ).
  */
-export const customerOrderStatuses = ['PLACED', 'CONFIRMED', 'CANCELLED'] as const;
+export const customerOrderStatuses = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED'] as const;
 export type CustomerOrderStatus = typeof customerOrderStatuses[number];
 
-/** The customer chip text of `status` ("Placed", "Confirmed" or "Cancelled"). */
+/** The customer chip text of `status` ("Placed", "Confirmed", "Ready for delivery", "Out for delivery" or "Cancelled"). */
 export function customerStatusText(status: CustomerOrderStatus): string {
   return { PLACED: orderHistoryCopy.statusPlaced, CONFIRMED: orderHistoryCopy.statusConfirmed,
+    READY_FOR_DELIVERY: orderHistoryCopy.statusReady, OUT_FOR_DELIVERY: orderHistoryCopy.statusOut,
     CANCELLED: orderHistoryCopy.statusCancelled }[status];
 }
 
@@ -152,7 +157,7 @@ export function expectHistoryPage(body: unknown, options: { page: number }): His
     expectKeys(item, historyItemKeys, `item ${index}`);
     expect(lowerUuid.test(item.id), `item ${index} id is a lower-case UUID`).toBe(true);
     expect(trackingNumberPattern.test(item.trackingNumber), `item ${index} Tracking Number format`).toBe(true);
-    expect(customerOrderStatuses.includes(item.status), `item ${index} status is PLACED, CONFIRMED or CANCELLED`).toBe(true);
+    expect(customerOrderStatuses.includes(item.status), `item ${index} status is a customer status`).toBe(true);
     expectInstant(item.placedAt, `item ${index} placedAt`);
     expect(moneyPattern.test(item.total), `item ${index} total is a money string`).toBe(true);
     if (index === 0) continue;

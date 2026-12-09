@@ -8,7 +8,7 @@ import type { ApiSession } from './browser/apiSession';
 import type { StoredOrder } from './browser/checkoutSupport';
 import { forbiddenOrderKeys } from './browser/orderHistorySupport';
 import {
-  acceptedSnapshot, captureNames, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
+  acceptedSnapshot, assignmentEntryKeys, captureNames, deliveryPersonKeys, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
   expectStaffJson, expectStaleAnswer,
   expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
   isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
@@ -54,6 +54,8 @@ const example = {
     { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m' },
   ],
   reviews: [] as unknown[],
+  deliveryPerson: null as unknown,
+  assignments: [] as unknown[],
 };
 const detail = (overrides: Record<string, unknown> = {}) => ({ ...structuredClone(example), ...overrides });
 
@@ -90,10 +92,12 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetAllMocks();
 describe('contract', () => {
   it('keeps the key lists sorted and every projected key out of the forbidden list', () => {
     for (const keys of [queuePageKeys, queueItemKeys, staffDetailKeys, staffLineKeys, staffSummaryKeys, staffDeliveryKeys,
-      paymentKeys, historyEntryKeys, reviewEntryKeys]) {
+      paymentKeys, historyEntryKeys, reviewEntryKeys, assignmentEntryKeys]) {
       expect(keys).toEqual([...keys].sort());
       expect(keys.filter((key) => forbiddenStaffOrderKeys.includes(key))).toEqual([]);
     }
+    // Ticket 40's `deliveryPerson` carries the one allowed staff `username` (D19).
+    expect(deliveryPersonKeys).toEqual(['eligible', 'username']);
     expect(staffQueuePageSize).toBe(20);
   });
 
@@ -129,11 +133,14 @@ describe('contract', () => {
   });
 
   it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
-    expect(queueFilters).toEqual(['PLACED', 'CONFIRMED', 'REVIEW', 'ALL']);
-    expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED']);
+    expect(queueFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'REVIEW', 'ALL']);
+    expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY']);
     expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
     expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
-    expect(Object.keys(staffOrdersCopy.tabs)).toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'ALL']);
+    expect(Object.keys(staffOrdersCopy.tabs)).toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'ALL']);
+    expect(staffOrdersCopy.tabs.READY_FOR_DELIVERY).toBe('Ready');
+    expect(staffOrdersCopy.status.READY_FOR_DELIVERY).toBe('Ready for delivery');
+    expect(staffOrdersCopy.status.OUT_FOR_DELIVERY).toBe('Out for delivery');
     expect(staffOrdersCopy.tabs.REVIEW).toBe('Review');
     expect(staffOrdersCopy.caption.REVIEW).toBe('Orders waiting for review, oldest first');
     expect(staffOrdersCopy.empty.REVIEW).toBe('No orders waiting for review.');
@@ -148,6 +155,7 @@ describe('contract', () => {
     expect(queueQuery('CONFIRMED', 3)).toBe('?status=CONFIRMED&page=3');
     expect(queueQuery('REVIEW', 2)).toBe('?review=PENDING&page=2');
     expect(queueQuery('ALL', 1)).toBe('?page=1');
+    expect(queueQuery('READY_FOR_DELIVERY')).toBe('?status=READY_FOR_DELIVERY&page=0');
   });
 });
 
@@ -199,10 +207,26 @@ describe('expectQueuePage', () => {
       .not.toThrow();
     expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'REVIEW' }), 'ids descending')
       .toThrow();
+    // Ticket 40 D6: a pending review stays listed after Mark ready, until pickup.
+    expect(() => expectQueuePage(queue([item({ status: 'READY_FOR_DELIVERY' })]), { page: 0, status: 'REVIEW' }))
+      .not.toThrow();
     for (const bad of [{ review: 'APPROVED' }, { review: 'REJECTED', status: 'CANCELLED' }, { review: 'NOT_REQUIRED' },
-      { status: 'CANCELLED' }]) {
+      { status: 'CANCELLED' }, { status: 'OUT_FOR_DELIVERY' }]) {
       expect(() => expectQueuePage(queue([item(bad)]), { page: 0, status: 'REVIEW' }), JSON.stringify(bad)).toThrow();
     }
+  });
+
+  it('holds Ticket 40\'s Ready tab to Ready for delivery items, newest first', () => {
+    const ready = (overrides: Record<string, unknown>) => item({ status: 'READY_FOR_DELIVERY', review: 'APPROVED', ...overrides });
+    const older = ready({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+    const newer = ready({ placedAt: '2026-12-08T04:42:10.123456Z' });
+    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'READY_FOR_DELIVERY' })).not.toThrow();
+    expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'READY_FOR_DELIVERY' }), 'oldest first')
+      .toThrow();
+    expect(() => expectQueuePage(queue([item({ status: 'CONFIRMED' })]), { page: 0, status: 'READY_FOR_DELIVERY' }))
+      .toThrow();
+    expect(() => expectQueuePage(queue([ready({ status: 'OUT_FOR_DELIVERY' })]), { page: 0, status: 'ALL' }))
+      .not.toThrow();
   });
 
   it('refuses a wrong page, size, extra key, bad item and a nested forbidden key', () => {
@@ -365,6 +389,70 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
   });
 });
 
+describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
+  const confirmed = example.history[1];
+  const readyAt = '2026-12-08T06:00:00.000001Z';
+  const readyEntry = { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'moderator.m' };
+  const outEntry = { status: 'OUT_FOR_DELIVERY', at: '2026-12-08T07:00:00Z', actor: 'dp.one' };
+  const first = { deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' };
+  const second = { deliveryPerson: 'dp.two', at: '2026-12-08T06:30:00Z', actor: 'admin.a' };
+  const plainStored = (status: string): StoredOrder => ({ ...stored, status,
+    lines: [{ ...stored.lines[0], requireValidation: false }] });
+  const plainLine = { ...example.lines[0], requiresReview: false };
+  const ready = (overrides: Record<string, unknown> = {}) => detail({ status: 'READY_FOR_DELIVERY', review: 'NOT_REQUIRED',
+    version: 2, lines: [plainLine], history: [example.history[0], confirmed, readyEntry],
+    deliveryPerson: { username: 'dp.one', eligible: true }, assignments: [first], ...overrides });
+
+  it('accepts a ready, a reassigned and an out-for-delivery Order with the derived version', () => {
+    expect(expectStaffOrderDetail(ready(), plainStored('READY_FOR_DELIVERY')).deliveryPerson?.username).toBe('dp.one');
+    const reassigned = ready({ version: 3, deliveryPerson: { username: 'dp.two', eligible: false }, assignments: [first, second] });
+    expect(expectStaffOrderDetail(reassigned, plainStored('READY_FOR_DELIVERY')).assignments).toHaveLength(2);
+    const out = ready({ status: 'OUT_FOR_DELIVERY', version: 3, history: [example.history[0], confirmed, readyEntry, outEntry] });
+    expect(expectStaffOrderDetail(out, plainStored('OUT_FOR_DELIVERY')).status).toBe('OUT_FOR_DELIVERY');
+    const cancelledReady = ready({ status: 'CANCELLED', version: 3, deliveryPerson: { username: 'dp.one', eligible: true },
+      history: [example.history[0], confirmed, readyEntry, { status: 'CANCELLED', at: '2026-12-08T06:40:00Z', actor: 'admin.a' }] });
+    expect(() => expectStaffOrderDetail(cancelledReady, plainStored('CANCELLED'))).not.toThrow();
+  });
+
+  it('keeps a deleted user\'s earlier assignment as null and does not scan deliveryPerson.username as a leak', () => {
+    // The current assignee cannot be deleted (no ON DELETE on orders.delivery_person_user_id); an earlier one can.
+    const deleted = ready({ version: 3, deliveryPerson: { username: 'dp.two', eligible: true },
+      assignments: [{ ...first, deliveryPerson: null }, second] });
+    expect(() => expectStaffOrderDetail(deleted, plainStored('READY_FOR_DELIVERY'))).not.toThrow();
+    expect(() => expectStaffOrderDetail(ready({ deliveryPerson: { username: 'dp.one', eligible: true, mobile: '017' } }),
+      plainStored('READY_FOR_DELIVERY')), 'a deliveryPerson profile key').toThrow();
+  });
+
+  it('refuses drift in deliveryPerson, assignments, history order and version', () => {
+    const readyStored = plainStored('READY_FOR_DELIVERY');
+    const cases: [string, unknown][] = [
+      ['a missing assignments key', (() => { const rest: Record<string, unknown> = ready(); delete rest.assignments; return rest; })()],
+      ['a missing deliveryPerson key', (() => { const rest: Record<string, unknown> = ready(); delete rest.deliveryPerson; return rest; })()],
+      ['no assignee on a Ready Order', ready({ deliveryPerson: null })],
+      ['no assignment on a Ready Order', ready({ assignments: [], deliveryPerson: { username: 'dp.one', eligible: true } })],
+      ['another assignee than the last assignment', ready({ deliveryPerson: { username: 'dp.two', eligible: true } })],
+      ['a string eligible', ready({ deliveryPerson: { username: 'dp.one', eligible: 'true' } })],
+      ['an extra assignment key', ready({ assignments: [{ ...first, version: 2 }] })],
+      ['a first assignment at another time', ready({ assignments: [{ ...first, at: '2026-12-08T06:00:01Z' }] })],
+      ['a first assignment by another actor', ready({ assignments: [{ ...first, actor: 'admin.a' }] })],
+      ['assignments out of order', ready({ version: 3, assignments: [first, { ...second, at: '2026-12-08T05:59:00Z' }],
+        deliveryPerson: { username: 'dp.two', eligible: true } })],
+      ['a reassignment without its version bump', ready({ assignments: [first, second],
+        deliveryPerson: { username: 'dp.two', eligible: true } })],
+      ['Ready without Confirmed', ready({ version: 1, history: [example.history[0], readyEntry] })],
+      ['Out without Ready', ready({ status: 'OUT_FOR_DELIVERY', history: [example.history[0], confirmed, outEntry] })],
+      ['an assignee on a Confirmed Order', detail({ deliveryPerson: { username: 'dp.one', eligible: true } })],
+      ['an assignment on a Confirmed Order', detail({ assignments: [first] })],
+    ];
+    for (const [what, body] of cases) {
+      expect(() => expectStaffOrderDetail(body, readyStored), what).toThrow();
+    }
+    expect(() => expectStaffOrderDetail(ready({ status: 'OUT_FOR_DELIVERY', version: 3,
+      history: [example.history[0], confirmed, readyEntry, outEntry, { status: 'CANCELLED', at: '2026-12-08T08:00:00Z',
+        actor: 'admin.a' }] }), plainStored('OUT_FOR_DELIVERY')), 'a cancellation after pickup').toThrow();
+  });
+});
+
 describe('answers and queries', () => {
   it('reads a private staff answer and refuses caching or a cookie', async () => {
     await expect(expectStaffJson(fakeResponse(200, queue([])))).resolves.toEqual(queue([]));
@@ -400,7 +488,8 @@ describe('answers and queries', () => {
   it('accepts only the status or review key and page in a queue request', () => {
     expect(expectQueueQuery('?status=PLACED&page=2')).toEqual({ status: 'PLACED', page: 2 });
     expect(expectQueueQuery('?review=PENDING&page=1')).toEqual({ status: 'REVIEW', page: 1 });
-    for (const bad of ['?status=CANCELLED', '?review=APPROVED', '?review=pending', '?review=PENDING&status=PLACED',
+    expect(expectQueueQuery('?status=READY_FOR_DELIVERY&page=0')).toEqual({ status: 'READY_FOR_DELIVERY', page: 0 });
+    for (const bad of ['?status=CANCELLED', '?status=OUT_FOR_DELIVERY', '?review=APPROVED', '?review=pending', '?review=PENDING&status=PLACED',
       '?review=PENDING&review=PENDING']) {
       expect(() => expectQueueQuery(bad), bad).toThrow();
     }

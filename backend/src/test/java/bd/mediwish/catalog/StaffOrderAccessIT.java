@@ -33,9 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
  * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
- * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly seven routes: Ticket
- * 26's status read, Ticket 34's three, Ticket 45's guest-password command and Ticket 37's approve and reject (V3);
- * reads and confirms leave no Order data in the log (4.6).
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly nine routes: Ticket
+ * 26's status read, Ticket 34's three, Ticket 45's guest-password command, Ticket 37's approve and reject and Ticket
+ * 40's ready and assignment, plus Ticket 40's delivery-people read and two delivery routes (V3); reads and confirms
+ * leave no Order data in the log (4.6).
  */
 @Tag("integration")
 @Tag("regression")
@@ -157,9 +158,11 @@ class StaffOrderAccessIT {
                 "ACCESS_DENIED");
     }
 
-    // IT-34-04: V3 route inventory, Ticket 37 (two review commands, no line-level, upload or customer review route)
+    // IT-34-04: V3 route inventory, Ticket 37 (two review commands, no line-level, upload or customer review route),
+    // Ticket 40 (ready, assignment, the delivery-people read and the two delivery routes; no unassign, no
+    // back-to-Confirmed and no staff pickup route)
     @Test
-    void theStaffOrderRoutesAreExactlyTheSevenKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheNineKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -170,7 +173,19 @@ class StaffOrderAccessIT {
         assertThat(routes).containsExactlyInAnyOrder("POST " + NotificationTestApi.STATUS, "GET " + STAFF_ORDERS,
                 "GET " + STAFF_ORDERS + "/{orderId}", "POST " + STAFF_ORDERS + "/{orderId}/confirm",
                 "POST " + STAFF_ORDERS + "/{orderId}/guest-password", "POST " + STAFF_ORDERS + "/{orderId}/approve",
-                "POST " + STAFF_ORDERS + "/{orderId}/reject");
+                "POST " + STAFF_ORDERS + "/{orderId}/reject", "POST " + STAFF_ORDERS + "/{orderId}/ready",
+                "POST " + STAFF_ORDERS + "/{orderId}/assignment");
+        Set<String> dispatch = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
+                .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
+                .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
+                .flatMap(info -> info.getPatternValues().stream()
+                        .filter(path -> path.startsWith("/api/staff/delivery-people") || path.startsWith("/api/delivery"))
+                        .flatMap(path -> info.getMethodsCondition().getMethods().stream()
+                                .map(method -> method.name() + " " + path)))
+                .collect(Collectors.toSet());
+        assertThat(dispatch).as("Ticket 40: one staff read and the two delivery routes").containsExactlyInAnyOrder(
+                "GET /api/staff/delivery-people", "GET /api/delivery/orders",
+                "POST /api/delivery/orders/{orderId}/pickup");
     }
 
     // IT-34-04: 4.6
