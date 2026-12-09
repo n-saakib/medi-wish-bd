@@ -17,12 +17,20 @@ spring:
       minimum-idle: 0
       connection-timeout: 1000
       validation-timeout: 1000
+      data-source-properties:
+        # Keeps PostgreSQL "Detail: Key (...)=(value)" row values out of exception messages and logs (Ticket 53).
+        "[logServerErrorDetail]": false
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  task:
+    scheduling:
+      pool:
+        # The notification worker and the operational monitor each get a thread: a hung pass cannot silence the check.
+        size: 2
 
 management:
   endpoints:
@@ -30,21 +38,34 @@ management:
       default: none
     web:
       exposure:
-        include: health
+        include: health,metrics
       discovery:
         enabled: false
   endpoint:
     health:
       access: read-only
-      show-details: never
-      show-components: never
+      # Ticket 53: the full body is for Admin and Moderator only (the route rule also requires one of these roles).
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ADMIN,MODERATOR
       probes:
         enabled: true
       group:
+        # The public probes stay minimal for every caller, whatever the root setting.
         liveness:
           include: livenessState
+          show-details: never
+          show-components: never
         readiness:
           include: readinessState,db
+          show-details: never
+          show-components: never
+    metrics:
+      access: read-only
+  health:
+    # No SSL bundle is configured, so the built-in ssl component would only report empty certificate chains.
+    ssl:
+      enabled: false
 
 server:
   tomcat:
@@ -77,6 +98,21 @@ app:
     max-attempts: 5
     retry-base: PT30S
     batch-size: 10
+  monitoring:
+    # Ticket 53. Only whether this process runs the scheduled check; health and metrics are always tracked.
+    enabled: ${APP_MONITORING_ENABLED:true}
+    check-interval: PT1M
+    # Label in alert emails, for example testing or production.
+    environment: ${APP_MONITORING_ENVIRONMENT:unnamed}
+    # Comma list of alert email addresses; empty sends no email (alerts are still shown in health and logged).
+    alert-recipients: ${APP_MONITORING_ALERT_RECIPIENTS:}
+    # Placeholder thresholds, not production values. worker-stall-after must exceed 2 x lease + poll-interval
+    # (PT4M5S by default), so a longer APP_NOTIFICATIONS_POLL_INTERVAL needs a longer worker-stall-after.
+    worker-stall-after: ${APP_MONITORING_WORKER_STALL_AFTER:PT5M}
+    pending-age-alert: PT15M
+    exhausted-window: PT1H
+    # 5xx answers outside /actuator per check interval.
+    http-server-errors-alert: 10
   guest-orders:
     # How long a successful Tracking Number + password lookup grants access to that one guest Order.
     access-lifetime: ${APP_GUEST_ORDERS_ACCESS_LIFETIME:PT30M}

@@ -920,6 +920,18 @@ Optional immediate guest password email (32.T3): an Admin turns the option on at
 | `tests/OrderPlaced.test.tsx` | [Order placed units](tests/OrderPlaced.test.tsx.md) — **Email it to me** states |
 | `tests/StaffHome.test.ts` | [Staff home units](tests/StaffHome.test.ts.md) — Store settings link |
 
+## Ticket 53 health signals acceptance tests
+
+Frontend tests for the 53.T3 consumer of the staff diagnostics (Admin and Moderator, owner decision 2026-12-09) (`GET /actuator/health`, `GET /actuator/metrics/{name}`), written test-first on 2026-12-09; T3 adds the consumer `tests/operationalSignals.ts`. `src/lib/health.ts` and `tools/health-probe.ts` stay public-only and unchanged.
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/operationalSignals.ts` | [Operational signals consumer](tests/operationalSignals.ts.md) — 53.T3 `readOperationalHealth`, `readMetric` |
+| `tests/operationalSignals.test.ts` | [Operational signals consumer units](tests/operationalSignals.test.ts.md) — U-53-F1 |
+| `tests/operationalSignals.integration.test.ts` | [Operational signals against the real API](tests/operationalSignals.integration.test.ts.md) — N-53-01, S-53-04 with `npm run probe` |
+
+Verification on 2026-12-09, revision `2105b4f` (test cluster 55433): `npm run verify` passed (lint, typecheck, 105 unit files / 2658 tests including U-53-F1, build). Under the test API (`tests/browser/testApi.ts`, ports 18115/3115), `npm run test:integration` passed 25 files / 44 tests including N-53-01 and `npm run probe` reported `{"liveness":"up","readiness":"up"}`; `npx playwright test --grep @smoke --project chrome` passed 29. In-app browser: anonymous `/actuator/health/liveness` and `/readiness` return `{"status":"UP"}` only; `/actuator/health`, `/actuator/metrics` and `/actuator/env` return `401`.
+
 ## Ticket 37 manual Order review acceptance tests
 
 E2E test plan for Admin and Moderator approval or reasoned rejection of Orders that contain requireValidation Products (the **Review** tab, `POST /api/staff/orders/{id}/approve` and `/reject`, the `ORDER_REJECTED` SMS and email), drafted and reviewed on 2026-12-09 against the implementation plan and the owner decisions of 2026-12-09. Cases E2E-37-01–04, 11–16, 20, 21 and 30, API-37-01–03, N-37-01, cross-story tags, and the sanity subset: [ticket-37-e2e.md](ticket-37-e2e.md). The specs, helpers and N-37-01 were written test-first on 2026-12-09; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, `guestTrackingSupport.ts` and their unit tests changed with them.

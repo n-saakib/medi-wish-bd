@@ -469,6 +469,10 @@ Changeset `045-guest-password-regeneration` creates `guest_password_regeneration
 
 Changeset `032-guest-password-email` (after 045 in the file) adds the single-row `store_settings` (`guest_password_email_enabled`, default false, with `updated_at` and `updated_by`), the nullable `orders.guest_email` (guest Orders only, `ck_orders_guest_email`) and `guest_password_emails`, one nonsecret outcome row per send command: Order FK, credential version, unique 20-symbol message id, state `SENDING`/`SENT`/`FAILED`/`UNKNOWN` with `completed_at` null exactly while `SENDING`, time and request id; index on `order_id`. It holds no recipient, text, password or hash. Existing rows are kept with `guest_email` null. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md#ticket-32-guest-password-email-032).
 
+## Ticket 53 operational monitoring
+
+No schema change. The operations check reads `notification_deliveries` and `outbox_events` read-only through `NotificationRepository.backlog` (one statement of four scalar subqueries, in a read-only `READ_COMMITTED` transaction, once per `check-interval`): oldest due `PENDING` row, oldest expired `SENDING` lease, oldest known-type event without delivery rows, and the count of `FAILED`/`UNKNOWN` rows updated within `exhausted-window` (expected outcomes `REJECTED` and `NO_RECIPIENT` excluded). It writes nothing; alert episodes live in memory only. The Hikari data source sets `logServerErrorDetail=false`, so PostgreSQL error details (such as a duplicated unique value) stay out of exception messages and logs.
+
 ## Ticket 37 manual review
 
 Changeset `037-manual-order-review`; column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).

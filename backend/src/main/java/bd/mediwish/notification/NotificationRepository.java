@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -82,6 +83,25 @@ class NotificationRepository {
             LEFT JOIN notification_deliveries d ON d.outbox_event_id = e.id
             WHERE o.tracking_number = :trackingNumber
             ORDER BY e.created_at, e.id, CASE d.channel WHEN 'SMS' THEN 0 ELSE 1 END
+            """;
+
+    /**
+     * Ticket 53 backlog, one read-only statement: the oldest due {@code PENDING} time, the oldest expired lease, the
+     * oldest known-type event without deliveries, and the recent terminal failures that are service faults (a
+     * {@code REJECTED} or {@code NO_RECIPIENT} outcome concerns one recipient, not the service).
+     */
+    private static final String BACKLOG = """
+            SELECT
+                (SELECT min(next_attempt_at) FROM notification_deliveries
+                 WHERE state = 'PENDING' AND next_attempt_at <= :now),
+                (SELECT min(claimed_until) FROM notification_deliveries
+                 WHERE state = 'SENDING' AND claimed_until < :now),
+                (SELECT min(e.created_at) FROM outbox_events e
+                 WHERE e.event_type IN (:types) AND e.created_at <= :now
+                   AND NOT EXISTS (SELECT 1 FROM notification_deliveries d WHERE d.outbox_event_id = e.id)),
+                (SELECT count(*) FROM notification_deliveries
+                 WHERE state IN ('FAILED', 'UNKNOWN') AND outcome NOT IN ('REJECTED', 'NO_RECIPIENT')
+                   AND updated_at > :exhaustedSince)
             """;
 
     private final EntityManager entities;
@@ -174,6 +194,19 @@ class NotificationRepository {
                 .stream().map(row -> new StatusRow((UUID) row[0], (String) row[1], (Instant) row[2],
                         (String) row[3], (String) row[4], row[5] == null ? 0 : number(row[5]), (String) row[6],
                         (Instant) row[7], (Instant) row[8])).toList();
+    }
+
+    /** The {@link #BACKLOG} read at {@code now}: each stage's age, and the exhausted count after {@code exhaustedSince}. */
+    NotificationSignals.Backlog backlog(Instant now, Instant exhaustedSince) {
+        List<String> types = Arrays.stream(NotificationEventType.values()).map(Enum::name).toList();
+        Object[] row = (Object[]) entities.createNativeQuery(BACKLOG).setParameter("now", now)
+                .setParameter("types", types).setParameter("exhaustedSince", exhaustedSince).getSingleResult();
+        return new NotificationSignals.Backlog(age((Instant) row[0], now), age((Instant) row[1], now),
+                age((Instant) row[2], now), ((Number) row[3]).longValue());
+    }
+
+    private static Duration age(Instant since, Instant now) {
+        return since == null ? null : Duration.between(since, now);
     }
 
     private static List<Object[]> rows(List<?> results) {

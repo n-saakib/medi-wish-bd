@@ -813,6 +813,38 @@ Changed for Ticket 32: [CheckoutController](src/main/java/bd/mediwish/order/Chec
 
 Verification: not recorded in this page; see the Ticket 32 resolution.
 
+## Ticket 53: health signal tests
+
+Backend tests for Ticket 53, written test-first on 2026-12-09 (E2E plan in the Ticket 53 drafts): worker heartbeat and failure counters, the operations monitor and its alert emails, and Admin/Moderator-only diagnostics. ITs drive `OperationalMonitor.runOnce(now)` and `NotificationWorker.runOnce(now)` with explicit instants. Security alerts are deferred to Ticket 63.
+
+| Area | Mirror |
+| --- | --- |
+| Unit U-53-01 to U-53-04 | [`AlertRulesTest.java.md`](src/test/java/bd/mediwish/monitoring/AlertRulesTest.java.md), [`AlertBookTest.java.md`](src/test/java/bd/mediwish/monitoring/AlertBookTest.java.md), [`AlertMessagesTest.java.md`](src/test/java/bd/mediwish/monitoring/AlertMessagesTest.java.md), [`MonitoringConfigurationTest.java.md`](src/test/java/bd/mediwish/monitoring/MonitoringConfigurationTest.java.md) |
+| Unit U-53-05 to U-53-10 | [`OperationalMonitorTest.java.md`](src/test/java/bd/mediwish/monitoring/OperationalMonitorTest.java.md), [`NotificationSignalsTest.java.md`](src/test/java/bd/mediwish/notification/NotificationSignalsTest.java.md), [`OperationsHealthIndicatorTest.java.md`](src/test/java/bd/mediwish/monitoring/OperationsHealthIndicatorTest.java.md), [`OperationsSecurityTest.java.md`](src/test/java/bd/mediwish/web/OperationsSecurityTest.java.md) |
+| Shared IT helper | [`MonitoringTestApi.java.md`](src/test/java/bd/mediwish/catalog/MonitoringTestApi.java.md) |
+| IT-53-01 to IT-53-05, R-53-01, R-53-06, CT-53-02, S-53-02 | [`OperationalSignalsIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsIT.java.md) |
+| IT-53-06 to IT-53-08, CT-53-03 | [`OperationalAlertIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalAlertIT.java.md) |
+| IT-53-09, IT-53-10 privacy | [`DiagnosticsPrivacyIT.java.md`](src/test/java/bd/mediwish/catalog/DiagnosticsPrivacyIT.java.md) |
+| IT-53-11, R-53-02, S-53-03 access | [`DiagnosticsAccessIT.java.md`](src/test/java/bd/mediwish/health/DiagnosticsAccessIT.java.md) |
+| IT-53-12 performance | [`OperationalSignalsPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/OperationalSignalsPerformanceIT.java.md) |
+
+Changed for Ticket 53 (sections appended to the existing mirrors): [TestDatabase](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (monitor off), [NotificationWorkerTest](src/test/java/bd/mediwish/notification/NotificationWorkerTest.java.md) (U-53-08 heartbeat and counters) and [ConfigurationIT](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) (R-53-05, CT-53-04). `HealthIT` is unchanged (R-53-03, S-53-01, CT-53-01).
+
+## Ticket 53: health signals
+
+Operational monitoring in the new `bd.mediwish.monitoring` feature package, worker signals in `notification`, and Admin/Moderator-only Actuator diagnostics (implementation plan in the Ticket 53 drafts; T1 evidence `53.T1-contract-evidence.md` there). No schema change. Boundary: [code-architecture](code-architecture.md#ticket-53-operational-monitoring); read-only tables: [db-architecture](db-architecture.md#ticket-53-operational-monitoring).
+
+| Area | Mirror |
+| --- | --- |
+| Alerts and rules | [`OperationalAlert.java.md`](src/main/java/bd/mediwish/monitoring/OperationalAlert.java.md), [`AlertRules.java.md`](src/main/java/bd/mediwish/monitoring/AlertRules.java.md), [`AlertBook.java.md`](src/main/java/bd/mediwish/monitoring/AlertBook.java.md), [`AlertMessages.java.md`](src/main/java/bd/mediwish/monitoring/AlertMessages.java.md) |
+| Check and health | [`OperationalMonitor.java.md`](src/main/java/bd/mediwish/monitoring/OperationalMonitor.java.md), [`OperationsHealthIndicator.java.md`](src/main/java/bd/mediwish/monitoring/OperationsHealthIndicator.java.md) |
+| Configuration | [`MonitoringProperties.java.md`](src/main/java/bd/mediwish/monitoring/MonitoringProperties.java.md), [`MonitoringConfiguration.java.md`](src/main/java/bd/mediwish/monitoring/MonitoringConfiguration.java.md) |
+| Worker signals | [`NotificationSignals.java.md`](src/main/java/bd/mediwish/notification/NotificationSignals.java.md) |
+
+Changed for Ticket 53 (sections appended to the existing mirrors): [NotificationWorker](src/main/java/bd/mediwish/notification/NotificationWorker.java.md) (heartbeat and failure counter), [NotificationRepository](src/main/java/bd/mediwish/notification/NotificationRepository.java.md) (`backlog`), [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`OPERATIONS_DIAGNOSTICS`), [application.yaml](src/main/resources/application.yaml.md) (Actuator, `logServerErrorDetail`, scheduler pool, `app.monitoring`), [messages.properties](src/main/resources/messages.properties.md) (alert email text) and [.env.example](.env.example.md) (`APP_MONITORING_*`). Test change: [DiagnosticsPrivacyIT](src/test/java/bd/mediwish/catalog/DiagnosticsPrivacyIT.java.md) now expects `204` from the guest lookup (the Ticket 30 contract), not `200`. New log lines: `monitoring.signals.failed exception=<class>`, `monitoring.alert state=<state> alert=<name> routed=<bool>` and `monitoring.alert.email.failed alert=<name> result=<result>`.
+
+Verification on 2026-12-09, revision `c481f66` (code as at `2105b4f`; offline Maven from `backend/`, test cluster on port 55433 with a throwaway `TEST_DB_*` role, dropped afterwards): `.\mvnw.cmd -o test` passed 1736 unit tests, 0 failed. `.\mvnw.cmd -o verify "-Dit.test=OperationalSignalsIT,OperationalAlertIT,DiagnosticsPrivacyIT,OperationalSignalsPerformanceIT,DiagnosticsAccessIT,ConfigurationIT,HealthIT,*Notification*IT,ManualReviewSecurityIT,ManualReviewIT,StaffCategoryIT" "-Dtest=NoSuchUnitTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dfailsafe.failIfNoSpecifiedTests=false"` passed 120 integration tests on `28de4e4`, 0 failed, 0 skipped; after the review round 3 fixes `OperationalSignalsIT` (11, with the HTTP gauge values) and `ConfigurationIT` (23) passed again with `MonitoringConfigurationTest` (8). Frontend checks are recorded in the [frontend index](../../frontend/docs/index.md). Not run: the full `verify` suite (focused runs only).
+
 ## Ticket 37: manual Order review
 
 Moderator and Admin approval or rejection of Orders with a line requiring validation (implementation plan T2, T4 to T7 backend), on the Ticket 34 staff classes, with changeset `037-manual-order-review` and the `ORDER_REJECTED` notice. Boundary: [code-architecture](code-architecture.md#ticket-37-manual-order-review); data: [db-architecture](db-architecture.md#ticket-37-manual-review).

@@ -1,0 +1,5 @@
+# `MonitoringTestApi.java`
+
+Source: [`src/test/java/bd/mediwish/catalog/MonitoringTestApi.java`](../../../../../../../src/test/java/bd/mediwish/catalog/MonitoringTestApi.java)
+
+Ticket 53 IT helper. `start(overrides)` gives one own application per alert-asserting case (fresh schema and alert book) with the controlled providers and an Admin actor, restarting with the overrides when present; `restart(changes)` keeps the schema and resets the discount calendar. It drives `OperationalMonitor.runOnce(now)` at explicit instants (`check`), waits up to 15 s for the startup worker heartbeat (`awaitLastPass`) and for a recorded `5xx` (`awaitServerErrors`), both through the shared 50 ms poll `awaitUntil(condition, label)`, reads the Admin health body and its `operations` component, filters alert emails (EMAIL calls whose text starts `Alert: `), builds a proxied datasource URL, reads stored timestamps, and fails one DB-backed search while all four pool connections are held (`underPoolPressure`, liveness checked meanwhile). `STALL` = worker enabled, poll interval `PT1H`, `worker-stall-after=PT2H`.

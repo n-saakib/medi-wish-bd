@@ -11,3 +11,7 @@ The durable delivery loop. `runOnce(now)` truncates `now` to microseconds, then 
 Outcomes: a missing email is `NO_RECIPIENT` without a send; a missing fact or render failure is `LOCAL_FAILURE`; a gateway exception or `null` is `PROVIDER_UNKNOWN`. A `DataAccessException`/`TransactionException` on the facts read records nothing: the row stays `SENDING` and lease recovery retries it. Any other runtime failure of the facts read also records nothing and logs `step=deliver`; the next claim goes on. A late record (0 rows) is ignored.
 
 A failing step logs only `notification.worker.failed step=<recover|fan-out|claim|facts|deliver|record> error=<exception class>` and the pass continues; no Tracking Number, recipient or text is logged. `poll()` is `@Scheduled(fixedDelayString = "${app.notifications.poll-interval}")` and calls `runOnce(clock.instant())` only when `worker-enabled`. Overlapping workers in one or more processes claim disjoint rows. Unit test: [`NotificationWorkerTest`](../../../../../test/java/bd/mediwish/notification/NotificationWorkerTest.java.md).
+
+## Ticket 53 health signals
+
+`runOnce(now)` reports every pass to [`NotificationSignals`](NotificationSignals.java.md) in a `finally` block (`passCompleted(now)`), so the heartbeat advances even when a step fails; a failing step also increments `mediwish.notifications.worker.failures{step}`. The log line is unchanged. A disabled worker never runs a pass, so its heartbeat stays empty.

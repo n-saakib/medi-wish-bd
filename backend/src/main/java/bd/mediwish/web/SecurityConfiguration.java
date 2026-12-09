@@ -152,6 +152,14 @@ class SecurityConfiguration {
     static final RequestMatcher ADMIN_STORE_SETTINGS_COMMAND =
             route(HttpMethod.PUT, "/api/admin/settings/guest-password-email");
     /**
+     * Ticket 53 protected diagnostics (Admin and Moderator): the full health body and the metrics endpoint. The public
+     * probes and every other {@code /actuator/**} path stay outside it.
+     */
+    static final RequestMatcher OPERATIONS_DIAGNOSTICS = new OrRequestMatcher(
+            route(HttpMethod.GET, "/actuator/health"),
+            route(HttpMethod.GET, "/actuator/metrics"),
+            route(HttpMethod.GET, "/actuator/metrics/{name}"));
+    /**
      * Bearer-only commands need no CSRF cookie (a cross-site page cannot send the in-memory token); their JSON bodies
      * stay bounded.
      */
@@ -164,7 +172,8 @@ class SecurityConfiguration {
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_READS, STAFF_ORDER_CONFIRM,
-            STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND);
+            STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND,
+            OPERATIONS_DIAGNOSTICS);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -264,6 +273,8 @@ class SecurityConfiguration {
                         .requestMatchers(STAFF_ORDER_NOTIFICATION_STATUS).hasRole("MODERATOR")
                         .requestMatchers(STAFF_ORDER_READS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
                                 STAFF_GUEST_PASSWORD).hasRole("MODERATOR")
+                        // Actuator's own health roles (ADMIN,MODERATOR) gate the details as a second check.
+                        .requestMatchers(OPERATIONS_DIAGNOSTICS).hasAnyRole("ADMIN", "MODERATOR")
                         .anyRequest().denyAll())
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint((request, response, exception) -> {
