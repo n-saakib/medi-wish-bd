@@ -81,8 +81,9 @@ class GuestOrderSearchMigrationIT {
     }
 
     private static long indexCount(TestDatabase db, List<String> tables) throws SQLException {
-        return db.query("SELECT tablename FROM pg_indexes WHERE schemaname = ?", r -> r.getString(1), db.schema())
-                .stream().filter(tables::contains).count();
+        // Ticket 40's changeset 040 runs after 044 and adds ix_orders_delivery_person to an existing table.
+        return db.query("SELECT tablename FROM pg_indexes WHERE schemaname = ? AND indexname <> ?",
+                r -> r.getString(1), db.schema(), "ix_orders_delivery_person").stream().filter(tables::contains).count();
     }
 
     /**

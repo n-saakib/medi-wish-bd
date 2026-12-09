@@ -21,8 +21,8 @@ Covered by `StaffOrderServiceTest` (U-B3) and the `ManualReview*IT` classes.
 Ticket 40:
 
 - The constructor takes `UserRepository`. `REVIEWABLE` adds `READY_FOR_DELIVERY`, so approve and reject also work while Ready (D6); a rejection while Ready moves `READY_FOR_DELIVERY -> CANCELLED` and keeps the assignee.
-- `ready(orderId, version, deliveryPersonId, actorId)`: one `READ_COMMITTED` transaction. Lock order `orders` then `users`: `lockForReview` (absent `404`), then `findByIdForShare(target)`. `DispatchRules.ready` refuses a wrong version, a non-`CONFIRMED` status or an ineligible/unknown target with `409` and nothing written. Otherwise `markReady`, one `order_assignments` row and one `CONFIRMED -> READY_FOR_DELIVERY` status change at one instant with the MDC `requestId`; no outbox row (OD6) and no review check. Re-reads the detail.
-- `reassign(...)`: the same shape for a Ready Order with another eligible person (also the repair after the assignee became ineligible); the version bump and one assignment row, no status change, no notice.
+- `ready(orderId, version, deliveryPersonId, actorId)`: one `READ_COMMITTED` transaction. Lock order `orders` then `users`: `lockForReview` (absent `404`), then `DispatchRules.ready` refuses a wrong version or a non-`CONFIRMED` status with `409` before the target is read, so a stale request never waits on a `users` row; only then `findByIdForShare(target)` refuses an ineligible/unknown target with `409`. Nothing is written on any refusal. Otherwise `markReady`, one `order_assignments` row and one `CONFIRMED -> READY_FOR_DELIVERY` status change at one instant with the MDC `requestId`; no outbox row (OD6) and no review check. Re-reads the detail.
+- `reassign(...)`: the same shape and check order for a Ready Order with another eligible person (also the repair after the assignee became ineligible); the version bump and one assignment row, no status change, no notice.
 - `deliveryPeople()`: read-only; at most `DELIVERY_PEOPLE_LIMIT = 200`.
 - `read` adds the assignments, so the detail costs five statements.
 

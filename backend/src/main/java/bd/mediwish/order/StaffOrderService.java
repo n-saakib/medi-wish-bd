@@ -128,8 +128,9 @@ class StaffOrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail ready(UUID orderId, long version, UUID deliveryPersonId, UUID actorId) {
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
-        if (DispatchRules.ready(locked.status(), locked.version(), version, eligible(deliveryPersonId))
-                != DispatchRules.Outcome.OK) throw new StaleUpdateException();
+        // Version and status first, so a stale request never waits on the target's users row (plan section 5).
+        if (DispatchRules.ready(locked.status(), locked.version(), version, true) != DispatchRules.Outcome.OK
+                || !eligible(deliveryPersonId)) throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         String requestId = MDC.get("requestId");
         orders.markReady(orderId, deliveryPersonId);
@@ -147,9 +148,9 @@ class StaffOrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail reassign(UUID orderId, long version, UUID deliveryPersonId, UUID actorId) {
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
-        if (DispatchRules.reassign(locked.status(), locked.version(), version, eligible(deliveryPersonId),
-                deliveryPersonId.equals(locked.deliveryPersonId())) != DispatchRules.Outcome.OK)
-            throw new StaleUpdateException();
+        if (DispatchRules.reassign(locked.status(), locked.version(), version, true,
+                deliveryPersonId.equals(locked.deliveryPersonId())) != DispatchRules.Outcome.OK
+                || !eligible(deliveryPersonId)) throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.reassign(orderId, deliveryPersonId);
         orders.insertAssignment(UUID.randomUUID(), orderId, deliveryPersonId, version + 1, actorId, now,

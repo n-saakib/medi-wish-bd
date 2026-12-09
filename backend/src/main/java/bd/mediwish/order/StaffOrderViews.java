@@ -126,7 +126,8 @@ final class StaffOrderViews {
         return new OrderDetail(header.id(), header.trackingNumber(), header.version(), typeOf(header.guest()),
                 header.status(), review.name(), Payment.of(header.paymentMethod()), header.placedAt().toString(),
                 List.copyOf(lines), header.summary(), header.delivery(), List.copyOf(history), List.copyOf(reviews),
-                header.deliveryPerson(), List.copyOf(assignments), header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
+                header.deliveryPerson(), List.copyOf(assignments),
+                header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
     }
 
     private static String typeOf(boolean guest) {

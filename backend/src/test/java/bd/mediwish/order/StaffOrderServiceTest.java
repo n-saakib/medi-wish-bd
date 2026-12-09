@@ -352,6 +352,21 @@ class StaffOrderServiceTest {
         verify(orders, never()).header(any());
     }
 
+    // Ticket 40 implementation review r1 L1
+    @Test
+    void aStaleVersionOrStatusIsRefusedBeforeTheTargetIsRead() {
+        var person = UUID.randomUUID();
+        lockForReview("CONFIRMED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.ready(id, 2, person, actor)).isInstanceOf(StaleUpdateException.class);
+        lockForReview("PLACED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.ready(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+        lockForReview("READY_FOR_DELIVERY", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.reassign(id, 2, person, actor)).isInstanceOf(StaleUpdateException.class);
+        lockForReview("CONFIRMED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.reassign(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+        verifyNoMoreInteractions(users);
+    }
+
     // Ticket 40
     @Test
     void dispatchCommandsOnAnAbsentOrderAreNotFoundBeforeTheTargetIsRead() {

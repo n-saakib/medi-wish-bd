@@ -1,11 +1,10 @@
 package bd.mediwish.order;
 
+import bd.mediwish.user.AccountState;
+import bd.mediwish.user.UserRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
-
-import bd.mediwish.user.AccountState;
-import bd.mediwish.user.UserRole;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -154,7 +153,6 @@ class StaffOrderRepository {
      * assignee ({@code null} until ready).
      */
     record ReviewLock(String status, long version, int contentsRevision, UUID deliveryPersonId) {}
-
 
     /**
      * The Review queue when {@code reviewPending}, else Orders with {@code status}, or all Orders when it is
