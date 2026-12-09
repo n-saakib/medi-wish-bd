@@ -19,3 +19,7 @@ Sign out disables the button while pending. The provider clears the session whet
 Ticket 12 adds the secondary Addresses link to /account/addresses next to Edit profile. Both are visible for the loaded caller account, including staff own accounts.
 
 Ticket 33 adds a third secondary link, **My orders** (`account.orders`), to `/account/orders` before Edit profile and Addresses.
+
+## Ticket 40
+
+A profile whose role is exactly `DELIVERY_PERSON` gets **My deliveries** (`/delivery`, `btn btn-primary`) first in the links row; every other role sees the unchanged secondary links. Covered by [`tests/AccountSummary.test.ts`](../../tests/AccountSummary.test.ts.md).

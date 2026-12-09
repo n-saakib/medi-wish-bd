@@ -11,3 +11,8 @@ Pure parsing of the Ticket 34 inputs (contract 4.2 to 4.4, D10, D12):
 Covered by `StaffOrderRequestsTest` (U-B1).
 
 Ticket 37: the queue key `review` (only `PENDING`, never with `status`); `approveVersion` (exactly `version`); `reject` (exactly `version` and `reason`; the reason is a string, stripped with `String.strip()`, 1 to 500 UTF-16 code units, no control character except line feed, D10; no unpaired UTF-16 surrogate, which PgJDBC would store as `?`). `Reject.toString()` omits the reason.
+
+Ticket 40:
+
+- `STATUSES` adds `READY_FOR_DELIVERY` for the staff queue filter.
+- `dispatch(body)`: the ready and assignment body, exactly `{"version": n, "deliveryPersonId": "<uuid>"}`; the version as in confirm, the id a JSON string holding a lower-case canonical UUID. Anything else is `400`. Returns `Dispatch(version, deliveryPersonId)`.

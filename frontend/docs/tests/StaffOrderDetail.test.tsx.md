@@ -11,3 +11,7 @@ Covers: the found view (chips, meta line, breadcrumb, line, totals, three closed
 Ticket 45: the fixtures carry `guestAccess` (`null` for an account Order, `{credentialVersion: 3}` for a guest Order), so the found view of a guest Order lists **Regenerate password** among its buttons. The Ticket 45 block checks that an account Order has no **Guest password** section, a guest Order shows it, and a `409` from the dialog closes it, reloads the detail once and shows "The password changed meanwhile. Review the order before regenerating." A fresh verified answer keeps the dialog and the shown password open with no reload; **Done** closes it, reloads the detail once, removes the password from the page, and the next command sends the reloaded `credentialVersion` (4 after 3).
 
 **Ticket 37 (U-F5).** The card appears for pending Placed and Confirmed Orders only; Cancelled and Rejected chips, no actions, and the History merge with the decision before its cancellation; the Approved chip and no chip when no review is needed. The first test's button list now includes Approve and Reject order.
+
+## Ticket 40
+
+A Confirmed Order now shows **Mark ready for delivery** in place of Confirm order, including after a confirm and its went-through or stale reload.

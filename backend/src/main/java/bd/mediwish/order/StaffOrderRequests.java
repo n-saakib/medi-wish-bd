@@ -11,13 +11,17 @@ import java.util.regex.Pattern;
 
 /**
  * Ticket 34 input parsing: the staff queue's {@code status} and {@code page}, the Order id and the confirm body; Ticket
- * 37 adds the queue's {@code review} filter and the approve and reject bodies.
+ * 37 adds the queue's {@code review} filter and the approve and reject bodies; Ticket 40 the {@code READY_FOR_DELIVERY}
+ * filter and the ready and assignment body.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
     private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "page");
-    private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED");
+    private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY");
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
+    private static final Set<String> DISPATCH_KEYS = Set.of("version", "deliveryPersonId");
+    private static final Pattern USER_ID =
+            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_REASON = 500;
     /** The largest integer a JavaScript client holds exactly. */
     private static final long MAX_VERSION = (1L << 53) - 1;
@@ -35,8 +39,11 @@ final class StaffOrderRequests {
         }
     }
 
+    /** Ticket 40: the ready and assignment body; the version the staff member saw and the chosen delivery person. */
+    record Dispatch(long version, UUID deliveryPersonId) {}
+
     /**
-     * Only {@code status} ({@code PLACED} or {@code CONFIRMED}; absent means all) or {@code review} (only
+     * Only {@code status} ({@code PLACED}, {@code CONFIRMED} or {@code READY_FOR_DELIVERY}; absent means all) or {@code review} (only
      * {@code PENDING}, the Review queue), never both, and {@code page} (0-based, absent means 0). Any other key or
      * value, a repeated or empty value, or a non-canonical number is 400.
      */
@@ -85,6 +92,19 @@ final class StaffOrderRequests {
                 || reason.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
             throw new InvalidRequestException();
         return new Reject(version, reason);
+    }
+
+    /**
+     * Ticket 40 ready and assignment: exactly {@code version} (as confirm) and {@code deliveryPersonId}, a JSON string
+     * holding a lower-case canonical UUID. Anything else is 400.
+     */
+    static Dispatch dispatch(JsonNode body) {
+        if (body == null || !body.isObject() || !DISPATCH_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        JsonNode person = body.get("deliveryPersonId");
+        if (!person.isString() || !USER_ID.matcher(person.asString()).matches()) throw new InvalidRequestException();
+        return new Dispatch(version, UUID.fromString(person.asString()));
     }
 
     private static long version(JsonNode value) {

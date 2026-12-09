@@ -488,3 +488,14 @@ Moderators and Admins approve or reject Orders that hold a line requiring valida
 - **Notice (D9).** `ORDER_REJECTED` uses the `ORDER_PLACED` channels; the worker reads the reason at send time from `order_reviews` (E14 amended).
 
 No new log statement or error code; rejection is not a money refund (release 1 is cash on delivery).
+
+## Ticket 40 dispatch
+
+Staff mark a confirmed Order ready with an eligible DeliveryPerson, may reassign it while ready, and only the assignee records the pickup, which is gated by review. Staff side on the Ticket 34 classes (`StaffOrderController` → `StaffOrderRequests` → `StaffOrderService` → `StaffOrderRepository` → `StaffOrderViews`); delivery side as `DeliveryOrderController` → `DeliveryOrderRequests` → `DeliveryOrderService` → `DeliveryOrderRepository` → `DeliveryOrderViews`; the shared rules are the pure `DispatchRules`. `web` adds four matchers; `notification` gains `ORDER_OUT_FOR_DELIVERY`.
+
+- **Eligibility (OD1, OD11, D7).** Role exactly `DELIVERY_PERSON` and account `ACTIVE`, read per request. Commands read the target or caller with `UserRepository.findByIdForShare` after the Order row lock, so the lock order is always `orders` then `users` and a racing demotion or closure is serialized.
+- **Staff routes.** `POST /api/staff/orders/{orderId}/ready` and `…/assignment` (`{"version": n, "deliveryPersonId": "<uuid>"}`) and `GET /api/staff/delivery-people` (at most 200), Moderator and Admin. Ready (`CONFIRMED → READY_FOR_DELIVERY`) writes the assignee, one assignment row and one status change; reassign writes the assignee and one assignment row; every refusal is `409 STALE_UPDATE` with nothing written; neither consults review or writes a notice. The queue gains the `READY_FOR_DELIVERY` filter and the Review queue includes pending Ready Orders; approve and reject work while Ready. The detail gains `deliveryPerson {username, eligible}` and `assignments`.
+- **Delivery routes (TEST-32).** `GET /api/delivery/orders?status=READY_FOR_DELIVERY|OUT_FOR_DELIVERY[&page=n]` (the caller's own, oldest first, 20 per page; empty while ineligible) and `POST /api/delivery/orders/{orderId}/pickup` (`{"version": n}`), DeliveryPerson and higher through the hierarchy. The projection holds recipient, contents (name, sale unit, quantity), `pickupAllowed` and `cashToCollect` only.
+- **Pickup (D8, D12).** Order lock → caller `FOR SHARE` → review state; outside visibility is `404`, a stale version, replay or review block `409`; on success `OUT_FOR_DELIVERY` with `dispatched_contents_revision` copied from the locked row, one status change with the assignee as actor and one `ORDER_OUT_FOR_DELIVERY` outbox row (the `ORDER_PLACED` channels).
+
+No new log statement, error code or `ApiExceptionHandler` mapping.

@@ -197,6 +197,19 @@ p { margin: 0 0 .75rem; }
 .staff-top { background: var(--surface); border-bottom: 1px solid var(--line); }
 .staff-top .container { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 64px; }
 
+/* Ticket 40 delivery page: the design's brand header, a narrow column and the cash panel. */
+.delivery-top { background: var(--brand-700); color: #fff; position: sticky; top: 0; z-index: 10; }
+.delivery-top .container { max-width: 640px; display: flex; align-items: center; justify-content: space-between; height: 60px; }
+.delivery-top .logo { color: #fff; font-size: 1.05rem; }
+.delivery-top .logo-mark { background: rgba(255,255,255,.15); width: 32px; height: 32px; }
+.delivery-top .icon-btn { color: #fff; }
+.delivery-wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+.delivery-card .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.delivery-card .addr { display: flex; gap: 8px; align-items: flex-start; font-size: 1rem; font-weight: 500; }
+.delivery-card .cash { font-size: 1.3rem; }
+.delivery-card a[href^="tel:"] { min-height: 44px; }
+.panel-tint { background: var(--brand-50); border: 1px solid var(--brand-100); border-radius: var(--radius); padding: 16px 20px; }
+
 /* Users and roles: the design's table, radio rows and pager, with 44 px controls. */
 .row, .row-between { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .row-between { justify-content: space-between; }

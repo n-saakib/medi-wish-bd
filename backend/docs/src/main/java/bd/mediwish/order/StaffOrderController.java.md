@@ -13,3 +13,8 @@ The three Ticket 34 staff routes (contract 4.1 to 4.5), registered only in a ser
 The queue hands the whole query map to `StaffOrderRequests.queue`. The detail and the confirm parse the raw path segment first, so a malformed id is the same `404 NOT_FOUND` as an unknown one, before the body is read or any query runs. The confirm `consumes` JSON only (another `Content-Type` is `415`), reads the body as a `JsonNode` for `StaffOrderRequests.confirmVersion`, and passes the principal's `userId` as the audit actor. `RequestCorrelationFilter` adds `no-store` and `X-Request-ID`; no cookie is set. No log statement. Covered by `StaffOrderControllerTest` (U-B5) and the ITs.
 
 Ticket 37 adds `POST /api/staff/orders/{orderId}/approve` (body exactly `{"version": n}`) and `POST /api/staff/orders/{orderId}/reject` (body exactly `{"version": n, "reason": "..."}`), both `application/json`, both answering the staff detail; the actor is the principal. The queue accepts `review=PENDING` (D12). Refusals: `400 INVALID_REQUEST`, `404 NOT_FOUND`, `409 STALE_UPDATE`, `415`.
+
+Ticket 40:
+
+- `GET /api/staff/delivery-people`: the eligible delivery people for the picker.
+- `POST /api/staff/orders/{orderId}/ready` and `POST /api/staff/orders/{orderId}/assignment` (JSON only): parse the Order id first (malformed is the same `404` as the detail), then the body with `StaffOrderRequests.dispatch`, then call `ready` or `reassign`; both answer the staff detail. The `/api/staff/orders` handler inventory is now nine routes.

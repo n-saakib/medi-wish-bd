@@ -84,7 +84,7 @@ async function reject(view: HTMLElement, reason = 'Synthetic: stock could not be
 }
 
 describe('Manual review card (Ticket 37 U-F3)', () => {
-  it('offers Approve as secondary beside Confirm order, and as primary on a Confirmed Order', async () => {
+  it('offers Approve as secondary beside Confirm order or Mark ready, and as primary on a Ready Order', async () => {
     const { view } = await mount(server(pending, () => Response.json({})));
     expect(requiredElement(view, '#manual-review-heading').textContent).toBe('Manual review');
     expect(card(view)!.textContent).toContain('This order contains products marked for review. Approve after your manual check, or reject the whole order.');
@@ -95,7 +95,18 @@ describe('Manual review card (Ticket 37 U-F3)', () => {
     await unmountAll();
     const { view: confirmedView } = await mount(server(confirmedPending, () => Response.json({})));
     expect(button(confirmedView, 'Confirm order')).toBeUndefined();
-    expect(button(card(confirmedView)!, 'Approve').className).toBe('btn btn-primary');
+    // Ticket 40 §10.1: Mark ready for delivery is the Confirmed Order's one primary action.
+    expect(button(confirmedView.querySelector('.page-head')!, 'Mark ready for delivery').className).toBe('btn btn-primary');
+    expect(button(card(confirmedView)!, 'Approve').className).toBe('btn btn-secondary');
+    await unmountAll();
+    const readyPending: Body = { ...confirmedPending, version: 2, status: 'READY_FOR_DELIVERY',
+      history: [...confirmedPending.history, { status: 'READY_FOR_DELIVERY', at: '2026-12-06T10:10:00Z', actor: 'mod.one' }],
+      deliveryPerson: { username: 'rider.one', eligible: true },
+      assignments: [{ deliveryPerson: 'rider.one', at: '2026-12-06T10:10:00Z', actor: 'mod.one' }] };
+    const { view: readyView } = await mount(server(readyPending, () => Response.json({})));
+    expect(button(readyView, 'Mark ready for delivery')).toBeUndefined();
+    expect(button(card(readyView)!, 'Approve').className).toBe('btn btn-primary');
+    expect(button(readyView, 'Change delivery person').className).toBe('btn btn-secondary');
   });
 
   it('opens an approve confirmation with no note field; Keep reviewing and Escape send nothing and return focus', async () => {

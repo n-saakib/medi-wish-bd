@@ -33,3 +33,14 @@ The Ticket 34 staff Order API boundary (plan §4): the queue, one Order's detail
 - `approveStaffOrder(session, id, version)` posts `…/approve` with `{version}`; `rejectStaffOrder(session, id, version, reason)` posts `…/reject` with `{version, reason}`. Both resolve the projected detail, never retry, and throw the bounded error otherwise.
 - Reason rules (D10): `javaStrip` removes the characters Java's `String.strip()` removes; `rejectionReasonProblem(reason)` returns `required` (empty after strip), `tooLong` (over `rejectionReasonMaxLength` = 500 units after strip) or `control` (an ISO control other than line feed, or an unpaired surrogate, which the server also refuses), else `null`. `reviewAgrees` carries a comment that Ticket 39 must revisit its "`NOT_REQUIRED` has no decision" check.
 - `staffOrderTimeline(order)` merges review decisions and status history by time (microsecond precision); on an equal time the decision comes first, so a rejection precedes its cancellation. `statusChipClass` (Confirmed info, Cancelled danger) and `reviewChipClass` (pending warn, approved success, rejected danger) give the chip styles shared by the staff views.
+
+## Ticket 40 additions
+
+- `StaffOrderFilter` gains `READY_FOR_DELIVERY` (the **Ready** tab, `?status=READY_FOR_DELIVERY`); `OUT_FOR_DELIVERY` has no tab.
+- The detail projection requires `deliveryPerson` (`null` or exactly `{username, eligible}`) and `assignments` (at most 200 entries of exactly `{deliveryPerson|null, at, actor|null}`, oldest first). `deliveryPerson` must be null with no assignments and must be set once Ready or Out for delivery.
+- `staffOrderTimeline` merges reviews, status changes and assignments by time (ties: review, status, assignment). The `READY_FOR_DELIVERY` line carries the first assignee as `deliveryPerson` (null for a deleted user); each later assignment is an `assignment` line.
+- `statusChipClass` gives `chip chip-brand` to Ready and Out for delivery.
+- `projectDeliveryPeople` and `loadDeliveryPeople` read `GET /api/staff/delivery-people` (exact keys, at most 200 people, lower-case ids, a count that equals the items under the cap).
+- `markReadyForDelivery` and `changeDeliveryPerson` post exactly `{version, deliveryPersonId}` to `…/ready` and `…/assignment` and read the detail answer. Neither retries.
+
+Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (Dispatch client, Ticket 40 U-F1).

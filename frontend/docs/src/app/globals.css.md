@@ -77,3 +77,7 @@ Ticket 30 ports the design's `.alert-info` tone (the in-place "Enter your Tracki
 Ticket 32 ports the design's `.check` row (checkbox beside its label and help; an 18 px box with the brand accent and a pointer on the label) for the Store settings card and adds `.store-settings-foot` (Save right-aligned in the card foot). The checkout email field and the Order placed send reuse existing styles.
 
 Ticket 37 adds `.btn-danger-outline` (Reject order on the card; its hover darkens the border and tints the background, as `.btn-secondary:hover`), `.chip-danger` (Cancelled and Rejected chips) and `.review-reason` (`white-space: pre-wrap`, `overflow-wrap: anywhere`) for the reason textarea and the History reason.
+
+## Ticket 40
+
+Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky brand header, 640 px container, white logo and sign-out icon), `.delivery-wrap` (640 px column), `.delivery-card` (head row, address row with `pin`, 44 px call link, larger cash amount) and `.panel-tint` (the cash panel).

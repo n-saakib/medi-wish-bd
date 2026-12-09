@@ -10,9 +10,10 @@ import static bd.mediwish.order.OrderHistoryViews.money;
 
 /**
  * Ticket 34 staff projection of an Order, the same for Admin and Moderator, built only from {@code orders},
- * {@code order_lines}, {@code order_status_changes} and Ticket 37's {@code order_reviews} (with the actors' usernames).
- * It never holds the customer's user id, username, email or saved addresses: the Order type is derived from whether a
- * customer exists. Review and payment are derived: review is {@link ReviewState} from the line snapshot and the
+ * {@code order_lines}, {@code order_status_changes}, Ticket 37's {@code order_reviews} and Ticket 40's
+ * {@code order_assignments} (with the actors' and delivery people's usernames). It never holds the customer's user id,
+ * username, email or saved addresses, nor a delivery person's id, mobile or profile (D18): the Order type is derived
+ * from whether a customer exists. Review and payment are derived: review is {@link ReviewState} from the line snapshot and the
  * recorded decisions (a flagged line alone is {@code PENDING}, never {@code APPROVED}), payment is Cash on Delivery not
  * yet collected. Records keep the JSON key order of contract 4.2 and 4.3.
  */
@@ -33,7 +34,29 @@ final class StaffOrderViews {
     record OrderDetail(UUID id, String trackingNumber, long version, String orderType, String status, String review,
                        Payment payment, String placedAt, List<OrderLine> lines, OrderHistoryViews.Summary summary,
                        OrderHistoryViews.Delivery delivery, List<HistoryEntry> history, List<ReviewEntry> reviews,
-                       GuestAccess guestAccess) {}
+                       DeliveryPerson deliveryPerson, List<AssignmentEntry> assignments, GuestAccess guestAccess) {}
+
+    /**
+     * Ticket 40 D19: the current assignee's username and whether they can still deliver ({@code DispatchRules.eligible}
+     * at read time); {@code null} on the detail until the Order is ready.
+     */
+    record DeliveryPerson(String username, boolean eligible) {}
+
+    /**
+     * Ticket 40: one recorded assignment, oldest first; {@code deliveryPerson} and {@code actor} are usernames,
+     * {@code null} once that User is deleted.
+     */
+    record AssignmentEntry(String deliveryPerson, String at, String actor) {
+        static AssignmentEntry of(String deliveryPerson, Instant at, String actor) {
+            return new AssignmentEntry(deliveryPerson, at.toString(), actor);
+        }
+    }
+
+    /** Ticket 40 D17: one eligible delivery person in the staff picker. */
+    record DeliveryPersonOption(UUID id, String username) {}
+
+    /** Ticket 40 D17: at most 200 eligible delivery people by username; {@code totalItems} tells if more exist. */
+    record DeliveryPeople(List<DeliveryPersonOption> items, long totalItems) {}
 
     /** Ticket 45: a guest Order's current credential version, the regeneration command's expected version. */
     record GuestAccess(int credentialVersion) {}
@@ -78,18 +101,21 @@ final class StaffOrderViews {
         }
     }
 
-    /** The stored Order columns the detail shows, before its lines, status changes and reviews are added. */
+    /**
+     * The stored Order columns the detail shows, before its lines, status changes, reviews and assignments are added;
+     * {@code deliveryPerson} is {@code null} until the Order is ready.
+     */
     record Header(UUID id, String trackingNumber, long version, boolean guest, String status, String paymentMethod,
                   Instant placedAt, OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
-                  int guestCredentialVersion, int contentsRevision) {}
+                  int guestCredentialVersion, int contentsRevision, DeliveryPerson deliveryPerson) {}
 
     /**
      * The detail: review derived from the lines and the recorded decisions for the header's contents revision, history
-     * as the placement followed by the stored status changes in order, the decisions oldest first, and
-     * {@code guestAccess} only for a guest Order ({@code null} for an account Order).
+     * as the placement followed by the stored status changes in order, the decisions and assignments oldest first,
+     * and {@code guestAccess} only for a guest Order ({@code null} for an account Order).
      */
     static OrderDetail detail(Header header, List<OrderLine> lines, List<HistoryEntry> changes,
-                              List<ReviewEntry> reviews) {
+                              List<ReviewEntry> reviews, List<AssignmentEntry> assignments) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
         history.add(HistoryEntry.of("PLACED", header.placedAt(), null));
         history.addAll(changes);
@@ -100,7 +126,7 @@ final class StaffOrderViews {
         return new OrderDetail(header.id(), header.trackingNumber(), header.version(), typeOf(header.guest()),
                 header.status(), review.name(), Payment.of(header.paymentMethod()), header.placedAt().toString(),
                 List.copyOf(lines), header.summary(), header.delivery(), List.copyOf(history), List.copyOf(reviews),
-                header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
+                header.deliveryPerson(), List.copyOf(assignments), header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
     }
 
     private static String typeOf(boolean guest) {

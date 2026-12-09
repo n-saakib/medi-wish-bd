@@ -978,3 +978,33 @@ E2E test plan for staff marking a Confirmed Order ready for an eligible Delivery
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 40: Ready for delivery and Out for delivery |
 | `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 40: five customer statuses |
 | `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — Ticket 40: E2E-34-05 allows the dispatch controls |
+
+### Ticket 40 dispatch frontend
+
+Staff Mark ready with the delivery-person picker, the Delivery person card and change dialog, the Ready tab, the `/delivery` page with pickup, the My deliveries account link and the delivery session guard. Flow: [code-architecture.md](code-architecture.md#ticket-40-dispatch-and-delivery-area).
+
+| Project file | Documentation |
+| --- | --- |
+| `src/lib/deliveryOrders.ts` | [Delivery client and projections](src/lib/deliveryOrders.ts.md) — list, item and pickup |
+| `src/lib/staffOrders.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — Ready filter, `deliveryPerson`, `assignments`, picker list, ready and assignment commands, timeline, brand chips |
+| `src/lib/orders.ts` | [Order client](src/lib/orders.ts.md) — Ready for delivery and Out for delivery statuses |
+| `src/lib/session.ts` | [Session client](src/lib/session.ts.md) — `isDeliveryRole` |
+| `src/auth/sessionRedirect.ts` | [Session redirects](src/auth/sessionRedirect.ts.md) — `delivery` guard |
+| `src/account/AccountSummary.tsx` | [Account summary](src/account/AccountSummary.tsx.md) — My deliveries for a DeliveryPerson |
+| `src/staffOrders/DispatchSection.tsx` | [Mark ready, Delivery person card and dialogs](src/staffOrders/DispatchSection.tsx.md) |
+| `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details](src/staffOrders/StaffOrderDetail.tsx.md) — primary action by status, card placement, dispatch notices, History lines |
+| `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) — Ready tab |
+| `src/staffOrders/ManualReviewSection.tsx` | [Manual review card](src/staffOrders/ManualReviewSection.tsx.md) — shown on a pending Ready Order |
+| `src/delivery/DeliveryOrderList.tsx` | [My deliveries](src/delivery/DeliveryOrderList.tsx.md) — tabs, cards, pickup and outcomes |
+| `src/shell/DeliveryHeader.tsx` | [Delivery header](src/shell/DeliveryHeader.tsx.md) |
+| `src/app/(delivery)/layout.tsx` | [`(delivery)` layout](src/app/(delivery)/layout.tsx.md) |
+| `src/app/(delivery)/delivery/page.tsx` | [`/delivery` route](src/app/(delivery)/delivery/page.tsx.md) |
+| `src/shell/Icon.tsx`, `src/shell/trapFocus.ts` | [Icon](src/shell/Icon.tsx.md) — `phone`, `pin`; [trapFocus](src/shell/trapFocus.ts.md) — `select` and `textarea` stops |
+| `src/app/globals.css` | [Global styles](src/app/globals.css.md) — delivery header, column, card and cash panel |
+| `messages/en.json` | [English strings](messages/en.json.md) — `dispatch`, `delivery`, Ready tab, new statuses, `account.myDeliveries` |
+| `tests/deliveryOrders.test.ts` | [Delivery client units](tests/deliveryOrders.test.ts.md) — U-F1 |
+| `tests/DispatchSection.test.tsx` | [Dispatch component units](tests/DispatchSection.test.tsx.md) — U-F3 |
+| `tests/DeliveryOrderList.test.tsx` | [My deliveries units](tests/DeliveryOrderList.test.tsx.md) — U-F5 |
+| `tests/staffOrders.test.ts`, `tests/orders.test.ts`, `tests/fakeApi.ts` | [staffOrders](tests/staffOrders.test.ts.md), [orders](tests/orders.test.ts.md), [fakeApi](tests/fakeApi.ts.md) — Ticket 40 rows and fixtures |
+| `tests/SessionProvider.test.ts`, `tests/AccountSummary.test.ts` | [SessionProvider](tests/SessionProvider.test.ts.md), [AccountSummary](tests/AccountSummary.test.ts.md) — U-F4 guard and link |
+| `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/ManualReviewSection.test.tsx` | [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) — Mark ready, Ready tab, primary rule |

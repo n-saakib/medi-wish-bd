@@ -11,7 +11,8 @@ export function trapFocus(event: KeyboardEvent<HTMLDialogElement>) {
   const dialog = event.currentTarget;
   const active = document.activeElement;
   if (!active) return;
-  const controls = [...dialog.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled), [tabindex="0"]')]
+  const controls = [...dialog.querySelectorAll<HTMLElement>(
+    'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex="0"]')]
     .filter((control) => !(isRadio(control) && !control.checked
       && dialog.querySelector(`input[type="radio"][name="${control.name}"]:checked`)));
   const direction = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;

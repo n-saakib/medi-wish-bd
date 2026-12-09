@@ -23,3 +23,7 @@ No per-row "Open" button and no separate Placed column: the Tracking Number is t
 ## Ticket 37
 
 The tabs are **Placed**, **Review**, **Confirmed**, **All**. Review lists pending, not-cancelled Orders oldest first ("Orders waiting for review, oldest first"; empty: "No orders waiting for review."). Status and review chips use `statusChipClass`/`reviewChipClass` (Cancelled and Rejected red, Approved green, Review pending amber), each with its text so status is never shown by colour alone.
+
+## Ticket 40
+
+Tabs are Placed, Review, Confirmed, **Ready** (`READY_FOR_DELIVERY`, caption "Orders ready for delivery, newest first", empty "No orders ready for delivery.") and All. Ready and Out for delivery chips use `chip-brand`.

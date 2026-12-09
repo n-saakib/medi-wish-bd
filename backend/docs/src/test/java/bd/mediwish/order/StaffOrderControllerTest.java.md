@@ -7,3 +7,5 @@ Ticket 34 U-B5 for [`StaffOrderController`](../../../../../main/java/bd/mediwish
 Ticket 45: the mocked detail answer includes `guestAccess`.
 
 Ticket 37 (U-B6): the review queue, approve and reject answers; bad bodies `400`, wrong media type `415`, `409` and `404`; the detail JSON includes `reviews`.
+
+Ticket 40: the detail JSON adds `"deliveryPerson":null,"assignments":[]`; the helper passes no assignee and no assignments.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  approveStaffOrder, confirmStaffOrder, javaStrip, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
+  approveStaffOrder, changeDeliveryPerson, confirmStaffOrder, javaStrip, loadDeliveryPeople, markReadyForDelivery,
+  projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectionReasonProblem, rejectStaffOrder,
   staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
@@ -33,6 +34,7 @@ describe('Staff Order requests (U-F1)', () => {
   it.each([
     ['PLACED', 0, '/api/staff/orders?status=PLACED&page=0'],
     ['CONFIRMED', 2, '/api/staff/orders?status=CONFIRMED&page=2'],
+    ['READY_FOR_DELIVERY', 0, '/api/staff/orders?status=READY_FOR_DELIVERY&page=0'],
     ['ALL', 1, '/api/staff/orders?page=1'],
   ] as const)('reads the %s tab page %i with only its status and page', async (filter, number, url) => {
     const client = session({ '/api/staff/orders': () => Response.json(page([], { page: number, totalItems: 0 })) });
@@ -366,7 +368,103 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
     const order = projectStaffOrderDetail({ ...rejected, history: [
       detail.history[0], { status: 'CONFIRMED', at: '2026-12-06T10:00:00.123457Z', actor: 'mod.one' }, cancelled,
     ], reviews: [approval, rejection] }) as StaffOrderDetail;
-    expect(staffOrderTimeline(order).map(({ kind, entry }) => kind === 'status' ? entry.status : entry.decision))
+    expect(staffOrderTimeline(order).map((line) => line.kind === 'review' ? line.entry.decision
+      : line.kind === 'status' ? line.entry.status : 'ASSIGNMENT'))
       .toEqual(['PLACED', 'APPROVED', 'CONFIRMED', 'REJECTED', 'CANCELLED']);
+  });
+});
+
+describe('Dispatch client (Ticket 40 U-F1)', () => {
+  const personId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01';
+  const otherId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c02';
+  const readyAt = '2026-12-06T11:00:00.000001Z';
+  const ready = { ...confirmed, version: 2, status: 'READY_FOR_DELIVERY',
+    history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'owner.admin' }],
+    deliveryPerson: { username: 'rider.one', eligible: true },
+    assignments: [{ deliveryPerson: 'rider.one', at: readyAt, actor: 'owner.admin' }] };
+  const people = { items: [{ id: personId, username: 'rider.one' }, { id: otherId, username: 'rider.two' }], totalItems: 2 };
+
+  it('reads the picker list with a GET and keeps exactly its contract keys', async () => {
+    const client = session({ '/api/staff/delivery-people': () => Response.json(people) });
+    await expect(loadDeliveryPeople(client)).resolves.toEqual(people);
+    expect(client.urls()).toEqual(['/api/staff/delivery-people']);
+    expect(client.api.requests[0].method).toBe('GET');
+  });
+
+  it.each([
+    ['an extra key', { ...people, page: 0 }],
+    ['an extra person key', { items: [{ id: personId, username: 'rider.one', role: 'DELIVERY_PERSON' }], totalItems: 1 }],
+    ['an upper-case id', { items: [{ id: personId.toUpperCase(), username: 'rider.one' }], totalItems: 1 }],
+    ['an empty username', { items: [{ id: personId, username: '' }], totalItems: 1 }],
+    ['a count that disagrees under the cap', { ...people, totalItems: 3 }],
+    ['a count below the items', { ...people, totalItems: 1 }],
+    ['more than 200 people', { items: Array.from({ length: 201 }, (_, index) => ({ id: personId, username: `r${index}` })), totalItems: 201 }],
+  ])('refuses a picker list with %s', (_, body) => {
+    expect(projectDeliveryPeople(body)).toBeUndefined();
+  });
+
+  it('accepts a full picker list whose count says more people exist', () => {
+    const items = Array.from({ length: 200 }, (_, index) => ({ id: personId, username: `rider.${String(index).padStart(3, '0')}` }));
+    expect(projectDeliveryPeople({ items, totalItems: 250 })).toEqual({ items, totalItems: 250 });
+  });
+
+  it.each([
+    ['ready', markReadyForDelivery, `${detailPath}/ready`],
+    ['assignment', changeDeliveryPerson, `${detailPath}/assignment`],
+  ] as const)('posts %s with a JSON body of exactly the version and person, and reads the detail', async (_, command, path) => {
+    const client = session({ [path]: () => Response.json(ready) });
+    await expect(command(client, detail.id, 1, personId)).resolves.toEqual(ready);
+    expect(client.urls()).toEqual([path]);
+    const request = client.api.requests[0];
+    expect(request.method).toBe('POST');
+    expect(request.headers.get('Content-Type')).toBe('application/json');
+    expect(await request.text()).toBe(`{"version":1,"deliveryPersonId":"${personId}"}`);
+  });
+
+  it.each([[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [403, 'ACCESS_DENIED']])('keeps only the code of a %i ready refusal',
+    async (status, code) => {
+      const client = session({ [`${detailPath}/ready`]: () => apiErrorResponse(status, code) });
+      await expect(markReadyForDelivery(client, detail.id, 1, personId)).rejects.toEqual(new ApiError(code, status));
+    });
+
+  it('accepts the assignee and assignments of Ready, changed and Out for delivery Orders', () => {
+    expect(projectStaffOrderDetail(ready)).toEqual(ready);
+    const changed = { ...ready, version: 3, deliveryPerson: { username: 'rider.two', eligible: false },
+      assignments: [...ready.assignments, { deliveryPerson: 'rider.two', at: '2026-12-06T11:05:00Z', actor: null }] };
+    expect(projectStaffOrderDetail(changed)).toEqual(changed);
+    const out = { ...changed, version: 4, status: 'OUT_FOR_DELIVERY',
+      history: [...changed.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T12:00:00Z', actor: 'rider.two' }] };
+    expect(projectStaffOrderDetail(out)).toEqual(out);
+  });
+
+  it.each([
+    ['no deliveryPerson key', without(ready, 'deliveryPerson')],
+    ['no assignments key', without(ready, 'assignments')],
+    ['a Ready Order with no assignee', { ...ready, deliveryPerson: null }],
+    ['an assignee without assignments', { ...ready, assignments: [] }],
+    ['a Confirmed Order with an assignee', { ...confirmed, deliveryPerson: ready.deliveryPerson, assignments: [] }],
+    ['an extra assignee key', { ...ready, deliveryPerson: { ...ready.deliveryPerson, id: personId } }],
+    ['a non-boolean eligibility', { ...ready, deliveryPerson: { username: 'rider.one', eligible: 'yes' } }],
+    ['an assignment with an extra key', { ...ready, assignments: [{ ...ready.assignments[0], reason: null }] }],
+    ['an assignment with a bad time', { ...ready, assignments: [{ ...ready.assignments[0], at: 'yesterday' }] }],
+    ['an assignment with an empty username', { ...ready, assignments: [{ ...ready.assignments[0], deliveryPerson: '' }] }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+
+  it('tells the first assignee on the Ready line and every later assignment on its own line, by time', () => {
+    const order = projectStaffOrderDetail({ ...ready, version: 4,
+      assignments: [{ ...ready.assignments[0], deliveryPerson: null }, { deliveryPerson: 'rider.two', at: readyAt, actor: 'mod.one' },
+        { deliveryPerson: 'rider.one', at: '2026-12-06T11:30:00Z', actor: 'mod.one' }] }) as StaffOrderDetail;
+    expect(staffOrderTimeline(order).map((line) => line.kind === 'assignment' ? `to ${line.entry.deliveryPerson}`
+      : line.kind === 'status' ? `${line.entry.status}${line.deliveryPerson === undefined ? '' : ` (${line.deliveryPerson})`}`
+        : line.entry.decision))
+      .toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY (null)', 'to rider.two', 'to rider.one']);
+  });
+
+  it('uses the brand chip for the delivery statuses', () => {
+    expect(statusChipClass('READY_FOR_DELIVERY')).toBe('chip chip-brand');
+    expect(statusChipClass('OUT_FOR_DELIVERY')).toBe('chip chip-brand');
+    expect(statusChipClass('CONFIRMED')).toBe('chip chip-info');
   });
 });

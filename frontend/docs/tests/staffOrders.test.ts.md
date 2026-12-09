@@ -11,3 +11,7 @@ Ticket 34 U-F1: unit coverage of the [staff Order boundary](../src/lib/staffOrde
 Ticket 45: the shared fixture carries `guestAccess` (`null` for the account Order, `{credentialVersion: 1}` for the guest case); the file also imports `projectGuestPasswordResult` and `regenerateGuestPassword`.
 
 **Ticket 37 (U-F1).** Accepted and refused `reviews`, queue items in every review state, the Review tab query and item check, approve and reject bodies and error codes, the reason rules (`javaStrip`, `rejectionReasonProblem` at 500/501 units, emoji, no-break space, tab, lone high and low surrogates refused as `control`), and the timeline merge order; a detail is refused when a stored reason has a control character or `review` disagrees with its decisions and status (`REJECTED` not Cancelled, without a rejection or not last; `APPROVED` without an approval; `NOT_REQUIRED` with a decision). Unknown-value fixtures now use `SHIPPED` and `ON_HOLD`.
+
+## Ticket 40
+
+Dispatch client (U-F1): Ready tab query; the picker list read and its refused shapes (extra keys, upper-case id, empty username, wrong counts, over 200); ready and assignment bodies of exactly `{version, deliveryPersonId}`; refusal codes; accepted and refused `deliveryPerson`/`assignments`; the merged timeline with the first assignee on the Ready line; brand chips.

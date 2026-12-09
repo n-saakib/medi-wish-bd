@@ -1,0 +1,17 @@
+# `src/delivery/DeliveryOrderList.tsx`
+
+Source: [`src/delivery/DeliveryOrderList.tsx`](../../../src/delivery/DeliveryOrderList.tsx)
+
+## Purpose and behavior
+
+`DeliveryOrderList` is the `/delivery` page body (Ticket 40 §8): the signed-in user's own assignments. It guards with `useSessionRedirect('delivery')` and is keyed by session generation.
+
+- h1 "My deliveries" (`tabIndex=-1`), `role=group` pill tabs with `aria-pressed`: **Ready to pick up** (default) and **On the way**, no counts. Tab and page live in state only.
+- Each `article.card.delivery-card`: Tracking Number and a brand status chip; the recipient; a `tel:` call link with the mobile; the address with a pin; a closed "N products" disclosure listing "name · sale unit × quantity"; the cash to collect. A Ready card shows **Picked up** when pickup is allowed, otherwise "Not ready for pickup yet. Check with the store." (no review wording). On the way cards have no action.
+- **Picked up** opens "Picked up this parcel?" with the Tracking Number, **Back** and **Picked up**. The button is disabled while the request runs, so a double press sends one request; Back and Escape send nothing and return focus to the card's button.
+- After every outcome the Ready page is read again, the dialog closes, focus moves to the heading and the persistent polite status region says: `200` "Picked up."; `404` "This order is no longer assigned to you."; `409` "This order changed. Check it and try again." unless the Order is now On the way ("Picked up."). After a lost answer (no or invalid answer, `5xx`) an Order still listed as Ready keeps the failure; otherwise up to five On the way pages are read: found is "Picked up.", not found is "no longer assigned". Other failures show the danger alert with **Try again**, which reloads only the list. A `401` ends the session (sign-in redirect).
+- Empty states: "Nothing to pick up." and "Nothing on the way." A pager appears only past 20 items.
+
+## Verification
+
+[`tests/DeliveryOrderList.test.tsx`](../../tests/DeliveryOrderList.test.tsx.md) (Ticket 40 U-F5); browser specs `dispatch*.spec.ts` ([ticket-40-e2e.md](../../ticket-40-e2e.md)).

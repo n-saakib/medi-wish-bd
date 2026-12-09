@@ -498,3 +498,27 @@ erDiagram
 - `ck_orders_status` admits `CANCELLED`; `ck_order_status_changes_transition` admits `PLACED|CONFIRMED → CANCELLED`; `ck_outbox_events_type` admits `ORDER_REJECTED`.
 - `order_reviews` constraints: `ck_order_reviews_decision`, `_revision`, `_version`, `_reason` (rejection needs a non-blank reason, approval has none), `uk_order_reviews_version`, partial unique `uk_order_reviews_approval (order_id, contents_revision)` and `uk_order_reviews_rejection (order_id)`.
 - The review state is derived from these rows (never stored). Additive only; rollback is a forward fix.
+
+## Ticket 40 dispatch
+
+Changeset `040-dispatch` (after `037-manual-order-review`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+```mermaid
+erDiagram
+    orders ||--o{ order_assignments : "one row per ready or reassignment"
+    users |o--o{ orders : "delivery_person_user_id"
+    users |o--o{ order_assignments : "delivery person and actor, SET NULL"
+    order_assignments {
+        uuid id PK
+        uuid order_id FK
+        uuid delivery_person_user_id FK
+        bigint order_version "unique per Order"
+        uuid actor_user_id FK
+        timestamptz occurred_at
+        varchar request_id
+    }
+```
+
+- `orders` gains `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`; `ck_orders_assignee` (an assignee while Ready or Out), `ck_orders_dispatch` (both dispatched columns exactly when Out, revision within `1..contents_revision`) and the partial index `ix_orders_delivery_person` for the delivery list.
+- `ck_orders_status` admits `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`; `ck_order_status_changes_transition` admits `CONFIRMED → READY_FOR_DELIVERY`, `READY_FOR_DELIVERY → OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY → CANCELLED`; `ck_outbox_events_type` admits `ORDER_OUT_FOR_DELIVERY`.
+- Eligibility is never stored; it is read from `users` and `user_roles`. Additive only; rollback is a forward fix.

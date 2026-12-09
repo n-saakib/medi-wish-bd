@@ -119,6 +119,7 @@
     "editProfile": "Edit profile",
     "addresses": "Addresses",
     "orders": "My orders",
+    "myDeliveries": "My deliveries",
     "signOut": "Sign out",
     "signingOut": "Signing out…"
   },
@@ -144,6 +145,8 @@
     "status": {
       "PLACED": "Placed",
       "CONFIRMED": "Confirmed",
+      "READY_FOR_DELIVERY": "Ready for delivery",
+      "OUT_FOR_DELIVERY": "Out for delivery",
       "CANCELLED": "Cancelled"
     },
     "showing": "Showing {start}–{end} of {total}",
@@ -774,6 +777,8 @@
     "status": {
       "PLACED": "Placed",
       "CONFIRMED": "Confirmed",
+      "READY_FOR_DELIVERY": "Ready for delivery",
+      "OUT_FOR_DELIVERY": "Out for delivery",
       "CANCELLED": "Cancelled"
     },
     "detailTitle": "Order details",
@@ -823,12 +828,14 @@
       "PLACED": "Placed",
       "REVIEW": "Review",
       "CONFIRMED": "Confirmed",
+      "READY_FOR_DELIVERY": "Ready",
       "ALL": "All"
     },
     "caption": {
       "PLACED": "Placed orders, oldest first",
       "REVIEW": "Orders waiting for review, oldest first",
       "CONFIRMED": "Confirmed orders, newest first",
+      "READY_FOR_DELIVERY": "Orders ready for delivery, newest first",
       "ALL": "All orders, newest first"
     },
     "colOrder": "Order",
@@ -840,6 +847,8 @@
     "status": {
       "PLACED": "Placed",
       "CONFIRMED": "Confirmed",
+      "READY_FOR_DELIVERY": "Ready for delivery",
+      "OUT_FOR_DELIVERY": "Out for delivery",
       "CANCELLED": "Cancelled"
     },
     "review": {
@@ -861,6 +870,7 @@
       "PLACED": "No placed orders.",
       "REVIEW": "No orders waiting for review.",
       "CONFIRMED": "No confirmed orders.",
+      "READY_FOR_DELIVERY": "No orders ready for delivery.",
       "ALL": "No orders yet."
     },
     "retry": "Try again",
@@ -888,6 +898,8 @@
     "historyEntry": {
       "PLACED": "Placed · {time}",
       "CONFIRMED": "Confirmed · {time} · {actor}",
+      "READY_FOR_DELIVERY": "Ready for delivery · {time} · {actor} (to {deliveryPerson})",
+      "OUT_FOR_DELIVERY": "Out for delivery · {time} · {actor}",
       "CANCELLED": "Cancelled · {time} · {actor}",
       "APPROVED": "Approved · {time} · {actor}",
       "REJECTED": "Rejected · {time} · {actor}"
@@ -921,6 +933,61 @@
     "approved": "Order approved.",
     "rejected": "Order rejected and cancelled.",
     "wentThrough": "Your decision went through."
+  },
+  "dispatch": {
+    "markReady": "Mark ready for delivery",
+    "readyTitle": "Mark ready for delivery?",
+    "readyBody": "The parcel is packed and handed to the delivery person you choose. Pickup is allowed only after any required review is approved.",
+    "deliveryPerson": "Delivery person",
+    "choose": "Choose…",
+    "loadingPeople": "Loading delivery people…",
+    "noneAvailable": "No delivery person is available. Ask an Admin to give someone the Delivery Person role.",
+    "confirmReady": "Mark ready",
+    "back": "Back",
+    "notAssigned": "Not assigned",
+    "change": "Change delivery person",
+    "changeTitle": "Change the delivery person?",
+    "changeBody": "The order moves to the person you choose. The current person no longer sees it.",
+    "changeSubmit": "Change",
+    "ineligible": "This person can no longer deliver. Choose someone else.",
+    "ready": "Order is ready for delivery.",
+    "changed": "Delivery person changed.",
+    "wentThrough": "Your change went through.",
+    "changedEntry": "Delivery person changed to {deliveryPerson} · {time} · {actor}",
+    "formerUser": "a former user"
+  },
+  "delivery": {
+    "title": "My deliveries",
+    "loading": "Loading your deliveries…",
+    "filterLabel": "Delivery status",
+    "tabs": {
+      "READY_FOR_DELIVERY": "Ready to pick up",
+      "OUT_FOR_DELIVERY": "On the way"
+    },
+    "status": {
+      "READY_FOR_DELIVERY": "Ready for delivery",
+      "OUT_FOR_DELIVERY": "Out for delivery"
+    },
+    "address": "{addressLine}, {city}",
+    "products": "{count, plural, one {# product} other {# products}}",
+    "line": "{name} · {saleUnit} × {quantity}",
+    "cash": "Cash to collect",
+    "pickedUp": "Picked up",
+    "notReady": "Not ready for pickup yet. Check with the store.",
+    "dialogTitle": "Picked up this parcel?",
+    "dialogBody": "Confirm you have the parcel for {trackingNumber}.",
+    "back": "Back",
+    "done": "Picked up.",
+    "changed": "This order changed. Check it and try again.",
+    "notAssigned": "This order is no longer assigned to you.",
+    "empty": {
+      "READY_FOR_DELIVERY": "Nothing to pick up.",
+      "OUT_FOR_DELIVERY": "Nothing on the way."
+    },
+    "showing": "Showing {start}–{end} of {total}",
+    "previous": "Previous",
+    "next": "Next",
+    "retry": "Try again"
   },
   "staffGuestPassword": {
     "heading": "Guest password",

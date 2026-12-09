@@ -78,3 +78,10 @@ Ticket 30 adds `header.trackOrder` ("Track order"), `orders.guestPrompt` ("Order
 Ticket 45 adds the `staffGuestPassword` namespace: section heading and text, **Regenerate password**, dialog title (interpolates the Tracking Number), method labels, note label and hint, outcome labels, Cancel and **Record verification**, the secret panel (heading, shown-once text, Copy, Copied), result heading, Done, and the not-verified, replayed, stale and uncertain notices and the three validation messages. No password or note is ever interpolated.
 
 Ticket 37 adds `orders.status.CANCELLED` and `staffGuestOrders.status.CANCELLED` ("Cancelled"); in `staffOrders` the Review tab, caption and empty copy, `status.CANCELLED`, `review.APPROVED`/`REJECTED` and the `historyEntry` lines for Cancelled, Approved and Rejected; and the `manualReview` namespace: card heading and text, Approve and Reject order, both dialog titles and bodies, Keep reviewing and Keep order, the reason label, the `{count}/{max}` counter, the three reason errors, "Check the reason and try again.", "Order approved.", "Order rejected and cancelled." and "Your decision went through.". No reason is ever interpolated into a notice.
+
+## Ticket 40
+
+- `dispatch.*`: staff Mark ready and change dialogs, the Delivery person card, notices, the went-through alert, the changed History line and "a former user".
+- `delivery.*`: the `/delivery` page (tabs, status chips, card text, products plural, cash label, pickup dialog, outcome messages, empty states, pager, Try again).
+- `staffOrders`: the Ready tab, caption and empty text, and History lines for Ready and Out for delivery.
+- `status.READY_FOR_DELIVERY` and `status.OUT_FOR_DELIVERY` in `orders`, `staffOrders` and `staffGuestOrders`; `account.myDeliveries`.

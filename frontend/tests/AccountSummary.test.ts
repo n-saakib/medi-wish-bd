@@ -62,6 +62,23 @@ describe('AccountSummary', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['CUSTOMER', false], ['DELIVERY_PERSON', true], ['MODERATOR', false], ['ADMIN', false],
+  ] as const)('offers My deliveries to a %s only when that role is exactly DeliveryPerson (Ticket 40 U-F4)', async (role, shown) => {
+    const user = { ...signedInUser, role };
+    const { page } = await renderAccount({
+      '/api/auth/refresh': () => Response.json(sessionBody('synthetic-access-token', user)),
+      '/api/user/me': () => Response.json(user),
+    });
+
+    const links = [...page.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.className]);
+    const customerLinks = [['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'],
+      ['/account/addresses', 'btn btn-secondary']];
+    // The page's one primary link comes first; the customer links are unchanged.
+    expect(links).toEqual(shown ? [['/delivery', 'btn btn-primary'], ...customerLinks] : customerLinks);
+    if (shown) expect(requiredElement(page, 'a[href="/delivery"]').textContent).toBe('My deliveries');
+  });
+
   it('leaves out a missing email', async () => {
     const { page } = await renderAccount({});
 

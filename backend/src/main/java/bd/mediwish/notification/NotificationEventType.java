@@ -10,5 +10,7 @@ enum NotificationEventType {
     /** Ticket 34: written only for an account Order whose customer has an email at confirmation. */
     ORDER_CONFIRMED,
     /** Ticket 37: written by every rejection; channels as {@code ORDER_PLACED}, the reason read at send time. */
-    ORDER_REJECTED
+    ORDER_REJECTED,
+    /** Ticket 40: written by every pickup; channels as {@code ORDER_PLACED}, the cash to collect is the Order total. */
+    ORDER_OUT_FOR_DELIVERY
 }

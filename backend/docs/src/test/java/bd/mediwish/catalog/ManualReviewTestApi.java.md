@@ -9,3 +9,5 @@ Ticket 37 shared IT helper (e2e plan section 5), over `CheckoutApi`:
 - **SQL by Order id.** `orderId`, `version`, `contentsRevision`, `setContentsRevision` (test-only stand-in for Ticket 39, P2: `UPDATE orders SET contents_revision = n, version = version + 1`), `reviewRows`, `statusChanges`, `outboxEvents`, `written` (everything a command may write), `moneyFingerprint` (Order row without status, version and revision, its lines, and the row count of every `refund|collection|payment` table, listed by `moneyTables`).
 
 Synthetic data only; callers never log a reason.
+
+Ticket 40: `moneyFingerprint` also drops the three dispatch columns (`delivery_person_user_id`, `dispatched_contents_revision`, `dispatched_at`), so ready, reassignment and pickup leave the money fingerprint unchanged; `DispatchTestApi` builds on this helper.

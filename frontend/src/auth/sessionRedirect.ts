@@ -2,13 +2,14 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { isDeliveryRole } from '../lib/session';
 import { useSession, type SessionState } from './SessionProvider';
 
 /**
  * `guest` pages (sign-in, register) are only for signed-out visitors; `account` needs a session; `staff` needs a
- * session that may use the staff area.
+ * session that may use the staff area; `delivery` (Ticket 40 D21) needs a DeliveryPerson or higher role.
  */
-export type SessionGuard = 'guest' | 'account' | 'staff';
+export type SessionGuard = 'guest' | 'account' | 'staff' | 'delivery';
 
 /**
  * Where a page should send the visitor, or null to stay. Nothing moves until the refresh-cookie
@@ -18,7 +19,9 @@ export function sessionRedirect(guard: SessionGuard, state: SessionState): strin
   if (state.restoring) return null;
   if (state.profile) {
     if (guard === 'account' || (guard === 'staff' && state.staff)) return null;
-    // A signed-in visitor on a guest page, or a non-staff session on a staff page, goes to their own area.
+    if (guard === 'delivery') return isDeliveryRole(state.profile.role) ? null : '/account';
+    // A signed-in visitor on a guest page, or a non-staff session on a staff page, goes to their own area: a
+    // DeliveryPerson's is the account page, which links to My deliveries.
     return state.staff ? '/staff' : '/account';
   }
   if (guard === 'guest' || state.signingOut) return null;

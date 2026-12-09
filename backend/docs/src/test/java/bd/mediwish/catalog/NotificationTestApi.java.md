@@ -18,3 +18,5 @@ Shared Ticket 26 IT helper over [`CheckoutApi`](CheckoutApi.java.md). It holds n
 All data is synthetic; no value is logged.
 
 Ticket 37 (V6): `drain()` counts unfanned `ORDER_REJECTED` events as open work too.
+
+Ticket 40 (IT-40-09): `drain()` counts unfanned `ORDER_OUT_FOR_DELIVERY` events as open work too.

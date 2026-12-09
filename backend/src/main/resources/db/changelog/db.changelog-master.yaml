@@ -1111,3 +1111,43 @@ databaseChangeLog:
               );
               CREATE UNIQUE INDEX uk_order_reviews_approval ON order_reviews (order_id, contents_revision) WHERE decision = 'APPROVED';
               CREATE UNIQUE INDEX uk_order_reviews_rejection ON order_reviews (order_id) WHERE decision = 'REJECTED';
+  - changeSet:
+      id: 040-dispatch
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE orders ADD COLUMN delivery_person_user_id UUID REFERENCES users(id);
+              ALTER TABLE orders ADD COLUMN dispatched_contents_revision INTEGER;
+              ALTER TABLE orders ADD COLUMN dispatched_at TIMESTAMPTZ;
+              ALTER TABLE orders DROP CONSTRAINT ck_orders_status;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_status CHECK (status IN
+                ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED'));
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_assignee CHECK (
+                status NOT IN ('READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY') OR delivery_person_user_id IS NOT NULL);
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_dispatch CHECK (
+                (dispatched_contents_revision IS NULL) = (dispatched_at IS NULL)
+                AND ((status = 'OUT_FOR_DELIVERY') = (dispatched_at IS NOT NULL))
+                AND (dispatched_contents_revision IS NULL OR dispatched_contents_revision BETWEEN 1 AND contents_revision));
+              CREATE INDEX ix_orders_delivery_person ON orders (delivery_person_user_id, status, placed_at, id)
+                WHERE status IN ('READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY');
+              ALTER TABLE order_status_changes DROP CONSTRAINT ck_order_status_changes_transition;
+              ALTER TABLE order_status_changes ADD CONSTRAINT ck_order_status_changes_transition CHECK (
+                (from_status = 'PLACED' AND to_status = 'CONFIRMED')
+                OR (from_status IN ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY') AND to_status = 'CANCELLED')
+                OR (from_status = 'CONFIRMED' AND to_status = 'READY_FOR_DELIVERY')
+                OR (from_status = 'READY_FOR_DELIVERY' AND to_status = 'OUT_FOR_DELIVERY'));
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type
+                CHECK (event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY'));
+              CREATE TABLE order_assignments (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                delivery_person_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                order_version BIGINT NOT NULL CONSTRAINT ck_order_assignments_version CHECK (order_version > 0),
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                occurred_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                CONSTRAINT uk_order_assignments_version UNIQUE (order_id, order_version)
+              );

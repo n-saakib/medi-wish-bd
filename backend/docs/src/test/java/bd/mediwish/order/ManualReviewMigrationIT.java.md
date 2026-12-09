@@ -9,3 +9,5 @@ Ticket 37 IT-37-08 (tags `integration`, `migration`; C19, AC6) for changeset `03
 - **Constraints by name.** `ck_order_reviews_decision`, `ck_order_reviews_reason` (approval with a reason; rejection with a blank or null reason), `ck_order_reviews_revision`, `ck_order_reviews_version`, the `VARCHAR(500)` reason length, `uk_order_reviews_version`, `uk_order_reviews_approval` (a second approval of one revision; a new revision may be approved), `uk_order_reviews_rejection`, the Order reference, `ck_orders_contents_revision`, `ck_orders_status` (`CANCELLED` allowed), `ck_order_status_changes_transition` (`CONFIRMED → PLACED` and `CANCELLED → CONFIRMED` fail; `PLACED|CONFIRMED → CANCELLED` pass) and `ck_outbox_events_type` (`ORDER_REJECTED` allowed once per Order, an unknown type refused). Deleting the actor keeps the review rows with a null actor.
 
 Forward-fix only: the changeset is additive; the rollback is recorded on the changelog page.
+
+Ticket 40 (IT-40-08): `snapshot` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.

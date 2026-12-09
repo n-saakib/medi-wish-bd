@@ -1,0 +1,59 @@
+package bd.mediwish.order;
+
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Ticket 40 D14: the exact delivery item keys in contract order, {@code pickupAllowed} from status and review only,
+ * the cash to collect as a two-decimal string, and text forms that leave recipient data and contents out.
+ */
+class DeliveryOrderViewsTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final UUID ID = UUID.fromString("3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10");
+
+    @Test
+    void theJsonHoldsExactlyTheContractKeys() {
+        JsonNode item = JSON.valueToTree(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.APPROVED),
+                List.of(new DeliveryOrderViews.Line("Napa Extra 500 mg", "Strip of 10 tablets", 2))));
+        assertThat(item.propertyNames()).containsExactly("id", "trackingNumber", "version", "status",
+                "pickupAllowed", "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect");
+        assertThat(item.get("lines").get(0).propertyNames()).containsExactly("name", "saleUnit", "quantity");
+        assertThat(item.get("cashToCollect").asString()).isEqualTo("67.00");
+        assertThat(item.get("version").isIntegralNumber()).isTrue();
+        assertThat(item.get("pickupAllowed").booleanValue()).isTrue();
+        JsonNode page = JSON.valueToTree(new DeliveryOrderViews.Page(List.of(), 0, 20, 0));
+        assertThat(page.propertyNames()).containsExactly("items", "page", "size", "totalItems");
+    }
+
+    @Test
+    void pickupIsAllowedOnlyWhileReadyAndPermitted() {
+        assertThat(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED), List.of())
+                .pickupAllowed()).isTrue();
+        assertThat(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.PENDING), List.of())
+                .pickupAllowed()).isFalse();
+        assertThat(DeliveryOrderViews.item(header("OUT_FOR_DELIVERY", ReviewState.APPROVED), List.of())
+                .pickupAllowed()).isFalse();
+    }
+
+    @Test
+    void theTextFormsHoldNoRecipientDataOrContents() {
+        var header = header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED);
+        var line = new DeliveryOrderViews.Line("Napa Extra 500 mg", "Strip of 10 tablets", 2);
+        var item = DeliveryOrderViews.item(header, List.of(line));
+        for (String text : List.of(header.toString(), item.toString(), line.toString())) {
+            assertThat(text).doesNotContain("Rahim", "01711111111", "House 4", "Dhaka", "Napa", "Strip", "67");
+        }
+    }
+
+    private static DeliveryOrderViews.Header header(String status, ReviewState review) {
+        return new DeliveryOrderViews.Header(ID, "MW-7K3Q-92XD", 4, status, review, "Rahim Uddin", "01711111111",
+                "House 4, Road 2", "Dhaka", new BigDecimal("67"));
+    }
+}

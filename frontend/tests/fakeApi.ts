@@ -295,8 +295,9 @@ export function orderRoutes(orders: ReturnType<typeof orderDetailBody>[]): Recor
 }
 
 /**
- * A synthetic staff Order detail of the Ticket 34 contract (plan §4.3): a Placed account Order at `version` 0 whose one
- * line needs no review; `index` makes the id and Tracking Number unique.
+ * A synthetic staff Order detail of the Ticket 34 contract (plan §4.3) with Ticket 40's unassigned `deliveryPerson` and
+ * empty `assignments`: a Placed account Order at `version` 0 whose one line needs no review; `index` makes the id and
+ * Tracking Number unique.
  */
 export function staffOrderBody(index: number) {
   const { id, trackingNumber, placedAt, summary, delivery } = orderDetailBody(index);
@@ -307,6 +308,20 @@ export function staffOrderBody(index: number) {
       unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
     summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null }],
     reviews: [] as { decision: string; contentsRevision: number; at: string; actor: string | null; reason: string | null }[],
+    deliveryPerson: null as { username: string; eligible: boolean } | null,
+    assignments: [] as { deliveryPerson: string | null; at: string; actor: string | null }[],
+  };
+}
+
+/**
+ * A synthetic Ticket 40 delivery item (§4.4): a Ready Order whose pickup is allowed; `index` makes the id and Tracking
+ * Number unique.
+ */
+export function deliveryOrderBody(index: number) {
+  const { id, trackingNumber, delivery } = orderDetailBody(index);
+  return {
+    id, trackingNumber, version: 2, status: 'READY_FOR_DELIVERY', pickupAllowed: true, ...delivery,
+    lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2 }], cashToCollect: '71.25',
   };
 }
 

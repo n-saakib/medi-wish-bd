@@ -19,3 +19,7 @@ An `onKeyDown` handler for a `<dialog>`. The tab stops are its enabled `input` a
 ## Verification
 
 Tab wrapping is covered by [`tests/AddressBook.test.tsx`](../../tests/AddressBook.test.tsx.md) and [`tests/AccountRecoveryDialog.test.tsx`](../../tests/AccountRecoveryDialog.test.tsx.md) (a checked radio group; Shift+Tab from the last radio of an unchecked first group; the issued view's focused heading, where Tab is left to the browser and Shift+Tab, like Tab from Done, lands on Done); `addresses.spec.ts` checks it in a browser. `accountRecoveryA11y.spec.ts` only checks that focus stays out of the page behind the modal, which the native modal also ensures.
+
+## Ticket 40
+
+Tab stops now also include enabled `select` and `textarea` elements, so the delivery-person picker in the [dispatch dialogs](../staffOrders/DispatchSection.tsx.md) is part of the wrap.

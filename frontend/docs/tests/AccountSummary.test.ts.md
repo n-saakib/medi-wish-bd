@@ -20,3 +20,7 @@ On 2026-09-26 this suite passed as part of `npm run test:unit`.
 Ticket 12 additionally verifies the loaded account links to Addresses.
 
 Ticket 33 (U-F4) verifies the loaded account links, in order, to My orders, Edit profile and Addresses, all secondary.
+
+## Ticket 40
+
+U-F4: **My deliveries** (`/delivery`, primary, first) only for `DELIVERY_PERSON`; Customer, Moderator and Admin see the unchanged links.

@@ -41,3 +41,7 @@ Redirect targets are fixed paths; no identifier, token or other personal data is
 ## Verification
 
 [`tests/SessionProvider.test.ts`](../../tests/SessionProvider.test.ts.md) covers each rule of `sessionRedirect`, including every session-by-guard cell and the hold while restoring. The hook's navigation is observed through a mocked router in the sign-in, registration and account tests.
+
+## Ticket 40 delivery guard
+
+`delivery` keeps a profile whose role passes `isDeliveryRole` (DeliveryPerson and higher), sends a Customer to `/account` and a signed-out visitor to `/sign-in`; nothing moves while restoring. The other guards are unchanged: a DeliveryPerson's own area is still `/account`, which links to **My deliveries**. The routing table in [`tests/SessionProvider.test.ts`](../../tests/SessionProvider.test.ts.md) covers every guard for no profile, Customer, DeliveryPerson and Moderator.

@@ -93,14 +93,15 @@ describe('Staff Order details (U-F3)', () => {
     expect(dialog(view).open).toBe(false);
   });
 
-  it('shows a Confirmed Order with its actor, or Staff for a deleted one, and no Confirm order', async () => {
+  it('shows a Confirmed Order with its actor, or Staff for a deleted one, and Mark ready instead of Confirm order', async () => {
     const { view } = await mount(order.id, server(() => Response.json({ ...confirmedBy('owner.admin'),
       history: [...confirmedBy('owner.admin').history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: null }] }),
     () => Response.json({})));
     expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
     expect([...view.querySelectorAll('details li')].map((entry) => entry.textContent)).toEqual([
       'Placed · 6 Dec 2026, 3:15 pm', 'Confirmed · 6 Dec 2026, 4:00 pm · owner.admin', 'Confirmed · 6 Dec 2026, 4:00 pm · Staff']);
-    expect(buttons(view)).toEqual([]);
+    // Ticket 40: the header's one primary action is now Mark ready for delivery; its dialog mounts only when opened.
+    expect(buttons(view)).toEqual(['Mark ready for delivery']);
     expect(view.querySelector('dialog')).toBeNull();
   });
 
@@ -117,7 +118,7 @@ describe('Staff Order details (U-F3)', () => {
     expect(confirms(requests)).toEqual([{ path: `${detailPath}/confirm`, method: 'POST', body: '{"version":0}' }]);
     expect(requiredElement(view, '[role="status"]').textContent).toBe('Order confirmed.');
     expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
-    expect(buttons(view)).toEqual([]);
+    expect(buttons(view)).toEqual(['Mark ready for delivery']);
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
   });
 
@@ -143,8 +144,9 @@ describe('Staff Order details (U-F3)', () => {
   });
 
   it.each([
-    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', []],
-    ['changed when another user confirmed', () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.', []],
+    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', ['Mark ready for delivery']],
+    ['changed when another user confirmed', () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.',
+      ['Mark ready for delivery']],
     ['failed when it is still Placed', () => order, 'The request could not be completed.', ['Confirm order', 'Try again', 'Cancel', 'Confirm order']],
   ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy, controls) => {
     let reads = 0;

@@ -13,3 +13,9 @@ Covered by `StaffOrderViewsTest` (U-B3).
 Ticket 45 adds `guestAccess` as the last `OrderDetail` key: `GuestAccess(credentialVersion)` for a guest Order (the expected version of the regeneration command) and `null` for an account Order. `Header` carries `guestCredentialVersion`. The verifier is never part of any record.
 
 Ticket 37: `QueueItem.of` takes a `ReviewState`; `OrderDetail` gains `reviews` (`ReviewEntry`: `decision`, `contentsRevision`, `at`, `actor`, `reason`; `toString` omits the reason); the detail's `review` is derived by `ReviewState.of` from the lines, the rejection and the approval of the header's `contentsRevision`.
+
+Ticket 40:
+
+- `OrderDetail` adds `deliveryPerson` (`{username, eligible}`, `null` until ready) and `assignments` (`[{deliveryPerson, at, actor}]`, oldest first) after `reviews`, before `guestAccess`. No delivery person's id, mobile or profile (D18).
+- `Header` adds the nullable `DeliveryPerson`; `detail(...)` takes the assignment list.
+- `DeliveryPersonOption(id, username)` and `DeliveryPeople(items, totalItems)` are the picker answer.

@@ -7,3 +7,5 @@ Ticket 34 U-B2 (and the outbox half of U-B4's C4) for [`StaffOrderService`](../.
 Ticket 45: the header fixture carries the guest credential version.
 
 Ticket 37 (U-B3): the review queue; absent Order `404`; the refusal matrix with no write; approve and reject (from `PLACED` and `CONFIRMED`) in statement order.
+
+Ticket 40: constructed with a mocked `UserRepository`; every detail re-read also verifies `assignments`. New cases: ready locks the Order then the target and writes the status, assignment and change at one time with no review read or outbox; reassign writes only the assignee and one assignment; every refused ready or reassign (ineligible or unknown target, wrong status or version, same assignee) is `409` with nothing written; an absent Order is `404` before the target is read; approve and reject work while Ready; the picker is limited to 200.

@@ -28,6 +28,14 @@ export function isStaffRole(role: UserRole): boolean {
   return role === 'MODERATOR' || role === 'ADMIN';
 }
 
+/**
+ * Whether `role` may open the delivery area (Ticket 40 D21): DeliveryPerson and every higher role (the API's role
+ * hierarchy, TESTING line 32). Only a DeliveryPerson is ever assigned work there (OD1).
+ */
+export function isDeliveryRole(role: UserRole): boolean {
+  return role !== 'CUSTOMER';
+}
+
 /** A signed-in session; `staff` is true when its role may use the staff area. */
 export type SessionResponse = {
   accessToken: string;

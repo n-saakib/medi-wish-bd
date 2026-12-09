@@ -14,3 +14,5 @@ Ticket 30: the full upgrade now also applies `027`, in the same row comparison (
 Ticket 32: `rows` also subtracts `guest_email`, which changeset 032 adds as null.
 
 Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 adds as 1.
+
+Ticket 40 (IT-40-08): `rows()` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.
