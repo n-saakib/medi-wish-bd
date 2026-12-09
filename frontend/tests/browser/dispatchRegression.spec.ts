@@ -5,7 +5,8 @@ import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
 import { syntheticRecipient } from './checkoutSupport';
 import {
-  assignmentRows, changeDeliveryPersonInPage, countDispatchCommands, deliveryItems, deliveryPerson, deliveryUi,
+  assignmentRows, changeDeliveryPersonInPage, countDispatchCommands, deliveryItems, deliveryOrdersResponseWhere,
+  deliveryPerson, deliveryUi,
   dispatchApi, dispatchCopy, dispatchedRevision, dispatchUi, expectDeliveryItemResponse, isDeliveryApiRequest,
   isPickupRequest, openDispatchDetail, pickUpInPage, readyOrder, settledGoto, userContext,
 } from './dispatchSupport';
@@ -183,12 +184,14 @@ test.describe('E2E-40-13 double submit, lost answer, competing staff action', ()
           await delivery.pickedUp(p1.trackingNumber).click();
           await expect(delivery.dialogHeading).toBeVisible();
           const sent = dp.page.waitForRequest((request) => isPickupRequest(new URL(request.url()), request.method()));
+          const relisted = deliveryOrdersResponseWhere(dp.page);
           await delivery.dialogPickedUp.dblclick();
           await sent;
           await expect(delivery.dialogPickedUp, 'disabled while held').toBeDisabled();
           release();
           await expect(delivery.done).toBeVisible();
-          expect(commands.sent('pickup'), 'one pickup request').toBe(1);
+          await relisted;
+          await expect.poll(() => commands.outcomes('pickup'), 'one pickup request').toBe(1);
           expect(statusEvents(p1.trackingNumber).filter((event) => event.toStatus === 'OUT_FOR_DELIVERY'), 'one status row')
             .toHaveLength(1);
         });
@@ -203,7 +206,7 @@ test.describe('E2E-40-13 double submit, lost answer, competing staff action', ()
           await reloaded;
           await expect(delivery.done).toBeVisible();
           expect(answers.map((answer) => answer.status), 'the server answered once').toEqual([200]);
-          expect(commands.sent('pickup'), 'no second POST').toBe(2);
+          await expect.poll(() => commands.outcomes('pickup'), 'no second POST').toBe(2);
           const out = await delivery.selectTab('OUT_FOR_DELIVERY');
           expect(out.items.some((item) => item.id === p2.orderId), 'P2 on the way').toBe(true);
           await dp.page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -349,8 +352,9 @@ test.describe('E2E-40-15 an old approval cannot authorize dispatch', () => {
           setContentsRevision(fa.trackingNumber, 2);
           const answer = await pickUpInPage(dp.page, fa.trackingNumber);
           await expectStaleAnswer(answer);
-          expect(commands.sent('pickup'), 'one pickup request').toBe(1);
+          await expect.poll(() => commands.outcomes('pickup'), 'one pickup request').toBe(1);
           await expect(delivery.changed).toBeVisible();
+          await expect(delivery.heading).toBeFocused();
           await expect(delivery.notReady(fa.trackingNumber)).toBeVisible();
           await expect(delivery.pickedUp(fa.trackingNumber)).toHaveCount(0);
           expect(statusEvents(fa.trackingNumber).map((event) => event.toStatus), 'no pickup row')

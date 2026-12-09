@@ -54,8 +54,9 @@ Exactly **E2E-40-20** (Chrome and Edge), **N-40-01** (both halves) and **`npm ru
 
 Recorded 2026-12-09:
 
-- **Ready tab copy.** The implementation plan does not word the Ready tab's caption or empty text; `staffOrdersCopy` uses "Orders ready for delivery, newest first" and "No orders ready for delivery." until T3 fixes the `messages/` strings.
-- **Change dialog submit.** The plan words only **Change delivery person** on the page; the dialog's submit is matched as `/^Change( delivery person)?$/`.
+- **Pinned copy (binding on T3).** The implementation plan does not word these three strings, so the specs pin them and T3 must use exactly them in `messages/en.json` (also listed in the plan's C15): `staffOrders.caption.READY_FOR_DELIVERY` = "Orders ready for delivery, newest first"; `staffOrders.empty.READY_FOR_DELIVERY` = "No orders ready for delivery."; the change dialog's submit (`dispatch.*`) = "Change" (the page control stays **Change delivery person**).
+- **Pickup reload.** Section 8 reloads the current tab after every pickup outcome, `200` included; `pickUpInPage` waits for that list answer, so an implementation that skips it on `200` fails the specs.
+- **Picker fetch.** The plan does not say when the delivery-people list is fetched; `markReadyInPage` waits for the option, not for a request (API-40-01 checks the answer's shape and order).
 - **Fixture shape.** `readyOrder(staff, order, assignee, { approve? })` takes a placed fixture Order and a DeliveryPerson (it confirms a Placed Order first), not a `kind`.
 - **Delivery list order.** The item has no `placedAt` (D14), so the browser cannot check the `placed_at ASC` order; IT-40-03 owns it.
 - **Demotion.** Role changes go through the Super Admin (`apiSuperAdmin` + `changeRole`), as the role API requires; the plan says "Admin".

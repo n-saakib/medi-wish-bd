@@ -144,8 +144,14 @@ class DispatchSecurityIT {
         var d1 = dispatch.deliveryPerson();
         var d2 = dispatch.deliveryPerson();
         String ready = dispatch.readyOrder(PLAIN, null, moderator, d1).id();
+        String confirmed = dispatch.confirmed(PLAIN, null, moderator).id();
         long version = review.version(ready);
+        long cv = review.version(confirmed);
         var before = dispatch.written(ready);
+        var confirmedBefore = dispatch.written(confirmed);
+
+        // The legitimate actor with the upper-cased real id: not canonical, so 404.
+        assertError(dispatch.pickup(d1.session(), ready.toUpperCase(Locale.ROOT), version), 404, "NOT_FOUND");
 
         var pickups = new ArrayList<HttpResponse<String>>();
         for (String path : List.of(ready, UUID.randomUUID().toString(), "not-a-uuid",
@@ -168,8 +174,17 @@ class DispatchSecurityIT {
                         .isEqualTo(withoutRequestId(detail404));
             }
         }
+        for (var answer : List.of(dispatch.ready(moderator, confirmed.toUpperCase(Locale.ROOT), cv, d2.id()),
+                dispatch.assignment(moderator, ready.toUpperCase(Locale.ROOT), version, d2.id()))) {
+            assertError(answer, 404, "NOT_FOUND");
+            assertThat(withoutRequestId(answer)).as("upper-cased real id as the Ticket 34 detail 404")
+                    .isEqualTo(withoutRequestId(detail404));
+        }
         assertThat(dispatch.written(ready)).isEqualTo(before);
-        dispatch.pickedUp(d1, ready);                                          // positive control
+        assertThat(dispatch.written(confirmed)).isEqualTo(confirmedBefore);
+        assertThat(StaffOrderIT.detail(dispatch.ready(moderator, confirmed, cv, d2.id())))
+                .containsEntry("status", READY);                               // positive controls
+        dispatch.pickedUp(d1, ready);
     }
 
     // IT-40-05: exact bodies, the limit, the media type, path forms (K16)

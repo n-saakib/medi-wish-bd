@@ -187,6 +187,7 @@ final class DispatchTestApi {
     Map<String, Object> deliveryPeople(CatalogTestApi.Actor actor) throws Exception {
         var response = deliveryPeopleResponse(actor);
         assertThat(response.statusCode()).as("delivery-people status").isEqualTo(200);
+        assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
         var body = json(response);
         assertThat(body.keySet()).containsExactly("items", "totalItems");
         for (var item : items(body, "items")) {
@@ -210,6 +211,7 @@ final class DispatchTestApi {
     /** A {@code 200} delivery page: exactly {@code items, page, size, totalItems}; every item passes D14. */
     static Map<String, Object> deliveryPage(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("delivery list status").isEqualTo(200);
+        assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
         assertThat(body.keySet()).containsExactly("items", "page", "size", "totalItems");
@@ -221,6 +223,7 @@ final class DispatchTestApi {
     /** A {@code 200} pickup answer: one delivery item. */
     static Map<String, Object> deliveryItem(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("pickup status").isEqualTo(200);
+        assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         return expectDeliveryItem(json(response));
     }

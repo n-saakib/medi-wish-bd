@@ -58,11 +58,8 @@ export const dispatchCopy = {
   back: 'Back',
   notAssigned: 'Not assigned',
   change: 'Change delivery person',
-  /**
-   * The change dialog's submit. The plan words only the page control; the dialog reuses the select and is assumed to
-   * submit with **Change** or **Change delivery person** (docs/ticket-40-e2e.md, Deviations).
-   */
-  changeSubmit: /^Change( delivery person)?$/,
+  /** The change dialog's submit, pinned to **Change** (the plan words only the page control; docs/ticket-40-e2e.md, Deviations). */
+  changeSubmit: 'Change',
   ineligible: 'This person can no longer deliver. Choose someone else.',
   readyNotice: 'Order is ready for delivery.',
   changedNotice: 'Delivery person changed.',
@@ -601,14 +598,15 @@ export function dispatchUi(page: Page) {
     card,
     cardHeading,
     notAssigned: card.getByText(dispatchCopy.notAssigned, { exact: true }),
-    /** The card's assignee text (the username alone). */
-    assignee: (username: string) => card.getByText(username, { exact: true }),
+    /** The card's assignee text (the username alone), never a picker option or anything inside a dialog. */
+    assignee: (username: string) => card.getByText(username, { exact: true })
+      .and(card.locator('xpath=.//*[not(ancestor-or-self::dialog)][not(ancestor-or-self::select)]')),
     ineligible: card.getByText(dispatchCopy.ineligible, { exact: true }),
     /** The card's **Change delivery person** (never a dialog's). */
     change: pageButton(dispatchCopy.change),
     changeDialog,
     changePicker: changeDialog.getByLabel(dispatchCopy.deliveryPerson, { exact: true }),
-    changeSubmit: changeDialog.getByRole('button', { name: dispatchCopy.changeSubmit }),
+    changeSubmit: changeDialog.getByRole('button', { name: dispatchCopy.changeSubmit, exact: true }),
     changeBack: changeDialog.getByRole('button', { name: dispatchCopy.back, exact: true }),
     readyNotice: polite(dispatchCopy.readyNotice),
     changedNotice: polite(dispatchCopy.changedNotice),
@@ -624,18 +622,17 @@ export function dispatchUi(page: Page) {
 export type DispatchUi = ReturnType<typeof dispatchUi>;
 
 /**
- * Marks the open `CONFIRMED` Order ready in the page: presses **Mark ready for delivery**, checks the dialog and the
- * delivery-people answer that fills its picker, chooses `username` and presses **Mark ready**. Returns the ready
- * answer (not checked, so a `409` can be asserted).
+ * Marks the open `CONFIRMED` Order ready in the page: presses **Mark ready for delivery**, checks the dialog, waits
+ * until its picker offers `username` (the plan does not say when the list is fetched, so no request is assumed; API-40-01
+ * checks the delivery-people answer), chooses it and presses **Mark ready**. Returns the ready answer (not checked, so
+ * a `409` can be asserted).
  */
 export async function markReadyInPage(page: Page, username: string): Promise<Response> {
   const ui = dispatchUi(page);
-  const people = deliveryPeopleResponseWhere(page);
   await ui.markReady.click();
   await expect(ui.readyHeading).toBeVisible();
   await expect(ui.readyBody).toBeVisible();
-  expect((await expectDeliveryPeopleResponse(await people)).items.some((person) => person.username === username),
-    'the picker answer lists the DeliveryPerson').toBe(true);
+  await expect(ui.readyPicker.locator('option').filter({ hasText: exactText(username) })).toHaveCount(1);
   await ui.readyPicker.selectOption({ label: username });
   const answered = readyResponseWhere(page);
   await ui.dialogMarkReady.click();
@@ -733,7 +730,9 @@ export type DeliveryUi = ReturnType<typeof deliveryUi>;
 
 /**
  * Presses **Picked up** on the card of `trackingNumber`, checks the dialog (title, Tracking Number line) and presses
- * its **Picked up**. Returns the pickup answer (not checked, so a `404` or `409` can be asserted).
+ * its **Picked up**. Waits for the pickup answer and then for the list reload every pickup outcome causes (§8), so a
+ * later reload or tab press never races that reload. Returns the pickup answer (not checked, so a `404` or `409` can
+ * be asserted).
  */
 export async function pickUpInPage(page: Page, trackingNumber: string): Promise<Response> {
   const ui = deliveryUi(page);
@@ -741,6 +740,9 @@ export async function pickUpInPage(page: Page, trackingNumber: string): Promise<
   await expect(ui.dialogHeading).toBeVisible();
   await expect(ui.dialog).toContainText(deliveryCopy.dialogBody(trackingNumber));
   const answered = pickupResponseWhere(page);
+  const relisted = deliveryOrdersResponseWhere(page);
   await ui.dialogPickedUp.click();
-  return answered;
+  const answer = await answered;
+  await relisted;
+  return answer;
 }

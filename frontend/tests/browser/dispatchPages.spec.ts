@@ -19,7 +19,7 @@ import {
   seedReviewProducts, syntheticReason,
 } from './manualReviewSupport';
 import {
-  detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, expectSame, historyUi, holdsAny,
+  accountOrdersLink, detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, expectSame, historyUi, holdsAny,
   openOrdersFromAccount, orderHistoryCopy, orderHistoryRoutes,
 } from './orderHistorySupport';
 import {
@@ -204,8 +204,9 @@ test.describe('E2E-40-01 mark ready, pick up, everyone sees it', () => {
           await expect(staff.change, 'no change control after dispatch').toHaveCount(0);
           await mRecorded.settled();
           await dRecorded.settled();
-          expect(dRecorded.calls.filter((call) => call.method === 'POST' && call.status !== 401)
-            .map((call) => [call.path, call.status]), 'D1\'s page sent one pickup, answered 200')
+          expect(dRecorded.calls.filter((call) => call.method === 'POST' && call.status !== 401
+            && call.path.startsWith('/api/delivery/')).map((call) => [call.path, call.status]),
+          'D1\'s page sent one delivery command, a pickup answered 200')
             .toEqual([[dispatchRoutes.pickup(p.orderId), 200]]);
         });
 
@@ -330,6 +331,7 @@ test.describe('E2E-40-03 wrong actors see nothing', () => {
           });
           await signIn(page, k.username, k.password);
           await expect(page).toHaveURL('/account');
+          await expect(accountOrdersLink(page), 'the account summary rendered').toBeVisible();
           await expect(page.getByRole('link', { name: deliveryCopy.accountLink, exact: true }), 'no My deliveries link')
             .toHaveCount(0);
           await settledGoto(page, dispatchRoutes.deliveryPage);

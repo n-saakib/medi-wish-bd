@@ -107,6 +107,8 @@ class DispatchIT {
         assertThat(dispatch.dispatchedRevision(id)).isNull();
         assertThat(review.moneyFingerprint(id)).as("money unchanged").isEqualTo(money);
         assertThat(review.outboxEvents(id)).as("no notice at Ready").isEqualTo(outbox);
+        assertThat(review.findInQueue(moderator, "?status=" + READY, id)).as("in the staff Ready filter").isNotNull();
+        assertThat(review.findInQueue(moderator, "?status=CONFIRMED", id)).as("left the Confirmed filter").isNull();
     }
 
     // IT-40-01: b Ready refused (single cause each, at the current version otherwise)
@@ -238,6 +240,7 @@ class DispatchIT {
         assertThat(dispatch.written(id)).as("a replay writes nothing").isEqualTo(written);
         assertThat(review.statusChanges(id)).containsOnlyOnce("READY_FOR_DELIVERY>OUT_FOR_DELIVERY");
         assertThat(review.detail(moderator, id)).containsEntry("status", OUT);
+        assertThat(review.findInQueue(moderator, "?status=" + READY, id)).as("left the staff Ready filter").isNull();
     }
 
     // IT-40-01: f Review in Ready (K10)

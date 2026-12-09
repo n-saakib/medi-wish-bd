@@ -57,9 +57,7 @@ describe('contract', () => {
       .toBe('Ready for delivery · 8 Dec 2026, 10:42 · moderator.m (to aa.dp.1)');
     expect(dispatchCopy.changedEntry('aa.dp.2', 't', 'moderator.m')).toBe('Delivery person changed to aa.dp.2 · t · moderator.m');
     expect(dispatchCopy.outEntry('t', 'aa.dp.2')).toBe('Out for delivery · t · aa.dp.2');
-    expect(dispatchCopy.changeSubmit.test('Change')).toBe(true);
-    expect(dispatchCopy.changeSubmit.test('Change delivery person')).toBe(true);
-    expect(dispatchCopy.changeSubmit.test('Mark ready')).toBe(false);
+    expect(dispatchCopy.changeSubmit).toBe('Change');
     expect(deliveryCopy.dialogBody(tracking)).toBe(`Confirm you have the parcel for ${tracking}.`);
     expect(deliveryCopy.products.test('1 product')).toBe(true);
     expect(deliveryCopy.products.test('3 products')).toBe(true);
