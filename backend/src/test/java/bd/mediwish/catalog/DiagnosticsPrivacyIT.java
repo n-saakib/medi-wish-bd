@@ -52,7 +52,7 @@ class DiagnosticsPrivacyIT {
             var account = m.notifications.accountOrder(customer.actor());      // queued: NOTIFICATIONS_OVERDUE
 
             assertThat(m.search(SEARCH_TERM).statusCode()).isEqualTo(200);
-            assertThat(m.checkout.lookupGuest(guest.tracking(), guest.password()).statusCode()).isEqualTo(200);
+            assertThat(m.checkout.lookupGuest(guest.tracking(), guest.password()).statusCode()).isEqualTo(204);
             var login = m.api.application().send("POST", "/api/auth/login", Map.of("Content-Type", "application/json"),
                     "{\"identifier\":\"" + customer.actor().username() + "\",\"password\":\"" + customer.password() + "\"}");
             assertThat(login.statusCode()).isEqualTo(200);

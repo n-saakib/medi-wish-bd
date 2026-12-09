@@ -1,0 +1,5 @@
+# `NotificationSignals.java`
+
+Source: [`src/main/java/bd/mediwish/notification/NotificationSignals.java`](../../../../../../../src/main/java/bd/mediwish/notification/NotificationSignals.java)
+
+Read-only health signals of the notification feature, servlet-only. `passCompleted(at)` (called by [`NotificationWorker`](NotificationWorker.java.md) after every pass, even a failed one) keeps the latest pass time; `stepFailed(step)` increments `mediwish.notifications.worker.failures{step}`, registered for all six steps (`recover`, `fan-out`, `claim`, `deliver`, `facts`, `record`) so they show before any failure. The gauge `mediwish.notifications.worker.heartbeat.age` is the seconds since the last pass (`NaN` when the worker is disabled or has not run). `worker()` returns enabled, last pass and process start; `backlog(now, exhaustedSince)` runs [`NotificationRepository.backlog`](NotificationRepository.java.md) in a read-only `READ_COMMITTED` transaction. Unit test: [`NotificationSignalsTest`](../../../../../test/java/bd/mediwish/notification/NotificationSignalsTest.java.md).

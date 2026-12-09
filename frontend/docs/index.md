@@ -902,9 +902,10 @@ Optional immediate guest password email (32.T3): an Admin turns the option on at
 
 ## Ticket 53 health signals acceptance tests
 
-Frontend tests for the 53.T3 consumer of the staff diagnostics (Admin and Moderator, owner decision 2026-12-09) (`GET /actuator/health`, `GET /actuator/metrics/{name}`), written test-first on 2026-12-09 before `tests/operationalSignals.ts` exists. `src/lib/health.ts` and `tools/health-probe.ts` stay public-only and unchanged.
+Frontend tests for the 53.T3 consumer of the staff diagnostics (Admin and Moderator, owner decision 2026-12-09) (`GET /actuator/health`, `GET /actuator/metrics/{name}`), written test-first on 2026-12-09; T3 adds the consumer `tests/operationalSignals.ts`. `src/lib/health.ts` and `tools/health-probe.ts` stay public-only and unchanged.
 
 | Project file | Documentation |
 | --- | --- |
+| `tests/operationalSignals.ts` | [Operational signals consumer](tests/operationalSignals.ts.md) — 53.T3 `readOperationalHealth`, `readMetric` |
 | `tests/operationalSignals.test.ts` | [Operational signals consumer units](tests/operationalSignals.test.ts.md) — U-53-F1 |
 | `tests/operationalSignals.integration.test.ts` | [Operational signals against the real API](tests/operationalSignals.integration.test.ts.md) — N-53-01, S-53-04 with `npm run probe` |

@@ -1,0 +1,5 @@
+# `AlertRules.java`
+
+Source: [`src/main/java/bd/mediwish/monitoring/AlertRules.java`](../../../../../../../src/main/java/bd/mediwish/monitoring/AlertRules.java)
+
+Pure rule evaluation for one check. `workerState` is `DISABLED` when the worker is off; `STALLED` once the heartbeat age (since the last pass, or since process start before any pass) reaches `worker-stall-after`; otherwise `RUNNING`, or `NOT_STARTED` before the first pass. `evaluate(check, previous, properties)` returns each firing alert with its value: a stall carries the heartbeat age; a failed backlog read fires `DATABASE_UNAVAILABLE` (value `n/a`) and keeps any previous `NOTIFICATIONS_OVERDUE`/`NOTIFICATIONS_EXHAUSTED` because they cannot be judged; otherwise the oldest overdue stage at or above `pending-age-alert` fires `NOTIFICATIONS_OVERDUE` and any recently exhausted delivery fires `NOTIFICATIONS_EXHAUSTED`; server errors since the previous check at or above `http-server-errors-alert` fire `HTTP_SERVER_ERRORS`. Unit test: [`AlertRulesTest`](../../../../../test/java/bd/mediwish/monitoring/AlertRulesTest.java.md).

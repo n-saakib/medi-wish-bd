@@ -13,3 +13,7 @@ Native SQL through the `EntityManager` (so Hibernate statistics count every stat
 | `messageFacts(eventId)` | Event type, Tracking Number, total, payment method, mobile and the owner's current email. |
 | `record(id, attempt, accepted, transition, now)` | Applies a `DeliveryPolicy` transition only when `attempts` still equals the attempt and the row is `SENDING`, or, for an accepted result, was meanwhile recovered to `PENDING`/`UNKNOWN` without a new claim (E7 fence). `updated_at` becomes `GREATEST(updated_at, now)`, so a late accepted result recorded with its older pass time never moves it backwards. Returns 0 for a late result. |
 | `status(trackingNumber)` | One statement: the Order left-joined to its events and deliveries, events by creation, SMS before EMAIL. |
+
+## Ticket 53 backlog read
+
+`backlog(now, exhaustedSince)` is one statement of four scalar subqueries: the oldest due `PENDING` `next_attempt_at`, the oldest expired `SENDING` `claimed_until`, the oldest known-type `outbox_events.created_at` with no delivery row yet, and the count of `FAILED`/`UNKNOWN` rows updated after `exhaustedSince`, excluding the expected outcomes `REJECTED` and `NO_RECIPIENT`. Each instant becomes an age at `now` (`null` when none). It returns counts and ages only, never a Tracking Number or contact, and writes nothing.

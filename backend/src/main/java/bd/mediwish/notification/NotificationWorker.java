@@ -30,7 +30,8 @@ import java.util.random.RandomGenerator;
  * {@code batch-size} due deliveries one at a time. Each claim and each record is its own short transaction; the provider
  * call runs outside any transaction, so no connection is held while sending. Overlapping workers claim disjoint rows by
  * {@code SKIP LOCKED}; a late result is fenced by its attempt number. Every step is isolated: a failure logs only the
- * fixed line {@code notification.worker.failed step=<step> error=<exception class>} and the pass goes on. The worker
+ * fixed line {@code notification.worker.failed step=<step> error=<exception class>}, counts it in
+ * {@link NotificationSignals} and the pass goes on. The worker
  * writes only {@code notification_deliveries} and never changes an Order.
  */
 @Component
@@ -43,6 +44,7 @@ public class NotificationWorker {
     private final EmailTransport email;
     private final OrderMessages messages;
     private final NotificationProperties properties;
+    private final NotificationSignals signals;
     private final DeliveryPolicy policy;
     private final Clock clock;
     private final RandomGenerator random;
@@ -52,20 +54,21 @@ public class NotificationWorker {
 
     @Autowired
     public NotificationWorker(NotificationRepository repository, SmsGateway sms, EmailTransport email,
-                              OrderMessages messages, NotificationProperties properties,
+                              OrderMessages messages, NotificationProperties properties, NotificationSignals signals,
                               PlatformTransactionManager transactions, Clock clock, SecureRandom random) {
-        this(repository, sms, email, messages, properties, transactions, clock, random, System::nanoTime);
+        this(repository, sms, email, messages, properties, signals, transactions, clock, random, System::nanoTime);
     }
 
     /** {@code ticker} measures real elapsed nanoseconds for the claim-loop stop (E6); tests pass a fake one. */
     NotificationWorker(NotificationRepository repository, SmsGateway sms, EmailTransport email, OrderMessages messages,
-                       NotificationProperties properties, PlatformTransactionManager transactions, Clock clock,
-                       RandomGenerator random, LongSupplier ticker) {
+                       NotificationProperties properties, NotificationSignals signals,
+                       PlatformTransactionManager transactions, Clock clock, RandomGenerator random, LongSupplier ticker) {
         this.repository = repository;
         this.sms = sms;
         this.email = email;
         this.messages = messages;
         this.properties = properties;
+        this.signals = signals;
         this.policy = new DeliveryPolicy(properties.maxAttempts(), properties.retryBase());
         this.clock = clock;
         this.random = random;
@@ -86,10 +89,18 @@ public class NotificationWorker {
     /**
      * One idempotent pass at {@code now}, truncated to microseconds first (PostgreSQL precision). Every due, backoff
      * and lease comparison uses this value, never the database clock. A recovered delivery is resent only by a later
-     * pass, at or after its backoff.
+     * pass, at or after its backoff. However the pass ends, the Ticket 53 heartbeat records {@code now} afterwards.
      */
     public void runOnce(Instant now) {
         Instant at = now.truncatedTo(ChronoUnit.MICROS);
+        try {
+            pass(at);
+        } finally {
+            signals.passCompleted(at);
+        }
+    }
+
+    private void pass(Instant at) {
         long started = ticker.getAsLong();
         step("recover", () -> write.executeWithoutResult(status -> recover(at)));
         step("fan-out", () -> write.executeWithoutResult(status -> fanOut(at)));
@@ -193,7 +204,7 @@ public class NotificationWorker {
                 repository.record(claim.id(), claim.attempt(), outcome == null, transition, now)));
     }
 
-    private static void step(String step, Runnable action) {
+    private void step(String step, Runnable action) {
         try {
             action.run();
         } catch (RuntimeException failure) {
@@ -201,7 +212,8 @@ public class NotificationWorker {
         }
     }
 
-    private static void failed(String step, RuntimeException failure) {
+    private void failed(String step, RuntimeException failure) {
         LOGGER.warn("notification.worker.failed step={} error={}", step, failure.getClass().getName());
+        signals.stepFailed(step);
     }
 }

@@ -101,3 +101,7 @@ Other methods and paths keep the deny-by-default answers. `CheckoutSecurityTest`
 ## Ticket 32 guest password email and store settings
 
 `CHECKOUT_OPTIONS` (`GET /api/checkout/options`) is public beside `CHECKOUT_FEE`. `GUEST_CHECKOUT_COMMANDS` adds `POST /api/checkout/guest-orders/password-email`, so it is anonymous, CSRF-protected and under the pre-authorization 16 KiB body limit. `ADMIN_STORE_SETTINGS_READ` (`GET`) and `ADMIN_STORE_SETTINGS_COMMAND` (`PUT`) on `/api/admin/settings/guest-password-email` are in `PROTECTED_ROUTES` and `hasRole(ADMIN)` (Moderator, Customer, Delivery Person `403`; anonymous `401`); only the PUT is in `BEARER_COMMAND_ROUTES` (CSRF-exempt) and the after-authorization body limit. Covered by `StoreSettingsSecurityTest` and `CheckoutSecurityTest`.
+
+## Ticket 53 diagnostics
+
+`OPERATIONS_DIAGNOSTICS` matches only `GET /actuator/health`, `GET /actuator/metrics` and `GET /actuator/metrics/{name}`. It is in `PROTECTED_ROUTES` (Bearer tokens are read there) and `hasAnyRole(ADMIN, MODERATOR)`; Customer and Delivery Person get `403`, anonymous `401`. Other methods on these paths, the health sub-paths and every other `/actuator` path stay deny-by-default (`401` without a token). The public `/actuator/health/liveness` and `/actuator/health/readiness` rules are unchanged and show status only. Covered by `OperationsSecurityTest` and `DiagnosticsAccessIT`.
