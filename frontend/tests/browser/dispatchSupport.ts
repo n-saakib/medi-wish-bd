@@ -581,8 +581,9 @@ export function dispatchUi(page: Page) {
   const readyDialog = page.getByRole('dialog').filter({ hasText: dispatchCopy.dialogTitle });
   const changeDialog = page.getByRole('dialog').filter({ hasNotText: dispatchCopy.dialogTitle })
     .filter({ has: page.getByLabel(dispatchCopy.deliveryPerson, { exact: true }) });
-  const cardHeading = main.getByRole('heading', { name: dispatchCopy.deliveryPerson, exact: true });
-  const card = main.locator('section, article, .card').filter({ has: cardHeading });
+  // The card is a section labelled by its heading, so it is a named region.
+  const card = main.getByRole('region', { name: dispatchCopy.deliveryPerson, exact: true });
+  const cardHeading = card.getByRole('heading', { name: dispatchCopy.deliveryPerson, exact: true });
   const polite = (text: string) => main.locator('[role="status"], [aria-live="polite"]').filter({ hasText: text });
   return {
     ...detail,

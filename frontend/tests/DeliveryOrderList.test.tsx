@@ -217,6 +217,30 @@ describe('My deliveries (Ticket 40 U-F5)', () => {
     expect(polite(view)).toBe('This order changed. Check it and try again.');
   });
 
+  it('does not claim the Order is no longer assigned from an emptied later Ready page', async () => {
+    const all = Array.from({ length: 21 }, (_, index) => deliveryOrderBody(index + 1));
+    const { view } = await mountPaged(all, [], () => { all.splice(0, 1); return Promise.reject(new TypeError('network')); });
+    await click(button(view, 'Next'));
+    await pickUp(view);
+    expect(polite(view)).toBe('This order changed. Check it and try again.');
+  });
+
+  it('still says Picked up when the pickup went through but the Ready reload failed', async () => {
+    let readyReads = 0;
+    const source = createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue({ user: rider, staff: false }),
+      authenticatedFetch: async (path, _init, read) => {
+        if (!path.includes('?')) return read(Response.json(outOf(first)));
+        return read(++readyReads === 1 ? Response.json(page([first])) : apiErrorResponse(500, 'INTERNAL_ERROR'));
+      },
+    });
+    const view = await renderWithSession(createElement('main', null, createElement(DeliveryOrderList)), source);
+    await settle();
+    await pickUp(view);
+    expect(polite(view)).toBe('Picked up.');
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('The request could not be completed.');
+  });
+
   it('reloads the previous page, not a blank list, after the last card of a later Ready page is picked up', async () => {
     const all = Array.from({ length: 21 }, (_, index) => deliveryOrderBody(index + 1));
     const last = all[20];

@@ -103,8 +103,9 @@ function Deliveries() {
   /**
    * Sends one pickup, then reads the Ready page again. `200` is picked up and `404` no longer assigned. A `409` is
    * changed, unless the Order is now On the way. After a lost answer an Order still Ready keeps the failure; otherwise
-   * it is picked up when On the way, no longer assigned only when proven gone (the whole Ready list is one page and
-   * every On the way page was read) and changed when that cannot be told. Other refusals show the failure. The last
+   * it is picked up when On the way, no longer assigned only when proven gone (the whole Ready list is one page, read as
+   * page one, and every On the way page was read) and changed when that cannot be told. Other refusals show the failure.
+   * When the reload fails, a known outcome is still told beside the list failure; a lost answer shows only the failure. The last
    * outcome is cleared first, so a repeated one is announced and focused again.
    */
   async function pickUp(item: DeliveryOrder): Promise<void> {
@@ -132,13 +133,15 @@ function Deliveries() {
         if (stillReady) failed = errorMessageKey(lost);
         else {
           const out = await onTheWay(session, item.id);
-          message = out === 'yes' ? 'done' : out === 'no' && ready.totalItems <= ready.size ? 'notAssigned' : 'changed';
+          message = out === 'yes' ? 'done' : out === 'no' && query.page === 0 && ready.totalItems <= ready.size
+            ? 'notAssigned' : 'changed';
         }
       } else if (outcome === 'changed') {
         message = !stillReady && await onTheWay(session, item.id) === 'yes' ? 'done' : 'changed';
       } else if (outcome === 'done' || outcome === 'notAssigned') message = outcome;
       else failed = outcome;
     } catch (reason) {
+      if (outcome === 'done' || outcome === 'notAssigned' || outcome === 'changed') message = outcome;
       failed = errorMessageKey(outcome === 'check' ? lost : reason);
     }
     setFailure(failed);
