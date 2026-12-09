@@ -436,9 +436,17 @@ class StaffOrderIT {
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
         // Ticket 45 adds guestAccess; its position among the keys is the implementation's, so the set is exact.
-        // Ticket 37 adds reviews (the recorded review decisions).
+        // Ticket 37 adds reviews (the recorded review decisions); Ticket 40 adds deliveryPerson and assignments.
         assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "guestAccess");
+                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
+                "assignments", "guestAccess");
+        if (body.get("deliveryPerson") != null) {
+            assertThat(object(body.get("deliveryPerson")).keySet()).containsExactly("username", "eligible");
+            assertThat(object(body.get("deliveryPerson")).get("eligible")).isInstanceOf(Boolean.class);
+        }
+        for (var entry : items(body, "assignments")) {
+            assertThat(entry.keySet()).containsExactly("deliveryPerson", "at", "actor");
+        }
         if ("GUEST".equals(body.get("orderType"))) {
             assertThat(object(body.get("guestAccess")).keySet()).containsExactly("credentialVersion");
             assertThat(object(body.get("guestAccess")).get("credentialVersion")).isInstanceOf(Integer.class);

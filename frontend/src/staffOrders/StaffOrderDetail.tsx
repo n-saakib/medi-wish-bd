@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
@@ -16,15 +16,20 @@ import {
 import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
+import { DeliveryPersonCard, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
 
 /** What the last command left to say; a load or command failure is shown with **Try again** instead. */
-type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough';
+type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
+  | 'ready' | 'changed' | 'dispatchWentThrough';
+/** Notices told in the page's polite status region while focus moves to the heading. */
+type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed';
 
 /**
- * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed and the
- * **Manual review** card while its review is pending (Ticket 37 D18). The view is keyed by session and Order id, so an
+ * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
+ * ready for delivery** while it is Confirmed and the **Delivery person** card once it can be or has been assigned
+ * (Ticket 40 §10.1), and the **Manual review** card while its review is pending (Ticket 37 D18). The view is keyed by session and Order id, so an
  * answer for an earlier session or Order is never shown.
  */
 export function StaffOrderDetail() {
@@ -48,6 +53,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const errors = useTranslations('errors');
   const guestPassword = useTranslations('staffGuestPassword');
   const review = useTranslations('manualReview');
+  const dispatch = useTranslations('dispatch');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -74,7 +80,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }, [authenticatedFetch, orderId, attempt]);
   // A decision removes the card that held focus; the heading keeps focus in the page. Alerts take focus themselves.
   useEffect(() => {
-    if (notice === 'approved' || notice === 'rejected') heading.current?.focus();
+    if (notice && politeNotice(notice)) heading.current?.focus();
   }, [notice]);
 
   // The breadcrumb's Orders link is the first node of every view, so **Try again** can move focus to it before its
@@ -96,6 +102,17 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
   /** After a review command has finished and its dialog closed (Ticket 37 §7.2). */
   function reviewed(outcome: ReviewOutcome) {
+    setFailure(outcome.failure ?? null);
+    setNotice(outcome.notice ?? null);
+    if (outcome.order) setResult(outcome.order);
+  }
+  /** When a Mark ready or change command starts: clear the last outcome, so a repeated one is announced and focused again. */
+  function dispatchStarted() {
+    setFailure(null);
+    setNotice(null);
+  }
+  /** After a Mark ready or change command has finished and its dialog closed (Ticket 40 §10.1). */
+  function dispatched(outcome: DispatchOutcome) {
     setFailure(outcome.failure ?? null);
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
@@ -150,7 +167,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
 
   const order = result?.kind === 'found' ? result.order : null;
-  const decided = notice === 'approved' || notice === 'rejected' ? notice : null;
+  const decided = notice && politeNotice(notice) ? notice : null;
+  const assignable = order && (order.status === 'CONFIRMED' || order.deliveryPerson !== null);
   const breadcrumb = <nav className="breadcrumb storefront-breadcrumb" aria-label={t('breadcrumb')}>
     <Link ref={ordersLink} href="/staff/orders">{t('title')}</Link>
     {order && <><span aria-hidden="true">/</span><span className="mono">{order.trackingNumber}</span></>}
@@ -181,21 +199,27 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       </div>
       {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
         onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
+      {order.status === 'CONFIRMED' && !reloading && <MarkReadyAction order={order} username={username}
+        onStart={dispatchStarted} onOutcome={dispatched} />}
     </div>
     {failureAlert}
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
     {notice === 'stale' && <Alert tone="warn" urgent focusOnShow>{t('stale')}</Alert>}
     {notice === 'wentThrough' && <Alert tone="success" urgent focusOnShow>{t('confirmWentThrough')}</Alert>}
     {notice === 'guestPasswordStale' && <Alert tone="warn" urgent focusOnShow>{guestPassword('stale')}</Alert>}
-    {/* Mounted empty with the Order, so a decision's message is a text change in a live region screen readers
-        already track while focus moves to the heading. */}
+    {/* Mounted empty with the Order, so a decision's or dispatch's message is a text change in a live region screen
+        readers already track while focus moves to the heading. */}
     <div role="status" className={decided ? 'alert alert-success' : undefined}>
-      {decided && <><Icon name="check" /><p>{review(decided)}</p></>}
+      {decided && <><Icon name="check" /><p>{decided === 'ready' || decided === 'changed'
+        ? dispatch(decided) : review(decided)}</p></>}
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
+    {notice === 'dispatchWentThrough' && <Alert tone="success" urgent focusOnShow>{dispatch('wentThrough')}</Alert>}
+    {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
-      primary={order.status !== 'PLACED'} onOutcome={reviewed} />}
-    <OrderContent order={order} />
+      primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
+    <OrderContent order={order} dispatch={assignable && <DeliveryPersonCard order={order} username={username}
+      locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
       credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
@@ -215,9 +239,17 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   </>;
 }
 
-/** Whether the Manual review card is offered: review pending and the Order Placed or Confirmed (D18). */
+/**
+ * Whether the Manual review card is offered: review pending and the Order Placed, Confirmed (D18) or Ready for
+ * delivery (Ticket 40 OD10: pickup waits for the approval).
+ */
 function reviewable(order: Pick<Order, 'status' | 'review'>): boolean {
-  return order.review === 'PENDING' && (order.status === 'PLACED' || order.status === 'CONFIRMED');
+  return order.review === 'PENDING'
+    && (order.status === 'PLACED' || order.status === 'CONFIRMED' || order.status === 'READY_FOR_DELIVERY');
+}
+
+function politeNotice(notice: Notice): notice is PoliteNotice {
+  return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed';
 }
 
 function NotFound() {
@@ -230,9 +262,13 @@ function NotFound() {
   </>;
 }
 
-/** The Order's lines and totals, then its delivery snapshot, payment and history behind closed disclosures (D17). */
-function OrderContent({ order }: { order: Order }) {
+/**
+ * The Order's lines and totals, then the `dispatch` card (Ticket 40), then its delivery snapshot, payment and history
+ * behind closed disclosures (D17).
+ */
+function OrderContent({ order, dispatch }: { order: Order; dispatch: ReactNode }) {
   const t = useTranslations('staffOrders');
+  const dispatchCopy = useTranslations('dispatch');
   const currency = useTranslations('storefront')('currency');
   const taka = (amount: string) => formatTaka(amount, currency);
   const { delivery, summary } = order;
@@ -256,6 +292,7 @@ function OrderContent({ order }: { order: Order }) {
         <div className="grand"><span>{t('total')}</span><span>{taka(summary.total)}</span></div>
       </div>
     </section>
+    {dispatch}
     <details className="card card-pad order-more">
       <summary className="strong">{t('deliveryDetails')}</summary>
       <dl className="dl mt-16">
@@ -272,12 +309,20 @@ function OrderContent({ order }: { order: Order }) {
     <details className="card card-pad order-more">
       <summary className="strong">{t('history')}</summary>
       <ol className="timeline small mt-16">
-        {staffOrderTimeline(order).map(({ kind, entry }, index) => <li key={index}>
-          <time dateTime={entry.at}>{t(`historyEntry.${kind === 'status' ? entry.status : entry.decision}`, {
-            time: formatDateTime(entry.at), actor: entry.actor ?? t('formerStaff'),
-          })}</time>
-          {kind === 'review' && entry.reason !== null && <p className="review-reason mb-0">{entry.reason}</p>}
-        </li>)}
+        {staffOrderTimeline(order).map((line, index) => {
+          const time = formatDateTime(line.entry.at);
+          const actor = line.entry.actor ?? t('formerStaff');
+          const formerUser = dispatchCopy('formerUser');
+          return <li key={index}>
+            <time dateTime={line.entry.at}>{line.kind === 'assignment'
+              ? dispatchCopy('changedEntry', { deliveryPerson: line.entry.deliveryPerson ?? formerUser, time, actor })
+              : t(`historyEntry.${line.kind === 'status' ? line.entry.status : line.entry.decision}`, {
+                time, actor, deliveryPerson: line.kind === 'status' ? line.deliveryPerson ?? formerUser : '',
+              })}</time>
+            {line.kind === 'review' && line.entry.reason !== null
+              && <p className="review-reason mb-0">{line.entry.reason}</p>}
+          </li>;
+        })}
       </ol>
     </details>
   </>;

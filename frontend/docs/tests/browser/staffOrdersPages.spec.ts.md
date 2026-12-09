@@ -10,3 +10,5 @@ Ticket 34 T5 page specs against the real jar, PostgreSQL and the built Next serv
 - **E2E-34-05** (`@cross-14-34`, `@cross-25-34`): a flagged account Order shows "Review pending" and "Requires review", a plain guest Order "Not needed"; the payment disclosure reads "Cash on Delivery · not collected"; no later-ticket controls (since Ticket 37 the pending review shows Approve and Reject order, owned by E2E-37-01, so the check leaves out review and approve buttons); both confirm with the review still pending; a catalog rename and reprice leaves the accepted lines unchanged.
 
 Tags: `@t34`, `@t34-T5` plus the cross tags above. Written test-first on 2026-12-08: each test fails at its first positive control (`/staff` has no **Orders** link; the routes answer `404`).
+
+Ticket 40 (2026-12-09): E2E-34-05's later-ticket control check also leaves out **Mark ready for delivery** and **Change delivery person** (owned by E2E-40-01 and E2E-40-04).

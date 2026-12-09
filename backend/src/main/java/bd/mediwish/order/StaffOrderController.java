@@ -16,7 +16,8 @@ import java.util.UUID;
 
 /**
  * Ticket 34 staff routes (Admin and Moderator, authorized in {@code SecurityConfiguration}): the Order queue, one
- * Order's details and its confirmation; Ticket 37 adds the Review queue filter and the approve and reject commands.
+ * Order's details and its confirmation; Ticket 37 adds the Review queue filter and the approve and reject commands;
+ * Ticket 40 adds the {@code READY_FOR_DELIVERY} filter, the ready and assignment commands and the delivery-people read.
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -59,5 +60,26 @@ class StaffOrderController {
         UUID id = StaffOrderRequests.orderId(orderId);
         var request = StaffOrderRequests.reject(body);
         return orders.reject(id, request.version(), request.reason(), actorId);
+    }
+
+    @GetMapping("/api/staff/delivery-people")
+    StaffOrderViews.DeliveryPeople deliveryPeople() {
+        return orders.deliveryPeople();
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/ready", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail ready(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                      @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        var request = StaffOrderRequests.dispatch(body);
+        return orders.ready(id, request.version(), request.deliveryPersonId(), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/assignment", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail assignment(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                           @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        var request = StaffOrderRequests.dispatch(body);
+        return orders.reassign(id, request.version(), request.deliveryPersonId(), actorId);
     }
 }

@@ -7,3 +7,5 @@ Ticket 34 IT-34-06 (tags `integration`, `performance`), Hibernate statistics ove
 V2 (informational, printed): with 10,000 seeded Orders (three in four `PLACED`) after `ANALYZE`, `EXPLAIN (ANALYZE)` showed the Placed tab as an Index Scan and the Confirmed tab as an Index Scan Backward on `ix_orders_status_placed` (about 0.1 ms each), and the All tab as a top-N heapsort over a sequential scan in about 4 ms, inside the 50 ms budget.
 
 Ticket 37: a not-found detail costs `detailOne - 3` (the reviews read is skipped too); the V2 page SQL follows the new `PAGE` query and the counts use the `orders o` alias.
+
+Ticket 40: a not-found detail costs `detailOne - 4`, since the assignments read is skipped too.

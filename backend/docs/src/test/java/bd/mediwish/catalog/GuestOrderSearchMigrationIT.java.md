@@ -7,3 +7,5 @@ Ticket 44 IT C9: changeset `044-guest-order-lookup` on an empty schema (the part
 Ticket 32: rows are compared as `to_jsonb(r) - 'guest_email'`, since changeset 032 adds that null column after 044.
 
 Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 adds as 1.
+
+Ticket 40 (IT-40-08): `rows()` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null; `indexCount` leaves out `ix_orders_delivery_person`, which changeset 040 (run after 044) adds to `orders`.

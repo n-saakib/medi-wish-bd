@@ -7,10 +7,11 @@ import {
 import type { SessionClient } from './session';
 
 /**
- * A queue tab: `PLACED` or `CONFIRMED` (`?status=`), `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`) or
- * `ALL` (neither key). `CANCELLED` is no tab: cancelled Orders appear only under All.
+ * A queue tab: `PLACED`, `CONFIRMED` or Ticket 40's `READY_FOR_DELIVERY` (`?status=`), `REVIEW` (Ticket 37's Pending
+ * Approval queue, `?review=PENDING`) or `ALL` (neither key). `CANCELLED` and `OUT_FOR_DELIVERY` are no tab: those
+ * Orders appear only under All.
  */
-export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'REVIEW' | 'ALL';
+export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'REVIEW' | 'ALL';
 export type OrderType = 'GUEST' | 'ACCOUNT';
 /** Ticket 37 D2: derived by the server from recorded decisions; `PENDING` until the current contents are approved. */
 export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -30,19 +31,39 @@ export type StaffOrderEvent = { status: OrderStatus; at: string; actor: string |
 export type StaffOrderReview = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
 };
-/** One History line: a status change or a review decision, merged by time (Ticket 37 §7.2). */
-export type StaffOrderTimelineEntry = { kind: 'status'; entry: StaffOrderEvent } | { kind: 'review'; entry: StaffOrderReview };
+/**
+ * One assignment (Ticket 40 §4.3): `deliveryPerson` is the assignee's username and `actor` the staff username, each
+ * null for a deleted user.
+ */
+export type StaffOrderAssignment = { deliveryPerson: string | null; at: string; actor: string | null };
+/** Ticket 40 D19: the current assignee; `eligible` is false once the person can no longer deliver. */
+export type StaffDeliveryPerson = { username: string; eligible: boolean };
+/**
+ * One History line (Ticket 37 §7.2, Ticket 40 §10.1): a status change, a review decision or a change of delivery
+ * person, merged by time. The `READY_FOR_DELIVERY` status line carries the first assignee (`deliveryPerson`, null for a
+ * deleted user); every later assignment is its own `assignment` line.
+ */
+export type StaffOrderTimelineEntry = { kind: 'status'; entry: StaffOrderEvent; deliveryPerson?: string | null }
+  | { kind: 'review'; entry: StaffOrderReview } | { kind: 'assignment'; entry: StaffOrderAssignment };
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: OrderStatus; review: ReviewState;
   payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
   delivery: CheckoutAddress; history: StaffOrderEvent[];
   /** Ticket 37: the review decisions, oldest first; empty when none. */
   reviews: StaffOrderReview[];
+  /** Ticket 40 D19: null until Mark ready. */
+  deliveryPerson: StaffDeliveryPerson | null;
+  /** Ticket 40 D19: every assignment, oldest first; empty before Mark ready. */
+  assignments: StaffOrderAssignment[];
   /** Ticket 45: a guest Order's current credential version; null for an account Order. */
   guestAccess: { credentialVersion: number } | null;
 };
 /** A detail read: the Order, or `notFound` for a malformed id or a `404`. */
 export type StaffOrderDetailResult = { kind: 'found'; order: StaffOrderDetail } | { kind: 'notFound' };
+/** One eligible delivery person of the picker (Ticket 40 §4.2). */
+export type DeliveryPersonOption = { id: string; username: string };
+/** The picker's list: at most 200 people by username; `totalItems` counts every eligible person (D17). */
+export type DeliveryPeople = { items: DeliveryPersonOption[]; totalItems: number };
 
 export type RegenerationMethod = 'PRODUCTS' | 'ADDRESS' | 'CALLBACK' | 'OTHER';
 export type RegenerationOutcome = 'VERIFIED' | 'NOT_VERIFIED';
@@ -64,7 +85,14 @@ const path = '/api/staff/orders';
  * about 74 KB, so the detail bound is 128 KiB rather than Ticket 33's 64 KiB.
  */
 const maxDetailBytes = 128 * 1024;
+/** 200 people at up to about 210 bytes each (a 50-character username of 3-byte characters) is about 42 KB. */
+const maxDeliveryPeopleBytes = 64 * 1024;
 const maxHistoryEntries = 50;
+/** Every reassignment adds one; generous so a busy Order still loads within the byte bound. */
+const maxAssignments = 200;
+/** D17: the picker lists at most this many people. */
+const maxDeliveryPeople = 200;
+const deliveryPeoplePath = '/api/staff/delivery-people';
 
 /** The longest rejection reason, in UTF-16 code units after stripping (Ticket 37 D10). */
 export const rejectionReasonMaxLength = 500;
@@ -95,15 +123,22 @@ export function rejectionReasonProblem(reason: string): 'required' | 'tooLong' |
 }
 
 /**
- * The History disclosure's lines (Ticket 37 §7.2): status changes and review decisions merged by time, oldest first. On
- * an equal time (a rejection and its cancellation share one) the review decision comes first. Pure.
+ * The History disclosure's lines (Ticket 37 §7.2, Ticket 40 §10.1): status changes, review decisions and changes of
+ * delivery person merged by time, oldest first. The first assignment is told by the `READY_FOR_DELIVERY` line ("to …"),
+ * so only later assignments get their own line. On an equal time (a rejection and its cancellation share one) the
+ * review decision comes first and an assignment follows the status change. Pure.
  */
-export function staffOrderTimeline(order: Pick<StaffOrderDetail, 'history' | 'reviews'>): StaffOrderTimelineEntry[] {
+export function staffOrderTimeline(order: Pick<StaffOrderDetail, 'history' | 'reviews' | 'assignments'>)
+  : StaffOrderTimelineEntry[] {
+  const [first, ...changes] = order.assignments;
   const entries: StaffOrderTimelineEntry[] = [
     ...order.reviews.map((entry) => ({ kind: 'review' as const, entry })),
-    ...order.history.map((entry) => ({ kind: 'status' as const, entry })),
+    ...order.history.map((entry) => entry.status === 'READY_FOR_DELIVERY'
+      ? { kind: 'status' as const, entry, deliveryPerson: first?.deliveryPerson ?? null }
+      : { kind: 'status' as const, entry }),
+    ...changes.map((entry) => ({ kind: 'assignment' as const, entry })),
   ];
-  // A stable sort keeps each list's own order and, on a tie, the reviews first.
+  // A stable sort keeps each list's own order and, on a tie, reviews, then status changes, then assignments.
   return entries.sort((a, b) => compareInstants(a.entry.at, b.entry.at));
 }
 
@@ -113,8 +148,12 @@ function compareInstants(a: string, b: string): number {
   return (Date.parse(a) - Date.parse(b)) || (fraction(a) - fraction(b));
 }
 
-/** The staff chip class of a fulfillment status (the chip holds its text, so status is not shown by color alone). */
+/**
+ * The staff chip class of a fulfillment status (the chip holds its text, so status is not shown by color alone); the
+ * two delivery statuses use the design's brand chip (`staff-orders.html`).
+ */
 export function statusChipClass(status: OrderStatus): string {
+  if (status === 'READY_FOR_DELIVERY' || status === 'OUT_FOR_DELIVERY') return 'chip chip-brand';
   return status === 'CONFIRMED' ? 'chip chip-info' : status === 'CANCELLED' ? 'chip chip-danger' : 'chip';
 }
 
@@ -198,6 +237,27 @@ function reviewAgrees(review: ReviewState, status: OrderStatus, reviews: StaffOr
   return true;
 }
 
+/** An assignment entry (Ticket 40 §4.3): exact keys, an instant, and bounded usernames or null. */
+function projectAssignment(entry: unknown): StaffOrderAssignment | undefined {
+  if (!keys(entry, ['deliveryPerson', 'at', 'actor']) || !isInstant(entry.at)
+    || (entry.deliveryPerson !== null && !boundedText(entry.deliveryPerson, 50))
+    || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
+  return { deliveryPerson: entry.deliveryPerson as string | null, at: entry.at, actor: entry.actor as string | null };
+}
+
+/**
+ * `deliveryPerson` (Ticket 40 D19): null exactly while nothing was assigned, else exactly `{username, eligible}`; an
+ * Order that is Ready or Out for delivery always has one.
+ */
+function projectDeliveryPerson(value: unknown, status: OrderStatus, assignments: number)
+  : StaffDeliveryPerson | null | undefined {
+  if (value === null) {
+    return assignments === 0 && status !== 'READY_FOR_DELIVERY' && status !== 'OUT_FOR_DELIVERY' ? null : undefined;
+  }
+  return assignments > 0 && keys(value, ['username', 'eligible']) && boundedText(value.username, 50)
+    && typeof value.eligible === 'boolean' ? { username: value.username, eligible: value.eligible } : undefined;
+}
+
 function projectEvent(entry: unknown): StaffOrderEvent | undefined {
   if (!keys(entry, ['status', 'at', 'actor']) || !isOrderStatus(entry.status) || !isInstant(entry.at)
     || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
@@ -206,33 +266,38 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
 
 /**
  * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD`/`NOT_COLLECTED`, 1–50 lines, the
- * Order's own delivery snapshot, a history of 1–50 entries that starts with the placement, and a `review` that agrees
- * with the decisions and status; otherwise undefined.
+ * Order's own delivery snapshot, a history of 1–50 entries that starts with the placement, a `review` that agrees
+ * with the decisions and status, and Ticket 40's assignee and assignments; otherwise undefined.
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
   if (!keys(body, ['id', 'trackingNumber', 'version', 'orderType', 'status', 'review', 'payment', 'placedAt', 'lines',
-    'summary', 'delivery', 'history', 'reviews', 'guestAccess'])
+    'summary', 'delivery', 'history', 'reviews', 'deliveryPerson', 'assignments', 'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
     || !keys(body.payment, ['method', 'state']) || body.payment.method !== 'COD' || body.payment.state !== 'NOT_COLLECTED'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total']) || !Array.isArray(body.history)
     || body.history.length < 1 || body.history.length > maxHistoryEntries || !Array.isArray(body.reviews)
-    || body.reviews.length > maxHistoryEntries) return undefined;
+    || body.reviews.length > maxHistoryEntries || !Array.isArray(body.assignments)
+    || body.assignments.length > maxAssignments) return undefined;
   const lines = body.lines.map(projectLine);
   const history = body.history.map(projectEvent);
   const reviews = body.reviews.map(projectReview);
   const summary = projectSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
   const guestAccess = projectGuestAccess(body.guestAccess, body.orderType);
+  const assignments = body.assignments.map(projectAssignment);
+  const deliveryPerson = projectDeliveryPerson(body.deliveryPerson, body.status, assignments.length);
   if (lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
     || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined
+    || assignments.some((entry) => !entry) || deliveryPerson === undefined
     || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
     status: body.status, review: body.review, payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: body.placedAt,
     lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[],
-    reviews: reviews as StaffOrderReview[], guestAccess,
+    reviews: reviews as StaffOrderReview[], deliveryPerson, assignments: assignments as StaffOrderAssignment[],
+    guestAccess,
   };
 }
 
@@ -252,6 +317,23 @@ export function projectGuestPasswordResult(body: unknown): GuestPasswordResult |
     commandId: body.commandId, outcome: body.outcome, recordedAt: body.recordedAt,
     credentialVersion: body.credentialVersion, password, replayed: body.replayed,
   };
+}
+
+/**
+ * The picker's list (Ticket 40 §4.2, D17): exact keys, at most 200 people with lower-case ids and bounded usernames
+ * (shown in the server's username order), and a `totalItems` of at least the count (every person while under the
+ * cap); otherwise undefined.
+ */
+export function projectDeliveryPeople(body: unknown): DeliveryPeople | undefined {
+  if (!keys(body, ['items', 'totalItems']) || !Array.isArray(body.items) || body.items.length > maxDeliveryPeople
+    || !isCount(body.totalItems) || body.totalItems < body.items.length
+    || (body.totalItems <= maxDeliveryPeople && body.totalItems !== body.items.length)) return undefined;
+  const items: DeliveryPersonOption[] = [];
+  for (const person of body.items) {
+    if (!keys(person, ['id', 'username']) || !isOrderId(person.id) || !boundedText(person.username, 50)) return undefined;
+    items.push({ id: person.id, username: person.username });
+  }
+  return { items, totalItems: body.totalItems };
 }
 
 /** Whether `item` belongs on the `filter` tab: its status, or for `REVIEW` a pending review of an open Order (D12). */
@@ -352,4 +434,37 @@ export function regenerateGuestPassword(session: Session, orderId: string, comma
     if (!result || result.commandId.toLowerCase() !== commandId.toLowerCase()) throw invalidResponse(response.status);
     return result;
   });
+}
+
+/** `GET /api/staff/delivery-people` (Ticket 40 §4.2): the eligible people for the picker, or the bounded error. */
+export function loadDeliveryPeople(session: Session): Promise<DeliveryPeople> {
+  return session.authenticatedFetch(deliveryPeoplePath, { method: 'GET' }, async (response) => {
+    if (response.status !== 200) throw await boundedError(response);
+    const people = projectDeliveryPeople(await readJsonResponse(response, maxDeliveryPeopleBytes));
+    if (!people) throw invalidResponse(response.status);
+    return people;
+  });
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/ready` with exactly `{"version": n, "deliveryPersonId": "…"}` (Ticket 40 D3): the
+ * Ready detail, or the bounded error (every refusal is `409 STALE_UPDATE`, D11). Never retried here: a lost answer may
+ * have committed.
+ */
+export function markReadyForDelivery(session: Session, orderId: string, version: number, deliveryPersonId: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/ready`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, deliveryPersonId }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/assignment` with exactly `{"version": n, "deliveryPersonId": "…"}` (Ticket 40 OD4):
+ * the detail with the new assignee, or the bounded error. Never retried here.
+ */
+export function changeDeliveryPerson(session: Session, orderId: string, version: number, deliveryPersonId: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/assignment`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, deliveryPersonId }),
+  }, (response) => readDetail(response, orderId));
 }

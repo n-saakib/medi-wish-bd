@@ -285,20 +285,24 @@ describe('sessionRedirect', () => {
 
 describe('sessionRedirect routing table', () => {
   const restored: SessionState = { ...initialSessionState, restoring: false };
-  // Columns: no profile, a Customer session, a staff session; null means the page stays.
+  // Columns: no profile, a Customer session, a DeliveryPerson session (no staff access), a Moderator session; null
+  // means the page stays. Ticket 40 D21: the delivery area takes DeliveryPerson and higher, and a DeliveryPerson's
+  // own area stays the account page.
   const table: Record<SessionGuard, (string | null)[]> = {
-    guest: [null, '/account', '/staff'],
-    account: ['/sign-in', null, null],
-    staff: ['/sign-in', '/account', null],
+    guest: [null, '/account', '/account', '/staff'],
+    account: ['/sign-in', null, null, null],
+    staff: ['/sign-in', '/account', '/account', null],
+    delivery: ['/sign-in', '/account', null, null],
   };
-  const sessions = ['no profile', 'customer', 'staff'] as const;
+  const sessions = ['no profile', 'customer', 'delivery person', 'staff'] as const;
+  const roles = { customer: 'CUSTOMER', 'delivery person': 'DELIVERY_PERSON', staff: 'MODERATOR' } as const;
   const cells = Object.entries(table).flatMap(([guard, targets]) =>
     sessions.map((kind, index) => [guard, kind, targets[index]])) as [SessionGuard, typeof sessions[number], string | null][];
 
   it.each(cells)('guard %s with %s goes to %s', (guard, kind, target) => {
     const state: SessionState = kind === 'no profile'
       ? restored
-      : { ...restored, profile: signedInUser, staff: kind === 'staff' };
+      : { ...restored, profile: { ...signedInUser, role: roles[kind] }, staff: kind === 'staff' };
 
     expect(sessionRedirect(guard, state)).toBe(target);
     // Nothing moves while the refresh-cookie restore is still running.

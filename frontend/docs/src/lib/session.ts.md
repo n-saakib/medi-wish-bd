@@ -28,3 +28,7 @@ The CSRF token comes from `GET /api/auth/csrf` and is echoed as `X-XSRF-TOKEN`; 
 ## Verification
 
 [`tests/session.test.ts`](../../tests/session.test.ts.md) covers each operation, restore `204`/`401`/other failures, staff access derived from each role on sign-in and restore, missing or unknown roles, refreshing before a request without a token, the single retry, the lock and its in-tab fallback, stale-result guards around sign-out, the timeouts and storage privacy, without a live backend.
+
+## Ticket 40
+
+`isDeliveryRole(role)` is true for every role except `CUSTOMER`: DeliveryPerson and higher may open `/delivery` (D21). Only a DeliveryPerson is ever assigned work there. Used by [`sessionRedirect`](../auth/sessionRedirect.ts.md) and [`DeliveryOrderList`](../delivery/DeliveryOrderList.tsx.md).

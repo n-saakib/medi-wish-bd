@@ -23,6 +23,14 @@ const listItem = { id: detail.id, trackingNumber: detail.trackingNumber, status:
 const page = (items: unknown[], extra: Record<string, unknown> = {}) => ({ items, page: 0, size: 20, totalItems: items.length, ...extra });
 const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 
+describe('Ticket 40 statuses', () => {
+  it.each(['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'])('accepts a %s Order in the list, the detail and tracking', (status) => {
+    expect(projectOrderPage(page([{ ...listItem, status }]))?.items[0].status).toBe(status);
+    expect(projectOrderDetail({ ...detail, status })?.status).toBe(status);
+    expect(projectTrackedOrder(without({ ...detail, status }, 'id'))?.status).toBe(status);
+  });
+});
+
 describe('Order history requests (U-F1)', () => {
   it('reads one page by its number only, through the session', async () => {
     const orders = Array.from({ length: 23 }, (_, index) => orderDetailBody(index + 1));

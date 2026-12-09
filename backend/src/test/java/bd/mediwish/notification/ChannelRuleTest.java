@@ -6,7 +6,9 @@ import static bd.mediwish.notification.NotificationChannel.EMAIL;
 import static bd.mediwish.notification.NotificationChannel.SMS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Ticket 26 U-N7, Ticket 34 U-B4 and Ticket 37 U-B5: channels per event; no preference is consulted. */
+/**
+ * Ticket 26 U-N7, Ticket 34 U-B4, Ticket 37 U-B5 and Ticket 40: channels per event; no preference is consulted.
+ */
 class ChannelRuleTest {
     // U-N7
     @Test
@@ -27,6 +29,16 @@ class ChannelRuleTest {
         assertThat(ChannelRule.channels(NotificationEventType.ORDER_REJECTED, true)).containsExactly(SMS, EMAIL);
     }
 
+    // Ticket 40
+    @Test
+    void anOutForDeliveryNoticeUsesTheOrderPlacedChannels() {
+        for (boolean ownerHasEmail : new boolean[] {false, true}) {
+            assertThat(ChannelRule.channels(NotificationEventType.ORDER_OUT_FOR_DELIVERY, ownerHasEmail))
+                    .isEqualTo(ChannelRule.channels(NotificationEventType.ORDER_PLACED, ownerHasEmail));
+        }
+        assertThat(ChannelRule.channels(NotificationEventType.ORDER_OUT_FOR_DELIVERY, false)).containsExactly(SMS);
+    }
+
     // U-B4
     @Test
     void anOrderConfirmationIsEmailOnly() {
@@ -44,6 +56,7 @@ class ChannelRuleTest {
                 case ORDER_PLACED -> new boolean[] {false, true};   // every placed Order, guest or account
                 case ORDER_CONFIRMED -> new boolean[] {true};       // only an account Order whose customer has an email
                 case ORDER_REJECTED -> new boolean[] {false, true}; // every rejected Order, guest or account
+                case ORDER_OUT_FOR_DELIVERY -> new boolean[] {false, true}; // every picked-up Order
             };
             for (boolean ownerHasEmail : written) {
                 assertThat(ChannelRule.channels(type, ownerHasEmail)).as(type + " " + ownerHasEmail).isNotEmpty();

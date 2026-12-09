@@ -116,7 +116,8 @@ class StaffOrderViewsTest {
                 List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null)),
                 List.of(StaffOrderViews.ReviewEntry.of("APPROVED", 1, DECIDED, null, null)), 1));
         assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "guestAccess");
+                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
+                "assignments", "guestAccess");
         assertThat(detail.get("review").asString()).isEqualTo("APPROVED");
         assertThat(detail.get("reviews").get(0).propertyNames()).containsExactly("decision", "contentsRevision", "at",
                 "actor", "reason");
@@ -149,8 +150,8 @@ class StaffOrderViewsTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1,
-                revision);
-        return StaffOrderViews.detail(header, lines, changes, reviews);
+                revision, null);
+        return StaffOrderViews.detail(header, lines, changes, reviews, List.of());
     }
 
     private static StaffOrderViews.OrderLine line(boolean requiresReview) {

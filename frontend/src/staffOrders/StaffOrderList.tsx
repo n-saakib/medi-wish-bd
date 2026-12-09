@@ -15,7 +15,7 @@ import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
 
 /** Ticket 37 §7.4: Review (the Pending Approval queue, oldest first) between Placed and Confirmed. */
-const filters: StaffOrderFilter[] = ['PLACED', 'REVIEW', 'CONFIRMED', 'ALL'];
+const filters: StaffOrderFilter[] = ['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'ALL'];
 
 /** `/staff/orders`: every placed Order for Admins and Moderators, by status or review tab. A session change starts the queue again. */
 export function StaffOrderList() {

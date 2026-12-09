@@ -148,6 +148,40 @@ class StaffOrderRequestsTest {
                 .isEqualTo("Reject[version=3]").doesNotContain("secret-reason");
     }
 
+    // Ticket 40
+    @Test
+    void theQueueTakesTheReadyFilter() {
+        assertThat(StaffOrderRequests.queue(query("status", "READY_FOR_DELIVERY")))
+                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, 0));
+        for (String bad : new String[] {"ready_for_delivery", "OUT_FOR_DELIVERY"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
+    // Ticket 40
+    @Test
+    void theDispatchBodyIsExactlyTheVersionAndALowerCaseCanonicalUserId() {
+        String person = "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10";
+        assertThat(StaffOrderRequests.dispatch(JSON.readTree(
+                "{\"version\":4,\"deliveryPersonId\":\"" + person + "\"}")))
+                .isEqualTo(new StaffOrderRequests.Dispatch(4, UUID.fromString(person)));
+        for (String bad : new String[] {"{}", "{\"version\":4}", "{\"deliveryPersonId\":\"" + person + "\"}",
+                "{\"version\":4,\"deliveryPersonId\":\"" + person.toUpperCase() + "\"}",
+                "{\"version\":4,\"deliveryPersonId\":\"" + person.replace("-", "") + "\"}",
+                "{\"version\":4,\"deliveryPersonId\":\"{" + person + "}\"}",
+                "{\"version\":4,\"deliveryPersonId\":\" " + person + "\"}",
+                "{\"version\":4,\"deliveryPersonId\":\"not-a-uuid\"}", "{\"version\":4,\"deliveryPersonId\":null}",
+                "{\"version\":4,\"deliveryPersonId\":5}", "{\"version\":4,\"deliveryPersonId\":[\"" + person + "\"]}",
+                "{\"version\":-1,\"deliveryPersonId\":\"" + person + "\"}",
+                "{\"version\":\"4\",\"deliveryPersonId\":\"" + person + "\"}",
+                "{\"version\":4,\"deliveryPersonId\":\"" + person + "\",\"note\":\"x\"}", "[]", "null"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.dispatch(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.dispatch(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
     private static StaffOrderRequests.Reject reject(long version, String reason) {
         var body = JSON.createObjectNode().put("version", version).put("reason", reason);
         return StaffOrderRequests.reject(body);

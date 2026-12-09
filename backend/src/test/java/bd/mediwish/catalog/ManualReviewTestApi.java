@@ -209,13 +209,15 @@ final class ManualReviewTestApi {
     }
 
     /**
-     * R1 money fingerprint: the Order row without status, version and contents revision, its lines, the payment
-     * columns, and the row count of every money-bearing table (none in release 1; a later one is listed, so noticed).
+     * R1 money fingerprint: the Order row without status, version, contents revision and Ticket 40's dispatch columns
+     * (assignee and dispatched snapshot), its lines, the payment columns, and the row count of every money-bearing
+     * table (none in release 1; a later one is listed, so noticed).
      */
     List<String> moneyFingerprint(String orderId) throws SQLException {
         var database = api.database();
         var rows = new ArrayList<String>(database.query("SELECT (to_jsonb(r) - 'status' - 'version' "
-                + "- 'contents_revision')::text FROM orders r WHERE id = ?::uuid", row -> row.getString(1), orderId));
+                + "- 'contents_revision' - 'delivery_person_user_id' - 'dispatched_contents_revision' "
+                + "- 'dispatched_at')::text FROM orders r WHERE id = ?::uuid", row -> row.getString(1), orderId));
         rows.addAll(database.query("SELECT r::text FROM order_lines r WHERE order_id = ?::uuid ORDER BY r::text",
                 row -> row.getString(1), orderId));
         for (String table : moneyTables()) {

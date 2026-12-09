@@ -34,3 +34,7 @@ Ticket 22 adds the design's `download` arrow for the Products page **Export** bu
 Ticket 23 adds the design's `cart` (header cart link), `minus` (stepper Decrease) and `trash` (Remove on `/cart`) paths; each control carries its own accessible name.
 
 Ticket 30 adds the design's `truck` (header Track order link), `clock` (the lookup limit alert) and `info` (the info alert tone) paths.
+
+## Ticket 40
+
+Adds `phone` (the delivery card's call link) and `pin` (its address row), drawn from the design's `layout.js`.

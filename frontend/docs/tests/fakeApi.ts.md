@@ -32,3 +32,7 @@ Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.
 **Ticket 34.** `staffOrderBody(index)` builds a synthetic staff Order detail of the plan §4.3 contract (Placed, account, version 0, one line with a generic name and no review, a single Placed history entry) on top of `orderDetailBody`; `staffOrderItem(order)` is its queue item. Used by `staffOrders.test.ts`, `StaffOrderList.test.tsx` and `StaffOrderDetail.test.tsx`.
 
 **Ticket 37.** `staffOrderBody` adds an empty `reviews` list.
+
+## Ticket 40
+
+`staffOrderBody` now carries `deliveryPerson: null` and `assignments: []`. `deliveryOrderBody(index)` is a Ready delivery item whose pickup is allowed.

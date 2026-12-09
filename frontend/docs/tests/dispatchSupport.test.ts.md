@@ -1,0 +1,5 @@
+# `tests/dispatchSupport.test.ts`
+
+Source: [source](../../tests/dispatchSupport.test.ts).
+
+Unit checks (15 tests) of [`browser/dispatchSupport.ts`](browser/dispatchSupport.ts.md) for Ticket 40: routes, copy, `cashPattern`, forbidden keys, `deliveryUsername`; `expectDeliveryItem`, `expectDeliveryPage`, `expectDeliveryPeople` and `expectDeliveryQuery` acceptance and drift cases; the API client's request bodies; the SQL readers' text and parsing (`node:child_process` mocked; `TEST_DB_HOST`/`TEST_DB_PORT` set) and their input checks; the request matchers and `401`-skipping waits. Written test-first on 2026-12-09.

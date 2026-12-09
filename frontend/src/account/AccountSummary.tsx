@@ -12,6 +12,7 @@ import { Alert } from '../shell/Alert';
 /**
  * The signed-in user's current profile from the API, with a sign-out button. Signing out ends on the home page,
  * which announces the result; a profile request that is still unauthorized after one refresh expires the session.
+ * A DeliveryPerson (that role exactly, Ticket 40 D21) also gets **My deliveries** as the page's primary link.
  */
 export function AccountSummary() {
   const t = useTranslations('account');
@@ -57,7 +58,7 @@ export function AccountSummary() {
           </>}
         </dl>
         : <Alert tone="danger">{tErrors('genericError')}</Alert>}
-      {account && <div><Link className="btn btn-secondary" href="/account/orders">{t('orders')}</Link> <Link className="btn btn-secondary" href="/account/profile">{t('editProfile')}</Link> <Link className="btn btn-secondary" href="/account/addresses">{t('addresses')}</Link></div>}
+      {account && <div>{account.role === 'DELIVERY_PERSON' && <><Link className="btn btn-primary" href="/delivery">{t('myDeliveries')}</Link> </>}<Link className="btn btn-secondary" href="/account/orders">{t('orders')}</Link> <Link className="btn btn-secondary" href="/account/profile">{t('editProfile')}</Link> <Link className="btn btn-secondary" href="/account/addresses">{t('addresses')}</Link></div>}
       <div>
         <button className="btn btn-secondary" type="button" onClick={() => void session.signOut()} disabled={session.signingOut}>
           {session.signingOut ? t('signingOut') : t('signOut')}

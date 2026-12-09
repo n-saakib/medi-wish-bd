@@ -24,3 +24,14 @@ Ticket 37:
 - Queue: `PENDING_FILTER` (status `PLACED`/`CONFIRMED`, a flagged line, no rejection, no approval of the current `contents_revision`), sorted oldest first; `PAGE` selects three review inputs (flagged, rejected, approved for the current revision) and builds the item through `ReviewState.of`.
 - Detail: `HEADER` carries `contents_revision`; `reviews(orderId)` reads `order_reviews` with the actor's username, oldest first.
 - Commands: `lockForReview` (`SELECT status, version, contents_revision ... FOR UPDATE`, no sub-select, D7), then `reviewState(orderId, revision)` in a second statement; `markCancelled`, `bumpVersion`, `insertReview`; `insertStatusChange` takes the from and to status and `insertOutbox` the event type.
+
+Ticket 40:
+
+- `PENDING_FILTER` (the Review queue) adds `READY_FOR_DELIVERY`.
+- `HEADER` left-joins the assignee's `users` row and `user_roles` for username, role and account state; eligibility is computed with `DispatchRules.eligible`, so the detail stays header + lines + history + reviews + assignments.
+- `ReviewLock` adds `deliveryPersonId` (`LOCK_FOR_REVIEW` selects `delivery_person_user_id`).
+- `markReady(id, person)`, `reassign(id, person)` and `markOutForDelivery(id, at)`; the last sets `dispatched_contents_revision = contents_revision` from the locked row itself (D8) and `dispatched_at`. Each must update exactly one row.
+- `insertAssignment(...)` writes one `order_assignments` row (version after the change, actor, time, request id).
+- `assignments(orderId)` reads the history oldest first with usernames (`null` once a User is deleted).
+- `deliveryPeople(limit)`: eligible people (`DELIVERY_PERSON`, `ACTIVE`) by username with a window count taken before the limit.
+- `insertOutbox` also writes `ORDER_OUT_FOR_DELIVERY` (from `DeliveryOrderService`).

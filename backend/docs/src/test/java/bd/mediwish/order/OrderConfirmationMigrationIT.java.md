@@ -11,3 +11,5 @@ Ticket 34 IT-34-05 (tags `integration`, `migration`) for changeset `034-order-co
 Ticket 32: `snapshot` also subtracts `orders.guest_email`, which changeset 032 adds as null.
 
 Ticket 37 (V4): the snapshot also drops `contents_revision`, which changeset 037 adds as 1.
+
+Ticket 40 (IT-40-08): the snapshot also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.

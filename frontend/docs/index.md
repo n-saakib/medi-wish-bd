@@ -972,3 +972,55 @@ Frontend side of the Ticket 54 E2E plan (testing cannot affect production data o
 Verification on 2026-12-10, revision `639c9ce` (test clusters 55432 and 55433; jar rebuilt from the same sources; the later `9ccad5d` change is backend-only): `npx vitest run --project unit tests/testApi.test.ts tests/environmentIsolationProbe.test.ts` passed 107; with `MEDI_WISH_T54_DEMO=1`, `npx vitest run --project integration tests/environmentIsolation.demo.integration.test.ts` passed 6 (N-54-01, N-54-02) in 83.7 s; `npx playwright test --project=chrome --grep "@t26"` passed 1 and `catalogCacheSmoke` passed 2 with `MEDI_WISH_TEST_PORT_SHIFT=100` (earlier attempts were environment blocks: the Ticket 16 date-fixture guard around 18:00 UTC and port 3115 held by another session); `health-probe.integration.test.ts` passed 2 and `npm run probe` reported `{"liveness":"up","readiness":"up"}`. Not run: `npm run verify`, the full integration and smoke sets, Edge, and the demo on the `9ccad5d` jar.
 
 Post-merge sanity on `dev` (2026-12-10, merge `e951d9c`, main checkout, rebuilt jar): with an API started through `startTestApi`, `npx vitest run --project integration tests/health-probe.integration.test.ts` passed 2 and `npm run probe` reported `{"liveness":"up","readiness":"up"}` (S-54-03); the first attempt was an environment block (port 18115 held by another session) and passed on rerun with `MEDI_WISH_TEST_PORT_SHIFT=100`.
+
+## Ticket 40 dispatch acceptance tests
+
+E2E test plan for staff marking a Confirmed Order ready for an eligible DeliveryPerson, changing the delivery person, and the assignee's pickup gated by the current review (`/delivery`, `GET /api/staff/delivery-people`, `POST /api/staff/orders/{id}/ready` and `/assignment`, `GET /api/delivery/orders`, `POST /api/delivery/orders/{id}/pickup`). Cases E2E-40-01–04, 11–15, 20, 21 and 30, API-40-01–03, N-40-01, cross-story tags and the sanity subset: [ticket-40-e2e.md](ticket-40-e2e.md). Written test-first on 2026-12-09; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and E2E-34-05 changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-40-e2e.md` | [ticket-40-e2e.md](ticket-40-e2e.md) — cases, isolation rules, commands, deviations and verification record |
+| `tests/dispatchSupport.test.ts` | [tests/dispatchSupport.test.ts](tests/dispatchSupport.test.ts.md) — unit checks of the dispatch contract, checks, API client, SQL readers and matchers |
+| `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — dispatch contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/dispatchApi.spec.ts` | [tests/browser/dispatchApi.spec.ts](tests/browser/dispatchApi.spec.ts.md) — API-40-01–03, Chrome only |
+| `tests/browser/dispatchPages.spec.ts` | [tests/browser/dispatchPages.spec.ts](tests/browser/dispatchPages.spec.ts.md) — E2E-40-01–04 |
+| `tests/browser/dispatchRegression.spec.ts` | [tests/browser/dispatchRegression.spec.ts](tests/browser/dispatchRegression.spec.ts.md) — E2E-40-11–15 |
+| `tests/browser/dispatchSmoke.spec.ts` | [tests/browser/dispatchSmoke.spec.ts](tests/browser/dispatchSmoke.spec.ts.md) — E2E-40-20 smoke |
+| `tests/browser/dispatchA11y.spec.ts` | [tests/browser/dispatchA11y.spec.ts](tests/browser/dispatchA11y.spec.ts.md) — E2E-40-21 accessibility and layout |
+| `tests/browser/dispatchDemo.spec.ts` | [tests/browser/dispatchDemo.spec.ts](tests/browser/dispatchDemo.spec.ts.md) — E2E-40-30 opt-in demonstration |
+| `tests/deliveryOrders.integration.test.ts` | [Dispatch against the real API](tests/deliveryOrders.integration.test.ts.md) — N-40-01 anonymous `401`, Customer `403`, gated pickup `404`/`409`/`200`/replay `409` |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 40: Ready and Out statuses, Ready tab, `deliveryPerson`, `assignments`, derived version |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 40 unit rows for the Ready tab and dispatch details |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 40: Ready for delivery and Out for delivery |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 40: five customer statuses |
+| `tests/browser/staffOrdersPages.spec.ts` | [tests/browser/staffOrdersPages.spec.ts](tests/browser/staffOrdersPages.spec.ts.md) — Ticket 40: E2E-34-05 allows the dispatch controls |
+
+### Ticket 40 dispatch frontend
+
+Staff Mark ready with the delivery-person picker, the Delivery person card and change dialog, the Ready tab, the `/delivery` page with pickup, the My deliveries account link and the delivery session guard. Flow: [code-architecture.md](code-architecture.md#ticket-40-dispatch-and-delivery-area).
+
+| Project file | Documentation |
+| --- | --- |
+| `src/lib/deliveryOrders.ts` | [Delivery client and projections](src/lib/deliveryOrders.ts.md) — list, item and pickup |
+| `src/lib/staffOrders.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — Ready filter, `deliveryPerson`, `assignments`, picker list, ready and assignment commands, timeline, brand chips |
+| `src/lib/orders.ts` | [Order client](src/lib/orders.ts.md) — Ready for delivery and Out for delivery statuses |
+| `src/lib/session.ts` | [Session client](src/lib/session.ts.md) — `isDeliveryRole` |
+| `src/auth/sessionRedirect.ts` | [Session redirects](src/auth/sessionRedirect.ts.md) — `delivery` guard |
+| `src/account/AccountSummary.tsx` | [Account summary](src/account/AccountSummary.tsx.md) — My deliveries for a DeliveryPerson |
+| `src/staffOrders/DispatchSection.tsx` | [Mark ready, Delivery person card and dialogs](src/staffOrders/DispatchSection.tsx.md) |
+| `src/staffOrders/StaffOrderDetail.tsx` | [Staff Order details](src/staffOrders/StaffOrderDetail.tsx.md) — primary action by status, card placement, dispatch notices, History lines |
+| `src/staffOrders/StaffOrderList.tsx` | [Staff Order queue](src/staffOrders/StaffOrderList.tsx.md) — Ready tab |
+| `src/staffOrders/ManualReviewSection.tsx` | [Manual review card](src/staffOrders/ManualReviewSection.tsx.md) — shown on a pending Ready Order |
+| `src/delivery/DeliveryOrderList.tsx` | [My deliveries](src/delivery/DeliveryOrderList.tsx.md) — tabs, cards, pickup and outcomes |
+| `src/shell/DeliveryHeader.tsx` | [Delivery header](src/shell/DeliveryHeader.tsx.md) |
+| `src/app/(delivery)/layout.tsx` | [`(delivery)` layout](src/app/(delivery)/layout.tsx.md) |
+| `src/app/(delivery)/delivery/page.tsx` | [`/delivery` route](src/app/(delivery)/delivery/page.tsx.md) |
+| `src/shell/Icon.tsx`, `src/shell/trapFocus.ts` | [Icon](src/shell/Icon.tsx.md) — `phone`, `pin`; [trapFocus](src/shell/trapFocus.ts.md) — `select` and `textarea` stops |
+| `src/app/globals.css` | [Global styles](src/app/globals.css.md) — delivery header, column, card and cash panel |
+| `messages/en.json` | [English strings](messages/en.json.md) — `dispatch`, `delivery`, Ready tab, new statuses, `account.myDeliveries` |
+| `tests/deliveryOrders.test.ts` | [Delivery client units](tests/deliveryOrders.test.ts.md) — U-F1 |
+| `tests/DispatchSection.test.tsx` | [Dispatch component units](tests/DispatchSection.test.tsx.md) — U-F3 |
+| `tests/DeliveryOrderList.test.tsx` | [My deliveries units](tests/DeliveryOrderList.test.tsx.md) — U-F5 |
+| `tests/staffOrders.test.ts`, `tests/orders.test.ts`, `tests/fakeApi.ts` | [staffOrders](tests/staffOrders.test.ts.md), [orders](tests/orders.test.ts.md), [fakeApi](tests/fakeApi.ts.md) — Ticket 40 rows and fixtures |
+| `tests/SessionProvider.test.ts`, `tests/AccountSummary.test.ts` | [SessionProvider](tests/SessionProvider.test.ts.md), [AccountSummary](tests/AccountSummary.test.ts.md) — U-F4 guard and link |
+| `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/ManualReviewSection.test.tsx` | [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) — Mark ready, Ready tab, primary rule |

@@ -59,3 +59,5 @@ Ticket 32: error.PASSWORD_EMAIL_UNAVAILABLE = Email isn't available for this ord
 Ticket 53: `monitoring.alert.subject` (`{0}` the Ticket 54 deployment identity `production` or `testing`, `{1}` title, `{2}` FIRING/RESOLVED), `monitoring.alert.body` (`{0}` alert name, `{1}` state, `{2}` since, `{3}` value, and a pointer to `GET /actuator/health` for Admin or Moderator), `monitoring.alert.resolved.window` and one `monitoring.alert.<ALERT>.title` per [`OperationalAlert`](../java/bd/mediwish/monitoring/OperationalAlert.java.md). English operator text with no Order, contact or credential; rendered by [`AlertMessages`](../java/bd/mediwish/monitoring/AlertMessages.java.md).
 
 Ticket 37 adds `notification.ORDER_REJECTED.sms`, `.email.subject` and `.email.body` (Tracking Number `{0}`, reason `{1}`).
+
+Ticket 40: adds `notification.ORDER_OUT_FOR_DELIVERY.sms`, `.email.subject` and `.email.body` (`{0}` the Tracking Number, `{1}` the total in Taka to pay in cash). The SMS stays GSM-7 and within 160 characters for the largest total.

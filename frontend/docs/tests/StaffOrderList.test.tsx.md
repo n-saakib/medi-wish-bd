@@ -7,3 +7,7 @@ Source: [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx)
 Ticket 34 U-F2: [`StaffOrderList`](../src/staffOrders/StaffOrderList.tsx.md) through the session provider with a restored Admin session and a recording queue server. Covers the Placed page 1 opening (query, `aria-pressed`, caption, the six column names, one Tracking Number link per row, cell text, "Showing 1–20 of 23", Previous disabled), Next and Previous, the Confirmed and All tabs (guest, Confirmed, Review pending; `?page=0` for All), the three per-tab empty sentences with no table or pager, a failed load as one focused alert with **Try again** (same query again, heading focused), only the last tab's answer shown, and a Customer sent to `/account` without a request.
 
 **Ticket 37.** Tab order Placed, Review, Confirmed, All; the Review query, caption, empty state and failure with Try again; Approved, Rejected and Cancelled chips on All.
+
+## Ticket 40
+
+The tab row is Placed, Review, Confirmed, Ready, All.

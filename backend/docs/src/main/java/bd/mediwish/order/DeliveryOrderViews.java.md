@@ -1,0 +1,13 @@
+# `DeliveryOrderViews.java`
+
+Source: [`src/main/java/bd/mediwish/order/DeliveryOrderViews.java`](../../../../../../../src/main/java/bd/mediwish/order/DeliveryOrderViews.java)
+
+Ticket 40 delivery projection (plan D14, OD9, OD10): only what is needed to hand the parcel over.
+
+- `Page(items, page, size, totalItems)`.
+- `Item(id, trackingNumber, version, status, pickupAllowed, recipientName, mobile, addressLine, city, lines, cashToCollect)` in contract key order; `cashToCollect` is the Order total as a two-decimal string (release 1 is COD only).
+- `Line(name, saleUnit, quantity)`.
+- `Header`: the stored columns plus the derived `ReviewState`; `item(header, lines)` sets `pickupAllowed` through `DispatchRules.pickupAllowed`, so a pending review shows only as `false`, never as review state or reason.
+- The `toString` forms leave out recipient data and contents.
+
+No customer profile, prices per line, review, history or other assignee. Covered by `DeliveryOrderViewsTest` and `DeliveryOrderViewIT`.

@@ -1,5 +1,9 @@
 package bd.mediwish.order;
 
+import bd.mediwish.user.AccountState;
+import bd.mediwish.user.User;
+import bd.mediwish.user.UserRepository;
+import bd.mediwish.user.UserRole;
 import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +48,8 @@ class StaffOrderServiceTest {
     private final UUID id = UUID.randomUUID();
     private final UUID actor = UUID.randomUUID();
     private final StaffOrderRepository orders = mock(StaffOrderRepository.class);
-    private final StaffOrderService service = new StaffOrderService(orders, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final UserRepository users = mock(UserRepository.class);
+    private final StaffOrderService service = new StaffOrderService(orders, users, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @AfterEach
     void clearMdc() {
@@ -149,6 +154,7 @@ class StaffOrderServiceTest {
         order.verify(orders).lines(id);
         order.verify(orders).history(id);
         order.verify(orders).reviews(id);
+        order.verify(orders).assignments(id);
         verifyNoMoreInteractions(orders);
     }
 
@@ -221,6 +227,7 @@ class StaffOrderServiceTest {
             order.verify(orders).lines(id);
             order.verify(orders).history(id);
             order.verify(orders).reviews(id);
+            order.verify(orders).assignments(id);
             verifyNoMoreInteractions(orders);
             clearInvocations(orders);
         }
@@ -250,14 +257,159 @@ class StaffOrderServiceTest {
             order.verify(orders).lines(id);
             order.verify(orders).history(id);
             order.verify(orders).reviews(id);
+            order.verify(orders).assignments(id);
             verifyNoMoreInteractions(orders);
             clearInvocations(orders);
         }
     }
 
+    // Ticket 40
+    @Test
+    void readyLocksTheOrderThenTheTargetAndWritesStatusAssignmentAndChangeAtOneTime() {
+        MDC.put("requestId", "req-40");
+        var person = UUID.randomUUID();
+        lockForReview("CONFIRMED", 4, 1, ReviewState.PENDING);
+        when(users.findByIdForShare(person)).thenReturn(Optional.of(user(UserRole.DELIVERY_PERSON,
+                AccountState.ACTIVE)));
+        stubDetail(5, "READY_FOR_DELIVERY");
+
+        assertThat(service.ready(id, 4, person, actor).version()).isEqualTo(5);
+
+        InOrder order = inOrder(orders, users);
+        order.verify(orders).lockForReview(id);
+        order.verify(users).findByIdForShare(person);
+        order.verify(orders).markReady(id, person);
+        order.verify(orders).insertAssignment(any(UUID.class), eq(id), eq(person), eq(5L), eq(actor), eq(STORED),
+                eq("req-40"));
+        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("CONFIRMED"), eq("READY_FOR_DELIVERY"),
+                eq(5L), eq(actor), eq(STORED), eq("req-40"));
+        order.verify(orders).header(id);
+        // Review is not consulted (D6) and no notice is written (OD6).
+        verify(orders, never()).reviewState(any(), anyInt());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+    }
+
+    // Ticket 40
+    @Test
+    void reassignWritesOnlyTheAssigneeAndOneAssignment() {
+        var previous = UUID.randomUUID();
+        var person = UUID.randomUUID();
+        when(orders.lockForReview(id)).thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(
+                "READY_FOR_DELIVERY", 6, 1, previous)));
+        when(users.findByIdForShare(person)).thenReturn(Optional.of(user(UserRole.DELIVERY_PERSON,
+                AccountState.ACTIVE)));
+        stubDetail(7, "READY_FOR_DELIVERY");
+
+        service.reassign(id, 6, person, actor);
+
+        InOrder order = inOrder(orders, users);
+        order.verify(orders).lockForReview(id);
+        order.verify(users).findByIdForShare(person);
+        order.verify(orders).reassign(id, person);
+        order.verify(orders).insertAssignment(any(UUID.class), eq(id), eq(person), eq(7L), eq(actor), eq(STORED),
+                isNull());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+    }
+
+    // Ticket 40
+    @Test
+    void everyRefusedDispatchCommandIsStaleAndNothingIsWritten() {
+        var person = UUID.randomUUID();
+        // Ineligible, unknown, or the right target for the wrong status or version.
+        for (var target : List.of(Optional.of(user(UserRole.CUSTOMER, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.MODERATOR, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.ADMIN, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.CLOSURE_REQUESTED)),
+                Optional.<User>empty())) {
+            when(users.findByIdForShare(person)).thenReturn(target);
+            lockForReview("CONFIRMED", 3, 1, ReviewState.NOT_REQUIRED);
+            assertThatThrownBy(() -> service.ready(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+            when(orders.lockForReview(id)).thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(
+                    "READY_FOR_DELIVERY", 3, 1, UUID.randomUUID())));
+            assertThatThrownBy(() -> service.reassign(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+        }
+        when(users.findByIdForShare(person)).thenReturn(Optional.of(user(UserRole.DELIVERY_PERSON,
+                AccountState.ACTIVE)));
+        for (String status : List.of("PLACED", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "CANCELLED")) {
+            lockForReview(status, 3, 1, ReviewState.NOT_REQUIRED);
+            assertThatThrownBy(() -> service.ready(id, 3, person, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        lockForReview("CONFIRMED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.ready(id, 2, person, actor)).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.ready(id, 4, person, actor)).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.reassign(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+        when(orders.lockForReview(id)).thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(
+                "READY_FOR_DELIVERY", 3, 1, person)));
+        assertThatThrownBy(() -> service.reassign(id, 3, person, actor)).as("same assignee")
+                .isInstanceOf(StaleUpdateException.class);
+
+        verify(orders, never()).markReady(any(), any());
+        verify(orders, never()).reassign(any(), any());
+        verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).header(any());
+    }
+
+    // Ticket 40 implementation review r1 L1
+    @Test
+    void aStaleVersionOrStatusIsRefusedBeforeTheTargetIsRead() {
+        var person = UUID.randomUUID();
+        lockForReview("CONFIRMED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.ready(id, 2, person, actor)).isInstanceOf(StaleUpdateException.class);
+        lockForReview("PLACED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.ready(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+        lockForReview("READY_FOR_DELIVERY", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.reassign(id, 2, person, actor)).isInstanceOf(StaleUpdateException.class);
+        lockForReview("CONFIRMED", 3, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.reassign(id, 3, person, actor)).isInstanceOf(StaleUpdateException.class);
+        verifyNoMoreInteractions(users);
+    }
+
+    // Ticket 40
+    @Test
+    void dispatchCommandsOnAnAbsentOrderAreNotFoundBeforeTheTargetIsRead() {
+        when(orders.lockForReview(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.ready(id, 0, UUID.randomUUID(), actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.reassign(id, 0, UUID.randomUUID(), actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        verifyNoMoreInteractions(users);
+    }
+
+    // Ticket 40
+    @Test
+    void approvalAndRejectionAlsoWorkWhileReady() {
+        lockForReview("READY_FOR_DELIVERY", 5, 1, ReviewState.PENDING);
+        stubDetail(6, "READY_FOR_DELIVERY");
+        assertThat(service.approve(id, 5, actor).version()).isEqualTo(6);
+        stubDetail(6, "CANCELLED");
+        service.reject(id, 5, "Synthetic reason", actor);
+        verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("READY_FOR_DELIVERY"), eq("CANCELLED"), eq(6L),
+                eq(actor), eq(STORED), isNull());
+    }
+
+    // Ticket 40
+    @Test
+    void theDeliveryPeopleReadIsLimitedTo200() {
+        var people = new StaffOrderViews.DeliveryPeople(List.of(), 0);
+        when(orders.deliveryPeople(200)).thenReturn(people);
+        assertThat(service.deliveryPeople()).isSameAs(people);
+    }
+
+    private static User user(UserRole role, AccountState state) {
+        // Answered without stubbing, so it can be built inside another when(...).
+        return mock(User.class, call -> switch (call.getMethod().getName()) {
+            case "role" -> role;
+            case "accountState" -> state;
+            default -> null;
+        });
+    }
+
     private void lockForReview(String status, long version, int revision, ReviewState state) {
         when(orders.lockForReview(id))
-                .thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(status, version, revision)));
+                .thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(status, version, revision, null)));
         when(orders.reviewState(id, revision)).thenReturn(state);
     }
 
@@ -270,11 +422,12 @@ class StaffOrderServiceTest {
         var header = new StaffOrderViews.Header(id, "MW-7K3Q-92XD", version, true, status, "COD", STORED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1);
+                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, null);
         when(orders.header(id)).thenReturn(Optional.of(header));
         when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of("Napa", null, "Strip", 2,
                 new BigDecimal("25.00"), new BigDecimal("50.00"), false)));
         when(orders.history(id)).thenReturn(List.of());
         when(orders.reviews(id)).thenReturn(List.of());
+        when(orders.assignments(id)).thenReturn(List.of());
     }
 }

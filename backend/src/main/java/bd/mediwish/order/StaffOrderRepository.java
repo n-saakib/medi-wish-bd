@@ -1,5 +1,7 @@
 package bd.mediwish.order;
 
+import bd.mediwish.user.AccountState;
+import bd.mediwish.user.UserRole;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
@@ -13,24 +15,28 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Ticket 34 native SQL for the staff Order queue, details and confirmation, and Ticket 37's manual review, in the
- * caller's transaction. Reads only {@code orders}, {@code order_lines}, {@code order_status_changes} and
- * {@code order_reviews}; {@code users} is read only for the audit actor's username and, under the confirm lock, whether
- * the Order's customer has an email. No statement selects the customer's user id, the guest password verifier, the
- * placement identity or discount internals; the detail reads only the guest credential version (Ticket 45). The
- * {@code UPDATE}s set only {@code status} ({@code CONFIRMED}, or {@code CANCELLED} on rejection) and {@code version};
- * the snapshot columns and {@code contents_revision} are never written. Review state is derived (Ticket 37 D2) from
- * the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog.
+ * Ticket 34 native SQL for the staff Order queue, details and confirmation, Ticket 37's manual review and Ticket 40's
+ * dispatch, in the caller's transaction. Reads {@code orders}, {@code order_lines}, {@code order_status_changes},
+ * {@code order_reviews} and {@code order_assignments}; {@code users} and {@code user_roles} are read only for actor and
+ * delivery-person usernames, the assignee's eligibility inputs (role and account state), the delivery-people list and,
+ * under the confirm lock, whether the Order's customer has an email. No statement selects the customer's user id, the
+ * guest password verifier, the placement identity or discount internals; the detail reads only the guest credential
+ * version (Ticket 45). The {@code UPDATE}s set only {@code status} ({@code CONFIRMED}, {@code READY_FOR_DELIVERY},
+ * {@code OUT_FOR_DELIVERY} or {@code CANCELLED}), {@code delivery_person_user_id}, the dispatched snapshot columns
+ * ({@code dispatched_contents_revision} from the locked row's own {@code contents_revision}, {@code dispatched_at}) and
+ * {@code version}; the line snapshot and {@code contents_revision} are never written. Review state is derived (Ticket
+ * 37 D2) from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog.
  */
 @Repository
 class StaffOrderRepository {
     private static final String STATUS_FILTER = "WHERE o.status = :status";
     /**
-     * The Review queue (Ticket 37 D12): {@code PLACED} or {@code CONFIRMED}, a flagged line, no rejection and no
-     * approval of the current contents revision. The only SQL copy of {@link ReviewState}'s {@code PENDING} rule.
+     * The Review queue (Ticket 37 D12, widened by Ticket 40 D6): {@code PLACED}, {@code CONFIRMED} or
+     * {@code READY_FOR_DELIVERY}, a flagged line, no rejection and no approval of the current contents revision. The
+     * only SQL copy of {@link ReviewState}'s {@code PENDING} rule.
      */
     private static final String PENDING_FILTER = """
-            WHERE o.status IN ('PLACED', 'CONFIRMED')
+            WHERE o.status IN ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY')
               AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation)
               AND NOT EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id
                   AND (r.decision = 'REJECTED'
@@ -48,11 +54,16 @@ class StaffOrderRepository {
                 o.payment_method, o.original_total
             FROM orders o %1$s ORDER BY o.placed_at %2$s, o.id %2$s LIMIT :limit OFFSET :offset
             """;
+    /** Ticket 40 adds the assignee's username, role and account state (one role per User, S6). */
     private static final String HEADER = """
-            SELECT id, tracking_number, version, customer_user_id IS NULL, status, payment_method, placed_at,
-                items_total, saving_total, delivery_fee, original_total, recipient_name, mobile, address_line, city,
-                guest_credential_version, contents_revision
-            FROM orders WHERE id = :id
+            SELECT o.id, o.tracking_number, o.version, o.customer_user_id IS NULL, o.status, o.payment_method,
+                o.placed_at, o.items_total, o.saving_total, o.delivery_fee, o.original_total, o.recipient_name, o.mobile,
+                o.address_line, o.city, o.guest_credential_version, o.contents_revision, d.username, dr.role,
+                d.account_state
+            FROM orders o
+            LEFT JOIN users d ON d.id = o.delivery_person_user_id
+            LEFT JOIN user_roles dr ON dr.user_id = d.id
+            WHERE o.id = :id
             """;
     private static final String LINES = """
             SELECT name, generic_name, sale_unit, quantity, unit_price, line_total, require_validation
@@ -68,14 +79,26 @@ class StaffOrderRepository {
             LEFT JOIN users u ON u.id = r.actor_user_id
             WHERE r.order_id = :id ORDER BY r.occurred_at, r.order_version
             """;
+    private static final String ASSIGNMENTS = """
+            SELECT d.username, a.occurred_at, u.username FROM order_assignments a
+            LEFT JOIN users d ON d.id = a.delivery_person_user_id
+            LEFT JOIN users u ON u.id = a.actor_user_id
+            WHERE a.order_id = :id ORDER BY a.occurred_at, a.order_version
+            """;
+    /** D17: the eligible delivery people (D7) by username; the window count is taken before the limit. */
+    private static final String DELIVERY_PEOPLE = """
+            SELECT u.id, u.username, count(*) OVER () FROM users u JOIN user_roles r ON r.user_id = u.id
+            WHERE r.role = 'DELIVERY_PERSON' AND u.account_state = 'ACTIVE'
+            ORDER BY u.username LIMIT :limit
+            """;
     private static final String LOCK = """
             SELECT o.status, o.version, u.email IS NOT NULL FROM orders o
             LEFT JOIN users u ON u.id = o.customer_user_id
             WHERE o.id = :id FOR UPDATE OF o
             """;
     /** No sub-select: inputs read here would come from the statement's pre-wait snapshot (Ticket 37 D7). */
-    private static final String LOCK_FOR_REVIEW =
-            "SELECT status, version, contents_revision FROM orders WHERE id = :id FOR UPDATE";
+    private static final String LOCK_FOR_REVIEW = "SELECT status, version, contents_revision, delivery_person_user_id "
+            + "FROM orders WHERE id = :id FOR UPDATE";
     private static final String REVIEW_INPUTS = """
             SELECT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = :id AND l.require_validation),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = :id AND r.decision = 'REJECTED'),
@@ -87,6 +110,19 @@ class StaffOrderRepository {
     private static final String MARK_CANCELLED =
             "UPDATE orders SET status = 'CANCELLED', version = version + 1 WHERE id = :id";
     private static final String BUMP_VERSION = "UPDATE orders SET version = version + 1 WHERE id = :id";
+    private static final String MARK_READY = "UPDATE orders SET status = 'READY_FOR_DELIVERY', "
+            + "delivery_person_user_id = :person, version = version + 1 WHERE id = :id";
+    private static final String REASSIGN =
+            "UPDATE orders SET delivery_person_user_id = :person, version = version + 1 WHERE id = :id";
+    /** D8: the dispatched snapshot is the locked row's own contents revision, never a value read earlier. */
+    private static final String MARK_OUT_FOR_DELIVERY = "UPDATE orders SET status = 'OUT_FOR_DELIVERY', "
+            + "dispatched_contents_revision = contents_revision, dispatched_at = :at, version = version + 1 "
+            + "WHERE id = :id";
+    private static final String INSERT_ASSIGNMENT = """
+            INSERT INTO order_assignments (id, order_id, delivery_person_user_id, order_version, actor_user_id,
+                occurred_at, request_id)
+            VALUES (:id, :orderId, :person, :version, :actor, :occurredAt, CAST(:requestId AS varchar))
+            """;
     private static final String INSERT_STATUS_CHANGE = """
             INSERT INTO order_status_changes (id, order_id, from_status, to_status, order_version, actor_user_id,
                 occurred_at, request_id)
@@ -112,8 +148,11 @@ class StaffOrderRepository {
     /** The Order's state under its row lock; {@code customerHasEmail} is false for a guest Order. Never returned. */
     record ConfirmLock(String status, long version, boolean customerHasEmail) {}
 
-    /** Ticket 37: the Order's state under its row lock, before the review inputs are read. */
-    record ReviewLock(String status, long version, int contentsRevision) {}
+    /**
+     * Ticket 37: the Order's state under its row lock, before the review inputs are read; Ticket 40 adds the current
+     * assignee ({@code null} until ready).
+     */
+    record ReviewLock(String status, long version, int contentsRevision, UUID deliveryPersonId) {}
 
     /**
      * The Review queue when {@code reviewPending}, else Orders with {@code status}, or all Orders when it is
@@ -126,8 +165,8 @@ class StaffOrderRepository {
     }
 
     /**
-     * One page: {@code PLACED} and the Review queue oldest first (the longest-waiting Order on top), {@code CONFIRMED}
-     * and all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
+     * One page: {@code PLACED} and the Review queue oldest first (the longest-waiting Order on top), {@code CONFIRMED},
+     * {@code READY_FOR_DELIVERY} and all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
      */
     List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, long offset, int limit) {
         String sql = PAGE.formatted(filter(status, reviewPending),
@@ -150,12 +189,15 @@ class StaffOrderRepository {
         List<?> rows = entities.createNativeQuery(HEADER).setParameter("id", orderId).getResultList();
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
+        var deliveryPerson = row[17] == null ? null : new StaffOrderViews.DeliveryPerson((String) row[17],
+                DispatchRules.eligible(UserRole.valueOf((String) row[18]), AccountState.valueOf((String) row[19])));
         return Optional.of(new StaffOrderViews.Header((UUID) row[0], (String) row[1], ((Number) row[2]).longValue(),
                 (Boolean) row[3], (String) row[4], (String) row[5], instant(row[6]),
                 OrderHistoryViews.Summary.of((BigDecimal) row[7], (BigDecimal) row[8], (BigDecimal) row[9],
                         (BigDecimal) row[10]),
                 new OrderHistoryViews.Delivery((String) row[11], (String) row[12], (String) row[13],
-                        (String) row[14]), ((Number) row[15]).intValue(), ((Number) row[16]).intValue()));
+                        (String) row[14]), ((Number) row[15]).intValue(), ((Number) row[16]).intValue(),
+                deliveryPerson));
     }
 
     /** The lines in placement order. */
@@ -180,6 +222,22 @@ class StaffOrderRepository {
                 ((Number) row[1]).intValue(), instant(row[2]), (String) row[3], (String) row[4])).toList();
     }
 
+    /** Ticket 40: the assignment history oldest first, with usernames ({@code null} once a User is deleted). */
+    List<StaffOrderViews.AssignmentEntry> assignments(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(ASSIGNMENTS).setParameter("id", orderId).getResultList();
+        return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.AssignmentEntry.of(
+                (String) row[0], instant(row[1]), (String) row[2])).toList();
+    }
+
+    /** D17: the eligible delivery people by username, at most {@code limit}, with the total. */
+    StaffOrderViews.DeliveryPeople deliveryPeople(int limit) {
+        List<?> rows = entities.createNativeQuery(DELIVERY_PEOPLE).setParameter("limit", limit).getResultList();
+        var items = rows.stream().map(Object[].class::cast).map(row ->
+                new StaffOrderViews.DeliveryPersonOption((UUID) row[0], (String) row[1])).toList();
+        long total = rows.isEmpty() ? 0 : ((Number) ((Object[]) rows.getFirst())[2]).longValue();
+        return new StaffOrderViews.DeliveryPeople(items, total);
+    }
+
     /** Locks the Order row (not the customer's) until the transaction ends; empty when no Order has the id. */
     Optional<ConfirmLock> lockForConfirm(UUID orderId) {
         List<?> rows = entities.createNativeQuery(LOCK).setParameter("id", orderId).getResultList();
@@ -198,7 +256,7 @@ class StaffOrderRepository {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new ReviewLock((String) row[0], ((Number) row[1]).longValue(),
-                ((Number) row[2]).intValue()));
+                ((Number) row[2]).intValue(), (UUID) row[3]));
     }
 
     /** The review state of the Order's contents {@code revision}, from its line snapshot and recorded decisions. */
@@ -220,6 +278,37 @@ class StaffOrderRepository {
     /** Ticket 37 approval: review state is staff-visible content, so it bumps the version without a transition. */
     void bumpVersion(UUID orderId) {
         update(BUMP_VERSION, orderId);
+    }
+
+    /** Ticket 40 ready: {@code CONFIRMED -> READY_FOR_DELIVERY} with the assignee. */
+    void markReady(UUID orderId, UUID deliveryPersonId) {
+        assign(MARK_READY, orderId, deliveryPersonId);
+    }
+
+    /** Ticket 40 reassignment while {@code READY_FOR_DELIVERY}: a new assignee, status unchanged. */
+    void reassign(UUID orderId, UUID deliveryPersonId) {
+        assign(REASSIGN, orderId, deliveryPersonId);
+    }
+
+    /** Ticket 40 pickup: {@code OUT_FOR_DELIVERY} with the dispatched snapshot taken from the locked row (D8). */
+    void markOutForDelivery(UUID orderId, Instant at) {
+        int rows = entities.createNativeQuery(MARK_OUT_FOR_DELIVERY).setParameter("id", orderId)
+                .setParameter("at", at).executeUpdate();
+        if (rows != 1) throw new IllegalStateException("Order was not updated");
+    }
+
+    /** One {@code order_assignments} row; {@code version} is the Order's version after the change. */
+    void insertAssignment(UUID id, UUID orderId, UUID deliveryPersonId, long version, UUID actor, Instant occurredAt,
+                          String requestId) {
+        entities.createNativeQuery(INSERT_ASSIGNMENT)
+                .setParameter("id", id)
+                .setParameter("orderId", orderId)
+                .setParameter("person", deliveryPersonId)
+                .setParameter("version", version)
+                .setParameter("actor", actor)
+                .setParameter("occurredAt", occurredAt)
+                .setParameter("requestId", requestId)
+                .executeUpdate();
     }
 
     /** The audit row of {@code from -> to}; {@code version} is the Order's version after the change. */
@@ -256,7 +345,10 @@ class StaffOrderRepository {
                 .executeUpdate();
     }
 
-    /** An {@code ORDER_CONFIRMED} or {@code ORDER_REJECTED} intent; as Ticket 25's, it carries no payload. */
+    /**
+     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED} or (Ticket 40, at pickup) {@code ORDER_OUT_FOR_DELIVERY}
+     * intent; as Ticket 25's, it carries no payload.
+     */
     void insertOutbox(UUID id, UUID orderId, String eventType, Instant createdAt) {
         entities.createNativeQuery(INSERT_OUTBOX)
                 .setParameter("id", id)
@@ -264,6 +356,12 @@ class StaffOrderRepository {
                 .setParameter("orderId", orderId)
                 .setParameter("createdAt", createdAt)
                 .executeUpdate();
+    }
+
+    private void assign(String sql, UUID orderId, UUID deliveryPersonId) {
+        int rows = entities.createNativeQuery(sql).setParameter("id", orderId)
+                .setParameter("person", deliveryPersonId).executeUpdate();
+        if (rows != 1) throw new IllegalStateException("Order was not updated");
     }
 
     private void update(String sql, UUID orderId) {

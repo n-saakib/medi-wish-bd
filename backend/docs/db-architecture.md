@@ -502,3 +502,27 @@ erDiagram
 ## Ticket 54 environment identity
 
 Changeset `054-environment-identity` creates the empty, at-most-one-row table `environment_identity` (`id SMALLINT` primary key `CHECK (id = 1)`, `environment TEXT NOT NULL CHECK (environment IN ('production', 'testing'))`, `claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()`), per schema. Only `DatabaseEnvironmentClaim` writes the row, on the schema's first application start after the changeset (first-Admin command included), under the transaction advisory lock `(54, hashtext(current_schema()))`; later starts of the other identity are refused before any changeset. The identity is not a Liquibase parameter, so the checksum is identity-independent and a direct changelog run leaves the table empty. A pre-054 schema (for example `medi_wish_dev`) is claimed by its first post-upgrade start. Never re-stamp the row by hand. Column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+## Ticket 40 dispatch
+
+Changeset `040-dispatch` (appended after `054-environment-identity`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+```mermaid
+erDiagram
+    orders ||--o{ order_assignments : "one row per ready or reassignment"
+    users |o--o{ orders : "delivery_person_user_id"
+    users |o--o{ order_assignments : "delivery person and actor, SET NULL"
+    order_assignments {
+        uuid id PK
+        uuid order_id FK
+        uuid delivery_person_user_id FK
+        bigint order_version "unique per Order"
+        uuid actor_user_id FK
+        timestamptz occurred_at
+        varchar request_id
+    }
+```
+
+- `orders` gains `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`; `ck_orders_assignee` (an assignee while Ready or Out), `ck_orders_dispatch` (both dispatched columns exactly when Out, revision within `1..contents_revision`) and the partial index `ix_orders_delivery_person` for the delivery list.
+- `ck_orders_status` admits `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`; `ck_order_status_changes_transition` admits `CONFIRMED → READY_FOR_DELIVERY`, `READY_FOR_DELIVERY → OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY → CANCELLED`; `ck_outbox_events_type` admits `ORDER_OUT_FOR_DELIVERY`.
+- Eligibility is never stored; it is read from `users` and `user_roles`. Additive only; rollback is a forward fix.

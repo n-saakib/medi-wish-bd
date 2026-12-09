@@ -31,3 +31,14 @@ A guest Order's detail (`order.guestAccess` present) renders [`GuestPasswordSect
 - While the review is pending and the Order is Placed or Confirmed (D18), [`ManualReviewSection`](ManualReviewSection.tsx.md) renders before the Products card; it is hidden while a reload runs. **Approve** is the primary action only when **Confirm order** is not shown (a Confirmed Order), so the page keeps one primary action.
 - Outcomes from the section: "Order approved." / "Order rejected and cancelled." (text set in one `role=status` region mounted empty with the Order, so it is announced while the heading takes focus), the stale notice, "Your decision went through." (`role=alert`, focused) or the failure alert with **Try again** (reload only). A rejected Order is Cancelled: no card and no Confirm order.
 - **History** uses `staffOrderTimeline`: "Approved · {time} · {actor}", "Rejected · {time} · {actor}" followed by the reason as written (`.review-reason`, line breaks kept), and "Cancelled · {time} · {actor}".
+
+## Ticket 40 dispatch
+
+- One header primary action by status: **Confirm order** (Placed), **Mark ready for delivery** (Confirmed, from [`DispatchSection`](DispatchSection.tsx.md)), none otherwise. Both are hidden while a **Try again** reload runs.
+- The **Manual review** card also shows on a pending Ready Order; **Approve** is primary only when the header shows no primary action (Ready, not Placed or Confirmed).
+- The **Delivery person** card sits after the products card and before the disclosures, on a Confirmed Order or once someone is assigned.
+- A dispatch command starting (`onStart`) clears the notice and failure, so a second identical outcome is a text change that is announced and moves focus to the heading again.
+- Outcomes: `ready` and `changed` are told in the page's persistent polite status region while focus moves to the heading; `dispatchWentThrough` and the shared `stale` are urgent alerts.
+- **History** adds "Ready for delivery · time · actor (to person)" (a deleted assignee reads "a former user"), "Delivery person changed to … · time · actor" for later assignments and "Out for delivery · time · actor".
+
+Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) and [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md).

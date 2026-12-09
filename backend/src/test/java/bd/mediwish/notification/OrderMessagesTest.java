@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4 and Ticket 37 U-B5: English message text from the production bundle, with no
- * password path.
+ * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4, Ticket 37 U-B5 and Ticket 40: English message text from the production
+ * bundle, with no password path.
  */
 class OrderMessagesTest {
     private static final String TRACKING = "MW-7K2D-9QXA";
@@ -95,6 +95,27 @@ class OrderMessagesTest {
         assertThat(messages.sms(NotificationEventType.ORDER_REJECTED, card)).endsWith("Reason: x");
     }
 
+    // Ticket 40
+    @Test
+    void theOutForDeliveryNoticeCarriesTheTrackingNumberAndTheCashToCollect() {
+        var order = order("1250.5", "buyer@example.test");
+        String sms = messages.sms(NotificationEventType.ORDER_OUT_FOR_DELIVERY, order);
+        assertThat(sms).isEqualTo("Medi Wish: your order " + TRACKING
+                + " is out for delivery. Please keep Tk 1250.50 ready in cash.");
+        assertGsm7(sms);
+        assertThat(messages.sms(NotificationEventType.ORDER_OUT_FOR_DELIVERY, order("99999999999.99", null)))
+                .hasSizeLessThanOrEqualTo(160);
+        assertThat(messages.emailSubject(NotificationEventType.ORDER_OUT_FOR_DELIVERY, order))
+                .isEqualTo("Your Medi Wish order " + TRACKING + " is out for delivery");
+        assertThat(messages.emailBody(NotificationEventType.ORDER_OUT_FOR_DELIVERY, order))
+                .isEqualTo("Medi Wish: your order " + TRACKING + " is out for delivery.\n\nTracking Number: "
+                        + TRACKING + "\nCash to pay on delivery: Tk 1250.50");
+        // The text speaks of cash, so another payment method refuses as for ORDER_PLACED.
+        var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", null, null);
+        assertThatThrownBy(() -> messages.sms(NotificationEventType.ORDER_OUT_FOR_DELIVERY, card))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     // U-B5
     @Test
     void aRejectionNoticeWithoutAReasonThrowsForTheWorkerToRecordAsLocalFailure() {
@@ -112,7 +133,7 @@ class OrderMessagesTest {
             String[] parts = switch (type) {
                 case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
                 case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
-                case ORDER_REJECTED -> new String[] {"sms", "email.subject", "email.body"};
+                case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY -> new String[] {"sms", "email.subject", "email.body"};
             };
             for (String part : parts) {
                 String key = "notification." + type.name() + "." + part;

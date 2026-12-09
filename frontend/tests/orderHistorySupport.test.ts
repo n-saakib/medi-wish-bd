@@ -121,7 +121,7 @@ describe('Ticket 34: Confirmed Orders in the Customer projection', () => {
     for (const status of ['SHIPPED', 'confirmed', 'cancelled', 'DELIVERED', null]) {
       expect(() => expectHistoryPage(page([item({ status })]), { page: 0 }), String(status)).toThrow();
     }
-    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED', 'CANCELLED']);
+    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED']);
     expect(orderHistoryCopy.statusConfirmed).toBe('Confirmed');
   });
 
@@ -149,7 +149,8 @@ describe('Ticket 37: Cancelled Orders in the Customer projection', () => {
     expect(() => expectOrderDetail({ ...detail({ status: 'CANCELLED' }), reason: 'x' }, { ...stored, status: 'CANCELLED' },
       placed)).toThrow();
     expect(orderHistoryCopy.statusCancelled).toBe('Cancelled');
-    expect(customerOrderStatuses.map(customerStatusText)).toEqual(['Placed', 'Confirmed', 'Cancelled']);
+    expect(customerOrderStatuses.map(customerStatusText))
+      .toEqual(['Placed', 'Confirmed', 'Ready for delivery', 'Out for delivery', 'Cancelled']);
   });
 });
 
