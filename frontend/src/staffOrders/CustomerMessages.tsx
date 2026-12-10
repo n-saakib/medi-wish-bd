@@ -17,8 +17,8 @@ export type CustomerMessagesHandle = { state: MessagesState; retry: () => void; 
 
 /**
  * Reads the Order's customer messages once its detail has loaded (`version` is null until then) and again whenever the
- * Order's version changes. A failed read leaves the rest of the page alone; **Try again** reads once more. Each read,
- * `retry` and `replace` takes a new request number, so an earlier read that finishes late never overwrites newer messages.
+ * Order's version changes or `retry` is called. Each read and `replace` takes a new request number, so an earlier read
+ * that finishes late never overwrites newer messages.
  */
 export function useCustomerMessages(orderId: string, version: number | null): CustomerMessagesHandle {
   const { authenticatedFetch } = useSession();
@@ -27,18 +27,16 @@ export function useCustomerMessages(orderId: string, version: number | null): Cu
   const latest = useRef(0);
   useEffect(() => {
     if (version === null) return;
-    let current = true;
     const request = ++latest.current;
-    const settle = (next: MessagesState) => { if (current && request === latest.current) setState(next); };
+    const settle = (next: MessagesState) => { if (request === latest.current) setState(next); };
     loadCustomerMessages({ authenticatedFetch }, orderId).then(
       (messages) => settle({ kind: 'loaded', messages }),
       () => settle({ kind: 'failed' }),
     );
-    return () => { current = false; };
   }, [authenticatedFetch, orderId, version, attempt]);
   return {
     state,
-    retry: () => { latest.current += 1; setState({ kind: 'loading' }); setAttempt((value) => value + 1); },
+    retry: () => { setState({ kind: 'loading' }); setAttempt((value) => value + 1); },
     replace: (messages) => { latest.current += 1; setState({ kind: 'loaded', messages }); },
   };
 }
@@ -46,46 +44,46 @@ export function useCustomerMessages(orderId: string, version: number | null): Cu
 /**
  * The warn alert while a message is not delivered or may not have arrived and nobody followed it up: what to do (call
  * the customer on `mobile`) and one secondary **Mark followed up** while a known event type is open (the server refuses
- * an unknown one). It is polite and takes no focus. Right after a save that clears it, focus moves to the Customer
- * messages summary (`summary`), which the removed button can no longer hold; a save that leaves a message open keeps
- * focus. The save error clears when the number of open messages changes.
+ * an unknown one). It is polite and takes no focus. The button is disabled while saving, which drops its focus, so once
+ * the save settles focus moves back: to the Customer messages summary (`summary`) when the alert has gone, otherwise to
+ * the button (or the summary if no button is left). A `404` calls `onNotFound`; a `403` or another failure shows its
+ * error in the alert until the next save starts.
  */
-export function FollowUpAlert({ messages, orderId, mobile, summary }: {
+export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }: {
   messages: CustomerMessagesHandle; orderId: string; mobile: string; summary: RefObject<HTMLElement | null>;
+  onNotFound: () => void;
 }) {
   const t = useTranslations('customerMessages');
   const errors = useTranslations('errors');
   const { authenticatedFetch } = useSession();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<ErrorMessageKey | 'saveFailed' | null>(null);
-  const pendingFocus = useRef(false);
+  const savingRef = useRef(false);
+  const settled = useRef(false);
+  const button = useRef<HTMLButtonElement>(null);
   const { state } = messages;
   const open = state.kind === 'loaded' ? openItems(state.messages.items) : [];
-  const [failureCount, setFailureCount] = useState(open.length);
-  if (failureCount !== open.length) {
-    setFailureCount(open.length);
-    setFailure(null);
-  }
   useEffect(() => {
-    if (!pendingFocus.current) return;
-    pendingFocus.current = false;
-    if (state.kind === 'loaded' && openItems(state.messages.items).length === 0) summary.current?.focus();
-  }, [state, summary]);
+    if (saving || !settled.current) return;
+    settled.current = false;
+    (open.length > 0 ? button.current ?? summary.current : summary.current)?.focus();
+  }, [saving, open.length, summary]);
   if (state.kind !== 'loaded' || open.length === 0) return null;
   const pairs = followUpMessages(state.messages.items);
 
   async function save() {
-    if (saving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFailure(null);
     try {
-      const fresh = await markFollowedUp({ authenticatedFetch }, orderId, pairs);
-      pendingFocus.current = true;
-      messages.replace(fresh);
+      messages.replace(await markFollowedUp({ authenticatedFetch }, orderId, pairs));
     } catch (reason) {
-      setFailure(reason instanceof ApiError && (reason.status === 403 || reason.status === 404)
-        ? errorMessageKey(reason) : 'saveFailed');
+      if (reason instanceof ApiError && reason.status === 404) { onNotFound(); return; }
+      setFailure(reason instanceof ApiError && reason.status === 403 ? errorMessageKey(reason) : 'saveFailed');
     } finally {
+      savingRef.current = false;
+      settled.current = true;
       setSaving(false);
     }
   }
@@ -98,7 +96,8 @@ export function FollowUpAlert({ messages, orderId, mobile, summary }: {
       <p data-testid="customer-messages-alert-message">{open.length === 1 && only.channel !== null
         ? t('alertSingle', { event: t(`events.${eventLabelKey(only.event)}`), channel: t(`channels.${only.channel}`), kind, mobile })
         : t('alertMany', { count: open.length, kind, mobile })}</p>
-      {pairs.length > 0 && <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void save()}>
+      {pairs.length > 0 && <button ref={button} type="button" className="btn btn-secondary"
+        disabled={saving} onClick={() => void save()}>
         {t('markFollowedUp')}</button>}
       {failure && <p className="mb-0">{failure === 'saveFailed' ? t('saveFailed') : errors(failure)}</p>}
     </div>

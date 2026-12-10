@@ -219,7 +219,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
     {notice === 'dispatchWentThrough' && <Alert tone="success" urgent focusOnShow>{dispatch('wentThrough')}</Alert>}
-    <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary} />
+    <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
+      onNotFound={() => setResult({ kind: 'notFound' })} />
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}

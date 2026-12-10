@@ -6,7 +6,7 @@ import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from '../
 import { apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
-afterEach(unmountAll);
+afterEach(async () => { await unmountAll(); onNotFound.mockClear(); });
 
 const orderId = staffOrderBody(1).id;
 const mobile = '01712345678';
@@ -22,6 +22,7 @@ const body = (items: CustomerMessage[]) => ({ items, totalItems: items.length })
 
 /** Moves the harness Order to its next version, as a reload of the Order detail would. */
 let nextVersion: () => void = () => undefined;
+const onNotFound = vi.fn();
 const bumpVersion = async () => { await act(async () => nextVersion()); await settle(); };
 
 /** The page's use of the three exports: the alert under the header, the section after the Order's cards. */
@@ -31,7 +32,7 @@ function Harness() {
   const messages = useCustomerMessages(orderId, version);
   const summary = useRef<HTMLElement>(null);
   return <div>
-    <FollowUpAlert messages={messages} orderId={orderId} mobile={mobile} summary={summary} />
+    <FollowUpAlert messages={messages} orderId={orderId} mobile={mobile} summary={summary} onNotFound={onNotFound} />
     <button type="button" id="other">Other</button>
     <CustomerMessagesSection messages={messages} summary={summary} />
   </div>;
@@ -171,17 +172,6 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(button(view, 'Mark followed up')).toBeUndefined();
   });
 
-  it('clears the save error when the number of open messages changes', async () => {
-    let reads = 0;
-    const { view } = await mount((_, init) => init.method === 'POST' ? apiErrorResponse(503, 'INTERNAL_ERROR')
-      : Response.json(++reads === 1 ? body([message()]) : body([message(), message({ channel: 'EMAIL' })])));
-    await click(button(view, 'Mark followed up'));
-    expect(view.querySelector('.alert')?.textContent).toContain('Couldn’t save. Try again.');
-    await bumpVersion();
-    expect(alertMessage(view)).toContain('2 customer messages');
-    expect(view.querySelector('.alert')?.textContent).not.toContain('Couldn’t save.');
-  });
-
   it.each([[503, 'INTERNAL_ERROR', 'Couldn’t save. Try again.'], [409, 'STALE_UPDATE', 'Couldn’t save. Try again.'],
     [403, 'ACCESS_DENIED', 'You don’t have permission to do that.']])(
     'keeps the alert and shows a bounded error when the follow-up fails with %i', async (status, code, text) => {
@@ -191,6 +181,34 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
       expect(button(view, 'Mark followed up').disabled).toBe(false);
       expect(rows(view)).toHaveLength(1);
     });
+
+  it('sends one follow-up when the button is clicked twice before it re-renders', async () => {
+    const { view, requests } = await mount((_, init) => Response.json(init.method === 'POST'
+      ? body([{ ...message(), followedUp }]) : body([message()])));
+    const control = button(view, 'Mark followed up');
+    await act(async () => { control.click(); control.click(); });
+    await settle();
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('moves focus back to the button once a failed save re-enables it', async () => {
+    const answered = deferred<Response>();
+    const { view } = await mount((_, init) => init.method === 'POST' ? answered.promise : Response.json(body([message()])));
+    await click(button(view, 'Mark followed up'));
+    // A real browser drops focus from the disabled button; jsdom keeps it, so move it away by hand.
+    await act(async () => { button(view, 'Other').focus(); });
+    answered.resolve(apiErrorResponse(503, 'INTERNAL_ERROR'));
+    await settle();
+    expect(document.activeElement).toBe(button(view, 'Mark followed up'));
+  });
+
+  it('hands a 404 to the page as not found, with no inline error', async () => {
+    const { view } = await mount((_, init) => init.method === 'POST' ? apiErrorResponse(404, 'NOT_FOUND')
+      : Response.json(body([message()])));
+    await click(button(view, 'Mark followed up'));
+    expect(onNotFound).toHaveBeenCalledTimes(1);
+    expect(view.querySelector('.alert p:not([data-testid])')).toBeNull();
+  });
 
   it('offers no resend, retry or replay control', async () => {
     const { view } = await mount(read([message(), sent]));
