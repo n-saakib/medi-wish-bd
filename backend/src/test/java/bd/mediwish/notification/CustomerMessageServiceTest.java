@@ -29,7 +29,7 @@ class CustomerMessageServiceTest {
     private final UUID order = UUID.randomUUID();
     private final UUID actor = UUID.randomUUID();
     private final List<CustomerMessageViews.CustomerMessage> items = List.of(CustomerMessageViews.message(
-            "ORDER_PLACED", "SMS", "FAILED", "REJECTED", 1, STORED, STORED, "moderator.m"));
+            "ORDER_PLACED", "SMS", 1, "FAILED", "REJECTED", 1, STORED, STORED, "moderator.m"));
 
     @Test
     void theReadChecksTheOrderThenReadsItsMessages() {
@@ -42,9 +42,9 @@ class CustomerMessageServiceTest {
     }
 
     @Test
-    void aFollowUpMarksEachListedPairAtTheClockTruncatedToMicrosThenRereads() {
-        var placed = new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS);
-        var confirmed = new MessageKey(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL);
+    void aFollowUpMarksEachListedTripleAtTheClockTruncatedToMicrosThenRereads() {
+        var placed = key(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS, 1);
+        var confirmed = key(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL, 1);
         when(repository.orderExists(order)).thenReturn(true);
         when(repository.customerMessages(order)).thenReturn(items);
 
@@ -59,19 +59,27 @@ class CustomerMessageServiceTest {
     }
 
     @Test
-    void theUpdatesRunInEventThenChannelOrderWhateverTheRequestOrder() {
-        var placedSms = new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS);
-        var placedEmail = new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.EMAIL);
-        var confirmedEmail = new MessageKey(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL);
+    void theUpdatesRunInEventThenChannelThenOccurrenceOrderWhateverTheRequestOrder() {
+        var placedSms = key(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS, 1);
+        var placedEmail = key(NotificationEventType.ORDER_PLACED, NotificationChannel.EMAIL, 1);
+        var confirmedEmail = key(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL, 1);
+        var outSms1 = key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.SMS, 1);
+        var outSms2 = key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.SMS, 2);
+        var outSms10 = key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.SMS, 10);
+        var outEmail1 = key(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.EMAIL, 1);
+        var failedSms2 = key(NotificationEventType.ORDER_DELIVERY_FAILED, NotificationChannel.SMS, 2);
+        var returnedSms = key(NotificationEventType.ORDER_RETURNED, NotificationChannel.SMS, 1);
         when(repository.orderExists(order)).thenReturn(true);
         when(repository.customerMessages(order)).thenReturn(items);
 
-        service.followUp(order, List.of(confirmedEmail, placedEmail, placedSms), actor);
+        service.followUp(order, List.of(returnedSms, outEmail1, failedSms2, outSms10, confirmedEmail, outSms2,
+                placedEmail, outSms1, placedSms), actor);
         InOrder sequence = inOrder(repository);
         sequence.verify(repository).orderExists(order);
-        sequence.verify(repository).followUp(order, placedSms, actor, STORED);
-        sequence.verify(repository).followUp(order, placedEmail, actor, STORED);
-        sequence.verify(repository).followUp(order, confirmedEmail, actor, STORED);
+        for (var expected : List.of(placedSms, placedEmail, confirmedEmail, outSms1, outSms2, outSms10, outEmail1,
+                failedSms2, returnedSms)) {
+            sequence.verify(repository).followUp(order, expected, actor, STORED);
+        }
         sequence.verify(repository).customerMessages(order);
         verifyNoMoreInteractions(repository);
     }
@@ -79,9 +87,13 @@ class CustomerMessageServiceTest {
     @Test
     void anUnknownOrderWritesNothing() {
         when(repository.orderExists(order)).thenReturn(false);
-        assertThatThrownBy(() -> service.followUp(order, List.of(new MessageKey(NotificationEventType.ORDER_PLACED,
-                NotificationChannel.SMS)), actor)).isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.followUp(order, List.of(key(NotificationEventType.ORDER_PLACED,
+                NotificationChannel.SMS, 1)), actor)).isInstanceOf(OrderNotFoundException.class);
         verify(repository).orderExists(order);
         verifyNoMoreInteractions(repository);
+    }
+
+    private static MessageKey key(NotificationEventType event, NotificationChannel channel, int occurrence) {
+        return new MessageKey(event, channel, occurrence);
     }
 }

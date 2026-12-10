@@ -21,7 +21,7 @@ import static bd.mediwish.catalog.ControlledNotificationProviders.REJECT;
 import static bd.mediwish.catalog.ControlledNotificationProviders.UNAVAILABLE;
 import static bd.mediwish.catalog.MonitoringTestApi.OPS_A;
 import static bd.mediwish.catalog.NotificationTestApi.message;
-import static bd.mediwish.catalog.NotificationTestApi.pairs;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
@@ -136,7 +136,7 @@ class NotificationFailureAlertSeparationIT {
         var before = operations();
         int firing = MonitoringTestApi.alertEmails(EXHAUSTED, "FIRING").size();
 
-        m.notifications.followUp(moderator, exhausted.id(), pairs("ORDER_PLACED/SMS"));
+        m.notifications.followUp(moderator, exhausted.id(), triples("ORDER_PLACED/SMS"));
         m.check(exhaustedAt);
 
         assertThat(m.notifications.listed(moderator, exhausted.tracking())).isFalse();

@@ -26,24 +26,30 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Ticket 52 U1: the two routes over a mocked service: exact keys, redaction, {@code no-store}, 404 and 400. */
+/**
+ * Ticket 52 U1: the two routes over a mocked service: exact keys (with {@code occurrence}, amended 2026-12-10 after
+ * Ticket 41), redaction, {@code no-store}, 404 and 400 (a pair body without {@code occurrence} is invalid).
+ */
 class StaffCustomerMessagesControllerTest {
     private static final UUID ID = UUID.fromString("3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10");
     private static final String READ = "/api/staff/orders/" + ID + "/customer-messages";
     private static final String FOLLOW_UP = READ + "/follow-up";
     private static final Instant UPDATED = Instant.parse("2026-12-10T08:40:11.0001Z");
     private static final Instant AT = Instant.parse("2026-12-10T08:50:00Z");
-    private static final String BODY = "{\"items\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"status\":\"FAILED\","
+    private static final String BODY = "{\"items\":[{\"event\":\"ORDER_OUT_FOR_DELIVERY\",\"channel\":\"SMS\","
+            + "\"occurrence\":2,\"status\":\"FAILED\","
             + "\"reason\":\"REFUSED\",\"attempts\":1,\"updatedAt\":\"2026-12-10T08:40:11.000100Z\","
             + "\"followedUp\":{\"by\":\"moderator.rina\",\"at\":\"2026-12-10T08:50:00Z\"}},"
-            + "{\"event\":\"ORDER_CONFIRMED\",\"channel\":null,\"status\":\"PENDING\",\"reason\":null,\"attempts\":0,"
+            + "{\"event\":\"ORDER_CONFIRMED\",\"channel\":null,\"occurrence\":1,\"status\":\"PENDING\",\"reason\":null,"
+            + "\"attempts\":0,"
             + "\"updatedAt\":\"2026-12-10T08:40:11.000100Z\",\"followedUp\":null}],\"totalItems\":2}";
 
     private final CustomerMessageService service = mock(CustomerMessageService.class);
     private final MockMvc mvc = WebTestFixtures.catalogMvc(new StaffCustomerMessagesController(service));
     private final CustomerMessageViews.CustomerMessages messages = CustomerMessageViews.CustomerMessages.of(List.of(
-            CustomerMessageViews.message("ORDER_PLACED", "SMS", "FAILED", "REJECTED", 1, UPDATED, AT, "moderator.rina"),
-            CustomerMessageViews.message("ORDER_CONFIRMED", null, null, null, 0, UPDATED, null, null)));
+            CustomerMessageViews.message("ORDER_OUT_FOR_DELIVERY", "SMS", 2, "FAILED", "REJECTED", 1, UPDATED, AT,
+                    "moderator.rina"),
+            CustomerMessageViews.message("ORDER_CONFIRMED", null, 1, null, null, 0, UPDATED, null, null)));
 
     @AfterEach
     void clear() {
@@ -61,14 +67,16 @@ class StaffCustomerMessagesControllerTest {
     }
 
     @Test
-    void aFollowUpPassesTheParsedPairsAndThePrincipalAndAnswersTheSameShape() throws Exception {
+    void aFollowUpPassesTheParsedTriplesAndThePrincipalAndAnswersTheSameShape() throws Exception {
         UUID actor = signIn(UserRole.ADMIN);
-        var pairs = List.of(new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS));
-        when(service.followUp(ID, pairs, actor)).thenReturn(messages);
+        var triples = List.of(new MessageKey(NotificationEventType.ORDER_OUT_FOR_DELIVERY, NotificationChannel.SMS, 2),
+                new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS, 1));
+        when(service.followUp(ID, triples, actor)).thenReturn(messages);
         var response = ok(perform(post(FOLLOW_UP).contentType("application/json")
-                .content("{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\"}]}")));
+                .content("{\"messages\":[{\"event\":\"ORDER_OUT_FOR_DELIVERY\",\"channel\":\"SMS\",\"occurrence\":2},"
+                        + "{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":1}]}")));
         assertThat(response.getContentAsString()).isEqualTo(BODY);
-        verify(service).followUp(ID, pairs, actor);
+        verify(service).followUp(ID, triples, actor);
     }
 
     @Test
@@ -78,12 +86,15 @@ class StaffCustomerMessagesControllerTest {
             assertThat(perform(get("/api/staff/orders/" + id + "/customer-messages")).getStatus()).isEqualTo(404);
             assertThat(perform(post("/api/staff/orders/" + id + "/customer-messages/follow-up")
                     .contentType("application/json").content("{\"messages\":[{\"event\":\"ORDER_PLACED\","
-                            + "\"channel\":\"SMS\"}]}")).getStatus()).isEqualTo(404);
+                            + "\"channel\":\"SMS\",\"occurrence\":1}]}")).getStatus()).isEqualTo(404);
         }
-        var invalid = perform(post(FOLLOW_UP).contentType("application/json")
-                .content("{\"messages\":[{\"event\":\"ORDER_SHIPPED\",\"channel\":\"SMS\"}]}"));
-        assertThat(invalid.getStatus()).isEqualTo(400);
-        assertThat(invalid.getContentAsString()).contains("INVALID_REQUEST").doesNotContain("ORDER_SHIPPED");
+        for (String body : List.of("{\"messages\":[{\"event\":\"ORDER_SHIPPED\",\"channel\":\"SMS\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\"}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":0}]}")) {
+            var invalid = perform(post(FOLLOW_UP).contentType("application/json").content(body));
+            assertThat(invalid.getStatus()).as(body).isEqualTo(400);
+            assertThat(invalid.getContentAsString()).contains("INVALID_REQUEST").doesNotContain("ORDER_SHIPPED");
+        }
         assertThat(perform(post(FOLLOW_UP).contentType("text/plain").content("x")).getStatus()).isEqualTo(415);
         verifyNoInteractions(service);
     }

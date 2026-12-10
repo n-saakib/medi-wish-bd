@@ -29,7 +29,7 @@ import static bd.mediwish.catalog.ControlledNotificationProviders.UNAVAILABLE;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.NotificationTestApi.message;
-import static bd.mediwish.catalog.NotificationTestApi.pairs;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
@@ -141,7 +141,7 @@ class NotificationFailureRecoveryIT {
             String messages = NotificationTestApi.messagesPath(order.id());
             String list = CheckoutApi.STAFF_ORDERS + "?messages=FAILED&page=0";
             String followUp = NotificationTestApi.followUpPath(order.id());
-            String body = encode(pairs("ORDER_PLACED/SMS"));
+            String body = encode(triples("ORDER_PLACED/SMS"));
             String lockTable = "LOCK TABLE notification_deliveries IN ACCESS EXCLUSIVE MODE";
             String lockRow = "SELECT id FROM notification_deliveries WHERE id = '" + UUID.fromString(delivery)
                     + "'::uuid FOR UPDATE";
@@ -177,14 +177,14 @@ class NotificationFailureRecoveryIT {
 
         var rows = notifications.deliveryFingerprint(order.tracking());
         try (var failing = notifications.withFailingTrigger("notification_deliveries", "INSERT OR UPDATE")) {
-            var failed = notifications.followUpResponse(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+            var failed = notifications.followUpResponse(moderator, order.id(), triples("ORDER_PLACED/SMS"));
             assertError(failed, 500, "INTERNAL_ERROR");
             assertOmits(failed, List.of(order.tracking(), order.id().toString(), "ORDER_PLACED"));
         }
         assertThat(notifications.deliveryFingerprint(order.tracking())).as("no follow-up column set").isEqualTo(rows);
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
 
-        var body = notifications.followUp(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+        var body = notifications.followUp(moderator, order.id(), triples("ORDER_PLACED/SMS"));
         assertThat(message(body, "ORDER_PLACED", "SMS").get("followedUp")).isNotNull();
         assertThat(notifications.listed(moderator, order.tracking())).isFalse();
     }

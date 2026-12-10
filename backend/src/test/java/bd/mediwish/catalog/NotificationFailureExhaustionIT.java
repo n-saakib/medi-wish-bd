@@ -22,7 +22,7 @@ import static bd.mediwish.catalog.ControlledNotificationProviders.UNAVAILABLE;
 import static bd.mediwish.catalog.ControlledNotificationProviders.UNKNOWN;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.NotificationTestApi.message;
-import static bd.mediwish.catalog.NotificationTestApi.pairs;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -151,7 +151,7 @@ class NotificationFailureExhaustionIT {
         var deliveries = notifications.deliveryFingerprint(placed.tracking(), false);
         int calls = ControlledNotificationProviders.calls().size();
 
-        var body = notifications.followUp(moderator, placedId, pairs("ORDER_PLACED/SMS"));
+        var body = notifications.followUp(moderator, placedId, triples("ORDER_PLACED/SMS"));
 
         assertThat(message(body, "ORDER_PLACED", "SMS").get("followedUp")).isNotNull();
         assertThat(notifications.orderSide(placedId)).isEqualTo(before);
@@ -191,7 +191,7 @@ class NotificationFailureExhaustionIT {
         notifications.runOnce(t0().plus(Duration.ofDays(1)));
         assertThat(ControlledNotificationProviders.calls(last.dedupeKey())).as("no further calls").hasSize(calls);
 
-        notifications.followUp(moderator, flagged.id(), pairs("ORDER_REJECTED/SMS"));
+        notifications.followUp(moderator, flagged.id(), triples("ORDER_REJECTED/SMS"));
         assertThat(notifications.orderSide(flagged.id())).as("after the follow-up").isEqualTo(before);
         remember(flagged.tracking(), UUID.fromString(flagged.id()));
     }
@@ -227,7 +227,7 @@ class NotificationFailureExhaustionIT {
         assertThat(after).as("D14 delivery item unchanged").isEqualTo(item);
         assertThat(after.keySet()).containsExactlyElementsOf(DispatchTestApi.ITEM_KEYS);
 
-        notifications.followUp(moderator, ready.id(), pairs("ORDER_OUT_FOR_DELIVERY/SMS"));
+        notifications.followUp(moderator, ready.id(), triples("ORDER_OUT_FOR_DELIVERY/SMS"));
         assertThat(notifications.orderSide(ready.id())).as("after the follow-up").isEqualTo(before);
         remember(ready.tracking(), UUID.fromString(ready.id()));
     }
@@ -248,7 +248,7 @@ class NotificationFailureExhaustionIT {
         assertThat(notifications.orderSide(id)).as("credential version and Order unchanged").isEqualTo(before);
         var placed = new ManualReviewTestApi.Placed(id.toString(), order.tracking(), order.password(), null);
         assertNoFailureShownToTheCustomer(placed);
-        notifications.followUp(moderator, id, pairs("ORDER_PLACED/SMS"));
+        notifications.followUp(moderator, id, triples("ORDER_PLACED/SMS"));
         assertThat(notifications.orderSide(id)).as("after the follow-up").isEqualTo(before);
         assertNoFailureShownToTheCustomer(placed);
         remember(order.tracking(), id);

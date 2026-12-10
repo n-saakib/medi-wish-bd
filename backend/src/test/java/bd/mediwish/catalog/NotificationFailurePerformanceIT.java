@@ -14,22 +14,25 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 
 import static bd.mediwish.catalog.ControlledNotificationProviders.REJECT;
 import static bd.mediwish.catalog.DiscountTestApi.items;
-import static bd.mediwish.catalog.NotificationTestApi.pairs;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 52 IT-52-07 (AC6; C16): whole-request prepared-statement counts, as {@code StaffOrderPerformanceIT} (they
- * include the fixed per-request authentication reads). The per-Order read costs the same for one delivery and for Order
- * F5 (three events, five deliveries, two follow-ups); the failed list costs the same for 1 and 20 items and on its last
- * and out-of-range pages; a follow-up costs service 1 + N + 1 plus the authentication constant, asserted as
- * {@code count(N=8) - count(N=1) = 7}. The plans over 10,000 Orders and 20,000 deliveries are printed, not asserted.
+ * Ticket 52 IT-52-07 (AC6; C16, C26; amended 2026-12-10 after Ticket 41): whole-request prepared-statement counts, as
+ * {@code StaffOrderPerformanceIT} (they include the fixed per-request authentication reads). The per-Order read costs
+ * the same for one delivery, for Order F5 (three events, five deliveries, two follow-ups) and for Order L (199 events,
+ * 397 deliveries, every one followed up by a staff user with a 20-character username); the failed list costs the same
+ * for 1 and 20 items and on its last and out-of-range pages; a follow-up costs service 1 + N + 1 plus the
+ * authentication constant, asserted on Order L as {@code count(N=200) - count(N=1) = 199}. Body sizes and wall times
+ * are printed; the plans over 10,000 Orders and 20,000 deliveries are printed, not asserted.
  * The Ticket 34 detail count is {@code StaffOrderPerformanceIT}'s (unedited); the worker pass count is IT-26-08a's.
  */
 @Tag("integration")
@@ -37,15 +40,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class NotificationFailurePerformanceIT {
-    private static final List<String> ALL_PAIRS = List.of("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL",
-            "ORDER_CONFIRMED/SMS", "ORDER_CONFIRMED/EMAIL", "ORDER_REJECTED/SMS", "ORDER_REJECTED/EMAIL",
-            "ORDER_OUT_FOR_DELIVERY/SMS", "ORDER_OUT_FOR_DELIVERY/EMAIL");
-
     private DiscountTestApi api;
     private NotificationTestApi notifications;
     private DispatchTestApi dispatch;
+    private DeliveryOutcomeTestApi outcomes;
     private CatalogTestApi.Actor moderator;
     private Statistics statistics;
+    /** The per-Order read count of one delivery (test 2), compared with Order L's in test 3. */
+    private long singleRead = -1;
 
     @BeforeAll
     void seed() throws Exception {
@@ -53,6 +55,7 @@ class NotificationFailurePerformanceIT {
         var checkout = new CheckoutApi(api);
         notifications = new NotificationTestApi(checkout);
         dispatch = new DispatchTestApi(new ManualReviewTestApi(checkout));
+        outcomes = new DeliveryOutcomeTestApi(dispatch);
         moderator = api.actor("MODERATOR");
         statistics = api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
@@ -99,7 +102,7 @@ class NotificationFailurePerformanceIT {
         var f5 = fivePairOrder();
         notifications.seedOutcome(f5.tracking(), "ORDER_PLACED", "SMS", "FAILED", "REJECTED");
         notifications.seedOutcome(f5.tracking(), "ORDER_OUT_FOR_DELIVERY", "EMAIL", "FAILED", "REJECTED");
-        notifications.followUp(moderator, f5.id(), pairs("ORDER_PLACED/SMS", "ORDER_OUT_FOR_DELIVERY/EMAIL"));
+        notifications.followUp(moderator, f5.id(), triples("ORDER_PLACED/SMS", "ORDER_OUT_FOR_DELIVERY/EMAIL"));
         assertThat(notifications.staffMessages(moderator, f5.id())).containsEntry("totalItems", 5);
 
         statements("warm-up", () -> notifications.messagesResponse(moderator, guestId));
@@ -109,29 +112,56 @@ class NotificationFailurePerformanceIT {
                 UUID.randomUUID()));
         assertThat(five).as("five deliveries cost as one").isEqualTo(single);
         assertThat(missing).as("not found is bounded").isLessThanOrEqualTo(single);
+        singleRead = single;
     }
 
     @Test
     @Order(3)
-    @DisplayName("IT-52-07 a follow-up costs one UPDATE per listed pair: count(N=8) - count(N=1) = 7")
-    void aFollowUpCostsOneUpdatePerPair() throws Exception {
-        var f5 = fivePairOrder();
-        notifications.seedOutcome(f5.tracking(), "ORDER_PLACED", "SMS", "UNKNOWN", "PROVIDER_UNKNOWN");
-        notifications.seedOutcome(f5.tracking(), "ORDER_PLACED", "EMAIL", "FAILED", "REJECTED");
-        notifications.seedOutcome(f5.tracking(), "ORDER_OUT_FOR_DELIVERY", "EMAIL", "FAILED", "REJECTED");
+    @DisplayName("IT-52-07 Order L: count(N=200) - count(N=1) = 199, and its read costs as one delivery's")
+    void aFollowUpCostsOneUpdatePerTripleOnTheLargestOrder() throws Exception {
+        assertThat(singleRead).as("test 2 ran first").isPositive();
+        var assignee = dispatch.deliveryPerson();
+        var staff = dispatch.person("MODERATOR");
+        String username = staff.username() + "x".repeat(20 - staff.username().length());
+        assertThat(api.database().update("UPDATE users SET username = ? WHERE id = ?", username, staff.id())).isOne();
+        var l = notifications.largestOrder(moderator, dispatch, outcomes, api.actor("CUSTOMER"), assignee);
+        UUID id = UUID.fromString(l.id());
+        notifications.seedAllOutcomes(l.tracking(), "FAILED", "REJECTED");
+        var open = NotificationTestApi.openTriples(notifications.staffMessages(staff.session(), id));
+        assertThat(open).hasSize(NotificationTestApi.MAX_READ_ITEMS);
 
-        statements("warm-up", () -> notifications.messagesResponse(moderator, f5.id()));
-        long read = statements("read before the follow-ups", () -> notifications.messagesResponse(moderator, f5.id()));
-        long one = statements("follow-up N=1", () -> notifications.followUpResponse(moderator, f5.id(),
-                pairs("ORDER_PLACED/SMS")));
-        long eight = statements("follow-up N=8", () -> notifications.followUpResponse(moderator, f5.id(),
-                pairs(ALL_PAIRS.toArray(String[]::new))));
-        assertThat(eight - one).as("one UPDATE per listed pair").isEqualTo(7);
+        long read = statements("read of Order L before the follow-ups", () -> notifications.messagesResponse(
+                staff.session(), id));
+        long one = statements("follow-up N=1", () -> notifications.followUpResponse(staff.session(), id,
+                triples(open.subList(0, 1))));
+        var batch = triples(open.subList(0, 200));
+        System.out.printf("Ticket 52 IT-52-07 follow-up N=200 request body: %d bytes%n",
+                PublicCartQuoteIT.encode(batch).getBytes(StandardCharsets.UTF_8).length);
+        assertThat(PublicCartQuoteIT.encode(batch).getBytes(StandardCharsets.UTF_8).length)
+                .isLessThanOrEqualTo(16 * 1024);
+        long twoHundred = statements("follow-up N=200 (one already acknowledged)", () ->
+                notifications.followUpResponse(staff.session(), id, batch));
+        statements("follow-up N=197", () -> notifications.followUpResponse(staff.session(), id,
+                triples(open.subList(200, NotificationTestApi.MAX_READ_ITEMS))));
+        assertThat(twoHundred - one).as("one UPDATE per listed triple").isEqualTo(199);
         System.out.printf("Ticket 52 IT-52-07 follow-up N=1: %d statements (service 3 + authentication %d)%n", one,
                 one - 3);
         // The read is auth + 2 (Order existence, messages); the follow-up is auth + 1 + N + 1 (existence, N UPDATEs,
         // refreshed messages), so at N=1 it is exactly the read plus its one UPDATE.
         assertThat(one).as("Order lookup, one UPDATE, refreshed read: the read plus one UPDATE").isEqualTo(read + 1);
+
+        long largest = statements("messages of Order L, all followed up", () -> notifications.messagesResponse(
+                moderator, id));
+        assertThat(largest).as("397 deliveries cost as one").isEqualTo(singleRead);
+        var response = notifications.messagesResponse(moderator, id);
+        var body = NotificationTestApi.messagesBody(response);
+        int bytes = response.body().getBytes(StandardCharsets.UTF_8).length;
+        System.out.printf("Ticket 52 IT-52-07 read of Order L: %d items, %d bytes%n", items(body, "items").size(),
+                bytes);
+        assertThat(bytes).isLessThanOrEqualTo(256 * 1024);
+        assertThat(items(body, "items")).hasSize(NotificationTestApi.MAX_READ_ITEMS)
+                .allSatisfy(item -> assertThat(DiscountTestApi.object(item.get("followedUp")))
+                        .containsEntry("by", username));
     }
 
     // Informational: 10,000 Orders, 20,000 deliveries, 50 failures (half followed up); plans printed, not asserted.

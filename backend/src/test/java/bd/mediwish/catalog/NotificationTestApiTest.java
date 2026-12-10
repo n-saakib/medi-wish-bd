@@ -22,6 +22,8 @@ class NotificationTestApiTest {
     /** A fake worker: each pass makes one call for {@code callKey} and leaves the delivery as scripted. */
     private static final class FakeDriver implements NotificationTestApi.Driver {
         final List<String> requestedEvents = new ArrayList<>();
+        final List<Integer> requestedOccurrences = new ArrayList<>();
+        int events = 1;
         final List<ControlledNotificationProviders.Call> calls = new ArrayList<>();
         final List<String> states;
         final String callKey;
@@ -39,8 +41,12 @@ class NotificationTestApiTest {
             }
         }
 
-        @Override public NotificationTestApi.Delivery delivery(String tracking, String eventType, String channel) {
+        @Override public int events(String tracking, String eventType) { return events; }
+
+        @Override public NotificationTestApi.Delivery delivery(String tracking, String eventType, int occurrence,
+                                                               String channel) {
             requestedEvents.add(eventType);
+            requestedOccurrences.add(occurrence);
             String state = states.get(attempts - 1);
             Instant next = state.equals("PENDING") ? nextAfter(attempts) : null;
             return new NotificationTestApi.Delivery(channel, KEY, state, attempts,
@@ -81,6 +87,33 @@ class NotificationTestApiTest {
         var driver = new FakeDriver(KEY, "FAILED");
         NotificationTestApi.driveToTerminal(driver, "MW-ABCD-EFGH", "ORDER_REJECTED", "SMS", T0);
         assertThat(driver.requestedEvents).containsOnly("ORDER_REJECTED");
+    }
+
+    @Test
+    void theOccurrenceOverloadReadsThatOccurrenceAndTheOtherFormRefusesARepeatedType() throws Exception {
+        var driver = new FakeDriver(KEY, "FAILED");
+        driver.events = 2;
+        NotificationTestApi.driveToTerminal(driver, "MW-ABCD-EFGH", "ORDER_OUT_FOR_DELIVERY", 2, "SMS", T0);
+        assertThat(driver.requestedOccurrences).containsOnly(2);
+
+        var repeated = new FakeDriver(KEY, "FAILED");
+        repeated.events = 2;
+        assertThatIllegalArgumentException().isThrownBy(() -> NotificationTestApi.driveToTerminal(repeated,
+                "MW-ABCD-EFGH", "ORDER_OUT_FOR_DELIVERY", "SMS", T0)).withMessageContaining("occurrence");
+        assertThat(repeated.calls).as("nothing driven").isEmpty();
+
+        var single = new FakeDriver(KEY, "FAILED");
+        NotificationTestApi.driveToTerminal(single, "MW-ABCD-EFGH", "ORDER_DELIVERED", "SMS", T0);
+        assertThat(single.requestedOccurrences).containsOnly(1);
+    }
+
+    @Test
+    void theFormsWithoutAnOccurrenceRefuseARepeatedType() {
+        NotificationTestApi.singleEvent(0, "ORDER_PLACED");
+        NotificationTestApi.singleEvent(1, "ORDER_OUT_FOR_DELIVERY");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> NotificationTestApi.singleEvent(2, "ORDER_DELIVERY_FAILED"))
+                .withMessageContaining("ORDER_DELIVERY_FAILED");
     }
 
     @Test
@@ -212,11 +245,16 @@ class NotificationTestApiTest {
     }
 
     @Test
-    void pairsBuildTheFollowUpBodyInOrder() {
-        assertThat(NotificationTestApi.pairs("ORDER_PLACED/SMS", "ORDER_CONFIRMED/EMAIL")).isEqualTo(Map.of(
-                "messages", List.of(Map.of("event", "ORDER_PLACED", "channel", "SMS"),
-                        Map.of("event", "ORDER_CONFIRMED", "channel", "EMAIL"))));
-        assertThatIllegalArgumentException().isThrownBy(() -> NotificationTestApi.pairs("ORDER_PLACED"));
+    void triplesBuildTheFollowUpBodyInOrder() {
+        assertThat(NotificationTestApi.triples("ORDER_PLACED/SMS", "ORDER_OUT_FOR_DELIVERY/EMAIL#2")).isEqualTo(Map.of(
+                "messages", List.of(Map.of("event", "ORDER_PLACED", "channel", "SMS", "occurrence", 1),
+                        Map.of("event", "ORDER_OUT_FOR_DELIVERY", "channel", "EMAIL", "occurrence", 2))));
+        List<Object> keys = new ArrayList<>(((Map<?, ?>) ((List<?>) NotificationTestApi.triples("ORDER_PLACED/SMS#3")
+                .get("messages")).getFirst()).keySet());
+        assertThat(keys).containsExactly("event", "channel", "occurrence");
+        for (String bad : new String[] {"ORDER_PLACED", "ORDER_PLACED/SMS#1#2", "ORDER_PLACED/SMS/1"}) {
+            assertThatIllegalArgumentException().as(bad).isThrownBy(() -> NotificationTestApi.triples(bad));
+        }
     }
 
     @Test

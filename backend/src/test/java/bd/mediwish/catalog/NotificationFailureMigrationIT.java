@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
@@ -14,29 +15,31 @@ import org.junit.jupiter.api.Test;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static bd.mediwish.catalog.ControlledNotificationProviders.REJECT;
 import static bd.mediwish.catalog.NotificationTestApi.message;
-import static bd.mediwish.catalog.NotificationTestApi.pairs;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.catalog.NotificationTestApi.seedOrder;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ticket 52 IT-52-08 (AC6; C16): changeset {@code 052-notification-follow-up}, appended after {@code 040-dispatch},
- * adds the nullable {@code followed_up_at} and {@code followed_up_by} (a {@code users} reference with
- * {@code ON DELETE SET NULL}) and the check {@code ck_notification_deliveries_follow_up}, with no new index. An upgrade
- * keeps every delivery row and leaves both columns null; a rerun is a no-op; deleting the user who followed up keeps the
- * time and leaves the Order off the failed list.
+ * Ticket 52 IT-52-08 (AC6; C16; amended 2026-12-10 after Ticket 41): changeset {@code 052-notification-follow-up},
+ * appended after {@code 041-delivery-outcomes}, adds the nullable {@code followed_up_at} and {@code followed_up_by} (a
+ * {@code users} reference with {@code ON DELETE SET NULL}) and the check {@code ck_notification_deliveries_follow_up},
+ * with no new index on {@code notification_deliveries} or {@code outbox_events}. An upgrade keeps every delivery row,
+ * leaves both columns null and numbers repeated events 1, 2 and 1; a rerun is a no-op; deleting the user who followed
+ * up keeps the time and leaves the Order off the failed list.
  */
 @Tag("integration")
 @Tag("migration")
 class NotificationFailureMigrationIT {
     private static final String CHANGESET = "052-notification-follow-up";
-    private static final String PREVIOUS = "040-dispatch";
+    private static final String PREVIOUS = "041-delivery-outcomes";
     private static final String KEY_SYMBOLS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     /** Every state and outcome the {@code 026} shape check allows, as {state, outcome, attempts, next, claim}. */
     private static final List<String[]> SHAPES = List.of(
@@ -54,11 +57,15 @@ class NotificationFailureMigrationIT {
     @Test
     @DisplayName("IT-52-08 an empty install adds both columns, the reference, the check and no index; a rerun is a no-op")
     void anEmptyInstallAddsTheColumnsAndNoIndex() throws Exception {
-        List<String> indexesAt040;
+        List<String> indexesAt041;
         try (var db = TestDatabase.create()) {
             migrate(db, true);
-            indexesAt040 = indexes(db);
+            indexesAt041 = indexes(db);
         }
+        assertThat(indexesAt041).as("Ticket 41's outbox indexes").anySatisfy(index -> assertThat(index)
+                .startsWith("CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events").contains("WHERE"))
+                .anySatisfy(index -> assertThat(index)
+                        .startsWith("CREATE INDEX ix_outbox_events_order ON outbox_events USING btree (order_id)"));
         try (var db = TestDatabase.create()) {
             migrate(db, false);
             assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
@@ -76,7 +83,7 @@ class NotificationFailureMigrationIT {
             assertThat(db.single("SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c JOIN pg_namespace n "
                     + "ON n.oid = c.connamespace WHERE n.nspname = ? AND c.conname = 'ck_notification_deliveries_follow_up'",
                     String.class, db.schema())).contains("followed_up_by IS NULL").contains("followed_up_at IS NOT NULL");
-            assertThat(indexes(db)).as("no new index").isEqualTo(indexesAt040);
+            assertThat(indexes(db)).as("no new index").isEqualTo(indexesAt041);
 
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             seedDeliveries(db);
@@ -116,7 +123,7 @@ class NotificationFailureMigrationIT {
     }
 
     @Test
-    @DisplayName("IT-52-08 an upgrade from 040-dispatch keeps every delivery row with both new columns null")
+    @DisplayName("IT-52-08 an upgrade from 041-delivery-outcomes keeps every delivery row, numbers repeated events")
     void anUpgradeKeepsEveryDeliveryRow() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, true);
@@ -126,6 +133,7 @@ class NotificationFailureMigrationIT {
                     + "AND table_name = 'notification_deliveries' AND column_name LIKE 'followed_up_%'", Long.class,
                     db.schema())).isZero();
             seedDeliveries(db);
+            String repeated = repeatedEventsOrder(db);
             var before = snapshot(db);
             migrate(db, false);
             assertThat(snapshot(db)).as("rows unchanged apart from the new columns").isEqualTo(before);
@@ -133,7 +141,26 @@ class NotificationFailureMigrationIT {
                     + "OR followed_up_by IS NOT NULL", Long.class)).isZero();
             assertThat(db.single("SELECT count(DISTINCT e.order_id) FROM notification_deliveries d JOIN outbox_events e "
                     + "ON e.id = d.outbox_event_id WHERE d.state IN ('FAILED', 'UNKNOWN') AND d.followed_up_at IS NULL",
-                    Long.class)).as("every failed Order still has an open failure").isEqualTo(6L);
+                    Long.class)).as("every failed Order still has an open failure").isEqualTo(7L);
+
+            try (var application = TestApplication.start(CatalogTestApi.applicationProperties(
+                    db.applicationProperties(), 3), MovableDiscountCalendar.class,
+                    ControlledNotificationProviders.class)) {
+                String token = NotificationTestApi.signIn(application, db, "MODERATOR");
+                var headers = Map.of("Authorization", "Bearer " + token);
+                UUID id = db.single("SELECT id FROM orders WHERE tracking_number = ?", UUID.class, repeated);
+                var body = NotificationTestApi.messagesBody(application.send("GET",
+                        NotificationTestApi.messagesPath(id), headers, null));
+                assertThat(NotificationTestApi.tripleNames(body)).containsExactlyInAnyOrder("ORDER_PLACED/null#1",
+                        "ORDER_OUT_FOR_DELIVERY/SMS#1", "ORDER_OUT_FOR_DELIVERY/SMS#2",
+                        "ORDER_DELIVERY_FAILED/SMS#1");
+                for (var item : DiscountTestApi.items(body, "items")) {
+                    assertThat(item.get("followedUp")).isNull();
+                }
+                assertThat(NotificationTestApi.findAffected(page -> StaffOrderIT.queue(application.send("GET",
+                        CheckoutApi.STAFF_ORDERS + "?messages=FAILED&page=" + page, headers, null)), repeated))
+                        .as("the upgraded failed Order is listed").isPresent();
+            }
         }
     }
 
@@ -150,7 +177,7 @@ class NotificationFailureMigrationIT {
             UUID id = notifications.orderId(order.tracking());
             ControlledNotificationProviders.script("SMS", REJECT);
             notifications.runOnce(t0());
-            notifications.followUp(staff.session(), id, pairs("ORDER_PLACED/SMS"));
+            notifications.followUp(staff.session(), id, triples("ORDER_PLACED/SMS"));
             var stored = notifications.storedFollowUp(order.tracking(), "ORDER_PLACED", "SMS");
             assertThat(stored.by()).isEqualTo(staff.id());
 
@@ -177,6 +204,27 @@ class NotificationFailureMigrationIT {
         for (var shape : SHAPES) insertDelivery(db, event(db), "SMS", shape);
     }
 
+    /**
+     * A guest Order at the {@code 041} head holding two {@code ORDER_OUT_FOR_DELIVERY} and one
+     * {@code ORDER_DELIVERY_FAILED} event (as a failed attempt and retry write them) in advancing time, each with a
+     * refused SMS; its {@code ORDER_PLACED} event stays queued. Returns the Tracking Number.
+     */
+    private static String repeatedEventsOrder(TestDatabase db) throws Exception {
+        String tracking;
+        try (var connection = db.connect()) {
+            tracking = seedOrder(connection, null, t0().minusSeconds(600));
+        }
+        int minutes = 3;
+        for (String type : List.of("ORDER_OUT_FOR_DELIVERY", "ORDER_DELIVERY_FAILED", "ORDER_OUT_FOR_DELIVERY")) {
+            String event = "'" + UUID.randomUUID() + "'";
+            db.update("INSERT INTO outbox_events (id, event_type, order_id, created_at) SELECT " + event + ", '" + type
+                    + "', id, now() - interval '" + minutes-- + " minutes' FROM orders WHERE tracking_number = ?",
+                    tracking);
+            insertDelivery(db, event, "SMS", SHAPES.get(4));
+        }
+        return tracking;
+    }
+
     private static String insertDelivery(TestDatabase db, String event, String channel, String[] shape)
             throws SQLException {
         String id = "'" + UUID.randomUUID() + "'";
@@ -198,8 +246,9 @@ class NotificationFailureMigrationIT {
     }
 
     private static List<String> indexes(TestDatabase db) throws SQLException {
-        return db.query("SELECT indexdef FROM pg_indexes WHERE schemaname = ? AND tablename = 'notification_deliveries' "
-                + "ORDER BY 1", row -> row.getString(1).replace(db.schema() + ".", ""), db.schema());
+        return db.query("SELECT indexdef FROM pg_indexes WHERE schemaname = ? "
+                + "AND tablename IN ('notification_deliveries', 'outbox_events') ORDER BY 1",
+                row -> row.getString(1).replace(db.schema() + ".", ""), db.schema());
     }
 
     /** Delivery rows without the two new columns, then the Order-side rows. */

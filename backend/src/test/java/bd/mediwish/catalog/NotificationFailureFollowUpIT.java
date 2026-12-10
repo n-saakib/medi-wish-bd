@@ -36,7 +36,7 @@ import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.NotificationTestApi.instant;
 import static bd.mediwish.catalog.NotificationTestApi.message;
-import static bd.mediwish.catalog.NotificationTestApi.pairs;
+import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
@@ -45,8 +45,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
- * Ticket 52 IT-52-09 (AC1, AC2; C17 to C23): {@code POST /api/staff/orders/{orderId}/customer-messages/follow-up}
- * acknowledges only the listed {@code FAILED}/{@code UNKNOWN} pairs that are still open, records who and when once,
+ * Ticket 52 IT-52-09 (AC1, AC2; C17 to C26; rows k, p, q and r amended 2026-12-10 after Ticket 41):
+ * {@code POST /api/staff/orders/{orderId}/customer-messages/follow-up} acknowledges only the listed
+ * {@code FAILED}/{@code UNKNOWN} {@code (event, channel, occurrence)} triples that are still open, records who and when once,
  * answers {@code 200} with the refreshed per-Order body, and never changes a delivery, the Order or money, and never
  * sends. Every post is Bearer only, without a CSRF token. Row m (nothing else changes) is asserted inside each row by
  * {@link Guard}.
@@ -63,6 +64,7 @@ class NotificationFailureFollowUpIT {
     private NotificationTestApi notifications;
     private ManualReviewTestApi review;
     private DispatchTestApi dispatch;
+    private DeliveryOutcomeTestApi outcomes;
     private DispatchTestApi.Person moderatorPerson;
     private CatalogTestApi.Actor moderator;
     private CatalogTestApi.Actor admin;
@@ -74,6 +76,7 @@ class NotificationFailureFollowUpIT {
         notifications = new NotificationTestApi(checkout);
         review = new ManualReviewTestApi(checkout);
         dispatch = new DispatchTestApi(review);
+        outcomes = new DeliveryOutcomeTestApi(dispatch);
         moderatorPerson = dispatch.person("MODERATOR");
         moderator = moderatorPerson.session();
         admin = api.actor("ADMIN");
@@ -100,7 +103,7 @@ class NotificationFailureFollowUpIT {
 
         var window = new Instant[2];
         var answer = timed(window, () -> notifications.followUpResponse(moderator, order.id(),
-                pairs("ORDER_PLACED/SMS")));
+                triples("ORDER_PLACED/SMS")));
         var body = NotificationTestApi.messagesBody(answer);
         var sms = message(body, "ORDER_PLACED", "SMS");
         var followedUp = object(sms.get("followedUp"));
@@ -126,27 +129,27 @@ class NotificationFailureFollowUpIT {
         assertThat(notifications.messagesResponse(admin, order.id()).body()).isEqualTo(answer.body());
         assertThat(notifications.listed(admin, order.tracking())).isFalse();
         guard.assertUnchanged();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
     @DisplayName("IT-52-09c a repeat by the same or another staff member is a 200 no-op that keeps the first record")
     void aRepeatKeepsTheFirstRecord(CapturedOutput output) throws Exception {
         var order = refusedSms();
-        var first = notifications.followUpResponse(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+        var first = notifications.followUpResponse(moderator, order.id(), triples("ORDER_PLACED/SMS"));
         NotificationTestApi.messagesBody(first);
         var guard = new Guard(order.tracking());
         var stored = notifications.storedFollowUp(order.tracking(), "ORDER_PLACED", "SMS");
 
         for (var actor : List.of(moderator, admin, moderator)) {
-            var repeat = notifications.followUpResponse(actor, order.id(), pairs("ORDER_PLACED/SMS"));
+            var repeat = notifications.followUpResponse(actor, order.id(), triples("ORDER_PLACED/SMS"));
             NotificationTestApi.messagesBody(repeat);
             assertThat(repeat.body()).as("same body as the first").isEqualTo(first.body());
         }
         assertThat(notifications.storedFollowUp(order.tracking(), "ORDER_PLACED", "SMS")).isEqualTo(stored);
         guard.assertUnchanged(true);
         assertThat(notifications.listed(moderator, order.tracking())).isFalse();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -160,17 +163,17 @@ class NotificationFailureFollowUpIT {
         assertThat(notifications.delivery(order.tracking(), "ORDER_CONFIRMED", "EMAIL").state()).isEqualTo("FAILED");
         var guard = new Guard(order.tracking());
 
-        var body = notifications.followUp(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+        var body = notifications.followUp(moderator, order.id(), triples("ORDER_PLACED/SMS"));
         assertThat(message(body, "ORDER_PLACED", "SMS").get("followedUp")).isNotNull();
         assertThat(message(body, "ORDER_CONFIRMED", "EMAIL")).containsEntry("followedUp", null)
                 .containsEntry("status", "FAILED");
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
 
-        var second = notifications.followUp(moderator, order.id(), pairs("ORDER_CONFIRMED/EMAIL"));
+        var second = notifications.followUp(moderator, order.id(), triples("ORDER_CONFIRMED/EMAIL"));
         assertThat(message(second, "ORDER_CONFIRMED", "EMAIL").get("followedUp")).isNotNull();
         assertThat(notifications.listed(moderator, order.tracking())).isFalse();
         guard.assertUnchanged();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_CONFIRMED/EMAIL"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_CONFIRMED/EMAIL"));
     }
 
     @Test
@@ -187,18 +190,18 @@ class NotificationFailureFollowUpIT {
                 .as("both rows carry the same updated_at").isOne();
         var guard = new Guard(order.tracking());
 
-        var body = notifications.followUp(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+        var body = notifications.followUp(moderator, order.id(), triples("ORDER_PLACED/SMS"));
         var sms = message(body, "ORDER_PLACED", "SMS");
         var email = message(body, "ORDER_PLACED", "EMAIL");
         assertThat(sms.get("followedUp")).isNotNull();
         assertThat(email).containsEntry("followedUp", null).containsEntry("updatedAt", sms.get("updatedAt"));
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
         guard.assertUnchanged();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
-    @DisplayName("IT-52-09e @cross-40-52 uncertain and no-contact pairs are acknowledged; sent, pending, absent skipped")
+    @DisplayName("IT-52-09e @cross-40-52 uncertain and no-contact triples are acknowledged; sent, pending, absent skipped")
     void onlyOpenFailuresAreAcknowledged(CapturedOutput output) throws Exception {
         var order = fivePairOrder();
         notifications.seedOutcome(order.tracking(), "ORDER_PLACED", "SMS", "UNKNOWN", "PROVIDER_UNKNOWN");
@@ -207,7 +210,7 @@ class NotificationFailureFollowUpIT {
         notifications.seedOutcome(order.tracking(), "ORDER_OUT_FOR_DELIVERY", "EMAIL", "FAILED", "REJECTED");
         var guard = new Guard(order.tracking());
 
-        var body = notifications.followUp(moderator, order.id(), pairs("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL",
+        var body = notifications.followUp(moderator, order.id(), triples("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL",
                 "ORDER_CONFIRMED/EMAIL", "ORDER_OUT_FOR_DELIVERY/SMS", "ORDER_REJECTED/SMS"));
 
         assertThat(body).containsEntry("totalItems", 5);
@@ -223,7 +226,7 @@ class NotificationFailureFollowUpIT {
                 .containsEntry("followedUp", null);
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
         guard.assertUnchanged();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL",
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL",
                 "ORDER_CONFIRMED/EMAIL", "ORDER_OUT_FOR_DELIVERY/SMS", "ORDER_REJECTED/SMS"));
     }
 
@@ -233,8 +236,8 @@ class NotificationFailureFollowUpIT {
         var order = refusedSms();
         var guard = new Guard(order.tracking());
 
-        var answers = together(() -> notifications.followUpResponse(moderator, order.id(), pairs("ORDER_PLACED/SMS")),
-                () -> notifications.followUpResponse(admin, order.id(), pairs("ORDER_PLACED/SMS")));
+        var answers = together(() -> notifications.followUpResponse(moderator, order.id(), triples("ORDER_PLACED/SMS")),
+                () -> notifications.followUpResponse(admin, order.id(), triples("ORDER_PLACED/SMS")));
 
         for (var answer : answers) NotificationTestApi.messagesBody(answer);
         assertThat(answers.get(1).body()).as("identical bodies").isEqualTo(answers.get(0).body());
@@ -250,8 +253,8 @@ class NotificationFailureFollowUpIT {
                 + "ON e.id = d.outbox_event_id WHERE e.order_id = ? AND d.followed_up_at IS NOT NULL", Long.class,
                 order.id())).isOne();
         guard.assertUnchanged();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
-        assertLogsClean(output, order, admin.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, admin.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -268,14 +271,14 @@ class NotificationFailureFollowUpIT {
         var guard = new Guard(order.tracking());
 
         for (var actor : List.of(customer.session(), assignee.session())) {
-            var refused = notifications.followUpResponse(actor, order.id(), pairs("ORDER_OUT_FOR_DELIVERY/SMS"));
+            var refused = notifications.followUpResponse(actor, order.id(), triples("ORDER_OUT_FOR_DELIVERY/SMS"));
             assertError(refused, 403, "ACCESS_DENIED");
             assertOmits(refused, List.of(order.tracking(), order.id().toString()));
         }
         guard.assertUnchanged(true);
-        assertThat(message(notifications.followUp(moderator, order.id(), pairs("ORDER_OUT_FOR_DELIVERY/SMS")),
+        assertThat(message(notifications.followUp(moderator, order.id(), triples("ORDER_OUT_FOR_DELIVERY/SMS")),
                 "ORDER_OUT_FOR_DELIVERY", "SMS").get("followedUp")).as("positive control").isNotNull();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_OUT_FOR_DELIVERY/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_OUT_FOR_DELIVERY/SMS"));
     }
 
     @Test
@@ -290,18 +293,18 @@ class NotificationFailureFollowUpIT {
                 + "WHERE user_id = ?", expired.id())).as("one session expired").isOne();
         var guard = new Guard(order.tracking());
 
-        assertError(notifications.followUpResponse(null, order.id(), pairs("ORDER_PLACED/SMS")), 401,
+        assertError(notifications.followUpResponse(null, order.id(), triples("ORDER_PLACED/SMS")), 401,
                 "AUTHENTICATION_REQUIRED");
         // An invalid access token, and a valid one with its signature tampered (no expired-JWT helper exists).
         var invalid = new CatalogTestApi.Actor(UUID.randomUUID(), "synthetic", "invalid-token", "MODERATOR");
         var tampered = new CatalogTestApi.Actor(moderator.userId(), moderator.username(), moderator.token() + "x",
                 "MODERATOR");
         for (var actor : List.of(signedOut.session(), expired.session(), invalid, tampered)) {
-            assertError(notifications.followUpResponse(actor, order.id(), pairs("ORDER_PLACED/SMS")), 401,
+            assertError(notifications.followUpResponse(actor, order.id(), triples("ORDER_PLACED/SMS")), 401,
                     "AUTHENTICATION_REQUIRED");
         }
         guard.assertUnchanged(true);
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -312,19 +315,19 @@ class NotificationFailureFollowUpIT {
         var headers = CheckoutApi.csrfHeaders(checkout.csrf(), null);
         headers.put("Content-Type", "application/json");
         assertError(api.application().send("POST", NotificationTestApi.followUpPath(order.id()), headers,
-                encode(pairs("ORDER_PLACED/SMS"))), 401, "AUTHENTICATION_REQUIRED");
+                encode(triples("ORDER_PLACED/SMS"))), 401, "AUTHENTICATION_REQUIRED");
         guard.assertUnchanged(true);
 
         var bearer = new HashMap<String, String>();
         bearer.put("Authorization", "Bearer " + moderator.token());
         bearer.put("Content-Type", "application/json");
         var accepted = api.application().send("POST", NotificationTestApi.followUpPath(order.id()), bearer,
-                encode(pairs("ORDER_PLACED/SMS")));
+                encode(triples("ORDER_PLACED/SMS")));
         assertThat(message(NotificationTestApi.messagesBody(accepted), "ORDER_PLACED", "SMS").get("followedUp"))
                 .isNotNull();
         assertThat(notifications.storedFollowUp(order.tracking(), "ORDER_PLACED", "SMS").by())
                 .isEqualTo(moderatorPerson.id());
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -333,14 +336,14 @@ class NotificationFailureFollowUpIT {
         var order = refusedSms();
         var guard = new Guard(order.tracking());
         for (String id : List.of(UUID.randomUUID().toString(), "not-a-uuid")) {
-            var missing = notifications.followUpResponse(moderator, id, pairs("ORDER_PLACED/SMS"));
+            var missing = notifications.followUpResponse(moderator, id, triples("ORDER_PLACED/SMS"));
             assertError(missing, 404, "NOT_FOUND");
             assertOmits(missing, List.of(id));
             assertThat(withoutRequestId(missing)).as("as the detail 404")
                     .isEqualTo(withoutRequestId(checkout.staffDetail(moderator, id)));
         }
         guard.assertUnchanged(true);
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -348,26 +351,32 @@ class NotificationFailureFollowUpIT {
     void invalidBodiesAreRefused(CapturedOutput output) throws Exception {
         var order = refusedSms();
         var guard = new Guard(order.tracking());
-        var nine = new ArrayList<String>();
-        for (String event : List.of("ORDER_PLACED", "ORDER_CONFIRMED", "ORDER_REJECTED", "ORDER_OUT_FOR_DELIVERY")) {
-            for (String channel : List.of("SMS", "EMAIL")) nine.add(event + "/" + channel);
-        }
-        nine.add("ORDER_PLACED/SMS");
+        var tooMany = new ArrayList<String>();
+        for (int n = 1; n <= 200; n++) tooMany.add("ORDER_OUT_FOR_DELIVERY/EMAIL#" + n);
+        var largest = triples(tooMany);
+        tooMany.add("ORDER_PLACED/SMS");
+        String one = "{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":1}";
         var bodies = new ArrayList<Object>(List.of("{}", "{\"messages\":null}", "{\"messages\":\"ORDER_PLACED\"}",
                 "{\"messages\":{}}", "{\"messages\":[]}", "[]", "null", "not json", "{\"messages\":",
-                "{\"through\":\"2026-12-10T08:00:00Z\"}",
-                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\"}],\"extra\":1}",
-                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"id\":\"x\"}]}",
-                "{\"messages\":[{\"channel\":\"SMS\"}]}", "{\"messages\":[{\"event\":\"ORDER_PLACED\"}]}",
-                "{\"messages\":[{\"event\":null,\"channel\":\"SMS\"}]}",
-                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":null}]}",
-                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"sms\"}]}",
-                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"PUSH\"}]}",
-                "{\"messages\":[{\"event\":\"ORDER_SHIPPED\",\"channel\":\"SMS\"}]}",
-                "{\"messages\":[{\"event\":\"order_placed\",\"channel\":\"SMS\"}]}",
-                "{\"messages\":[\"ORDER_PLACED/SMS\"]}"));
-        bodies.add(pairs("ORDER_PLACED/SMS", "ORDER_PLACED/SMS"));
-        bodies.add(pairs(nine.toArray(String[]::new)));
+                "{\"through\":\"2026-12-10T08:00:00Z\"}", "{\"messages\":[" + one + "],\"extra\":1}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":1,\"id\":\"x\"}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\"}]}",
+                "{\"messages\":[{\"channel\":\"SMS\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":null,\"channel\":\"SMS\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":null,\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":null}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"sms\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"PUSH\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"ORDER_SHIPPED\",\"channel\":\"SMS\",\"occurrence\":1}]}",
+                "{\"messages\":[{\"event\":\"order_placed\",\"channel\":\"SMS\",\"occurrence\":1}]}",
+                "{\"messages\":[\"ORDER_PLACED/SMS#1\"]}"));
+        for (String occurrence : List.of("0", "-1", "201", "\"1\"", "1.5", "true")) {
+            bodies.add("{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":"
+                    + occurrence + "}]}");
+        }
+        bodies.add(triples("ORDER_PLACED/SMS", "ORDER_PLACED/SMS#1"));
+        bodies.add(triples(tooMany));
         for (Object body : bodies) {
             var refused = notifications.followUpResponse(moderator, order.id(), body);
             assertError(refused, 400, "INVALID_REQUEST");
@@ -376,17 +385,22 @@ class NotificationFailureFollowUpIT {
         for (String type : List.of("text/plain", "application/x-www-form-urlencoded")) {
             assertError(api.application().send("POST", NotificationTestApi.followUpPath(order.id()),
                     Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", type),
-                    encode(pairs("ORDER_PLACED/SMS"))), 415, "INVALID_REQUEST");
+                    encode(triples("ORDER_PLACED/SMS"))), 415, "INVALID_REQUEST");
         }
+        // The largest allowed body (200 of the longest triples, none open on this Order) passes the 16 KiB limit.
+        int largestBytes = encode(largest).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        System.out.println("IT-52-09k largest follow-up body bytes=" + largestBytes);
+        assertThat(largestBytes).isLessThanOrEqualTo(16 * 1024);
+        NotificationTestApi.messagesBody(notifications.followUpResponse(moderator, order.id(), largest));
         // The JSON stays otherwise valid: whitespace alone takes it past the 16 KiB request limit.
-        String valid = "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\"}]}";
+        String valid = "{\"messages\":[" + one + "]}";
         String oversized = valid.substring(0, valid.length() - 1) + " ".repeat(17 * 1024) + "}";
         assertError(notifications.followUpResponse(moderator, order.id(), oversized), 400, "INVALID_REQUEST");
         // Authorization precedes the body limit: an anonymous oversized post is 401, not 400.
         assertError(notifications.followUpResponse(null, order.id(), oversized), 401, "AUTHENTICATION_REQUIRED");
         guard.assertUnchanged(true);
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -399,22 +413,22 @@ class NotificationFailureFollowUpIT {
         var guard = new Guard(order.tracking());
         var current = notifications.messagesResponse(moderator, order.id());
 
-        var answer = notifications.followUpResponse(moderator, order.id(), pairs("ORDER_PLACED/SMS",
+        var answer = notifications.followUpResponse(moderator, order.id(), triples("ORDER_PLACED/SMS",
                 "ORDER_PLACED/EMAIL"));
         NotificationTestApi.messagesBody(answer);
         assertThat(answer.body()).isEqualTo(current.body());
         guard.assertUnchanged(true);
 
         var acknowledged = refusedSms();
-        notifications.followUp(moderator, acknowledged.id(), pairs("ORDER_PLACED/SMS"));
+        notifications.followUp(moderator, acknowledged.id(), triples("ORDER_PLACED/SMS"));
         var guardAcknowledged = new Guard(acknowledged.tracking());
         var before = notifications.messagesResponse(moderator, acknowledged.id());
-        var again = notifications.followUpResponse(admin, acknowledged.id(), pairs("ORDER_PLACED/SMS"));
+        var again = notifications.followUpResponse(admin, acknowledged.id(), triples("ORDER_PLACED/SMS"));
         NotificationTestApi.messagesBody(again);
         assertThat(again.body()).isEqualTo(before.body());
         guardAcknowledged.assertUnchanged(true);
-        assertLogsClean(output, order, moderatorPerson.username(), pairs("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL"));
-        assertLogsClean(output, acknowledged, admin.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, order, moderatorPerson.username(), triples("ORDER_PLACED/SMS", "ORDER_PLACED/EMAIL"));
+        assertLogsClean(output, acknowledged, admin.username(), triples("ORDER_PLACED/SMS"));
     }
 
     @Test
@@ -438,13 +452,154 @@ class NotificationFailureFollowUpIT {
                     + "ON e.id = d.outbox_event_id WHERE e.order_id = ? AND d.state IN ('FAILED', 'UNKNOWN')",
                     Long.class, order.id())).as("no failure left").isZero();
         }
-        assertLogsClean(output, first, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
-        assertLogsClean(output, second, moderatorPerson.username(), pairs("ORDER_PLACED/SMS"));
+        assertLogsClean(output, first, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
+        assertLogsClean(output, second, moderatorPerson.username(), triples("ORDER_PLACED/SMS"));
+    }
+
+    @Test
+    @DisplayName("IT-52-09p @cross-41-52 following up occurrence 1 leaves occurrence 2 open; a new attempt is new")
+    void occurrenceOneLeavesOccurrenceTwoOpen(CapturedOutput output) throws Exception {
+        var assignee = dispatch.deliveryPerson();
+        var ready = dispatch.readyOrder(DispatchTestApi.Kind.PLAIN, api.actor("CUSTOMER"), moderator, assignee);
+        notifications.drain();
+        dispatch.pickedUp(assignee, ready.id());
+        outcomes.markFailed(assignee, ready.id(), DeliveryOutcomeTestApi.NOTE);
+        outcomes.retried(moderator, ready.id(), assignee);
+        notifications.drain();
+        notifications.assertEventTimesAdvance(ready.tracking());
+        var order = new Order(ready.tracking(), UUID.fromString(ready.id()));
+        notifications.seedOutcome(order.tracking(), OUT, 1, "SMS", "FAILED", "REJECTED");
+        notifications.seedOutcome(order.tracking(), OUT, 2, "SMS", "FAILED", "REJECTED");
+        var guard = new Guard(order.tracking());
+
+        var body = notifications.followUp(moderator, order.id(), triples(OUT + "/SMS#1"));
+        assertThat(message(body, OUT, "SMS", 1).get("followedUp")).isNotNull();
+        assertThat(message(body, OUT, "SMS", 2)).containsEntry("followedUp", null).containsEntry("status", "FAILED")
+                .containsEntry("reason", "REFUSED");
+        assertThat(message(body, "ORDER_DELIVERY_FAILED", "SMS")).containsEntry("status", "SENT");
+        assertThat(notifications.storedFollowUp(order.tracking(), OUT, 2, "SMS"))
+                .isEqualTo(new NotificationTestApi.FollowUp(null, null));
+        assertThat(NotificationTestApi.openTriples(body)).containsExactly(OUT + "/SMS#2");
+        assertThat(notifications.listed(moderator, order.tracking())).isTrue();
+        guard.assertUnchanged();
+
+        body = notifications.followUp(moderator, order.id(), triples(OUT + "/SMS#2"));
+        assertThat(message(body, OUT, "SMS", 2).get("followedUp")).isNotNull();
+        assertThat(notifications.listed(moderator, order.tracking())).isFalse();
+        var recorded = List.of(notifications.storedFollowUp(order.tracking(), OUT, 1, "SMS"),
+                notifications.storedFollowUp(order.tracking(), OUT, 2, "SMS"));
+
+        var noOp = new Guard(order.tracking());
+        var current = notifications.messagesResponse(moderator, order.id());
+        var skipped = notifications.followUpResponse(moderator, order.id(), triples(OUT + "/SMS#3"));
+        NotificationTestApi.messagesBody(skipped);
+        assertThat(skipped.body()).as("occurrence 3 is not written yet").isEqualTo(current.body());
+        noOp.assertUnchanged(true);
+
+        assertError(outcomes.staffFailed(admin, order.id(), review.version(ready.id()), DeliveryOutcomeTestApi.NOTE),
+                409, "STALE_UPDATE");
+        outcomes.markFailed(assignee, ready.id(), DeliveryOutcomeTestApi.NOTE);
+        outcomes.retried(admin, ready.id(), assignee);
+        notifications.drain();
+        notifications.assertEventTimesAdvance(order.tracking());
+        assertThat(notifications.eventCount(order.tracking(), OUT)).isEqualTo(3);
+        assertThat(notifications.eventCount(order.tracking(), "ORDER_DELIVERY_FAILED")).isEqualTo(2);
+        notifications.seedOutcome(order.tracking(), OUT, 3, "SMS", "FAILED", "REJECTED");
+        var reread = notifications.staffMessages(moderator, order.id());
+        assertThat(message(reread, OUT, "SMS", 3)).containsEntry("followedUp", null).containsEntry("status", "FAILED");
+        assertThat(NotificationTestApi.openTriples(reread)).containsExactly(OUT + "/SMS#3");
+        assertThat(List.of(notifications.storedFollowUp(order.tracking(), OUT, 1, "SMS"),
+                notifications.storedFollowUp(order.tracking(), OUT, 2, "SMS"))).as("earlier records stay")
+                .isEqualTo(recorded);
+        assertThat(notifications.listed(moderator, order.tracking())).as("listed again").isTrue();
+        assertThat(reread.toString()).doesNotContain(DeliveryOutcomeTestApi.NOTE);
+        assertLogsClean(output, order, moderatorPerson.username(), triples(OUT + "/SMS#2"));
+    }
+
+    @Test
+    @DisplayName("IT-52-09q @cross-41-52 failures of the Ticket 41 events can be followed up; the Orders are kept")
+    void ticket41EventsCanBeFollowedUp(CapturedOutput output) throws Exception {
+        var assignee = dispatch.deliveryPerson();
+        var delivered = outcomes.outOrder(DispatchTestApi.Kind.PLAIN, api.actor("CUSTOMER"), moderator, assignee);
+        assertThat(outcomes.delivered(assignee.session(), delivered.id(), review.version(delivered.id()))
+                .statusCode()).isEqualTo(200);
+        var returned = outcomes.failedOrder(DispatchTestApi.Kind.PLAIN, api.actor("CUSTOMER"), moderator, assignee);
+        assertThat(outcomes.returned(moderator, returned.id(), review.version(returned.id())).statusCode())
+                .isEqualTo(200);
+        var retried = outcomes.failedOrder(DispatchTestApi.Kind.PLAIN, api.actor("CUSTOMER"), moderator, assignee);
+        outcomes.retried(moderator, retried.id(), assignee);
+        notifications.drain();
+        notifications.seedOutcome(delivered.tracking(), "ORDER_DELIVERED", "SMS", "FAILED", "REJECTED");
+        notifications.seedOutcome(returned.tracking(), "ORDER_RETURNED", "EMAIL", "FAILED", "NO_RECIPIENT");
+        notifications.seedOutcome(retried.tracking(), "ORDER_DELIVERY_FAILED", "SMS", "UNKNOWN", "PROVIDER_UNKNOWN");
+
+        for (var target : List.of(List.of(delivered, "ORDER_DELIVERED/SMS", "DELIVERED"),
+                List.of(returned, "ORDER_RETURNED/EMAIL", "RETURNED"),
+                List.of(retried, "ORDER_DELIVERY_FAILED/SMS", "OUT_FOR_DELIVERY"))) {
+            var placed = (ManualReviewTestApi.Placed) target.get(0);
+            String triple = (String) target.get(1);
+            String[] parts = triple.split("/");
+            var order = new Order(placed.tracking(), UUID.fromString(placed.id()));
+            assertThat(notifications.listed(moderator, order.tracking())).as(triple).isTrue();
+            var guard = new Guard(order.tracking());
+            var body = notifications.followUp(moderator, order.id(), triples(triple));
+            assertThat(message(body, parts[0], parts[1], 1).get("followedUp")).as(triple).isNotNull();
+            assertThat(NotificationTestApi.openTriples(body)).as(triple).isEmpty();
+            assertThat(notifications.listed(moderator, order.tracking())).as(triple).isFalse();
+            assertThat(api.database().single("SELECT status FROM orders WHERE id = ?", String.class, order.id()))
+                    .isEqualTo(target.get(2));
+            guard.assertUnchanged();
+            assertLogsClean(output, order, moderatorPerson.username(), triples(triple));
+        }
+    }
+
+    @Test
+    @DisplayName("IT-52-09r the largest reachable Order is followed up in two requests of 200 and 197 triples")
+    void theLargestOrderTakesTwoRequests(CapturedOutput output) throws Exception {
+        var assignee = dispatch.deliveryPerson();
+        var ready = notifications.largestOrder(moderator, dispatch, outcomes, api.actor("CUSTOMER"), assignee);
+        var order = new Order(ready.tracking(), UUID.fromString(ready.id()));
+        assertThat(notifications.seedAllOutcomes(order.tracking(), "FAILED", "REJECTED"))
+                .isEqualTo(NotificationTestApi.MAX_READ_ITEMS);
+        var guard = new Guard(order.tracking());
+        var open = NotificationTestApi.openTriples(notifications.staffMessages(moderator, order.id()));
+        assertThat(open).hasSize(NotificationTestApi.MAX_READ_ITEMS);
+        var first = new ArrayList<>(open.subList(0, 200));
+        java.util.Collections.reverse(first);
+        var firstBody = triples(first);
+        int firstBytes = encode(firstBody).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        System.out.println("IT-52-09r first follow-up body bytes=" + firstBytes);
+        assertThat(firstBytes).isLessThanOrEqualTo(16 * 1024);
+
+        var afterFirst = notifications.followUp(moderator, order.id(), firstBody);
+        var records = new java.util.HashSet<Object>();
+        for (String triple : open.subList(0, 200)) {
+            var parts = triple.split("[/#]");
+            var followedUp = message(afterFirst, parts[0], parts[1], Integer.parseInt(parts[2])).get("followedUp");
+            assertThat(followedUp).as(triple).isNotNull();
+            records.add(followedUp);
+        }
+        assertThat(records).as("one by/at").hasSize(1);
+        assertThat(NotificationTestApi.openTriples(afterFirst)).containsExactlyElementsOf(open.subList(200, 397));
+        assertThat(notifications.listed(moderator, order.tracking())).isTrue();
+
+        var lastResponse = notifications.followUpResponse(moderator, order.id(), triples(open.subList(200, 397)));
+        var afterSecond = NotificationTestApi.messagesBody(lastResponse);
+        assertThat(NotificationTestApi.openTriples(afterSecond)).isEmpty();
+        assertThat(notifications.listed(moderator, order.tracking())).isFalse();
+        var read = notifications.messagesResponse(moderator, order.id());
+        int readBytes = read.body().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        System.out.println("IT-52-09r read body bytes=" + readBytes);
+        assertThat(readBytes).isLessThanOrEqualTo(256 * 1024);
+        guard.assertUnchanged();
+        assertLogsClean(output, order, moderatorPerson.username(), firstBody);
     }
 
     // ---- fixtures ----
 
     record Order(String tracking, UUID id) {}
+
+    private static final String OUT = "ORDER_OUT_FOR_DELIVERY";
 
     /** An account Order with email: {@code ORDER_PLACED/SMS} refused, {@code ORDER_PLACED/EMAIL} sent. */
     private Order refusedSms() throws Exception {
@@ -491,7 +646,7 @@ class NotificationFailureFollowUpIT {
                 assertThat(recovered.outcome()).isEqualTo("INTERRUPTED");
                 assertThat(notifications.listed(moderator, order.tracking())).isTrue();
                 if (followUpFirst) {
-                    var body = notifications.followUp(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+                    var body = notifications.followUp(moderator, order.id(), triples("ORDER_PLACED/SMS"));
                     assertThat(message(body, "ORDER_PLACED", "SMS")).containsEntry("status", "UNCERTAIN");
                     assertThat(message(body, "ORDER_PLACED", "SMS").get("followedUp")).isNotNull();
                 }
@@ -504,7 +659,7 @@ class NotificationFailureFollowUpIT {
         assertThat(notifications.delivery(order.tracking(), "SMS").state()).as("the late result wins")
                 .isEqualTo("SENT");
         if (!followUpFirst) {
-            var answer = notifications.followUpResponse(moderator, order.id(), pairs("ORDER_PLACED/SMS"));
+            var answer = notifications.followUpResponse(moderator, order.id(), triples("ORDER_PLACED/SMS"));
             NotificationTestApi.messagesBody(answer);
         }
         return order;
