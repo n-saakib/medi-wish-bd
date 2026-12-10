@@ -950,6 +950,9 @@
       "ORDER_CONFIRMED": "Order confirmed",
       "ORDER_REJECTED": "Order rejected",
       "ORDER_OUT_FOR_DELIVERY": "Out for delivery",
+      "ORDER_DELIVERED": "Delivered",
+      "ORDER_DELIVERY_FAILED": "Delivery failed",
+      "ORDER_RETURNED": "Returned",
       "other": "Customer message"
     },
     "channels": {

@@ -106,6 +106,10 @@ describe('expectMessageStatus', () => {
     expect(() => expectMessageStatus(body([item({ event: '' })]))).toThrow();
     expect(() => expectMessageStatus(body([item({ updatedAt: '2026-12-10T05:00:00+06:00' })]))).toThrow();
     expect(() => expectMessageStatus(body([item()], { totalItems: 2 })), 'count mismatch').toThrow();
+  });
+
+  // About 4 000 Playwright assertions per call: slow under a parallel unit run, hence its own timeout.
+  it('accepts the 397 items of the largest Order and rejects 398', { timeout: 60_000 }, () => {
     const many = (length: number) => Array.from({ length }, (_, index) => item({
       event: index % 2 === 0 ? 'ORDER_OUT_FOR_DELIVERY' : 'ORDER_DELIVERY_FAILED', channel: 'SMS', occurrence: Math.floor(index / 2) + 1,
     }));

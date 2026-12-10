@@ -5,7 +5,7 @@
   ],
   "bounds": {
     "maxItems": 397, "maxResponseBytes": 262144, "maxOccurrence": 200, "maxFollowUpMessages": 200,
-    "maxFollowUpBodyBytes": 16384, "largestFollowUpBodyBytes": 14015, "maxHistoryEntries": 200
+    "maxFollowUpBodyBytes": 16384, "largestFollowUpBodyBytes": 14014, "maxHistoryEntries": 200
   },
   "read": {
     "items": [

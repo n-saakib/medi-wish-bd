@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import {
-  eventLabelKey, followUpMessages, loadCustomerMessages, markFollowedUp, openItems, type CustomerMessage,
+  eventLabelKey, followUpMessages, loadCustomerMessages, markFollowedUp, messageKey, openItems, type CustomerMessage,
   type CustomerMessages as Messages,
 } from '../lib/customerMessages';
 import { formatDateTime } from '../lib/dateTime';
@@ -44,10 +44,13 @@ export function useCustomerMessages(orderId: string, version: number | null): Cu
 /**
  * The warn alert while a message is not delivered or may not have arrived and nobody followed it up: what to do (call
  * the customer on `mobile`) and one secondary **Mark followed up** while a known event type is open (the server refuses
- * an unknown one). It is polite and takes no focus. The button is disabled while saving, which drops its focus, so once
- * the save settles focus moves back: to the Customer messages summary (`summary`) when the alert has gone, otherwise to
- * the button (or the summary if no button is left). A `404` calls `onNotFound`; a `403` or another failure shows its
- * error in the alert until the next save starts.
+ * an unknown one). Each open message counts, so two failed occurrences of one notice read "2 customer messages". A
+ * click sends the first 200 open messages (`followUpMessages`); with more open, the alert stays with the remaining
+ * count and the next click sends the rest. It is a polite live region and takes no focus, so a changed sentence is
+ * announced. The button is disabled while saving, which drops its focus, so once the save settles focus moves back: to
+ * the Customer messages summary (`summary`) when the alert has gone, otherwise to the button (or the summary if no
+ * button is left). A `404` calls `onNotFound`; a `403` or another failure shows its error in the alert until the next
+ * save starts.
  */
 export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }: {
   messages: CustomerMessagesHandle; orderId: string; mobile: string; summary: RefObject<HTMLElement | null>;
@@ -70,7 +73,7 @@ export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }
     (open.length > 0 ? button.current ?? summary.current : summary.current)?.focus();
   }, [saving, open.length, summary]);
   if (state.kind !== 'loaded' || open.length === 0) return null;
-  const pairs = followUpMessages(state.messages.items);
+  const listed = followUpMessages(state.messages.items);
 
   async function save() {
     if (savingRef.current) return;
@@ -78,7 +81,7 @@ export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }
     setSaving(true);
     setFailure(null);
     try {
-      messages.replace(await markFollowedUp({ authenticatedFetch }, orderId, pairs));
+      messages.replace(await markFollowedUp({ authenticatedFetch }, orderId, listed));
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 404) { onNotFound(); return; }
       setFailure(reason instanceof ApiError && reason.status === 403 ? errorMessageKey(reason) : 'saveFailed');
@@ -91,13 +94,13 @@ export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }
 
   const kind = open.every((item) => item.status === 'UNCERTAIN') ? 'uncertain' : 'failed';
   const [only] = open;
-  return <div className="alert alert-warn follow-up-alert" role="status" aria-labelledby={messageId}>
+  return <div className="alert alert-warn follow-up-alert" role="status" aria-live="polite" aria-labelledby={messageId}>
     <Icon name="alert" />
     <div className="alert-body">
       <p id={messageId} data-testid="customer-messages-alert-message">{open.length === 1 && only.channel !== null
         ? t('alertSingle', { event: t(`events.${eventLabelKey(only.event)}`), channel: t(`channels.${only.channel}`), kind, mobile })
         : t('alertMany', { count: open.length, kind, mobile })}</p>
-      {pairs.length > 0 && <button ref={button} type="button" className="btn btn-secondary"
+      {listed.length > 0 && <button ref={button} type="button" className="btn btn-secondary"
         disabled={saving} onClick={() => void save()}>
         {t('markFollowedUp')}</button>}
       {failure && <p className="mb-0">{failure === 'saveFailed' ? t('saveFailed') : errors(failure)}</p>}
@@ -127,7 +130,8 @@ function MessageRow({ item }: { item: CustomerMessage }) {
 }
 
 /**
- * The collapsed **Customer messages** disclosure: every message of the Order, newest first, whatever its status.
+ * The collapsed **Customer messages** disclosure: every message of the Order, newest first, whatever its status. Rows
+ * are keyed by `(event, channel, occurrence)`; the occurrence is not shown, repeated notices differ by their time.
  * **Try again** moves focus to the summary, since the button goes while the messages load.
  */
 export function CustomerMessagesSection({ messages, summary }: {
@@ -143,7 +147,7 @@ export function CustomerMessagesSection({ messages, summary }: {
         <button type="button" className="btn btn-secondary" onClick={() => { messages.retry(); summary.current?.focus(); }}>{t('retry')}</button>
       </div>
       : state.messages.items.length === 0 ? <p className="mt-16 mb-0">{t('empty')}</p>
-      : <ul className="message-list">{state.messages.items.map((item) => <MessageRow key={`${item.event}/${item.channel}`}
+      : <ul className="message-list">{state.messages.items.map((item) => <MessageRow key={messageKey(item)}
         item={item} />)}</ul>}
   </details>;
 }
