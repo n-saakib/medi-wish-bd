@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiSession } from './browser/apiSession';
 import type { StoredOrder } from './browser/checkoutSupport';
 import {
-  assigneeOf, assignmentRows, cashPattern, deliveryCopy, deliveryItemKeys, deliveryOrdersResponseWhere,
+  assigneeOf, assignmentRows, cashPattern, deliveryCopy, deliveryItemKeys, deliveryItemStatuses, deliveryOrdersResponseWhere,
   deliveryPeopleLimit, deliveryUsername, dispatchApi, dispatchCopy, dispatchedRevision, dispatchRoutes,
   expectDeliveryItem, expectDeliveryPage, expectDeliveryPeople, expectDeliveryQuery, forbiddenDeliveryKeys,
   isAssignmentRequest, isDeliveryApiRequest, isDeliveryOrdersRequest, isDeliveryPeopleRequest, isPickupRequest,
@@ -28,7 +28,7 @@ const sqlOf = (call = 0) => (vi.mocked(execFileSync).mock.calls[call][2] as { in
 const item = (overrides: Record<string, unknown> = {}) => ({
   id: idA, trackingNumber: tracking, version: 3, status: 'READY_FOR_DELIVERY', pickupAllowed: true,
   recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4', city: 'Dhaka',
-  lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 2 }], cashToCollect: '42.25', ...overrides,
+  lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 2 }], cashToCollect: '42.25', previousAttempt: null, ...overrides,
 });
 const stored = {
   trackingNumber: tracking, status: 'READY_FOR_DELIVERY', recipientName: 'Rahim Uddin', mobile: '01711111111',
@@ -59,6 +59,9 @@ describe('contract', () => {
     expect(dispatchCopy.outEntry('t', 'aa.dp.2')).toBe('Out for delivery · t · aa.dp.2');
     expect(dispatchCopy.changeSubmit).toBe('Change');
     expect(deliveryCopy.dialogBody(tracking)).toBe(`Confirm you have the parcel for ${tracking}.`);
+    expect(deliveryCopy.tabs).toEqual({ READY_FOR_DELIVERY: 'Ready to pick up', OUT_FOR_DELIVERY: 'To deliver' });
+    expect(deliveryCopy.empty).toEqual({ READY_FOR_DELIVERY: 'Nothing to pick up.', OUT_FOR_DELIVERY: 'Nothing to deliver.' });
+    expect(dispatchCopy.wentThrough).toBe('Your change went through.');
     expect(deliveryCopy.products.test('1 product')).toBe(true);
     expect(deliveryCopy.products.test('3 products')).toBe(true);
   });
@@ -99,6 +102,29 @@ describe('checks', () => {
     expect(() => expectDeliveryItem(item({ city: 'Khulna' }), { stored })).toThrow();
     expect(() => expectDeliveryItem(item({ cashToCollect: '40.00' }), { stored })).toThrow();
     expect(() => expectDeliveryItem(item(), { pickupAllowed: false })).toThrow();
+  });
+
+  it('expectDeliveryItem checks previousAttempt, and takes the Ticket 41 statuses only when told to', () => {
+    const attempt = { at: '2026-12-10T08:15:00.000001Z', note: 'Nobody home.' };
+    const out = item({ status: 'OUT_FOR_DELIVERY', pickupAllowed: false, previousAttempt: attempt });
+    expect(expectDeliveryItem(out, { previousAttempt: { note: 'Nobody home.' } }).previousAttempt).toEqual(attempt);
+    expect(expectDeliveryItem(item({ status: 'OUT_FOR_DELIVERY', pickupAllowed: false }), { previousAttempt: null })
+      .previousAttempt).toBeNull();
+    expect(() => expectDeliveryItem(out, { previousAttempt: null })).toThrow();
+    expect(() => expectDeliveryItem(out, { previousAttempt: { note: 'Other.' } })).toThrow();
+    const without: Record<string, unknown> = { ...item() };
+    delete without.previousAttempt;
+    expect(() => expectDeliveryItem(without), 'previousAttempt is required').toThrow();
+    for (const bad of [{ ...attempt, extra: 1 }, { at: attempt.at }, { ...attempt, at: '2026-12-10T08:15:00+06:00' },
+      { ...attempt, note: ' ' }, { ...attempt, note: 'a'.repeat(501) }]) {
+      expect(() => expectDeliveryItem(item({ previousAttempt: bad })), JSON.stringify(bad).slice(0, 20)).toThrow();
+    }
+    for (const status of ['DELIVERED', 'FAILED_DELIVERY'] as const) {
+      const answer = item({ status, pickupAllowed: false });
+      expect(() => expectDeliveryItem(answer), `${status} is not a list status`).toThrow();
+      expect(expectDeliveryItem(answer, {}, deliveryItemStatuses).status).toBe(status);
+      expect(() => expectDeliveryItem(item({ status, pickupAllowed: true }), {}, deliveryItemStatuses)).toThrow();
+    }
   });
 
   it('expectDeliveryPage checks size, the count of this page, the status and no repeated Order', () => {

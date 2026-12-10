@@ -17,3 +17,5 @@ Source: [`../../tests/orderHistorySupport.test.ts`](../../tests/orderHistorySupp
 Ticket 37 (written test-first on 2026-12-09) brings the file to 20 tests: a "Cancelled Orders in the Customer projection" block accepts a `CANCELLED` item and detail and maps each status to its chip text; negative status cases use `SHIPPED`.
 
 Ticket 40 (written test-first on 2026-12-09): the status list and chip texts are asserted for all five customer statuses.
+
+Ticket 41 (written test-first on 2026-12-10): the status list and chip texts are asserted for all eight customer statuses (22 tests).

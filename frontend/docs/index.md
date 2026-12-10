@@ -973,6 +973,31 @@ Verification on 2026-12-10, revision `639c9ce` (test clusters 55432 and 55433; j
 
 Post-merge sanity on `dev` (2026-12-10, merge `e951d9c`, main checkout, rebuilt jar): with an API started through `startTestApi`, `npx vitest run --project integration tests/health-probe.integration.test.ts` passed 2 and `npm run probe` reported `{"liveness":"up","readiness":"up"}` (S-54-03); the first attempt was an environment block (port 18115 held by another session) and passed on rerun with `MEDI_WISH_TEST_PORT_SHIFT=100`.
 
+## Ticket 41 delivery outcomes acceptance tests
+
+E2E test plan for the assignee recording Delivered or a failed attempt with a note, staff arranging a retry or recording the return, and the customer progress tracker (`/delivery`, `POST /api/delivery/orders/{id}/delivered` and `/failed`, `POST /api/staff/orders/{id}/retry`, `/returned` and `/failed`, the Failed delivery tab). Cases E2E-41-01–06, 11, 13–15, 20, 21 and 30, API-41-01–03, N-41-01, cross-story tags and the sanity subset: [ticket-41-e2e.md](ticket-41-e2e.md). Written test-first on 2026-12-10; `dispatchSupport.ts`, `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and the Ticket 40 specs changed with them (the new **To deliver** default tab).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-41-e2e.md` | [ticket-41-e2e.md](ticket-41-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
+| `tests/deliveryOutcomeSupport.test.ts` | [tests/deliveryOutcomeSupport.test.ts](tests/deliveryOutcomeSupport.test.ts.md) — unit checks of the outcome contract, tracker states, checks, API client, SQL readers and matchers |
+| `tests/browser/deliveryOutcomeSupport.ts` | [tests/browser/deliveryOutcomeSupport.ts](tests/browser/deliveryOutcomeSupport.ts.md) — outcome contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/deliveryOutcomeApi.spec.ts` | [tests/browser/deliveryOutcomeApi.spec.ts](tests/browser/deliveryOutcomeApi.spec.ts.md) — API-41-01–03, Chrome only |
+| `tests/browser/deliveryOutcomePages.spec.ts` | [tests/browser/deliveryOutcomePages.spec.ts](tests/browser/deliveryOutcomePages.spec.ts.md) — E2E-41-01–06 |
+| `tests/browser/deliveryOutcomeRegression.spec.ts` | [tests/browser/deliveryOutcomeRegression.spec.ts](tests/browser/deliveryOutcomeRegression.spec.ts.md) — E2E-41-11, 13, 14, 15 |
+| `tests/browser/deliveryOutcomeSmoke.spec.ts` | [tests/browser/deliveryOutcomeSmoke.spec.ts](tests/browser/deliveryOutcomeSmoke.spec.ts.md) — E2E-41-20 smoke |
+| `tests/browser/deliveryOutcomeA11y.spec.ts` | [tests/browser/deliveryOutcomeA11y.spec.ts](tests/browser/deliveryOutcomeA11y.spec.ts.md) — E2E-41-21 accessibility and layout |
+| `tests/browser/deliveryOutcomeDemo.spec.ts` | [tests/browser/deliveryOutcomeDemo.spec.ts](tests/browser/deliveryOutcomeDemo.spec.ts.md) — E2E-41-30 opt-in demonstration |
+| `tests/deliveryOutcomes.integration.test.ts` | [Delivery outcomes against the real API](tests/deliveryOutcomes.integration.test.ts.md) — N-41-01 anonymous `401`, Customer `403`, assignee-only Delivered `404`/`200`/replay `409` |
+| `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — Ticket 41: outcome statuses, `previousAttempt`, To deliver copy, `settle`, extra command kinds |
+| `tests/dispatchSupport.test.ts` | [tests/dispatchSupport.test.ts](tests/dispatchSupport.test.ts.md) — Ticket 41 unit rows |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 41: Failed delivery, Delivered and Returned statuses, History notes |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 41: eight customer statuses |
+| `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts`, `dispatchDemo.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md), [dispatchDemo](tests/browser/dispatchDemo.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
+| `tests/browser/accountOrdersPages.spec.ts`, `tests/browser/guestTrackingPages.spec.ts` | [accountOrdersPages](tests/browser/accountOrdersPages.spec.ts.md), [guestTrackingPages](tests/browser/guestTrackingPages.spec.ts.md) — Ticket 41: the "no progress tracker" assertion no longer matches `.progress` |
+
 ## Ticket 40 dispatch acceptance tests
 
 E2E test plan for staff marking a Confirmed Order ready for an eligible DeliveryPerson, changing the delivery person, and the assignee's pickup gated by the current review (`/delivery`, `GET /api/staff/delivery-people`, `POST /api/staff/orders/{id}/ready` and `/assignment`, `GET /api/delivery/orders`, `POST /api/delivery/orders/{id}/pickup`). Cases E2E-40-01–04, 11–15, 20, 21 and 30, API-40-01–03, N-40-01, cross-story tags and the sanity subset: [ticket-40-e2e.md](ticket-40-e2e.md). Written test-first on 2026-12-09; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and E2E-34-05 changed with them.

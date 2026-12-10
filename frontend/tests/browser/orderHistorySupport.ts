@@ -56,6 +56,10 @@ export const orderHistoryCopy = {
   /** `orders.status.READY_FOR_DELIVERY` and `.OUT_FOR_DELIVERY` (Ticket 40 D20: status text only, no assignee). */
   statusReady: 'Ready for delivery',
   statusOut: 'Out for delivery',
+  /** `orders.status.DELIVERED`, `.FAILED_DELIVERY` (warn chip) and `.RETURNED` (Ticket 41 D20, OD7: status text only, never the note). */
+  statusDelivered: 'Delivered',
+  statusFailed: 'Delivery attempt failed',
+  statusReturned: 'Returned',
   detailTitle: 'Order details',
   backToOrders: 'My orders',
   cashOnDelivery: 'Cash on Delivery',
@@ -87,16 +91,19 @@ export const forbiddenOrderKeys = [
 /**
  * The fulfillment statuses a Customer projection may carry: `PLACED`, `CONFIRMED` since Ticket 34 (D15),
  * `CANCELLED` since Ticket 37 (a rejection cancels the Order) and `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY` since
- * Ticket 40 (D20, T33-PREREQ).
+ * Ticket 40 (D20, T33-PREREQ) and `FAILED_DELIVERY`, `DELIVERED`, `RETURNED` since Ticket 41 (D20).
  */
-export const customerOrderStatuses = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED'] as const;
+export const customerOrderStatuses = [
+  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED', 'CANCELLED',
+] as const;
 export type CustomerOrderStatus = typeof customerOrderStatuses[number];
 
-/** The customer chip text of `status` ("Placed", "Confirmed", "Ready for delivery", "Out for delivery" or "Cancelled"). */
+/** The customer chip text of `status` ("Placed", "Confirmed", "Ready for delivery", "Out for delivery", "Delivery attempt failed", "Delivered", "Returned" or "Cancelled"). */
 export function customerStatusText(status: CustomerOrderStatus): string {
   return { PLACED: orderHistoryCopy.statusPlaced, CONFIRMED: orderHistoryCopy.statusConfirmed,
     READY_FOR_DELIVERY: orderHistoryCopy.statusReady, OUT_FOR_DELIVERY: orderHistoryCopy.statusOut,
-    CANCELLED: orderHistoryCopy.statusCancelled }[status];
+    FAILED_DELIVERY: orderHistoryCopy.statusFailed, DELIVERED: orderHistoryCopy.statusDelivered,
+    RETURNED: orderHistoryCopy.statusReturned, CANCELLED: orderHistoryCopy.statusCancelled }[status];
 }
 
 export type HistoryItem = { id: string; trackingNumber: string; status: CustomerOrderStatus; placedAt: string; total: string };

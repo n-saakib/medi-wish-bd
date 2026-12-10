@@ -10,3 +10,5 @@ Ticket 40 T5 page specs on Chrome and Edge ([`ticket-40-e2e.md`](../../ticket-40
 - **E2E-40-04** (`@cross-34-40 @cross-08-40`): a Placed Order offers Confirm order, a Cancelled one no dispatch control; the picker of a Confirmed Order includes D1 and D2 and excludes a Customer, staff and a demoted DeliveryPerson; Mark ready without a choice is blocked; Escape sends nothing and returns focus.
 
 Tags: `@t40`, `@t40-T5`. Written test-first on 2026-12-09.
+
+Ticket 41 (2026-12-10): `/delivery` now opens on **To deliver** (Out for delivery); specs that need the Ready list press **Ready to pick up** first, E2E-40-01 reloads after the pickup, and E2E-40-03 checks both empty states.

@@ -40,15 +40,15 @@ test('E2E-40-20 a Moderator marks an Order ready and its DeliveryPerson picks it
       });
 
       const delivery = deliveryUi(dp.page);
-      await test.step('D1 picks it up; after reload it is On the way', async () => {
-        const listed = await delivery.openFromAccount();
+      await test.step('D1 picks it up; after reload it is under To deliver', async () => {
+        await delivery.openFromAccount();
+        const listed = await delivery.selectTab('READY_FOR_DELIVERY');
         expect(listed.items.map((item) => item.id), 'D1 sees exactly the Order').toEqual([p.orderId]);
         await expectDeliveryItemResponse(await pickUpInPage(dp.page, p.trackingNumber),
           { id: p.orderId, status: 'OUT_FOR_DELIVERY' });
         await expect(delivery.done).toBeVisible();
-        await delivery.reload();
-        const out = await delivery.selectTab('OUT_FOR_DELIVERY');
-        expect(out.items.map((item) => item.id), 'On the way after reload').toEqual([p.orderId]);
+        const out = await delivery.reload();
+        expect(out.items.map((item) => item.id), 'To deliver after reload').toEqual([p.orderId]);
       });
 
       await test.step('D2\'s pickup is 404; one pickup status row by D1', async () => {

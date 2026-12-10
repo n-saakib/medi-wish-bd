@@ -136,6 +136,8 @@ test.describe('E2E-40-21 keyboard, labels and layouts', () => {
         await dp.page.setViewportSize({ width: 375, height: 812 });
         await test.step('375 px /delivery: tabs, cards, the not-ready card, 44 px targets, no overflow', async () => {
           await delivery.openFromAccount();
+          await expect(delivery.tab('OUT_FOR_DELIVERY'), 'To deliver is the default tab').toHaveAttribute('aria-pressed', 'true');
+          await delivery.selectTab('READY_FOR_DELIVERY');
           await expect(delivery.tab('READY_FOR_DELIVERY')).toHaveAttribute('aria-pressed', 'true');
           await expect(delivery.notReady(f.trackingNumber), 'the not-ready card').toBeVisible();
           await expect(delivery.cardChip(q.trackingNumber), 'status as text')
@@ -167,18 +169,18 @@ test.describe('E2E-40-21 keyboard, labels and layouts', () => {
           await expect(delivery.heading, 'focus on My deliveries').toBeFocused();
         });
 
-        await test.step('375 px: "Nothing on the way." / "Nothing to pick up." have no overflow', async () => {
+        await test.step('375 px: "Nothing to deliver." / "Nothing to pick up." have no overflow', async () => {
           const fresh = await deliveryPerson(api);
           const empty = await userContext(browser, fresh.user);
           try {
             await empty.page.setViewportSize({ width: 375, height: 812 });
             const ui = deliveryUi(empty.page);
             await ui.openFromAccount();
+            await expect(ui.empty('OUT_FOR_DELIVERY')).toBeVisible();
+            await expectNoOverflow(empty.page, 'the empty To deliver tab');
+            await ui.selectTab('READY_FOR_DELIVERY');
             await expect(ui.empty('READY_FOR_DELIVERY')).toBeVisible();
             await expectNoOverflow(empty.page, 'the empty Ready tab');
-            await ui.selectTab('OUT_FOR_DELIVERY');
-            await expect(ui.empty('OUT_FOR_DELIVERY')).toBeVisible();
-            await expectNoOverflow(empty.page, 'the empty On the way tab');
           } finally {
             await empty.context.close();
           }
@@ -199,7 +201,9 @@ test.describe('E2E-40-21 keyboard, labels and layouts', () => {
           const navigations: string[] = [];
           dp.page.on('framenavigated', (frame) => { if (frame === dp.page.mainFrame()) navigations.push(frame.url()); });
           const listed = await delivery.load(() => delivery.tryAgain.click());
-          expect(listed.items.some((item) => item.id === f.orderId), 'the list is back').toBe(true);
+          expect(listed.items, 'the To deliver list is back').toEqual([]);
+          expect((await delivery.selectTab('READY_FOR_DELIVERY')).items.some((item) => item.id === f.orderId),
+            'the Ready list has F').toBe(true);
           expect(navigations, 'Try again reloads only the list').toEqual([]);
         });
 
