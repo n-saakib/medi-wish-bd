@@ -201,7 +201,7 @@ test.describe('E2E-40-21 keyboard, labels and layouts', () => {
           const navigations: string[] = [];
           dp.page.on('framenavigated', (frame) => { if (frame === dp.page.mainFrame()) navigations.push(frame.url()); });
           const listed = await delivery.load(() => delivery.tryAgain.click());
-          expect(listed.items, 'the To deliver list is back').toEqual([]);
+          expect(listed.items.map((item) => item.id), 'the To deliver list is back with Q, picked up above').toEqual([q.orderId]);
           expect((await delivery.selectTab('READY_FOR_DELIVERY')).items.some((item) => item.id === f.orderId),
             'the Ready list has F').toBe(true);
           expect(navigations, 'Try again reloads only the list').toEqual([]);
