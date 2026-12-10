@@ -407,6 +407,7 @@ describe('To deliver (Ticket 41 U-F3)', () => {
       await click(button(dialog, 'Record failed attempt'));
       const error = requiredElement(dialog, '.field-error');
       expect(error.textContent).toBe(message);
+      expect(error.getAttribute('role')).toBe('alert');
       expect(area.getAttribute('aria-describedby')).toBe(error.id);
       expect(openDialog(view)).toBe(dialog);
     }

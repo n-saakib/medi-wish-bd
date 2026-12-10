@@ -87,7 +87,7 @@ export function FailedAttemptDialog({ title, hint, send, onClose }: {
           value={note} disabled={busy} aria-invalid={invalid ? true : undefined}
           aria-describedby={invalid ? errorId : hint ? hintId : undefined}
           onChange={(event) => { setNote(event.target.value); setInvalid(null); }} />
-        {invalid && <p id={errorId} className="field-error mb-0">{t(`invalid.${invalid}`)}</p>}
+        {invalid && <p id={errorId} role="alert" className="field-error mb-0">{t(`invalid.${invalid}`)}</p>}
       </div>
       <div className="profile-actions">
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{t('back')}</button>
