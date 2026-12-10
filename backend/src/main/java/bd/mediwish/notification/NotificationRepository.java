@@ -108,28 +108,36 @@ class NotificationRepository {
             """;
     private static final String ORDER_EXISTS = "SELECT count(*) FROM orders WHERE id = :orderId";
     /**
-     * Ticket 52: the Order's events, each with its deliveries or none, and the follow-up actor's username. Newest change
-     * first (a queued event by its creation), then newer events, SMS before EMAIL, then the event id as a final tiebreak.
+     * Ticket 52: the Order's events (through {@code ix_outbox_events_order}), each numbered within its type by creation
+     * then id before the join so both channels share the occurrence, with its deliveries or none and the follow-up
+     * actor's username. Newest change first (a queued event by its creation), then newer events, SMS before EMAIL, then
+     * the event id as a final tiebreak.
      */
     private static final String CUSTOMER_MESSAGES = """
-            SELECT e.event_type, d.channel, d.state, d.outcome, d.attempts, COALESCE(d.updated_at, e.created_at),
-                d.followed_up_at, u.username
-            FROM outbox_events e
+            SELECT e.event_type, d.channel, e.occurrence, d.state, d.outcome, d.attempts,
+                COALESCE(d.updated_at, e.created_at), d.followed_up_at, u.username
+            FROM (SELECT id, event_type, created_at,
+                      row_number() OVER (PARTITION BY event_type ORDER BY created_at, id) AS occurrence
+                  FROM outbox_events WHERE order_id = :orderId) e
             LEFT JOIN notification_deliveries d ON d.outbox_event_id = e.id
             LEFT JOIN users u ON u.id = d.followed_up_by
-            WHERE e.order_id = :orderId
             ORDER BY COALESCE(d.updated_at, e.created_at) DESC, e.created_at DESC,
                 CASE d.channel WHEN 'SMS' THEN 0 ELSE 1 END, e.id
             """;
     /**
-     * Ticket 52 follow-up of one listed pair: at most one row (one event per type and Order, one delivery per channel),
-     * only while it is still {@code FAILED} or {@code UNKNOWN} and not yet followed up. No other column is written.
+     * Ticket 52 follow-up of one listed triple: the Order's {@code occurrence}-th event of the type (numbered as
+     * {@link #CUSTOMER_MESSAGES}), then at most its one delivery on the channel, only while that delivery is still
+     * {@code FAILED} or {@code UNKNOWN} and not yet followed up. No other column is written.
      */
     private static final String FOLLOW_UP = """
+            WITH target AS (
+              SELECT e.id FROM outbox_events e
+              WHERE e.order_id = :orderId AND e.event_type = :event
+              ORDER BY e.created_at, e.id
+              OFFSET :skip LIMIT 1)
             UPDATE notification_deliveries d SET followed_up_at = :now, followed_up_by = :actor
-            FROM outbox_events e
-            WHERE d.outbox_event_id = e.id AND e.order_id = :orderId
-              AND e.event_type = :event AND d.channel = :channel
+            FROM target t
+            WHERE d.outbox_event_id = t.id AND d.channel = :channel
               AND d.state IN ('FAILED', 'UNKNOWN') AND d.followed_up_at IS NULL
             """;
 
@@ -234,9 +242,9 @@ class NotificationRepository {
     /** Ticket 52: the Order's customer messages in one statement, ordered as the staff read (plan 4.2). */
     List<CustomerMessageViews.CustomerMessage> customerMessages(UUID orderId) {
         return rows(entities.createNativeQuery(CUSTOMER_MESSAGES).setParameter("orderId", orderId).getResultList())
-                .stream().map(row -> CustomerMessageViews.message((String) row[0], (String) row[1], (String) row[2],
-                        (String) row[3], row[4] == null ? 0 : number(row[4]), instant(row[5]), instant(row[6]),
-                        (String) row[7])).toList();
+                .stream().map(row -> CustomerMessageViews.message((String) row[0], (String) row[1], number(row[2]),
+                        (String) row[3], (String) row[4], row[5] == null ? 0 : number(row[5]), instant(row[6]),
+                        instant(row[7]), (String) row[8])).toList();
     }
 
     /** Ticket 52: records {@code actor} and {@code now} on the still-open delivery of {@code message}; 0 or 1 rows. */
@@ -247,6 +255,7 @@ class NotificationRepository {
                 .setParameter("orderId", orderId)
                 .setParameter("event", message.event().name())
                 .setParameter("channel", message.channel().name())
+                .setParameter("skip", message.occurrence() - 1)
                 .executeUpdate();
     }
 

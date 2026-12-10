@@ -49,7 +49,7 @@ class StaffOrderRepository {
             """;
     /**
      * Ticket 52: Orders with at least one {@code FAILED} or {@code UNKNOWN} delivery not yet followed up; each probe
-     * goes through {@code uk_outbox_events_order} and {@code uk_notification_deliveries_event_channel}.
+     * goes through {@code ix_outbox_events_order} and {@code uk_notification_deliveries_event_channel}.
      */
     private static final String FAILED_MESSAGES_FILTER = """
             WHERE EXISTS (SELECT 1 FROM outbox_events e

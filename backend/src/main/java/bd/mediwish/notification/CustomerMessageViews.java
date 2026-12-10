@@ -11,22 +11,29 @@ import java.util.List;
 final class CustomerMessageViews {
     private CustomerMessageViews() {}
 
-    /** The read and follow-up answer; {@code totalItems} is always {@code items.size()} (at most 8, not paged). */
+    /**
+     * The read and follow-up answer; {@code totalItems} is always {@code items.size()} (not paged; at most 397 within
+     * Ticket 41's 200 History entries, plan 4.2).
+     */
     record CustomerMessages(List<CustomerMessage> items, int totalItems) {
         static CustomerMessages of(List<CustomerMessage> items) {
             return new CustomerMessages(List.copyOf(items), items.size());
         }
     }
 
-    /** {@code event} is the stored event type; {@code followedUp} is {@code null} until a staff member follows up. */
-    record CustomerMessage(String event, String channel, Status status, Reason reason, int attempts,
+    /**
+     * {@code event} is the stored event type; {@code occurrence} numbers that type's events of the Order from 1 (the
+     * earliest by creation, then id), shared by both channels and never clamped; {@code followedUp} is {@code null}
+     * until a staff member follows up.
+     */
+    record CustomerMessage(String event, String channel, int occurrence, Status status, Reason reason, int attempts,
                            Instant updatedAt, FollowUp followedUp) {}
 
     /** {@code by} is the staff username, {@code null} once that account is deleted; {@code at} the command time. */
     record FollowUp(String by, Instant at) {}
 
-    /** One {@code (event, channel)} pair named by a follow-up request; unique per Order. */
-    record MessageKey(NotificationEventType event, NotificationChannel channel) {}
+    /** One {@code (event, channel, occurrence)} triple named by a follow-up request; names one delivery of the Order. */
+    record MessageKey(NotificationEventType event, NotificationChannel channel, int occurrence) {}
 
     /** Staff-facing status: Sending, Sent (accepted by the provider), Not delivered, May not have arrived. */
     enum Status { PENDING, SENT, FAILED, UNCERTAIN }
@@ -64,10 +71,10 @@ final class CustomerMessageViews {
     }
 
     /** One item from a stored row; an event without deliveries ({@code channel == null}) has 0 attempts. */
-    static CustomerMessage message(String event, String channel, String state, String outcome, int attempts,
-                                   Instant updatedAt, Instant followedUpAt, String followedUpBy) {
+    static CustomerMessage message(String event, String channel, int occurrence, String state, String outcome,
+                                   int attempts, Instant updatedAt, Instant followedUpAt, String followedUpBy) {
         var classification = classify(channel == null ? null : state, outcome);
-        return new CustomerMessage(event, channel, classification.status(), classification.reason(),
+        return new CustomerMessage(event, channel, occurrence, classification.status(), classification.reason(),
                 channel == null ? 0 : attempts, updatedAt,
                 followedUpAt == null ? null : new FollowUp(followedUpBy, followedUpAt));
     }

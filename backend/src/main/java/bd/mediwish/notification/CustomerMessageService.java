@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * Ticket 52 staff customer messages (Admin and Moderator): one Order's messages, and "Mark followed up", which records
- * who and when on each listed pair that is still open and changes nothing else (no resend, retry or reschedule, OQ1).
+ * who and when on each listed {@code (event, channel, occurrence)} that is still open and changes nothing else (no resend, retry or reschedule, OQ1).
  * Nothing is logged: the follow-up columns are the audit record (D13).
  */
 @Service
@@ -22,7 +22,8 @@ import java.util.UUID;
 class CustomerMessageService {
     private static final Comparator<CustomerMessageViews.MessageKey> LOCK_ORDER =
             Comparator.comparing(CustomerMessageViews.MessageKey::event)
-                    .thenComparing(CustomerMessageViews.MessageKey::channel);
+                    .thenComparing(CustomerMessageViews.MessageKey::channel)
+                    .thenComparingInt(CustomerMessageViews.MessageKey::occurrence);
     private final NotificationRepository repository;
     private final Clock clock;
 
@@ -39,10 +40,10 @@ class CustomerMessageService {
     }
 
     /**
-     * One transaction: the Order's existence, one {@code UPDATE} per listed pair with one time and actor, then the
-     * refreshed read. A pair that is no longer open, absent or already followed up is skipped; the first record stands.
-     * The {@code UPDATE}s run in event then channel order, whatever the request order, so two concurrent follow-ups
-     * on one Order take their row locks in the same order and cannot deadlock.
+     * One transaction: the Order's existence, one {@code UPDATE} per listed triple with one time and actor, then the
+     * refreshed read (1 + N + 1 statements). A triple that is no longer open, absent or already followed up is skipped;
+     * the first record stands. The {@code UPDATE}s run in event, channel, then occurrence order, whatever the request
+     * order, so two concurrent follow-ups on one Order take their row locks in the same order and cannot deadlock.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     CustomerMessageViews.CustomerMessages followUp(UUID orderId, List<CustomerMessageViews.MessageKey> messages,

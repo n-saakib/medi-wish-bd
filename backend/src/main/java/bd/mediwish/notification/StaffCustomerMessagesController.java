@@ -14,8 +14,8 @@ import java.util.UUID;
 
 /**
  * Ticket 52 staff routes (Admin and Moderator, authorized in {@code SecurityConfiguration}): one Order's customer
- * messages, and "Mark followed up" for the open pairs the staff member saw, a Bearer-only JSON command whose actor is
- * the principal. Both answer the same body; {@code RequestCorrelationFilter} marks it {@code no-store}. There is no
+ * messages, and "Mark followed up" for the open (event, channel, occurrence) triples the staff member saw, a
+ * Bearer-only JSON command whose actor is the principal. Both answer the same body; {@code RequestCorrelationFilter} marks it {@code no-store}. There is no
  * resend, retry or replay route (OQ1).
  */
 @RestController

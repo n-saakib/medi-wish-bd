@@ -9,7 +9,7 @@
     "maxOccurrence": 200,
     "followUpMessages": 200,
     "followUpBytes": 16384,
-    "largestFollowUpBytes": 14015
+    "largestFollowUpBytes": 14014
   },
   "read": {
     "items": [

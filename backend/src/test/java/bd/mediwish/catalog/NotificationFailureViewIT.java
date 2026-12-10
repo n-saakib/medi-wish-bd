@@ -370,7 +370,8 @@ class NotificationFailureViewIT {
         outcomes.retried(moderator, tied.id(), assignee);
         notifications.drain();
         notifications.assertEventTimesAdvance(tied.tracking());
-        Instant tie = t0().plus(Duration.ofHours(1));
+        // drain() records its passes a day or more ahead, so the tie lies beyond every pass time.
+        Instant tie = t0().plus(Duration.ofDays(30));
         notifications.setUpdatedAt(tied.tracking(), OUT, 1, "SMS", tie);
         notifications.setUpdatedAt(tied.tracking(), OUT, 2, "SMS", tie);
         assertThat(NotificationTestApi.tripleNames(read(tied.tracking())).subList(0, 2))

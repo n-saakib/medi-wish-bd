@@ -113,7 +113,9 @@ class CustomerMessageRequestsTest {
         }
         int bytes = ("{\"messages\":[" + String.join(",", triples) + "]}").getBytes(StandardCharsets.UTF_8).length;
         // A literal: AuthRequestBodyLimitFilter.MAX_BODY_BYTES is package-private in web; its own test pins 16 KiB.
-        assertThat(bytes).isLessThanOrEqualTo(16 * 1024).isLessThanOrEqualTo(bounds.get("largestFollowUpBytes").asInt());
+        // 200 triples of 69 bytes, 199 commas and the 15-byte envelope (the size bound, not a unique body).
+        assertThat(bytes).isEqualTo(bounds.get("largestFollowUpBytes").asInt()).isEqualTo(14_014)
+                .isLessThanOrEqualTo(16 * 1024);
         assertThat(bounds.get("followUpBytes").asInt()).isEqualTo(16 * 1024);
         assertThat(bounds.get("followUpMessages").asInt()).isEqualTo(CustomerMessageRequests.MAX_MESSAGES);
         assertThat(bounds.get("maxOccurrence").asInt()).isEqualTo(CustomerMessageRequests.MAX_OCCURRENCE);

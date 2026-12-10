@@ -83,7 +83,10 @@ class NotificationFailureRegressionIT {
         for (String verb : List.of("resend", "retry", "replay", "send")) {
             probes.add(new String[]{"POST", messages + "/" + delivery + "/" + verb});
             probes.add(new String[]{"POST", messages + "/" + verb});
-            probes.add(new String[]{"POST", CheckoutApi.STAFF_ORDERS + "/" + order.id() + "/" + verb});
+            // Since Ticket 41, POST /api/staff/orders/{id}/retry is the delivery retry command, not a message resend.
+            if (!verb.equals("retry")) {
+                probes.add(new String[]{"POST", CheckoutApi.STAFF_ORDERS + "/" + order.id() + "/" + verb});
+            }
         }
         for (String path : List.of("/jobrunr", "/dashboard", "/actuator/scheduledtasks", "/actuator/env",
                 "/actuator/beans", "/actuator/mappings", "/actuator/loggers")) {
@@ -230,7 +233,8 @@ class NotificationFailureRegressionIT {
         notifications.assertEventTimesAdvance(tracking);
         followUp(id, tracking, OUT + "/SMS#2", FAILED_ATTEMPT + "/SMS#2", "ORDER_RETURNED/SMS");
         assertThat(inFailedMessages(tracking)).isFalse();
-        assertThat(inStatusTab("RETURNED", tracking)).isTrue();
+        assertThat(orderStatus(id)).isEqualTo("RETURNED");
+        assertThat(inStatusTab("FAILED_DELIVERY", tracking)).isFalse();
         assertThat(outcomes.statusNotes(id)).containsExactly(note, staffNote);
 
         // (4) A second Order goes Delivered; its EMAIL notice refused, then followed up.
@@ -243,7 +247,7 @@ class NotificationFailureRegressionIT {
         assertThat(inFailedMessages(delivered.tracking())).isTrue();
         followUp(delivered.id(), delivered.tracking(), "ORDER_DELIVERED/EMAIL");
         assertThat(inFailedMessages(delivered.tracking())).isFalse();
-        assertThat(inStatusTab("DELIVERED", delivered.tracking())).isTrue();
+        assertThat(orderStatus(delivered.id())).isEqualTo("DELIVERED");
     }
 
     // ---- helpers ----
@@ -290,6 +294,11 @@ class NotificationFailureRegressionIT {
 
     private boolean inFailedMessages(String tracking) throws Exception {
         return notifications.listed(moderator, tracking);
+    }
+
+    /** Delivered and Returned have no staff queue tab; the stored status is read instead. */
+    private String orderStatus(String id) throws Exception {
+        return api.database().single("SELECT status FROM orders WHERE id = ?::uuid", String.class, id);
     }
 
     private boolean inStatusTab(String status, String tracking) throws Exception {

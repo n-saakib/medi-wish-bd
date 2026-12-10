@@ -40,4 +40,4 @@ Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and ver
 
 Ticket 52:
 
-- `FAILED_MESSAGES_FILTER`: Orders with an `EXISTS` probe for a `FAILED` or `UNKNOWN` delivery with `followed_up_at IS NULL`, through `uk_outbox_events_order` and `uk_notification_deliveries_event_channel` (no new index). `count` and `page` take `failedMessages`; the failed list is newest first (`placed_at DESC, id DESC`, D8). The queue item shape is unchanged.
+- `FAILED_MESSAGES_FILTER`: Orders with an `EXISTS` probe for a `FAILED` or `UNKNOWN` delivery with `followed_up_at IS NULL`, through `ix_outbox_events_order` (since `041-delivery-outcomes` `uk_outbox_events_order` is partial and cannot serve a bare `order_id` probe) and `uk_notification_deliveries_event_channel` (no new index); the query is unchanged and needs no occurrence. `count` and `page` take `failedMessages`; the failed list is newest first (`placed_at DESC, id DESC`, D8). The queue item shape is unchanged.
