@@ -1042,6 +1042,7 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 | `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
 | `tests/browser/notificationFailuresDemo.spec.ts` | [tests/browser/notificationFailuresDemo.spec.ts](tests/browser/notificationFailuresDemo.spec.ts.md) — E2E-52-30 opt-in demonstration |
 | `tests/notificationFailures.integration.test.ts` | [tests/notificationFailures.integration.test.ts](tests/notificationFailures.integration.test.ts.md) — N-52-01 failure path (sanity) |
+| `docs/ticket-52-e2e.md` | [ticket-52-e2e.md](ticket-52-e2e.md) — cases, commands, environment notes and the verification record |
 
 ## Ticket 52 frontend implementation
 
