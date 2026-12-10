@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  deliveryRowFingerprint, isoInstant, markDeliverySent, seedDeliveryOutcome, seedOutcomes, seedPlan, seedSql,
-  withCaptureUnavailable,
+  awaitAllDeliveriesSent, checkedOccurrence, deliveryCountSql, deliveryRowFingerprint, isoInstant, markDeliverySent, occurrenceFor, seedAllDeliveryOutcomes,
+  seedAllPlan, seedAllSql, seedDeliveryOutcome, seedOutcomes, seedPlan, seedSql, withCaptureUnavailable,
 } from './browser/notificationFailureSeeds';
 import { testNotificationCaptureVariable, testSchemaVariable } from './browser/testApi';
 
@@ -128,15 +128,45 @@ describe('seedSql', () => {
     expect(retry).toContain(`state = 'PENDING', outcome = 'PROVIDER_UNAVAILABLE', attempts = 1,`
       + ` next_attempt_at = now() + interval '1 hour', claimed_until = NULL`);
   });
+
+  it('targets only the ranked event of a repeated type, by created_at then id, when an occurrence is given', () => {
+    const sql = seedSql(schema, tracking, 'ORDER_OUT_FOR_DELIVERY', 'SMS', seedPlan('SMS', 'REJECTED'), 3);
+    expect(sql).toContain(`AND e.id = (SELECT r.id FROM ${schema}.outbox_events r WHERE r.order_id = o.id`
+      + ` AND r.event_type = 'ORDER_OUT_FOR_DELIVERY' ORDER BY r.created_at, r.id OFFSET 2 LIMIT 1)`);
+    expect(sql).toContain(`AND d.state = 'SENT'`);
+    expect(seedSql(schema, tracking, 'ORDER_PLACED', 'SMS', seedPlan('SMS', 'REJECTED'))).not.toContain('OFFSET');
+    expect(() => seedSql(schema, tracking, 'ORDER_OUT_FOR_DELIVERY', 'SMS', seedPlan('SMS', 'REJECTED'), 0)).toThrow('occurrence');
+  });
+});
+
+describe('occurrence', () => {
+  it('accepts an integer from 1 to 200 only', () => {
+    expect(checkedOccurrence(1)).toBe(1);
+    expect(checkedOccurrence(200)).toBe(200);
+    for (const value of [0, 201, 1.5, -1, Number.NaN]) {
+      expect(() => checkedOccurrence(value), String(value)).toThrow('occurrence must be an integer from 1 to 200');
+    }
+  });
+
+  it('is optional for a type the Order holds at most once and required for a repeated one', () => {
+    expect(occurrenceFor(0)).toBeUndefined();
+    expect(occurrenceFor(1)).toBeUndefined();
+    expect(occurrenceFor(2, 2)).toBe(2);
+    expect(occurrenceFor(1, 1)).toBe(1);
+    expect(() => occurrenceFor(2)).toThrow('pass options.occurrence');
+    expect(() => occurrenceFor(2, 0)).toThrow('occurrence must be');
+  });
 });
 
 describe('seedDeliveryOutcome', () => {
   it('waits for SENT, then updates one row and returns it', async () => {
-    psql.mockReturnValueOnce('PENDING\n').mockReturnValueOnce('SENT\n')
+    psql.mockReturnValueOnce('1\n').mockReturnValueOnce('PENDING\n').mockReturnValueOnce('SENT\n')
       .mockReturnValueOnce('{"state" : "FAILED", "outcome" : "REJECTED", "attempts" : 1}\n');
     const seeded = await seedDeliveryOutcome(tracking, 'ORDER_PLACED', 'SMS', 'REJECTED');
     expect(seeded).toEqual({ state: 'FAILED', outcome: 'REJECTED', attempts: 1 });
-    const [first, second, third] = inputs();
+    const [count, first, second, third] = inputs();
+    expect(count).toContain(`SELECT count(*) FROM ${schema}.outbox_events e`);
+    expect(count).toContain(`o.tracking_number = '${tracking}' AND e.event_type = 'ORDER_PLACED';`);
     expect(first).toContain(`SELECT d.state FROM ${schema}.notification_deliveries d JOIN ${schema}.outbox_events e`
       + ` ON e.id = d.outbox_event_id JOIN ${schema}.orders o ON o.id = e.order_id`);
     expect(first).toContain(`WHERE o.tracking_number = '${tracking}' AND e.event_type = 'ORDER_PLACED'`
@@ -145,20 +175,39 @@ describe('seedDeliveryOutcome', () => {
     expect(third).toMatch(/^UPDATE /);
   });
 
+  it('refuses an unnumbered seed of a type the Order holds twice, before waiting or updating', async () => {
+    psql.mockReturnValueOnce('2\n');
+    await expect(seedDeliveryOutcome(tracking, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'REJECTED')).rejects.toThrow('pass options.occurrence');
+    expect(psql).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for and updates the ranked event when the occurrence is given, without counting', async () => {
+    psql.mockReturnValueOnce('SENT\n').mockReturnValueOnce('{"state":"FAILED","outcome":"REJECTED","attempts":1}\n');
+    await seedDeliveryOutcome(tracking, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'REJECTED', { occurrence: 2 });
+    const [wait, update] = inputs();
+    expect(wait).toMatch(/^SELECT d\.state /);
+    expect(wait).toContain('ORDER BY r.created_at, r.id OFFSET 1 LIMIT 1)');
+    expect(update).toContain('ORDER BY r.created_at, r.id OFFSET 1 LIMIT 1)');
+    psql.mockClear();
+    await expect(seedDeliveryOutcome(tracking, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'REJECTED', { occurrence: 201 }))
+      .rejects.toThrow('occurrence must be');
+    expect(psql).not.toHaveBeenCalled();
+  });
+
   it('fails when the update changes no row (a guest NO_RECIPIENT) and names the account-Order rule', async () => {
-    psql.mockReturnValueOnce('SENT\n').mockReturnValueOnce('');
+    psql.mockReturnValueOnce('1\n').mockReturnValueOnce('SENT\n').mockReturnValueOnce('');
     await expect(seedDeliveryOutcome(tracking, 'ORDER_PLACED', 'EMAIL', 'NO_RECIPIENT'))
       .rejects.toThrow('0 rows instead of one (NO_RECIPIENT needs an account Order)');
   });
 
   it('fails when the update changes more than one row', async () => {
-    psql.mockReturnValueOnce('SENT\n').mockReturnValueOnce('{"state":"FAILED"}\n{"state":"FAILED"}\n');
+    psql.mockReturnValueOnce('1\n').mockReturnValueOnce('SENT\n').mockReturnValueOnce('{"state":"FAILED"}\n{"state":"FAILED"}\n');
     await expect(seedDeliveryOutcome(tracking, 'ORDER_PLACED', 'SMS', 'REJECTED')).rejects.toThrow('2 rows instead of one');
   });
 
   it('gives up with a value-free message when the delivery never reaches SENT', async () => {
     vi.useFakeTimers();
-    psql.mockReturnValue('PENDING\n');
+    psql.mockReturnValueOnce('1\n').mockReturnValue('PENDING\n');
     const outcome = seedDeliveryOutcome(tracking, 'ORDER_PLACED', 'SMS', 'REJECTED').catch((reason: Error) => reason);
     await vi.advanceTimersByTimeAsync(16_000);
     const error = await outcome;
@@ -188,14 +237,24 @@ describe('seedDeliveryOutcome', () => {
 
 describe('markDeliverySent', () => {
   it('turns exactly one UNKNOWN row into SENT with no outcome', () => {
-    psql.mockReturnValue('7b0f6a52-0000-4000-8000-000000000001\n');
+    psql.mockReturnValueOnce('1\n').mockReturnValue('7b0f6a52-0000-4000-8000-000000000001\n');
     markDeliverySent(tracking, 'ORDER_PLACED', 'SMS');
-    expect(inputs()[0]).toContain(`SET state = 'SENT', outcome = NULL, next_attempt_at = NULL, claimed_until = NULL,`);
-    expect(inputs()[0]).toContain(`AND d.state = 'UNKNOWN' RETURNING`);
+    expect(inputs()[1]).toContain(`SET state = 'SENT', outcome = NULL, next_attempt_at = NULL, claimed_until = NULL,`);
+    expect(inputs()[1]).toContain(`AND d.state = 'UNKNOWN' RETURNING`);
+  });
+
+  it('needs the occurrence of a repeated type', () => {
+    psql.mockReturnValueOnce('2\n');
+    expect(() => markDeliverySent(tracking, 'ORDER_DELIVERY_FAILED', 'EMAIL')).toThrow('pass options.occurrence');
+    psql.mockClear();
+    psql.mockReturnValue('7b0f6a52-0000-4000-8000-000000000001\n');
+    markDeliverySent(tracking, 'ORDER_DELIVERY_FAILED', 'EMAIL', 2);
+    expect(inputs()).toHaveLength(1);
+    expect(inputs()[0]).toContain('OFFSET 1 LIMIT 1)');
   });
 
   it('fails unless one row changed, and refuses a bad key before any SQL', () => {
-    psql.mockReturnValue('');
+    psql.mockReturnValueOnce('1\n').mockReturnValue('');
     expect(() => markDeliverySent(tracking, 'ORDER_PLACED', 'SMS')).toThrow('0 rows instead of one');
     psql.mockClear();
     expect(() => markDeliverySent('nope', 'ORDER_PLACED', 'SMS')).toThrow('accepts only a Tracking Number');
@@ -261,5 +320,73 @@ describe('withCaptureUnavailable', () => {
     expect(existsSync(directory)).toBe(true);
     vi.stubEnv(testNotificationCaptureVariable, '');
     await expect(withCaptureUnavailable(async () => 1)).rejects.toThrow('needs the capture directory');
+  });
+});
+
+describe('seedAllDeliveryOutcomes', () => {
+  it('plans every channel at once, refusing NO_RECIPIENT and a non-positive or non-integer count', () => {
+    expect(seedAllPlan('REJECTED', 397)).toEqual(seedPlan('SMS', 'REJECTED'));
+    expect(() => seedAllPlan('NO_RECIPIENT', 397)).toThrow('cannot seed NO_RECIPIENT');
+    for (const count of [0, -1, 1.5, 1_001]) expect(() => seedAllPlan('REJECTED', count), String(count)).toThrow('expectedCount');
+  });
+
+  it('counts the Order\'s deliveries and its SENT ones, and updates only SENT rows of that Order, answering a count', () => {
+    expect(deliveryCountSql(schema, tracking)).toBe(`SELECT count(*) || '/' || count(*) FILTER (WHERE d.state = 'SENT')`
+      + ` FROM ${schema}.notification_deliveries d JOIN ${schema}.outbox_events e ON e.id = d.outbox_event_id`
+      + ` JOIN ${schema}.orders o ON o.id = e.order_id WHERE o.tracking_number = '${tracking}';`);
+    const sql = seedAllSql(schema, tracking, seedAllPlan('REJECTED', 397));
+    expect(sql).toMatch(/^WITH changed AS \(UPDATE /);
+    expect(sql).toContain(`SET state = 'FAILED', outcome = 'REJECTED', next_attempt_at = NULL, claimed_until = NULL`);
+    expect(sql).toContain(`o.tracking_number = '${tracking}' AND d.state = 'SENT' RETURNING 1) SELECT count(*) FROM changed;`);
+    expect(sql).not.toContain('event_type');
+  });
+
+  it('waits until exactly the expected deliveries are all SENT, then updates them in one statement', async () => {
+    vi.useFakeTimers();
+    psql.mockReturnValueOnce('395/390\n').mockReturnValueOnce('397/396\n').mockReturnValueOnce('397/397\n')
+      .mockReturnValueOnce('397\n');
+    const done = seedAllDeliveryOutcomes(tracking, 'REJECTED', 397);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(done).resolves.toBeUndefined();
+    const sql = inputs();
+    expect(sql).toHaveLength(4);
+    expect(sql[3]).toMatch(/^WITH changed AS/);
+  });
+
+  it('fails at once on more deliveries than expected, and when the update changes another count', async () => {
+    psql.mockReturnValueOnce('398/398\n');
+    await expect(seedAllDeliveryOutcomes(tracking, 'REJECTED', 397)).rejects.toThrow('398 deliveries instead of 397');
+    psql.mockReset();
+    psql.mockReturnValueOnce('397/397\n').mockReturnValueOnce('396\n');
+    await expect(seedAllDeliveryOutcomes(tracking, 'REJECTED', 397)).rejects.toThrow('changed 396 rows instead of 397');
+  });
+
+  it('gives up after 60 s with a value-free message, and refuses a bad Tracking Number before any SQL', async () => {
+    vi.useFakeTimers();
+    psql.mockReturnValue('397/12\n');
+    const outcome = seedAllDeliveryOutcomes(tracking, 'REJECTED', 397).catch((reason: Error) => reason);
+    await vi.advanceTimersByTimeAsync(61_000);
+    const error = await outcome as Error;
+    expect(error.message).toBe('The Order\'s 397 deliveries were not all SENT within 60000 ms');
+    expect(error.message).not.toContain(tracking);
+    psql.mockReset();
+    await expect(seedAllDeliveryOutcomes('nope', 'REJECTED', 397)).rejects.toThrow('accepts only a Tracking Number');
+    expect(psql).not.toHaveBeenCalled();
+  });
+});
+
+describe('awaitAllDeliveriesSent', () => {
+  it('returns once Order R\'s nine deliveries are all SENT, and honours a shorter deadline', async () => {
+    vi.useFakeTimers();
+    psql.mockReturnValueOnce('7/7\n').mockReturnValueOnce('9/8\n').mockReturnValueOnce('9/9\n');
+    const done = awaitAllDeliveriesSent(tracking, 9, 15_000);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await expect(done).resolves.toBeUndefined();
+    expect(inputs()).toHaveLength(3);
+    psql.mockReset();
+    psql.mockReturnValue('9/8\n');
+    const late = awaitAllDeliveriesSent(tracking, 9, 15_000).catch((reason: Error) => reason);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect((await late as Error).message).toBe('The Order\'s 9 deliveries were not all SENT within 15000 ms');
   });
 });

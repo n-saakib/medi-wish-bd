@@ -3,25 +3,29 @@ import { recordPage } from './accountRecoverySupport';
 import { ApiSession } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
+import { deliveredOrder, failedOrder, returnedOrder, staffOutcomeUi } from './deliveryOutcomeSupport';
 import { confirmOrder, deliveryPerson, deliveryUi, dispatchUi, settledGoto, userContext, userIdOf } from './dispatchSupport';
 import { moneyFingerprint, seedReviewProducts } from './manualReviewSupport';
 import {
-  accountOrder, affectedResponseWhere, awaitSent, customerMessagesCopy, deliveryRowFingerprint, dispatchOrder,
-  expectFollowUpRequest, expectMessageResponse, followUpResponseWhere, guestOrder, itemOf, stateOrders,
-  isFollowUpRequest, isMessageStatusRequest, looseText, messageResponseWhere, microsecondInstant, messageUi, messagesApi,
-  openOrderWithMessages, seedDeliveryOutcome, withCaptureUnavailable, type FixtureEnv, type MessageBody, type Placed,
+  accountOrder, affectedResponseWhere, awaitAllDeliveriesSent, awaitSent, customerMessagesCopy, deliveryRowFingerprint,
+  dispatchOrder, expectFollowUpRequest, expectMessageResponse, followUpResponseWhere, guestOrder, historyLength, itemOf,
+  largestOrder, largestOrderDeliveries, maxMessagesBytes, messageKey, openTriples, plainRowText, reasonLabels, retriedOrder,
+  retriedOrderDeliveries, seedAllDeliveryOutcomes, stateOrders, statusLabels, isFollowUpRequest, isMessageStatusRequest,
+  looseText, messageResponseWhere, microsecondInstant, messageUi, messagesApi, openOrderWithMessages, seedDeliveryOutcome,
+  withCaptureUnavailable, type ExpectedMessage, type FixtureEnv, type MessageBody, type MessageReason, type MessageStatus,
+  type MessageTriple, type Placed,
 } from './notificationFailuresSupport';
 import { awaitDeliveryState, capturedMessages } from './notificationStatus';
 import { orderHistoryRoutes } from './orderHistorySupport';
 import {
-  findInQueue, queueHit, queueUi, signInFor, staffDetailResponseWhere, staffDetailUi, staffOrderRoutes,
-  storedOrderOf, confirmInPage,
+  findInQueue, orderVersion, queueHit, queueUi, signInFor, staffDetailResponseWhere, staffDetailUi, staffOrderRoutes,
+  storedOrderOf, confirmInPage, type StaffOrderStatus,
 } from './staffOrdersSupport';
 import { registerThroughApi, signedInModerator } from './support';
 import { apiUrl, frontendUrl, testNotificationCaptureVariable } from './testApi';
 
 /**
- * Ticket 52 T5 page specs (E2E-52-01…06): the Failed messages tab, the follow-up alert, the Customer messages section
+ * Ticket 52 T5 page specs (E2E-52-01…09): the Failed messages tab, the follow-up alert, the Customer messages section
  * and **Mark followed up** in the browser against the real jar, PostgreSQL and the built Next server. The staff queue
  * is global, so each test names its own Orders by Tracking Number and finds them through the API (`queueHit`). The
  * jar's `capture` provider always answers `Accepted`, so failures are guarded SQL stand-ins (`seedDeliveryOutcome`)
@@ -33,6 +37,10 @@ import { apiUrl, frontendUrl, testNotificationCaptureVariable } from './testApi'
  *
  * Deviation from the E2E plan: the Orders are placed through the API (`plainOrder`), not typed into the checkout
  * page; the page flows under test start at the staff queue, and Ticket 25's placement is not what these cases check.
+ *
+ * Amended on 2026-12-10 after Ticket 41: the follow-up names `{event, channel, occurrence}` triples (E2E-52-06), and
+ * E2E-52-07…09 cover the largest reachable Order (two clicks of at most 200), a repeated notice followed up per
+ * occurrence from a stale page, and Ticket 41's three new notices. Expected copy is built from `messages/en.json`.
  */
 const t5 = (...extra: string[]) => ({ tag: ['@t52', '@t52-T5', ...extra] });
 
@@ -457,7 +465,7 @@ test.describe('E2E-52-05 wrong actors see nothing', () => {
 });
 
 test.describe('E2E-52-06 Mark followed up: the Order leaves the tab and it persists', () => {
-  test('E2E-52-06 one follow-up request of exactly the open pairs, no reload, the Order leaves the tab, a newer failure returns it',
+  test('E2E-52-06 one follow-up request of exactly the open triples, no reload, the Order leaves the tab, a newer failure returns it',
     t5('@cross-08-52'), async ({ page, browser, actors, api, playwright }) => {
       test.setTimeout(480_000);
       const env: FixtureEnv = { actors, api, playwright };
@@ -507,7 +515,7 @@ test.describe('E2E-52-06 Mark followed up: the Order leaves the tab and it persi
           const requested = page.waitForRequest((request) => isFollowUpRequest(new URL(request.url()), request.method()));
           const answered = followUpResponseWhere(page);
           await ui.markFollowedUp.click();
-          expectFollowUpRequest(await requested, [{ event: 'ORDER_PLACED', channel: 'SMS' }]);
+          expectFollowUpRequest(await requested, [{ event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1 }]);
           const body = await expectMessageResponse(await answered, [
             { event: 'ORDER_PLACED', channel: 'SMS', status: 'FAILED', reason: 'REFUSED', followedUp: { by: m.username } },
             { event: 'ORDER_PLACED', channel: 'EMAIL', status: 'SENT', reason: null, followedUp: 'none' },
@@ -580,6 +588,249 @@ test.describe('E2E-52-06 Mark followed up: the Order leaves the tab and it persi
         });
       } finally {
         await a.context.close();
+      }
+    });
+});
+
+/**
+ * Opens `order` from **Failed messages** as the signed-in staff member of `page` (settled on the detail and its
+ * customer-messages answer) and returns that answer, unparsed, for its size.
+ */
+async function openFromFailedMessages(page: Page, order: { trackingNumber: string }): Promise<Response> {
+  const queue = queueUi(page);
+  await queue.open();
+  await queue.selectTab('MESSAGES');
+  await queue.showRow(order.trackingNumber, 'MESSAGES');
+  const opened = staffDetailResponseWhere(page);
+  const read = messageResponseWhere(page);
+  await queue.rowLink(order.trackingNumber).click();
+  expect((await opened).status(), 'the detail answered').toBe(200);
+  return read;
+}
+
+/** Presses **Mark followed up** and returns the follow-up request, its body size and the checked answer. */
+async function markFollowedUp(page: Page, triples: MessageTriple[]): Promise<{ request: Request; size: number; body: MessageBody }> {
+  const requested = page.waitForRequest((request) => isFollowUpRequest(new URL(request.url()), request.method()));
+  const answered = followUpResponseWhere(page);
+  await messageUi(page).markFollowedUp.click();
+  const request = await requested;
+  const size = expectFollowUpRequest(request, triples);
+  return { request, size, body: await expectMessageResponse(await answered) };
+}
+
+test.describe('E2E-52-07 the largest reachable Order loads and is followed up in two clicks', () => {
+  test('E2E-52-07 Order L shows 397 open messages; the first click sends the first 200 in order, the second the other 197',
+    t5('@cross-41-52'), async ({ page, actors, api, playwright }, testInfo) => {
+      test.setTimeout(240_000);
+      const env: FixtureEnv = { actors, api, playwright };
+      const admin = await actors('admin');
+      const products = await seedReviewProducts(admin, 'Message largest');
+      const k = await registerThroughApi(api);
+      const l = await accountOrder(env, k, products);
+      const d = await deliveryPerson(api);
+      const m = await signedInModerator(page);
+      const mApi = await ApiSession.signIn(m);
+      await largestOrder(mApi, l, d);
+      await seedAllDeliveryOutcomes(l.trackingNumber, 'REJECTED', largestOrderDeliveries);
+      const version = orderVersion(l.trackingNumber);
+      const ui = messageUi(page);
+      const detail = staffDetailUi(page);
+      let read!: MessageBody;
+      let afterFirst!: MessageBody;
+      let historyBefore = '';
+
+      await test.step('M opens L from Failed messages: 200 History entries, the 397 alert and a body within 256 KiB', async () => {
+        const response = await openFromFailedMessages(page, l);
+        const size = (await response.body()).byteLength;
+        testInfo.annotations.push({ type: 'E2E-52-07 customer-messages bytes (397 items)', description: String(size) });
+        expect(size, 'the read fits the client bound').toBeLessThanOrEqual(maxMessagesBytes);
+        read = await expectMessageResponse(response);
+        expect(read.totalItems, 'Order L has 397 items').toBe(largestOrderDeliveries);
+        expect(read.items.every((item) => item.status === 'FAILED' && item.followedUp === null), 'every item is open').toBe(true);
+        expect(await historyLength(mApi, l.orderId), 'the 200-entry History bound').toBe(200);
+        await expect(ui.alertMessage).toHaveText(looseText(customerMessagesCopy.pluralAlert(397, l.mobile)));
+        await detail.open(detail.history);
+        historyBefore = await detail.history.innerText();
+      });
+
+      await test.step('M expands the section and presses Mark followed up: the first 200 triples in order, 197 left', async () => {
+        await ui.open();
+        await expect(ui.rows, 'the section lists every item').toHaveCount(largestOrderDeliveries);
+        const first = await markFollowedUp(page, openTriples(read.items));
+        expect(JSON.parse(first.request.postData()!).messages, 'exactly the first 200 open items').toHaveLength(200);
+        testInfo.annotations.push({ type: 'E2E-52-07 follow-up bytes (200 triples)', description: String(first.size) });
+        afterFirst = first.body;
+        const followed = afterFirst.items.filter((item) => item.followedUp !== null).map(messageKey).sort();
+        expect(followed, 'exactly those 200 are followed up')
+          .toEqual(read.items.slice(0, 200).map(messageKey).sort());
+        await expect(ui.alertMessage).toHaveText(looseText(customerMessagesCopy.pluralAlert(197, l.mobile)));
+        await expect(ui.followedUpLine, 'those 200 rows show Followed up by').toHaveCount(200);
+        await queueHit(mApi, l.trackingNumber, 'MESSAGES');
+      });
+
+      await test.step('M presses Mark followed up again: the remaining 197, the alert goes and focus moves to the summary', async () => {
+        const remaining = openTriples(afterFirst.items);
+        expect(remaining, 'the 197 still open').toHaveLength(197);
+        const second = await markFollowedUp(page, remaining);
+        expect(second.body.items.every((item) => item.followedUp?.by === m.username), 'all 397 followed up by M').toBe(true);
+        await expect(ui.alert, 'the alert disappears').toHaveCount(0);
+        await expect(ui.summary, 'focus moves to the Customer messages summary').toBeFocused();
+      });
+
+      await test.step('after a reload every row shows Followed up by M; L left Failed messages; status and History unchanged', async () => {
+        const body = await openOrderWithMessages(page, l, true);
+        await ui.open();
+        const lines = new Set(body.items.map((item) => customerMessagesCopy.followedUp(m.username,
+          customerMessagesCopy.time(item.followedUp!.at))));
+        const shown = await ui.followedUpLine.allInnerTexts();
+        expect(shown, 'every row is followed up').toHaveLength(largestOrderDeliveries);
+        expect(shown.filter((text) => !lines.has(text.trim())), 'each line names M and the recorded time').toEqual([]);
+        expect(await findInQueue(mApi, l.trackingNumber, 'MESSAGES'), 'L left Failed messages').toBeNull();
+        await expect(detail.statusChip('OUT_FOR_DELIVERY')).toBeVisible();
+        await detail.open(detail.history);
+        expect(await detail.history.innerText(), 'History is unchanged').toBe(historyBefore);
+        expect(orderVersion(l.trackingNumber), 'the version is unchanged').toBe(version);
+      });
+    });
+});
+
+test.describe('E2E-52-08 repeated notices: a stale page follows up occurrence 1 and occurrence 2 stays open', () => {
+  test('E2E-52-08 the stale page sends only occurrence 1; the newer failure reopens the alert; a reload follows up occurrence 2',
+    t5('@cross-41-52'), async ({ page, actors, api, playwright }) => {
+      test.setTimeout(240_000);
+      const env: FixtureEnv = { actors, api, playwright };
+      const admin = await actors('admin');
+      const products = await seedReviewProducts(admin, 'Message repeated');
+      const k = await registerThroughApi(api);
+      const r = await accountOrder(env, k, products);
+      const d = await deliveryPerson(api);
+      const m = await signedInModerator(page);
+      const mApi = await ApiSession.signIn(m);
+      await retriedOrder(mApi, r, d);
+      await awaitAllDeliveriesSent(r.trackingNumber, retriedOrderDeliveries, 15_000);
+      await seedDeliveryOutcome(r.trackingNumber, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'REJECTED', { occurrence: 1 });
+      const version = orderVersion(r.trackingNumber);
+      const ui = messageUi(page);
+      const detail = staffDetailUi(page);
+      const out = (occurrence: number): MessageTriple => ({ event: 'ORDER_OUT_FOR_DELIVERY', channel: 'SMS', occurrence });
+      const sent = (event: string, channel: 'SMS' | 'EMAIL', occurrence = 1): ExpectedMessage =>
+        ({ event, channel, occurrence, status: 'SENT', reason: null });
+      let historyBefore = '';
+
+      await test.step('M opens R: one open item, two Out for delivery SMS rows told apart by time, no number on screen', async () => {
+        const body = await openOrderWithMessages(page, r, false, [
+          sent('ORDER_PLACED', 'SMS'), sent('ORDER_PLACED', 'EMAIL'), sent('ORDER_CONFIRMED', 'EMAIL'),
+          { ...out(1), status: 'FAILED', reason: 'REFUSED', followedUp: 'none' }, sent('ORDER_OUT_FOR_DELIVERY', 'EMAIL'),
+          sent('ORDER_DELIVERY_FAILED', 'SMS'), sent('ORDER_DELIVERY_FAILED', 'EMAIL'),
+          sent('ORDER_OUT_FOR_DELIVERY', 'SMS', 2), sent('ORDER_OUT_FOR_DELIVERY', 'EMAIL', 2),
+        ]);
+        await expect(ui.alertMessage).toHaveText(looseText(customerMessagesCopy.singleAlert('ORDER_OUT_FOR_DELIVERY', 'SMS', r.mobile)));
+        await ui.open();
+        await expect(ui.row('ORDER_OUT_FOR_DELIVERY', 'SMS'), 'two Out for delivery SMS rows').toHaveCount(2);
+        await expect(ui.row('ORDER_DELIVERY_FAILED', 'SMS'), 'one Delivery failed SMS row').toHaveCount(1);
+        await ui.expectRow(itemOf(body, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 1));
+        await ui.expectRow(itemOf(body, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 2));
+        expect(/#\s*\d|occurrence/i.test(await ui.section.innerText()), 'no occurrence number on screen').toBe(false);
+        await detail.open(detail.history);
+        historyBefore = await detail.history.innerText();
+      });
+
+      await test.step('occurrence 2 fails later; the stale page sends only occurrence 1 and the answer reopens the alert', async () => {
+        await seedDeliveryOutcome(r.trackingNumber, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'REJECTED', { occurrence: 2 });
+        const { request, body } = await markFollowedUp(page, [out(1)]);
+        expect(request.postData(), 'the exact body')
+          .toBe('{"messages":[{"event":"ORDER_OUT_FOR_DELIVERY","channel":"SMS","occurrence":1}]}');
+        expect(itemOf(body, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 1).followedUp?.by, 'occurrence 1 followed up').toBe(m.username);
+        const second = itemOf(body, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 2);
+        expect([second.status, second.followedUp], 'occurrence 2 is open').toEqual(['FAILED', null]);
+        await expect(ui.alertMessage).toHaveText(looseText(customerMessagesCopy.singleAlert('ORDER_OUT_FOR_DELIVERY', 'SMS', r.mobile)));
+        await ui.open();
+        await expect(ui.row('ORDER_OUT_FOR_DELIVERY', 'SMS').filter({ hasText: /Followed up by/ }), 'one row followed up').toHaveCount(1);
+        const records = deliveryRowFingerprint(r.trackingNumber, { withFollowUp: true })
+          .filter((row) => row.followedUpAt !== null && row.followedUpAt !== undefined);
+        expect(records.map((row) => `${row.eventType}/${row.channel}`), 'one record: the occurrence 2 row has none')
+          .toEqual(['ORDER_OUT_FOR_DELIVERY/SMS']);
+        await queueHit(mApi, r.trackingNumber, 'MESSAGES');
+      });
+
+      await test.step('after a reload the second click names only occurrence 2; the alert goes and R leaves Failed messages', async () => {
+        await openOrderWithMessages(page, r, true);
+        await markFollowedUp(page, [out(2)]);
+        await expect(ui.alert, 'the alert disappears').toHaveCount(0);
+        const queue = queueUi(page);
+        await queue.open();
+        await queue.selectTab('MESSAGES');
+        expect(await findInQueue(mApi, r.trackingNumber, 'MESSAGES'), 'R left Failed messages').toBeNull();
+        await openOrderWithMessages(page, r);
+        await expect(detail.statusChip('OUT_FOR_DELIVERY')).toBeVisible();
+        await detail.open(detail.history);
+        expect(await detail.history.innerText(), 'History is unchanged').toBe(historyBefore);
+        expect(orderVersion(r.trackingNumber), 'the version is unchanged').toBe(version);
+      });
+    });
+});
+
+test.describe('E2E-52-09 Ticket 41 notices: labels and follow-up', () => {
+  test('E2E-52-09 Delivered, Delivery failed and Returned notices read with their labels and are followed up by occurrence 1',
+    t5('@cross-41-52'), async ({ page, actors, api, playwright }) => {
+      test.setTimeout(360_000);
+      const env: FixtureEnv = { actors, api, playwright };
+      const admin = await actors('admin');
+      const products = await seedReviewProducts(admin, 'Message outcomes');
+      const k = await registerThroughApi(api);
+      const [d1, f1, r1] = [await accountOrder(env, k, products), await accountOrder(env, k, products),
+        await accountOrder(env, k, products)];
+      const d = await deliveryPerson(api);
+      const m = await signedInModerator(page);
+      const mApi = await ApiSession.signIn(m);
+      await deliveredOrder(mApi, d1, d);
+      await failedOrder(mApi, f1, d);
+      await returnedOrder(mApi, r1, d);
+      await seedDeliveryOutcome(d1.trackingNumber, 'ORDER_DELIVERED', 'SMS', 'REJECTED');
+      await seedDeliveryOutcome(f1.trackingNumber, 'ORDER_DELIVERY_FAILED', 'EMAIL', 'PROVIDER_UNKNOWN');
+      await seedDeliveryOutcome(r1.trackingNumber, 'ORDER_RETURNED', 'SMS', 'LOCAL_FAILURE');
+      const ui = messageUi(page);
+      const detail = staffDetailUi(page);
+      const outcome = staffOutcomeUi(page);
+      const cases: { name: string; order: Placed; event: string; channel: 'SMS' | 'EMAIL'; status: MessageStatus;
+        reason: MessageReason | null; chip: StaffOrderStatus }[] = [
+        { name: 'D1', order: d1, event: 'ORDER_DELIVERED', channel: 'SMS', status: 'FAILED', reason: 'REFUSED', chip: 'DELIVERED' },
+        { name: 'F1', order: f1, event: 'ORDER_DELIVERY_FAILED', channel: 'EMAIL', status: 'UNCERTAIN', reason: null,
+          chip: 'FAILED_DELIVERY' },
+        { name: 'R1', order: r1, event: 'ORDER_RETURNED', channel: 'SMS', status: 'FAILED', reason: 'NOT_SENT', chip: 'RETURNED' },
+      ];
+
+      for (const { name, order, event, channel, status, reason, chip } of cases) {
+        await test.step(`${name}: the alert and row read with the Ticket 41 label; one triple followed up; it leaves the tab`, async () => {
+          const version = orderVersion(order.trackingNumber);
+          const body = await expectMessageResponse(await openFromFailedMessages(page, order));
+          await expect(ui.alertMessage).toHaveText(looseText(customerMessagesCopy.singleAlert(event, channel, order.mobile,
+            status === 'UNCERTAIN' ? 'UNCERTAIN' : 'FAILED')));
+          await ui.open();
+          const prefix = [customerMessagesCopy.eventLabel(event), customerMessagesCopy.channelLabel(channel), statusLabels[status],
+            ...(reason === null ? [] : [reasonLabels[reason]])].join(' ');
+          expect((await ui.rowText(event, channel)).startsWith(plainRowText(prefix)), 'the row begins with its labels').toBe(true);
+          await ui.expectRow(itemOf(body, event, channel));
+          await expect(detail.statusChip(chip)).toBeVisible();
+          if (chip === 'FAILED_DELIVERY') {
+            await expect(outcome.arrangeRetry, 'Arrange retry is offered').toBeVisible();
+            await expect(outcome.recordReturn, 'Record return is offered').toBeVisible();
+          }
+          await markFollowedUp(page, [{ event, channel, occurrence: 1 }]);
+          await expect(ui.alert, 'the alert disappears').toHaveCount(0);
+          await ui.open();
+          await expect(ui.row(event, channel)).toContainText('Followed up by');
+          await openOrderWithMessages(page, order, true);
+          await expect(ui.alert, 'no alert after a reload').toHaveCount(0);
+          await expect(detail.statusChip(chip), 'the status is unchanged').toBeVisible();
+          if (chip === 'FAILED_DELIVERY') {
+            await expect(outcome.arrangeRetry, 'Arrange retry is still offered').toBeVisible();
+            await expect(outcome.recordReturn, 'Record return is still offered').toBeVisible();
+            await queueHit(mApi, order.trackingNumber, 'FAILED_DELIVERY');
+          }
+          expect(await findInQueue(mApi, order.trackingNumber, 'MESSAGES'), `${name} left Failed messages`).toBeNull();
+          expect(orderVersion(order.trackingNumber), 'the version is unchanged').toBe(version);
+        });
       }
     });
 });

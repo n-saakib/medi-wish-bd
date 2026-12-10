@@ -6,8 +6,9 @@ import { expectTargets, horizontalOverflow, test } from './cartSupport';
 import { confirmOrder, deliveryPerson } from './dispatchSupport';
 import { seedReviewProducts } from './manualReviewSupport';
 import {
-  accountOrder, awaitSent, customerMessagesCopy, dispatchOrder, expectMessageResponse, followUpResponseWhere,
-  isFollowUpRequest, itemOf, looseText, messageResponseWhere, messageUi, openOrderWithMessages, seedDeliveryOutcome, type MessageBody,
+  accountOrder, awaitAllDeliveriesSent, awaitSent, customerMessagesCopy, dispatchOrder, expectMessageResponse,
+  followUpResponseWhere, isFollowUpRequest, itemOf, looseText, messageResponseWhere, messageUi, openOrderWithMessages,
+  retriedOrder, retriedOrderDeliveries, seedDeliveryOutcome, type MessageBody,
 } from './notificationFailuresSupport';
 import { accentColour } from './profileSupport';
 import { queueUi, signInFor, staffOrderRoutes } from './staffOrdersSupport';
@@ -19,11 +20,12 @@ import { apiUrl, frontendUrl } from './testApi';
  * followed up, the Customer messages disclosure), an alert with an accessible name that is announced politely without
  * taking focus, **Mark followed up** disabled while saving, focus on the Customer messages summary afterwards, rows
  * as text, 44 px targets, the amber focus ring, no horizontal overflow at 375 and 1280 px (the list, the detail of the
- * five-message Order F5 with its rows expanded, the error state, the "Followed up by" line and the empty tab), and the
- * fixed past time `2026-01-01T18:30:00Z` shown as the next Dhaka day. The strings are unit-checked against `en.json`.
+ * five-message Order F5 with its rows expanded, the nine-message Order R of Ticket 41 with the longest label "Delivery
+ * failed", the error state, the "Followed up by" line and the empty tab), and the fixed past time
+ * `2026-01-01T18:30:00Z` shown as the next Dhaka day. The strings come from `en.json` and are unit-checked there.
  *
  * Written test-first on 2026-12-10. Before the feature it fails at its first positive control: the staff queue has no
- * **Failed messages** tab to Tab to.
+ * **Failed messages** tab to Tab to. Amended the same day after Ticket 41: Order R's layout and the `@cross-41-52` tag.
  */
 const widths = [375, 1280] as const;
 const pastInstant = '2026-01-01T18:30:00Z';
@@ -51,7 +53,7 @@ async function failNext(page: Page, matches: (url: URL, method: string) => boole
 
 test.describe('E2E-52-21 keyboard, labels and layouts', () => {
   test('E2E-52-21 follow-up works by keyboard with an announced alert, 44 px targets and no overflow at 375 and 1280 px',
-    { tag: ['@t52', '@t52-T7', '@a11y', '@compat'] }, async ({ page, actors, api, playwright }) => {
+    { tag: ['@t52', '@t52-T7', '@a11y', '@compat', '@cross-41-52'] }, async ({ page, actors, api, playwright }) => {
       test.setTimeout(540_000);
       const admin = await actors('admin');
       const products = await seedReviewProducts(admin, 'Message access');
@@ -70,6 +72,11 @@ test.describe('E2E-52-21 keyboard, labels and layouts', () => {
       await seedDeliveryOutcome(f5.trackingNumber, 'ORDER_PLACED', 'EMAIL', 'PROVIDER_UNKNOWN');
       await seedDeliveryOutcome(f5.trackingNumber, 'ORDER_CONFIRMED', 'EMAIL', 'RETRYING');
       await seedDeliveryOutcome(f5.trackingNumber, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'LOCAL_FAILURE');
+      // Order R (Ticket 41): one failed attempt and a retry, nine messages, with its own delivery person.
+      const r = await accountOrder({ actors, api, playwright }, k, products);
+      await retriedOrder(mApi, r, await deliveryPerson(api));
+      await awaitAllDeliveriesSent(r.trackingNumber, retriedOrderDeliveries, 15_000);
+      await seedDeliveryOutcome(r.trackingNumber, 'ORDER_DELIVERY_FAILED', 'SMS', 'REJECTED');
       const ui = messageUi(page);
       const queue = queueUi(page);
       await page.setViewportSize({ width: 375, height: 812 });
@@ -126,6 +133,21 @@ test.describe('E2E-52-21 keyboard, labels and layouts', () => {
         await expectNoOverflow(page, 'the Failed messages list at 1280 px');
         await openOrderWithMessages(page, f5);
         await page.setViewportSize({ width: 375, height: 812 });
+      });
+
+      await test.step('Order R: nine rows incl. "Delivery failed" have no overflow at 375 and 1280 px', async () => {
+        const read = await openOrderWithMessages(page, r);
+        expect(read.totalItems, 'Order R has nine messages').toBe(retriedOrderDeliveries);
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 812 });
+          await ui.open();
+          await expect(ui.rows).toHaveCount(retriedOrderDeliveries);
+          await expect(ui.row('ORDER_DELIVERY_FAILED', 'SMS')).toBeVisible();
+          await ui.expectRow(itemOf(read, 'ORDER_DELIVERY_FAILED', 'SMS'));
+          await expectNoOverflow(page, `the detail of Order R at ${width} px`);
+        }
+        await page.setViewportSize({ width: 375, height: 812 });
+        await openOrderWithMessages(page, f5);
       });
 
       await test.step('a failed messages read shows Try again: 44 px target, no overflow, at both widths', async () => {

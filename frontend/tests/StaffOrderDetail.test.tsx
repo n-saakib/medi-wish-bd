@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
+import { createTranslator } from 'next-intl';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import messages from '../messages/en.json';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -342,8 +344,9 @@ describe('Guest password section on the Order details (Ticket 45)', () => {
 });
 
 describe('Customer messages on the Order details (Ticket 52)', () => {
-  const failedMessage = { event: 'ORDER_PLACED', channel: 'SMS', status: 'FAILED', reason: 'RETRIES_USED', attempts: 5,
-    updatedAt: '2026-12-10T08:31:45Z', followedUp: null };
+  const copy = createTranslator({ locale: 'en', messages, namespace: 'customerMessages' });
+  const failedMessage = { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1, status: 'FAILED', reason: 'RETRIES_USED',
+    attempts: 5, updatedAt: '2026-12-10T08:31:45Z', followedUp: null };
   const withMessages = (...items: unknown[]) => () => Response.json({ items, totalItems: items.length });
   const detail = () => Response.json(order);
 
@@ -352,11 +355,18 @@ describe('Customer messages on the Order details (Ticket 52)', () => {
     expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
     expect(messageRequests).toEqual([`${detailPath}/customer-messages`]);
     expect(requiredElement(view, '[data-testid="customer-messages-alert-message"]').textContent)
-      .toBe(`“Order placed” SMS wasn’t delivered. Call the customer on ${order.delivery.mobile} to follow up. `
-        + 'The Order itself is unchanged.');
+      .toBe(copy('alertSingle', { event: copy('events.ORDER_PLACED'), channel: copy('channels.SMS'), kind: 'failed',
+        mobile: order.delivery.mobile }));
     expect([...view.querySelectorAll('summary')].map((summary) => summary.textContent))
       .toEqual(['Delivery details', 'Payment', 'Customer messages', 'History']);
     expect(buttons(view)).toEqual(['Confirm order', 'Mark followed up', 'Cancel', 'Confirm order']);
+  });
+
+  it('counts repeated Out-for-delivery failures of one channel as separate open messages', async () => {
+    const out = { ...failedMessage, event: 'ORDER_OUT_FOR_DELIVERY', reason: 'REFUSED', attempts: 1 };
+    const { view } = await mount(order.id, detail, withMessages({ ...out, occurrence: 2 }, out));
+    expect(requiredElement(view, '[data-testid="customer-messages-alert-message"]').textContent)
+      .toBe(copy('alertMany', { count: 2, kind: 'failed', mobile: order.delivery.mobile }));
   });
 
   it('reads the messages again when the Order version changes', async () => {

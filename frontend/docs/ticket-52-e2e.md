@@ -8,8 +8,8 @@ Show failed customer notifications in staff Order workflows. Worktree `worktrees
 
 | Case | Spec | Proves |
 | --- | --- | --- |
-| API-52-01 to API-52-04 | [`notificationFailuresApi.spec.ts`](tests/browser/notificationFailuresApi.spec.ts.md) | read and list shapes, refusals without leaks, no mutation or payload, the Bearer-only acknowledge on the packaged jar (Chrome only) |
-| E2E-52-01 to E2E-52-06 | [`notificationFailuresPages.spec.ts`](tests/browser/notificationFailuresPages.spec.ts.md) | the Failed messages tab, alert and section; a failed read with Try again; pending, uncertain, no-contact and other events; the optional real retry (E2E-52-04); wrong actors; Mark followed up |
+| API-52-01 to API-52-05 | [`notificationFailuresApi.spec.ts`](tests/browser/notificationFailuresApi.spec.ts.md) | read and list shapes, refusals without leaks, no mutation or payload, the Bearer-only acknowledge and (after Ticket 41) the 200-triple and 16 KiB follow-up bounds on the packaged jar (Chrome only) |
+| E2E-52-01 to E2E-52-09 | [`notificationFailuresPages.spec.ts`](tests/browser/notificationFailuresPages.spec.ts.md) | the Failed messages tab, alert and section; a failed read with Try again; pending, uncertain, no-contact and other events; the optional real retry (E2E-52-04); wrong actors; Mark followed up; after Ticket 41 the largest Order in two clicks (07), repeated notices per occurrence (08) and the Delivered, Delivery failed and Returned notices (09) |
 | E2E-52-11 to E2E-52-14 | [`notificationFailuresRegression.spec.ts`](tests/browser/notificationFailuresRegression.spec.ts.md) | no replay control or payload; private data out of every client and log surface; freshness across a refresh and a version change; a demoted Moderator |
 | E2E-52-20 | [`notificationFailuresSmoke.spec.ts`](tests/browser/notificationFailuresSmoke.spec.ts.md) | smoke (Sanity) |
 | E2E-52-21 | [`notificationFailuresA11y.spec.ts`](tests/browser/notificationFailuresA11y.spec.ts.md) | keyboard, a named polite alert, 44 px targets, 375/1280 px |
@@ -17,6 +17,10 @@ Show failed customer notifications in staff Order workflows. Worktree `worktrees
 | N-52-01 | [`notificationFailures.integration.test.ts`](tests/notificationFailures.integration.test.ts.md) | both halves of the failure path under the harness |
 
 Helpers: [`notificationFailuresSupport.ts`](tests/browser/notificationFailuresSupport.ts.md) and [`notificationFailureSeeds.ts`](tests/browser/notificationFailureSeeds.ts.md), unit-checked by [`notificationFailuresSupport.test.ts`](tests/notificationFailuresSupport.test.ts.md) and [`notificationFailureSeeds.test.ts`](tests/notificationFailureSeeds.test.ts.md). Edited for Ticket 52: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Failed messages tab), [`apiSession.ts`](tests/browser/apiSession.ts.md) (`PATCH` and `DELETE`), and the Ticket 34 and 37 private-data checks ([`staffOrdersRegression.spec.ts`](tests/browser/staffOrdersRegression.spec.ts.md), [`manualReviewRegression.spec.ts`](tests/browser/manualReviewRegression.spec.ts.md)), which now allow the customer-messages path as an Order id segment.
+
+## Ticket 41 amendment (2026-12-10): runs pending
+
+The test support and specs were amended after Ticket 41 (triples with `occurrence`, seven event types, Orders R and L, API-52-05, E2E-52-07…09, the scoped E2E-52-11 and Order R in E2E-52-21). Only the static and unit checks have run: `npx tsc --noEmit` and `npx eslint tests --max-warnings 0` clean, and `npx vitest run --project unit tests/notificationFailuresSupport.test.ts tests/notificationFailureSeeds.test.ts tests/staffOrdersSupport.test.ts` 3 files, 121 tests passed. The amendment's browser, API and Node integration runs are **pending**: the backend jar is being rebuilt for the amended contract, so no run is recorded for the amended specs. The verification record below predates the amendment.
 
 ## Verification (2026-12-10)
 

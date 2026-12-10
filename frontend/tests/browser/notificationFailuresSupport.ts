@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   expect, type APIRequest, type APIRequestContext, type APIResponse, type Locator, type Page, type Request, type Response,
 } from '@playwright/test';
+import { createTranslator } from 'next-intl';
 import { formatDateTime, type RequestMatch } from './accountRecoverySupport';
 import type { ApiSession } from './apiSession';
 import type { ActorKind, ApiActor as CatalogActor } from './catalogSupport';
@@ -12,6 +15,7 @@ import {
   flaggedOrder, guestReviewOrder, plainOrder, reviewApi, seedReviewProducts, syntheticReason, type FixtureOrder,
   type ReviewProducts,
 } from './manualReviewSupport';
+import { failedOrder, outcomeApi, outOrder, type OutcomeOrder } from './deliveryOutcomeSupport';
 import { awaitDeliveryState, type CapturedMessage, type NotificationChannel } from './notificationStatus';
 import { seedDeliveryOutcome } from './notificationFailureSeeds';
 import { orderVersion, signInFor, staffDetailResponseWhere, staffOrderRoutes, staffOrdersCopy, storedOrderOf } from './staffOrdersSupport';
@@ -19,7 +23,8 @@ import { registerThroughApi, type Customer } from './support';
 import { apiUrl } from './testApi';
 
 export {
-  deliveryRowFingerprint, markDeliverySent, seedDeliveryOutcome, withCaptureUnavailable,
+  awaitAllDeliveriesSent, deliveryRowFingerprint, markDeliverySent, seedAllDeliveryOutcomes, seedDeliveryOutcome,
+  withCaptureUnavailable,
   type DeliveryRowFingerprint, type SeedOptions, type SeedOutcome,
 } from './notificationFailureSeeds';
 
@@ -29,9 +34,13 @@ export {
  * English copy, a strict body check, the follow-up API client, request matchers and the page object the specs share.
  * Not a spec. No helper prints a Tracking Number, id, mobile, email or message text; assertion messages name steps.
  *
- * Copy is test-owned and hard-coded: the T3 strings are not in `messages/en.json` yet. Every string here is pinned in
- * the implementation plan (section 8, "Pinned UI copy"), as is the alert sentence's test id. The `en.json`
- * cross-check in `notificationFailuresSupport.test.ts` fails until T3 adds the strings.
+ * Copy is read from `messages/en.json` (namespace `customerMessages`, typographic apostrophes) and formatted with
+ * next-intl's ICU translator, so the expected sentences are the page's own; the strings are pinned in the
+ * implementation plan (section 8, "Pinned UI copy"), as is the alert sentence's test id.
+ *
+ * Since Ticket 41 (amended 2026-12-10) an Order may hold several `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`
+ * events: every item carries `occurrence`, the follow-up names `(event, channel, occurrence)` triples, a read holds at
+ * most 397 items and one follow-up at most 200 triples.
  */
 
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
@@ -44,84 +53,109 @@ export const failedListQuery = (page = 0) => `?messages=FAILED&page=${page}`;
 export const replayPaths = (orderId: string) => ['resend', 'retry', 'replay', 'send']
   .map((name) => `${customerMessagesPath(orderId)}/${name}`);
 
-export const messageEvents = ['ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY'] as const;
+/** The seven event types the follow-up accepts (Ticket 41 added the last three). */
+export const messageEvents = [
+  'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
+  'ORDER_RETURNED',
+] as const;
 export type MessageEvent = typeof messageEvents[number];
 export const messageChannels = ['SMS', 'EMAIL'] as const;
 export const messageStatuses = ['PENDING', 'SENT', 'FAILED', 'UNCERTAIN'] as const;
 export type MessageStatus = typeof messageStatuses[number];
 export const messageReasons = ['NO_CONTACT', 'REFUSED', 'RETRIES_USED', 'NOT_SENT'] as const;
 export type MessageReason = typeof messageReasons[number];
-/** The most items one read can carry (4 event types × 2 channels). */
-export const maxMessageItems = 8;
+/**
+ * The most items one read can carry: the largest reachable Order (Order L: 200 History entries, 199 events) has
+ * 2 × (1 placed + 99 out + 98 failed) + 1 confirmed = 397 (implementation plan 4.2 "Bounds").
+ */
+export const maxMessageItems = 397;
+/** The client's byte bound for one read. */
+export const maxMessagesBytes = 256 * 1024;
+/** The highest `occurrence` the client and the follow-up accept. */
+export const maxOccurrence = 200;
+/** The most triples one follow-up may name (inside the shared 16 KiB body limit). */
+export const maxFollowUpMessages = 200;
+/** The shared post-authorization body limit of staff commands. */
+export const followUpBodyLimitBytes = 16 * 1024;
 
-export const messageItemKeys = ['attempts', 'channel', 'event', 'followedUp', 'reason', 'status', 'updatedAt'];
+export const messageItemKeys = ['attempts', 'channel', 'event', 'followedUp', 'occurrence', 'reason', 'status', 'updatedAt'];
 export const messageBodyKeys = ['items', 'totalItems'];
 export const followedUpKeys = ['at', 'by'];
 
 /** Keys no customer-messages answer may carry anywhere (no payload, recipient, state machine or user id). */
 export const forbiddenMessageKeys = [
   'text', 'body', 'subject', 'recipient', 'email', 'mobile', 'dedupeKey', 'providerResponse', 'payload', 'id',
-  'deliveryId', 'eventId', 'state', 'outcome', 'nextAttemptAt', 'claimedUntil', 'password',
+  'deliveryId', 'eventId', 'state', 'outcome', 'nextAttemptAt', 'claimedUntil', 'password', 'note',
 ] as const;
 
 export type MessageItem = {
-  event: string; channel: NotificationChannel | null; status: MessageStatus; reason: MessageReason | null;
-  attempts: number; updatedAt: string; followedUp: { by: string | null; at: string } | null;
+  event: string; channel: NotificationChannel | null; occurrence: number; status: MessageStatus;
+  reason: MessageReason | null; attempts: number; updatedAt: string; followedUp: { by: string | null; at: string } | null;
 };
 export type MessageBody = { items: MessageItem[]; totalItems: number };
-/** One `{event, channel}` pair of the follow-up request. */
-export type MessagePair = { event: string; channel: NotificationChannel };
+/** One `{event, channel, occurrence}` triple of the follow-up request. */
+export type MessageTriple = { event: string; channel: NotificationChannel; occurrence: number };
 
-/** What a case expects of one item; unlisted fields are only checked against the contract. */
+/**
+ * What a case expects of one item; unlisted fields are only checked against the contract. `occurrence` defaults to 1
+ * (every type but Ticket 41's repeated two occurs at most once).
+ */
 export type ExpectedMessage = {
-  event: string; channel: NotificationChannel | null; status: MessageStatus; reason?: MessageReason | null;
-  attempts?: number; followedUp?: 'none' | { by: string };
+  event: string; channel: NotificationChannel | null; occurrence?: number; status: MessageStatus;
+  reason?: MessageReason | null; attempts?: number; followedUp?: 'none' | { by: string };
 };
 
 // ───────────────────────────────────────────── Copy ─────────────────────────────────────────────
 
-export const eventLabels: Record<MessageEvent, string> = {
-  ORDER_PLACED: 'Order placed', ORDER_CONFIRMED: 'Order confirmed', ORDER_REJECTED: 'Order rejected',
-  ORDER_OUT_FOR_DELIVERY: 'Out for delivery',
+const englishMessages = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../messages/en.json'), 'utf8')) as {
+  customerMessages: Record<string, string | Record<string, string>>;
 };
+/**
+ * next-intl's translator over the `customerMessages` namespace of `messages/en.json`: the page's own copy. Typed by key
+ * string only (the keys are checked at run time: a missing one throws in `createTranslator`'s default `onError`).
+ */
+const translate = createTranslator({
+  locale: 'en', messages: { customerMessages: englishMessages.customerMessages }, namespace: 'customerMessages',
+  onError: (error) => { throw error; },
+}) as unknown as (key: string, values?: Record<string, string | number>) => string;
+
+export const eventLabels = Object.fromEntries(messageEvents.map((event) => [event, translate(`events.${event}`)])) as
+  Record<MessageEvent, string>;
 /** The label of an event type this client does not know (the read's `event` is an open string). */
-export const otherEventLabel = 'Customer message';
-export const channelLabels: Record<NotificationChannel, string> = { SMS: 'SMS', EMAIL: 'Email' };
-export const statusLabels: Record<MessageStatus, string> = {
-  PENDING: 'Sending', SENT: 'Sent', FAILED: 'Not delivered', UNCERTAIN: 'May not have arrived',
-};
-export const reasonLabels: Record<MessageReason, string> = {
-  NO_CONTACT: 'No email on file',
-  REFUSED: 'Refused by the provider — check the contact details',
-  RETRIES_USED: 'Couldn\'t be sent after retries',
-  NOT_SENT: 'Couldn\'t be sent',
-};
+export const otherEventLabel = translate('events.other');
+export const channelLabels: Record<NotificationChannel, string> = { SMS: translate('channels.SMS'), EMAIL: translate('channels.EMAIL') };
+export const statusLabels = Object.fromEntries(messageStatuses.map((status) => [status, translate(`status.${status}`)])) as
+  Record<MessageStatus, string>;
+export const reasonLabels = Object.fromEntries(messageReasons.map((reason) => [reason, translate(`reasons.${reason}`)])) as
+  Record<MessageReason, string>;
+
+const eventLabel = (event: string) => eventLabels[event as MessageEvent] ?? otherEventLabel;
+const alertKind = (uncertain: boolean) => uncertain ? 'uncertain' : 'failed';
 
 /** `staffOrders.tabs/caption/empty.MESSAGES` come from `staffOrdersSupport`; the section and alert strings are here. */
 export const customerMessagesCopy = {
   tab: staffOrdersCopy.tabs.MESSAGES,
   caption: staffOrdersCopy.caption.MESSAGES,
   empty: staffOrdersCopy.empty.MESSAGES,
-  section: 'Customer messages',
-  markFollowedUp: 'Mark followed up',
-  saveFailed: 'Couldn\'t save. Try again.',
-  loadFailed: 'Couldn\'t load customer messages.',
-  loading: 'Loading customer messages…',
-  retry: 'Try again',
-  unchanged: 'The Order itself is unchanged.',
-  formerStaff: 'a former staff member',
-  eventLabel: (event: string) => eventLabels[event as MessageEvent] ?? otherEventLabel,
+  section: translate('section'),
+  markFollowedUp: translate('markFollowedUp'),
+  saveFailed: translate('saveFailed'),
+  loadFailed: translate('loadFailed'),
+  loading: translate('loading'),
+  retry: translate('retry'),
+  /** The alert's last sentence. */
+  unchanged: translate('alertMany', { count: 2, kind: 'failed', mobile: '-' }).split('. ').at(-1) as string,
+  formerStaff: translate('formerStaff'),
+  eventLabel,
   channelLabel: (channel: NotificationChannel) => channelLabels[channel],
-  tries: (attempts: number) => `${attempts} ${attempts === 1 ? 'try' : 'tries'}`,
-  /** One open message: “Order placed” SMS wasn't delivered. Call the customer on 017… to follow up. … */
+  tries: (attempts: number) => translate('attempts', { count: attempts }),
+  /** One open message: “Order placed” SMS wasn’t delivered. Call the customer on 017… to follow up. … */
   singleAlert: (event: string, channel: NotificationChannel, mobile: string, status: 'FAILED' | 'UNCERTAIN' = 'FAILED') =>
-    `“${customerMessagesCopy.eventLabel(event)}” ${channelLabels[channel]} ${status === 'FAILED' ? 'wasn\'t delivered' : 'may not have arrived'}.`
-    + ` Call the customer on ${mobile} to follow up. ${customerMessagesCopy.unchanged}`,
-  /** Several open messages. */
+    translate('alertSingle', { event: eventLabel(event), channel: channelLabels[channel], kind: alertKind(status === 'UNCERTAIN'), mobile }),
+  /** Several open messages (`count` counts open items, so two failed Out-for-delivery SMS count 2). */
   pluralAlert: (count: number, mobile: string, uncertainOnly = false) =>
-    `${count} customer messages ${uncertainOnly ? 'may not have arrived' : 'weren\'t delivered'}.`
-    + ` Call the customer on ${mobile} to follow up. ${customerMessagesCopy.unchanged}`,
-  followedUp: (by: string | null, time: string) => `Followed up by ${by ?? customerMessagesCopy.formerStaff}, ${time}`,
+    translate('alertMany', { count, kind: alertKind(uncertainOnly), mobile }),
+  followedUp: (by: string | null, time: string) => translate('followedUp', { by: by ?? translate('formerStaff'), time }),
   /** The time column for an item, as Ticket 37's History formats it (Asia/Dhaka). */
   time: (instant: string) => formatDateTime(instant),
 } as const;
@@ -130,6 +164,14 @@ export const customerMessagesCopy = {
 export function looseText(text: string, anchored = true): RegExp {
   const escaped = text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&').replace(/[’']/g, '[\'’]').replace(/[“”"]/g, '["“”]');
   return new RegExp(anchored ? `^${escaped}$` : escaped);
+}
+
+/**
+ * A case-sensitive pattern for a row that starts `{event label} · {channel label} ·`, with any whitespace. Pure.
+ */
+export function rowStart(eventLabel: string, channelLabel: string): RegExp {
+  const escape = (text: string) => text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+  return new RegExp(`^\\s*${escape(eventLabel)}\\s*·\\s*${escape(channelLabel)}\\s*·`);
 }
 
 /** Text with whitespace collapsed and `·`/`•` separators turned into single spaces, for row comparisons. */
@@ -175,26 +217,38 @@ export function microsecondInstant(value: string): string {
   return `${match[1]}.${(match[2] ?? '').padEnd(6, '0')}Z`;
 }
 
-/** The `{event, channel}` key of an item or pair, for set comparisons. */
-export const pairKey = (item: { event: string; channel: string | null }) => `${item.event}/${item.channel ?? '-'}`;
+/**
+ * The `event/channel#occurrence` key of an item, triple or expectation, for set comparisons (`-` for a queued event's
+ * null channel; occurrence 1 when an expectation leaves it out).
+ */
+export const messageKey = (item: { event: string; channel: string | null; occurrence?: number }) =>
+  `${item.event}/${item.channel ?? '-'}#${item.occurrence ?? 1}`;
 
 /** `FAILED` or `UNCERTAIN` and not followed up: what the alert and the Failed messages tab count. */
 export const isOpenMessage = (item: MessageItem) => (item.status === 'FAILED' || item.status === 'UNCERTAIN')
   && item.followedUp === null;
 
-/** The `{event, channel}` pairs of every open item: what **Mark followed up** sends. Items without a channel never are. */
-export function openPairs(items: MessageItem[]): MessagePair[] {
-  return items.filter((item) => isOpenMessage(item) && item.channel !== null)
-    .map((item) => ({ event: item.event, channel: item.channel as NotificationChannel }));
+/** The triple of an item (it must have a channel). */
+export const tripleOf = (item: MessageItem): MessageTriple =>
+  ({ event: item.event, channel: item.channel as NotificationChannel, occurrence: item.occurrence });
+
+/**
+ * What one **Mark followed up** sends (implementation plan D14): the `{event, channel, occurrence}` of the first
+ * `maxFollowUpMessages` open items of a known event type, in the order received (the server's display order, never
+ * re-sorted). An open item of an unknown type stays open and is never sent. Pure.
+ */
+export function openTriples(items: MessageItem[]): MessageTriple[] {
+  return items.filter((item) => isOpenMessage(item) && item.channel !== null
+    && (messageEvents as readonly string[]).includes(item.event)).slice(0, maxFollowUpMessages).map(tripleOf);
 }
 
 /**
  * Asserts a customer-messages body of implementation plan 4.2 and returns it typed: exactly `items` and `totalItems`
- * (`totalItems === items.length ≤ 8`), each item exactly `event`, `channel`, `status`, `reason`, `attempts`,
- * `updatedAt`, `followedUp`; known enums, a reason only on `FAILED`, a null channel only for a queued event
- * (`PENDING`, 0 attempts), UTC instants newest first, `followedUp` null or exactly `{by, at}`, and none of
- * `forbiddenMessageKeys` anywhere. With `expected`, the items are exactly those `{event, channel}` pairs (order does
- * not matter) with the given fields. Pure.
+ * (`totalItems === items.length ≤ 397`), each item exactly `event`, `channel`, `occurrence`, `status`, `reason`,
+ * `attempts`, `updatedAt`, `followedUp`; `occurrence` an integer 1–200 and `(event, channel, occurrence)` unique; known
+ * enums, a reason only on `FAILED`, a null channel only for a queued event (`PENDING`, 0 attempts), UTC instants newest
+ * first, `followedUp` null or exactly `{by, at}`, and none of `forbiddenMessageKeys` anywhere. With `expected`, the
+ * items are exactly those triples (order does not matter) with the given fields. Pure.
  */
 export function expectMessageStatus(body: unknown, expected?: ExpectedMessage[]): MessageBody {
   expect(isRecord(body), 'the body is a JSON object').toBe(true);
@@ -202,13 +256,15 @@ export function expectMessageStatus(body: unknown, expected?: ExpectedMessage[])
   const view = body as MessageBody;
   expect(Array.isArray(view.items), 'items is an array').toBe(true);
   expect(view.totalItems, 'totalItems equals the item count').toBe(view.items.length);
-  expect(view.items.length, 'at most one item per event and channel').toBeLessThanOrEqual(maxMessageItems);
+  expect(view.items.length, 'at most the largest reachable Order\'s items').toBeLessThanOrEqual(maxMessageItems);
   for (const [index, item] of view.items.entries()) {
     const what = `item ${index}`;
     expect(isRecord(item), `${what} is an object`).toBe(true);
     expect(Object.keys(item).sort(), `${what} keys`).toEqual(messageItemKeys);
     expect(typeof item.event === 'string' && item.event.length > 0, `${what} event is a non-empty string`).toBe(true);
     expect(item.channel === null || messageChannels.includes(item.channel), `${what} channel`).toBe(true);
+    expect(Number.isInteger(item.occurrence) && item.occurrence >= 1 && item.occurrence <= maxOccurrence,
+      `${what} occurrence is an integer from 1 to ${maxOccurrence}`).toBe(true);
     expect(messageStatuses.includes(item.status), `${what} status`).toBe(true);
     expect(item.reason === null || messageReasons.includes(item.reason), `${what} reason`).toBe(true);
     expect((item.reason === null) || item.status === 'FAILED', `${what} has a reason only when Not delivered`).toBe(true);
@@ -228,18 +284,21 @@ export function expectMessageStatus(body: unknown, expected?: ExpectedMessage[])
         `${what} updatedAt follows item ${index - 1} (newest first)`).toBe(true);
     }
   }
+  expect(new Set(view.items.map(messageKey)).size, '(event, channel, occurrence) is unique').toBe(view.items.length);
   const found = keysDeep(body).filter((key) => (forbiddenMessageKeys as readonly string[]).includes(key));
   expect(found, 'no payload, recipient, state-machine or id field').toEqual([]);
   if (expected !== undefined) {
-    expect(view.items.map(pairKey).sort(), 'the items are exactly the expected pairs').toEqual(expected.map(pairKey).sort());
+    expect(view.items.map(messageKey).sort(), 'the items are exactly the expected triples')
+      .toEqual(expected.map(messageKey).sort());
     for (const want of expected) {
-      const item = view.items.find((candidate) => pairKey(candidate) === pairKey(want))!;
-      expect(item.status, `${pairKey(want)} status`).toBe(want.status);
-      if (want.reason !== undefined) expect(item.reason, `${pairKey(want)} reason`).toBe(want.reason);
-      if (want.attempts !== undefined) expect(item.attempts, `${pairKey(want)} attempts`).toBe(want.attempts);
-      if (want.followedUp === 'none') expect(item.followedUp, `${pairKey(want)} is not followed up`).toBeNull();
+      const key = messageKey(want);
+      const item = view.items.find((candidate) => messageKey(candidate) === key)!;
+      expect(item.status, `${key} status`).toBe(want.status);
+      if (want.reason !== undefined) expect(item.reason, `${key} reason`).toBe(want.reason);
+      if (want.attempts !== undefined) expect(item.attempts, `${key} attempts`).toBe(want.attempts);
+      if (want.followedUp === 'none') expect(item.followedUp, `${key} is not followed up`).toBeNull();
       else if (want.followedUp !== undefined) {
-        expect(item.followedUp?.by, `${pairKey(want)} followed up by`).toBe(want.followedUp.by);
+        expect(item.followedUp?.by, `${key} followed up by`).toBe(want.followedUp.by);
       }
     }
   }
@@ -279,6 +338,11 @@ export function forbiddenMessageText(captures: CapturedMessage[], options: { wit
 
 const json = { 'Content-Type': 'application/json' };
 
+/** The follow-up JSON body `{"messages":[{event, channel, occurrence}, …]}`, keys in that order and nothing else. Pure. */
+export function followUpBody(triples: MessageTriple[]): string {
+  return JSON.stringify({ messages: triples.map(({ event, channel, occurrence }) => ({ event, channel, occurrence })) });
+}
+
 /**
  * The customer-messages routes over `session`; every command is Bearer only (no CSRF header, no cookie needed). Each
  * returns the raw response.
@@ -287,8 +351,8 @@ export function messagesApi(session: ApiSession) {
   return {
     messages: (orderId: string) => session.call('GET', customerMessagesPath(orderId)),
     affected: (page = 0) => session.call('GET', `${staffOrderRoutes.queue}${failedListQuery(page)}`),
-    followUp: (orderId: string, pairs: MessagePair[]) => session.call('POST', followUpPath(orderId),
-      { data: JSON.stringify({ messages: pairs }), headers: json }),
+    followUp: (orderId: string, triples: MessageTriple[]) => session.call('POST', followUpPath(orderId),
+      { data: followUpBody(triples), headers: json }),
     raw: (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS', path: string, data?: string, headers: Record<string, string> = {},
       token?: string | null) => session.call(method, path, { data, headers, ...(token === undefined ? {} : { token }) }),
   };
@@ -308,13 +372,13 @@ export async function failedListTrackingNumbers(session: ApiSession): Promise<st
 }
 
 /**
- * Acknowledges `messages` (default: the open pairs of a fresh read) as `session`, Bearer only; returns the raw
- * response so a refusal can be asserted too.
+ * Acknowledges `messages` (default: the open triples of a fresh read, at most the first 200, as the page sends them)
+ * as `session`, Bearer only; returns the raw response so a refusal can be asserted too.
  */
-export async function acknowledge(session: ApiSession, orderId: string, messages?: MessagePair[]): Promise<APIResponse> {
+export async function acknowledge(session: ApiSession, orderId: string, messages?: MessageTriple[]): Promise<APIResponse> {
   const api = messagesApi(session);
-  const pairs = messages ?? openPairs((await expectMessageResponse(await api.messages(orderId))).items);
-  return api.followUp(orderId, pairs);
+  const triples = messages ?? openTriples((await expectMessageResponse(await api.messages(orderId))).items);
+  return api.followUp(orderId, triples);
 }
 
 // ───────────────────────────────────────────── Fixtures ─────────────────────────────────────────────
@@ -355,16 +419,23 @@ export const isFollowUpRequest: RequestMatch = (url, method) => method === 'POST
   && followUpRequestPath.test(url.pathname);
 
 /**
- * Asserts a follow-up request: JSON body exactly `{messages}` of exactly `pairs` (any order), and no CSRF header (the
- * route is Bearer only). Returns nothing; throws through `expect`.
+ * Asserts a follow-up request: JSON body exactly `{messages}` of exactly `triples`, in that order (the page sends the
+ * open items in the order the read listed them), each exactly `{event, channel, occurrence}`, at most 16 KiB, and no
+ * CSRF header (the route is Bearer only). Returns the body's size in bytes, for the record; throws through `expect`.
  */
-export function expectFollowUpRequest(request: Request, pairs: MessagePair[]): void {
-  const body = JSON.parse(request.postData() ?? 'null') as { messages?: MessagePair[] } | null;
+export function expectFollowUpRequest(request: Request, triples: MessageTriple[]): number {
+  const text = request.postData() ?? 'null';
+  const body = JSON.parse(text) as { messages?: MessageTriple[] } | null;
   expect(body !== null && Object.keys(body), 'the body has only messages').toEqual(['messages']);
-  expect(body!.messages!.map(pairKey).sort(), 'the open pairs shown').toEqual(pairs.map(pairKey).sort());
-  for (const pair of body!.messages!) expect(Object.keys(pair).sort(), 'each pair is {event, channel}').toEqual(['channel', 'event']);
+  expect(body!.messages!.map(messageKey), 'the open triples shown, in their order').toEqual(triples.map(messageKey));
+  for (const triple of body!.messages!) {
+    expect(Object.keys(triple).sort(), 'each item is {event, channel, occurrence}').toEqual(['channel', 'event', 'occurrence']);
+  }
+  const size = Buffer.byteLength(text, 'utf8');
+  expect(size, 'the body fits the shared 16 KiB limit').toBeLessThanOrEqual(followUpBodyLimitBytes);
   const headers = Object.keys(request.headers()).map((name) => name.toLowerCase());
   expect(headers.includes('x-xsrf-token'), 'no CSRF header is sent').toBe(false);
+  return size;
 }
 
 /** The next answered (not `401`) customer-messages read of the page; start it before the action. */
@@ -409,8 +480,14 @@ export function messageUi(page: Page) {
   const section = main.locator('details').filter({ has: page.locator('summary').filter({ hasText: looseText(customerMessagesCopy.section) }) });
   const summary = section.locator('summary');
   const rows = section.locator('li');
-  const row = (event: string, channel: NotificationChannel) => rows.filter({ hasText: customerMessagesCopy.eventLabel(event) })
-    .filter({ hasText: looseText(channelLabels[channel], false) });
+  /**
+   * The rows of `event` on `channel` (a repeated event has one per occurrence; the page shows no number, so they differ
+   * by time). Anchored on the row's start, case-sensitive: Playwright's string `hasText` is a case-insensitive
+   * substring, which would let "Delivered" match a "Not delivered" status.
+   */
+  const row = (event: string, channel: NotificationChannel) => rows.filter({
+    hasText: rowStart(customerMessagesCopy.eventLabel(event), channelLabels[channel]),
+  });
   const isOpen = () => section.evaluate((element) => (element as HTMLDetailsElement).open);
 
   const ui = {
@@ -432,15 +509,21 @@ export function messageUi(page: Page) {
       if (!await isOpen()) await summary.click();
       await expect.poll(isOpen).toBe(true);
     },
-    /** The section's text with row separators removed, for exact comparisons of a whole row. */
+    /** The one row of `event` on `channel` as plain text (fails when the event repeats; use `rowTexts`). */
     rowText: async (event: string, channel: NotificationChannel): Promise<string> =>
       plainRowText(await row(event, channel).innerText()),
-    /** Asserts one row reads exactly as `item` (event, channel, status, reason, tries, time), as plain text. */
+    /** Every row of `event` on `channel` as plain text, top to bottom. */
+    rowTexts: async (event: string, channel: NotificationChannel): Promise<string[]> =>
+      (await row(event, channel).allInnerTexts()).map(plainRowText),
+    /**
+     * Asserts a row reads exactly as `item` (event, channel, status, reason, tries, time), as plain text: the only row
+     * of its event and channel, or, for a repeated event, one of them.
+     */
     expectRow: async (item: MessageItem): Promise<void> => {
       expect(item.channel, 'a row has a channel').not.toBeNull();
       const typographic = (text: string): string => text.replace(/'/g, '’');
-      expect(typographic(await ui.rowText(item.event, item.channel as NotificationChannel)), 'the row text')
-        .toBe(typographic(rowParts(item).join(' ')));
+      const texts = (await ui.rowTexts(item.event, item.channel as NotificationChannel)).map(typographic);
+      expect(texts, 'the row text').toContain(typographic(rowParts(item).join(' ')));
     },
   };
   return ui;
@@ -490,11 +573,15 @@ export async function guestOrder(env: FixtureEnv, products: ReviewProducts,
   return { ...order, recipient, mobile: storedOrderOf(order.trackingNumber).mobile };
 }
 
-/** The item of `event` and `channel`, failing when it is absent. */
-export function itemOf(body: MessageBody, event: string, channel: NotificationChannel): MessageItem {
-  const found = body.items.find((item) => item.event === event && item.channel === channel);
-  expect(found !== undefined, `the ${event} ${channel} item is present`).toBe(true);
-  return found!;
+/**
+ * The item of `event`, `channel` and `occurrence`, failing when it is absent. Without `occurrence` the event and channel
+ * must match exactly one item (a repeated event needs its number).
+ */
+export function itemOf(body: MessageBody, event: string, channel: NotificationChannel, occurrence?: number): MessageItem {
+  const found = body.items.filter((item) => item.event === event && item.channel === channel
+    && (occurrence === undefined || item.occurrence === occurrence));
+  expect(found.length, `exactly one ${event} ${channel} item${occurrence === undefined ? '' : ` #${occurrence}`}`).toBe(1);
+  return found[0];
 }
 
 /**
@@ -527,4 +614,59 @@ export async function stateOrders(env: FixtureEnv, label: string, m: { user: Cus
   await dispatchOrder(m.session, o, d);
   await seedDeliveryOutcome(o.trackingNumber, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 'LOCAL_FAILURE');
   return { products, k, d, r, u, n, p, o, x };
+}
+
+// ───────────────────────────────────────────── Ticket 41 fixtures ─────────────────────────────────────────────
+
+/** Failed attempts plus retries that fill Ticket 41's 200-entry History: Placed, Confirmed, Ready, Out + 98 × 2. */
+export const largestOrderRetries = 98;
+/** Deliveries of Order L with an email on file: 2 × (1 placed + 99 out + 98 failed) + 1 confirmed. */
+export const largestOrderDeliveries = 397;
+
+/** One command answer at the next version: `200`, and the version it carries. */
+async function nextVersion(response: APIResponse, what: string): Promise<number> {
+  expect(response.status(), what).toBe(200);
+  return (await response.json() as { version: number }).version;
+}
+
+/** How many History entries the staff detail of `orderId` holds, read as `staff`. */
+export async function historyLength(staff: ApiSession, orderId: string): Promise<number> {
+  const response = await staff.call('GET', staffOrderRoutes.detail(orderId));
+  expect(response.status(), 'the staff detail answers').toBe(200);
+  return (await response.json() as { history: unknown[] }).history.length;
+}
+
+/**
+ * Order R (E2E plan section 2): `order` failed once by `assignee` (`failedOrder`: pickup, then the failed attempt), then
+ * `staff`'s retry to the same assignee, which returns it straight to Out for delivery and writes
+ * `ORDER_OUT_FOR_DELIVERY` #2 itself (no second pickup). Ticket 41 helpers, unedited. Nine deliveries with an email on
+ * file. Returns the retried version.
+ */
+export async function retriedOrder(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor):
+  Promise<OutcomeOrder> {
+  const failed = await failedOrder(staff, order, assignee);
+  const retried = await nextVersion(await outcomeApi(staff).retry(order.orderId, failed.version, assignee.id),
+    'staff arrange the retry');
+  return { ...order, version: retried };
+}
+/** Deliveries of Order R with an email on file: placed 2, confirmed 1, out #1 2, failed #1 2, out #2 2. */
+export const retriedOrderDeliveries = 9;
+
+/**
+ * Order L, the largest reachable Order (E2E plan 4.2): `customerOrder` (an account Order with an email on file) picked up
+ * by `assignee`, then 98 × (the assignee's failed attempt + `staff`'s retry), each at the version just answered,
+ * through the jar's real Ticket 41 routes (`deliveryOutcomeSupport`, unedited); left Out for delivery with exactly 200
+ * History entries (asserted). About 200 API calls, so only E2E-52-07 uses it. Returns the final version.
+ */
+export async function largestOrder(staff: ApiSession, customerOrder: FixtureOrder, assignee: DeliveryActor):
+  Promise<OutcomeOrder> {
+  const out = await outOrder(staff, customerOrder, assignee);
+  let version = out.version;
+  for (let attempt = 1; attempt <= largestOrderRetries; attempt += 1) {
+    const failed = await nextVersion(await outcomeApi(assignee.session).failed(customerOrder.orderId, version,
+      `Attempt ${attempt}: nobody home.`), `failed attempt ${attempt}`);
+    version = await nextVersion(await outcomeApi(staff).retry(customerOrder.orderId, failed, assignee.id), `retry ${attempt}`);
+  }
+  expect(await historyLength(staff, customerOrder.orderId), 'Order L fills the 200-entry History bound').toBe(200);
+  return { ...customerOrder, version };
 }

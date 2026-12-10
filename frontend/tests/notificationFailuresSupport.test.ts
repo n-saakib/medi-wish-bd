@@ -5,10 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApiSession } from './browser/apiSession';
 import {
   acknowledge, channelLabels, customerMessagesCopy, customerMessagesPath, eventLabels, expectFollowUpRequest,
-  expectMessageResponse, expectMessageStatus, failedListQuery, failedListTrackingNumbers, followUpPath, forbiddenMessageKeys, forbiddenMessageText,
-  isAffectedListRequest, isFollowUpRequest, isMessageStatusRequest, isOpenMessage, looseText, messageBodyKeys,
-  messageItemKeys, messagesApi, microsecondInstant, openPairs, otherEventLabel, pairKey, plainRowText, reasonLabels,
-  replayPaths, rowParts, statusLabels, type MessageItem,
+  expectMessageResponse, expectMessageStatus, failedListQuery, failedListTrackingNumbers, followUpBody, followUpPath,
+  forbiddenMessageKeys, forbiddenMessageText, isAffectedListRequest, isFollowUpRequest, isMessageStatusRequest, isOpenMessage,
+  itemOf, looseText, maxFollowUpMessages, maxMessageItems, maxOccurrence, messageBodyKeys, messageEvents, messageItemKeys,
+  messageKey, messagesApi, microsecondInstant, openTriples, otherEventLabel, plainRowText, reasonLabels, replayPaths,
+  rowParts, rowStart, statusLabels, type MessageItem, type MessageTriple,
 } from './browser/notificationFailuresSupport';
 import { apiUrl } from './browser/testApi';
 
@@ -18,7 +19,7 @@ import { apiUrl } from './browser/testApi';
 
 const idA = '3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10';
 const item = (overrides: Partial<MessageItem> = {}): MessageItem => ({
-  event: 'ORDER_PLACED', channel: 'SMS', status: 'FAILED', reason: 'RETRIES_USED', attempts: 5,
+  event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1, status: 'FAILED', reason: 'RETRIES_USED', attempts: 5,
   updatedAt: '2026-12-10T05:00:00.123456Z', followedUp: null, ...overrides,
 });
 const body = (items: MessageItem[], overrides: Record<string, unknown> = {}) => ({
@@ -40,10 +41,21 @@ describe('contract constants', () => {
     expect(failedListQuery(3)).toBe('?messages=FAILED&page=3');
     expect(replayPaths(idA).map((value) => value.split('/').at(-1))).toEqual(['resend', 'retry', 'replay', 'send']);
     expect(messageBodyKeys).toEqual(['items', 'totalItems']);
-    expect(messageItemKeys).toEqual(['attempts', 'channel', 'event', 'followedUp', 'reason', 'status', 'updatedAt']);
-    for (const key of ['text', 'subject', 'recipient', 'mobile', 'dedupeKey', 'outcome', 'state', 'nextAttemptAt', 'id']) {
+    expect(messageItemKeys).toEqual(['attempts', 'channel', 'event', 'followedUp', 'occurrence', 'reason', 'status', 'updatedAt']);
+    for (const key of ['text', 'subject', 'recipient', 'mobile', 'dedupeKey', 'outcome', 'state', 'nextAttemptAt', 'id', 'note']) {
       expect(forbiddenMessageKeys, key).toContain(key);
     }
+  });
+
+  it('knows the seven event types and the Ticket 41 bounds, as the shared contract fixture does', () => {
+    const contract = JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures/customerMessagesContract.json'), 'utf8')) as {
+      events: string[]; bounds: Record<string, number>;
+    };
+    expect([...messageEvents]).toEqual(['ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY',
+      'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED']);
+    expect([...messageEvents].sort()).toEqual([...contract.events].sort());
+    expect([maxMessageItems, maxOccurrence, maxFollowUpMessages])
+      .toEqual([contract.bounds.maxItems, contract.bounds.maxOccurrence, contract.bounds.maxFollowUpMessages]);
   });
 });
 
@@ -58,7 +70,8 @@ describe('expectMessageStatus', () => {
       item({ event: 'ORDER_PLACED', channel: 'SMS', reason: 'NOT_SENT', attempts: 1, updatedAt: '2026-12-10T05:00:06Z',
         followedUp: { by: null, at: '2026-12-10T05:10:00Z' } }),
       item({ event: 'ORDER_PLACED', channel: 'EMAIL', status: 'SENT', reason: null, attempts: 1, updatedAt: '2026-12-10T05:00:05Z' }),
-      item({ event: 'ORDER_PLACED', channel: 'EMAIL', status: 'PENDING', reason: null, attempts: 2, updatedAt: '2026-12-10T05:00:04Z' }),
+      item({ event: 'ORDER_DELIVERY_FAILED', channel: 'EMAIL', occurrence: 2, status: 'PENDING', reason: null, attempts: 2,
+        updatedAt: '2026-12-10T05:00:04Z' }),
       item({ event: 'ORDER_FUTURE_TYPE', channel: null, status: 'PENDING', reason: null, attempts: 0, updatedAt: '2026-12-10T05:00:03Z' }),
     ];
     expect(expectMessageStatus(body(items)).items).toHaveLength(7);
@@ -93,7 +106,28 @@ describe('expectMessageStatus', () => {
     expect(() => expectMessageStatus(body([item({ event: '' })]))).toThrow();
     expect(() => expectMessageStatus(body([item({ updatedAt: '2026-12-10T05:00:00+06:00' })]))).toThrow();
     expect(() => expectMessageStatus(body([item()], { totalItems: 2 })), 'count mismatch').toThrow();
-    expect(() => expectMessageStatus(body(Array.from({ length: 9 }, () => item()))), 'more than eight').toThrow();
+    const many = (length: number) => Array.from({ length }, (_, index) => item({
+      event: index % 2 === 0 ? 'ORDER_OUT_FOR_DELIVERY' : 'ORDER_DELIVERY_FAILED', channel: 'SMS', occurrence: Math.floor(index / 2) + 1,
+    }));
+    expect(expectMessageStatus(body(many(397))).items, 'Order L\'s 397 items').toHaveLength(397);
+    expect(() => expectMessageStatus(body(many(398))), 'more than 397').toThrow();
+  });
+
+  it('requires an occurrence from 1 to 200 and a unique (event, channel, occurrence)', () => {
+    expect(() => expectMessageStatus(body([item({ occurrence: 200 })]))).not.toThrow();
+    for (const occurrence of [0, 201, 1.5, -1]) {
+      expect(() => expectMessageStatus(body([item({ occurrence })])), `occurrence ${occurrence}`).toThrow();
+    }
+    expect(() => expectMessageStatus(body([item({ occurrence: '1' as never })])), 'a string occurrence').toThrow();
+    const withoutOccurrence: Partial<MessageItem> = item();
+    delete withoutOccurrence.occurrence;
+    expect(() => expectMessageStatus(body([withoutOccurrence as MessageItem])), 'a missing occurrence').toThrow();
+    const out = { event: 'ORDER_OUT_FOR_DELIVERY', status: 'SENT', reason: null } as const;
+    expect(() => expectMessageStatus(body([item({ ...out, occurrence: 2 }), item({ ...out, occurrence: 1 })]))).not.toThrow();
+    expect(() => expectMessageStatus(body([item({ ...out, occurrence: 2 }), item({ ...out, occurrence: 2 })])), 'a repeated triple')
+      .toThrow();
+    expect(() => expectMessageStatus(body([item({ ...out, occurrence: 2 }), item({ ...out, channel: 'EMAIL', occurrence: 2 })])),
+      'SMS and EMAIL of one event share it').not.toThrow();
   });
 
   it('holds the order to newest first as times, not strings', () => {
@@ -105,14 +139,19 @@ describe('expectMessageStatus', () => {
     expect(() => expectMessageStatus(body([older, { ...older, channel: 'EMAIL' }]))).not.toThrow();
   });
 
-  it('matches expected pairs in any order, with their fields', () => {
+  it('matches expected triples in any order, with their fields, occurrence 1 when left out', () => {
     const items = [item({ channel: 'EMAIL', status: 'SENT', reason: null, attempts: 1, updatedAt: '2026-12-10T05:00:05Z' }), item()];
     expect(() => expectMessageStatus(body(items), [
       { event: 'ORDER_PLACED', channel: 'SMS', status: 'FAILED', reason: 'RETRIES_USED', attempts: 5, followedUp: 'none' },
       { event: 'ORDER_PLACED', channel: 'EMAIL', status: 'SENT', reason: null },
     ])).not.toThrow();
     const wrong = [{ event: 'ORDER_PLACED', channel: 'SMS', status: 'FAILED' }] as const;
-    expect(() => expectMessageStatus(body(items), [...wrong]), 'a missing pair').toThrow();
+    expect(() => expectMessageStatus(body(items), [...wrong]), 'a missing triple').toThrow();
+    const out = item({ event: 'ORDER_OUT_FOR_DELIVERY', occurrence: 2 });
+    expect(() => expectMessageStatus(body([out]), [{ event: 'ORDER_OUT_FOR_DELIVERY', channel: 'SMS', occurrence: 2, status: 'FAILED' }]))
+      .not.toThrow();
+    expect(() => expectMessageStatus(body([out]), [{ event: 'ORDER_OUT_FOR_DELIVERY', channel: 'SMS', status: 'FAILED' }]),
+      'another occurrence').toThrow();
     expect(() => expectMessageStatus(body([item()]), [{ ...wrong[0], status: 'UNCERTAIN' }]), 'a wrong status').toThrow();
     expect(() => expectMessageStatus(body([item()]), [{ ...wrong[0], reason: 'NOT_SENT' }]), 'a wrong reason').toThrow();
     expect(() => expectMessageStatus(body([item()]), [{ ...wrong[0], attempts: 4 }]), 'wrong attempts').toThrow();
@@ -160,8 +199,31 @@ describe('open messages', () => {
       item({ event: 'ORDER_OUT_FOR_DELIVERY', channel: null, status: 'PENDING', reason: null, attempts: 0 }),
     ];
     expect(items.map(isOpenMessage)).toEqual([true, true, false, false, false, false]);
-    expect(openPairs(items)).toEqual([{ event: 'ORDER_PLACED', channel: 'SMS' }, { event: 'ORDER_PLACED', channel: 'EMAIL' }]);
-    expect(pairKey(items[5])).toBe('ORDER_OUT_FOR_DELIVERY/-');
+    expect(openTriples(items)).toEqual([{ event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1 },
+      { event: 'ORDER_PLACED', channel: 'EMAIL', occurrence: 1 }]);
+    expect(messageKey(items[5])).toBe('ORDER_OUT_FOR_DELIVERY/-#1');
+    expect(messageKey({ event: 'ORDER_DELIVERY_FAILED', channel: 'EMAIL', occurrence: 98 })).toBe('ORDER_DELIVERY_FAILED/EMAIL#98');
+  });
+
+  it('sends the first 200 open items of a known type in server order, never re-sorted, never an unknown type', () => {
+    const open = Array.from({ length: 397 }, (_, index) => item({
+      event: index === 0 ? 'ORDER_FUTURE_TYPE' : index % 2 === 0 ? 'ORDER_OUT_FOR_DELIVERY' : 'ORDER_DELIVERY_FAILED',
+      channel: index % 4 < 2 ? 'SMS' : 'EMAIL', occurrence: 200 - Math.floor(index / 4),
+    }));
+    const sent = openTriples(open);
+    expect(sent).toHaveLength(200);
+    expect(sent.map(messageKey)).toEqual(open.slice(1, 201).map(messageKey));
+    expect(sent.some((triple) => triple.event === 'ORDER_FUTURE_TYPE'), 'the unknown type stays open').toBe(false);
+    expect(openTriples(open.slice(201)).map(messageKey), 'the rest go on the next click').toEqual(open.slice(201).map(messageKey));
+  });
+
+  it('finds an item by event and channel, and needs the occurrence when the event repeats', () => {
+    const read = body([item({ event: 'ORDER_OUT_FOR_DELIVERY', occurrence: 2, status: 'SENT', reason: null }),
+      item({ event: 'ORDER_OUT_FOR_DELIVERY', occurrence: 1 }), item()]);
+    expect(itemOf(read, 'ORDER_PLACED', 'SMS')).toBe(read.items[2]);
+    expect(itemOf(read, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 1)).toBe(read.items[1]);
+    expect(() => itemOf(read, 'ORDER_OUT_FOR_DELIVERY', 'SMS'), 'two occurrences').toThrow();
+    expect(() => itemOf(read, 'ORDER_OUT_FOR_DELIVERY', 'SMS', 3), 'no third').toThrow();
   });
 });
 
@@ -200,17 +262,23 @@ describe('microsecondInstant', () => {
 describe('copy', () => {
   it('words the alerts, rows and follow-up line as the plan pins them', () => {
     expect(customerMessagesCopy.singleAlert('ORDER_PLACED', 'SMS', '01711111111'))
-      .toBe('“Order placed” SMS wasn\'t delivered. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
+      .toBe('“Order placed” SMS wasn’t delivered. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
     expect(customerMessagesCopy.singleAlert('ORDER_CONFIRMED', 'EMAIL', '01711111111', 'UNCERTAIN'))
       .toBe('“Order confirmed” Email may not have arrived. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
     expect(customerMessagesCopy.pluralAlert(3, '01711111111'))
-      .toBe('3 customer messages weren\'t delivered. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
+      .toBe('3 customer messages weren’t delivered. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
+    expect(customerMessagesCopy.singleAlert('ORDER_DELIVERY_FAILED', 'SMS', '01711111111'))
+      .toBe('“Delivery failed” SMS wasn’t delivered. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
+    expect(customerMessagesCopy.pluralAlert(2, '01711111111', true))
+      .toBe('2 customer messages may not have arrived. Call the customer on 01711111111 to follow up. The Order itself is unchanged.');
     expect(customerMessagesCopy.followedUp('moderator.m', '2 Jan 2026, 12:30 am')).toBe('Followed up by moderator.m, 2 Jan 2026, 12:30 am');
     expect(customerMessagesCopy.followedUp(null, '2 Jan 2026, 12:30 am'))
       .toBe('Followed up by a former staff member, 2 Jan 2026, 12:30 am');
     expect(customerMessagesCopy.tries(5)).toBe('5 tries');
     expect(customerMessagesCopy.tries(1)).toBe('1 try');
     expect(customerMessagesCopy.eventLabel('ORDER_REJECTED')).toBe('Order rejected');
+    expect(['ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED'].map(customerMessagesCopy.eventLabel))
+      .toEqual(['Delivered', 'Delivery failed', 'Returned']);
     expect(customerMessagesCopy.eventLabel('ORDER_SOMETHING_NEW')).toBe('Customer message');
     expect(customerMessagesCopy.tab).toBe('Failed messages');
     expect(customerMessagesCopy.caption).toBe('Orders with a customer message to follow up, newest first');
@@ -223,11 +291,21 @@ describe('copy', () => {
 
   it('builds a row from its parts, leaving out the channel of a queued event and the tries of none', () => {
     const failed = item({ updatedAt: '2026-01-01T18:30:00Z' });
-    expect(rowParts(failed)).toEqual(['Order placed', 'SMS', 'Not delivered', 'Couldn\'t be sent after retries', '5 tries',
+    expect(rowParts(failed)).toEqual(['Order placed', 'SMS', 'Not delivered', 'Couldn’t be sent after retries', '5 tries',
       '2 Jan 2026, 12:30 am']);
     expect(rowParts(item({ channel: null, status: 'PENDING', reason: null, attempts: 0, updatedAt: '2026-01-01T18:30:00Z' })))
       .toEqual(['Order placed', 'Sending', '2 Jan 2026, 12:30 am']);
     expect(plainRowText('  Order placed · SMS\n·  Not delivered • x ')).toBe('Order placed SMS Not delivered x');
+  });
+
+  it('finds a row by its leading event and channel, case-sensitively, so "Delivered" never matches "Not delivered"', () => {
+    const delivered = rowStart('Delivered', 'SMS');
+    expect(delivered.test('Delivered · SMS · Sent · 1 try · 2 Jan 2026, 12:30 am')).toBe(true);
+    expect(delivered.test('\n Delivered ·\nSMS · Sent')).toBe(true);
+    expect(delivered.test('Order placed · SMS · Not delivered · 1 try')).toBe(false);
+    expect(delivered.test('Delivered · Email · Sent')).toBe(false);
+    expect(rowStart('Delivery failed', 'Email').test('Delivery failed · Email · Not delivered')).toBe(true);
+    expect(rowStart('a.b', 'SMS').test('axb · SMS ·')).toBe(false);
   });
 
   it('matches straight and typographic apostrophes and quotes, and nothing else', () => {
@@ -239,28 +317,26 @@ describe('copy', () => {
     expect(looseText('a.b').test('axb')).toBe(false);
   });
 
-  it('carries the Ticket 52 strings in messages/en.json (fails until the T3 task adds them)', () => {
-    const messages = JSON.parse(readFileSync(path.join(import.meta.dirname, '../messages/en.json'), 'utf8')) as unknown;
-    const strings: string[] = [];
-    const walk = (value: unknown) => {
-      if (typeof value === 'string') strings.push(value);
-      else if (value !== null && typeof value === 'object') Object.values(value).forEach(walk);
+  it('reads every string from messages/en.json, as the page does', () => {
+    const messages = JSON.parse(readFileSync(path.join(import.meta.dirname, '../messages/en.json'), 'utf8')) as {
+      customerMessages: Record<string, string> & Record<'events' | 'channels' | 'status' | 'reasons', Record<string, string>>;
     };
-    walk(messages);
-    const has = (text: string) => strings.some((candidate) => looseText(text).test(candidate));
-    const wanted = [
-      customerMessagesCopy.tab, customerMessagesCopy.caption, customerMessagesCopy.empty, customerMessagesCopy.section,
-      customerMessagesCopy.markFollowedUp, customerMessagesCopy.saveFailed, customerMessagesCopy.loading,
-      customerMessagesCopy.loadFailed, 'Sending', 'Sent', 'Not delivered', 'May not have arrived', 'No email on file',
-      'Refused by the provider — check the contact details', 'Couldn\'t be sent after retries', 'Couldn\'t be sent',
-      'Order placed', 'Order confirmed', 'Order rejected', 'Out for delivery', 'Customer message', 'SMS', 'Email',
-    ];
-    // The literals above are the plan's pinned copy; the test-owned tables must say the same.
-    expect([...Object.values(eventLabels), otherEventLabel, ...Object.values(channelLabels), ...Object.values(statusLabels),
-      ...Object.values(reasonLabels)].every((text) => wanted.includes(text)), 'the copy tables match the pinned strings').toBe(true);
-    expect([customerMessagesCopy.loading, customerMessagesCopy.loadFailed], 'loading and load-failure copy')
-      .toEqual(['Loading customer messages…', 'Couldn\'t load customer messages.']);
-    expect(wanted.filter((text) => !has(text)), 'strings missing from messages/en.json').toEqual([]);
+    const copy = messages.customerMessages;
+    expect(eventLabels).toEqual(Object.fromEntries(messageEvents.map((event) => [event, copy.events[event]])));
+    expect(otherEventLabel).toBe(copy.events.other);
+    expect(channelLabels).toEqual(copy.channels);
+    expect(statusLabels).toEqual(copy.status);
+    expect(reasonLabels).toEqual(copy.reasons);
+    expect([customerMessagesCopy.section, customerMessagesCopy.markFollowedUp, customerMessagesCopy.saveFailed,
+      customerMessagesCopy.loadFailed, customerMessagesCopy.loading, customerMessagesCopy.retry, customerMessagesCopy.formerStaff])
+      .toEqual([copy.section, copy.markFollowedUp, copy.saveFailed, copy.loadFailed, copy.loading, copy.retry, copy.formerStaff]);
+    // The pinned copy (implementation plan section 8), typographic apostrophes as the page shows them.
+    expect([customerMessagesCopy.loading, customerMessagesCopy.loadFailed, customerMessagesCopy.saveFailed])
+      .toEqual(['Loading customer messages…', 'Couldn’t load customer messages.', 'Couldn’t save. Try again.']);
+    expect(Object.values(eventLabels)).toEqual(['Order placed', 'Order confirmed', 'Order rejected', 'Out for delivery', 'Delivered',
+      'Delivery failed', 'Returned']);
+    expect(Object.values(reasonLabels)).toEqual(['No email on file', 'Refused by the provider — check the contact details',
+      'Couldn’t be sent after retries', 'Couldn’t be sent']);
   });
 });
 
@@ -286,19 +362,34 @@ describe('request matchers', () => {
 describe('expectFollowUpRequest', () => {
   const request = (postData: string | null, headers: Record<string, string> = {}) =>
     ({ postData: () => postData, headers: () => headers }) as unknown as Request;
-  const pairs = [{ event: 'ORDER_PLACED', channel: 'SMS' as const }];
+  const triples: MessageTriple[] = [
+    { event: 'ORDER_OUT_FOR_DELIVERY', channel: 'SMS', occurrence: 2 }, { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1 },
+  ];
 
-  it('accepts exactly {messages} of the shown pairs without a CSRF header', () => {
-    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: pairs }), { authorization: 'Bearer x' }), pairs))
-      .not.toThrow();
+  it('accepts exactly {messages} of the shown triples in their order without a CSRF header, and returns the size', () => {
+    const sent = JSON.stringify({ messages: triples });
+    expect(expectFollowUpRequest(request(sent, { authorization: 'Bearer x' }), triples)).toBe(Buffer.byteLength(sent));
   });
 
-  it('refuses an extra key, another pair set, an extra pair key and a CSRF header', () => {
-    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: pairs, version: 1 })), pairs)).toThrow();
-    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: [] })), pairs)).toThrow();
-    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: [{ ...pairs[0], id: 1 }] })), pairs)).toThrow();
-    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: pairs }), { 'X-XSRF-TOKEN': 'x' }), pairs)).toThrow();
-    expect(() => expectFollowUpRequest(request(null), pairs)).toThrow();
+  it('refuses another order, an extra key, another triple set, a missing or extra item key and a CSRF header', () => {
+    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: [...triples].reverse() })), triples), 'reordered').toThrow();
+    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: triples, version: 1 })), triples)).toThrow();
+    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: [] })), triples)).toThrow();
+    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: triples.map((triple) => ({ ...triple, id: 1 })) })), triples))
+      .toThrow();
+    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: triples.map(({ event, channel }) => ({ event, channel })) })),
+      triples), 'no occurrence').toThrow();
+    expect(() => expectFollowUpRequest(request(JSON.stringify({ messages: triples }), { 'X-XSRF-TOKEN': 'x' }), triples)).toThrow();
+    expect(() => expectFollowUpRequest(request(null), triples)).toThrow();
+  });
+
+  it('holds the largest follow-up (200 triples) inside the 16 KiB limit', () => {
+    const largest = Array.from({ length: 200 }, (_, index): MessageTriple => ({
+      event: 'ORDER_DELIVERY_FAILED', channel: index % 2 === 0 ? 'EMAIL' : 'SMS', occurrence: 200 - Math.floor(index / 2),
+    }));
+    const text = followUpBody(largest);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(16 * 1024);
+    expect(expectFollowUpRequest(request(text), largest)).toBe(Buffer.byteLength(text));
   });
 });
 
@@ -308,33 +399,34 @@ describe('API client', () => {
     return { session: { call } as unknown as ApiSession, call };
   }
 
-  it('sends the read, the list and the pair body as JSON with no other header', async () => {
+  it('sends the read, the list and the triple body as JSON with no other header', async () => {
     const { session, call } = fakeSession([]);
     const api = messagesApi(session);
     await api.messages(idA);
     await api.affected(2);
-    await api.followUp(idA, [{ event: 'ORDER_PLACED', channel: 'SMS' }]);
+    await api.followUp(idA, [{ occurrence: 2, channel: 'SMS', event: 'ORDER_OUT_FOR_DELIVERY' }]);
     await api.raw('POST', followUpPath(idA), 'x', { 'Content-Type': 'text/plain' }, null);
     expect(call.mock.calls).toEqual([
       ['GET', `/api/staff/orders/${idA}/customer-messages`],
       ['GET', '/api/staff/orders?messages=FAILED&page=2'],
       ['POST', `/api/staff/orders/${idA}/customer-messages/follow-up`, {
-        data: '{"messages":[{"event":"ORDER_PLACED","channel":"SMS"}]}', headers: { 'Content-Type': 'application/json' },
+        data: '{"messages":[{"event":"ORDER_OUT_FOR_DELIVERY","channel":"SMS","occurrence":2}]}',
+        headers: { 'Content-Type': 'application/json' },
       }],
       ['POST', `/api/staff/orders/${idA}/customer-messages/follow-up`,
         { data: 'x', headers: { 'Content-Type': 'text/plain' }, token: null }],
     ]);
   });
 
-  it('acknowledges the open pairs of a fresh read by default, and the given pairs otherwise', async () => {
+  it('acknowledges the open triples of a fresh read by default, and the given triples otherwise', async () => {
     const read = body([item(), item({ channel: 'EMAIL', status: 'SENT', reason: null, attempts: 1, updatedAt: '2026-12-10T04:00:00Z' })]);
     const { session, call } = fakeSession([fakeResponse(200, read), fakeResponse(200, body([]))]);
     await acknowledge(session, idA);
     expect(call.mock.calls[1]).toEqual(['POST', `/api/staff/orders/${idA}/customer-messages/follow-up`, {
-      data: '{"messages":[{"event":"ORDER_PLACED","channel":"SMS"}]}', headers: { 'Content-Type': 'application/json' },
+      data: '{"messages":[{"event":"ORDER_PLACED","channel":"SMS","occurrence":1}]}', headers: { 'Content-Type': 'application/json' },
     }]);
     const explicit = fakeSession([fakeResponse(200, body([]))]);
-    await acknowledge(explicit.session, idA, [{ event: 'ORDER_CONFIRMED', channel: 'EMAIL' }]);
+    await acknowledge(explicit.session, idA, [{ event: 'ORDER_CONFIRMED', channel: 'EMAIL', occurrence: 1 }]);
     expect(explicit.call).toHaveBeenCalledTimes(1);
   });
 

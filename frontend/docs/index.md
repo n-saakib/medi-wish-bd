@@ -1076,12 +1076,12 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 
 | Project file | Documentation |
 | --- | --- |
-| `tests/browser/notificationFailureSeeds.ts` | [tests/browser/notificationFailureSeeds.ts](tests/browser/notificationFailureSeeds.ts.md) — Seed helpers standing in for provider failures |
+| `tests/browser/notificationFailureSeeds.ts` | [tests/browser/notificationFailureSeeds.ts](tests/browser/notificationFailureSeeds.ts.md) — Seed helpers standing in for provider failures, per occurrence and in bulk |
 | `tests/notificationFailureSeeds.test.ts` | [tests/notificationFailureSeeds.test.ts](tests/notificationFailureSeeds.test.ts.md) — Seed units |
 | `tests/browser/notificationFailuresSupport.ts` | [tests/browser/notificationFailuresSupport.ts](tests/browser/notificationFailuresSupport.ts.md) — Ticket 52 contract, API client, matchers, page object and fixtures, not a spec |
 | `tests/notificationFailuresSupport.test.ts` | [tests/notificationFailuresSupport.test.ts](tests/notificationFailuresSupport.test.ts.md) — Contract helper units |
-| `tests/browser/notificationFailuresApi.spec.ts` | [tests/browser/notificationFailuresApi.spec.ts](tests/browser/notificationFailuresApi.spec.ts.md) — API-52-01–04, Chrome only |
-| `tests/browser/notificationFailuresPages.spec.ts` | [tests/browser/notificationFailuresPages.spec.ts](tests/browser/notificationFailuresPages.spec.ts.md) — E2E-52-01–06 |
+| `tests/browser/notificationFailuresApi.spec.ts` | [tests/browser/notificationFailuresApi.spec.ts](tests/browser/notificationFailuresApi.spec.ts.md) — API-52-01–05, Chrome only |
+| `tests/browser/notificationFailuresPages.spec.ts` | [tests/browser/notificationFailuresPages.spec.ts](tests/browser/notificationFailuresPages.spec.ts.md) — E2E-52-01–09 |
 | `tests/browser/notificationFailuresRegression.spec.ts` | [tests/browser/notificationFailuresRegression.spec.ts](tests/browser/notificationFailuresRegression.spec.ts.md) — E2E-52-11–14 |
 | `tests/browser/notificationFailuresSmoke.spec.ts` | [tests/browser/notificationFailuresSmoke.spec.ts](tests/browser/notificationFailuresSmoke.spec.ts.md) — E2E-52-20 smoke |
 | `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
@@ -1100,4 +1100,5 @@ Staff see failed customer notifications: the **Failed messages** tab, the follow
 | `src/lib/staffOrders.ts`, `src/staffOrders/StaffOrderList.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [staffOrders](src/lib/staffOrders.ts.md), [StaffOrderList](src/staffOrders/StaffOrderList.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) — `MESSAGES` filter and tab, alert and section placement |
 | `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) — `customerMessages` namespace, Failed messages tab, message list styles |
 | `tests/customerMessages.test.ts`, `tests/CustomerMessages.test.tsx` | [customerMessages](tests/customerMessages.test.ts.md), [CustomerMessages](tests/CustomerMessages.test.tsx.md) — client and component units |
+| `tests/fixtures/customerMessagesContract.json` | [Contract examples](tests/fixtures/customerMessagesContract.json.md) — events, bounds, read and follow-up examples after Ticket 41 |
 | `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md) — tab, query and page checks, messages in the detail |

@@ -145,8 +145,9 @@ it.skipIf(!schema)('N-52-01 a failed customer message is read as Failed/Refused 
   expect(Object.keys(body).sort()).toEqual(['items', 'totalItems']);
   const failed = body.items.find((item) => item.event === 'ORDER_PLACED' && item.channel === 'SMS');
   expect(failed, 'the placed SMS item is present').toBeDefined();
-  expect(Object.keys(failed!).sort()).toEqual(['attempts', 'channel', 'event', 'followedUp', 'reason', 'status', 'updatedAt']);
-  expect(failed).toMatchObject({ status: 'FAILED', reason: 'REFUSED', followedUp: null });
+  expect(Object.keys(failed!).sort())
+    .toEqual(['attempts', 'channel', 'event', 'followedUp', 'occurrence', 'reason', 'status', 'updatedAt']);
+  expect(failed).toMatchObject({ occurrence: 1, status: 'FAILED', reason: 'REFUSED', followedUp: null });
   expect(read.text, 'no Tracking Number echo').not.toContain(trackingNumber);
 
   const listed: string[] = [];

@@ -6,9 +6,9 @@ import { test } from './cartSupport';
 import { deliveryPerson } from './dispatchSupport';
 import { guestReviewOrder, plainOrder, seedReviewProducts, type ReviewProducts } from './manualReviewSupport';
 import {
-  acknowledge, awaitSent, customerMessagesPath, deliveryRowFingerprint, expectMessageResponse,
-  failedListQuery, failedListTrackingNumbers, followUpPath, forbiddenMessageText, messagesApi, replayPaths, seedDeliveryOutcome,
-  type MessagePair,
+  acknowledge, awaitSent, customerMessagesPath, deliveryRowFingerprint, expectMessageResponse, failedListQuery,
+  failedListTrackingNumbers, followUpBody, followUpBodyLimitBytes, followUpPath, forbiddenMessageText, maxFollowUpMessages,
+  messageEvents, messagesApi, replayPaths, seedDeliveryOutcome, type MessageTriple,
 } from './notificationFailuresSupport';
 import {
   capturedMessages, notificationRowCounts, outcomeCodes, parseCapturedMessage,
@@ -23,14 +23,16 @@ import type { Customer } from './support';
 import type { FixtureOrder } from './manualReviewSupport';
 
 /**
- * Ticket 52 T5 API specs (API-52-01…04): the customer-messages read, the failed-Orders list and the follow-up command
+ * Ticket 52 T5 API specs (API-52-01…05): the customer-messages read, the failed-Orders list and the follow-up command
  * against the packaged jar and PostgreSQL. Chrome only: the browser engine is irrelevant to an API answer. The jar's
  * `capture` provider always answers `Accepted`, so failures are guarded SQL stand-ins (`seedDeliveryOutcome`) on rows
  * the real worker sent. No Tracking Number, Order id, password, recipient, contact or message text is written to a
  * title or message; assertion messages name the step.
  *
  * Written test-first on 2026-12-10. Before the feature each test fails at its first positive control: the
- * `customer-messages` route and the `messages=FAILED` filter answer 404 and 400.
+ * `customer-messages` route and the `messages=FAILED` filter answer 404 and 400. Amended the same day after Ticket 41:
+ * every item carries `occurrence` and the follow-up names `{event, channel, occurrence}` triples, at most 200 a request
+ * (API-52-05).
  */
 const t5 = (...extra: string[]) => ({ tag: ['@t52', '@t52-T5', ...extra] });
 
@@ -87,6 +89,7 @@ test.describe('API-52-01 shapes on the built artifact', () => {
         ]);
         await expectMessageResponse(asA);
         expect(await asA.text(), 'the Admin sees the Moderator\'s bytes').toBe(await asM.text());
+        expect(body.items.map((item) => item.occurrence), 'each event occurs once: occurrence 1').toEqual([1, 1]);
         const text = JSON.stringify(body);
         for (const code of outcomeCodes) expect(text.includes(code), 'no raw outcome in the text').toBe(false);
         expect(text.includes('nextAttempt'), 'no next-attempt field').toBe(false);
@@ -94,9 +97,10 @@ test.describe('API-52-01 shapes on the built artifact', () => {
       });
 
       await test.step('M reads G (Uncertain, no reason) and Q (all Sent)', async () => {
-        await expectMessageResponse(await messagesApi(m.session).messages(g.orderId), [
-          { event: 'ORDER_PLACED', channel: 'SMS', status: 'UNCERTAIN', reason: null, followedUp: 'none' },
+        const guest = await expectMessageResponse(await messagesApi(m.session).messages(g.orderId), [
+          { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1, status: 'UNCERTAIN', reason: null, followedUp: 'none' },
         ]);
+        expect(guest.items[0].occurrence, 'the guest item carries occurrence 1').toBe(1);
         await expectMessageResponse(await messagesApi(m.session).messages(q.orderId), [
           { event: 'ORDER_PLACED', channel: 'SMS', status: 'SENT', reason: null },
           { event: 'ORDER_PLACED', channel: 'EMAIL', status: 'SENT', reason: null },
@@ -243,7 +247,7 @@ test.describe('API-52-04 acknowledge on the built artifact', () => {
       const { k, m, a, p, g } = await messageOrders({ actors, api, playwright }, 'Message follow-up');
       const owner = await ApiSession.signIn(k);
       expect((await m.session.refresh()).status(), 'the Moderator token is fresh').toBe(200);
-      const failed: MessagePair = { event: 'ORDER_PLACED', channel: 'SMS' };
+      const failed: MessageTriple = { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1 };
       const fingerprint = deliveryRowFingerprint(p.trackingNumber);
       const counts = notificationRowCounts(p.trackingNumber);
       const version = orderVersion(p.trackingNumber);
@@ -263,11 +267,12 @@ test.describe('API-52-04 acknowledge on the built artifact', () => {
         expect((await failedListTrackingNumbers(m.session)).includes(p.trackingNumber), 'P is still listed').toBe(true);
       });
 
-      await test.step('M posts the failed pair, Bearer only: 200 with the refreshed body, who and when set, P leaves the list', async () => {
+      await test.step('M posts the failed triple, Bearer only: 200 with the refreshed body, who and when set, P leaves the list', async () => {
         const answer = await messagesApi(m.session).followUp(p.orderId, [failed]);
         const body = await expectMessageResponse(answer, [
-          { event: 'ORDER_PLACED', channel: 'SMS', status: 'FAILED', reason: 'REFUSED', followedUp: { by: m.user.username } },
-          { event: 'ORDER_PLACED', channel: 'EMAIL', status: 'SENT', reason: null, followedUp: 'none' },
+          { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1, status: 'FAILED', reason: 'REFUSED',
+            followedUp: { by: m.user.username } },
+          { event: 'ORDER_PLACED', channel: 'EMAIL', occurrence: 1, status: 'SENT', reason: null, followedUp: 'none' },
         ]);
         first = body.items.find((item) => item.channel === 'SMS')!.followedUp;
         expect(Date.now() - Date.parse(first!.at), 'the follow-up time is recent').toBeLessThan(5 * 60_000);
@@ -289,10 +294,13 @@ test.describe('API-52-04 acknowledge on the built artifact', () => {
         expect(read.items.every((item) => item.followedUp === null), 'G has no follow-up record').toBe(true);
       });
 
-      await test.step('invalid bodies are 400 (empty, duplicate, unknown key, unknown channel, wrong types); text/plain is 415', async () => {
+      await test.step('invalid bodies are 400 (empty, duplicate, unknown key, unknown channel, missing or bad occurrence, wrong types); text/plain is 415', async () => {
         const bodies = [
           { messages: [] }, { messages: [failed, failed] }, { messages: [failed], extra: 1 },
-          { messages: [{ ...failed, channel: 'PUSH' }] }, { messages: [{ ...failed, extra: 1 }] }, { messages: [{ event: 1, channel: 'SMS' }] },
+          { messages: [{ ...failed, channel: 'PUSH' }] }, { messages: [{ ...failed, extra: 1 }] },
+          { messages: [{ event: 1, channel: 'SMS', occurrence: 1 }] },
+          { messages: [{ event: 'ORDER_PLACED', channel: 'SMS' }] }, { messages: [{ ...failed, occurrence: 0 }] },
+          { messages: [{ ...failed, occurrence: '1' }] },
           { messages: 'ORDER_PLACED' }, { messages: [{ event: 'ORDER_PLACED' }] }, {}, [],
         ];
         for (const body of bodies) {
@@ -315,6 +323,78 @@ test.describe('API-52-04 acknowledge on the built artifact', () => {
         expect(notificationRowCounts(p.trackingNumber), 'no outbox or delivery row added').toEqual(counts);
         expect(orderVersion(p.trackingNumber), 'the version is unchanged').toBe(version);
         expect(storedOrderOf(p.trackingNumber), 'the Order is unchanged').toEqual(order as StoredOrder);
+      });
+    });
+});
+
+/**
+ * `count` distinct, valid triples starting with `first`: the known event types, both channels and occurrences from
+ * 200 down, so every one parses; those the Order does not hold are skipped by the server. Pure.
+ */
+function distinctTriples(first: MessageTriple, count: number): MessageTriple[] {
+  const triples: MessageTriple[] = [first];
+  for (let occurrence = 200; triples.length < count; occurrence -= 1) {
+    for (const event of messageEvents) {
+      for (const channel of ['EMAIL', 'SMS'] as const) {
+        const triple = { event, channel, occurrence };
+        if (triples.length < count && !(event === first.event && channel === first.channel && occurrence === first.occurrence)) {
+          triples.push(triple);
+        }
+      }
+    }
+  }
+  return triples;
+}
+
+test.describe('API-52-05 follow-up bounds on the built artifact', () => {
+  test('API-52-05 201 triples are refused with nothing written, 200 are accepted inside 16 KiB, a 17 KiB body is refused',
+    t5('@security', '@cross-41-52'), async ({ actors, api, playwright }, testInfo) => {
+      test.skip(testInfo.project.name !== 'chrome', 'API only: the browser engine is irrelevant, so Chrome only.');
+      test.setTimeout(240_000);
+      const { m, g } = await messageOrders({ actors, api, playwright }, 'Message bounds');
+      expect((await m.session.refresh()).status(), 'the Moderator token is fresh').toBe(200);
+      const open: MessageTriple = { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1 };
+      const json = { 'Content-Type': 'application/json' };
+      const stillOpen = async (what: string) => {
+        const read = await expectMessageResponse(await messagesApi(m.session).messages(g.orderId), [
+          { ...open, status: 'UNCERTAIN', reason: null, followedUp: 'none' },
+        ]);
+        expect(read.items[0].followedUp, what).toBeNull();
+      };
+
+      await test.step('positive control: G holds one open item and is listed', async () => {
+        await stillOpen('G is open before any post');
+        expect((await failedListTrackingNumbers(m.session)).includes(g.trackingNumber), 'G is listed').toBe(true);
+      });
+
+      await test.step('201 distinct valid triples, the open one first: 400, and nothing is written', async () => {
+        const triples = distinctTriples(open, maxFollowUpMessages + 1);
+        expect(new Set(triples.map((triple) => `${triple.event}/${triple.channel}#${triple.occurrence}`)).size, 'distinct')
+          .toBe(201);
+        await expectStaffError(await messagesApi(m.session).followUp(g.orderId, triples), 400, 'INVALID_REQUEST');
+        await stillOpen('the refused post recorded nothing');
+        expect((await failedListTrackingNumbers(m.session)).includes(g.trackingNumber), 'G is still listed').toBe(true);
+      });
+
+      await test.step('200 distinct valid triples: 200 inside 16 KiB, the open one acknowledged, the absent ones skipped', async () => {
+        const triples = distinctTriples(open, maxFollowUpMessages);
+        const size = Buffer.byteLength(followUpBody(triples), 'utf8');
+        testInfo.annotations.push({ type: 'API-52-05 follow-up body bytes (200 triples)', description: String(size) });
+        expect(size, 'the largest accepted body fits the shared limit').toBeLessThanOrEqual(followUpBodyLimitBytes);
+        const body = await expectMessageResponse(await messagesApi(m.session).followUp(g.orderId, triples), [
+          { ...open, status: 'UNCERTAIN', reason: null, followedUp: { by: m.user.username } },
+        ]);
+        expect(body.totalItems, 'no absent triple created an item').toBe(1);
+        expect((await failedListTrackingNumbers(m.session)).includes(g.trackingNumber), 'G left the list').toBe(false);
+      });
+
+      await test.step('a valid body whitespace-padded to 17 KiB: 400 INVALID_REQUEST with the bounded body', async () => {
+        const valid = followUpBody([open]);
+        const padded = `${valid.slice(0, -1)}${' '.repeat(17 * 1024 - valid.length)}}`;
+        expect(Buffer.byteLength(padded, 'utf8'), 'the padded body is 17 KiB').toBe(17 * 1024);
+        expect(JSON.parse(padded), 'the padded body is still valid JSON').toEqual(JSON.parse(valid));
+        await expectStaffError(await messagesApi(m.session).raw('POST', followUpPath(g.orderId), padded, json), 400,
+          'INVALID_REQUEST');
       });
     });
 });

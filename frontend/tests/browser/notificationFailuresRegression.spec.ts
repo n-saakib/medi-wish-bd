@@ -5,6 +5,7 @@ import { ApiSession, apiSuperAdmin, changeRole, findUser, readUserRoles } from '
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
 import { secretForms, syntheticRecipient } from './checkoutSupport';
+import { failedOrder, staffOutcomeUi } from './deliveryOutcomeSupport';
 import { regenerateFresh } from './guestPasswordSupport';
 import { seedReviewProducts } from './manualReviewSupport';
 import {
@@ -29,7 +30,9 @@ import { accessTokenLifetimeMs, apiLogPath, apiUrl, testNotificationCaptureVaria
  * messages name steps, never a Tracking Number, id, password, recipient, contact or message text.
  *
  * Written test-first on 2026-12-10. Before the feature each case fails at its first positive control: the detail has
- * no alert or **Customer messages** section and the queue has no **Failed messages** tab.
+ * no alert or **Customer messages** section and the queue has no **Failed messages** tab. Amended the same day after
+ * Ticket 41: E2E-52-11's no-replay check is scoped to the alert and the section, because Ticket 41's **Arrange retry**
+ * is a delivery command in the Dispatch card, not a message replay (positive control on a Failed delivery Order).
  */
 const t6 = (...extra: string[]) => ({ tag: ['@t52', '@t52-T6', ...extra] });
 const expiredStatus = 'Your session has expired. Please sign in again.';
@@ -48,14 +51,18 @@ function collectBodies(page: Page): { texts: string[]; settled: () => Promise<vo
 
 test.describe('E2E-52-11 no replay control, no payload', () => {
   test('E2E-52-11 opening every state shows only Mark followed up, sends only GET requests and exposes no message payload',
-    t6('@regression', '@security'), async ({ page, actors, api, playwright }) => {
+    t6('@regression', '@security', '@cross-41-52'), async ({ page, actors, api, playwright }) => {
       test.setTimeout(480_000);
       const directory = process.env[testNotificationCaptureVariable];
       expect(directory, 'the run capture directory from the test API setup').toBeTruthy();
       const m = await signedInModerator(page);
       const mApi = await ApiSession.signIn(m);
-      const states = await stateOrders({ actors, api, playwright }, 'Message regression', { user: m, session: mApi });
-      const orders = [states.r, states.u, states.n, states.p, states.o, states.x];
+      const env = { actors, api, playwright };
+      const states = await stateOrders(env, 'Message regression', { user: m, session: mApi });
+      const f = await accountOrder(env, states.k, states.products);
+      await failedOrder(mApi, f, states.d);
+      await seedDeliveryOutcome(f.trackingNumber, 'ORDER_DELIVERY_FAILED', 'SMS', 'REJECTED');
+      const orders = [states.r, states.u, states.n, states.p, states.o, states.x, f];
       const before = orders.map((order) => deliveryRowFingerprint(order.trackingNumber));
       const forbidden = forbiddenMessageText(capturedMessages(directory!).map(parseCapturedMessage));
       const recorded = recordPage(page);
@@ -72,10 +79,18 @@ test.describe('E2E-52-11 no replay control, no payload', () => {
           await openOrderWithMessages(page, order);
           await ui.open();
           dom.push(await page.content());
-          const buttons = await ui.main.getByRole('button').allInnerTexts();
-          const names = buttons.map((text) => text.replace(/\s+/g, ' ').trim()).filter((text) => text !== '');
-          expect(names.filter((name) => replayWords.test(name)), 'no replay-named button').toEqual([]);
-          expect(await ui.main.getByRole('link', { name: replayWords }).count(), 'no replay-named link').toBe(0);
+          if (order === f) {
+            await expect(staffOutcomeUi(page).arrangeRetry, 'positive control: Arrange retry is in the Dispatch card')
+              .toBeVisible();
+            await expect(ui.alert, 'positive control: the Delivery failed notice raised the alert').toHaveCount(1);
+          }
+          // Scoped to the two message regions: Ticket 41's Arrange retry is a delivery command, not a message replay.
+          for (const [region, what] of [[ui.alert, 'alert'], [ui.section, 'section']] as const) {
+            const buttons = await region.getByRole('button').allInnerTexts();
+            const names = buttons.map((text) => text.replace(/\s+/g, ' ').trim()).filter((text) => text !== '');
+            expect(names.filter((name) => replayWords.test(name)), `no replay-named button in the ${what}`).toEqual([]);
+            expect(await region.getByRole('link', { name: replayWords }).count(), `no replay-named link in the ${what}`).toBe(0);
+          }
           expect(await page.locator('a[href*="/actuator"], a[href*="/jobrunr"], a[href*="/dashboard"]').count(),
             'no operations link').toBe(0);
           const inAlert = await ui.alert.getByRole('button').allInnerTexts();
