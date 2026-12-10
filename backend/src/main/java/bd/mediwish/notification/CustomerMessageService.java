@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,6 +20,9 @@ import java.util.UUID;
 @Service
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class CustomerMessageService {
+    private static final Comparator<CustomerMessageViews.MessageKey> LOCK_ORDER =
+            Comparator.comparing(CustomerMessageViews.MessageKey::event)
+                    .thenComparing(CustomerMessageViews.MessageKey::channel);
     private final NotificationRepository repository;
     private final Clock clock;
 
@@ -37,13 +41,16 @@ class CustomerMessageService {
     /**
      * One transaction: the Order's existence, one {@code UPDATE} per listed pair with one time and actor, then the
      * refreshed read. A pair that is no longer open, absent or already followed up is skipped; the first record stands.
+     * The {@code UPDATE}s run in event then channel order, whatever the request order, so two concurrent follow-ups
+     * on one Order take their row locks in the same order and cannot deadlock.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     CustomerMessageViews.CustomerMessages followUp(UUID orderId, List<CustomerMessageViews.MessageKey> messages,
                                                    UUID actorId) {
         if (!repository.orderExists(orderId)) throw new OrderNotFoundException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        for (var message : messages) repository.followUp(orderId, message, actorId, now);
+        var ordered = messages.stream().sorted(LOCK_ORDER).toList();
+        for (var message : ordered) repository.followUp(orderId, message, actorId, now);
         return CustomerMessageViews.CustomerMessages.of(repository.customerMessages(orderId));
     }
 }

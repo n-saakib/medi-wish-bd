@@ -66,6 +66,9 @@ describe('Customer messages projection (Ticket 52 plan 4.2)', () => {
     ['a followedUp without by', body([message({ followedUp: { at: '2026-12-10T08:50:00Z' } as never })])],
     ['a followedUp with a bad instant', body([message({ followedUp: { by: 'a', at: '2026-12-10T08:50:00+06:00' } })])],
     ['a followedUp with an empty username', body([message({ followedUp: { by: '', at: '2026-12-10T08:50:00Z' } })])],
+    ['a repeated event and channel', body([message(), message({ status: 'UNCERTAIN', reason: null })])],
+    ['a queued event that also has a delivery', body([queued, message({ event: 'ORDER_CONFIRMED' })])],
+    ['the same event queued twice', body([queued, queued])],
     ['items that are not an array', { items: {}, totalItems: 0 }],
     ['no object', null],
   ])('refuses %s', (_, value) => {
@@ -84,6 +87,13 @@ describe('Customer messages helpers', () => {
       { event: 'ORDER_PLACED', channel: 'SMS' }, { event: 'ORDER_OUT_FOR_DELIVERY', channel: 'SMS' },
     ]);
     expect(followUpMessages([sent])).toEqual([]);
+  });
+
+  it('leaves out an open message of an event type the server would refuse', () => {
+    expect(followUpMessages([message({ event: 'ORDER_DELIVERED' }), uncertain])).toEqual([
+      { event: 'ORDER_OUT_FOR_DELIVERY', channel: 'SMS' },
+    ]);
+    expect(followUpMessages([message({ event: 'ORDER_DELIVERED' })])).toEqual([]);
   });
 
   it('labels the four known event types by name and any other generically', () => {

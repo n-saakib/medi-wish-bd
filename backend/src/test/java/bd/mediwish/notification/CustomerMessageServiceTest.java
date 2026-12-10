@@ -59,6 +59,24 @@ class CustomerMessageServiceTest {
     }
 
     @Test
+    void theUpdatesRunInEventThenChannelOrderWhateverTheRequestOrder() {
+        var placedSms = new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS);
+        var placedEmail = new MessageKey(NotificationEventType.ORDER_PLACED, NotificationChannel.EMAIL);
+        var confirmedEmail = new MessageKey(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL);
+        when(repository.orderExists(order)).thenReturn(true);
+        when(repository.customerMessages(order)).thenReturn(items);
+
+        service.followUp(order, List.of(confirmedEmail, placedEmail, placedSms), actor);
+        InOrder sequence = inOrder(repository);
+        sequence.verify(repository).orderExists(order);
+        sequence.verify(repository).followUp(order, placedSms, actor, STORED);
+        sequence.verify(repository).followUp(order, placedEmail, actor, STORED);
+        sequence.verify(repository).followUp(order, confirmedEmail, actor, STORED);
+        sequence.verify(repository).customerMessages(order);
+        verifyNoMoreInteractions(repository);
+    }
+
+    @Test
     void anUnknownOrderWritesNothing() {
         when(repository.orderExists(order)).thenReturn(false);
         assertThatThrownBy(() -> service.followUp(order, List.of(new MessageKey(NotificationEventType.ORDER_PLACED,

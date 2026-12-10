@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useRef } from 'react';
+import { act, useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CustomerMessage } from '../src/lib/customerMessages';
 import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from '../src/staffOrders/CustomerMessages';
@@ -20,8 +20,14 @@ const pending = message({ event: 'ORDER_CONFIRMED', channel: 'EMAIL', status: 'P
 const followedUp = { by: 'moderator.rina' as string | null, at: '2026-12-10T08:50:00Z' };
 const body = (items: CustomerMessage[]) => ({ items, totalItems: items.length });
 
+/** Moves the harness Order to its next version, as a reload of the Order detail would. */
+let nextVersion: () => void = () => undefined;
+const bumpVersion = async () => { await act(async () => nextVersion()); await settle(); };
+
 /** The page's use of the three exports: the alert under the header, the section after the Order's cards. */
-function Harness({ version = 0 }: { version?: number }) {
+function Harness() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => { nextVersion = () => setVersion((value) => value + 1); }, []);
   const messages = useCustomerMessages(orderId, version);
   const summary = useRef<HTMLElement>(null);
   return <div>
@@ -129,6 +135,53 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(document.activeElement).not.toBe(requiredElement(view, 'summary'));
   });
 
+  it('keeps focus after a save that left a message open, even when a later read clears it', async () => {
+    const newer = message({ event: 'ORDER_CONFIRMED', channel: 'EMAIL', reason: 'NOT_SENT', attempts: 1 });
+    let reads = 0;
+    const { view } = await mount((_, init) => Response.json(init.method === 'POST' ? body([{ ...message(), followedUp }, newer])
+      : ++reads === 1 ? body([message()]) : body([{ ...message(), followedUp }, { ...newer, followedUp }])));
+    await click(button(view, 'Mark followed up'));
+    await bumpVersion();
+    expect(view.querySelector('.alert')).toBeNull();
+    expect(document.activeElement).not.toBe(requiredElement(view, 'summary'));
+  });
+
+  it('never lets a read that finishes after the save bring back the followed-up messages', async () => {
+    const late = deferred<Response>();
+    let reads = 0;
+    const { view } = await mount((_, init) => init.method === 'POST' ? Response.json(body([{ ...message(), followedUp }]))
+      : ++reads === 1 ? Response.json(body([message()])) : late.promise);
+    await bumpVersion();
+    await click(button(view, 'Mark followed up'));
+    expect(view.querySelector('.alert')).toBeNull();
+    late.resolve(Response.json(body([message()])));
+    await settle();
+    expect(view.querySelector('.alert')).toBeNull();
+    expect(rows(view)[0]).toContain('Followed up by moderator.rina');
+  });
+
+  it('sends only known event types and offers no button when only an unknown type is open', async () => {
+    const unknown = message({ event: 'ORDER_DELIVERED', channel: 'EMAIL' });
+    const { view, requests } = await mount((_, init) => Response.json(init.method === 'POST'
+      ? body([{ ...message(), followedUp }, unknown]) : body([message(), unknown])));
+    await click(button(view, 'Mark followed up'));
+    expect(requests.filter((request) => request.method === 'POST').map((request) => request.body))
+      .toEqual(['{"messages":[{"event":"ORDER_PLACED","channel":"SMS"}]}']);
+    expect(alertMessage(view)).toContain('“Customer message” Email wasn’t delivered.');
+    expect(button(view, 'Mark followed up')).toBeUndefined();
+  });
+
+  it('clears the save error when the number of open messages changes', async () => {
+    let reads = 0;
+    const { view } = await mount((_, init) => init.method === 'POST' ? apiErrorResponse(503, 'INTERNAL_ERROR')
+      : Response.json(++reads === 1 ? body([message()]) : body([message(), message({ channel: 'EMAIL' })])));
+    await click(button(view, 'Mark followed up'));
+    expect(view.querySelector('.alert')?.textContent).toContain('Couldn’t save. Try again.');
+    await bumpVersion();
+    expect(alertMessage(view)).toContain('2 customer messages');
+    expect(view.querySelector('.alert')?.textContent).not.toContain('Couldn’t save.');
+  });
+
   it.each([[503, 'INTERNAL_ERROR', 'Couldn’t save. Try again.'], [409, 'STALE_UPDATE', 'Couldn’t save. Try again.'],
     [403, 'ACCESS_DENIED', 'You don’t have permission to do that.']])(
     'keeps the alert and shows a bounded error when the follow-up fails with %i', async (status, code, text) => {
@@ -161,7 +214,7 @@ describe('Customer messages section (Ticket 52 U1)', () => {
   it('shows every reason and the uncertain status, and omits the channel of a queued event', async () => {
     const { view } = await mount(read([
       message({ reason: 'NO_CONTACT', channel: 'EMAIL', attempts: 1 }),
-      message({ reason: 'REFUSED', event: 'ORDER_REJECTED' }),
+      message({ reason: 'REFUSED' }),
       message({ reason: 'NOT_SENT', event: 'ORDER_OUT_FOR_DELIVERY', attempts: 1 }),
       message({ status: 'UNCERTAIN', reason: null, event: 'ORDER_CONFIRMED' }),
       message({ channel: null, status: 'PENDING', reason: null, attempts: 0, event: 'ORDER_REJECTED' }),
@@ -184,7 +237,7 @@ describe('Customer messages section (Ticket 52 U1)', () => {
     expect(requiredElement(view, 'details').textContent).toContain('No customer messages yet.');
   });
 
-  it('shows a loading line, then a bounded error with Try again that reads once more and recovers', async () => {
+  it('shows a loading line, then a bounded error with Try again that focuses the summary, reads once more and recovers', async () => {
     const first = deferred<Response>();
     let reads = 0;
     const { view, requests } = await mount(() => ++reads === 1 ? first.promise : Response.json(body([message()])));
@@ -195,6 +248,7 @@ describe('Customer messages section (Ticket 52 U1)', () => {
     expect(view.querySelector('.alert')).toBeNull();
     expect(button(view, 'Mark followed up')).toBeUndefined();
     await click(button(view, 'Try again'));
+    expect(document.activeElement).toBe(requiredElement(view, 'summary'));
     expect(requests).toHaveLength(2);
     expect(rows(view)).toHaveLength(1);
     expect(view.querySelector('.alert')).not.toBeNull();

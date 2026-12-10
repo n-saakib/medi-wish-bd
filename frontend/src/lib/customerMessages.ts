@@ -30,11 +30,22 @@ const isStatus = (value: unknown): value is MessageStatus =>
   value === 'PENDING' || value === 'SENT' || value === 'FAILED' || value === 'UNCERTAIN';
 const isReason = (value: unknown): value is MessageReason =>
   value === 'NO_CONTACT' || value === 'REFUSED' || value === 'RETRIES_USED' || value === 'NOT_SENT';
+const isKnownEvent = (event: string) => (knownEvents as readonly string[]).includes(event);
 const isUtcInstant = (value: unknown): value is string => isInstant(value) && value.endsWith('Z');
 
 /** The `customerMessages.events` key of `event`: the event itself when known, else `other`. Pure. */
 export function eventLabelKey(event: string): string {
-  return (knownEvents as readonly string[]).includes(event) ? event : 'other';
+  return isKnownEvent(event) ? event : 'other';
+}
+
+/**
+ * Each `(event, channel)` pair at most once; a queued event (null channel) has no delivery rows, so it is the only item
+ * of its event. Pure.
+ */
+function uniquePairs(items: CustomerMessage[]): boolean {
+  const pairs = new Set(items.map((item) => `${item.event}/${item.channel}`));
+  return pairs.size === items.length
+    && items.every((item) => item.channel !== null || items.filter((other) => other.event === item.event).length === 1);
 }
 
 function projectMessage(item: unknown): CustomerMessage | undefined {
@@ -58,12 +69,16 @@ function projectMessage(item: unknown): CustomerMessage | undefined {
   };
 }
 
-/** One Order's customer messages (plan 4.2): exact keys at every level, known enums and `totalItems` equal to the items. Pure. */
+/**
+ * One Order's customer messages (plan 4.2): exact keys at every level, known enums, `totalItems` equal to the items and
+ * no repeated `(event, channel)` pair. Pure.
+ */
 export function projectCustomerMessages(body: unknown): CustomerMessages | undefined {
   if (!keys(body, ['items', 'totalItems']) || !Array.isArray(body.items) || body.items.length > maxMessages
     || body.totalItems !== body.items.length) return undefined;
   const items = body.items.map(projectMessage);
-  return items.some((item) => !item) ? undefined : { items: items as CustomerMessage[], totalItems: body.totalItems };
+  if (items.some((item) => !item) || !uniquePairs(items as CustomerMessage[])) return undefined;
+  return { items: items as CustomerMessage[], totalItems: body.totalItems };
 }
 
 /** The messages that still need a follow-up: failed or uncertain and not yet followed up. Pure. */
@@ -71,9 +86,13 @@ export function openItems(items: CustomerMessage[]): CustomerMessage[] {
   return items.filter((item) => (item.status === 'FAILED' || item.status === 'UNCERTAIN') && item.followedUp === null);
 }
 
-/** The `{event, channel}` of each open message, exactly what the follow-up request names. Pure. */
+/**
+ * The `{event, channel}` of each open message of a known event type, exactly what the follow-up request names. The
+ * server refuses an event type it does not accept, so an unknown one is left out and stays open. Pure.
+ */
 export function followUpMessages(items: CustomerMessage[]): MessageKey[] {
-  return openItems(items).flatMap((item) => item.channel === null ? [] : [{ event: item.event, channel: item.channel }]);
+  return openItems(items).flatMap((item) => item.channel === null || !isKnownEvent(item.event) ? []
+    : [{ event: item.event, channel: item.channel }]);
 }
 
 async function readMessages(response: Response): Promise<CustomerMessages> {

@@ -17,32 +17,38 @@ export type CustomerMessagesHandle = { state: MessagesState; retry: () => void; 
 
 /**
  * Reads the Order's customer messages once its detail has loaded (`version` is null until then) and again whenever the
- * Order's version changes. A failed read leaves the rest of the page alone; **Try again** reads once more.
+ * Order's version changes. A failed read leaves the rest of the page alone; **Try again** reads once more. Each read,
+ * `retry` and `replace` takes a new request number, so an earlier read that finishes late never overwrites newer messages.
  */
 export function useCustomerMessages(orderId: string, version: number | null): CustomerMessagesHandle {
   const { authenticatedFetch } = useSession();
   const [state, setState] = useState<MessagesState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const latest = useRef(0);
   useEffect(() => {
     if (version === null) return;
     let current = true;
+    const request = ++latest.current;
+    const settle = (next: MessagesState) => { if (current && request === latest.current) setState(next); };
     loadCustomerMessages({ authenticatedFetch }, orderId).then(
-      (messages) => { if (current) setState({ kind: 'loaded', messages }); },
-      () => { if (current) setState({ kind: 'failed' }); },
+      (messages) => settle({ kind: 'loaded', messages }),
+      () => settle({ kind: 'failed' }),
     );
     return () => { current = false; };
   }, [authenticatedFetch, orderId, version, attempt]);
   return {
     state,
-    retry: () => { setState({ kind: 'loading' }); setAttempt((value) => value + 1); },
-    replace: (messages) => setState({ kind: 'loaded', messages }),
+    retry: () => { latest.current += 1; setState({ kind: 'loading' }); setAttempt((value) => value + 1); },
+    replace: (messages) => { latest.current += 1; setState({ kind: 'loaded', messages }); },
   };
 }
 
 /**
  * The warn alert while a message is not delivered or may not have arrived and nobody followed it up: what to do (call
- * the customer on `mobile`) and one secondary **Mark followed up**. It is polite and takes no focus. After a save that
- * clears it, focus moves to the Customer messages summary (`summary`), which the removed button can no longer hold.
+ * the customer on `mobile`) and one secondary **Mark followed up** while a known event type is open (the server refuses
+ * an unknown one). It is polite and takes no focus. Right after a save that clears it, focus moves to the Customer
+ * messages summary (`summary`), which the removed button can no longer hold; a save that leaves a message open keeps
+ * focus. The save error clears when the number of open messages changes.
  */
 export function FollowUpAlert({ messages, orderId, mobile, summary }: {
   messages: CustomerMessagesHandle; orderId: string; mobile: string; summary: RefObject<HTMLElement | null>;
@@ -52,24 +58,30 @@ export function FollowUpAlert({ messages, orderId, mobile, summary }: {
   const { authenticatedFetch } = useSession();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<ErrorMessageKey | 'saveFailed' | null>(null);
-  const saved = useRef(false);
-  const open = messages.state.kind === 'loaded' ? openItems(messages.state.messages.items) : [];
+  const pendingFocus = useRef(false);
+  const { state } = messages;
+  const open = state.kind === 'loaded' ? openItems(state.messages.items) : [];
+  const [failureCount, setFailureCount] = useState(open.length);
+  if (failureCount !== open.length) {
+    setFailureCount(open.length);
+    setFailure(null);
+  }
   useEffect(() => {
-    if (open.length === 0 && saved.current) {
-      saved.current = false;
-      summary.current?.focus();
-    }
-  }, [open.length, summary]);
-  if (messages.state.kind !== 'loaded' || open.length === 0) return null;
-  const { items } = messages.state.messages;
+    if (!pendingFocus.current) return;
+    pendingFocus.current = false;
+    if (state.kind === 'loaded' && openItems(state.messages.items).length === 0) summary.current?.focus();
+  }, [state, summary]);
+  if (state.kind !== 'loaded' || open.length === 0) return null;
+  const pairs = followUpMessages(state.messages.items);
 
   async function save() {
     if (saving) return;
     setSaving(true);
     setFailure(null);
     try {
-      messages.replace(await markFollowedUp({ authenticatedFetch }, orderId, followUpMessages(items)));
-      saved.current = true;
+      const fresh = await markFollowedUp({ authenticatedFetch }, orderId, pairs);
+      pendingFocus.current = true;
+      messages.replace(fresh);
     } catch (reason) {
       setFailure(reason instanceof ApiError && (reason.status === 403 || reason.status === 404)
         ? errorMessageKey(reason) : 'saveFailed');
@@ -86,8 +98,8 @@ export function FollowUpAlert({ messages, orderId, mobile, summary }: {
       <p data-testid="customer-messages-alert-message">{open.length === 1 && only.channel !== null
         ? t('alertSingle', { event: t(`events.${eventLabelKey(only.event)}`), channel: t(`channels.${only.channel}`), kind, mobile })
         : t('alertMany', { count: open.length, kind, mobile })}</p>
-      <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void save()}>
-        {t('markFollowedUp')}</button>
+      {pairs.length > 0 && <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void save()}>
+        {t('markFollowedUp')}</button>}
       {failure && <p className="mb-0">{failure === 'saveFailed' ? t('saveFailed') : errors(failure)}</p>}
     </div>
   </div>;
@@ -114,7 +126,10 @@ function MessageRow({ item }: { item: CustomerMessage }) {
   </li>;
 }
 
-/** The collapsed **Customer messages** disclosure: every message of the Order, newest first, whatever its status. */
+/**
+ * The collapsed **Customer messages** disclosure: every message of the Order, newest first, whatever its status.
+ * **Try again** moves focus to the summary, since the button goes while the messages load.
+ */
 export function CustomerMessagesSection({ messages, summary }: {
   messages: CustomerMessagesHandle; summary: RefObject<HTMLElement | null>;
 }) {
@@ -125,7 +140,7 @@ export function CustomerMessagesSection({ messages, summary }: {
     {state.kind === 'loading' ? <p role="status" className="muted mt-16 mb-0">{t('loading')}</p>
       : state.kind === 'failed' ? <div className="stack mt-16">
         <p className="mb-0">{t('loadFailed')}</p>
-        <button type="button" className="btn btn-secondary" onClick={messages.retry}>{t('retry')}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => { messages.retry(); summary.current?.focus(); }}>{t('retry')}</button>
       </div>
       : state.messages.items.length === 0 ? <p className="mt-16 mb-0">{t('empty')}</p>
       : <ul className="message-list">{state.messages.items.map((item) => <MessageRow key={`${item.event}/${item.channel}`}
