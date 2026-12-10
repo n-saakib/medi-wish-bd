@@ -91,13 +91,22 @@ class CustomerMessageRequestsTest {
                 "{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":1,\"occurrence\":1}]}",
                 "{\"messages\":[\"ORDER_PLACED/SMS/1\"]}", "{\"messages\":[null]}"));
         for (String occurrence : List.of("0", "-1", "201", "\"1\"", "1.0", "1.5", "true", "null", "4294967297",
-                "99999999999999999999", "[1]", "{}")) {
+                "99999999999999999999", "[1]", "{}", "1e0", "1E2")) {
             bodies.add("{\"messages\":[" + triple("ORDER_PLACED", "SMS", occurrence) + "]}");
         }
         for (String body : bodies) {
             assertThatThrownBy(() -> parse(body)).as(body).isInstanceOf(InvalidRequestException.class);
         }
         assertThatThrownBy(() -> CustomerMessageRequests.followUp(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    /** As the sibling staff commands (PublicCartQuoteIT IT-5): Jackson's default keeps the last of a repeated key. */
+    @Test
+    void aRepeatedKeyInOneItemKeepsTheLastValueAsObserved() {
+        assertThat(parse("{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\",\"occurrence\":0,"
+                + "\"occurrence\":2}]}")).containsExactly(key(NotificationEventType.ORDER_PLACED, NotificationChannel.SMS, 2));
+        assertThatThrownBy(() -> parse("{\"messages\":[{\"event\":\"ORDER_PLACED\",\"channel\":\"SMS\","
+                + "\"occurrence\":2,\"occurrence\":0}]}")).isInstanceOf(InvalidRequestException.class);
     }
 
     @Test

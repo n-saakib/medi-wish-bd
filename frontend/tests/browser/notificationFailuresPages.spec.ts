@@ -621,6 +621,9 @@ async function markFollowedUp(page: Page, triples: MessageTriple[]): Promise<{ r
 test.describe('E2E-52-07 the largest reachable Order loads and is followed up in two clicks', () => {
   test('E2E-52-07 Order L shows 397 open messages; the first click sends the first 200 in order, the second the other 197',
     t5('@cross-41-52'), async ({ page, actors, api, playwright }, testInfo) => {
+      // Order L takes about 200 API calls and 397 seeded rows; two projects building it at once load the shared jar
+      // and cluster, so it runs in Chrome only (E2E-52-08 and the other cases still cover both browsers).
+      test.skip(testInfo.project.name !== 'chrome', 'Order L is built once, in Chrome only, to bound worker load.');
       test.setTimeout(240_000);
       const env: FixtureEnv = { actors, api, playwright };
       const admin = await actors('admin');
@@ -664,6 +667,9 @@ test.describe('E2E-52-07 the largest reachable Order loads and is followed up in
         expect(followed, 'exactly those 200 are followed up')
           .toEqual(read.items.slice(0, 200).map(messageKey).sort());
         await expect(ui.alertMessage).toHaveText(looseText(customerMessagesCopy.pluralAlert(197, l.mobile)));
+        await expect(ui.alert, 'the alert is a polite status region').toHaveAttribute('role', 'status');
+        await expect(ui.alert).toHaveAttribute('aria-live', 'polite');
+        await expect(ui.markFollowedUp, 'focus returns to Mark followed up while 197 remain').toBeFocused();
         await expect(ui.followedUpLine, 'those 200 rows show Followed up by').toHaveCount(200);
         await queueHit(mApi, l.trackingNumber, 'MESSAGES');
       });

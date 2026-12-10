@@ -14,7 +14,8 @@ import java.util.UUID;
 
 /**
  * Ticket 52 staff customer messages (Admin and Moderator): one Order's messages, and "Mark followed up", which records
- * who and when on each listed {@code (event, channel, occurrence)} that is still open and changes nothing else (no resend, retry or reschedule, OQ1).
+ * who and when on each listed {@code (event, channel, occurrence)} that is still open and changes nothing else (no
+ * resend, retry or reschedule, OQ1).
  * Nothing is logged: the follow-up columns are the audit record (D13).
  */
 @Service

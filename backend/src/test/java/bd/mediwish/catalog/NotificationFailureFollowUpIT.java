@@ -16,6 +16,9 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -517,6 +520,51 @@ class NotificationFailureFollowUpIT {
     }
 
     @Test
+    @DisplayName("IT-52-09s two same-type events with equal created_at are numbered by id in the read and the UPDATE")
+    void equalEventTimesAreNumberedById(CapturedOutput output) throws Exception {
+        var assignee = dispatch.deliveryPerson();
+        var ready = dispatch.readyOrder(DispatchTestApi.Kind.PLAIN, api.actor("CUSTOMER"), moderator, assignee);
+        notifications.drain();
+        dispatch.pickedUp(assignee, ready.id());
+        outcomes.markFailed(assignee, ready.id(), DeliveryOutcomeTestApi.NOTE);
+        outcomes.retried(moderator, ready.id(), assignee);
+        notifications.drain();
+        var order = new Order(ready.tracking(), UUID.fromString(ready.id()));
+        assertThat(notifications.eventCount(order.tracking(), OUT)).isEqualTo(2);
+        assertThat(api.database().update("UPDATE outbox_events SET created_at = (SELECT min(created_at) FROM "
+                + "outbox_events WHERE order_id = ? AND event_type = ?) WHERE order_id = ? AND event_type = ?",
+                order.id(), OUT, order.id(), OUT)).as("both events share one created_at").isEqualTo(2);
+        var ids = api.database().query("SELECT id FROM outbox_events WHERE order_id = ? AND event_type = ? "
+                + "ORDER BY id", row -> row.getObject(1, UUID.class), order.id(), OUT);
+        assertThat(ids).hasSize(2);
+        // Distinct updated_at values tell the two rows apart in the read: lower id = occurrence 1.
+        var lowerAt = t0().minus(Duration.ofHours(3)).truncatedTo(ChronoUnit.MICROS);
+        var higherAt = t0().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.MICROS);
+        var ats = List.of(lowerAt, higherAt);
+        for (int i = 0; i < 2; i++) {
+            assertThat(api.database().update("UPDATE notification_deliveries SET state = 'FAILED', "
+                    + "outcome = 'REJECTED', updated_at = CAST(? AS timestamptz) WHERE outbox_event_id = ? "
+                    + "AND channel = 'SMS' AND state = 'SENT'",
+                    OffsetDateTime.ofInstant(ats.get(i), ZoneOffset.UTC), ids.get(i))).isOne();
+        }
+        var guard = new Guard(order.tracking());
+
+        var read = notifications.staffMessages(moderator, order.id());
+        assertThat(instant(message(read, OUT, "SMS", 1).get("updatedAt"))).as("lower id is occurrence 1")
+                .isEqualTo(lowerAt);
+        assertThat(instant(message(read, OUT, "SMS", 2).get("updatedAt"))).isEqualTo(higherAt);
+
+        var body = notifications.followUp(moderator, order.id(), triples(OUT + "/SMS#1"));
+        assertThat(message(body, OUT, "SMS", 1).get("followedUp")).isNotNull();
+        assertThat(message(body, OUT, "SMS", 2)).containsEntry("followedUp", null);
+        assertThat(followedUpCount(ids.get(0))).as("the lower-id event's delivery").isOne();
+        assertThat(followedUpCount(ids.get(1))).as("the higher-id event's delivery").isZero();
+        assertThat(NotificationTestApi.openTriples(body)).containsExactly(OUT + "/SMS#2");
+        guard.assertUnchanged();
+        assertLogsClean(output, order, moderatorPerson.username(), triples(OUT + "/SMS#1"));
+    }
+
+    @Test
     @DisplayName("IT-52-09q @cross-41-52 failures of the Ticket 41 events can be followed up; the Orders are kept")
     void ticket41EventsCanBeFollowedUp(CapturedOutput output) throws Exception {
         var assignee = dispatch.deliveryPerson();
@@ -713,6 +761,11 @@ class NotificationFailureFollowUpIT {
         window[0] = before;
         window[1] = after;
         return response;
+    }
+
+    private long followedUpCount(UUID eventId) throws Exception {
+        return api.database().single("SELECT count(*) FROM notification_deliveries WHERE outbox_event_id = ? "
+                + "AND channel = 'SMS' AND followed_up_at IS NOT NULL", Long.class, eventId);
     }
 
     private long total() throws Exception {
