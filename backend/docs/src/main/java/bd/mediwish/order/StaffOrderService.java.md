@@ -27,3 +27,7 @@ Ticket 40:
 - `read` adds the assignments, so the detail costs five statements.
 
 Covered by `StaffOrderServiceTest` and the `Dispatch*IT` classes.
+
+Ticket 52:
+
+- `queue(status, reviewPending, failedMessages, page)` passes the failed-messages filter to the count and page in the same `REPEATABLE_READ` snapshot; past the end still skips the page query.

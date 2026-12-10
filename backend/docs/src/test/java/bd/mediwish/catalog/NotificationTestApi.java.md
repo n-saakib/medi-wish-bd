@@ -20,3 +20,11 @@ All data is synthetic; no value is logged.
 Ticket 37 (V6): `drain()` counts unfanned `ORDER_REJECTED` events as open work too.
 
 Ticket 40 (IT-40-09): `drain()` counts unfanned `ORDER_OUT_FOR_DELIVERY` events as open work too.
+
+Ticket 52 additions:
+
+- **Drive per event.** `driveToTerminal(tracking, eventType, channel, start)` through the `Driver` seam (`runOnce`, `delivery`, `calls`, `maxAttempts`, `backoff`), so the loop is unit-tested in [`NotificationTestApiTest`](NotificationTestApiTest.java.md); every call on the channel must carry the target's dedupe key (`assertOnlyTarget`). The `ORDER_PLACED` signature delegates here.
+- **Failing trigger.** `withFailingTrigger(table, events)` with `events` one of `INSERT`, `UPDATE`, `INSERT OR UPDATE` (validated), so reads that write nothing pass.
+- **Readers.** `messagesPath`, `followUpPath`; `messagesResponse`/`staffMessages` and `messagesBody` (exactly `{items, totalItems}`, each item `MESSAGE_ITEM_KEYS`, `followedUp` null or `{by, at}`; `FORBIDDEN_MESSAGE_TEXT` lists keys and raw codes no body may carry); `message(body, event, channel)`; `affectedResponse`, `affectedOrders`, `affectedPage` for `?messages=FAILED`; `findAffected` (walks pages via `PageReader`) and `listed`; `followUpResponse`, `followUp` (Bearer only, no CSRF) and `pairs("EVENT/CHANNEL", …)`.
+- **Fingerprints.** `orderSide(orderId)` (the `orders` row and its lines, history, reviews, assignments, outbox events and guest-password ledgers); `orderId(tracking)`; `deliveryFingerprint(tracking[, withFollowUp])`; `storedFollowUp` returning `FollowUp(by, at)`.
+- **Seeds and time.** `seedTarget` (guarded `SeedTarget` per state and outcome; terminal service-class outcomes default `updated_at` to two hours back, outside Ticket 53's window) and `seedOutcome` on exactly the `SENT` delivery; `setUpdatedAt`; `Window(before, after)` microsecond bounds; `applicationNow()` from the injected `Clock`.

@@ -85,3 +85,8 @@ Ticket 37 adds `orders.status.CANCELLED` and `staffGuestOrders.status.CANCELLED`
 - `delivery.*`: the `/delivery` page (tabs, status chips, card text, products plural, cash label, pickup dialog, outcome messages, empty states, pager, Try again).
 - `staffOrders`: the Ready tab, caption and empty text, and History lines for Ready and Out for delivery.
 - `status.READY_FOR_DELIVERY` and `status.OUT_FOR_DELIVERY` in `orders`, `staffOrders` and `staffGuestOrders`; `account.myDeliveries`.
+
+## Ticket 52
+
+- `staffOrders.tabs.MESSAGES` ("Failed messages"), `caption.MESSAGES` and `empty.MESSAGES`.
+- `customerMessages.*`: the **Customer messages** section title, loading, load failure, Try again and empty text; event labels (four known types and the generic "Customer message"), channel, status and reason labels, the ICU-plural "try"/"tries", the single and several-message alert sentences (`kind` selects "wasn’t delivered" or "may not have arrived"), "Mark followed up", "Couldn’t save. Try again.", "Followed up by {by}, {time}" and "a former staff member". "Sent" means accepted by the provider, not delivered; the screen does not say more.

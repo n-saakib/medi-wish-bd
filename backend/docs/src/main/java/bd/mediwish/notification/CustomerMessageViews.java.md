@@ -1,0 +1,9 @@
+# `CustomerMessageViews.java`
+
+Source: [`src/main/java/bd/mediwish/notification/CustomerMessageViews.java`](../../../../../../../src/main/java/bd/mediwish/notification/CustomerMessageViews.java)
+
+Ticket 52 staff view of one Order's customer messages (plan 4.2, 4.3). Records `CustomerMessages(items, totalItems)` (`totalItems` is always the item count, at most 8, not paged), `CustomerMessage(event, channel, status, reason, attempts, updatedAt, followedUp)`, `FollowUp(by, at)` and `MessageKey(event, channel)`, the pair a follow-up names (unique per Order through `uk_outbox_events_order` and `uk_notification_deliveries_event_channel`). Record component order fixes the JSON key order; `Instant`s are written as ISO-8601 UTC.
+
+`classify(state, outcome)` is the one place that turns stored states into staff labels: no row, `PENDING`, `SENDING` → `PENDING` (Sending); `SENT` → `SENT` (accepted by the provider, not delivered); `FAILED` → `FAILED` with reason `NO_CONTACT` (`NO_RECIPIENT`), `REFUSED` (`REJECTED`), `RETRIES_USED` (`PROVIDER_UNAVAILABLE`) or `NOT_SENT` (`LOCAL_FAILURE`, an unknown or a `null` outcome); `UNKNOWN` → `UNCERTAIN` (May not have arrived) whatever its outcome. `FAILED` and `UNCERTAIN` without a follow-up are open (owner OQ3). The `null`/unrecognised branches are defensive (the 026 shape check stores neither) and covered by unit tests only.
+
+`message(...)` builds an item from a stored row: an event without deliveries (`channel == null`) is `PENDING` with 0 attempts; `followedUp` is `null` until `followed_up_at` is set, and `by` is `null` once the account is deleted. Raw states, outcome codes, recipients, text, dedupe keys, schedules and internal ids are never part of the view. Unit test: [`CustomerMessageViewsTest`](../../../../../test/java/bd/mediwish/notification/CustomerMessageViewsTest.java.md).

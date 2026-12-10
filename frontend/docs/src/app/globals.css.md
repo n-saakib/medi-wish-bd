@@ -81,3 +81,7 @@ Ticket 37 adds `.btn-danger-outline` (Reject order on the card; its hover darken
 ## Ticket 40
 
 Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky brand header, 640 px container with a 12 px gap and a non-wrapping row whose `.username` truncates with an ellipsis, white logo and sign-out icon), `.delivery-wrap` (640 px column), `.delivery-card` (head row, address row with `pin`, 44 px call link, larger cash amount) and `.panel-tint` (the cash panel).
+
+## Ticket 52
+
+`.message-list` (the Customer messages rows: no bullets, 12 px between rows, the follow-up line under its row) and `.follow-up-alert .alert-body` (spacing between the alert sentence, its **Mark followed up** button and a save error).

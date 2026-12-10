@@ -35,3 +35,7 @@ Ticket 40:
 - `assignments(orderId)` reads the history oldest first with usernames (`null` once a User is deleted).
 - `deliveryPeople(limit)`: eligible people (`DELIVERY_PERSON`, `ACTIVE`) by username with a window count taken before the limit.
 - `insertOutbox` also writes `ORDER_OUT_FOR_DELIVERY` (from `DeliveryOrderService`).
+
+Ticket 52:
+
+- `FAILED_MESSAGES_FILTER`: Orders with an `EXISTS` probe for a `FAILED` or `UNKNOWN` delivery with `followed_up_at IS NULL`, through `uk_outbox_events_order` and `uk_notification_deliveries_event_channel` (no new index). `count` and `page` take `failedMessages`; the failed list is newest first (`placed_at DESC, id DESC`, D8). The queue item shape is unchanged.

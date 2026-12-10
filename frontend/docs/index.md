@@ -1042,3 +1042,16 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 | `tests/browser/notificationFailuresA11y.spec.ts` | [tests/browser/notificationFailuresA11y.spec.ts](tests/browser/notificationFailuresA11y.spec.ts.md) — E2E-52-21 accessibility and layout |
 | `tests/browser/notificationFailuresDemo.spec.ts` | [tests/browser/notificationFailuresDemo.spec.ts](tests/browser/notificationFailuresDemo.spec.ts.md) — E2E-52-30 opt-in demonstration |
 | `tests/notificationFailures.integration.test.ts` | [tests/notificationFailures.integration.test.ts](tests/notificationFailures.integration.test.ts.md) — N-52-01 failure path (sanity) |
+
+## Ticket 52 frontend implementation
+
+Staff see failed customer notifications: the **Failed messages** tab, the follow-up alert with **Mark followed up** and the collapsed **Customer messages** section on the Order page.
+
+| Project file | Documentation |
+| --- | --- |
+| `src/lib/customerMessages.ts` | [src/lib/customerMessages.ts](src/lib/customerMessages.ts.md) — customer-messages projection, read and follow-up client |
+| `src/staffOrders/CustomerMessages.tsx` | [src/staffOrders/CustomerMessages.tsx](src/staffOrders/CustomerMessages.tsx.md) — read hook, follow-up alert, Customer messages section |
+| `src/lib/staffOrders.ts`, `src/staffOrders/StaffOrderList.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [staffOrders](src/lib/staffOrders.ts.md), [StaffOrderList](src/staffOrders/StaffOrderList.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) — `MESSAGES` filter and tab, alert and section placement |
+| `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) — `customerMessages` namespace, Failed messages tab, message list styles |
+| `tests/customerMessages.test.ts`, `tests/CustomerMessages.test.tsx` | [customerMessages](tests/customerMessages.test.ts.md), [CustomerMessages](tests/CustomerMessages.test.tsx.md) — client and component units |
+| `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md) — tab, query and page checks, messages in the detail |

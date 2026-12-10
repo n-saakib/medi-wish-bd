@@ -16,3 +16,7 @@ Ticket 40:
 
 - `STATUSES` adds `READY_FOR_DELIVERY` for the staff queue filter.
 - `dispatch(body)`: the ready and assignment body, exactly `{"version": n, "deliveryPersonId": "<uuid>"}`; the version as in confirm, the id a JSON string holding a lower-case canonical UUID. Anything else is `400`. Returns `Dispatch(version, deliveryPersonId)`.
+
+Ticket 52:
+
+- `QUEUE_KEYS` adds `messages`; its only value is `FAILED`, and it is exclusive with `status` and `review` (a repeated or other value, or a combination, is `400`). `Queue` gains `failedMessages`.

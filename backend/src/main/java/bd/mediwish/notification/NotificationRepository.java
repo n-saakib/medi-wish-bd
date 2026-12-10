@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -17,7 +18,9 @@ import java.util.UUID;
  * {@code orders} and {@code users} only (E14), plus, for an {@code ORDER_REJECTED} message, the rejection reason from
  * {@code order_reviews} (Ticket 37 D9; the outbox stays payload-free). Every statement goes through the
  * {@link EntityManager}, so Hibernate statistics count it. Times are always the worker's {@code now}, never the
- * database clock. No statement selects the guest password verifier.
+ * database clock. No statement selects the guest password verifier. Ticket 52 adds the staff customer-message read and
+ * the follow-up {@code UPDATE}, which writes only {@code followed_up_at} and {@code followed_up_by} (its {@code now} is
+ * the staff command's clock).
  */
 @Repository
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -102,6 +105,32 @@ class NotificationRepository {
                 (SELECT count(*) FROM notification_deliveries
                  WHERE state IN ('FAILED', 'UNKNOWN') AND outcome NOT IN ('REJECTED', 'NO_RECIPIENT')
                    AND updated_at > :exhaustedSince)
+            """;
+    private static final String ORDER_EXISTS = "SELECT count(*) FROM orders WHERE id = :orderId";
+    /**
+     * Ticket 52: the Order's events, each with its deliveries or none, and the follow-up actor's username. Newest change
+     * first (a queued event by its creation), then newer events, SMS before EMAIL, then the event id as a final tiebreak.
+     */
+    private static final String CUSTOMER_MESSAGES = """
+            SELECT e.event_type, d.channel, d.state, d.outcome, d.attempts, COALESCE(d.updated_at, e.created_at),
+                d.followed_up_at, u.username
+            FROM outbox_events e
+            LEFT JOIN notification_deliveries d ON d.outbox_event_id = e.id
+            LEFT JOIN users u ON u.id = d.followed_up_by
+            WHERE e.order_id = :orderId
+            ORDER BY COALESCE(d.updated_at, e.created_at) DESC, e.created_at DESC,
+                CASE d.channel WHEN 'SMS' THEN 0 ELSE 1 END, e.id
+            """;
+    /**
+     * Ticket 52 follow-up of one listed pair: at most one row (one event per type and Order, one delivery per channel),
+     * only while it is still {@code FAILED} or {@code UNKNOWN} and not yet followed up. No other column is written.
+     */
+    private static final String FOLLOW_UP = """
+            UPDATE notification_deliveries d SET followed_up_at = :now, followed_up_by = :actor
+            FROM outbox_events e
+            WHERE d.outbox_event_id = e.id AND e.order_id = :orderId
+              AND e.event_type = :event AND d.channel = :channel
+              AND d.state IN ('FAILED', 'UNKNOWN') AND d.followed_up_at IS NULL
             """;
 
     private final EntityManager entities;
@@ -196,6 +225,31 @@ class NotificationRepository {
                         (Instant) row[7], (Instant) row[8])).toList();
     }
 
+    /** Ticket 52: whether an Order has this id. */
+    boolean orderExists(UUID orderId) {
+        return ((Number) entities.createNativeQuery(ORDER_EXISTS).setParameter("orderId", orderId).getSingleResult())
+                .longValue() > 0;
+    }
+
+    /** Ticket 52: the Order's customer messages in one statement, ordered as the staff read (plan 4.2). */
+    List<CustomerMessageViews.CustomerMessage> customerMessages(UUID orderId) {
+        return rows(entities.createNativeQuery(CUSTOMER_MESSAGES).setParameter("orderId", orderId).getResultList())
+                .stream().map(row -> CustomerMessageViews.message((String) row[0], (String) row[1], (String) row[2],
+                        (String) row[3], row[4] == null ? 0 : number(row[4]), instant(row[5]), instant(row[6]),
+                        (String) row[7])).toList();
+    }
+
+    /** Ticket 52: records {@code actor} and {@code now} on the still-open delivery of {@code message}; 0 or 1 rows. */
+    int followUp(UUID orderId, CustomerMessageViews.MessageKey message, UUID actor, Instant now) {
+        return entities.createNativeQuery(FOLLOW_UP)
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("orderId", orderId)
+                .setParameter("event", message.event().name())
+                .setParameter("channel", message.channel().name())
+                .executeUpdate();
+    }
+
     /** The {@link #BACKLOG} read at {@code now}: each stage's age, and the exhausted count after {@code exhaustedSince}. */
     NotificationSignals.Backlog backlog(Instant now, Instant exhaustedSince) {
         List<String> types = Arrays.stream(NotificationEventType.values()).map(Enum::name).toList();
@@ -211,6 +265,15 @@ class NotificationRepository {
 
     private static List<Object[]> rows(List<?> results) {
         return results.stream().map(Object[].class::cast).toList();
+    }
+
+    private static Instant instant(Object value) {
+        return switch (value) {
+            case null -> null;
+            case Instant instant -> instant;
+            case OffsetDateTime offset -> offset.toInstant();
+            default -> throw new IllegalStateException("Unexpected timestamp type");
+        };
     }
 
     private static int number(Object value) {

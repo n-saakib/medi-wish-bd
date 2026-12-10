@@ -18,3 +18,7 @@ Ticket 40:
 
 - `GET /api/staff/delivery-people`: the eligible delivery people for the picker.
 - `POST /api/staff/orders/{orderId}/ready` and `POST /api/staff/orders/{orderId}/assignment` (JSON only): parse the Order id first (malformed is the same `404` as the detail), then the body with `StaffOrderRequests.dispatch`, then call `ready` or `reassign`; both answer the staff detail. The `/api/staff/orders` handler inventory is now nine routes.
+
+Ticket 52:
+
+- `GET /api/staff/orders?messages=FAILED[&page=n]` lists the Orders with an open failed or uncertain customer message, in the unchanged `QueuePage` shape. The per-Order messages and the follow-up are in [`StaffCustomerMessagesController`](../notification/StaffCustomerMessagesController.java.md), which brings the `/api/staff/orders` handler inventory to eleven routes.

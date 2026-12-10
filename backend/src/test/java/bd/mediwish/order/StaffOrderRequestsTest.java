@@ -22,11 +22,11 @@ class StaffOrderRequestsTest {
     // U-B1
     @Test
     void theQueueTakesOnlyAKnownStatusAndACanonicalPage() {
-        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, 0));
+        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "PLACED")))
-                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "CONFIRMED", "page", "3")))
-                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, 3));
+                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, false, 3));
         assertThat(StaffOrderRequests.queue(query("page", "999999999")).page()).isEqualTo(999_999_999);
 
         for (String[] bad : new String[][] {{"status", "placed"}, {"status", ""}, {"status", "ALL"},
@@ -47,9 +47,9 @@ class StaffOrderRequestsTest {
     @Test
     void theReviewKeyTakesOnlyPendingAndNeverWithAStatus() {
         assertThat(StaffOrderRequests.queue(query("review", "PENDING")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, 0));
         assertThat(StaffOrderRequests.queue(query("review", "PENDING", "page", "2")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, 2));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, 2));
 
         for (String[] bad : new String[][] {{"review", "APPROVED"}, {"review", "REJECTED"}, {"review", "NOT_REQUIRED"},
                 {"review", "pending"}, {"review", ""}, {"review", "PENDING", "status", "PLACED"},
@@ -59,6 +59,24 @@ class StaffOrderRequestsTest {
         }
         var repeated = new LinkedMultiValueMap<String, String>();
         repeated.put("review", List.of("PENDING", "PENDING"));
+        assertThatThrownBy(() -> StaffOrderRequests.queue(repeated)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // Ticket 52 U1
+    @Test
+    void theMessagesKeyTakesOnlyFailedAndNeverWithAStatusOrReview() {
+        assertThat(StaffOrderRequests.queue(query("messages", "FAILED")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, 0));
+        assertThat(StaffOrderRequests.queue(query("messages", "FAILED", "page", "2")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, 2));
+        for (String[] bad : new String[][] {{"messages", "SENT"}, {"messages", "failed"}, {"messages", ""},
+                {"messages", "FAILED", "status", "PLACED"}, {"messages", "FAILED", "review", "PENDING"},
+                {"review", "PENDING", "messages", "FAILED"}, {"messages", "FAILED", "include", "payload"}}) {
+            assertThatThrownBy(() -> StaffOrderRequests.queue(query(bad))).as(Arrays.toString(bad))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        var repeated = new LinkedMultiValueMap<String, String>();
+        repeated.put("messages", List.of("FAILED", "FAILED"));
         assertThatThrownBy(() -> StaffOrderRequests.queue(repeated)).isInstanceOf(InvalidRequestException.class);
     }
 
@@ -152,7 +170,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheReadyFilter() {
         assertThat(StaffOrderRequests.queue(query("status", "READY_FOR_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, false, 0));
         for (String bad : new String[] {"ready_for_delivery", "OUT_FOR_DELIVERY"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);

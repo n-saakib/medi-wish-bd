@@ -11,3 +11,7 @@ Ticket 34 U-F2: [`StaffOrderList`](../src/staffOrders/StaffOrderList.tsx.md) thr
 ## Ticket 40
 
 The tab row is Placed, Review, Confirmed, Ready, All.
+
+## Ticket 52
+
+The tab row is Placed, Review, Confirmed, Ready, Failed messages, All. A new test reads the Failed messages tab with `messages=FAILED`, checks its caption, rows and pager, and the empty text "No failed customer messages.". `mount` passes the query parameters to the answer.

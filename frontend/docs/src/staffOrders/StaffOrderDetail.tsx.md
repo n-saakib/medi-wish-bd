@@ -42,3 +42,11 @@ A guest Order's detail (`order.guestAccess` present) renders [`GuestPasswordSect
 - **History** adds "Ready for delivery · time · actor (to person)" (a deleted assignee reads "a former user"), "Delivery person changed to … · time · actor" for later assignments and "Out for delivery · time · actor".
 
 Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) and [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md).
+
+## Ticket 52 customer messages
+
+- `useCustomerMessages` (from [`CustomerMessages`](CustomerMessages.tsx.md)) reads the Order's customer messages once the detail has loaded and again whenever `order.version` changes. A failed read leaves the rest of the page alone; the section shows the error and **Try again**.
+- `FollowUpAlert` (warn, polite, no focus) sits under the page's notices while a message is not delivered or may not have arrived and is not followed up. The collapsed **Customer messages** disclosure sits after Payment and before History.
+- The page's one primary action is unchanged; **Mark followed up** is secondary.
+
+Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/CustomerMessages.test.tsx`](../../tests/CustomerMessages.test.tsx.md).

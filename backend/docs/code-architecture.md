@@ -519,3 +519,14 @@ Staff mark a confirmed Order ready with an eligible DeliveryPerson, may reassign
 - **Pickup (D8, D12).** Order lock → caller `FOR SHARE` → review state; outside visibility is `404`, a stale version, replay or review block `409`; on success `OUT_FOR_DELIVERY` with `dispatched_contents_revision` copied from the locked row, one status change with the assignee as actor and one `ORDER_OUT_FOR_DELIVERY` outbox row (the `ORDER_PLACED` channels).
 
 No new log statement, error code or `ApiExceptionHandler` mapping.
+
+## Ticket 52 failed customer messages
+
+Staff see each Order's customer messages and follow up failed or uncertain ones by phone; there is no resend (OQ1). In `notification`: `StaffCustomerMessagesController` → `CustomerMessageRequests` → `CustomerMessageService` → `NotificationRepository`, with the pure `CustomerMessageViews` classification. In `order`: the staff queue gains `messages=FAILED` (`StaffOrderRequests` → `StaffOrderService` → `StaffOrderRepository`). `web` adds two matchers.
+
+- **Read.** `GET /api/staff/orders/{orderId}/customer-messages` (Admin and Moderator): one item per delivery, or a `PENDING` item for a queued event, with staff `status`, bounded `reason`, `attempts`, `updatedAt` and `followedUp {by, at}`. No contact, text, key, raw code or id.
+- **Follow-up.** `POST …/customer-messages/follow-up` with the `(event, channel)` pairs the staff member saw; one `UPDATE` per pair records who and when on still-open rows only, then answers the refreshed read. Idempotent; unlisted failures stay open (D12).
+- **Failed list.** `GET /api/staff/orders?messages=FAILED`: Orders with an open failure, newest first, in the unchanged queue shape.
+- **Separation.** Following up changes no delivery state and does not clear Ticket 53's `NOTIFICATIONS_EXHAUSTED` alert.
+
+No new log statement, error code, message key or `ApiExceptionHandler` mapping.

@@ -17,7 +17,8 @@ import java.util.UUID;
 /**
  * Ticket 34 native SQL for the staff Order queue, details and confirmation, Ticket 37's manual review and Ticket 40's
  * dispatch, in the caller's transaction. Reads {@code orders}, {@code order_lines}, {@code order_status_changes},
- * {@code order_reviews} and {@code order_assignments}; {@code users} and {@code user_roles} are read only for actor and
+ * {@code order_reviews} and {@code order_assignments}, and (Ticket 52, the failed-messages filter only) whether an
+ * Order has an open failure in {@code outbox_events} and {@code notification_deliveries}; {@code users} and {@code user_roles} are read only for actor and
  * delivery-person usernames, the assignee's eligibility inputs (role and account state), the delivery-people list and,
  * under the confirm lock, whether the Order's customer has an email. No statement selects the customer's user id, the
  * guest password verifier, the placement identity or discount internals; the detail reads only the guest credential
@@ -41,6 +42,15 @@ class StaffOrderRepository {
               AND NOT EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id
                   AND (r.decision = 'REJECTED'
                       OR (r.decision = 'APPROVED' AND r.contents_revision = o.contents_revision)))
+            """;
+    /**
+     * Ticket 52: Orders with at least one {@code FAILED} or {@code UNKNOWN} delivery not yet followed up; each probe
+     * goes through {@code uk_outbox_events_order} and {@code uk_notification_deliveries_event_channel}.
+     */
+    private static final String FAILED_MESSAGES_FILTER = """
+            WHERE EXISTS (SELECT 1 FROM outbox_events e
+                JOIN notification_deliveries d ON d.outbox_event_id = e.id
+                WHERE e.order_id = o.id AND d.state IN ('FAILED', 'UNKNOWN') AND d.followed_up_at IS NULL)
             """;
     /** {@code %1$s} is the optional filter. */
     private static final String COUNT = "SELECT count(*) FROM orders o %1$s";
@@ -155,24 +165,26 @@ class StaffOrderRepository {
     record ReviewLock(String status, long version, int contentsRevision, UUID deliveryPersonId) {}
 
     /**
-     * The Review queue when {@code reviewPending}, else Orders with {@code status}, or all Orders when it is
-     * {@code null}.
+     * The Review queue when {@code reviewPending}, the Orders with an open failed customer message when
+     * {@code failedMessages}, else Orders with {@code status}, or all Orders when it is {@code null}.
      */
-    long count(String status, boolean reviewPending) {
-        Query query = entities.createNativeQuery(COUNT.formatted(filter(status, reviewPending)));
-        if (status != null && !reviewPending) query.setParameter("status", status);
+    long count(String status, boolean reviewPending, boolean failedMessages) {
+        Query query = entities.createNativeQuery(COUNT.formatted(filter(status, reviewPending, failedMessages)));
+        if (status != null && !reviewPending && !failedMessages) query.setParameter("status", status);
         return ((Number) query.getSingleResult()).longValue();
     }
 
     /**
      * One page: {@code PLACED} and the Review queue oldest first (the longest-waiting Order on top), {@code CONFIRMED},
-     * {@code READY_FOR_DELIVERY} and all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
+     * {@code READY_FOR_DELIVERY}, failed messages (Ticket 52 D8) and all newest first. {@code offset} is a {@code long}
+     * so the last valid page cannot overflow.
      */
-    List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, long offset, int limit) {
-        String sql = PAGE.formatted(filter(status, reviewPending),
-                reviewPending || "PLACED".equals(status) ? "ASC" : "DESC");
+    List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, boolean failedMessages, long offset,
+                                         int limit) {
+        String sql = PAGE.formatted(filter(status, reviewPending, failedMessages),
+                !failedMessages && (reviewPending || "PLACED".equals(status)) ? "ASC" : "DESC");
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
-        if (status != null && !reviewPending) query.setParameter("status", status);
+        if (status != null && !reviewPending && !failedMessages) query.setParameter("status", status);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.QueueItem.of((UUID) row[0],
                 (String) row[1], instant(row[2]), (Boolean) row[3], (String) row[4],
@@ -180,8 +192,9 @@ class StaffOrderRepository {
                 (BigDecimal) row[9])).toList();
     }
 
-    private static String filter(String status, boolean reviewPending) {
+    private static String filter(String status, boolean reviewPending, boolean failedMessages) {
         if (reviewPending) return PENDING_FILTER;
+        if (failedMessages) return FAILED_MESSAGES_FILTER;
         return status == null ? "" : STATUS_FILTER;
     }
 

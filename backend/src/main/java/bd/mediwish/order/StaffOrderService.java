@@ -45,15 +45,16 @@ class StaffOrderService {
     }
 
     /**
-     * One page of the Review queue when {@code reviewPending}, else of {@code status} ({@code null}: all); past the end
-     * is empty with the real total and no page query.
+     * One page of the Review queue when {@code reviewPending}, of the Orders with an open failed customer message when
+     * {@code failedMessages} (Ticket 52), else of {@code status} ({@code null}: all); past the end is empty with the
+     * real total and no page query.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    StaffOrderViews.QueuePage queue(String status, boolean reviewPending, int page) {
-        long total = orders.count(status, reviewPending);
+    StaffOrderViews.QueuePage queue(String status, boolean reviewPending, boolean failedMessages, int page) {
+        long total = orders.count(status, reviewPending, failedMessages);
         long offset = (long) page * PAGE_SIZE;
         var items = offset >= total ? List.<StaffOrderViews.QueueItem>of()
-                : orders.page(status, reviewPending, offset, PAGE_SIZE);
+                : orders.page(status, reviewPending, failedMessages, offset, PAGE_SIZE);
         return new StaffOrderViews.QueuePage(items, page, PAGE_SIZE, total);
     }
 

@@ -1163,3 +1163,14 @@ databaseChangeLog:
                 request_id VARCHAR(64),
                 CONSTRAINT uk_order_assignments_version UNIQUE (order_id, order_version)
               );
+  - changeSet:
+      id: 052-notification-follow-up
+      author: medi-wish
+      changes:
+        - sql:
+            sql: |-
+              ALTER TABLE notification_deliveries
+                ADD COLUMN followed_up_at TIMESTAMPTZ,
+                ADD COLUMN followed_up_by UUID REFERENCES users(id) ON DELETE SET NULL,
+                ADD CONSTRAINT ck_notification_deliveries_follow_up
+                  CHECK (followed_up_by IS NULL OR followed_up_at IS NOT NULL);

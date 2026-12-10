@@ -526,3 +526,11 @@ erDiagram
 - `orders` gains `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`; `ck_orders_assignee` (an assignee while Ready or Out), `ck_orders_dispatch` (both dispatched columns exactly when Out, revision within `1..contents_revision`) and the partial index `ix_orders_delivery_person` for the delivery list.
 - `ck_orders_status` admits `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`; `ck_order_status_changes_transition` admits `CONFIRMED → READY_FOR_DELIVERY`, `READY_FOR_DELIVERY → OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY → CANCELLED`; `ck_outbox_events_type` admits `ORDER_OUT_FOR_DELIVERY`.
 - Eligibility is never stored; it is read from `users` and `user_roles`. Additive only; rollback is a forward fix.
+
+## Ticket 52 notification follow-up
+
+Changeset `052-notification-follow-up` (appended after `040-dispatch`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `notification_deliveries` gains nullable `followed_up_at` and `followed_up_by` (FK to `users`, `ON DELETE SET NULL`) and `ck_notification_deliveries_follow_up` (a who implies a when). `followed_up_at` alone marks a `FAILED` or `UNKNOWN` delivery as followed up; the columns are the audit record of "Mark followed up".
+- No new index: the per-Order read and the failed-list `EXISTS` probe use `uk_outbox_events_order` and `uk_notification_deliveries_event_channel`. Final performance at volume is Ticket 59's.
+- The follow-up `UPDATE` writes only the two columns, never the delivery state, attempts, schedule or `updated_at`. Additive only; rollback is a forward fix.

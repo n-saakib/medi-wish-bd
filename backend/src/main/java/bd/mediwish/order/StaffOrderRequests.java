@@ -12,11 +12,11 @@ import java.util.regex.Pattern;
 /**
  * Ticket 34 input parsing: the staff queue's {@code status} and {@code page}, the Order id and the confirm body; Ticket
  * 37 adds the queue's {@code review} filter and the approve and reject bodies; Ticket 40 the {@code READY_FOR_DELIVERY}
- * filter and the ready and assignment body.
+ * filter and the ready and assignment body; Ticket 52 the {@code messages=FAILED} filter.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
-    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "page");
+    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "messages", "page");
     private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY");
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
     private static final Set<String> DISPATCH_KEYS = Set.of("version", "deliveryPersonId");
@@ -28,8 +28,11 @@ final class StaffOrderRequests {
 
     private StaffOrderRequests() {}
 
-    /** {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue instead. */
-    record Queue(String status, boolean reviewPending, int page) {}
+    /**
+     * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue instead, and
+     * {@code failedMessages} (Ticket 52) the Orders with an open failed customer message.
+     */
+    record Queue(String status, boolean reviewPending, boolean failedMessages, int page) {}
 
     /** {@code reason} is staff-entered text sent to the customer; it never appears in the text form. */
     record Reject(long version, String reason) {
@@ -44,8 +47,9 @@ final class StaffOrderRequests {
 
     /**
      * Only {@code status} ({@code PLACED}, {@code CONFIRMED} or {@code READY_FOR_DELIVERY}; absent means all) or {@code review} (only
-     * {@code PENDING}, the Review queue), never both, and {@code page} (0-based, absent means 0). Any other key or
-     * value, a repeated or empty value, or a non-canonical number is 400.
+     * {@code PENDING}, the Review queue) or {@code messages} (only {@code FAILED}, Ticket 52), at most one of the three,
+     * and {@code page} (0-based, absent means 0). Any other key or value, a repeated or empty value, or a non-canonical
+     * number is 400.
      */
     static Queue queue(MultiValueMap<String, String> query) {
         if (!QUEUE_KEYS.containsAll(query.keySet())) throw new InvalidRequestException();
@@ -53,9 +57,12 @@ final class StaffOrderRequests {
         if (status != null && !STATUSES.contains(status)) throw new InvalidRequestException();
         String review = single(query, "review");
         if (review != null && (!"PENDING".equals(review) || status != null)) throw new InvalidRequestException();
+        String messages = single(query, "messages");
+        if (messages != null && (!"FAILED".equals(messages) || status != null || review != null))
+            throw new InvalidRequestException();
         String page = single(query, "page");
         if (page != null && !PAGE.matcher(page).matches()) throw new InvalidRequestException();
-        return new Queue(status, review != null, page == null ? 0 : Integer.parseInt(page));
+        return new Queue(status, review != null, messages != null, page == null ? 0 : Integer.parseInt(page));
     }
 
     /** As Ticket 33: a lower-case canonical UUID; anything else answers like an unknown Order. */

@@ -148,3 +148,7 @@ Ticket 40, changeset `040-dispatch` (appended after `054-environment-identity`):
 - Partial index `ix_orders_delivery_person (delivery_person_user_id, status, placed_at, id)` for Ready and Out.
 - `ck_order_status_changes_transition` adds `CONFIRMED -> READY_FOR_DELIVERY`, `READY_FOR_DELIVERY -> OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY -> CANCELLED`; `ck_outbox_events_type` adds `ORDER_OUT_FOR_DELIVERY`.
 - New table `order_assignments` (Order; delivery person and actor `ON DELETE SET NULL`; `order_version > 0`, time, request id, unique per Order and version).
+
+Ticket 52, changeset `052-notification-follow-up` (appended after `040-dispatch`):
+
+- `notification_deliveries` gains nullable `followed_up_at` (`TIMESTAMPTZ`) and `followed_up_by` (`UUID REFERENCES users(id) ON DELETE SET NULL`), and `ck_notification_deliveries_follow_up` (`followed_up_by IS NULL OR followed_up_at IS NOT NULL`: a who implies a when; a deleted actor leaves the time). Existing rows upgrade with both null. No index is added; no check ties the columns to the state, so the worker's `RECORD` can still move an acknowledged `UNKNOWN` row to `SENT`.

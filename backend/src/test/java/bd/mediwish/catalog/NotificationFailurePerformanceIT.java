@@ -148,12 +148,13 @@ class NotificationFailurePerformanceIT {
                 + "'Synthetic', '01700000000', 'Line', 'City', 10, 0, 0, 10, current_date, "
                 + "now() - g * interval '1 minute' FROM generate_series(1, 10000) g");
         database.update("INSERT INTO outbox_events (id, event_type, order_id, created_at) SELECT gen_random_uuid(), "
-                + "'ORDER_PLACED', o.id, o.placed_at FROM orders o WHERE o.tracking_number LIKE 'MW-____-P%'");
+                + "'ORDER_PLACED', o.id, o.placed_at FROM orders o "
+                + "WHERE o.guest_password_verifier = '$argon2id$synthetic'");
         database.update("INSERT INTO notification_deliveries (id, outbox_event_id, channel, dedupe_key, state, attempts, "
                 + "created_at, updated_at) SELECT gen_random_uuid(), e.id, c.channel, "
                 + "upper(substr(md5(e.id::text || c.channel), 1, 20)), 'SENT', 1, e.created_at, e.created_at "
                 + "FROM outbox_events e JOIN orders o ON o.id = e.order_id CROSS JOIN (VALUES ('SMS'), ('EMAIL')) "
-                + "AS c(channel) WHERE o.tracking_number LIKE 'MW-____-P%'");
+                + "AS c(channel) WHERE o.guest_password_verifier = '$argon2id$synthetic'");
         database.update("WITH picked AS (SELECT d.id, row_number() OVER (ORDER BY d.id) AS n "
                 + "FROM notification_deliveries d WHERE d.channel = 'SMS' AND d.state = 'SENT' LIMIT 50) "
                 + "UPDATE notification_deliveries d SET state = 'FAILED', outcome = 'REJECTED', "

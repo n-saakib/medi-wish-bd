@@ -7,3 +7,5 @@ Ticket 34 U-B1 for [`StaffOrderRequests`](../../../../../main/java/bd/mediwish/o
 Ticket 37 (U-B2): the `review` key; `CANCELLED` refused as a queue status; the exact approve body; the reject reason edges of D10 (strip, 1 and 500 UTF-16 units including non-BMP boundaries, control characters, unpaired high or low surrogates refused, U+00A0/U+202F/U+FEFF kept); `Reject.toString` omits the reason.
 
 Ticket 40: the queue accepts `READY_FOR_DELIVERY` (not lower case, not `OUT_FOR_DELIVERY`); the dispatch body accepts exactly a version and a lower-case canonical UUID string and refuses missing, extra, upper-case, unhyphenated, braced, padded, null, numeric or array ids and bad versions.
+
+Ticket 52: the queue's `messages` key accepts only `FAILED` (with or without `page`) and refuses other values, lower case, empty, repeated, and combinations with `status` or `review`; existing `Queue` expectations gain `failedMessages = false`.

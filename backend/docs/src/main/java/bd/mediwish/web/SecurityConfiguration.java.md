@@ -113,3 +113,9 @@ Ticket 40:
 - `STAFF_ORDER_DISPATCH` (POST ready and assignment) and `STAFF_DELIVERY_PEOPLE` (GET) are `hasRole("MODERATOR")` (Moderator and Admin).
 - `DELIVERY_ORDER_READS` (GET `/api/delivery/orders`) and `DELIVERY_ORDER_PICKUP` (POST `/api/delivery/orders/{orderId}/pickup`) are `hasRole("DELIVERY_PERSON")`, so Moderator and Admin pass through the hierarchy (TEST-32); the service shows them nothing because they are not eligible.
 - All four are in `PROTECTED_ROUTES`; the three commands are Bearer commands (no CSRF) and in the post-authorization body-limit list.
+
+## Ticket 52 customer messages
+
+- `STAFF_ORDER_CUSTOMER_MESSAGES` (GET `/api/staff/orders/{orderId}/customer-messages`) and `STAFF_ORDER_MESSAGE_FOLLOW_UP` (POST `…/customer-messages/follow-up`) are `hasRole("MODERATOR")` (Moderator and Admin); Customer and DeliveryPerson get `403`, anonymous `401`.
+- Both are in `PROTECTED_ROUTES`; the POST is a Bearer command (in `BEARER_COMMAND_ROUTES`, no CSRF) and in the post-authorization body-limit list, so an anonymous oversized post is `401`, not `400`.
+- Any other method, a trailing slash, and every `…/resend`, `…/retry` or `…/replay` path stays deny-by-default.

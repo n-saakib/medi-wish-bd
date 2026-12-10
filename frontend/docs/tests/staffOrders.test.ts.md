@@ -15,3 +15,7 @@ Ticket 45: the shared fixture carries `guestAccess` (`null` for the account Orde
 ## Ticket 40
 
 Dispatch client (U-F1): Ready tab query; the picker list read and its refused shapes (extra keys, upper-case id, empty username, wrong counts, over 200; a full 200-person list above the default 16 KiB bound is read); ready and assignment bodies of exactly `{version, deliveryPersonId}`; refusal codes; accepted and refused `deliveryPerson`/`assignments`; the merged timeline with the first assignee on the Ready line; brand chips.
+
+## Ticket 52
+
+`loadStaffOrderPage` reads `?messages=FAILED&page=` for `MESSAGES`, accepts a Failed messages page of Orders in any status and still refuses a count that disagrees with the items.

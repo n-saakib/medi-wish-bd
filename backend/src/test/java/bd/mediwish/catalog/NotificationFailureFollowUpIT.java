@@ -98,7 +98,7 @@ class NotificationFailureFollowUpIT {
         long totalBefore = total();
         assertThat(notifications.listed(moderator, order.tracking())).isTrue();
 
-        var window = new Instant[1];
+        var window = new Instant[2];
         var answer = timed(window, () -> notifications.followUpResponse(moderator, order.id(),
                 pairs("ORDER_PLACED/SMS")));
         var body = NotificationTestApi.messagesBody(answer);
@@ -478,6 +478,7 @@ class NotificationFailureFollowUpIT {
         var placed = notifications.guestOrder();
         var order = new Order(placed.tracking(), notifications.orderId(placed.tracking()));
         try (var second = notifications.secondProcess(Map.of("app.notifications.max-attempts", "1"))) {
+            ControlledNotificationProviders.reset();          // re-arm the hold: the first race released it
             ControlledNotificationProviders.script("SMS", HOLD);
             var worker = api.application().bean(NotificationWorker.class);
             Instant t0 = t0();

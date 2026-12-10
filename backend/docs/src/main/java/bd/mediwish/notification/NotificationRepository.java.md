@@ -19,3 +19,11 @@ Native SQL through the `EntityManager` (so Hibernate statistics count every stat
 `backlog(now, exhaustedSince)` is one statement of four scalar subqueries: the oldest due `PENDING` `next_attempt_at`, the oldest expired `SENDING` `claimed_until`, the oldest known-type `outbox_events.created_at` with no delivery row yet, and the count of `FAILED`/`UNKNOWN` rows updated after `exhaustedSince`, excluding the expected outcomes `REJECTED` and `NO_RECIPIENT`. Each instant becomes an age at `now` (`null` when none). It returns counts and ages only, never a Tracking Number or contact, and writes nothing.
 
 Ticket 37 amends the E14 boundary: `MESSAGE_FACTS` also reads `order_reviews`, only the rejection `reason` and only for an `ORDER_REJECTED` event (`CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason ...) END`), so the reason is read at send time and never copied into the outbox. No other column of `order_reviews` is read.
+
+## Ticket 52 customer messages and follow-up
+
+- `orderExists(orderId)`: one `count(*)` on `orders` by id.
+- `customerMessages(orderId)`: one statement, `outbox_events` by `order_id` left-joined to `notification_deliveries` and to `users` (the follow-up username only). Order: `COALESCE(d.updated_at, e.created_at)` descending, then event `created_at` descending, SMS before EMAIL, then `e.id` as the final tiebreak (never returned). Rows become [`CustomerMessageViews`](CustomerMessageViews.java.md) items; no recipient, text, dedupe key, schedule, raw outcome or id leaves the repository.
+- `followUp(orderId, message, actor, now)`: one `UPDATE … FROM outbox_events` per listed pair, matched by Order, event type and channel (at most one row), and only while `state IN ('FAILED','UNKNOWN') AND followed_up_at IS NULL`. It sets only `followed_up_at` and `followed_up_by`; `state`, `attempts`, `next_attempt_at`, `claimed_until` and `updated_at` are never written, so the worker, the Ticket 53 backlog and the read order are unaffected. Scalar parameters only. Returns 0 or 1.
+
+The Ticket 53 `BACKLOG` count ignores `followed_up_at`, so following up does not clear `NOTIFICATIONS_EXHAUSTED` (business follow-up and service alerting stay separate).

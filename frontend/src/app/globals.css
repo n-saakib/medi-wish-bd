@@ -445,6 +445,11 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .narrow { max-width: 720px; margin-left: auto; margin-right: auto; }
 .orders-link { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
 .order-more > summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+/* Ticket 52 customer messages: one row per message, the follow-up line under it. */
+.message-list { list-style: none; margin: 16px 0 0; padding: 0; }
+.message-list li + li { margin-top: 12px; }
+.message-list li > p { margin: 4px 0 0; }
+.follow-up-alert .alert-body > * + * { margin-top: 12px; }
 .line-item.no-thumb { grid-template-columns: minmax(0, 1fr) auto; }
 @media (max-width: 600px) {
   .line-item.no-thumb .right { grid-column: 2; justify-items: end; text-align: right; }
