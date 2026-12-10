@@ -91,21 +91,93 @@ final class NotificationTestApi {
      * Returns the stored delivery after each attempt, the terminal one last.
      */
     List<Delivery> driveToTerminal(String tracking, String channel, Instant start) throws Exception {
+        return driveToTerminal(driver(), tracking, channel, start);
+    }
+
+    /**
+     * Ticket 52: as {@link #driveToTerminal(String, String, Instant)} for the Order's {@code eventType} event. Scripts
+     * are per channel and shared, so every provider call on {@code channel} observed during the drive must carry the
+     * target delivery's dedupe key; a call for any other delivery on that channel fails the drive (drain earlier
+     * deliveries to {@code SENT} first). Calls on the other channel use their own script and are ignored.
+     */
+    List<Delivery> driveToTerminal(String tracking, String eventType, String channel, Instant start)
+            throws Exception {
+        return driveToTerminal(driver(), tracking, eventType, channel, start);
+    }
+
+    /** What a drive needs from the running application; a seam so the loop is unit-tested without one. */
+    interface Driver {
+        void runOnce(Instant at) throws Exception;
+
+        Delivery delivery(String tracking, String eventType, String channel) throws Exception;
+
+        List<ControlledNotificationProviders.Call> calls();
+
+        int maxAttempts();
+
+        Duration backoff(int attempt);
+    }
+
+    private Driver driver() {
+        return new Driver() {
+            @Override public void runOnce(Instant at) { NotificationTestApi.this.runOnce(at); }
+
+            @Override public Delivery delivery(String tracking, String eventType, String channel) throws SQLException {
+                return NotificationTestApi.this.delivery(tracking, eventType, channel);
+            }
+
+            @Override public List<ControlledNotificationProviders.Call> calls() {
+                return ControlledNotificationProviders.calls();
+            }
+
+            @Override public int maxAttempts() { return properties().maxAttempts(); }
+
+            @Override public Duration backoff(int attempt) { return NotificationTestApi.this.backoff(attempt); }
+        };
+    }
+
+    /** The {@code ORDER_PLACED} drive: the pre-Ticket 52 signature delegates here. */
+    static List<Delivery> driveToTerminal(Driver driver, String tracking, String channel, Instant start)
+            throws Exception {
+        return driveToTerminal(driver, tracking, "ORDER_PLACED", channel, start);
+    }
+
+    static List<Delivery> driveToTerminal(Driver driver, String tracking, String eventType, String channel,
+                                          Instant start) throws Exception {
         var afterEachAttempt = new ArrayList<Delivery>();
+        int observed = driver.calls().size();
         Instant at = start;
         for (int attempt = 1; ; attempt++) {
-            runOnce(at);
-            var delivery = delivery(tracking, channel);
+            driver.runOnce(at);
+            var delivery = driver.delivery(tracking, eventType, channel);
+            observed = assertOnlyTarget(driver.calls(), observed, channel, delivery.dedupeKey());
             afterEachAttempt.add(delivery);
             assertThat(delivery.attempts()).as("attempts").isEqualTo(attempt);
             if (!delivery.state().equals("PENDING")) return afterEachAttempt;
-            assertThat(attempt).as("bounded by max-attempts").isLessThan(properties().maxAttempts());
-            assertThat(delivery.nextAttemptAt()).isEqualTo(at.plus(backoff(attempt)));
-            int calls = ControlledNotificationProviders.calls(delivery.dedupeKey()).size();
-            runOnce(delivery.nextAttemptAt().minusSeconds(1));
-            assertThat(ControlledNotificationProviders.calls(delivery.dedupeKey())).as("no early resend").hasSize(calls);
+            assertThat(attempt).as("bounded by max-attempts").isLessThan(driver.maxAttempts());
+            assertThat(delivery.nextAttemptAt()).isEqualTo(at.plus(driver.backoff(attempt)));
+            int calls = targetCalls(driver.calls(), delivery.dedupeKey());
+            driver.runOnce(delivery.nextAttemptAt().minusSeconds(1));
+            assertThat(targetCalls(driver.calls(), delivery.dedupeKey())).as("no early resend").isEqualTo(calls);
+            observed = assertOnlyTarget(driver.calls(), observed, channel, delivery.dedupeKey());
             at = delivery.nextAttemptAt();
         }
+    }
+
+    /** Every {@code channel} call after index {@code from} is for {@code dedupeKey}; returns the new end index. */
+    static int assertOnlyTarget(List<ControlledNotificationProviders.Call> calls, int from, String channel,
+                                String dedupeKey) {
+        for (var call : calls.subList(Math.min(from, calls.size()), calls.size())) {
+            if (call.channel().equals(channel) && !call.dedupeKey().equals(dedupeKey)) {
+                throw new AssertionError("A provider call for another delivery was observed during the drive; "
+                        + "drain earlier deliveries before scripting this channel");
+            }
+        }
+        return calls.size();
+    }
+
+    private static int targetCalls(List<ControlledNotificationProviders.Call> calls, String dedupeKey) {
+        return (int) calls.stream().filter(call -> call.dedupeKey().equals(dedupeKey)).count();
     }
 
     /**
@@ -409,16 +481,40 @@ final class NotificationTestApi {
 
     /** Until closed, every transaction inserting into {@code table} rolls back at COMMIT, as a crash before commit. */
     AutoCloseable withFailingTrigger(String table) throws SQLException {
-        if (!table.matches("[a-z_]{1,63}")) throw new IllegalArgumentException("Unsafe table name");
-        return withCommitFailure(table, "true");
+        return withFailingTrigger(table, "INSERT");
+    }
+
+    /**
+     * Ticket 52: as {@link #withFailingTrigger(String)} for {@code events}, one of {@code INSERT}, {@code UPDATE} or
+     * {@code INSERT OR UPDATE}: every transaction that inserts or updates a row of {@code table} as named fails at
+     * COMMIT (a deferred constraint trigger), so a read that writes nothing is unaffected.
+     */
+    AutoCloseable withFailingTrigger(String table, String events) throws SQLException {
+        return withCommitFailure(checkedTable(table), "true", checkedEvents(events));
+    }
+
+    private static final List<String> TRIGGER_EVENTS = List.of("INSERT", "UPDATE", "INSERT OR UPDATE");
+
+    static String checkedTable(String table) {
+        if (table == null || !table.matches("[a-z_]{1,63}")) throw new IllegalArgumentException("Unsafe table name");
+        return table;
+    }
+
+    static String checkedEvents(String events) {
+        if (events == null || !TRIGGER_EVENTS.contains(events)) throw new IllegalArgumentException("Unsupported trigger events");
+        return events;
     }
 
     private AutoCloseable withCommitFailure(String table, String condition) throws SQLException {
+        return withCommitFailure(table, condition, "INSERT");
+    }
+
+    private AutoCloseable withCommitFailure(String table, String condition, String events) throws SQLException {
         var database = api.database();
         database.update("CREATE FUNCTION mw_fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF "
                 + condition + " THEN RAISE EXCEPTION 'synthetic commit failure'; END IF; RETURN NEW; END $$");
         try {
-            database.update("CREATE CONSTRAINT TRIGGER mw_fail_at_commit AFTER INSERT ON " + table
+            database.update("CREATE CONSTRAINT TRIGGER mw_fail_at_commit AFTER " + events + " ON " + table
                     + " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION mw_fail_at_commit()");
         } catch (SQLException failure) {
             database.update("DROP FUNCTION mw_fail_at_commit()");
@@ -429,6 +525,270 @@ final class NotificationTestApi {
             database.update("DROP FUNCTION mw_fail_at_commit()");
         };
     }
+
+    // ---- Ticket 52: customer messages, the failed list and the follow-up ----
+
+    static final List<String> MESSAGE_ITEM_KEYS = List.of("event", "channel", "status", "reason", "attempts",
+            "updatedAt", "followedUp");
+    /** Keys and raw codes no Ticket 52 body may carry (the frontend {@code forbiddenMessageKeys} plus raw codes). */
+    static final List<String> FORBIDDEN_MESSAGE_TEXT = List.of("nextAttemptAt", "claimedUntil", "\"state\"",
+            "\"outcome\"", "dedupeKey", "recipient", "subject", "\"text\"", "payload", "provider", "deliveryId",
+            "eventId", "PROVIDER_UNAVAILABLE", "PROVIDER_UNKNOWN", "INTERRUPTED", "LOCAL_FAILURE", "NO_RECIPIENT",
+            "\"REJECTED\"", "SENDING", "\"UNKNOWN\"", "password", "Exception");
+
+    static String messagesPath(Object orderId) { return CheckoutApi.STAFF_ORDERS + "/" + orderId + "/customer-messages"; }
+
+    static String followUpPath(Object orderId) { return messagesPath(orderId) + "/follow-up"; }
+
+    /** The raw per-Order read, sent as given. */
+    HttpResponse<String> messagesResponse(CatalogTestApi.Actor actor, Object orderId) throws Exception {
+        return api.send("GET", messagesPath(orderId), actor, null);
+    }
+
+    /** A {@code 200} per-Order read with the exact contract key sets. */
+    Map<String, Object> staffMessages(CatalogTestApi.Actor actor, Object orderId) throws Exception {
+        return messagesBody(messagesResponse(actor, orderId));
+    }
+
+    /** Exactly {@code {items, totalItems}}; each item exactly the seven keys; {@code followedUp} null or {by, at}. */
+    static Map<String, Object> messagesBody(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("customer-messages status").isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(response.headers().firstValue("X-Request-ID")).isPresent();
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var body = json(response);
+        assertThat(body.keySet()).containsExactly("items", "totalItems");
+        var items = items(body, "items");
+        assertThat(items).hasSizeLessThanOrEqualTo(8);
+        assertThat(body.get("totalItems")).isEqualTo(items.size());
+        for (var item : items) {
+            assertThat(item.keySet()).containsExactlyElementsOf(MESSAGE_ITEM_KEYS);
+            assertThat(instant(item.get("updatedAt"))).isNotNull();
+            assertThat(item.get("attempts")).isInstanceOf(Integer.class);
+            if (item.get("followedUp") != null) {
+                var followedUp = object(item.get("followedUp"));
+                assertThat(followedUp.keySet()).containsExactly("by", "at");
+                assertThat(instant(followedUp.get("at"))).isNotNull();
+            }
+        }
+        for (String forbidden : FORBIDDEN_MESSAGE_TEXT) {
+            assertThat(response.body()).as("no %s in the body", forbidden).doesNotContain(forbidden);
+        }
+        return body;
+    }
+
+    /** The one item of {@code event}/{@code channel} (channel null for a queued event). */
+    static Map<String, Object> message(Map<String, Object> body, String event, String channel) {
+        var matching = items(body, "items").stream().filter(item -> event.equals(item.get("event"))
+                && java.util.Objects.equals(channel, item.get("channel"))).toList();
+        assertThat(matching).as("%s/%s item", event, channel).hasSize(1);
+        return matching.getFirst();
+    }
+
+    /** The raw staff queue answer for a query string (starting with {@code ?}). */
+    HttpResponse<String> affectedResponse(CatalogTestApi.Actor actor, String query) throws Exception {
+        return checkout.staffQueue(actor, query);
+    }
+
+    /** A {@code 200} failed-list page: the unchanged Ticket 34 QueuePage shape. */
+    Map<String, Object> affectedOrders(CatalogTestApi.Actor actor, String query) throws Exception {
+        return StaffOrderIT.queue(affectedResponse(actor, query));
+    }
+
+    /** One {@code messages=FAILED} page. */
+    Map<String, Object> affectedPage(CatalogTestApi.Actor actor, int page) throws Exception {
+        return affectedOrders(actor, "?messages=FAILED&page=" + page);
+    }
+
+    /** The failed-list item of {@code tracking}, walking every page from 0; empty when it is not listed. */
+    java.util.Optional<Map<String, Object>> findAffected(CatalogTestApi.Actor actor, String tracking)
+            throws Exception {
+        return findAffected(page -> affectedPage(actor, page), tracking);
+    }
+
+    boolean listed(CatalogTestApi.Actor actor, String tracking) throws Exception {
+        return findAffected(actor, tracking).isPresent();
+    }
+
+    @FunctionalInterface
+    interface PageReader {
+        Map<String, Object> page(int page) throws Exception;
+    }
+
+    /** Stops at the page that holds {@code tracking}, at an empty page, or once the pages reach {@code totalItems}. */
+    static java.util.Optional<Map<String, Object>> findAffected(PageReader reader, String tracking)
+            throws Exception {
+        long seen = 0;
+        for (int page = 0; page < 10_000; page++) {
+            var body = reader.page(page);
+            var items = items(body, "items");
+            for (var item : items) {
+                if (tracking.equals(item.get("trackingNumber"))) return java.util.Optional.of(item);
+            }
+            seen += items.size();
+            if (items.isEmpty() || seen >= ((Number) body.get("totalItems")).longValue()) {
+                return java.util.Optional.empty();
+            }
+        }
+        throw new IllegalStateException("The failed list did not end");
+    }
+
+    /** The raw follow-up answer; Bearer only, no CSRF token. */
+    HttpResponse<String> followUpResponse(CatalogTestApi.Actor actor, Object orderId, Object body) throws Exception {
+        return api.send("POST", followUpPath(orderId), actor, body);
+    }
+
+    /** A {@code 200} follow-up: the refreshed per-Order body. */
+    Map<String, Object> followUp(CatalogTestApi.Actor actor, Object orderId, Object body) throws Exception {
+        return messagesBody(followUpResponse(actor, orderId, body));
+    }
+
+    /** A follow-up body from {@code EVENT/CHANNEL} pairs, in the given order. */
+    static Map<String, Object> pairs(String... pairs) {
+        var messages = new ArrayList<Map<String, Object>>();
+        for (String pair : pairs) {
+            String[] parts = pair.split("/", -1);
+            if (parts.length != 2) throw new IllegalArgumentException("A pair is EVENT/CHANNEL");
+            var message = new LinkedHashMap<String, Object>();
+            message.put("event", parts[0]);
+            message.put("channel", parts[1]);
+            messages.add(message);
+        }
+        return Map.of("messages", messages);
+    }
+
+    private static final List<String> ORDER_SIDE_TABLES = List.of("order_lines", "order_status_changes",
+            "order_reviews", "order_assignments", "outbox_events", "guest_password_regenerations",
+            "guest_password_emails");
+
+    /**
+     * The Order-side fingerprint (section 4.1): the {@code orders} row (status, {@code version}, totals, payment,
+     * dispatch snapshot, guest credential version) and every row of the Order's lines, history, reviews, assignments,
+     * outbox events and guest-password ledgers. Equal values mean nothing about the Order changed.
+     */
+    List<String> orderSide(Object orderId) throws SQLException {
+        var database = api.database();
+        var rows = new ArrayList<String>(database.query("SELECT r::text FROM orders r WHERE id = ?::uuid",
+                row -> row.getString(1), orderId.toString()));
+        for (String table : ORDER_SIDE_TABLES) {
+            rows.addAll(database.query("SELECT r::text FROM " + table + " r WHERE order_id = ?::uuid "
+                    + "ORDER BY r::text", row -> table + "|" + row.getString(1), orderId.toString()));
+        }
+        return rows;
+    }
+
+    /** The Order id of a Tracking Number. */
+    UUID orderId(String tracking) throws SQLException {
+        return api.database().single("SELECT id FROM orders WHERE tracking_number = ?", UUID.class, tracking);
+    }
+
+    /**
+     * Every delivery row of the Order as text ({@code event, channel, dedupe key, state, attempts, outcome,
+     * next_attempt_at, claimed_until, updated_at}, plus {@code followed_up_at, followed_up_by} when asked), by event
+     * time then SMS first.
+     */
+    List<String> deliveryFingerprint(String tracking, boolean withFollowUp) throws SQLException {
+        return api.database().query("SELECT ROW(e.event_type, d.channel, d.dedupe_key, d.state, d.attempts, d.outcome, "
+                + "d.next_attempt_at, d.claimed_until, d.updated_at"
+                + (withFollowUp ? ", d.followed_up_at, d.followed_up_by" : "") + ")::text "
+                + "FROM notification_deliveries d JOIN outbox_events e ON e.id = d.outbox_event_id "
+                + "JOIN orders o ON o.id = e.order_id WHERE o.tracking_number = ? "
+                + "ORDER BY e.created_at, e.id, d.channel DESC", row -> row.getString(1), tracking);
+    }
+
+    List<String> deliveryFingerprint(String tracking) throws SQLException { return deliveryFingerprint(tracking, true); }
+
+    /** The stored follow-up of one delivery: {@code followed_up_by} (null if none or deleted) and {@code at}. */
+    record FollowUp(UUID by, Instant at) {}
+
+    FollowUp storedFollowUp(String tracking, String eventType, String channel) throws SQLException {
+        return api.database().query("SELECT d.followed_up_by, d.followed_up_at FROM notification_deliveries d "
+                + "JOIN outbox_events e ON e.id = d.outbox_event_id JOIN orders o ON o.id = e.order_id "
+                + "WHERE o.tracking_number = ? AND e.event_type = ? AND d.channel = ?",
+                row -> new FollowUp(row.getObject(1, UUID.class), stored(row.getObject(2, OffsetDateTime.class))),
+                tracking, eventType, channel).getFirst();
+    }
+
+    /** What {@link #seedOutcome} writes; {@code updatedAt} null keeps the row's value. */
+    record SeedTarget(String state, String outcome, Integer attempts, Instant nextAttemptAt, Instant updatedAt) {}
+
+    /**
+     * The guarded target of a seed (section 4.1/4.2): {@code FAILED} with {@code REJECTED}, {@code LOCAL_FAILURE},
+     * {@code PROVIDER_UNAVAILABLE} (attempts = max) or {@code NO_RECIPIENT} (EMAIL of an account Order only);
+     * {@code UNKNOWN} with {@code PROVIDER_UNKNOWN} or {@code INTERRUPTED}; retrying {@code PENDING} with
+     * {@code PROVIDER_UNAVAILABLE}, attempts 1, due one hour after {@code now}. A terminal service-class outcome
+     * defaults {@code updated_at} to {@code now - 2 h}, outside Ticket 53's exhausted window.
+     */
+    static SeedTarget seedTarget(String state, String outcome, String channel, boolean accountOrder,
+                                 int maxAttempts, Instant now, Instant updatedAt) {
+        if (!List.of("SMS", "EMAIL").contains(channel)) throw new IllegalArgumentException("Unknown channel");
+        Instant serviceDefault = updatedAt != null ? updatedAt : now.minus(Duration.ofHours(2));
+        switch (state + "/" + outcome) {
+            case "FAILED/REJECTED":
+                return new SeedTarget(state, outcome, null, null, updatedAt);
+            case "FAILED/NO_RECIPIENT":
+                if (!channel.equals("EMAIL") || !accountOrder) {
+                    throw new IllegalArgumentException("NO_RECIPIENT only on an account Order's EMAIL delivery");
+                }
+                return new SeedTarget(state, outcome, null, null, updatedAt);
+            case "FAILED/LOCAL_FAILURE", "UNKNOWN/PROVIDER_UNKNOWN", "UNKNOWN/INTERRUPTED":
+                return new SeedTarget(state, outcome, null, null, serviceDefault);
+            case "FAILED/PROVIDER_UNAVAILABLE":
+                return new SeedTarget(state, outcome, maxAttempts, null, serviceDefault);
+            case "PENDING/PROVIDER_UNAVAILABLE":
+                return new SeedTarget(state, outcome, 1, now.plus(Duration.ofHours(1)), updatedAt);
+            default:
+                throw new IllegalArgumentException("Unsupported seed target");
+        }
+    }
+
+    Delivery seedOutcome(String tracking, String eventType, String channel, String state, String outcome)
+            throws SQLException {
+        return seedOutcome(tracking, eventType, channel, state, outcome, null);
+    }
+
+    /** Guarded SQL on exactly the {@code SENT} delivery of {@code eventType}/{@code channel}; asserts one row. */
+    Delivery seedOutcome(String tracking, String eventType, String channel, String state, String outcome,
+                         Instant updatedAt) throws SQLException {
+        boolean account = api.database().single("SELECT customer_user_id IS NOT NULL FROM orders "
+                + "WHERE tracking_number = ?", Boolean.class, tracking);
+        var target = seedTarget(state, outcome, channel, account, properties().maxAttempts(), t0(), updatedAt);
+        int updated = api.database().update("UPDATE notification_deliveries d SET state = ?, outcome = ?, "
+                + "attempts = COALESCE(CAST(? AS smallint), d.attempts), next_attempt_at = CAST(? AS timestamptz), "
+                + "updated_at = COALESCE(CAST(? AS timestamptz), d.updated_at) FROM outbox_events e, orders o "
+                + "WHERE e.id = d.outbox_event_id AND o.id = e.order_id AND o.tracking_number = ? "
+                + "AND e.event_type = ? AND d.channel = ? AND d.state = 'SENT'", target.state(), target.outcome(),
+                target.attempts(), offset(target.nextAttemptAt()), offset(target.updatedAt()), tracking, eventType,
+                channel);
+        assertThat(updated).as("seeded %s/%s from SENT", eventType, channel).isOne();
+        return delivery(tracking, eventType, channel);
+    }
+
+    /** Sets {@code updated_at} of one delivery (tie rows in IT-52-01j). */
+    void setUpdatedAt(String tracking, String eventType, String channel, Instant updatedAt) throws SQLException {
+        assertThat(api.database().update("UPDATE notification_deliveries d SET updated_at = ? FROM outbox_events e, "
+                + "orders o WHERE e.id = d.outbox_event_id AND o.id = e.order_id AND o.tracking_number = ? "
+                + "AND e.event_type = ? AND d.channel = ?", offset(updatedAt), tracking, eventType, channel)).isOne();
+    }
+
+    private static OffsetDateTime offset(Instant value) {
+        return value == null ? null : OffsetDateTime.ofInstant(value, ZoneOffset.UTC);
+    }
+
+    /** Application-clock bounds around a call, truncated to microseconds; {@code after} rounded up. */
+    record Window(Instant before, Instant after) {
+        static Instant floor(Instant value) { return value.truncatedTo(ChronoUnit.MICROS); }
+
+        static Instant ceiling(Instant value) {
+            var floor = floor(value);
+            return floor.equals(value) ? floor : floor.plus(1, ChronoUnit.MICROS);
+        }
+
+        boolean contains(Instant at) { return !at.isBefore(before) && !at.isAfter(after); }
+    }
+
+    /** The application clock (the injected {@code Clock} bean). */
+    Instant applicationNow() { return api.application().bean(java.time.Clock.class).instant(); }
 
     // ---- Privacy scans (ported from frontend checkoutSupport.ts) ----
 

@@ -133,15 +133,19 @@ describe('contract', () => {
   });
 
   it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
-    expect(queueFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'REVIEW', 'ALL']);
+    expect(queueFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL']);
     expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY']);
     expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
     expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
-    expect(Object.keys(staffOrdersCopy.tabs)).toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'ALL']);
+    expect(Object.keys(staffOrdersCopy.tabs)).toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'MESSAGES', 'ALL']);
     expect(staffOrdersCopy.tabs.READY_FOR_DELIVERY).toBe('Ready');
     expect(staffOrdersCopy.status.READY_FOR_DELIVERY).toBe('Ready for delivery');
     expect(staffOrdersCopy.status.OUT_FOR_DELIVERY).toBe('Out for delivery');
     expect(staffOrdersCopy.tabs.REVIEW).toBe('Review');
+    // Ticket 52 (plan 7.1): the Failed messages tab sits before All and is not a status filter.
+    expect(staffOrdersCopy.tabs.MESSAGES).toBe('Failed messages');
+    expect(staffOrdersCopy.caption.MESSAGES).toBe('Orders with a customer message to follow up, newest first');
+    expect(staffOrdersCopy.empty.MESSAGES).toBe('No failed customer messages.');
     expect(staffOrdersCopy.caption.REVIEW).toBe('Orders waiting for review, oldest first');
     expect(staffOrdersCopy.empty.REVIEW).toBe('No orders waiting for review.');
     expect(staffOrdersCopy.status.CANCELLED).toBe('Cancelled');
@@ -156,6 +160,8 @@ describe('contract', () => {
     expect(queueQuery('REVIEW', 2)).toBe('?review=PENDING&page=2');
     expect(queueQuery('ALL', 1)).toBe('?page=1');
     expect(queueQuery('READY_FOR_DELIVERY')).toBe('?status=READY_FOR_DELIVERY&page=0');
+    expect(queueQuery('MESSAGES')).toBe('?messages=FAILED&page=0');
+    expect(queueQuery('MESSAGES', 2)).toBe('?messages=FAILED&page=2');
   });
 });
 
@@ -189,6 +195,18 @@ describe('expectQueuePage', () => {
     expect(() => expectQueuePage(queue([], { page: 3, totalItems: 41 }), { page: 3, status: 'PLACED' })).not.toThrow();
     expect(() => expectQueuePage(queue([item()], { page: 2, totalItems: 41 }), { page: 2, status: 'PLACED' })).not.toThrow();
     expect(() => expectQueuePage(queue([], { page: 1, totalItems: 41 }), { page: 1, status: 'PLACED' })).toThrow();
+  });
+
+  it('lists any Order status in the Failed messages tab, newest first, and still refuses a wrong order or count', () => {
+    const mixed = [item({ id: idB, status: 'CANCELLED', review: 'REJECTED' }), item({ id: idA, status: 'OUT_FOR_DELIVERY', review: 'NOT_REQUIRED' }),
+      item({ status: 'PLACED', placedAt: '2026-12-07T04:42:10Z', id: '1f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10' })];
+    expect(expectQueuePage(queue(mixed), { page: 0, status: 'MESSAGES' }).items).toHaveLength(3);
+    expect(() => expectQueuePage(queue([...mixed].reverse()), { page: 0, status: 'MESSAGES' }), 'ascending').toThrow();
+    expect(() => expectQueuePage(queue([item({ status: 'UNKNOWN' })]), { page: 0, status: 'MESSAGES' }), 'unknown status').toThrow();
+    expect(() => expectQueuePage(queue([item()], { totalItems: 5 }), { page: 0, status: 'MESSAGES' }), 'count').toThrow();
+    // Equal placedAt strings: ids descending.
+    expect(() => expectQueuePage(queue([item({ id: idA }), item({ id: idB })]), { page: 0, status: 'MESSAGES' })).toThrow();
+    expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'MESSAGES' })).not.toThrow();
   });
 
   it('accepts Ticket 37\'s Cancelled status and Approved or Rejected review in the All and Placed tabs', () => {
@@ -493,6 +511,13 @@ describe('answers and queries', () => {
       '?review=PENDING&review=PENDING']) {
       expect(() => expectQueueQuery(bad), bad).toThrow();
     }
+    // Ticket 52: messages=FAILED alone, once.
+    expect(expectQueueQuery('?messages=FAILED&page=1')).toEqual({ status: 'MESSAGES', page: 1 });
+    expect(expectQueueQuery('?messages=FAILED')).toEqual({ status: 'MESSAGES', page: 0 });
+    for (const bad of ['?messages=SENT', '?messages=failed', '?messages=', '?messages=FAILED&status=PLACED',
+      '?messages=FAILED&review=PENDING', '?messages=FAILED&messages=FAILED', '?messages=ALL']) {
+      expect(() => expectQueueQuery(bad), bad).toThrow();
+    }
     expect(expectQueueQuery('?page=0')).toEqual({ status: 'ALL', page: 0 });
     expect(expectQueueQuery('')).toEqual({ status: 'ALL', page: 0 });
     for (const bad of ['?status=placed', '?status=PLACED&status=CONFIRMED', '?page=-1', '?page=01', '?size=20',
@@ -540,6 +565,13 @@ describe('API client', () => {
     const missing = fakeSession([fakeResponse(200, first), fakeResponse(200, second)]);
     expect(await findInQueue(missing.session, 'MW-1111-1111', 'PLACED')).toBeNull();
     expect(missing.call).toHaveBeenCalledTimes(2);
+  });
+
+  it('walks the Failed messages tab with messages=FAILED and finds an Order on its first page', async () => {
+    const { session, call } = fakeSession([fakeResponse(200, queue([item({ status: 'CANCELLED' })]))]);
+    const hit = await findInQueue(session, tracking, 'MESSAGES');
+    expect(hit?.pageIndex).toBe(0);
+    expect(call.mock.calls.map((args) => (args as unknown[])[1])).toEqual(['/api/staff/orders?messages=FAILED&page=0']);
   });
 
   it('signs a staff member in with Node fetch and returns the access token', async () => {

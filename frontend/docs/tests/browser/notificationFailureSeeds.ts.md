@@ -1,0 +1,5 @@
+# `tests/browser/notificationFailureSeeds.ts`
+
+Source: [`../../../tests/browser/notificationFailureSeeds.ts`](../../../tests/browser/notificationFailureSeeds.ts)
+
+Node-safe seed helpers (imports only `node:fs` and `./testApi`): `seedPlan`/`seedSql` (pure, unit-tested), `seedDeliveryOutcome` (waits for the worker to send the row, then applies a guarded SQL update standing in for a provider failure: `REJECTED`, `LOCAL_FAILURE`, `PROVIDER_UNAVAILABLE`, `NO_RECIPIENT`, `PROVIDER_UNKNOWN`, `INTERRUPTED`, `RETRYING`; the default `updated_at` is two hours old for outcomes Ticket 53 would count and `now()` otherwise), `markDeliverySent`, `deliveryRowFingerprint` (optionally with the follow-up columns) and `withCaptureUnavailable` (sets the capture directory aside for the optional retry case). The jar's `capture` provider always accepts, so SQL stands in for failures (A-9). Deviation from the plan: it polls SQL (deliveries joined to their event and Order) for `SENT` instead of calling `awaitDeliveryState`, so the module needs no Bearer token.
