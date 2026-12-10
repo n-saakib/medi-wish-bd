@@ -11,7 +11,7 @@ import {
   acceptedSnapshot, assignmentEntryKeys, captureNames, deliveryPersonKeys, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
   expectStaffJson, expectStaleAnswer,
   expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
-  isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
+  isStaffDetailRequest, leadingText, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
   queuePageKeys, queueQuery, queueResponseWhere, queueStatusFilters, reviewDecisions, reviewEntryKeys, reviewStates,
   signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
   staffLineKeys, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffQueuePageSize, staffSummaryKeys, statusEvents,
@@ -728,5 +728,27 @@ describe('request matchers and waiters', () => {
     expect(one(answer(200, '/api/staff/orders'))).toBe(false);
     expect(confirm(answer(409, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(true);
     expect(confirm(answer(401, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(false);
+  });
+});
+
+describe('leadingText', () => {
+  // Ticket 42 adds a status chip inside the Payment summary, so the disclosure lookup matches the leading word only.
+  it('accepts the name with or without a trailing status chip', () => {
+    const payment = leadingText('Payment');
+    expect(payment.test('Payment')).toBe(true);
+    expect(payment.test('PaymentCOD · collected')).toBe(true);
+    expect(payment.test('Payment COD · not collected')).toBe(true);
+  });
+
+  it('rejects a longer word, another summary and a chip without the name', () => {
+    const payment = leadingText('Payment');
+    expect(payment.test('Payments')).toBe(false);
+    expect(payment.test('Delivery details')).toBe(false);
+    expect(payment.test('COD · collected')).toBe(false);
+  });
+
+  it('escapes regular-expression characters in the name', () => {
+    expect(leadingText('A.B').test('A.B')).toBe(true);
+    expect(leadingText('A.B').test('AxB')).toBe(false);
   });
 });

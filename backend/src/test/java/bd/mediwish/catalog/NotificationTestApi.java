@@ -425,21 +425,27 @@ final class NotificationTestApi {
     /** Until closed, a checkout for recipient {@code marker} writes its Order and outbox row and fails at COMMIT. */
     AutoCloseable withRollbackTrigger(String marker) throws SQLException {
         if (!marker.matches("[A-Za-z ]{1,40}")) throw new IllegalArgumentException("Unsafe marker");
-        return withCommitFailure("orders", "NEW.recipient_name = '" + marker + "'");
+        return withCommitFailure("orders", "NEW.recipient_name = '" + marker + "'", "INSERT");
     }
 
     /** Until closed, every transaction inserting into {@code table} rolls back at COMMIT, as a crash before commit. */
     AutoCloseable withFailingTrigger(String table) throws SQLException {
         if (!table.matches("[a-z_]{1,63}")) throw new IllegalArgumentException("Unsafe table name");
-        return withCommitFailure(table, "true");
+        return withCommitFailure(table, "true", "INSERT");
     }
 
-    private AutoCloseable withCommitFailure(String table, String condition) throws SQLException {
+    /** Until closed, every transaction updating a row of {@code table} rolls back at COMMIT, as a crash before commit. */
+    AutoCloseable withFailingUpdateTrigger(String table) throws SQLException {
+        if (!table.matches("[a-z_]{1,63}")) throw new IllegalArgumentException("Unsafe table name");
+        return withCommitFailure(table, "true", "UPDATE");
+    }
+
+    private AutoCloseable withCommitFailure(String table, String condition, String event) throws SQLException {
         var database = api.database();
         database.update("CREATE FUNCTION mw_fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF "
                 + condition + " THEN RAISE EXCEPTION 'synthetic commit failure'; END IF; RETURN NEW; END $$");
         try {
-            database.update("CREATE CONSTRAINT TRIGGER mw_fail_at_commit AFTER INSERT ON " + table
+            database.update("CREATE CONSTRAINT TRIGGER mw_fail_at_commit AFTER " + event + " ON " + table
                     + " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION mw_fail_at_commit()");
         } catch (SQLException failure) {
             database.update("DROP FUNCTION mw_fail_at_commit()");

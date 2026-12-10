@@ -793,7 +793,19 @@ export function staffOrdersLink(page: Page): Locator {
 
 /** An exact, anchored pattern for `text` (regular-expression characters escaped). */
 function exactly(text: string): RegExp {
-  return new RegExp(`^${text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')}$`);
+  return new RegExp(`^${escapeRegExp(text)}$`);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+}
+
+/**
+ * A pattern for a summary that starts with `name` as a whole word: it accepts a trailing status chip ("Payment",
+ * "PaymentCOD · collected") but not a longer word ("Payments") or a summary that only contains `name`.
+ */
+export function leadingText(name: string): RegExp {
+  return new RegExp(`^${escapeRegExp(name)}(?![a-z])`);
 }
 
 /**
@@ -894,7 +906,7 @@ export function staffDetailUi(page: Page) {
   const main = page.getByRole('main');
   const dialog = page.getByRole('dialog').filter({ hasText: staffOrdersCopy.dialogTitle });
   const disclosure = (name: string) => main.locator('details')
-    .filter({ has: page.locator('summary').filter({ hasText: exactly(name) }) });
+    .filter({ has: page.locator('summary').filter({ hasText: leadingText(name) }) });
   const chip = (text: string) => main.locator('.chip').filter({ hasText: exactly(text) });
   return {
     main,
