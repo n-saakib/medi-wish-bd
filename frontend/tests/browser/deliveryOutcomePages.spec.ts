@@ -153,8 +153,8 @@ test.describe('E2E-41-01 the assignee records Delivered', () => {
           await staff.open(staff.history);
           const at = detail.history.find((entry) => entry.status === 'DELIVERED')!.at;
           await expect(staff.history).toContainText(outcomeCopy.deliveredEntry(formatDateTime(at), d1.user.username));
+          await expect(staff.paymentChip('NOT_COLLECTED'), 'COD not collected').toBeVisible();
           await staff.open(staff.payment);
-          await expect(staff.payment).toContainText(staffOrdersCopy.paymentState);
           await expect(staff.outcomeControls, 'no outcome control on a Delivered Order').toHaveCount(0);
           await expect(staff.dispatchControls).toHaveCount(0);
           await expect(staff.confirm).toHaveCount(0);
@@ -363,8 +363,8 @@ test.describe('E2E-41-03 Failed delivery recorded as Returned', () => {
           await staff.open(staff.history);
           const at = reloaded.history.find((entry) => entry.status === 'RETURNED')!.at;
           await expect(staff.history).toContainText(outcomeCopy.returnedEntry(formatDateTime(at), a.user.username));
+          await expect(staff.paymentChip('NOT_COLLECTED'), 'COD not collected').toBeVisible();
           await staff.open(staff.payment);
-          await expect(staff.payment).toContainText(staffOrdersCopy.paymentState);
           await expect(staff.outcomeControls, 'no further controls').toHaveCount(0);
           await expect(staff.dispatchControls).toHaveCount(0);
           expect(/refund/i.test(await staff.main.innerText()), 'no refund item on the page').toBe(false);

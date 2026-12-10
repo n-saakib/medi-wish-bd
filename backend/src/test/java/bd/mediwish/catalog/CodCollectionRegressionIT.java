@@ -1,0 +1,209 @@
+package bd.mediwish.catalog;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import static bd.mediwish.catalog.CodCollectionTestApi.NOTE;
+import static bd.mediwish.catalog.CodCollectionTestApi.NOT_COLLECTED;
+import static bd.mediwish.catalog.CodCollectionTestApi.REASON;
+import static bd.mediwish.catalog.CodCollectionTestApi.expectPayment;
+import static bd.mediwish.catalog.DispatchTestApi.Kind.PLAIN;
+import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Ticket 42 IT-42-04 (R1, K7; AC2, AC3) on real PostgreSQL: Delivered, Failed, Retry and Returned write no
+ * {@code cod_collections} row and leave {@code payment.state} {@code NOT_COLLECTED}; repeated, replayed and corrected
+ * records can never raise the collected total above one active amount (application and database backstops); a record
+ * or void makes no refund, no obligation, no notice and no outbox row and touches no catalog, stock or dispatched
+ * snapshot; the only money table of release 1 is {@code cod_collections}.
+ */
+@Tag("integration")
+@Tag("regression")
+@DisplayName("IT-42-04 collections are never implied and never duplicated (@cross-25-42, @cross-26-42, "
+        + "@cross-37-42, @cross-41-42)")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class CodCollectionRegressionIT {
+    private static final Pattern IMPLIED = Pattern.compile(".*(REFUND|COLLECT|PAY|OBLIGATION).*");
+
+    private DiscountTestApi api;
+    private NotificationTestApi notifications;
+    private ManualReviewTestApi review;
+    private DispatchTestApi dispatch;
+    private DeliveryOutcomeTestApi outcomes;
+    private CodCollectionTestApi collections;
+    private CatalogTestApi.Actor moderator;
+    private CatalogTestApi.Actor admin;
+
+    @BeforeAll
+    void seed() throws Exception {
+        api = DiscountTestApi.start(3, ControlledNotificationProviders.class);
+        var checkout = new CheckoutApi(api);
+        notifications = new NotificationTestApi(checkout);
+        review = new ManualReviewTestApi(checkout);
+        dispatch = new DispatchTestApi(review);
+        outcomes = new DeliveryOutcomeTestApi(dispatch);
+        collections = new CodCollectionTestApi(outcomes);
+        moderator = api.actor("MODERATOR");
+        admin = checkout.admin();
+    }
+
+    @AfterAll
+    void close() throws Exception {
+        if (api != null) api.close();
+    }
+
+    @BeforeEach
+    void resetProviders() { ControlledNotificationProviders.reset(); }
+
+    @AfterEach
+    void drain() throws Exception { notifications.drain(); }
+
+    // IT-42-04: a Delivered is not collected
+    @Test
+    void deliveredWritesNoCollection() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        String id = outcomes.outOrder(PLAIN, null, moderator, d1).id();
+        var money = review.moneyFingerprint(id);
+        var total = collections.collectionTotal();
+        DeliveryOutcomeTestApi.outcomeItem(outcomes.delivered(d1.session(), id, review.version(id)));
+        assertThat(review.moneyFingerprint(id)).isEqualTo(money);
+        assertThat(collections.collectionTotal()).isEqualTo(total);
+        assertThat(collections.collectionRows(id)).isEmpty();
+        assertThat(expectPayment(collections.detail(moderator, id))).containsEntry("state", NOT_COLLECTED);
+        assertThat(review.outboxEvents(id)).noneMatch(type -> IMPLIED.matcher(type).matches());
+    }
+
+    // IT-42-04: b Every Ticket 41 outcome, the staff failed attempt included
+    @Test
+    void noOutcomeWritesACollection() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var d2 = dispatch.deliveryPerson();
+        var total = collections.collectionTotal();
+
+        String failed = outcomes.outOrder(PLAIN, null, moderator, d1).id();
+        var money = review.moneyFingerprint(failed);
+        outcomes.markFailed(d1, failed, DeliveryOutcomeTestApi.NOTE);
+        outcomes.retried(moderator, failed, d2);
+        outcomes.markFailed(d2, failed, DeliveryOutcomeTestApi.NOTE);
+        StaffOrderIT.detail(outcomes.returned(moderator, failed, review.version(failed)));
+        assertThat(review.moneyFingerprint(failed)).isEqualTo(money);
+
+        String staff = outcomes.outOrder(PLAIN, null, moderator, d1).id();
+        assertThat(outcomes.staffFailed(admin, staff, review.version(staff), DeliveryOutcomeTestApi.NOTE).statusCode())
+                .isEqualTo(200);
+
+        for (String id : List.of(failed, staff)) {
+            assertThat(collections.collectionRows(id)).isEmpty();
+            assertThat(expectPayment(collections.detail(moderator, id))).containsEntry("state", NOT_COLLECTED)
+                    .containsEntry("collected", "0.00");
+        }
+        assertThat(collections.collectionTotal()).isEqualTo(total);
+    }
+
+    // IT-42-04: c Duplicates cannot inflate the total
+    @Test
+    void repeatedAndReplayedRecordsNeverRaiseTheCollectedTotal() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
+        BigDecimal payable = collections.payable(id);
+        var before = collections.collectionTotal();
+        long version = review.version(id);
+        var at = collections.deliveredMinute(id);
+
+        assertThat(collections.recordCollection(moderator, id, version, payable, at, null).statusCode()).isEqualTo(200);
+        assertError(collections.recordCollection(moderator, id, version, payable, at, null), 409, "STALE_UPDATE");
+        assertError(collections.recordCollection(admin, id, version + 1, payable.add(BigDecimal.TEN), at, NOTE), 409,
+                "STALE_UPDATE");
+        assertThat(collections.collectionTotal().amount()).isEqualByComparingTo(before.amount().add(payable));
+        assertThat(collections.collectionTotal().count()).isEqualTo(before.count() + 1);
+
+        assertThat(collections.voidCollection(admin, id, review.version(id), REASON).statusCode()).isEqualTo(200);
+        assertThat(collections.recordCollection(moderator, id, review.version(id), payable, at, null).statusCode())
+                .isEqualTo(200);
+        assertThat(collections.collectionTotal().amount()).as("a void and a new record: still one amount")
+                .isEqualByComparingTo(before.amount().add(payable));
+        assertThat(collections.collectionRows(id)).hasSize(2);
+        assertThat(collections.activeRows(id)).hasSize(1);
+    }
+
+    // IT-42-04: d Database backstops by direct SQL
+    @Test
+    void theDatabaseRefusesASecondActiveRowAndAReusedOrderVersion() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        String id = collections.collectedOrder(PLAIN, null, moderator, d1).id();
+        var rows = collections.collectionRows(id);
+        long taken = rows.getFirst().orderVersion();
+        var total = collections.collectionTotal();
+
+        violation("23505", "uk_cod_collections_active", () -> insert(id, taken + 10, false));
+        violation("23505", "uk_cod_collections_version", () -> insert(id, taken, true));
+        assertThat(collections.collectionRows(id)).isEqualTo(rows);
+        assertThat(collections.collectionTotal()).isEqualTo(total);
+    }
+
+    // IT-42-04: e No implied money and no notice
+    @Test
+    void recordAndVoidMakeNoRefundNoticeOrCatalogChange() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
+        notifications.drain();
+        ControlledNotificationProviders.reset();
+        var outbox = review.outboxEvents(id);
+        var catalog = outcomes.catalogFingerprint();
+        var snapshot = outcomes.dispatchedSnapshot(id);
+        var totals = collections.totals(id);
+
+        collections.recorded(moderator, id, collections.payable(id).add(new BigDecimal("4.00")), NOTE);
+        assertThat(collections.voidCollection(admin, id, review.version(id), REASON).statusCode()).isEqualTo(200);
+        notifications.drain();
+
+        assertThat(review.outboxEvents(id)).as("no outbox row").isEqualTo(outbox);
+        assertThat(ControlledNotificationProviders.calls()).as("no notice").isEmpty();
+        assertThat(outcomes.catalogFingerprint()).as("catalog and stock").isEqualTo(catalog);
+        assertThat(outcomes.dispatchedSnapshot(id)).isEqualTo(snapshot);
+        assertThat(collections.totals(id)).as("order totals and lines").isEqualTo(totals);
+        // Release 1 has no refund, obligation or payment-attempt table, so a record or void cannot have written one.
+        // Matched by those words only: "attempt" alone would match current_password_attempt_limits.
+        assertThat(api.database().query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
+                + "ORDER BY 1", row -> row.getString(1), api.database().schema()))
+                .as("no refund, obligation or payment-attempt table")
+                .noneMatch(name -> name.contains("refund") || name.contains("obligation")
+                        || name.contains("payment_attempt"));
+    }
+
+    // IT-42-04: f The money tables of release 1
+    @Test
+    void codCollectionsIsTheOnlyMoneyTable() throws Exception {
+        assertThat(review.moneyTables()).as("Ticket 42 adds the first money table").containsExactly("cod_collections");
+    }
+
+    private void insert(String orderId, long orderVersion, boolean voided) throws SQLException {
+        api.database().update("INSERT INTO cod_collections (id, order_id, amount, collected_at, order_version, "
+                + "recorded_at, voided_at, void_reason, void_order_version) VALUES (gen_random_uuid(), ?::uuid, 1.00, "
+                + "now() - interval '1 minute', ?, now(), "
+                + (voided ? "now(), 'Synthetic', " + (orderVersion + 1) : "NULL, NULL, NULL") + ")",
+                orderId, orderVersion);
+    }
+
+    private interface Statement { void run() throws SQLException; }
+
+    private static void violation(String state, String constraint, Statement statement) {
+        assertThatThrownBy(statement::run).isInstanceOf(SQLException.class).satisfies(e -> {
+            assertThat(((SQLException) e).getSQLState()).isEqualTo(state);
+            assertThat(e.getMessage()).contains(constraint);
+        });
+    }
+}
