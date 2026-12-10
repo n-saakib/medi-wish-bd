@@ -12,3 +12,5 @@ Ticket 37 T6 regression, security and recovery specs in Chrome and Edge.
 - **E2E-37-16** (`@regression`): after an approval at revision 1, an operator seed sets revision 2 (`setContentsRevision`); the Order is pending again, back in the Review tab (by the API and on the page, `showRow`), History keeps the first approval and the button still reads **Approve**; a second approval leaves two rows (revisions 1 and 2).
 
 Tags `@t37`, `@t37-T6`. Written test-first on 2026-12-09: fails at the first positive control, the missing Manual review card or the `404` review routes.
+
+Ticket 52 (2026-12-10): E2E-37-14 also allows the customer-messages read path (`/api/staff/orders/{orderId}/customer-messages`) as an Order id segment.

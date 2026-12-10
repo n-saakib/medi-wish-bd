@@ -14,3 +14,5 @@ Ticket 34 T6 regression, security and recovery specs against the real jar, Postg
 - **E2E-34-22** (`@regression`, `@cross-30-34`): a guest Order confirmed by a Moderator is tracked at `/track`; the answer and the chip show Confirmed and no staff username appears.
 
 Tags: `@t34`, `@t34-T6` plus the tags above. Written test-first on 2026-12-08: each test fails at its first positive control.
+
+Ticket 52 (2026-12-10): E2E-34-14 also allows the customer-messages read path (`/api/staff/orders/{orderId}/customer-messages`) as an Order id segment.
