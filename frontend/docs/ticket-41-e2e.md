@@ -66,7 +66,7 @@ Recorded 2026-12-10:
 
 ## Verification
 
-Pending. Record each run with revision, date, commands and counts per file and browser; keep environment blocks separate from failures.
+Each run records revision, date, commands and counts; environment blocks are kept separate from failures.
 
 **Test-first authoring check, 2026-12-10, `ca5c69e` plus uncommitted test files.** No browser spec and no N-41-01 has run against a server (they must fail until the feature exists).
 
@@ -75,3 +75,16 @@ Pending. Record each run with revision, date, commands and counts per file and b
 | `npx tsc --noEmit` | clean |
 | `npm run lint` | clean |
 | `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55432 npx vitest run --project unit tests/deliveryOutcomeSupport.test.ts tests/dispatchSupport.test.ts tests/staffOrdersSupport.test.ts tests/orderHistorySupport.test.ts tests/manualReviewSupport.test.ts tests/guestOrdersSupport.test.ts tests/guestTrackingSupport.test.ts` | 7 files, 149 passed |
+
+**Focused branch runs, 2026-12-10, `cbd7b7e`** (test cluster 55433, ports 18115/3115, throwaway `TEST_DB_*` role dropped afterwards; jar rebuilt with `.\mvnw.cmd -o -q -DskipTests package` before the browser runs).
+
+| Command | Result |
+| --- | --- |
+| `backend`: `.\mvnw.cmd -o -q test` | 1832 passed |
+| `backend`: focused ITs `DeliveryOutcome*IT`, `Dispatch*IT`, `StaffOrder*IT`, `OrderNotification*IT`, `*MigrationIT` | 209 passed, 0 failed |
+| `npx tsc --noEmit`; `npm run lint`; `npx vitest run --project unit` | clean; clean; 113 files, 2952 passed |
+| N-41-01 through the `testApi.ts` harness: `npx vitest run --project integration tests/deliveryOutcomes.integration.test.ts && npm run probe` | 2 passed; `{"liveness":"up","readiness":"up"}` |
+| `npx playwright test --grep "@t41"` (Chrome and Edge) | 27 passed, 5 skipped (the demo spec needs `MEDI_WISH_DEMO_DIR`; API specs are Chrome only) |
+| Ticket 40 `dispatch*.spec.ts`, `accountOrdersPages`, `guestTrackingPages` (Chrome and Edge) | 35 passed, 2 failed, 5 skipped: E2E-40-21 expected an empty To deliver list after Try again although the test picks up Q earlier (test bug from the Ticket 41 edit); fixed in `e7dab42` and `npx playwright test tests/browser/dispatchA11y.spec.ts` rerun 2 passed |
+
+**In-app browser walk-through, 2026-12-10, `e7dab42`** (synthetic data, test API and `next start` on 3115). DeliveryPerson: To deliver is the default; Delivered → "Marked delivered.", card leaves; Couldn't deliver with an empty note → "Write a short note.", with a note → "Failed attempt recorded."; no overflow at 375 px including the dialog. Moderator: Failed delivery tab lists the Order, History shows the note; Arrange retry preselects D1, switched to D2 → "Order sent out again."; Record return → "Return recorded." with no further controls. D2: Retry chip and "Previous attempt …" line; Delivered works. Customer: Delivered shows five done steps; Failed shows step 4 current with "Delivery attempt failed"; Returned shows the chip and no tracker; the note never appears; guest tracking matches. No console errors (only expected 401s from the short test token, each followed by a successful retry). Not run: E2E-41-30 demonstration (`MEDI_WISH_DEMO_DIR`).
