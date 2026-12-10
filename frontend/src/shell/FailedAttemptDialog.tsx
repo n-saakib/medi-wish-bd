@@ -69,7 +69,8 @@ export function FailedAttemptDialog({ title, hint, send, onClose }: {
 
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
-  return <dialog ref={element} className="discount-dialog" aria-labelledby={`${id}-title`} onKeyDown={trapFocus}
+  return <dialog ref={element} className="discount-dialog" aria-labelledby={`${id}-title`}
+    aria-describedby={hint ? hintId : undefined} onKeyDown={trapFocus}
     onCancel={(event) => { event.preventDefault(); close(); }}
     onClose={() => {
       const dialog = element.current;

@@ -185,7 +185,8 @@ describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
   it('names the tracker "Progress", lists the five labelled steps and marks only the current one aria-current', async () => {
     const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED' }));
     const section = requiredElement(view, 'section[aria-label="Progress"]');
-    expect(section.querySelector('ol.progress')).not.toBeNull();
+    // An explicit list role, as WebKit drops it from a list styled without markers.
+    expect(requiredElement(section, 'ol.progress').getAttribute('role')).toBe('list');
     const steps = [...section.querySelectorAll('li.progress-step')];
     expect(steps.map((step) => step.querySelector('.lbl')?.textContent))
       .toEqual(['Placed', 'Confirmed', 'Ready', 'On the way', 'Delivered']);

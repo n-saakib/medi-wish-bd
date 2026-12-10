@@ -75,7 +75,7 @@ class StaffOrderRepository {
     private static final String HISTORY = """
             SELECT c.to_status, c.occurred_at, u.username, c.note FROM order_status_changes c
             LEFT JOIN users u ON u.id = c.actor_user_id
-            WHERE c.order_id = :id ORDER BY c.occurred_at, c.order_version
+            WHERE c.order_id = :id ORDER BY c.order_version
             """;
     private static final String REVIEWS = """
             SELECT r.decision, r.contents_revision, r.occurred_at, u.username, r.reason FROM order_reviews r
@@ -222,7 +222,8 @@ class StaffOrderRepository {
     }
 
     /**
-     * The stored status changes in order, with the actor's username ({@code null} once the actor is deleted) and the
+     * The stored status changes by Order version (unique per Order and assigned under the row lock, so a clock step
+     * back cannot reorder a repeated Failed/Out pair), with the actor's username ({@code null} once the actor is deleted) and the
      * Ticket 41 failure note ({@code null} except for {@code FAILED_DELIVERY}).
      */
     List<StaffOrderViews.HistoryEntry> history(UUID orderId) {

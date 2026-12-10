@@ -422,6 +422,9 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
     await click(button(card(view)!, 'Record failed attempt'));
     const dialog = openDialog(view)!;
     expect(dialog.textContent).toContain('The next delivery person sees this note.');
+    // The dialog keeps describing itself with the hint, so the warning is still announced while the field shows an error.
+    const hint = () => document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint()).toBe('The next delivery person sees this note.');
     const area = requiredElement<HTMLTextAreaElement>(dialog, 'textarea');
     expect(area.maxLength).toBe(500);
     expect(requiredElement(dialog, `label[for="${area.id}"]`).textContent).toBe('Short note for the team');
@@ -429,6 +432,7 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
     const error = requiredElement(dialog, '.field-error');
     expect(error.textContent).toBe('Write a short note.');
     expect(area.getAttribute('aria-describedby')).toBe(error.id);
+    expect(hint()).toBe('The next delivery person sees this note.');
     expect(commands(requests)).toEqual([]);
     expect(openDialog(view)).toBe(dialog);
     await setText(area, ' Phone off ');

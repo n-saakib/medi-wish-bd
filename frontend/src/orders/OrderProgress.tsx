@@ -14,7 +14,8 @@ export function OrderProgress({ status }: { status: OrderStatus }) {
   const states = progressSteps(status);
   if (!states) return null;
   return <section className="card card-pad" aria-label={t('label')}>
-    <ol className="progress">
+    {/* An explicit role: WebKit drops list semantics from a list styled `list-style: none`. */}
+    <ol className="progress" role="list">
       {stepKeys.map((key, index) => {
         const state = states[index];
         return <li key={key} className={state === 'todo' ? 'progress-step' : `progress-step is-${state}`}

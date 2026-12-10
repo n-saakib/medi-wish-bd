@@ -15,7 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 40: eligibility (OD1, OD11), the ready and reassign refusals (all stale), and pickup's D12 check order where
  * visibility comes before the version and the review gate. Ticket 41 U-B1: over every status, only the five outcome
  * transitions are accepted, nothing leaves {@code DELIVERED}, {@code RETURNED} or {@code CANCELLED}, and the assignee
- * outcome checks visibility (D6) before the version; staff record a failure only for an ineligible assignee (OD3).
+ * outcome checks visibility (D6) before the version; staff failed, retry and returned check status and version only
+ * (eligibility is read by the service).
  */
 class DispatchRulesTest {
     private static final List<String> STATUSES =
@@ -123,39 +124,26 @@ class DispatchRulesTest {
         }
     }
 
-    // Ticket 41 U-B1 (OD3)
+    // Ticket 41 U-B1 (OD3): the assignee's eligibility is checked by the service (StaffOrderServiceTest).
     @Test
-    void staffRecordAFailureOnlyOnAnOutOrderWhoseAssigneeIsIneligible() {
+    void staffRecordAFailureOnlyOnAnOutOrderAtTheVersion() {
         for (String status : ALL_STATUSES) {
-            assertThat(DispatchRules.staffFailed(status, 9, 9, false)).as(status)
+            assertThat(DispatchRules.staffFailed(status, 9, 9)).as(status)
                     .isEqualTo(status.equals("OUT_FOR_DELIVERY") ? OK : STALE);
-            assertThat(DispatchRules.staffFailed(status, 9, 9, true)).as(status).isEqualTo(STALE);
         }
-        assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 8, false)).isEqualTo(STALE);
-        assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 10, false)).isEqualTo(STALE);
+        assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 8)).isEqualTo(STALE);
+        assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 10)).isEqualTo(STALE);
     }
 
-    // Ticket 41 U-B1 (D7, OD4)
+    // Ticket 41 U-B1 (D7, D8, OD4, OD6): retry and returned; a retry target's eligibility is checked by the service.
     @Test
-    void aRetryIsAcceptedOnlyFromFailedAtTheVersionWithAnEligibleTarget() {
+    void aRetryOrReturnIsAcceptedOnlyFromFailedAtTheVersion() {
         for (String status : ALL_STATUSES) {
-            assertThat(DispatchRules.retry(status, 9, 9, true)).as(status)
+            assertThat(DispatchRules.fromFailed(status, 9, 9)).as(status)
                     .isEqualTo(status.equals("FAILED_DELIVERY") ? OK : STALE);
         }
-        assertThat(DispatchRules.retry("FAILED_DELIVERY", 9, 9, false)).isEqualTo(STALE);
-        assertThat(DispatchRules.retry("FAILED_DELIVERY", 9, 8, true)).isEqualTo(STALE);
-        assertThat(DispatchRules.retry("FAILED_DELIVERY", 9, 10, true)).isEqualTo(STALE);
-    }
-
-    // Ticket 41 U-B1 (D8, OD6)
-    @Test
-    void aReturnIsAcceptedOnlyFromFailedAtTheVersion() {
-        for (String status : ALL_STATUSES) {
-            assertThat(DispatchRules.returned(status, 9, 9)).as(status)
-                    .isEqualTo(status.equals("FAILED_DELIVERY") ? OK : STALE);
-        }
-        assertThat(DispatchRules.returned("FAILED_DELIVERY", 9, 8)).isEqualTo(STALE);
-        assertThat(DispatchRules.returned("FAILED_DELIVERY", 9, 10)).isEqualTo(STALE);
+        assertThat(DispatchRules.fromFailed("FAILED_DELIVERY", 9, 8)).isEqualTo(STALE);
+        assertThat(DispatchRules.fromFailed("FAILED_DELIVERY", 9, 10)).isEqualTo(STALE);
     }
 
     // Ticket 41 U-B1 (D2, SPEC-128): no rule leaves a terminal status, and Ticket 40's rules ignore the new statuses.
@@ -163,9 +151,8 @@ class DispatchRulesTest {
     void nothingLeavesDeliveredReturnedOrCancelled() {
         for (String status : List.of("DELIVERED", "RETURNED", "CANCELLED")) {
             assertThat(DispatchRules.outcome(true, true, status, 9, 9)).as(status).isNotEqualTo(OK);
-            assertThat(DispatchRules.staffFailed(status, 9, 9, false)).as(status).isEqualTo(STALE);
-            assertThat(DispatchRules.retry(status, 9, 9, true)).as(status).isEqualTo(STALE);
-            assertThat(DispatchRules.returned(status, 9, 9)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.staffFailed(status, 9, 9)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.fromFailed(status, 9, 9)).as(status).isEqualTo(STALE);
             assertThat(DispatchRules.ready(status, 9, 9, true)).as(status).isEqualTo(STALE);
             assertThat(DispatchRules.reassign(status, 9, 9, true, false)).as(status).isEqualTo(STALE);
         }

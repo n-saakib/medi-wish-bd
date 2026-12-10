@@ -145,6 +145,11 @@ class DeliveryOutcomeIT {
             assertThat(event.note()).isNull();
         });
         assertThat(outcomes.dispatchedSnapshot(p2)).isEqualTo(snapshot2);
+        // Staff History follows the Order version, not the clock: a retry stamped before the failure still ends it.
+        api.database().update("UPDATE order_status_changes SET occurred_at = occurred_at - interval '1 hour' "
+                + "WHERE order_id = ?::uuid AND order_version = ?", p2, review.version(p2));
+        assertThat(items(review.detail(moderator, p2), "history")).last()
+                .satisfies(entry -> assertThat(entry).containsEntry("status", OUT));
 
         long v4 = review.version(p4);
         outcomes.retried(admin, p4, d2);

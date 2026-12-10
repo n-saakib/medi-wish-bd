@@ -336,6 +336,10 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     expect([chip.textContent, chip.className]).toEqual(['Retry', 'chip chip-danger']);
     expect([...again.querySelectorAll('p')].find((line) => line.textContent?.startsWith('Previous attempt'))?.textContent)
       .toBe(`Previous attempt ${formatDateTime(attempt.at)}: “${attempt.note}”`);
+    // As designed, the line opens the card body, and a long unbroken note wraps (review-reason) instead of overflowing.
+    const line = requiredElement(again, '.card-body').firstElementChild!;
+    expect(line.textContent?.startsWith('Previous attempt')).toBe(true);
+    expect(line.classList.contains('review-reason')).toBe(true);
   });
 
   it('says what each tab is empty of', async () => {

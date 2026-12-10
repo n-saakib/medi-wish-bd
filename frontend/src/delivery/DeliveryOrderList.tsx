@@ -275,6 +275,9 @@ function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency
       </span>
     </div>
     <div className="card-body stack-s">
+      {item.previousAttempt && <p className="muted small mb-0 review-reason">{t('previousAttempt', {
+        time: formatDateTime(item.previousAttempt.at), note: item.previousAttempt.note,
+      })}</p>}
       <strong>{item.recipientName}</strong>
       <div><a className="btn btn-secondary" href={`tel:${item.mobile}`}><Icon name="phone" />{item.mobile}</a></div>
       <div className="addr"><Icon name="pin" /><span>{t('address', { addressLine: item.addressLine, city: item.city })}</span></div>
@@ -290,9 +293,6 @@ function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency
         <span className="small">{t('cash')}</span>
         <strong className="cash">{formatTaka(item.cashToCollect, currency)}</strong>
       </div>
-      {item.previousAttempt && <p className="muted small mb-0">{t('previousAttempt', {
-        time: formatDateTime(item.previousAttempt.at), note: item.previousAttempt.note,
-      })}</p>}
     </div>
     {item.status === 'READY_FOR_DELIVERY' && <div className="card-foot">
       {item.pickupAllowed

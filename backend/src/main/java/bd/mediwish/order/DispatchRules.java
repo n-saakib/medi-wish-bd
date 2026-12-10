@@ -82,20 +82,21 @@ final class DispatchRules {
         return Outcome.OK;
     }
 
-    /** Ticket 41 OD3: staff record a failed attempt only on an Out Order whose assignee can no longer deliver. */
-    static Outcome staffFailed(String status, long version, long expected, boolean assigneeEligible) {
-        if (version != expected || !OUT.equals(status) || assigneeEligible) return Outcome.STALE;
+    /**
+     * Ticket 41 OD3: staff record a failed attempt only on an Out Order at the expected version. Whether its assignee
+     * is still eligible is read by the service afterwards (the {@code users} row is locked only for a request that
+     * passes this rule); an eligible assignee refuses the command there.
+     */
+    static Outcome staffFailed(String status, long version, long expected) {
+        if (version != expected || !OUT.equals(status)) return Outcome.STALE;
         return Outcome.OK;
     }
 
-    /** Ticket 41 D7, OD4: a {@code FAILED_DELIVERY} Order at the expected version goes out again to an eligible target. */
-    static Outcome retry(String status, long version, long expected, boolean targetEligible) {
-        if (version != expected || !FAILED.equals(status) || !targetEligible) return Outcome.STALE;
-        return Outcome.OK;
-    }
-
-    /** Ticket 41 D8, OD6: only a {@code FAILED_DELIVERY} Order at the expected version is recorded as returned. */
-    static Outcome returned(String status, long version, long expected) {
+    /**
+     * Ticket 41 D7, D8, OD4, OD6: retry and returned accept only a {@code FAILED_DELIVERY} Order at the expected
+     * version. A retry's target eligibility is read by the service afterwards, as for {@link #staffFailed}.
+     */
+    static Outcome fromFailed(String status, long version, long expected) {
         if (version != expected || !FAILED.equals(status)) return Outcome.STALE;
         return Outcome.OK;
     }

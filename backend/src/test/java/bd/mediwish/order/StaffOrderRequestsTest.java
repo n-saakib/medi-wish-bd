@@ -215,6 +215,9 @@ class StaffOrderRequestsTest {
         assertThat(failed(0, "a\nb").note()).isEqualTo("a\nb");
         assertThat(failed(0, " ".repeat(10) + "n".repeat(500) + "\t").note()).hasSize(500);
         assertThat(failed(0, "n".repeat(498) + "\uD83D\uDE00").note()).hasSize(500);
+        // The shared T37-REASON rule: String.strip() keeps no-break spaces and U+FEFF, as the reject reason does.
+        assertThat(failed(0, "\u00A0").note()).isEqualTo("\u00A0");
+        assertThat(failed(0, "\uFEFF").note()).isEqualTo("\uFEFF");
         for (String note : new String[] {"", " ", "   \n\t ", "n".repeat(501), "n".repeat(499) + "\uD83D\uDE00",
                 "a\u0000b", "a\rb", "a\tb", "a\u001Bb", "a\u007Fb", "a\uD83Db", "r\uDE00"}) {
             assertThatThrownBy(() -> failed(0, note)).as("length " + note.length())

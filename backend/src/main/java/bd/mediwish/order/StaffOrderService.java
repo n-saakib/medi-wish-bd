@@ -174,7 +174,7 @@ class StaffOrderService {
     StaffOrderViews.OrderDetail retry(UUID orderId, long version, UUID deliveryPersonId, UUID actorId) {
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
         // Version and status first, so a stale request never waits on the target's users row (as ready).
-        if (DispatchRules.retry(locked.status(), locked.version(), version, true) != DispatchRules.Outcome.OK
+        if (DispatchRules.fromFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK
                 || !eligible(deliveryPersonId)) throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         String requestId = MDC.get("requestId");
@@ -198,7 +198,7 @@ class StaffOrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail returned(UUID orderId, long version, UUID actorId) {
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
-        if (DispatchRules.returned(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK)
+        if (DispatchRules.fromFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK)
             throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.markReturned(orderId);
@@ -217,8 +217,8 @@ class StaffOrderService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail recordFailed(UUID orderId, long version, String note, UUID actorId) {
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
-        // Version and status first (as if the assignee were ineligible), then the assignee's actual eligibility.
-        if (DispatchRules.staffFailed(locked.status(), locked.version(), version, false) != DispatchRules.Outcome.OK
+        // Version and status first, then the assignee's eligibility (an eligible assignee refuses the command).
+        if (DispatchRules.staffFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK
                 || eligible(locked.deliveryPersonId())) throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.markFailed(orderId);
