@@ -12,7 +12,7 @@ import {
 import { accentColour } from './profileSupport';
 import { queueUi, signInFor, staffOrderRoutes } from './staffOrdersSupport';
 import { registerThroughApi, signedInModerator } from './support';
-import { apiUrl } from './testApi';
+import { apiUrl, frontendUrl } from './testApi';
 
 /**
  * Ticket 52 T7 accessibility and layout (E2E-52-21): the keyboard-only path (Failed messages tab, row link, Mark
@@ -176,7 +176,10 @@ test.describe('E2E-52-21 keyboard, labels and layouts', () => {
           if (route.request().method() !== 'GET' || url.pathname !== staffOrderRoutes.queue
             || url.searchParams.get('messages') !== 'FAILED') return route.fallback();
           return route.fulfill({
-            status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' },
+            status: 200, contentType: 'application/json', headers: {
+              'Cache-Control': 'no-store', 'X-Request-ID': 'req-52-empty-tab', 'Access-Control-Allow-Credentials': 'true',
+              'Access-Control-Allow-Origin': route.request().headers().origin ?? frontendUrl,
+            },
             body: JSON.stringify({ items: [], page: 0, size: 20, totalItems: 0 }),
           });
         });

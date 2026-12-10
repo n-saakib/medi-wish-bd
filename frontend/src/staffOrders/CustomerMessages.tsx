@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, type RefObject, useEffect, useRef, useState } from 'react';
+import { Fragment, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -61,6 +61,7 @@ export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }
   const savingRef = useRef(false);
   const settled = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
+  const messageId = useId();
   const { state } = messages;
   const open = state.kind === 'loaded' ? openItems(state.messages.items) : [];
   useEffect(() => {
@@ -90,10 +91,10 @@ export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }
 
   const kind = open.every((item) => item.status === 'UNCERTAIN') ? 'uncertain' : 'failed';
   const [only] = open;
-  return <div className="alert alert-warn follow-up-alert" role="status">
+  return <div className="alert alert-warn follow-up-alert" role="status" aria-labelledby={messageId}>
     <Icon name="alert" />
     <div className="alert-body">
-      <p data-testid="customer-messages-alert-message">{open.length === 1 && only.channel !== null
+      <p id={messageId} data-testid="customer-messages-alert-message">{open.length === 1 && only.channel !== null
         ? t('alertSingle', { event: t(`events.${eventLabelKey(only.event)}`), channel: t(`channels.${only.channel}`), kind, mobile })
         : t('alertMany', { count: open.length, kind, mobile })}</p>
       {pairs.length > 0 && <button ref={button} type="button" className="btn btn-secondary"

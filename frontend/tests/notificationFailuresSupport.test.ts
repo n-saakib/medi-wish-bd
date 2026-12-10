@@ -138,6 +138,14 @@ describe('expectMessageResponse', () => {
     await expect(expectMessageResponse(fakeResponse(200, ok, { 'set-cookie': 'a=b' }))).rejects.toThrow();
     await expect(expectMessageResponse(fakeResponse(200, ok, { 'content-type': 'text/plain' }))).rejects.toThrow();
   });
+
+  it('tolerates only a cleared XSRF-TOKEN cookie, the framework\'s answer to the first staff read after a refresh', async () => {
+    const ok = body([item()]);
+    const cleared = 'XSRF-TOKEN=; Expires=Thu, 01 Jan 1970 00:00:10 GMT; Path=/api; SameSite=Lax';
+    await expect(expectMessageResponse(fakeResponse(200, ok, { 'set-cookie': cleared }))).resolves.toBeDefined();
+    await expect(expectMessageResponse(fakeResponse(200, ok, { 'set-cookie': `${cleared}\nMW_REFRESH=abc; Path=/api` }))).rejects.toThrow();
+    await expect(expectMessageResponse(fakeResponse(200, ok, { 'set-cookie': 'XSRF-TOKEN=abc; Path=/api' }))).rejects.toThrow();
+  });
 });
 
 describe('open messages', () => {

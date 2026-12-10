@@ -16,7 +16,7 @@ import { capturedMessages, parseCapturedMessage } from './notificationStatus';
 import { holdsAny } from './orderHistorySupport';
 import { encodedForms, urlScanText } from './profileSupport';
 import {
-  findInQueue, isConfirmRequest, orderVersion, queueHit, queueUi, signInFor, staffDetailUi, staffOrderRoutes, storedOrderOf,
+  findInQueue, isConfirmRequest, queueHit, queueUi, signInFor, staffDetailUi, staffOrderRoutes, storedOrderOf,
 } from './staffOrdersSupport';
 import { completeLogLines, hasStatusLog, injection, watchForInjection } from './storefrontSupport';
 import { registerThroughApi, signInStaff, signedInModerator } from './support';
@@ -128,7 +128,7 @@ test.describe('E2E-52-12 private data stays out of URLs, titles, storage, consol
       const mApi = await ApiSession.signIn(m);
       await awaitSent(signInFor(m), g, 'ORDER_PLACED', ['SMS']);
       await awaitSent(signInFor(m), p, 'ORDER_PLACED', ['SMS', 'EMAIL']);
-      const regenerated = await regenerateFresh(mApi, g.orderId, orderVersion(g.trackingNumber));
+      const regenerated = await regenerateFresh(mApi, g.orderId, 1);
       await seedDeliveryOutcome(g.trackingNumber, 'ORDER_PLACED', 'SMS', 'REJECTED');
       await seedDeliveryOutcome(p.trackingNumber, 'ORDER_PLACED', 'SMS', 'REJECTED');
       const ui = messageUi(page);
@@ -269,6 +269,7 @@ test.describe('E2E-52-13 freshness', () => {
 
         await test.step('M confirms U: 401, one refresh, then 200; the page refetches and shows Sent with no alert', async () => {
           const before = reads;
+          statuses.length = 0; // the page's own start-up refresh happened earlier; count only what the command causes
           const refetched = messageResponseWhere(page);
           await detail.confirm.click();
           await expect(detail.dialog).toBeVisible();

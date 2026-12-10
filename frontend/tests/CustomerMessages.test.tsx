@@ -210,6 +210,15 @@ describe('Customer messages follow-up alert (Ticket 52 U1)', () => {
     expect(view.querySelector('.alert p:not([data-testid])')).toBeNull();
   });
 
+  it('is a polite status region named by its sentence', async () => {
+    const { view } = await mount(read([message()]));
+    const alert = requiredElement(view, '.follow-up-alert');
+    expect(alert.getAttribute('role')).toBe('status');
+    const sentence = requiredElement(view, '[data-testid="customer-messages-alert-message"]');
+    expect(sentence.id).not.toBe('');
+    expect(alert.getAttribute('aria-labelledby')).toBe(sentence.id);
+  });
+
   it('offers no resend, retry or replay control', async () => {
     const { view } = await mount(read([message(), sent]));
     expect([...view.querySelectorAll('button')].map((control) => control.textContent)).toEqual(['Mark followed up', 'Other']);

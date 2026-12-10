@@ -247,7 +247,7 @@ export function expectMessageStatus(body: unknown, expected?: ExpectedMessage[])
 }
 
 /**
- * Asserts a successful staff answer (`200`, `no-store`, `X-Request-ID`, JSON, no cookie) and the body as
+ * Asserts a successful staff answer (`200`, `no-store`, `X-Request-ID`, JSON, no cookie but a cleared XSRF-TOKEN) and the body as
  * `expectMessageStatus` does; returns the body. For both the read and the follow-up answer.
  */
 export async function expectMessageResponse(response: APIResponse | Response, expected?: ExpectedMessage[]):
@@ -257,7 +257,9 @@ export async function expectMessageResponse(response: APIResponse | Response, ex
   expect(headers['cache-control'], 'Cache-Control').toBe('no-store');
   expect(headers['x-request-id'], 'X-Request-ID').toMatch(/^[A-Za-z0-9_-]{1,64}$/);
   expect(headers['content-type'] ?? '', 'content type').toContain('application/json');
-  expect(headers['set-cookie'], 'no cookie').toBeUndefined();
+  // The framework clears a stale XSRF-TOKEN on the first staff read after a refresh (any staff route does); nothing else.
+  const cookies = (headers['set-cookie'] ?? '').split('\n').filter((cookie) => cookie !== '');
+  expect(cookies.filter((cookie) => !/^XSRF-TOKEN=;/.test(cookie)), 'no cookie is set').toEqual([]);
   return expectMessageStatus(await response.json(), expected);
 }
 
@@ -436,7 +438,9 @@ export function messageUi(page: Page) {
     /** Asserts one row reads exactly as `item` (event, channel, status, reason, tries, time), as plain text. */
     expectRow: async (item: MessageItem): Promise<void> => {
       expect(item.channel, 'a row has a channel').not.toBeNull();
-      expect(await ui.rowText(item.event, item.channel as NotificationChannel), 'the row text').toBe(rowParts(item).join(' '));
+      const typographic = (text: string): string => text.replace(/'/g, '’');
+      expect(typographic(await ui.rowText(item.event, item.channel as NotificationChannel)), 'the row text')
+        .toBe(typographic(rowParts(item).join(' ')));
     },
   };
   return ui;

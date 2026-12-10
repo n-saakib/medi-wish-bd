@@ -3,7 +3,7 @@ import { recordPage } from './accountRecoverySupport';
 import { ApiSession } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
-import { confirmOrder, deliveryPerson, deliveryUi, settledGoto, userContext, userIdOf } from './dispatchSupport';
+import { confirmOrder, deliveryPerson, deliveryUi, dispatchUi, settledGoto, userContext, userIdOf } from './dispatchSupport';
 import { moneyFingerprint, seedReviewProducts } from './manualReviewSupport';
 import {
   accountOrder, affectedResponseWhere, awaitSent, customerMessagesCopy, deliveryRowFingerprint, dispatchOrder,
@@ -120,13 +120,13 @@ test.describe('E2E-52-01 staff find a failed message, read its safe status and k
           ]);
         });
 
-        const expectPageReadsAsPlanned = async (what: string) => {
+        const expectPageReadsAsPlanned = async (what: string, primaryAction = detail.confirm) => {
           await expect(ui.alert, `${what}: one alert`).toHaveCount(1);
           await expect(ui.alertMessage, `${what}: the alert text`).toHaveText(
             looseText(customerMessagesCopy.singleAlert('ORDER_PLACED', 'SMS', p.mobile)));
           await expect(ui.alert, `${what}: no message text or email`).not.toContainText(k.email);
           await expect(ui.markFollowedUp, `${what}: one Mark followed up`).toHaveCount(1);
-          await expect(detail.confirm, `${what}: the primary action is still the Order command`).toBeVisible();
+          await expect(primaryAction, `${what}: the primary action is still the Order command`).toBeVisible();
           expect(await ui.isOpen(), `${what}: the section starts collapsed`).toBe(false);
           await ui.open();
           await ui.expectRow(itemOf(body, 'ORDER_PLACED', 'SMS'));
@@ -153,8 +153,8 @@ test.describe('E2E-52-01 staff find a failed message, read its safe status and k
           await expect(detail.statusChip('CONFIRMED')).toBeVisible();
           await awaitDeliveryState(signInM, p.trackingNumber, 'EMAIL', 'SENT', 15_000, apiUrl, 'ORDER_CONFIRMED');
           body = await openOrderWithMessages(page, p, true);
+          await expectPageReadsAsPlanned('after the confirm', dispatchUi(page).markReady);
           afterConfirm = await messageText(page);
-          await expectPageReadsAsPlanned('after the confirm');
           await ui.expectRow(itemOf(body, 'ORDER_CONFIRMED', 'EMAIL'));
           expect(itemOf(body, 'ORDER_CONFIRMED', 'EMAIL').status, 'the confirmation email is Sent, never Sending').toBe('SENT');
           await detail.open(detail.history);
@@ -267,7 +267,7 @@ test.describe('E2E-52-02 the message status cannot be loaded', () => {
         await queue.selectTab('MESSAGES');
         expect((await queueHit(mApi, p.trackingNumber, 'MESSAGES')).item.trackingNumber, 'P is listed after the reload')
           .toBe(p.trackingNumber);
-        await expect(queue.rowLink(p.trackingNumber).or(queue.next)).toBeVisible();
+        await expect(queue.rowLink(p.trackingNumber).or(queue.next).first()).toBeVisible();
       });
 
       await test.step('no console error beyond the two induced ones', async () => {
@@ -432,9 +432,11 @@ test.describe('E2E-52-05 wrong actors see nothing', () => {
         });
 
         await test.step('D\'s /delivery card for the affected dispatched Order shows no message state', async () => {
-          const listed = await deliveryUi(dContext.page).openFromAccount();
-          expect(listed.items.map((item) => item.id), 'D sees O').toContain(o.orderId);
-          const card = deliveryUi(dContext.page).card(o.trackingNumber);
+          const delivery = deliveryUi(dContext.page);
+          await delivery.openFromAccount();
+          const listed = await delivery.selectTab('OUT_FOR_DELIVERY');
+          expect(listed.items.map((item) => item.id), 'D sees O on the way').toContain(o.orderId);
+          const card = delivery.card(o.trackingNumber);
           await expect(card).toBeVisible();
           const text = await card.innerText();
           expect(/customer message|follow up|followed up|wasn['’]t delivered|may not have arrived|Couldn['’]t be sent/i.test(text),
