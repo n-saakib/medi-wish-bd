@@ -20,7 +20,7 @@ import { usePagerFocus } from '../shell/usePagerFocus';
  */
 const filters: StaffOrderFilter[] = ['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'MESSAGES', 'ALL'];
 
-/** `/staff/orders`: every placed Order for Admins and Moderators, by status or review tab. A session change starts the queue again. */
+/** `/staff/orders`: every placed Order for Admins and Moderators, by status, review or failed-messages tab. A session change starts the queue again. */
 export function StaffOrderList() {
   const session = useSession();
   const t = useTranslations('staffOrders');

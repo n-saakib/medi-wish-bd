@@ -19,8 +19,8 @@ import java.util.UUID;
  * dispatch, in the caller's transaction. Reads {@code orders}, {@code order_lines}, {@code order_status_changes},
  * {@code order_reviews} and {@code order_assignments}, and (Ticket 52, the failed-messages filter only) whether an
  * Order has an open failure in {@code outbox_events} and {@code notification_deliveries}; {@code users} and
- * {@code user_roles} are read only for actor and
- * delivery-person usernames, the assignee's eligibility inputs (role and account state), the delivery-people list and,
+ * {@code user_roles} are read only for actor and delivery-person usernames, the assignee's eligibility inputs
+ * (role and account state), the delivery-people list and,
  * under the confirm lock, whether the Order's customer has an email. No statement selects the customer's user id, the
  * guest password verifier, the placement identity or discount internals; the detail reads only the guest credential
  * version (Ticket 45). The {@code UPDATE}s set only {@code status} ({@code CONFIRMED}, {@code READY_FOR_DELIVERY},

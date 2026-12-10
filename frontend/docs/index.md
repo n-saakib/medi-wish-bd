@@ -1027,7 +1027,7 @@ Staff Mark ready with the delivery-person picker, the Delivery person card and c
 
 ## Ticket 52 failed customer message acceptance tests
 
-Test-first browser, API and Node tests for staff seeing failed customer notifications (the **Failed messages** tab, the alert, the **Customer messages** section and **Mark followed up**). Written on 2026-12-10 before the production code; `staffOrdersSupport.ts` and its unit tests changed with them. Specs that need the unbuilt UI fail until it exists.
+Test-first browser, API and Node tests for staff seeing failed customer notifications (the **Failed messages** tab, the alert, the **Customer messages** section and **Mark followed up**). Written on 2026-12-10 before the production code; `staffOrdersSupport.ts` and its unit tests changed with them. The UI and API they exercise landed in the same ticket.
 
 | Project file | Documentation |
 | --- | --- |
