@@ -114,19 +114,18 @@ test('E2E-40-30 the dispatch demo runs end to end', { tag: ['@t40', '@t40-T8'] }
       expect((await deliveryUi(m.page).open()).items, 'the Moderator has nothing').toEqual([]);
       record(4, 'other-delivery-person-and-moderator-see-nothing');
 
-      // 5: rafiq sees G and A; A is not ready; G is picked up and stays On the way after reload; one notice for G.
+      // 5: rafiq sees G and A; A is not ready; G is picked up and is under To deliver after reload; one notice for G.
       const rafiqPage = await userContext(browser, rafiq.user);
       contexts.push(rafiqPage.context);
       const delivery = deliveryUi(rafiqPage.page);
-      const listed = await delivery.openFromAccount();
+      await delivery.openFromAccount();
+      const listed = await delivery.selectTab('READY_FOR_DELIVERY');
       expect(listed.items.map((item) => item.id).sort(), 'G and A').toEqual([g.orderId, a.orderId].sort());
       await expect(delivery.notReady(a.trackingNumber)).toBeVisible();
       await expect(delivery.pickedUp(a.trackingNumber)).toHaveCount(0);
       await expectDeliveryItemResponse(await pickUpInPage(rafiqPage.page, g.trackingNumber),
         { id: g.orderId, status: 'OUT_FOR_DELIVERY' });
-      await delivery.reload();
-      expect((await delivery.selectTab('OUT_FOR_DELIVERY')).items.map((item) => item.id), 'G on the way')
-        .toEqual([g.orderId]);
+      expect((await delivery.reload()).items.map((item) => item.id), 'G to deliver').toEqual([g.orderId]);
       expect(orderEventCounts(g.trackingNumber).ORDER_OUT_FOR_DELIVERY, 'one pickup notice for G').toBe(1);
       expect(orderEventCounts(a.trackingNumber).ORDER_OUT_FOR_DELIVERY, 'none for Ready').toBeUndefined();
       record(5, 'assignee-picks-up-guest-order-not-ready-card-shown');
@@ -142,6 +141,7 @@ test('E2E-40-30 the dispatch demo runs end to end', { tag: ['@t40', '@t40-T8'] }
       // 7: M approves A; rafiq picks it up; revision 1 dispatched; one status row by rafiq.
       await reviewApi(mSession).approve(a.orderId, orderVersion(a.trackingNumber));
       await delivery.reload();
+      await delivery.selectTab('READY_FOR_DELIVERY');
       await expectDeliveryItemResponse(await pickUpInPage(rafiqPage.page, a.trackingNumber),
         { id: a.orderId, status: 'OUT_FOR_DELIVERY' });
       expect(dispatchedRevision(a.trackingNumber), 'revision 1 dispatched').toBe(1);
@@ -152,6 +152,7 @@ test('E2E-40-30 the dispatch demo runs end to end', { tag: ['@t40', '@t40-T8'] }
       // 8: B is ready for rafiq; M changes it to sumon; rafiq's open page gets "no longer assigned".
       const b = await readyOrder(mSession, await plainOrder(api, k, products), rafiq);
       await delivery.reload();
+      await delivery.selectTab('READY_FOR_DELIVERY');
       await openDispatchDetail(m.page, b);
       await changeDeliveryPersonInPage(m.page, sumon.user.username);
       await expect(staff.changedNotice).toBeVisible();

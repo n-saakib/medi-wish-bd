@@ -27,3 +27,7 @@ The Ticket 33 Order history API boundary (plan §4, D14): the signed-in account'
 ## Ticket 40
 
 `OrderStatus` and `isOrderStatus` accept `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`, so the customer list, detail and guest tracking show both statuses (`orders.status.*`). `isCount`, `isOrderId`, `isTrackingNumber` and `projectDelivery` are reused by [`deliveryOrders.ts`](deliveryOrders.ts.md). Verified in [`tests/orders.test.ts`](../../tests/orders.test.ts.md).
+
+## Ticket 41
+
+`OrderStatus` and `isOrderStatus` also accept `FAILED_DELIVERY`, `DELIVERED` and `RETURNED` (D20), so the account list and detail, guest tracking and the staff guest search show them. `orderStatusChipClass` is `chip chip-success` for Delivered, `chip chip-warn` for a failed attempt, `chip chip-danger` for Cancelled and Returned and `chip chip-info` otherwise (the chip holds its text). `progressSteps(status)` is the pure tracker rule (D21, OD7): five `done`/`current`/`todo` states, the status's own step current (Placed 1 ... Out for delivery and Failed 4), all five `done` for Delivered, and `null` (no tracker) for Cancelled and Returned. Verified in [`tests/orders.test.ts`](../../tests/orders.test.ts.md).

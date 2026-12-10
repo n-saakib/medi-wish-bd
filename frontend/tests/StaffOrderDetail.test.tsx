@@ -29,7 +29,7 @@ afterEach(unmountAll);
 const order = { ...staffOrderBody(7), guestAccess: null as { credentialVersion: number } | null };
 const guestOrder = { ...order, orderType: 'GUEST', guestAccess: { credentialVersion: 3 } };
 const confirmedBy = (actor: string | null) => ({ ...order, version: 1, status: 'CONFIRMED',
-  history: [...order.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor }] });
+  history: [...order.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor, note: null }] });
 const detailPath = `/api/staff/orders/${order.id}`;
 
 type Answer = (path: string, init: RequestInit) => Response | Promise<Response>;
@@ -107,7 +107,7 @@ describe('Staff Order details (U-F3)', () => {
 
   it('shows a Confirmed Order with its actor, or Staff for a deleted one, and Mark ready instead of Confirm order', async () => {
     const { view } = await mount(order.id, server(() => Response.json({ ...confirmedBy('owner.admin'),
-      history: [...confirmedBy('owner.admin').history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: null }] }),
+      history: [...confirmedBy('owner.admin').history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: null, note: null }] }),
     () => Response.json({})));
     expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
     expect([...view.querySelectorAll('details li')].map((entry) => entry.textContent)).toEqual([
@@ -239,7 +239,7 @@ describe('Review state on the Order details (Ticket 37 U-F5)', () => {
     ['a pending Placed Order', { ...order, review: 'PENDING' }, true],
     ['a pending Confirmed Order', { ...confirmedBy('mod.one'), review: 'PENDING' }, true],
     ['a pending Cancelled Order', { ...order, version: 1, status: 'CANCELLED', review: 'PENDING',
-      history: [...order.history, { status: 'CANCELLED', at, actor: 'mod.one' }] }, false],
+      history: [...order.history, { status: 'CANCELLED', at, actor: 'mod.one', note: null }] }, false],
     ['an approved Order', { ...order, version: 1, review: 'APPROVED', reviews: [approval] }, false],
     ['an Order that needs no review', order, false],
   ])('offers the Manual review card for %s: %s', async (_, body, shown) => {
@@ -249,7 +249,7 @@ describe('Review state on the Order details (Ticket 37 U-F5)', () => {
 
   it('shows Cancelled and Rejected chips, no Confirm order, and History with the decision before its cancellation', async () => {
     const rejected = { ...confirmedBy('mod.one'), version: 2, status: 'CANCELLED', review: 'REJECTED',
-      history: [...confirmedBy('mod.one').history, { status: 'CANCELLED', at, actor: 'owner.admin' }],
+      history: [...confirmedBy('mod.one').history, { status: 'CANCELLED', at, actor: 'owner.admin', note: null }],
       reviews: [approval, rejection] };
     const { view } = await mount(order.id, server(() => Response.json(rejected), () => Response.json({})));
     expect(chips(view)).toEqual([['Cancelled', 'chip chip-danger'], ['Rejected', 'chip chip-danger']]);

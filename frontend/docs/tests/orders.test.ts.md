@@ -20,3 +20,7 @@ U-F4: the list, detail and tracked-Order projections accept `CONFIRMED`; the "an
 ## Ticket 40
 
 Ready for delivery and Out for delivery are accepted in the list, the detail and tracking.
+
+## Ticket 41
+
+Ticket 41 U-F1: the three new statuses in the list, detail and tracking; the customer chip class of every status; `progressSteps` for every status (hidden for Cancelled and Returned, step 4 current for Failed, all done for Delivered).

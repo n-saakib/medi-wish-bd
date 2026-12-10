@@ -115,7 +115,7 @@ describe('Staff Order queue (U-F2)', () => {
     const pending = [{ ...placed[1], review: 'PENDING' }, { ...confirmed, review: 'PENDING' }];
     const { view, queries } = await mount((status, page) => queue(status === null ? pending : placed)(status, page));
     expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent))
-      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed messages', 'All']);
+      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Failed messages', 'All']);
     await click(button(view, 'Review'));
     expect(button(view, 'Review').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?review=PENDING&page=0']);
@@ -178,5 +178,41 @@ describe('Staff Order queue (U-F2)', () => {
     expect(router.replace).toHaveBeenCalledWith('/account');
     expect(queries).toEqual([]);
     expect(view.querySelector('h1')).toBeNull();
+  });
+});
+
+describe('Failed delivery tab (Ticket 41 U-F4)', () => {
+  const failedOrders = [{ ...staffOrderItem(staffOrderBody(50)), status: 'FAILED_DELIVERY' },
+    { ...staffOrderItem(staffOrderBody(51)), status: 'FAILED_DELIVERY' }];
+
+  it('sits before Failed messages and All, reads ?status=FAILED_DELIVERY and shows its caption and a danger chip', async () => {
+    const { view, queries } = await mount((status, page) => queue(status === 'FAILED_DELIVERY' ? failedOrders : placed)(status, page));
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-3))
+      .toEqual(['Failed delivery', 'Failed messages', 'All']);
+    await click(button(view, 'Failed delivery'));
+    expect(button(view, 'Failed delivery').getAttribute('aria-pressed')).toBe('true');
+    expect(queries).toEqual(['?status=PLACED&page=0', '?status=FAILED_DELIVERY&page=0']);
+    expect(requiredElement(view, 'caption').textContent).toBe('Orders whose delivery failed, oldest order first');
+    expect([...view.querySelectorAll('tbody tr')].map((row) => cells(row)[2])).toEqual(['Failed delivery', 'Failed delivery']);
+    expect(requiredElement(view, 'tbody td:nth-child(3) .chip').className).toBe('chip chip-danger');
+  });
+
+  it('says there are no failed deliveries, and refuses an item of another status on the tab', async () => {
+    const empty = await mount((status, page) => queue(status === 'FAILED_DELIVERY' ? [] : placed)(status, page));
+    await click(button(empty.view, 'Failed delivery'));
+    expect(empty.view.textContent).toContain('No failed deliveries.');
+    await unmountAll();
+    const wrong = await mount((status, page) => queue(status === 'FAILED_DELIVERY' ? placed.slice(0, 1) : placed)(status, page));
+    await click(button(wrong.view, 'Failed delivery'));
+    expect(wrong.view.querySelector('tbody tr')).toBeNull();
+    expect(requiredElement(wrong.view, '[role="alert"]')).toBeTruthy();
+  });
+
+  it('shows Delivered success and Returned neutral under All', async () => {
+    const items = [{ ...failedOrders[0], status: 'DELIVERED' }, { ...failedOrders[1], status: 'RETURNED' }];
+    const { view } = await mount(queue(items));
+    await click(button(view, 'All'));
+    expect([...view.querySelectorAll('tbody td:nth-child(3) .chip')].map((chip) => [chip.textContent, chip.className]))
+      .toEqual([['Delivered', 'chip chip-success'], ['Returned', 'chip']]);
   });
 });

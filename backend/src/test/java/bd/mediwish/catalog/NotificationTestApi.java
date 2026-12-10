@@ -198,7 +198,8 @@ final class NotificationTestApi {
     private long openWork() throws SQLException {
         return api.database().single("SELECT (SELECT count(*) FROM notification_deliveries "
                 + "WHERE state IN ('PENDING', 'SENDING')) + (SELECT count(*) FROM outbox_events e "
-                + "WHERE e.event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY') "
+                + "WHERE e.event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', "
+                + "'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED') "
                 + "AND NOT EXISTS (SELECT 1 FROM notification_deliveries d "
                 + "WHERE d.outbox_event_id = e.id))", Long.class);
     }
@@ -420,6 +421,26 @@ final class NotificationTestApi {
                 .filter(delivery -> delivery.channel().equals(channel)).toList();
         assertThat(matching).as("%s %s delivery", eventType, channel).hasSize(1);
         return matching.getFirst();
+    }
+
+    /**
+     * Ticket 41: the deliveries of each {@code eventType} event of the Order, one list per outbox row, oldest event
+     * first and {@code SMS} first within it; for the types a retry or a second failure repeats.
+     */
+    List<List<Delivery>> eventDeliveries(String tracking, String eventType) throws SQLException {
+        var events = api.database().query("SELECT e.id::text FROM outbox_events e JOIN orders o ON o.id = e.order_id "
+                + "WHERE o.tracking_number = ? AND e.event_type = ? ORDER BY e.created_at, e.id",
+                row -> row.getString(1), tracking, eventType);
+        var grouped = new ArrayList<List<Delivery>>();
+        for (String event : events) {
+            grouped.add(api.database().query("SELECT d.channel, d.dedupe_key, d.state, d.attempts, d.outcome, "
+                    + "d.next_attempt_at, d.claimed_until FROM notification_deliveries d "
+                    + "WHERE d.outbox_event_id = ?::uuid ORDER BY d.channel DESC",
+                    row -> new Delivery(row.getString(1), row.getString(2), row.getString(3), row.getInt(4),
+                            row.getString(5), stored(row.getObject(6, OffsetDateTime.class)),
+                            stored(row.getObject(7, OffsetDateTime.class))), event));
+        }
+        return grouped;
     }
 
     /** The whole stored row as text, to prove a late result changed nothing. */

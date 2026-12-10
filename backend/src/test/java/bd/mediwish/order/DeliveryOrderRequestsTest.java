@@ -12,7 +12,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 40: the delivery list's exact query (contract 4.5), the Order id segment and the pickup body. */
+/**
+ * Ticket 40: the delivery list's exact query (contract 4.5), the Order id segment and the pickup body. Ticket 41 U-B2:
+ * the delivered body is exactly the version; the failed body is the version and a note under the reason rule.
+ */
 class DeliveryOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -22,6 +25,10 @@ class DeliveryOrderRequestsTest {
                 .isEqualTo(new DeliveryOrderRequests.Query("READY_FOR_DELIVERY", 0));
         assertThat(DeliveryOrderRequests.list(query("status", "OUT_FOR_DELIVERY", "page", "3")))
                 .isEqualTo(new DeliveryOrderRequests.Query("OUT_FOR_DELIVERY", 3));
+        for (String outcome : new String[] {"FAILED_DELIVERY", "DELIVERED", "RETURNED"}) {
+            assertThatThrownBy(() -> DeliveryOrderRequests.list(query("status", outcome))).as(outcome)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
         assertThat(DeliveryOrderRequests.list(query("status", "OUT_FOR_DELIVERY", "page", "999999999")).page())
                 .isEqualTo(999_999_999);
 
@@ -60,6 +67,32 @@ class DeliveryOrderRequestsTest {
             assertThatThrownBy(() -> DeliveryOrderRequests.pickupVersion(JSON.readTree(bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
         }
+    }
+
+    // Ticket 41 U-B2
+    @Test
+    void theDeliveredBodyIsExactlyTheVersion() {
+        assertThat(DeliveryOrderRequests.deliveredVersion(JSON.readTree("{\"version\":8}"))).isEqualTo(8);
+        for (String bad : new String[] {"{}", "{\"version\":-1}", "{\"version\":\"8\"}",
+                "{\"version\":8,\"note\":\"x\"}", "[]", "null"}) {
+            assertThatThrownBy(() -> DeliveryOrderRequests.deliveredVersion(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
+    // Ticket 41 U-B2 (D5)
+    @Test
+    void theFailedBodyIsTheVersionAndABoundedNote() {
+        assertThat(DeliveryOrderRequests.failedBody(JSON.readTree("{\"version\":8,\"note\":\" Gate locked.\\n \"}")))
+                .isEqualTo(new StaffOrderRequests.Failed(8, "Gate locked."));
+        for (String bad : new String[] {"{\"version\":8}", "{\"version\":8,\"note\":\"  \"}",
+                "{\"version\":8,\"note\":\"" + "n".repeat(501) + "\"}", "{\"version\":8,\"note\":\"a\\u0000b\"}",
+                "{\"version\":8,\"note\":\"x\",\"reason\":\"y\"}", "{\"version\":-1,\"note\":\"x\"}", "null"}) {
+            assertThatThrownBy(() -> DeliveryOrderRequests.failedBody(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThat(DeliveryOrderRequests.failedBody(JSON.readTree(
+                "{\"version\":8,\"note\":\"" + "n".repeat(500) + "\"}")).note()).hasSize(500);
     }
 
     private static LinkedMultiValueMap<String, String> query(String... pairs) {

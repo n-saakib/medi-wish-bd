@@ -169,15 +169,18 @@ class ManualReviewMigrationIT {
 
     /**
      * Every {@code orders} row without {@code contents_revision} and Ticket 40's three dispatch columns (changeset 040
-     * adds them as null), then the lines, audit, outbox and user rows.
+     * adds them as null), then the lines, audit (without Ticket 41's {@code note}, null on upgrade), outbox and user
+     * rows.
      */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(r) - 'contents_revision'"
                 + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at')::text FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
-        for (String table : List.of("order_lines", "order_status_changes", "outbox_events", "users")) {
+        for (String table : List.of("order_lines", "outbox_events", "users")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note')::text FROM order_status_changes r ORDER BY 1",
+                r -> "order_status_changes|" + r.getString(1)));
         if (db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
                 + "AND table_name = 'order_reviews'", Long.class, db.schema()) > 0) {
             rows.addAll(db.query("SELECT r::text FROM order_reviews r ORDER BY 1", r -> "order_reviews|" + r.getString(1)));

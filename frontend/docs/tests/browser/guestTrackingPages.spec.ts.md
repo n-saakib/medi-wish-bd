@@ -9,3 +9,5 @@ Ticket 30 page cases, built on [`guestTrackingSupport.ts`](guestTrackingSupport.
 - **E2E-30-04:** a failed lookup and a direct `/track/order` without access each survive a reload (form in place, notice, no Order data); the in-place form opens the Order.
 
 Tags: `@t30`, `@t30-T5`. Written test-first on 2026-12-08: fails until the Ticket 30 feature exists. Coverage and steps: [ticket-30-e2e.md](../../ticket-30-e2e.md).
+
+Ticket 41 (2026-12-10): the old "no progress tracker" assertion is replaced by `expectTracker` for the Order's stored status (the read-only Ticket 41 tracker; full coverage in E2E-41-06).

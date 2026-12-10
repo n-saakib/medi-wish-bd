@@ -40,7 +40,9 @@ import static org.mockito.Mockito.when;
  * case before any write and otherwise writes the status, one audit row and, only for a customer with an email, one
  * outbox row, then re-reads the Order. Ticket 37 U-B3: approve and reject lock first, read the review state in a later
  * statement, refuse every non-pending, stale or non-reviewable case with nothing written, and otherwise write their
- * rows with one shared time before re-reading.
+ * rows with one shared time before re-reading. Ticket 41 U-B3: retry, returned and the staff failed attempt lock first,
+ * refuse with nothing written, and otherwise write the status, an assignment row only when a retry changes the
+ * assignee, one status change and one outbox row at one time; none touches the dispatched snapshot, money or stock.
  */
 class StaffOrderServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-08T05:10:02.000001789Z");
@@ -159,7 +161,7 @@ class StaffOrderServiceTest {
         order.verify(orders).lockForConfirm(id);
         order.verify(orders).markConfirmed(id);
         order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("PLACED"), eq("CONFIRMED"), eq(5L),
-                eq(actor), eq(STORED), eq("req-34"));
+                eq(actor), eq(STORED), eq("req-34"), isNull());
         order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_CONFIRMED"), eq(STORED));
         order.verify(orders).header(id);
         order.verify(orders).lines(id);
@@ -179,7 +181,7 @@ class StaffOrderServiceTest {
 
         verify(orders).markConfirmed(id);
         verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("PLACED"), eq("CONFIRMED"), eq(1L), eq(actor),
-                eq(STORED), isNull());
+                eq(STORED), isNull(), isNull());
         verify(orders, never()).insertOutbox(any(), any(), any(), any());
     }
 
@@ -213,7 +215,7 @@ class StaffOrderServiceTest {
         verify(orders, never()).bumpVersion(any());
         verify(orders, never()).markCancelled(any());
         verify(orders, never()).insertReview(any(), any(), any(), anyInt(), anyLong(), any(), any(), any(), any());
-        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
         verify(orders, never()).insertOutbox(any(), any(), any(), any());
         verify(orders, never()).header(any());
     }
@@ -262,7 +264,7 @@ class StaffOrderServiceTest {
             order.verify(orders).insertReview(any(UUID.class), eq(id), eq(ReviewState.REJECTED), eq(1), eq(7L),
                     eq("Synthetic reason"), eq(actor), eq(STORED), eq("req-37"));
             order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq(status), eq("CANCELLED"), eq(7L),
-                    eq(actor), eq(STORED), eq("req-37"));
+                    eq(actor), eq(STORED), eq("req-37"), isNull());
             order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_REJECTED"), eq(STORED));
             order.verify(orders).header(id);
             order.verify(orders).lines(id);
@@ -293,7 +295,7 @@ class StaffOrderServiceTest {
         order.verify(orders).insertAssignment(any(UUID.class), eq(id), eq(person), eq(5L), eq(actor), eq(STORED),
                 eq("req-40"));
         order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("CONFIRMED"), eq("READY_FOR_DELIVERY"),
-                eq(5L), eq(actor), eq(STORED), eq("req-40"));
+                eq(5L), eq(actor), eq(STORED), eq("req-40"), isNull());
         order.verify(orders).header(id);
         // Review is not consulted (D6) and no notice is written (OD6).
         verify(orders, never()).reviewState(any(), anyInt());
@@ -319,7 +321,7 @@ class StaffOrderServiceTest {
         order.verify(orders).reassign(id, person);
         order.verify(orders).insertAssignment(any(UUID.class), eq(id), eq(person), eq(7L), eq(actor), eq(STORED),
                 isNull());
-        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
         verify(orders, never()).insertOutbox(any(), any(), any(), any());
     }
 
@@ -359,7 +361,7 @@ class StaffOrderServiceTest {
         verify(orders, never()).markReady(any(), any());
         verify(orders, never()).reassign(any(), any());
         verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
-        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
         verify(orders, never()).header(any());
     }
 
@@ -398,7 +400,7 @@ class StaffOrderServiceTest {
         stubDetail(6, "CANCELLED");
         service.reject(id, 5, "Synthetic reason", actor);
         verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("READY_FOR_DELIVERY"), eq("CANCELLED"), eq(6L),
-                eq(actor), eq(STORED), isNull());
+                eq(actor), eq(STORED), isNull(), isNull());
     }
 
     // Ticket 40
@@ -407,6 +409,167 @@ class StaffOrderServiceTest {
         var people = new StaffOrderViews.DeliveryPeople(List.of(), 0);
         when(orders.deliveryPeople(200)).thenReturn(people);
         assertThat(service.deliveryPeople()).isSameAs(people);
+    }
+
+    // Ticket 41 U-B3 (D7, OD4)
+    @Test
+    void aRetryToAnotherPersonWritesStatusAssignmentChangeAndOneOutboxRowAtOneTime() {
+        MDC.put("requestId", "req-41");
+        var current = UUID.randomUUID();
+        var person = UUID.randomUUID();
+        lockAssigned("FAILED_DELIVERY", 8, current);
+        eligible(person);
+        stubDetail(9, "OUT_FOR_DELIVERY");
+
+        assertThat(service.retry(id, 8, person, actor).status()).isEqualTo("OUT_FOR_DELIVERY");
+
+        InOrder order = inOrder(orders, users);
+        order.verify(orders).lockForReview(id);
+        order.verify(users).findByIdForShare(person);
+        order.verify(orders).markRetry(id, person);
+        order.verify(orders).insertAssignment(any(UUID.class), eq(id), eq(person), eq(9L), eq(actor), eq(STORED),
+                eq("req-41"));
+        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("FAILED_DELIVERY"),
+                eq("OUT_FOR_DELIVERY"), eq(9L), eq(actor), eq(STORED), eq("req-41"), isNull());
+        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_OUT_FOR_DELIVERY"), eq(STORED));
+        order.verify(orders).header(id);
+        verify(orders, never()).markOutForDelivery(any(), any());
+    }
+
+    // Ticket 41 U-B3 (D7)
+    @Test
+    void aRetryToTheSameEligiblePersonWritesNoAssignmentRow() {
+        var person = UUID.randomUUID();
+        lockAssigned("FAILED_DELIVERY", 8, person);
+        eligible(person);
+        stubDetail(9, "OUT_FOR_DELIVERY");
+
+        service.retry(id, 8, person, actor);
+
+        verify(orders).markRetry(id, person);
+        verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("FAILED_DELIVERY"), eq("OUT_FOR_DELIVERY"),
+                eq(9L), eq(actor), eq(STORED), isNull(), isNull());
+        verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_OUT_FOR_DELIVERY"), eq(STORED));
+    }
+
+    // Ticket 41 U-B3 (D8, D16)
+    @Test
+    void aReturnWritesStatusOneChangeAndOneOutboxRowAndNothingElse() {
+        lockAssigned("FAILED_DELIVERY", 8, UUID.randomUUID());
+        stubDetail(9, "RETURNED");
+
+        assertThat(service.returned(id, 8, actor).status()).isEqualTo("RETURNED");
+
+        InOrder order = inOrder(orders);
+        order.verify(orders).lockForReview(id);
+        order.verify(orders).markReturned(id);
+        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("FAILED_DELIVERY"), eq("RETURNED"),
+                eq(9L), eq(actor), eq(STORED), isNull(), isNull());
+        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_RETURNED"), eq(STORED));
+        verifyNoMoreInteractions(users);
+        verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).markRetry(any(), any());
+    }
+
+    // Ticket 41 U-B3 (OD3)
+    @Test
+    void staffRecordAFailedAttemptOnlyForAnIneligibleAssignee() {
+        var assignee = UUID.randomUUID();
+        lockAssigned("OUT_FOR_DELIVERY", 8, assignee);
+        when(users.findByIdForShare(assignee)).thenReturn(Optional.of(user(UserRole.CUSTOMER, AccountState.ACTIVE)));
+        stubDetail(9, "FAILED_DELIVERY");
+
+        service.recordFailed(id, 8, "Assignee left; parcel recovered by store.", actor);
+
+        InOrder order = inOrder(orders, users);
+        order.verify(orders).lockForReview(id);
+        order.verify(users).findByIdForShare(assignee);
+        order.verify(orders).markFailed(id);
+        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("OUT_FOR_DELIVERY"),
+                eq("FAILED_DELIVERY"), eq(9L), eq(actor), eq(STORED), isNull(),
+                eq("Assignee left; parcel recovered by store."));
+        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_DELIVERY_FAILED"), eq(STORED));
+    }
+
+    // Ticket 41 U-B3: each refusal writes nothing.
+    @Test
+    void everyRefusedOutcomeCommandIsStaleAndNothingIsWritten() {
+        var assignee = UUID.randomUUID();
+        var person = UUID.randomUUID();
+        // Retry: ineligible or unknown target (also the ineligible current assignee), wrong version or status.
+        lockAssigned("FAILED_DELIVERY", 8, assignee);
+        for (var target : List.of(Optional.of(user(UserRole.CUSTOMER, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.MODERATOR, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.ADMIN, AccountState.ACTIVE)),
+                Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.CLOSURE_REQUESTED)),
+                Optional.<User>empty())) {
+            when(users.findByIdForShare(person)).thenReturn(target);
+            when(users.findByIdForShare(assignee)).thenReturn(target);
+            assertThatThrownBy(() -> service.retry(id, 8, person, actor)).isInstanceOf(StaleUpdateException.class);
+            assertThatThrownBy(() -> service.retry(id, 8, assignee, actor)).isInstanceOf(StaleUpdateException.class);
+        }
+        eligible(person);
+        assertThatThrownBy(() -> service.retry(id, 7, person, actor)).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.returned(id, 9, actor)).isInstanceOf(StaleUpdateException.class);
+        for (String status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED",
+                "RETURNED", "CANCELLED")) {
+            lockAssigned(status, 8, assignee);
+            assertThatThrownBy(() -> service.retry(id, 8, person, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+            assertThatThrownBy(() -> service.returned(id, 8, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        // Staff failed: an eligible assignee, a wrong version, any status but Out.
+        eligible(assignee);
+        lockAssigned("OUT_FOR_DELIVERY", 8, assignee);
+        assertThatThrownBy(() -> service.recordFailed(id, 8, "Note", actor)).isInstanceOf(StaleUpdateException.class);
+        when(users.findByIdForShare(assignee)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.recordFailed(id, 7, "Note", actor)).isInstanceOf(StaleUpdateException.class);
+        for (String status : List.of("READY_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED")) {
+            lockAssigned(status, 8, assignee);
+            assertThatThrownBy(() -> service.recordFailed(id, 8, "Note", actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        // An absent Order is not found before any user is read.
+        when(orders.lockForReview(id)).thenReturn(Optional.empty());
+        clearInvocations(users);
+        assertThatThrownBy(() -> service.retry(id, 8, person, actor)).isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.returned(id, 8, actor)).isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.recordFailed(id, 8, "Note", actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        verifyNoMoreInteractions(users);
+
+        verify(orders, never()).markRetry(any(), any());
+        verify(orders, never()).markReturned(any());
+        verify(orders, never()).markFailed(any());
+        verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+        verify(orders, never()).header(any());
+    }
+
+    // Ticket 41: a stale version or status is refused before any users row is read (as ready).
+    @Test
+    void aStaleOutcomeCommandIsRefusedBeforeAnyUserIsRead() {
+        var person = UUID.randomUUID();
+        lockAssigned("FAILED_DELIVERY", 8, person);
+        assertThatThrownBy(() -> service.retry(id, 7, person, actor)).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.recordFailed(id, 8, "Note", actor)).isInstanceOf(StaleUpdateException.class);
+        lockAssigned("OUT_FOR_DELIVERY", 8, person);
+        assertThatThrownBy(() -> service.retry(id, 8, person, actor)).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.recordFailed(id, 7, "Note", actor)).isInstanceOf(StaleUpdateException.class);
+        verifyNoMoreInteractions(users);
+    }
+
+    private void lockAssigned(String status, long version, UUID assignee) {
+        when(orders.lockForReview(id))
+                .thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(status, version, 1, assignee)));
+    }
+
+    private void eligible(UUID person) {
+        when(users.findByIdForShare(person)).thenReturn(Optional.of(user(UserRole.DELIVERY_PERSON,
+                AccountState.ACTIVE)));
     }
 
     private static User user(UserRole role, AccountState state) {

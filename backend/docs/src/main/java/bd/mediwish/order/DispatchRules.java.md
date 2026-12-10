@@ -11,3 +11,13 @@ Ticket 40 dispatch rules as pure, package-private functions (implementation plan
 - `pickupAllowed(status, review)`: the delivery projection's flag; only while Ready and permitted.
 
 No command leads back to `CONFIRMED`. Covered by `DispatchRulesTest` and the `Dispatch*IT` classes.
+
+Ticket 41 (D6, D7, D23) adds `FAILED_DELIVERY`, `DELIVERED`, `RETURNED` and the assigned set {Ready, Out, Failed, Delivered, Returned}:
+
+- `outcome(isAssignee, actorEligible, status, version, expected)`: visibility first (assignee, eligible, status in the assigned set) else `NOT_FOUND`; then version and status `OUT_FOR_DELIVERY` else `STALE`.
+- `staffFailed(status, version, expected)`: `OK` only for an Out Order at the expected version (OD3).
+- `fromFailed(status, version, expected)`: retry and returned; `OK` only for a Failed Order at the expected version.
+
+The assignee's (staff failed) and target's (retry) eligibility is not a rule parameter: `StaffOrderService` reads that `users` row only after the rule passes, so a stale request never waits on it, and refuses an eligible assignee or an ineligible target there (deviation from plan C3's four-parameter signatures, implementation review round 1).
+
+Delivered and Returned are terminal: no rule leaves them.

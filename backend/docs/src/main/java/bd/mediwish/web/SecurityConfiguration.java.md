@@ -114,6 +114,8 @@ Ticket 40:
 - `DELIVERY_ORDER_READS` (GET `/api/delivery/orders`) and `DELIVERY_ORDER_PICKUP` (POST `/api/delivery/orders/{orderId}/pickup`) are `hasRole("DELIVERY_PERSON")`, so Moderator and Admin pass through the hierarchy (TEST-32); the service shows them nothing because they are not eligible.
 - All four are in `PROTECTED_ROUTES`; the three commands are Bearer commands (no CSRF) and in the post-authorization body-limit list.
 
+Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}/retry`, `…/returned` and `…/failed` (Moderator and Admin); the new `DELIVERY_ORDER_OUTCOMES` matcher (`POST /api/delivery/orders/{orderId}/delivered` and `…/failed`) is protected, Bearer-only JSON, body-limited and open to DeliveryPerson, Moderator and Admin as the pickup route (the service answers `404` to non-assignees).
+
 ## Ticket 52 customer messages
 
 - `STAFF_ORDER_CUSTOMER_MESSAGES` (GET `/api/staff/orders/{orderId}/customer-messages`) and `STAFF_ORDER_MESSAGE_FOLLOW_UP` (POST `…/customer-messages/follow-up`) are `hasRole("MODERATOR")` (Moderator and Admin); Customer and DeliveryPerson get `403`, anonymous `401`.

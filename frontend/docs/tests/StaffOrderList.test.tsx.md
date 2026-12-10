@@ -12,6 +12,10 @@ Ticket 34 U-F2: [`StaffOrderList`](../src/staffOrders/StaffOrderList.tsx.md) thr
 
 The tab row is Placed, Review, Confirmed, Ready, All.
 
+## Ticket 41 (U-F4)
+
+The tab row is Placed, Review, Confirmed, Ready, Failed delivery, All (before Ticket 52). The Failed delivery tab reads `?status=FAILED_DELIVERY`, shows its caption, danger chips and empty text, and refuses an item of another status; Delivered and Returned chips under All.
+
 ## Ticket 52
 
-The tab row is Placed, Review, Confirmed, Ready, Failed messages, All. A new test reads the Failed messages tab with `messages=FAILED`, checks its caption, rows and pager, and the empty text "No failed customer messages.". `mount` passes the query parameters to the answer.
+The tab row is Placed, Review, Confirmed, Ready, Failed delivery, Failed messages, All; the Failed delivery test checks the last three tabs. A new test reads the Failed messages tab with `messages=FAILED`, checks its caption, rows and pager, and the empty text "No failed customer messages.". `mount` passes the query parameters to the answer.

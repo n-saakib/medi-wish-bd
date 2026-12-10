@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  isOrderId, loadOrderDetail, loadOrderPage, projectOrderDetail, projectOrderPage, projectTrackedOrder,
+  isOrderId, loadOrderDetail, loadOrderPage, orderStatusChipClass, progressSteps, projectOrderDetail, projectOrderPage,
+  projectTrackedOrder, type OrderStatus,
 } from '../src/lib/orders';
 import { apiErrorResponse, apiRoutes, orderDetailBody, orderRoutes } from './fakeApi';
 
@@ -101,6 +102,35 @@ describe('Order history requests (U-F1)', () => {
     await expect(loadOrderDetail(client, detail.id)).resolves.toMatchObject({ kind: 'found', order: { lines: expect.any(Array) } });
     const padded = session({ [`/api/user/me/orders/${detail.id}`]: () => new Response(`${JSON.stringify(large)}${' '.repeat(64 * 1024)}`) });
     await expect(loadOrderDetail(padded, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});
+
+describe('Ticket 41 statuses (U-F1)', () => {
+  it.each(['FAILED_DELIVERY', 'DELIVERED', 'RETURNED'])('accepts a %s Order in the list, the detail and tracking', (status) => {
+    expect(projectOrderPage(page([{ ...listItem, status }]))?.items[0].status).toBe(status);
+    expect(projectOrderDetail({ ...detail, status })?.status).toBe(status);
+    expect(projectTrackedOrder(without({ ...detail, status }, 'id'))?.status).toBe(status);
+  });
+
+  it.each([
+    ['PLACED', 'chip chip-info'], ['CONFIRMED', 'chip chip-info'], ['READY_FOR_DELIVERY', 'chip chip-info'],
+    ['OUT_FOR_DELIVERY', 'chip chip-info'], ['FAILED_DELIVERY', 'chip chip-warn'], ['DELIVERED', 'chip chip-success'],
+    ['RETURNED', 'chip chip-danger'], ['CANCELLED', 'chip chip-danger'],
+  ] as [OrderStatus, string][])('gives a %s Order the chip class "%s"', (status, expected) => {
+    expect(orderStatusChipClass(status)).toBe(expected);
+  });
+
+  it.each([
+    ['PLACED', ['current', 'todo', 'todo', 'todo', 'todo']],
+    ['CONFIRMED', ['done', 'current', 'todo', 'todo', 'todo']],
+    ['READY_FOR_DELIVERY', ['done', 'done', 'current', 'todo', 'todo']],
+    ['OUT_FOR_DELIVERY', ['done', 'done', 'done', 'current', 'todo']],
+    ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo']],
+    ['DELIVERED', ['done', 'done', 'done', 'done', 'done']],
+    ['CANCELLED', null],
+    ['RETURNED', null],
+  ] as [OrderStatus, string[] | null][])('gives %s the tracker states %j (D21, OD7)', (status, expected) => {
+    expect(progressSteps(status)).toEqual(expected);
   });
 });
 

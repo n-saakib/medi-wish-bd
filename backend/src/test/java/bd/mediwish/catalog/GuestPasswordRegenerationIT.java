@@ -745,11 +745,12 @@ class GuestPasswordRegenerationIT {
     /**
      * Every row as text, without Ticket 32's {@code orders.guest_email} (null after the upgrade) and Ticket 37's
      * {@code orders.contents_revision} (1 after the upgrade) and Ticket 40's {@code orders.delivery_person_user_id},
-     * {@code dispatched_contents_revision} and {@code dispatched_at} (null after the upgrade).
+     * {@code dispatched_contents_revision} and {@code dispatched_at} (null after the upgrade), nor Ticket 41's
+     * {@code order_status_changes.note} (null after the upgrade).
      */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision' - 'delivery_person_user_id'"
-                + " - 'dispatched_contents_revision' - 'dispatched_at')::text FROM " + table + " r ORDER BY 1",
+                + " - 'dispatched_contents_revision' - 'dispatched_at' - 'note')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 

@@ -8,3 +8,5 @@ Ticket 40 route security through the production filter chain with a probe contro
 - Actor matrix: anonymous or invalid `401`; Customer `403` everywhere; DeliveryPerson `403` on staff routes and allowed on delivery routes; Moderator and Admin allowed on all. Every answer is `no-store` with a request id and no cookie.
 - The command bodies are bounded (16 KiB) only after authorization.
 - Other methods and path shapes stay denied (`401` reads, `403` commands).
+
+Ticket 41 (U-B7): the five outcome routes join the matcher, role matrix, body-limit and denied-path checks (staff routes Moderator and Admin; delivery routes DeliveryPerson, Moderator and Admin).

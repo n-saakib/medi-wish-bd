@@ -60,6 +60,8 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/shell/SiteHeader.tsx`](../src/shell/SiteHeader.tsx) | [`src/shell/SiteHeader.tsx.md`](src/shell/SiteHeader.tsx.md) |
 | [`src/shell/AuthHeader.tsx`](../src/shell/AuthHeader.tsx) | [`src/shell/AuthHeader.tsx.md`](src/shell/AuthHeader.tsx.md) |
 | [`src/shell/StaffHeader.tsx`](../src/shell/StaffHeader.tsx) | [`src/shell/StaffHeader.tsx.md`](src/shell/StaffHeader.tsx.md) |
+| [`src/shell/FailedAttemptDialog.tsx`](../src/shell/FailedAttemptDialog.tsx) | [`src/shell/FailedAttemptDialog.tsx.md`](src/shell/FailedAttemptDialog.tsx.md) |
+| [`src/lib/noteText.ts`](../src/lib/noteText.ts) | [`src/lib/noteText.ts.md`](src/lib/noteText.ts.md) |
 | [`src/shell/Logo.tsx`](../src/shell/Logo.tsx) | [`src/shell/Logo.tsx.md`](src/shell/Logo.tsx.md) |
 | [`src/shell/Icon.tsx`](../src/shell/Icon.tsx) | [`src/shell/Icon.tsx.md`](src/shell/Icon.tsx.md) |
 | [`src/shell/Alert.tsx`](../src/shell/Alert.tsx) | [`src/shell/Alert.tsx.md`](src/shell/Alert.tsx.md) |
@@ -808,6 +810,7 @@ Guest Order tracking (30.T3): the header **Track order** link and My orders' "Tr
 | `src/lib/guestTracking.ts` | [Guest tracking client](src/lib/guestTracking.ts.md) |
 | `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `projectTrackedOrder`, `TrackedOrder`, `maxDetailBytes` |
 | `src/orders/OrderDetail.tsx` | [Order details](src/orders/OrderDetail.tsx.md) — exported `OrderSnapshot` |
+| `src/orders/OrderProgress.tsx` | [Order progress tracker](src/orders/OrderProgress.tsx.md) — five steps, hidden for Cancelled and Returned (Ticket 41) |
 | `src/orders/OrderHistory.tsx` | [Order history](src/orders/OrderHistory.tsx.md) — "Track it here" prompt |
 | `src/shell/SiteHeader.tsx` | [Store header](src/shell/SiteHeader.tsx.md) — Track order link |
 | `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — `info` tone, `icon`, `urgent` |
@@ -972,6 +975,48 @@ Frontend side of the Ticket 54 E2E plan (testing cannot affect production data o
 Verification on 2026-12-10, revision `639c9ce` (test clusters 55432 and 55433; jar rebuilt from the same sources; the later `9ccad5d` change is backend-only): `npx vitest run --project unit tests/testApi.test.ts tests/environmentIsolationProbe.test.ts` passed 107; with `MEDI_WISH_T54_DEMO=1`, `npx vitest run --project integration tests/environmentIsolation.demo.integration.test.ts` passed 6 (N-54-01, N-54-02) in 83.7 s; `npx playwright test --project=chrome --grep "@t26"` passed 1 and `catalogCacheSmoke` passed 2 with `MEDI_WISH_TEST_PORT_SHIFT=100` (earlier attempts were environment blocks: the Ticket 16 date-fixture guard around 18:00 UTC and port 3115 held by another session); `health-probe.integration.test.ts` passed 2 and `npm run probe` reported `{"liveness":"up","readiness":"up"}`. Not run: `npm run verify`, the full integration and smoke sets, Edge, and the demo on the `9ccad5d` jar.
 
 Post-merge sanity on `dev` (2026-12-10, merge `e951d9c`, main checkout, rebuilt jar): with an API started through `startTestApi`, `npx vitest run --project integration tests/health-probe.integration.test.ts` passed 2 and `npm run probe` reported `{"liveness":"up","readiness":"up"}` (S-54-03); the first attempt was an environment block (port 18115 held by another session) and passed on rerun with `MEDI_WISH_TEST_PORT_SHIFT=100`.
+
+## Ticket 41 delivery outcomes acceptance tests
+
+E2E test plan for the assignee recording Delivered or a failed attempt with a note, staff arranging a retry or recording the return, and the customer progress tracker (`/delivery`, `POST /api/delivery/orders/{id}/delivered` and `/failed`, `POST /api/staff/orders/{id}/retry`, `/returned` and `/failed`, the Failed delivery tab). Cases E2E-41-01–06, 11, 13–15, 20, 21 and 30, API-41-01–03, N-41-01, cross-story tags and the sanity subset: [ticket-41-e2e.md](ticket-41-e2e.md). Written test-first on 2026-12-10; `dispatchSupport.ts`, `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and the Ticket 40 specs changed with them (the new **To deliver** default tab).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-41-e2e.md` | [ticket-41-e2e.md](ticket-41-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
+| `tests/deliveryOutcomeSupport.test.ts` | [tests/deliveryOutcomeSupport.test.ts](tests/deliveryOutcomeSupport.test.ts.md) — unit checks of the outcome contract, tracker states, checks, API client, SQL readers and matchers |
+| `tests/browser/deliveryOutcomeSupport.ts` | [tests/browser/deliveryOutcomeSupport.ts](tests/browser/deliveryOutcomeSupport.ts.md) — outcome contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/deliveryOutcomeApi.spec.ts` | [tests/browser/deliveryOutcomeApi.spec.ts](tests/browser/deliveryOutcomeApi.spec.ts.md) — API-41-01–03, Chrome only |
+| `tests/browser/deliveryOutcomePages.spec.ts` | [tests/browser/deliveryOutcomePages.spec.ts](tests/browser/deliveryOutcomePages.spec.ts.md) — E2E-41-01–06 |
+| `tests/browser/deliveryOutcomeRegression.spec.ts` | [tests/browser/deliveryOutcomeRegression.spec.ts](tests/browser/deliveryOutcomeRegression.spec.ts.md) — E2E-41-11, 13, 14, 15 |
+| `tests/browser/deliveryOutcomeSmoke.spec.ts` | [tests/browser/deliveryOutcomeSmoke.spec.ts](tests/browser/deliveryOutcomeSmoke.spec.ts.md) — E2E-41-20 smoke |
+| `tests/browser/deliveryOutcomeA11y.spec.ts` | [tests/browser/deliveryOutcomeA11y.spec.ts](tests/browser/deliveryOutcomeA11y.spec.ts.md) — E2E-41-21 accessibility and layout |
+| `tests/browser/deliveryOutcomeDemo.spec.ts` | [tests/browser/deliveryOutcomeDemo.spec.ts](tests/browser/deliveryOutcomeDemo.spec.ts.md) — E2E-41-30 opt-in demonstration |
+| `tests/deliveryOutcomes.integration.test.ts` | [Delivery outcomes against the real API](tests/deliveryOutcomes.integration.test.ts.md) — N-41-01 anonymous `401`, Customer `403`, assignee-only Delivered `404`/`200`/replay `409` |
+| `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — Ticket 41: outcome statuses, `previousAttempt`, To deliver copy, `settle`, extra command kinds |
+| `tests/dispatchSupport.test.ts` | [tests/dispatchSupport.test.ts](tests/dispatchSupport.test.ts.md) — Ticket 41 unit rows |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 41: Failed delivery, Delivered and Returned statuses, History notes |
+| `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
+| `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 41: eight customer statuses |
+| `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts`, `dispatchDemo.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md), [dispatchDemo](tests/browser/dispatchDemo.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
+| `tests/browser/accountOrdersPages.spec.ts`, `tests/browser/guestTrackingPages.spec.ts` | [accountOrdersPages](tests/browser/accountOrdersPages.spec.ts.md), [guestTrackingPages](tests/browser/guestTrackingPages.spec.ts.md) — Ticket 41: the "no progress tracker" assertion no longer matches `.progress` |
+
+## Ticket 41 delivery outcomes frontend
+
+| Project file | Documentation |
+| --- | --- |
+| `src/lib/noteText.ts` | [Note rule](src/lib/noteText.ts.md) — `javaStrip`, `noteProblem`, `noteMaxLength` |
+| `src/shell/FailedAttemptDialog.tsx` | [Failed-attempt note dialog](src/shell/FailedAttemptDialog.tsx.md) — shared by delivery and staff |
+| `src/lib/deliveryOrders.ts` | [Delivery client](src/lib/deliveryOrders.ts.md) — `previousAttempt`, `recordDelivered`, `recordFailedAttempt` |
+| `src/lib/staffOrders.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — Failed filter, History `note`, retry, return and failed commands |
+| `src/delivery/DeliveryOrderList.tsx` | [My deliveries](src/delivery/DeliveryOrderList.tsx.md) — To deliver tab, Delivered and Couldn't deliver |
+| `src/staffOrders/DispatchSection.tsx` | [Dispatch section](src/staffOrders/DispatchSection.tsx.md) — Arrange retry, Record return, Record failed attempt |
+| `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx`, `src/staffOrders/ManualReviewSection.tsx` | [detail](src/staffOrders/StaffOrderDetail.tsx.md), [list](src/staffOrders/StaffOrderList.tsx.md), [review](src/staffOrders/ManualReviewSection.tsx.md) — outcome notices and History notes, Failed delivery tab, shared note rule |
+| `messages/en.json` | [Messages](messages/en.json.md) — `outcome.*`, delivery and staff copy |
+| `tests/fixtures/deliveryOutcomeContract.json` | [Contract examples](tests/fixtures/deliveryOutcomeContract.json.md) — plan section 4 |
+| `tests/deliveryOutcomeContract.test.ts` | [Contract shape units](tests/deliveryOutcomeContract.test.ts.md) — C1 |
+| `tests/noteText.test.ts` | [Note rule units](tests/noteText.test.ts.md) |
+| `tests/deliveryOrders.test.ts`, `tests/DeliveryOrderList.test.tsx`, `tests/staffOrders.test.ts`, `tests/DispatchSection.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/ManualReviewSection.test.tsx`, `tests/fakeApi.ts` | [deliveryOrders](tests/deliveryOrders.test.ts.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [staffOrders](tests/staffOrders.test.ts.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md), [fakeApi](tests/fakeApi.ts.md) — U-F3, U-F4 |
 
 ## Ticket 40 dispatch acceptance tests
 

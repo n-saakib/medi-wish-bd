@@ -16,17 +16,20 @@ import java.util.UUID;
 
 /**
  * Ticket 34 native SQL for the staff Order queue, details and confirmation, Ticket 37's manual review and Ticket 40's
- * dispatch, in the caller's transaction. Reads {@code orders}, {@code order_lines}, {@code order_status_changes},
- * {@code order_reviews} and {@code order_assignments}, and (Ticket 52, the failed-messages filter only) whether an
- * Order has an open failure in {@code outbox_events} and {@code notification_deliveries}; {@code users} and
- * {@code user_roles} are read only for actor and delivery-person usernames, the assignee's eligibility inputs
- * (role and account state), the delivery-people list and,
+ * dispatch and Ticket 41's delivery outcomes, in the caller's transaction. Reads {@code orders}, {@code order_lines},
+ * {@code order_status_changes}, {@code order_reviews} and {@code order_assignments}, and (Ticket 52, the
+ * failed-messages filter only) whether an Order has an open failure in {@code outbox_events} and
+ * {@code notification_deliveries}; {@code users} and {@code user_roles} are read only for actor and delivery-person
+ * usernames, the assignee's eligibility inputs (role and account state), the delivery-people list and,
  * under the confirm lock, whether the Order's customer has an email. No statement selects the customer's user id, the
  * guest password verifier, the placement identity or discount internals; the detail reads only the guest credential
  * version (Ticket 45). The {@code UPDATE}s set only {@code status} ({@code CONFIRMED}, {@code READY_FOR_DELIVERY},
- * {@code OUT_FOR_DELIVERY} or {@code CANCELLED}), {@code delivery_person_user_id}, the dispatched snapshot columns
- * ({@code dispatched_contents_revision} from the locked row's own {@code contents_revision}, {@code dispatched_at}) and
- * {@code version}; the line snapshot and {@code contents_revision} are never written. Review state is derived (Ticket
+ * {@code OUT_FOR_DELIVERY}, {@code CANCELLED} and, Ticket 41, {@code DELIVERED}, {@code FAILED_DELIVERY},
+ * {@code RETURNED}), {@code delivery_person_user_id}, the dispatched snapshot columns
+ * ({@code dispatched_contents_revision} from the locked row's own {@code contents_revision}, {@code dispatched_at}; set
+ * once, at the first pickup, never by a retry) and {@code version}; the line snapshot and {@code contents_revision} are
+ * never written. Ticket 41 status changes carry the failure note (only for {@code FAILED_DELIVERY}), read back only into
+ * the staff history. Review state is derived (Ticket
  * 37 D2) from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog.
  */
 @Repository
@@ -81,9 +84,9 @@ class StaffOrderRepository {
             FROM order_lines WHERE order_id = :id ORDER BY line_number
             """;
     private static final String HISTORY = """
-            SELECT c.to_status, c.occurred_at, u.username FROM order_status_changes c
+            SELECT c.to_status, c.occurred_at, u.username, c.note FROM order_status_changes c
             LEFT JOIN users u ON u.id = c.actor_user_id
-            WHERE c.order_id = :id ORDER BY c.occurred_at, c.order_version
+            WHERE c.order_id = :id ORDER BY c.order_version
             """;
     private static final String REVIEWS = """
             SELECT r.decision, r.contents_revision, r.occurred_at, u.username, r.reason FROM order_reviews r
@@ -120,6 +123,15 @@ class StaffOrderRepository {
             "UPDATE orders SET status = 'CONFIRMED', version = version + 1 WHERE id = :id";
     private static final String MARK_CANCELLED =
             "UPDATE orders SET status = 'CANCELLED', version = version + 1 WHERE id = :id";
+    private static final String MARK_DELIVERED =
+            "UPDATE orders SET status = 'DELIVERED', version = version + 1 WHERE id = :id";
+    private static final String MARK_FAILED =
+            "UPDATE orders SET status = 'FAILED_DELIVERY', version = version + 1 WHERE id = :id";
+    private static final String MARK_RETURNED =
+            "UPDATE orders SET status = 'RETURNED', version = version + 1 WHERE id = :id";
+    /** Ticket 41 D7, D9: out again with the chosen assignee; the dispatched snapshot of the first pickup is kept. */
+    private static final String MARK_RETRY = "UPDATE orders SET status = 'OUT_FOR_DELIVERY', "
+            + "delivery_person_user_id = :person, version = version + 1 WHERE id = :id";
     private static final String BUMP_VERSION = "UPDATE orders SET version = version + 1 WHERE id = :id";
     private static final String MARK_READY = "UPDATE orders SET status = 'READY_FOR_DELIVERY', "
             + "delivery_person_user_id = :person, version = version + 1 WHERE id = :id";
@@ -136,8 +148,9 @@ class StaffOrderRepository {
             """;
     private static final String INSERT_STATUS_CHANGE = """
             INSERT INTO order_status_changes (id, order_id, from_status, to_status, order_version, actor_user_id,
-                occurred_at, request_id)
-            VALUES (:id, :orderId, :fromStatus, :toStatus, :version, :actor, :occurredAt, CAST(:requestId AS varchar))
+                occurred_at, request_id, note)
+            VALUES (:id, :orderId, :fromStatus, :toStatus, :version, :actor, :occurredAt, CAST(:requestId AS varchar),
+                CAST(:note AS varchar))
             """;
     private static final String INSERT_REVIEW = """
             INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, reason, actor_user_id,
@@ -176,14 +189,14 @@ class StaffOrderRepository {
     }
 
     /**
-     * One page: {@code PLACED} and the Review queue oldest first (the longest-waiting Order on top), {@code CONFIRMED},
-     * {@code READY_FOR_DELIVERY}, failed messages (Ticket 52 D8) and all newest first. {@code offset} is a {@code long}
-     * so the last valid page cannot overflow.
+     * One page: {@code PLACED}, Ticket 41's {@code FAILED_DELIVERY} and the Review queue oldest first (the
+     * longest-waiting Order on top), {@code CONFIRMED}, {@code READY_FOR_DELIVERY}, failed messages (Ticket 52 D8) and
+     * all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
      */
     List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, boolean failedMessages, long offset,
                                          int limit) {
-        String sql = PAGE.formatted(filter(status, reviewPending, failedMessages),
-                !failedMessages && (reviewPending || "PLACED".equals(status)) ? "ASC" : "DESC");
+        String sql = PAGE.formatted(filter(status, reviewPending, failedMessages), !failedMessages
+                && (reviewPending || "PLACED".equals(status) || DispatchRules.FAILED.equals(status)) ? "ASC" : "DESC");
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
         if (status != null && !reviewPending && !failedMessages) query.setParameter("status", status);
         List<?> rows = query.getResultList();
@@ -222,11 +235,15 @@ class StaffOrderRepository {
                 (BigDecimal) row[5], (Boolean) row[6])).toList();
     }
 
-    /** The stored status changes in order, with the actor's username ({@code null} once the actor is deleted). */
+    /**
+     * The stored status changes by Order version (unique per Order and assigned under the row lock, so a clock step
+     * back cannot reorder a repeated Failed/Out pair), with the actor's username ({@code null} once the actor is deleted) and the
+     * Ticket 41 failure note ({@code null} except for {@code FAILED_DELIVERY}).
+     */
     List<StaffOrderViews.HistoryEntry> history(UUID orderId) {
         List<?> rows = entities.createNativeQuery(HISTORY).setParameter("id", orderId).getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.HistoryEntry.of((String) row[0],
-                instant(row[1]), (String) row[2])).toList();
+                instant(row[1]), (String) row[2], (String) row[3])).toList();
     }
 
     /** The recorded review decisions oldest first, with the actor's username ({@code null} once deleted). */
@@ -311,6 +328,26 @@ class StaffOrderRepository {
         if (rows != 1) throw new IllegalStateException("Order was not updated");
     }
 
+    /** Ticket 41: {@code OUT_FOR_DELIVERY -> DELIVERED}. */
+    void markDelivered(UUID orderId) {
+        update(MARK_DELIVERED, orderId);
+    }
+
+    /** Ticket 41: {@code OUT_FOR_DELIVERY -> FAILED_DELIVERY}, by the assignee or (OD3) staff. */
+    void markFailed(UUID orderId) {
+        update(MARK_FAILED, orderId);
+    }
+
+    /** Ticket 41 retry: {@code FAILED_DELIVERY -> OUT_FOR_DELIVERY} with the chosen assignee; the snapshot is kept. */
+    void markRetry(UUID orderId, UUID deliveryPersonId) {
+        assign(MARK_RETRY, orderId, deliveryPersonId);
+    }
+
+    /** Ticket 41: {@code FAILED_DELIVERY -> RETURNED}. */
+    void markReturned(UUID orderId) {
+        update(MARK_RETURNED, orderId);
+    }
+
     /** One {@code order_assignments} row; {@code version} is the Order's version after the change. */
     void insertAssignment(UUID id, UUID orderId, UUID deliveryPersonId, long version, UUID actor, Instant occurredAt,
                           String requestId) {
@@ -325,9 +362,12 @@ class StaffOrderRepository {
                 .executeUpdate();
     }
 
-    /** The audit row of {@code from -> to}; {@code version} is the Order's version after the change. */
+    /**
+     * The audit row of {@code from -> to}; {@code version} is the Order's version after the change; {@code note} is the
+     * stripped Ticket 41 failure note, required exactly when {@code to} is {@code FAILED_DELIVERY}, else {@code null}.
+     */
     void insertStatusChange(UUID id, UUID orderId, String from, String to, long version, UUID actor,
-                            Instant occurredAt, String requestId) {
+                            Instant occurredAt, String requestId, String note) {
         entities.createNativeQuery(INSERT_STATUS_CHANGE)
                 .setParameter("id", id)
                 .setParameter("orderId", orderId)
@@ -337,6 +377,7 @@ class StaffOrderRepository {
                 .setParameter("actor", actor)
                 .setParameter("occurredAt", occurredAt)
                 .setParameter("requestId", requestId)
+                .setParameter("note", note)
                 .executeUpdate();
     }
 
@@ -360,8 +401,9 @@ class StaffOrderRepository {
     }
 
     /**
-     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED} or (Ticket 40, at pickup) {@code ORDER_OUT_FOR_DELIVERY}
-     * intent; as Ticket 25's, it carries no payload.
+     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED}, (Ticket 40, at pickup; Ticket 41, at each retry)
+     * {@code ORDER_OUT_FOR_DELIVERY} or (Ticket 41) {@code ORDER_DELIVERED}, {@code ORDER_DELIVERY_FAILED} or
+     * {@code ORDER_RETURNED} intent; as Ticket 25's, it carries no payload.
      */
     void insertOutbox(UUID id, UUID orderId, String eventType, Instant createdAt) {
         entities.createNativeQuery(INSERT_OUTBOX)
@@ -383,7 +425,8 @@ class StaffOrderRepository {
         if (rows != 1) throw new IllegalStateException("Order was not updated");
     }
 
-    private static Instant instant(Object value) {
+    /** A {@code TIMESTAMPTZ} column as the driver returns it; Ticket 41 shares it with the delivery reads. */
+    static Instant instant(Object value) {
         return switch (value) {
             case Instant instant -> instant;
             case OffsetDateTime offset -> offset.toInstant();

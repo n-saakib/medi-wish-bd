@@ -45,6 +45,16 @@ The Ticket 34 staff Order API boundary (plan §4): the queue, one Order's detail
 
 Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (Dispatch client, Ticket 40 U-F1).
 
+## Ticket 41
+
+- The reason rules moved to [`noteText.ts`](noteText.ts.md): `javaStrip`, `noteProblem` (was `rejectionReasonProblem`) and `noteMaxLength` (was `rejectionReasonMaxLength`). Mentions of `rejectionReasonProblem` above mean `noteProblem`.
+- `StaffOrderFilter` gains `FAILED_DELIVERY` (the Failed delivery tab query). Statuses `FAILED_DELIVERY`, `DELIVERED` and `RETURNED` are accepted; `deliveryPerson` is non-null for Ready, Out, Failed, Delivered and Returned Orders.
+- Each History entry has the keys `status, at, actor, note`; `note` is a string [`noteProblem`](noteText.ts.md) accepts exactly when the status is `FAILED_DELIVERY`, else `null`. Limits: 200 history entries, 50 review entries, a 512 KiB detail body (notes can add up to 100 KiB).
+- `statusChipClass`: Delivered `chip chip-success`; Failed delivery and Cancelled `chip chip-danger`; Returned plain `chip`; Ready and Out brand.
+- `arrangeRetry(session, orderId, version, deliveryPersonId)` posts exactly `{version, deliveryPersonId}` to `…/retry`; `recordReturn(session, orderId, version)` posts `{version}` to `…/returned`; `recordFailedAttempt(session, orderId, version, note)` posts `{version, note}` to `…/failed`. Each reads the detail answer and none retries.
+
+Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U-F4).
+
 ## Ticket 52 additions
 
 - `StaffOrderFilter` gains `MESSAGES` (the **Failed messages** tab). `loadStaffOrderPage(…, 'MESSAGES', page)` reads `?messages=FAILED&page={page}`. The list item carries no message state, so `onTab` accepts every item of a `MESSAGES` page (as for `ALL`); the page and item-count checks still apply. The server decides which Orders have a message to follow up.

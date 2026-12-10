@@ -1,24 +1,29 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
+import { formatDateTime } from '../lib/dateTime';
 import {
-  deliveryStatuses, loadDeliveryOrders, pickUpDeliveryOrder, type DeliveryOrder, type DeliveryOrderPage,
-  type DeliveryStatus,
+  deliveryStatuses, loadDeliveryOrders, pickUpDeliveryOrder, recordDelivered, recordFailedAttempt, type DeliveryOrder,
+  type DeliveryOrderPage, type DeliveryStatus,
 } from '../lib/deliveryOrders';
 import { isDeliveryRole, type SessionClient } from '../lib/session';
 import { Alert } from '../shell/Alert';
+import { FailedAttemptDialog } from '../shell/FailedAttemptDialog';
 import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
 import { usePagerFocus } from '../shell/usePagerFocus';
 
-/** A pickup's outcome as the page announces it (§8). */
-type Message = 'done' | 'changed' | 'notAssigned';
-/** After a lost answer, at most this many On the way pages are read to find the Order (20 per page). */
+/** An outcome as the page announces it (§8); the first three are successes. */
+type Message = 'done' | 'delivered' | 'failedRecorded' | 'changed' | 'notAssigned' | 'alreadyUpdated';
+const successes: readonly Message[] = ['done', 'delivered', 'failedRecorded'];
+/** The commands a card can start: Ticket 40's pickup and Ticket 41's two outcomes. */
+type Action = { kind: 'pickup' | 'delivered' | 'failed'; item: DeliveryOrder };
+/** After a lost answer, at most this many To deliver pages are read to find the Order (20 per page). */
 const maxOutPages = 5;
 
 /**
@@ -41,22 +46,24 @@ function uncertain(reason: unknown): boolean {
 }
 
 /**
- * Whether the Order `orderId` is among the first On the way pages (bounded): `yes` when found, `no` when every page was
- * read without it, `unknown` when the bound was reached first, so a lost or refused pickup is not proven either way.
+ * Where the Order `orderId` is among the first To deliver pages (bounded): the `found` item, `absent` when every page was
+ * read without it, `unknown` when the bound was reached first, so a lost or refused command is not proven either way.
  */
-async function onTheWay(session: Pick<SessionClient, 'authenticatedFetch'>, orderId: string): Promise<'yes' | 'no' | 'unknown'> {
+type Scan = { state: 'found'; item: DeliveryOrder } | { state: 'absent' | 'unknown' };
+async function scanOut(session: Pick<SessionClient, 'authenticatedFetch'>, orderId: string): Promise<Scan> {
   for (let page = 0; page < maxOutPages; page += 1) {
     const out = await loadDeliveryOrders(session, 'OUT_FOR_DELIVERY', page);
-    if (out.items.some((item) => item.id === orderId)) return 'yes';
-    if ((page + 1) * out.size >= out.totalItems) return 'no';
+    const item = out.items.find((entry) => entry.id === orderId);
+    if (item) return { state: 'found', item };
+    if ((page + 1) * out.size >= out.totalItems) return { state: 'absent' };
   }
-  return 'unknown';
+  return { state: 'unknown' };
 }
 
 /**
- * The tab and page live only here, so a reload is back on Ready to pick up. After every pickup outcome the Ready page
- * is read again, the heading takes focus and the persistent status region tells the outcome; a lost answer is judged by
- * the reloaded state, never by guessing.
+ * The tab and page live only here, so a reload is back on To deliver. After every outcome the tab's page is read again,
+ * the heading takes focus and the persistent status region tells the outcome; a lost answer is judged by the reloaded
+ * state, never by guessing.
  */
 function Deliveries() {
   const t = useTranslations('delivery');
@@ -64,11 +71,11 @@ function Deliveries() {
   const currency = useTranslations('storefront')('currency');
   const { authenticatedFetch } = useSession();
   const [query, setQuery] = useState<{ status: DeliveryStatus; page: number; attempt: number }>(
-    { status: 'READY_FOR_DELIVERY', page: 0, attempt: 0 });
+    { status: 'OUT_FOR_DELIVERY', page: 0, attempt: 0 });
   const [loaded, setLoaded] = useState<DeliveryOrderPage | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
-  const [picking, setPicking] = useState<DeliveryOrder | null>(null);
+  const [acting, setActing] = useState<Action | null>(null);
   const { pager, markTurn } = usePagerFocus(loaded);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -132,12 +139,12 @@ function Deliveries() {
       if (outcome === 'check') {
         if (stillReady) failed = errorMessageKey(lost);
         else {
-          const out = await onTheWay(session, item.id);
-          message = out === 'yes' ? 'done' : out === 'no' && query.page === 0 && ready.totalItems <= ready.size
+          const out = (await scanOut(session, item.id)).state;
+          message = out === 'found' ? 'done' : out === 'absent' && query.page === 0 && ready.totalItems <= ready.size
             ? 'notAssigned' : 'changed';
         }
       } else if (outcome === 'changed') {
-        message = !stillReady && await onTheWay(session, item.id) === 'yes' ? 'done' : 'changed';
+        message = !stillReady && (await scanOut(session, item.id)).state === 'found' ? 'done' : 'changed';
       } else if (outcome === 'done' || outcome === 'notAssigned') message = outcome;
       else failed = outcome;
     } catch (reason) {
@@ -153,6 +160,60 @@ function Deliveries() {
     } else setLoaded(ready);
   }
 
+  /**
+   * Sends Delivered or Couldn't deliver, then reads the To deliver page again (§8). `200` is told as recorded and `404`
+   * as no longer assigned; a `400` for a note the server refuses is answered in the dialog, which stays open. A `409` or a
+   * lost answer is judged by the To deliver list, read whole within the bound: absent is already updated, present at
+   * another version is changed, bound reached is changed, and a lost answer with the Order still at the sent version
+   * wrote nothing, so only the failure shows. Other refusals show the failure. When the reload fails, a known outcome is
+   * still told beside the list failure; a lost answer shows only the failure. The last outcome is cleared first, so a
+   * repeated one is announced and focused again.
+   */
+  async function record(item: DeliveryOrder, note: string | null): Promise<'refused' | 'sent'> {
+    const session = { authenticatedFetch };
+    setFailure(null);
+    setMessage(null);
+    let outcome: Message | 'check' | ErrorMessageKey;
+    let lost: unknown = null;
+    try {
+      if (note === null) await recordDelivered(session, item.id, item.version);
+      else await recordFailedAttempt(session, item.id, item.version, note);
+      outcome = note === null ? 'delivered' : 'failedRecorded';
+    } catch (reason) {
+      if (note !== null && reason instanceof ApiError && reason.status === 400) return 'refused';
+      if (reason instanceof ApiError && reason.status === 404) outcome = 'notAssigned';
+      else if (reason instanceof ApiError && reason.code === 'STALE_UPDATE') outcome = 'changed';
+      else if (uncertain(reason)) { outcome = 'check'; lost = reason; }
+      else outcome = errorMessageKey(reason);
+    }
+    let message: Message | null = null;
+    let failed: ErrorMessageKey | null = null;
+    let out: DeliveryOrderPage | null = null;
+    try {
+      out = await loadDeliveryOrders(session, 'OUT_FOR_DELIVERY', query.page);
+      if (outcome === 'check' || outcome === 'changed') {
+        const found = out.items.find((entry) => entry.id === item.id);
+        const scan: Scan = found ? { state: 'found', item: found } : await scanOut(session, item.id);
+        if (outcome === 'check' && scan.state === 'found' && scan.item.version === item.version) failed = errorMessageKey(lost);
+        else message = scan.state === 'absent' ? 'alreadyUpdated' : 'changed';
+      } else if (outcome === 'delivered' || outcome === 'failedRecorded' || outcome === 'notAssigned') message = outcome;
+      else failed = outcome;
+    } catch (reason) {
+      if (outcome === 'delivered' || outcome === 'failedRecorded' || outcome === 'notAssigned' || outcome === 'changed') {
+        message = outcome;
+      }
+      failed = errorMessageKey(outcome === 'check' ? lost : reason);
+    }
+    setFailure(failed);
+    setMessage(message);
+    if (out && out.items.length === 0 && out.totalItems > 0 && query.page > 0) {
+      // The last card of a later page was recorded: read the new last page instead of showing a blank list.
+      setLoaded(null);
+      setQuery({ ...query, page: Math.ceil(out.totalItems / out.size) - 1 });
+    } else setLoaded(out);
+    return 'sent';
+  }
+
   const end = loaded ? loaded.page * loaded.size + loaded.items.length : 0;
   return <>
     <h1 ref={heading} tabIndex={-1}>{t('title')}</h1>
@@ -161,8 +222,8 @@ function Deliveries() {
         onClick={() => show(status)}>{t(`tabs.${status}`)}</button>)}
     </div>
     {/* Mounted with the page, so an outcome is a text change in a live region screen readers already track. */}
-    <div role="status" className={message ? `alert ${message === 'done' ? 'alert-success' : 'alert-info'}` : undefined}>
-      {message && <><Icon name={message === 'done' ? 'check' : 'info'} /><p>{t(message)}</p></>}
+    <div role="status" className={message ? `alert ${successes.includes(message) ? 'alert-success' : 'alert-info'}` : undefined}>
+      {message && <><Icon name={successes.includes(message) ? 'check' : 'info'} /><p>{t(message)}</p></>}
     </div>
     {failure && <div className="cart-error">
       <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>
@@ -172,7 +233,7 @@ function Deliveries() {
       : loaded.totalItems === 0 ? <p className="card card-pad">{t(`empty.${query.status}`)}</p>
       : <>
         {loaded.items.map((item) => <DeliveryCard key={item.id} item={item} currency={currency}
-          onPickUp={() => setPicking(item)} />)}
+          onAct={(kind) => setActing({ kind, item })} />)}
         {loaded.totalItems > loaded.size && <div className="pager" ref={pager}>
           <span aria-live="polite">{t('showing', { start: loaded.page * loaded.size + 1, end, total: loaded.totalItems })}</span>
           <div className="row">
@@ -183,26 +244,40 @@ function Deliveries() {
           </div>
         </div>}
       </>}
-    {picking && <PickupDialog item={picking} onPickUp={pickUp} onClose={(decided) => {
-      const opener = picking.id;
-      setPicking(null);
-      // The dialog has closed, so the page is no longer inert: an outcome focuses the heading, Back the opener.
-      if (decided) heading.current?.focus(); else document.getElementById(pickupButtonId(opener))?.focus();
-    }} />}
+    {acting && (() => {
+      const { kind, item } = acting;
+      const onClose = (decided: boolean) => {
+        setActing(null);
+        // The dialog has closed, so the page is no longer inert: an outcome focuses the heading, Back the opener.
+        if (decided) heading.current?.focus(); else document.getElementById(buttonId(kind, item.id))?.focus();
+      };
+      return kind === 'failed'
+        ? <FailedAttemptDialog title={t('failedTitle')} send={(note) => record(item, note)} onClose={onClose} />
+        : <ConfirmDialog title={t(kind === 'pickup' ? 'dialogTitle' : 'deliveredTitle')}
+          body={t(kind === 'pickup' ? 'dialogBody' : 'deliveredBody', { trackingNumber: item.trackingNumber })}
+          confirm={t(kind === 'pickup' ? 'pickedUp' : 'confirmDelivered')}
+          onConfirm={() => kind === 'pickup' ? pickUp(item) : record(item, null).then(() => undefined)} onClose={onClose} />;
+    })()}
   </>;
 }
 
-const pickupButtonId = (orderId: string) => `pickup-${orderId}`;
+const buttonId = (kind: Action['kind'], orderId: string) => `${kind}-${orderId}`;
 
 /** One assigned Order: Tracking Number and status, then who, where, what and how much to collect. */
-function DeliveryCard({ item, currency, onPickUp }: { item: DeliveryOrder; currency: string; onPickUp: () => void }) {
+function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency: string; onAct: (kind: Action['kind']) => void }) {
   const t = useTranslations('delivery');
   return <article className="card delivery-card">
     <div className="card-head">
       <span className="mono strong">{item.trackingNumber}</span>
-      <span className="chip chip-brand">{t(`status.${item.status}`)}</span>
+      <span className="row">
+        {item.previousAttempt && <span className="chip chip-danger">{t('retryChip')}</span>}
+        <span className="chip chip-brand">{t(`status.${item.status}`)}</span>
+      </span>
     </div>
     <div className="card-body stack-s">
+      {item.previousAttempt && <p className="muted small mb-0 review-reason">{t('previousAttempt', {
+        time: formatDateTime(item.previousAttempt.at), note: item.previousAttempt.note,
+      })}</p>}
       <strong>{item.recipientName}</strong>
       <div><a className="btn btn-secondary" href={`tel:${item.mobile}`}><Icon name="phone" />{item.mobile}</a></div>
       <div className="addr"><Icon name="pin" /><span>{t('address', { addressLine: item.addressLine, city: item.city })}</span></div>
@@ -221,21 +296,28 @@ function DeliveryCard({ item, currency, onPickUp }: { item: DeliveryOrder; curre
     </div>
     {item.status === 'READY_FOR_DELIVERY' && <div className="card-foot">
       {item.pickupAllowed
-        ? <button id={pickupButtonId(item.id)} type="button" className="btn btn-primary"
-          onClick={onPickUp}>{t('pickedUp')}</button>
+        ? <button id={buttonId('pickup', item.id)} type="button" className="btn btn-primary"
+          onClick={() => onAct('pickup')}>{t('pickedUp')}</button>
         : <p className="muted mb-0">{t('notReady')}</p>}
+    </div>}
+    {item.status === 'OUT_FOR_DELIVERY' && <div className="card-foot row">
+      <button id={buttonId('delivered', item.id)} type="button" className="btn btn-primary"
+        onClick={() => onAct('delivered')}><Icon name="check" />{t('deliveredButton')}</button>
+      <button id={buttonId('failed', item.id)} type="button" className="btn btn-danger-outline"
+        onClick={() => onAct('failed')}>{t('failedButton')}</button>
     </div>}
   </article>;
 }
 
 /**
- * Asks before the pickup. **Picked up** is disabled while the request is in flight, so a double press sends one request;
- * Escape and **Back** send nothing and return focus to the card's **Picked up**.
+ * Asks before a pickup or a delivery. The confirming button is disabled while the request is in flight, so a double
+ * press sends one request; Escape and **Back** send nothing and return focus to the card's button.
  */
-function PickupDialog({ item, onPickUp, onClose }: {
-  item: DeliveryOrder; onPickUp: (item: DeliveryOrder) => Promise<void>; onClose: (decided: boolean) => void;
+function ConfirmDialog({ title, body, confirm: confirmLabel, onConfirm, onClose }: {
+  title: string; body: string; confirm: string; onConfirm: () => Promise<void>; onClose: (decided: boolean) => void;
 }) {
   const t = useTranslations('delivery');
+  const id = useId();
   const element = useRef<HTMLDialogElement>(null);
   const flight = useRef(false);
   const finished = useRef(false);
@@ -262,14 +344,14 @@ function PickupDialog({ item, onPickUp, onClose }: {
     flight.current = true;
     setBusy(true);
     try {
-      await onPickUp(item);
+      await onConfirm();
     } finally {
       flight.current = false;
     }
     finish(true);
   }
 
-  return <dialog ref={element} className="discount-dialog" aria-labelledby="pickup-title" aria-describedby="pickup-body"
+  return <dialog ref={element} className="discount-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`}
     onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); close(); }}
     onClose={() => {
       const dialog = element.current;
@@ -277,12 +359,12 @@ function PickupDialog({ item, onPickUp, onClose }: {
       if (flight.current) dialog.showModal(); else close();
     }}>
     <div className="stack">
-      <h2 id="pickup-title">{t('dialogTitle')}</h2>
-      <p id="pickup-body" className="mb-0">{t('dialogBody', { trackingNumber: item.trackingNumber })}</p>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <p id={`${id}-body`} className="mb-0">{body}</p>
       <div className="profile-actions">
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{t('back')}</button>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void confirm()}>
-          {t('pickedUp')}</button>
+          {confirmLabel}</button>
       </div>
     </div>
   </dialog>;

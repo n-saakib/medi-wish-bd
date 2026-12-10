@@ -43,6 +43,14 @@ A guest Order's detail (`order.guestAccess` present) renders [`GuestPasswordSect
 
 Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) and [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md).
 
+## Ticket 41
+
+- The header shows [`FailedDeliveryActions`](DispatchSection.tsx.md) on a Failed delivery Order (**Arrange retry** primary, **Record return** secondary) and no outcome control on Out for delivery, Delivered or Returned.
+- Notices `retried`, `returned` and `failedRecorded` are told in the polite status region with focus on the heading. The status chip uses `statusChipClass` (Failed delivery danger, Delivered success, Returned neutral).
+- **History** adds "Delivery failed · time · actor — “note”", "Delivered · time · actor" and "Returned · time · actor"; a retry reads as another "Out for delivery" line.
+
+Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md).
+
 ## Ticket 52 customer messages
 
 - `useCustomerMessages` (from [`CustomerMessages`](CustomerMessages.tsx.md)) reads the Order's customer messages once the detail has loaded and again whenever `order.version` changes. A failed read leaves the rest of the page alone; the section shows the error and **Try again**.

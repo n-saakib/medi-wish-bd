@@ -9,7 +9,7 @@ import type { FixtureOrder } from './manualReviewSupport';
 import { reviewApi } from './manualReviewSupport';
 import { forbiddenOrderKeys } from './orderHistorySupport';
 import {
-  checkedTrackingNumber, expectStaffDetailResponse, expectStaffJson, orderIdSql, orderVersion, staffDetailUi,
+  checkedTrackingNumber, expectInstant, expectStaffDetailResponse, expectStaffJson, orderIdSql, orderVersion, staffDetailUi,
   staffOrdersApi, storedOrderOf, type StaffOrderDetail,
 } from './staffOrdersSupport';
 import { registerThroughApi, signIn, syntheticCustomer, type Customer } from './support';
@@ -38,9 +38,12 @@ export const dispatchRoutes = {
   deliveryPage: '/delivery',
 } as const;
 
-/** The delivery list's `status` values (D15), in tab order. */
+/** The delivery list's `status` values (D15), in tab order (the default tab is To deliver since Ticket 41 D17). */
 export const deliveryStatuses = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'] as const;
 export type DeliveryStatus = typeof deliveryStatuses[number];
+/** The statuses a delivery item may carry: the list's two and the Delivered and Failed answers of Ticket 41 (§4.2, D13). */
+export const deliveryItemStatuses = [...deliveryStatuses, 'DELIVERED', 'FAILED_DELIVERY'] as const;
+export type DeliveryItemStatus = typeof deliveryItemStatuses[number];
 export const deliveryPageSize = 20;
 /** D17: the picker lists at most this many eligible people, ordered by username. */
 export const deliveryPeopleLimit = 200;
@@ -69,6 +72,8 @@ export const dispatchCopy = {
     `Delivery person changed to ${deliveryPerson} · ${time} · ${username}`,
   outEntry: (time: string, deliveryPerson: string) => `Out for delivery · ${time} · ${deliveryPerson}`,
   formerUser: 'a former user',
+  /** `dispatch.wentThrough` (Ticket 41 reuses it for retry, return and a staff failed attempt). */
+  wentThrough: 'Your change went through.',
 } as const;
 
 /** The English `delivery.*` and `account.myDeliveries` strings of implementation plan §8. */
@@ -76,7 +81,8 @@ export const deliveryCopy = {
   accountLink: 'My deliveries',
   title: 'My deliveries',
   loading: 'Loading your deliveries…',
-  tabs: { READY_FOR_DELIVERY: 'Ready to pick up', OUT_FOR_DELIVERY: 'On the way' },
+  /** Ticket 41 D17: **To deliver** replaces Ticket 40's **On the way** and is the default tab. */
+  tabs: { READY_FOR_DELIVERY: 'Ready to pick up', OUT_FOR_DELIVERY: 'To deliver' },
   status: { READY_FOR_DELIVERY: 'Ready for delivery', OUT_FOR_DELIVERY: 'Out for delivery' },
   /** The "N products" disclosure summary; one line may read "1 product". */
   products: /^\d+ products?$/,
@@ -89,7 +95,7 @@ export const deliveryCopy = {
   done: 'Picked up.',
   changed: 'This order changed. Check it and try again.',
   notAssigned: 'This order is no longer assigned to you.',
-  empty: { READY_FOR_DELIVERY: 'Nothing to pick up.', OUT_FOR_DELIVERY: 'Nothing on the way.' },
+  empty: { READY_FOR_DELIVERY: 'Nothing to pick up.', OUT_FOR_DELIVERY: 'Nothing to deliver.' },
   retry: 'Try again',
 } as const;
 
@@ -104,11 +110,13 @@ export function cashPattern(amount: string): RegExp {
   return new RegExp(`${deliveryCopy.cashLabel}\\s*৳\\s?${grouped}\\.${fraction}`);
 }
 
-/** D14: the delivery item's exact keys (sorted). */
+/** D14 and Ticket 41 D13: the delivery item's exact keys (sorted). */
 export const deliveryItemKeys = [
-  'addressLine', 'cashToCollect', 'city', 'id', 'lines', 'mobile', 'pickupAllowed', 'recipientName', 'status',
-  'trackingNumber', 'version',
+  'addressLine', 'cashToCollect', 'city', 'id', 'lines', 'mobile', 'pickupAllowed', 'previousAttempt', 'recipientName',
+  'status', 'trackingNumber', 'version',
 ];
+/** Ticket 41 §4.2: `previousAttempt` is `null` or exactly these keys. */
+export const previousAttemptKeys = ['at', 'note'];
 export const deliveryLineKeys = ['name', 'quantity', 'saleUnit'];
 export const deliveryPageKeys = ['items', 'page', 'size', 'totalItems'];
 export const deliveryPeopleKeys = ['items', 'totalItems'];
@@ -126,8 +134,9 @@ export const forbiddenDeliveryKeys = [...new Set([
 
 export type DeliveryLine = { name: string; saleUnit: string; quantity: number };
 export type DeliveryItem = {
-  id: string; trackingNumber: string; version: number; status: DeliveryStatus; pickupAllowed: boolean;
+  id: string; trackingNumber: string; version: number; status: DeliveryItemStatus; pickupAllowed: boolean;
   recipientName: string; mobile: string; addressLine: string; city: string; lines: DeliveryLine[]; cashToCollect: string;
+  previousAttempt: { at: string; note: string } | null;
 };
 export type DeliveryPage = { items: DeliveryItem[]; page: number; size: number; totalItems: number };
 export type DeliveryPerson = { id: string; username: string };
@@ -160,27 +169,37 @@ export type DeliveryExpectation = {
   /** The database snapshot: recipient, address, lines (name, sale unit, quantity) and `cashToCollect` = the total. */
   stored?: StoredOrder;
   id?: string;
-  status?: DeliveryStatus;
+  status?: DeliveryItemStatus;
   pickupAllowed?: boolean;
   version?: number;
+  /** The latest failed attempt (Ticket 41 D13): `null` for none, else its exact note (the instant is only checked as one). */
+  previousAttempt?: { note: string } | null;
 };
 
 /**
  * Asserts a delivery item (D14, §4.4; also the pickup answer): exactly the D14 keys, a lower-case id, a Tracking
- * Number, a non-negative integer version, a delivery status, `pickupAllowed` false whenever `OUT_FOR_DELIVERY`, the
- * recipient text, at least one line of exactly `{name, saleUnit, quantity}` and a money `cashToCollect`; no forbidden
- * key at any depth. With `expected.stored`, every value equals the snapshot (`cashToCollect` = `original_total`, OD9).
- * Pure. Returns the item.
+ * Number, a non-negative integer version, a status of `statuses` (the list's two; Ticket 41's answers pass
+ * `deliveryItemStatuses`), `pickupAllowed` false in every status but Ready, the recipient text, at least one line of
+ * exactly `{name, saleUnit, quantity}`, a money `cashToCollect` and `previousAttempt` (`null` or exactly `{at, note}`: a
+ * UTC instant and a note of 1–500 characters); no forbidden key at any depth. With `expected.stored`, every value
+ * equals the snapshot (`cashToCollect` = `original_total`, OD9). Pure. Returns the item.
  */
-export function expectDeliveryItem(body: unknown, expected: DeliveryExpectation = {}): DeliveryItem {
+export function expectDeliveryItem(body: unknown, expected: DeliveryExpectation = {},
+  statuses: readonly DeliveryItemStatus[] = deliveryStatuses): DeliveryItem {
   expectKeys(body, deliveryItemKeys, 'delivery item');
   const item = body as DeliveryItem;
   expect(lowerUuid.test(item.id), 'id is a lower-case UUID').toBe(true);
   expect(trackingNumberPattern.test(item.trackingNumber), 'Tracking Number format').toBe(true);
   expect(Number.isInteger(item.version) && item.version >= 0, 'version is a non-negative integer').toBe(true);
-  expect(deliveryStatuses.includes(item.status), 'a delivery status').toBe(true);
+  expect(statuses.includes(item.status), 'a delivery status').toBe(true);
   expect(typeof item.pickupAllowed, 'pickupAllowed is a boolean').toBe('boolean');
-  if (item.status === 'OUT_FOR_DELIVERY') expect(item.pickupAllowed, 'no pickup once out for delivery').toBe(false);
+  if (item.status !== 'READY_FOR_DELIVERY') expect(item.pickupAllowed, 'no pickup but while Ready').toBe(false);
+  if (item.previousAttempt !== null) {
+    expectKeys(item.previousAttempt, previousAttemptKeys, 'previousAttempt');
+    expectInstant(item.previousAttempt.at, 'previousAttempt.at');
+    expect(typeof item.previousAttempt.note === 'string' && item.previousAttempt.note.trim() !== ''
+      && item.previousAttempt.note.length <= 500, 'previousAttempt.note is 1-500 characters').toBe(true);
+  }
   for (const key of ['recipientName', 'mobile', 'addressLine', 'city'] as const) expectText(item[key], key);
   expect(Array.isArray(item.lines) && item.lines.length > 0, 'lines is a non-empty array').toBe(true);
   for (const [index, line] of item.lines.entries()) {
@@ -196,6 +215,9 @@ export function expectDeliveryItem(body: unknown, expected: DeliveryExpectation 
   if (expected.status !== undefined) expect(item.status, 'status').toBe(expected.status);
   if (expected.pickupAllowed !== undefined) expect(item.pickupAllowed, 'pickupAllowed').toBe(expected.pickupAllowed);
   if (expected.version !== undefined) expect(item.version, 'version').toBe(expected.version);
+  if (expected.previousAttempt !== undefined) {
+    expect(item.previousAttempt?.note ?? null, 'previousAttempt.note').toBe(expected.previousAttempt?.note ?? null);
+  }
   const stored = expected.stored;
   if (stored !== undefined) {
     // Fixed messages: the values are personal data and never reach a report.
@@ -483,7 +505,8 @@ export const isDeliveryApiRequest: RequestMatch = (url) => url.origin === apiUrl
 
 const responseWait = { timeout: 30_000 };
 
-function answeredWhere(page: Page, matches: RequestMatch): Promise<Response> {
+/** The next answered (not `401`) response of the page whose request `matches`; start it before the action. */
+export function answeredWhere(page: Page, matches: RequestMatch): Promise<Response> {
   return page.waitForResponse((response) => response.status() !== 401
     && matches(new URL(response.url()), response.request().method()), responseWait);
 }
@@ -510,12 +533,13 @@ export function deliveryPeopleResponseWhere(page: Page): Promise<Response> {
 }
 
 /**
- * Counts the page's dispatch commands (ready, assignment, pickup) by kind: every request sent, and the outcomes that
- * are not a `401` the session client resends.
+ * Counts the page's dispatch commands (ready, assignment, pickup, plus the `extra` kinds a caller names, as Ticket 41's
+ * outcome commands) by kind: every request sent, and the outcomes that are not a `401` the session client resends.
  */
-export function countDispatchCommands(page: Page) {
-  const kinds: [string, RequestMatch][] = [['ready', isReadyRequest], ['assignment', isAssignmentRequest],
-    ['pickup', isPickupRequest]];
+export function countDispatchCommands<Extra extends string = never>(page: Page, extra: [Extra, RequestMatch][] = []) {
+  type Kind = 'ready' | 'assignment' | 'pickup' | Extra;
+  const kinds: [Kind, RequestMatch][] = [['ready', isReadyRequest], ['assignment', isAssignmentRequest],
+    ['pickup', isPickupRequest], ...extra];
   const kindOf = (url: URL, method: string) => kinds.find(([, matches]) => matches(url, method))?.[0];
   const sent: string[] = [];
   const outcomes: string[] = [];
@@ -533,9 +557,9 @@ export function countDispatchCommands(page: Page) {
     void request.response().then((response) => { if (response?.status() !== 401) outcomes.push(kind); });
   });
   return {
-    sent: (kind: 'ready' | 'assignment' | 'pickup') => sent.filter((entry) => entry === kind).length,
+    sent: (kind: Kind) => sent.filter((entry) => entry === kind).length,
     all: () => sent.length,
-    outcomes: (kind: 'ready' | 'assignment' | 'pickup') => outcomes.filter((entry) => entry === kind).length,
+    outcomes: (kind: Kind) => outcomes.filter((entry) => entry === kind).length,
   };
 }
 
@@ -656,6 +680,7 @@ export async function changeDeliveryPersonInPage(page: Page, username: string): 
  * `/delivery` (implementation plan §8): heading, loading line, `aria-pressed` tabs, cards, the pickup dialog, the
  * polite outcome messages, empty states and the error `Alert`. `open()`, `reload()`, `selectTab()` and
  * `openFromAccount()` resolve with the settled, checked list answer and wait until the cards show exactly that page.
+ * Since Ticket 41 the page opens on **To deliver** (Out for delivery); Ready to pick up needs `selectTab`.
  */
 export function deliveryUi(page: Page) {
   const main = page.getByRole('main');
@@ -671,7 +696,10 @@ export function deliveryUi(page: Page) {
   const load = async (action: () => Promise<unknown>): Promise<DeliveryPage> => {
     const answered = deliveryOrdersResponseWhere(page);
     await action();
-    const response = await answered;
+    return settle(await answered);
+  };
+  /** Checks a list answer the page caused and waits for the cards to show exactly that page. */
+  const settle = async (response: Response): Promise<DeliveryPage> => {
     const asked = expectDeliveryQuery(new URL(response.url()).search);
     const body = await expectDeliveryPageResponse(response, asked);
     await expect(tab(asked.status), 'the answered tab is pressed').toHaveAttribute('aria-pressed', 'true');
@@ -708,7 +736,8 @@ export function deliveryUi(page: Page) {
     tryAgain: main.getByRole('button', { name: deliveryCopy.retry, exact: true }),
     trackingNumbers,
     load,
-    /** Loads `/delivery` (Ready to pick up, page 0) once the network is idle. */
+    settle,
+    /** Loads `/delivery` (To deliver, page 0) once the network is idle. */
     open: () => load(() => settledGoto(page, dispatchRoutes.deliveryPage)),
     /** Follows **My deliveries** from `/account` (the page must be there). */
     openFromAccount: async (): Promise<DeliveryPage> => {
@@ -717,7 +746,7 @@ export function deliveryUi(page: Page) {
       await expect(page).toHaveURL(dispatchRoutes.deliveryPage);
       return body;
     },
-    /** Reloads once the network is idle (back to Ready to pick up: the tab is component state). */
+    /** Reloads once the network is idle (back to To deliver: the tab is component state). */
     reload: () => load(async () => {
       await page.waitForLoadState('networkidle');
       await page.reload();

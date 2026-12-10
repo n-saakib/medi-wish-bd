@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { formatDateTime } from '../src/lib/dateTime';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -28,9 +29,9 @@ const base = { ...staffOrderBody(9), guestAccess: null } as Body;
 const confirmedAt = '2026-12-06T10:00:00Z';
 const readyAt = '2026-12-06T10:30:00Z';
 const confirmed: Body = { ...base, version: 1, status: 'CONFIRMED',
-  history: [...base.history, { status: 'CONFIRMED', at: confirmedAt, actor: 'mod.one' }] };
+  history: [...base.history, { status: 'CONFIRMED', at: confirmedAt, actor: 'mod.one', note: null }] };
 const readyBy = (actor: string, person = 'rider.one', eligible = true): Body => ({ ...confirmed, version: 2,
-  status: 'READY_FOR_DELIVERY', history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor }],
+  status: 'READY_FOR_DELIVERY', history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor, note: null }],
   deliveryPerson: { username: person, eligible }, assignments: [{ deliveryPerson: person, at: readyAt, actor }] });
 const changedBy = (actor: string): Body => {
   const ready = readyBy('mod.one', 'rider.one', false);
@@ -243,7 +244,7 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
   it('shows only the username once Out for delivery, and a former user for a deleted assignee', async () => {
     const ready = readyBy('mod.one');
     const out: Body = { ...ready, version: 3, status: 'OUT_FOR_DELIVERY',
-      history: [...ready.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T11:00:00Z', actor: 'rider.one' }],
+      history: [...ready.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T11:00:00Z', actor: 'rider.one', note: null }],
       assignments: [{ ...ready.assignments[0], deliveryPerson: null }] };
     const { view } = await mount(server(out, () => Response.json({})));
     expect(card(view)!.textContent).toBe('Delivery personrider.one');
@@ -255,5 +256,219 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
   it('has no card on a Placed Order', async () => {
     const { view } = await mount(server(base, () => Response.json({})));
     expect(card(view)).toBeNull();
+  });
+});
+
+const outAt = '2026-12-06T11:00:00Z';
+const failedAt = '2026-12-06T13:00:00Z';
+const retriedAt = '2026-12-06T14:00:00Z';
+const entryOf = (status: string, actor: string | null, at: string, note: string | null = null) => ({ status, at, actor, note });
+const outOf = (eligible = true): Body => {
+  const ready = readyBy('mod.one', 'rider.one', eligible);
+  return { ...ready, version: 3, status: 'OUT_FOR_DELIVERY', history: [...ready.history, entryOf('OUT_FOR_DELIVERY', 'rider.one', outAt)] };
+};
+const failedOf = (eligible = true, note = 'Nobody home\nCalled twice'): Body => {
+  const out = outOf(eligible);
+  return { ...out, version: 4, status: 'FAILED_DELIVERY', history: [...out.history, entryOf('FAILED_DELIVERY', 'rider.one', failedAt, note)] };
+};
+const retriedBy = (actor: string, person = 'rider.two'): Body => {
+  const failed = failedOf();
+  return { ...failed, version: 5, status: 'OUT_FOR_DELIVERY', deliveryPerson: { username: person, eligible: true },
+    history: [...failed.history, entryOf('OUT_FOR_DELIVERY', actor, retriedAt)],
+    assignments: [...failed.assignments, { deliveryPerson: person, at: retriedAt, actor }] };
+};
+const returnedBy = (actor: string): Body => ({ ...failedOf(), version: 5, status: 'RETURNED',
+  history: [...failedOf().history, entryOf('RETURNED', actor, retriedAt)] });
+const failedByStaff = (actor: string): Body => ({ ...outOf(false), version: 4, status: 'FAILED_DELIVERY',
+  history: [...outOf(false).history, entryOf('FAILED_DELIVERY', actor, failedAt, 'Phone off')] });
+const head = (view: HTMLElement) => view.querySelector<HTMLElement>('.page-head')!;
+const polite = (view: HTMLElement) => requiredElement(view, 'div[role="status"]').textContent;
+const setText = (area: HTMLTextAreaElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, value);
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
+  it('offers Arrange retry as the one primary and Record return beside it on a Failed delivery Order', async () => {
+    const { view } = await mount(server(failedOf(), () => Response.json({})));
+    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return']);
+    expect(button(head(view), 'Arrange retry').className).toBe('btn btn-primary');
+    expect(button(head(view), 'Record return').className).toBe('btn btn-secondary');
+    expect(head(view).querySelectorAll('.btn-primary')).toHaveLength(1);
+    expect(card(view)!.textContent).toContain(`Last attempt failed · ${formatDateTime(failedAt)} · “Nobody home\nCalled twice”`);
+    expect(card(view)!.textContent).not.toContain('can no longer deliver');
+    expect(requiredElement(head(view), '.chip').textContent).toBe('Failed delivery');
+    expect(requiredElement(head(view), '.chip').className).toBe('chip chip-danger');
+  });
+
+  it('shows no outcome control on Delivered or Returned Orders, and no primary on an Out for delivery Order', async () => {
+    const delivered: Body = { ...outOf(), version: 4, status: 'DELIVERED',
+      history: [...outOf().history, entryOf('DELIVERED', 'rider.one', failedAt)] };
+    for (const [order, chip, className] of [[delivered, 'Delivered', 'chip chip-success'],
+      [returnedBy('mod.one'), 'Returned', 'chip'], [outOf(), 'Out for delivery', 'chip chip-brand']] as const) {
+      const { view } = await mount(server(order, () => Response.json({})));
+      expect(pageButtons(view)).toEqual([]);
+      expect([requiredElement(head(view), '.chip').textContent, requiredElement(head(view), '.chip').className]).toEqual([chip, className]);
+      await unmountAll();
+    }
+  });
+
+  it('asks which delivery person, preselecting the eligible assignee, and sends the chosen one', async () => {
+    const { view, requests } = await mount(server(failedOf(), () => Response.json(retriedBy(adminUser.username))));
+    await click(button(head(view), 'Arrange retry'));
+    const dialog = openDialog(view)!;
+    expect(requiredElement(dialog, 'h2').textContent).toBe('Send this order out again?');
+    expect(dialog.textContent).toContain('The parcel goes back out with the delivery person you choose.');
+    const select = requiredElement<HTMLSelectElement>(dialog, 'select');
+    expect(requiredElement(dialog, `label[for="${select.id}"]`).textContent).toBe('Delivery person');
+    expect([...select.options].map((option) => option.textContent)).toEqual(['Choose…', 'rider.one', 'rider.two']);
+    expect(select.value).toBe(riderOne);
+    await choose(view, 'rider.two');
+    await click(button(dialog, 'Send out again'));
+    expect(commands(requests)).toEqual([
+      { path: `${detailPath}/retry`, method: 'POST', body: `{"version":4,"deliveryPersonId":"${riderTwo}"}` }]);
+    expect(openDialog(view)).toBeNull();
+    expect(polite(view)).toBe('Order sent out again.');
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+    expect(pageButtons(view)).toEqual([]);
+    expect(requiredElement(head(view), '.chip').textContent).toBe('Out for delivery');
+    expect(history(view).slice(-3)).toEqual([
+      `Delivery failed · ${formatDateTime(failedAt)} · rider.one — “Nobody home\nCalled twice”`,
+      `Out for delivery · ${formatDateTime(retriedAt)} · ${adminUser.username}`,
+      `Delivery person changed to rider.two · ${formatDateTime(retriedAt)} · ${adminUser.username}`]);
+  });
+
+  it('warns about an assignee who can no longer deliver and does not preselect them', async () => {
+    const { view } = await mount(server(failedOf(false), () => Response.json({})));
+    expect(card(view)!.textContent).toContain('This person can no longer deliver. Choose someone else.');
+    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return']);
+    await click(button(head(view), 'Arrange retry'));
+    expect(requiredElement<HTMLSelectElement>(openDialog(view)!, 'select').value).toBe('');
+  });
+
+  it('sends Back and Escape nothing and returns focus to the button that opened the dialog', async () => {
+    const { view, requests } = await mount(server(failedOf(), () => Response.json({})));
+    for (const name of ['Arrange retry', 'Record return']) {
+      await click(button(head(view), name));
+      await click(button(openDialog(view)!, 'Back'));
+      expect(openDialog(view)).toBeNull();
+      expect(document.activeElement).toBe(button(head(view), name));
+      await click(button(head(view), name));
+      await act(async () => { openDialog(view)!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+      await settle();
+      expect(document.activeElement).toBe(button(head(view), name));
+    }
+    expect(commands(requests)).toEqual([]);
+  });
+
+  it('records the return after a warning with no field, once, and announces it', async () => {
+    const answer = deferred<Response>();
+    const { view, requests } = await mount(server(failedOf(), () => answer.promise));
+    await click(button(head(view), 'Record return'));
+    const dialog = openDialog(view)!;
+    expect(requiredElement(dialog, 'h2').textContent).toBe('Record parcel returned?');
+    expect(dialog.textContent).toContain(
+      'Only record this when the parcel is physically back at the store. It does not refund money or restock products.');
+    expect(dialog.querySelectorAll('input, textarea, select')).toHaveLength(0);
+    expect(requests.some((request) => request.path === peoplePath)).toBe(false);
+    const confirm = button(dialog, 'Record return');
+    await act(async () => { confirm.click(); confirm.click(); });
+    expect(confirm.disabled).toBe(true);
+    await act(async () => answer.resolve(Response.json(returnedBy(adminUser.username))));
+    await settle();
+    expect(commands(requests)).toEqual([{ path: `${detailPath}/returned`, method: 'POST', body: '{"version":4}' }]);
+    expect(polite(view)).toBe('Return recorded.');
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+    expect(pageButtons(view)).toEqual([]);
+    expect(history(view).at(-1)).toBe(`Returned · ${formatDateTime(retriedAt)} · ${adminUser.username}`);
+  });
+
+  it.each([
+    ['retry', async (view: HTMLElement) => { await click(button(head(view), 'Arrange retry')); await click(button(openDialog(view)!, 'Send out again')); },
+      (actor: string) => retriedBy(actor, 'rider.one')],
+    ['return', async (view: HTMLElement) => { await click(button(head(view), 'Record return')); await click(button(openDialog(view)!, 'Record return')); },
+      returnedBy],
+  ])('reloads after a %s 409 or lost answer and judges by the reloaded History', async (_, run, after) => {
+    const failed = failedOf();
+    const stalled = await mount(server(failed, () => apiErrorResponse(409, 'STALE_UPDATE'), () => after('mod.one')));
+    await run(stalled.view);
+    expect(requiredElement(stalled.view, '[role="alert"]').textContent).toBe(stale);
+    await unmountAll();
+    for (const [reloaded, copy] of [[() => after(adminUser.username), 'Your change went through.'], [() => after('mod.one'), stale],
+      [() => failed, 'The request could not be completed.']] as const) {
+      const { view, requests } = await mount(server(failed, () => Promise.reject(new TypeError('network')), reloaded));
+      await run(view);
+      expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
+      expect(commands(requests)).toHaveLength(1);
+      await unmountAll();
+    }
+  });
+});
+
+describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', () => {
+  it('shows the warning and the secondary action only while Out for delivery with an ineligible assignee', async () => {
+    const { view } = await mount(server(outOf(false), () => Response.json({})));
+    expect(card(view)!.textContent).toContain('This person can no longer deliver.');
+    expect(card(view)!.textContent).not.toContain('Choose someone else');
+    expect(button(card(view)!, 'Record failed attempt').className).toBe('btn btn-secondary');
+    expect(pageButtons(view)).toEqual(['Record failed attempt']);
+    expect(head(view).querySelector('button')).toBeNull();
+    await unmountAll();
+    const eligible = await mount(server(outOf(true), () => Response.json({})));
+    expect(card(eligible.view)!.textContent).toBe('Delivery personrider.one');
+    expect(pageButtons(eligible.view)).toEqual([]);
+  });
+
+  it('asks for a note with the hint, refuses an invalid one inline without a request, and records a valid one', async () => {
+    const { view, requests } = await mount(server(outOf(false), () => Response.json(failedByStaff(adminUser.username))));
+    await click(button(card(view)!, 'Record failed attempt'));
+    const dialog = openDialog(view)!;
+    expect(dialog.textContent).toContain('The next delivery person sees this note.');
+    // The dialog keeps describing itself with the hint, so the warning is still announced while the field shows an error.
+    const hint = () => document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(hint()).toBe('The next delivery person sees this note.');
+    const area = requiredElement<HTMLTextAreaElement>(dialog, 'textarea');
+    expect(area.maxLength).toBe(500);
+    expect(requiredElement(dialog, `label[for="${area.id}"]`).textContent).toBe('Short note for the team');
+    await click(button(dialog, 'Record failed attempt'));
+    const error = requiredElement(dialog, '.field-error');
+    expect(error.textContent).toBe('Write a short note.');
+    expect(area.getAttribute('aria-describedby')).toBe(error.id);
+    expect(hint()).toBe('The next delivery person sees this note.');
+    expect(commands(requests)).toEqual([]);
+    expect(openDialog(view)).toBe(dialog);
+    await setText(area, ' Phone off ');
+    await click(button(dialog, 'Record failed attempt'));
+    expect(commands(requests)).toEqual([{ path: `${detailPath}/failed`, method: 'POST', body: '{"version":3,"note":"Phone off"}' }]);
+    expect(openDialog(view)).toBeNull();
+    expect(polite(view)).toBe('Failed attempt recorded.');
+    expect(document.activeElement).toBe(requiredElement(view, 'h1'));
+    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return']);
+    expect(card(view)!.textContent).toContain(`Last attempt failed · ${formatDateTime(failedAt)} · “Phone off”`);
+  });
+
+  it('keeps the dialog open with the note after a 400, and returns focus to the button on Back', async () => {
+    const { view } = await mount(server(outOf(false), () => apiErrorResponse(400, 'INVALID_REQUEST')));
+    await click(button(card(view)!, 'Record failed attempt'));
+    await setText(requiredElement<HTMLTextAreaElement>(openDialog(view)!, 'textarea'), 'Phone off');
+    await click(button(openDialog(view)!, 'Record failed attempt'));
+    expect(requiredElement<HTMLTextAreaElement>(openDialog(view)!, 'textarea').value).toBe('Phone off');
+    expect(requiredElement(openDialog(view)!, '.field-error').textContent).toBe('Check the note and try again.');
+    await click(button(openDialog(view)!, 'Back'));
+    expect(document.activeElement).toBe(button(card(view)!, 'Record failed attempt'));
+  });
+
+  it.each([
+    ['went through when this user recorded it', () => failedByStaff(adminUser.username), 'Your change went through.'],
+    ['changed when another user recorded it', () => failedByStaff('mod.one'), stale],
+    ['failed when the Order is unchanged', () => outOf(false), 'The request could not be completed.'],
+  ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy) => {
+    const { view, requests } = await mount(server(outOf(false), () => Promise.reject(new TypeError('network')), reloaded));
+    await click(button(card(view)!, 'Record failed attempt'));
+    await setText(requiredElement<HTMLTextAreaElement>(openDialog(view)!, 'textarea'), 'Phone off');
+    await click(button(openDialog(view)!, 'Record failed attempt'));
+    expect(commands(requests)).toHaveLength(1);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
+    expect(openDialog(view)).toBeNull();
   });
 });

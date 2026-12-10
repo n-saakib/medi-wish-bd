@@ -151,6 +151,7 @@ p { margin: 0 0 .75rem; }
 .timeline li:last-child::after { display: none; }
 .timeline li.is-muted::before { background: var(--line-strong); }
 .timeline time, .timeline li > span { display: block; font-size: .78rem; color: var(--muted); }
+.timeline time { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Alerts: every alert carries an icon and text, never color alone */
 .alert { display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--radius-s); border: 1px solid; font-size: .92rem; }
@@ -466,3 +467,16 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .btn-danger-outline:hover { border-color: var(--danger); background: var(--danger-50); }
 .chip-danger { background: var(--danger-50); color: var(--danger); border-color: #f4c3be; }
 .review-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Ticket 41: the customer progress tracker (agent-docs/ui-design/order-detail.html). */
+.progress { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; position: relative; list-style: none; margin: 0; padding: 0; }
+.progress-step { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; font-size: .8rem; color: var(--muted); position: relative; }
+.progress-step::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 3px; background: var(--line); z-index: 0; }
+.progress-step:first-child::before { display: none; }
+.progress-step .dot { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--line); background: var(--surface); z-index: 1; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8rem; }
+.progress-step.is-done { color: var(--ink); }
+.progress-step.is-done .dot { background: var(--brand-600); border-color: var(--brand-600); color: #fff; }
+.progress-step.is-done::before, .progress-step.is-current::before { background: var(--brand-600); }
+.progress-step.is-current { color: var(--brand-700); font-weight: 600; }
+.progress-step.is-current .dot { border-color: var(--brand-600); color: var(--brand-600); box-shadow: 0 0 0 4px var(--brand-50); }
+@media (max-width: 600px) { .progress-step span.lbl { font-size: .7rem; } }

@@ -194,3 +194,13 @@ it('shows a rejected Order only as Cancelled, with no reason or approval wording
   expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
   expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
 });
+
+it('shows the three delivery outcomes as status text with no tracker in the list (Ticket 41 U-F2)', async () => {
+  const { view } = await mount(fromRoutes(orderRoutes([
+    { ...orderDetailBody(3), status: 'RETURNED' }, { ...orderDetailBody(2), status: 'FAILED_DELIVERY' },
+    { ...orderDetailBody(1), status: 'DELIVERED' },
+  ])));
+  expect([...view.querySelectorAll('tbody .chip')].map((chip) => [chip.textContent, chip.className])).toEqual([
+    ['Returned', 'chip chip-danger'], ['Delivery attempt failed', 'chip chip-warn'], ['Delivered', 'chip chip-success']]);
+  expect(view.querySelector('.progress')).toBeNull();
+});

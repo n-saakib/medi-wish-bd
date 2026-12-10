@@ -7,3 +7,5 @@ Ticket 32 R1, tagged `integration`, `regression` and `security`, with the real w
 Ticket 37 (V6): `settle()` counts unfanned `ORDER_REJECTED` events as open work too.
 
 Ticket 40 (IT-40-09): `settle()` counts unfanned `ORDER_OUT_FOR_DELIVERY` events as open work too.
+
+Ticket 41: the open-work event-type list adds the three outcome types.

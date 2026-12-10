@@ -141,8 +141,12 @@ class DispatchMigrationIT {
             insertAssignment(db, order, null, 2);
 
             insertOutbox(db, order, "'ORDER_OUT_FOR_DELIVERY'");
-            failure(db, () -> insertOutbox(db, order, "'ORDER_OUT_FOR_DELIVERY'"), "23505", "uk_outbox_events_order");
-            failure(db, () -> insertOutbox(db, order, "'ORDER_DELIVERED'"), "23514", "ck_outbox_events_type");
+            // Ticket 41 (041-delivery-outcomes): a retry repeats ORDER_OUT_FOR_DELIVERY and ORDER_DELIVERED is a type,
+            // so the once-per-Order rule is probed with ORDER_PLACED and the type check with an unknown type.
+            insertOutbox(db, order, "'ORDER_OUT_FOR_DELIVERY'");
+            insertOutbox(db, order, "'ORDER_PLACED'");
+            failure(db, () -> insertOutbox(db, order, "'ORDER_PLACED'"), "23505", "uk_outbox_events_order");
+            failure(db, () -> insertOutbox(db, order, "'ORDER_SHIPPED'"), "23514", "ck_outbox_events_type");
 
             String other = insertOrder(db, null, "CONFIRMED");
             UUID removable = user(db, "01700000002");
@@ -157,16 +161,19 @@ class DispatchMigrationIT {
 
     /**
      * Every {@code orders} row without the three dispatch columns (null on upgrade, asserted separately), then the
-     * lines, audit, review, outbox and user rows, and {@code order_assignments} when present.
+     * lines, review, outbox and user rows, the audit rows without Ticket 41's {@code note}, and
+     * {@code order_assignments} when present.
      */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(r) - 'delivery_person_user_id' "
                 + "- 'dispatched_contents_revision' - 'dispatched_at')::text FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
-        for (String table : List.of("order_lines", "order_status_changes", "order_reviews", "outbox_events",
-                "users")) {
+        for (String table : List.of("order_lines", "order_reviews", "outbox_events", "users")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
+        // Ticket 41's note column (null on upgrade) is left out, as the dispatch columns are.
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note')::text FROM order_status_changes r ORDER BY 1",
+                r -> "order_status_changes|" + r.getString(1)));
         if (db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
                 + "AND table_name = 'order_assignments'", Long.class, db.schema()) > 0) {
             rows.addAll(db.query("SELECT r::text FROM order_assignments r ORDER BY 1",

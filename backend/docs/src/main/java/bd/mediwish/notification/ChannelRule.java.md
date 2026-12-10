@@ -7,3 +7,5 @@ Source: [`src/main/java/bd/mediwish/notification/ChannelRule.java`](../../../../
 Ticket 37 (D9): `ORDER_REJECTED` shares the `ORDER_PLACED` branch: SMS to the delivery mobile always, email only when the account has an email (a guest's checkout email is not used).
 
 Ticket 40: `ORDER_OUT_FOR_DELIVERY` uses the `ORDER_PLACED` channels (SMS always, email when the owning account has one).
+
+Ticket 41 (OD1) routes `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED` like `ORDER_PLACED`: SMS always, email when the owning account has an address. Covered by `ChannelRuleTest`.

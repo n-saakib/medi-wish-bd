@@ -7,7 +7,8 @@ import static bd.mediwish.notification.NotificationChannel.SMS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 26 U-N7, Ticket 34 U-B4, Ticket 37 U-B5 and Ticket 40: channels per event; no preference is consulted.
+ * Ticket 26 U-N7, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40 and Ticket 41 U-B8: channels per event; no preference is
+ * consulted.
  */
 class ChannelRuleTest {
     // U-N7
@@ -39,6 +40,16 @@ class ChannelRuleTest {
         assertThat(ChannelRule.channels(NotificationEventType.ORDER_OUT_FOR_DELIVERY, false)).containsExactly(SMS);
     }
 
+    // Ticket 41 U-B8 (OD1)
+    @Test
+    void theDeliveryOutcomeNoticesUseTheOrderPlacedChannels() {
+        for (var type : new NotificationEventType[] {NotificationEventType.ORDER_DELIVERED,
+                NotificationEventType.ORDER_DELIVERY_FAILED, NotificationEventType.ORDER_RETURNED}) {
+            assertThat(ChannelRule.channels(type, false)).as(type.name()).containsExactly(SMS);
+            assertThat(ChannelRule.channels(type, true)).as(type.name()).containsExactly(SMS, EMAIL);
+        }
+    }
+
     // U-B4
     @Test
     void anOrderConfirmationIsEmailOnly() {
@@ -56,7 +67,8 @@ class ChannelRuleTest {
                 case ORDER_PLACED -> new boolean[] {false, true};   // every placed Order, guest or account
                 case ORDER_CONFIRMED -> new boolean[] {true};       // only an account Order whose customer has an email
                 case ORDER_REJECTED -> new boolean[] {false, true}; // every rejected Order, guest or account
-                case ORDER_OUT_FOR_DELIVERY -> new boolean[] {false, true}; // every picked-up Order
+                case ORDER_OUT_FOR_DELIVERY -> new boolean[] {false, true}; // every pickup and retry
+                case ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED -> new boolean[] {false, true}; // Ticket 41
             };
             for (boolean ownerHasEmail : written) {
                 assertThat(ChannelRule.channels(type, ownerHasEmail)).as(type + " " + ownerHasEmail).isNotEmpty();

@@ -50,8 +50,8 @@ const example = {
   delivery: { recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka' },
   guestAccess: { credentialVersion: 1 },
   history: [
-    { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null },
-    { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m' },
+    { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null, note: null },
+    { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m', note: null },
   ],
   reviews: [] as unknown[],
   deliveryPerson: null as unknown,
@@ -133,11 +133,13 @@ describe('contract', () => {
   });
 
   it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
-    expect(queueFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL']);
-    expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY']);
+    expect(queueFilters)
+      .toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL']);
+    expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY']);
     expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
     expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
-    expect(Object.keys(staffOrdersCopy.tabs)).toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'MESSAGES', 'ALL']);
+    expect(Object.keys(staffOrdersCopy.tabs))
+      .toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'MESSAGES', 'ALL']);
     expect(staffOrdersCopy.tabs.READY_FOR_DELIVERY).toBe('Ready');
     expect(staffOrdersCopy.status.READY_FOR_DELIVERY).toBe('Ready for delivery');
     expect(staffOrdersCopy.status.OUT_FOR_DELIVERY).toBe('Out for delivery');
@@ -325,7 +327,7 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
   const rejection = {
     decision: 'REJECTED', contentsRevision: 1, at: '2026-12-08T05:20:00Z', actor: 'admin.a', reason: 'Out of stock locally.',
   };
-  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: rejection.actor };
+  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: rejection.actor, note: null };
   const cancelledStored: StoredOrder = { ...stored, status: 'CANCELLED' };
   const plainStored: StoredOrder = { ...placedStored, lines: [{ ...stored.lines[0], requireValidation: false }] };
   const plainLine = { ...example.lines[0], requiresReview: false };
@@ -410,8 +412,8 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
 describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
   const confirmed = example.history[1];
   const readyAt = '2026-12-08T06:00:00.000001Z';
-  const readyEntry = { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'moderator.m' };
-  const outEntry = { status: 'OUT_FOR_DELIVERY', at: '2026-12-08T07:00:00Z', actor: 'dp.one' };
+  const readyEntry = { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'moderator.m', note: null };
+  const outEntry = { status: 'OUT_FOR_DELIVERY', at: '2026-12-08T07:00:00Z', actor: 'dp.one', note: null };
   const first = { deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' };
   const second = { deliveryPerson: 'dp.two', at: '2026-12-08T06:30:00Z', actor: 'admin.a' };
   const plainStored = (status: string): StoredOrder => ({ ...stored, status,
@@ -428,7 +430,7 @@ describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
     const out = ready({ status: 'OUT_FOR_DELIVERY', version: 3, history: [example.history[0], confirmed, readyEntry, outEntry] });
     expect(expectStaffOrderDetail(out, plainStored('OUT_FOR_DELIVERY')).status).toBe('OUT_FOR_DELIVERY');
     const cancelledReady = ready({ status: 'CANCELLED', version: 3, deliveryPerson: { username: 'dp.one', eligible: true },
-      history: [example.history[0], confirmed, readyEntry, { status: 'CANCELLED', at: '2026-12-08T06:40:00Z', actor: 'admin.a' }] });
+      history: [example.history[0], confirmed, readyEntry, { status: 'CANCELLED', at: '2026-12-08T06:40:00Z', actor: 'admin.a', note: null }] });
     expect(() => expectStaffOrderDetail(cancelledReady, plainStored('CANCELLED'))).not.toThrow();
   });
 
@@ -467,7 +469,81 @@ describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
     }
     expect(() => expectStaffOrderDetail(ready({ status: 'OUT_FOR_DELIVERY', version: 3,
       history: [example.history[0], confirmed, readyEntry, outEntry, { status: 'CANCELLED', at: '2026-12-08T08:00:00Z',
-        actor: 'admin.a' }] }), plainStored('OUT_FOR_DELIVERY')), 'a cancellation after pickup').toThrow();
+        actor: 'admin.a', note: null }] }), plainStored('OUT_FOR_DELIVERY')), 'a cancellation after pickup').toThrow();
+  });
+});
+
+describe('Ticket 41: delivery outcomes in the staff projection', () => {
+  const confirmed = example.history[1];
+  const readyAt = '2026-12-08T06:00:00.000001Z';
+  const retryAt = '2026-12-08T09:00:00Z';
+  const entry = (status: string, at: string, actor: string, note: string | null = null) => ({ status, at, actor, note });
+  const readyEntry = entry('READY_FOR_DELIVERY', readyAt, 'moderator.m');
+  const outEntry = entry('OUT_FOR_DELIVERY', '2026-12-08T07:00:00Z', 'dp.one');
+  const failedEntry = entry('FAILED_DELIVERY', '2026-12-08T08:00:00Z', 'dp.one', 'Nobody answered the door.');
+  const retryEntry = entry('OUT_FOR_DELIVERY', retryAt, 'moderator.m');
+  const first = { deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' };
+  const retried = { deliveryPerson: 'dp.two', at: retryAt, actor: 'moderator.m' };
+  const plainLine = { ...example.lines[0], requiresReview: false };
+  const plainStored = (status: string): StoredOrder => ({ ...stored, status,
+    lines: [{ ...stored.lines[0], requireValidation: false }] });
+  const base = [example.history[0], confirmed, readyEntry, outEntry];
+  const outcome = (status: string, history: unknown[], version: number, overrides: Record<string, unknown> = {}) =>
+    detail({ status, review: 'NOT_REQUIRED', version, lines: [plainLine], history,
+      deliveryPerson: { username: 'dp.one', eligible: true }, assignments: [first], ...overrides });
+
+  it('accepts Delivered, Failed, a retry and Returned with the derived version', () => {
+    const delivered = outcome('DELIVERED', [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one')], 4);
+    expect(expectStaffOrderDetail(delivered, plainStored('DELIVERED')).status).toBe('DELIVERED');
+    const failed = outcome('FAILED_DELIVERY', [...base, failedEntry], 4);
+    expect(expectStaffOrderDetail(failed, plainStored('FAILED_DELIVERY')).history.at(-1)?.note).toBe('Nobody answered the door.');
+    const retriedOut = outcome('OUT_FOR_DELIVERY', [...base, failedEntry, retryEntry], 5,
+      { deliveryPerson: { username: 'dp.two', eligible: true }, assignments: [first, retried] });
+    expect(() => expectStaffOrderDetail(retriedOut, plainStored('OUT_FOR_DELIVERY'))).not.toThrow();
+    const returned = outcome('RETURNED', [...base, failedEntry, entry('RETURNED', '2026-12-08T10:00:00Z', 'admin.a')], 5);
+    expect(() => expectStaffOrderDetail(returned, plainStored('RETURNED'))).not.toThrow();
+    // A retry to the same person writes no assignment here, and one more version only through its transition.
+    const sameRetry = outcome('OUT_FOR_DELIVERY', [...base, failedEntry, retryEntry], 5);
+    expect(() => expectStaffOrderDetail(sameRetry, plainStored('OUT_FOR_DELIVERY'))).not.toThrow();
+  });
+
+  it('refuses a note off a Failed entry, a bad note, a final status that moves on and a cancellation after pickup', () => {
+    const cases: [string, unknown, string][] = [
+      ['no note on a Failed entry', outcome('FAILED_DELIVERY', [...base, { ...failedEntry, note: null }], 4), 'FAILED_DELIVERY'],
+      ['a blank note', outcome('FAILED_DELIVERY', [...base, { ...failedEntry, note: '  ' }], 4), 'FAILED_DELIVERY'],
+      ['a 501-character note', outcome('FAILED_DELIVERY', [...base, { ...failedEntry, note: 'a'.repeat(501) }], 4), 'FAILED_DELIVERY'],
+      ['a note on a Delivered entry', outcome('DELIVERED', [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one', 'x')], 4), 'DELIVERED'],
+      ['a missing note key', outcome('DELIVERED', [...base, { status: 'DELIVERED', at: '2026-12-08T08:00:00Z', actor: 'dp.one' }], 4), 'DELIVERED'],
+      ['Delivered then Failed', outcome('FAILED_DELIVERY', [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one'),
+        { ...failedEntry, at: '2026-12-08T08:30:00Z' }], 5), 'FAILED_DELIVERY'],
+      ['Returned then Out', outcome('OUT_FOR_DELIVERY', [...base, failedEntry, entry('RETURNED', '2026-12-08T09:00:00Z', 'admin.a'),
+        { ...retryEntry, at: '2026-12-08T10:00:00Z' }], 6), 'OUT_FOR_DELIVERY'],
+      ['Failed without Out', outcome('FAILED_DELIVERY', [example.history[0], confirmed, readyEntry, failedEntry], 3), 'FAILED_DELIVERY'],
+      ['Delivered from Failed', outcome('DELIVERED', [...base, failedEntry, entry('DELIVERED', '2026-12-08T09:00:00Z', 'dp.one')], 5), 'DELIVERED'],
+      ['a version that skips the failure', outcome('FAILED_DELIVERY', [...base, failedEntry], 3), 'FAILED_DELIVERY'],
+      ['no assignee on a Delivered Order', outcome('DELIVERED', [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one')], 4,
+        { deliveryPerson: null }), 'DELIVERED'],
+    ];
+    for (const [what, body, status] of cases) {
+      expect(() => expectStaffOrderDetail(body, plainStored(status)), what).toThrow();
+    }
+  });
+
+  it('sorts the Failed delivery queue like Placed, oldest first', () => {
+    const older = item({ status: 'FAILED_DELIVERY', placedAt: '2026-12-08T04:00:00Z', id: idA });
+    const newer = item({ status: 'FAILED_DELIVERY', placedAt: '2026-12-08T05:00:00Z', id: idB });
+    expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'FAILED_DELIVERY' })).not.toThrow();
+    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'FAILED_DELIVERY' })).toThrow();
+    expect(() => expectQueuePage(queue([item({ status: 'OUT_FOR_DELIVERY' })]), { page: 0, status: 'FAILED_DELIVERY' })).toThrow();
+  });
+
+  it('words the Failed delivery tab, its caption and empty state and the three statuses', () => {
+    expect(staffOrdersCopy.tabs.FAILED_DELIVERY).toBe('Failed delivery');
+    expect(staffOrdersCopy.caption.FAILED_DELIVERY).toBe('Orders whose delivery failed, oldest order first');
+    expect(staffOrdersCopy.empty.FAILED_DELIVERY).toBe('No failed deliveries.');
+    expect([staffOrdersCopy.status.DELIVERED, staffOrdersCopy.status.FAILED_DELIVERY, staffOrdersCopy.status.RETURNED])
+      .toEqual(['Delivered', 'Failed delivery', 'Returned']);
+    expect(historyEntryKeys).toEqual(['actor', 'at', 'note', 'status']);
   });
 });
 

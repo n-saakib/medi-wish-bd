@@ -12,11 +12,12 @@ import {
   orderIdOf, placeAccountOrderThroughApi, placeGuestOrderThroughApi, placementResponseWhere, ready, recipientOf,
   seedDiscountedProduct, storedOrders, syntheticRecipient,
 } from './checkoutSupport';
+import { expectTracker } from './deliveryOutcomeSupport';
 import { allDiscounts, discountApi } from './discountSupport';
 import {
   detailResponseWhere, detailUi, expectDetailResponse, expectHistoryResponse, expectSame, historyApi, historyPageSize,
   historyResponseWhere, historyUi, openOrdersFromAccount, orderHistoryCopy, orderHistoryRoutes, orderSnapshot,
-  seedAccountOrders, type OrderSnapshot,
+  seedAccountOrders, type CustomerOrderStatus, type OrderSnapshot,
 } from './orderHistorySupport';
 import { guestPromptLink, guestTrackingCopy, guestTrackingRoutes } from './guestTrackingSupport';
 import { ProfileApi, syntheticFullName, syntheticMobile, urlScanText } from './profileSupport';
@@ -353,10 +354,10 @@ test.describe('E2E-33-03 details keep the original snapshot', () => {
         await expect(details.disclosure).toContainText(formatDateTime(placedAt));
       });
 
-      await test.step('the details offer no action, saving row or progress tracker; the list row agrees', async () => {
+      await test.step('the details offer no action or saving row, only the read-only Ticket 41 tracker; the list row agrees', async () => {
         await expect(details.main.getByRole('button'), 'no button on the details').toHaveCount(0);
         await expect(details.main).not.toContainText(/cancel|refund|payment|originally ৳/i);
-        await expect(details.main.locator('[role="progressbar"], .progress, .steps, .stepper')).toHaveCount(0);
+        await expectTracker(page, stored.status as CustomerOrderStatus);
         await expect(details.totals).not.toContainText(/save/i);
         await details.backLink.click();
         await expect(page).toHaveURL(orderHistoryRoutes.listPage);

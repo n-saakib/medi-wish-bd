@@ -527,9 +527,18 @@ erDiagram
 - `ck_orders_status` admits `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`; `ck_order_status_changes_transition` admits `CONFIRMED → READY_FOR_DELIVERY`, `READY_FOR_DELIVERY → OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY → CANCELLED`; `ck_outbox_events_type` admits `ORDER_OUT_FOR_DELIVERY`.
 - Eligibility is never stored; it is read from `users` and `user_roles`. Additive only; rollback is a forward fix.
 
+## Ticket 41 delivery outcomes
+
+Changeset `041-delivery-outcomes` (after `040-dispatch`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `ck_orders_status` admits `FAILED_DELIVERY`, `DELIVERED`, `RETURNED`; `ck_orders_assignee` and `ck_orders_dispatch` require the assignee and the dispatched snapshot in Out and the three new statuses; `ix_orders_delivery_person` keeps its Ready/Out predicate.
+- `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note`: present exactly on `FAILED_DELIVERY` changes and never blank. `ck_order_status_changes_transition` admits Ticket 40's six pairs plus `OUT → DELIVERED`, `OUT → FAILED_DELIVERY`, `FAILED_DELIVERY → OUT`, `FAILED_DELIVERY → RETURNED`.
+- `ck_outbox_events_type` admits the three outcome types. The `uk_outbox_events_order` constraint becomes a partial unique index on `(order_id, event_type)` excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, which repeat with retries; `ix_outbox_events_order (order_id)` keeps per-Order reads indexed.
+- Existing rows are unchanged (`note` null). Rollback is a forward fix.
+
 ## Ticket 52 notification follow-up
 
-Changeset `052-notification-follow-up` (appended after `040-dispatch`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+Changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
 
 - `notification_deliveries` gains nullable `followed_up_at` and `followed_up_by` (FK to `users`, `ON DELETE SET NULL`) and `ck_notification_deliveries_follow_up` (a who implies a when). `followed_up_at` alone marks a `FAILED` or `UNKNOWN` delivery as followed up; the columns are the audit record of "Mark followed up".
 - No new index: the per-Order read and the failed-list `EXISTS` probe use `uk_outbox_events_order` and `uk_notification_deliveries_event_channel`. Final performance at volume is Ticket 59's.

@@ -306,7 +306,7 @@ export function staffOrderBody(index: number) {
     payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt,
     lines: [{ name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
       unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
-    summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null }],
+    summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null, note: null as string | null }],
     reviews: [] as { decision: string; contentsRevision: number; at: string; actor: string | null; reason: string | null }[],
     deliveryPerson: null as { username: string; eligible: boolean } | null,
     assignments: [] as { deliveryPerson: string | null; at: string; actor: string | null }[],
@@ -314,14 +314,15 @@ export function staffOrderBody(index: number) {
 }
 
 /**
- * A synthetic Ticket 40 delivery item (§4.4): a Ready Order whose pickup is allowed; `index` makes the id and Tracking
- * Number unique.
+ * A synthetic delivery item (Ticket 40 §4.4, Ticket 41 §4.2): a Ready Order whose pickup is allowed and that has no
+ * previous failed attempt; `index` makes the id and Tracking Number unique.
  */
 export function deliveryOrderBody(index: number) {
   const { id, trackingNumber, delivery } = orderDetailBody(index);
   return {
     id, trackingNumber, version: 2, status: 'READY_FOR_DELIVERY', pickupAllowed: true, ...delivery,
     lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2 }], cashToCollect: '71.25',
+    previousAttempt: null as { at: string; note: string } | null,
   };
 }
 

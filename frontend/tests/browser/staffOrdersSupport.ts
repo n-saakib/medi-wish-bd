@@ -39,19 +39,26 @@ export const staffQueuePageSize = 20;
 
 /**
  * The fulfillment statuses a queue item, a detail and a history entry may carry: Ticket 34's two, `CANCELLED`
- * (Ticket 37 D13: a rejection cancels the whole Order) and Ticket 40's `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`
- * (Ticket 40 D1). Not the queue filters: `?status=CANCELLED` and `?status=OUT_FOR_DELIVERY` stay invalid.
+ * (Ticket 37 D13: a rejection cancels the whole Order), Ticket 40's `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`
+ * (Ticket 40 D1) and Ticket 41's `FAILED_DELIVERY`, `DELIVERED` and `RETURNED` (Ticket 41 D1). Not the queue filters:
+ * `?status=CANCELLED`, `?status=OUT_FOR_DELIVERY`, `?status=DELIVERED` and `?status=RETURNED` stay invalid.
  */
-export const staffOrderStatuses = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED'] as const;
+export const staffOrderStatuses = [
+  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED', 'CANCELLED',
+] as const;
 export type StaffOrderStatus = typeof staffOrderStatuses[number];
-/** The `status` values the queue accepts: Ticket 34's two and Ticket 40's Ready tab (Ticket 40 plan 10.2, D19). */
-export const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY'] as const;
+/**
+ * The `status` values the queue accepts: Ticket 34's two, Ticket 40's Ready tab (Ticket 40 plan 10.2, D19) and Ticket
+ * 41's Failed delivery tab (Ticket 41 D18).
+ */
+export const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY'] as const;
 export type QueueStatusFilter = typeof queueStatusFilters[number];
 /**
  * The queue tabs (Ticket 37 V5, Ticket 40 10.2): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval
  * queue) `MESSAGES` (Ticket 52: `?messages=FAILED`, Orders with a failed customer message) or `ALL` (neither key). Split from `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
  */
-export const queueFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL'] as const;
+export const queueFilters =
+  ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL'] as const;
 export type QueueFilter = typeof queueFilters[number];
 /** The derived Manual Order Review states (Ticket 37 D2, D13). */
 export const reviewStates = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
@@ -66,17 +73,22 @@ export type OrderType = typeof orderTypes[number];
 
 /**
  * The English `staffOrders` strings of plan §7.2–7.3 and §13 as the specs read them, with Ticket 37's Review tab,
- * review chips, `Cancelled` status and history entries (Ticket 37 plan §7.1, §7.2, §7.4), and Ticket 40's Ready tab
- * and status chips (Ticket 40 plan 10.2, C15). Ticket 40's caption and empty texts are not worded by its plan; the
+ * review chips, `Cancelled` status and history entries (Ticket 37 plan §7.1, §7.2, §7.4), Ticket 40's Ready tab
+ * and status chips (Ticket 40 plan 10.2, C15) and Ticket 41's Failed delivery tab, three statuses and caption
+ * (Ticket 41 plan 10.2). Ticket 40's caption and empty texts are not worded by its plan; the
  * values here are the test-first proposal T3 aligns with (docs/ticket-40-e2e.md, Deviations).
  */
 export const staffOrdersCopy = {
   /** The `/staff` link and the queue heading. */
   ordersLink: 'Orders',
   title: 'Orders',
-  /** In page order (Ticket 37 §7.4: Review between Placed and Confirmed). */
+  /**
+   * In page order (Ticket 37 §7.4: Review between Placed and Confirmed; Ticket 41 10.2: Failed delivery after Ready;
+   * Ticket 52: Failed messages just before All).
+   */
   tabs: {
-    PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready', MESSAGES: 'Failed messages', ALL: 'All',
+    PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready',
+    FAILED_DELIVERY: 'Failed delivery', MESSAGES: 'Failed messages', ALL: 'All',
   },
   /**
    * `staffOrders.caption.REVIEW` (Ticket 37 §7.1) and Ticket 40's `staffOrders.caption.READY_FOR_DELIVERY` (newest
@@ -84,13 +96,15 @@ export const staffOrdersCopy = {
    */
   caption: {
     REVIEW: 'Orders waiting for review, oldest first', READY_FOR_DELIVERY: 'Orders ready for delivery, newest first',
+    /** Ticket 41 10.2: oldest first, like Placed and Review. */
+    FAILED_DELIVERY: 'Orders whose delivery failed, oldest order first',
     /** Ticket 52 (plan 7.1): the Failed messages tab. */
     MESSAGES: 'Orders with a customer message to follow up, newest first',
   },
   columns: ['Order', 'Type', 'Status', 'Review', 'Payment', 'Total'],
   status: {
     PLACED: 'Placed', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready for delivery', OUT_FOR_DELIVERY: 'Out for delivery',
-    CANCELLED: 'Cancelled',
+    FAILED_DELIVERY: 'Failed delivery', DELIVERED: 'Delivered', RETURNED: 'Returned', CANCELLED: 'Cancelled',
   },
   /** The queue's Review column; the detail shows no chip for `NOT_REQUIRED` (Ticket 37 §7.2). */
   review: { PENDING: 'Review pending', NOT_REQUIRED: 'Not needed', APPROVED: 'Approved', REJECTED: 'Rejected' },
@@ -101,7 +115,8 @@ export const staffOrdersCopy = {
   next: 'Next',
   empty: {
     PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', REVIEW: 'No orders waiting for review.',
-    READY_FOR_DELIVERY: 'No orders ready for delivery.', MESSAGES: 'No failed customer messages.', ALL: 'No orders yet.',
+    READY_FOR_DELIVERY: 'No orders ready for delivery.', FAILED_DELIVERY: 'No failed deliveries.',
+    MESSAGES: 'No failed customer messages.', ALL: 'No orders yet.',
   },
   retry: 'Try again',
   meta: (time: string) => `Placed ${time} · Cash on Delivery`,
@@ -149,14 +164,17 @@ export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'r
 export const staffSummaryKeys = detailSummaryKeys;
 export const staffDeliveryKeys = detailDeliveryKeys;
 export const paymentKeys = ['method', 'state'];
-export const historyEntryKeys = ['actor', 'at', 'status'];
+/** Ticket 41 (§4.3, D11): `note` follows `actor`; a string exactly for a `FAILED_DELIVERY` entry, else `null`. */
+export const historyEntryKeys = ['actor', 'at', 'note', 'status'];
 /** One `reviews` entry of the detail (Ticket 37 §4.3, D13). */
 export const reviewEntryKeys = ['actor', 'at', 'contentsRevision', 'decision', 'reason'];
 /** Ticket 40 (§4.3, D19): the detail's `deliveryPerson` when assigned, and one `assignments` entry. */
 export const deliveryPersonKeys = ['eligible', 'username'];
 export const assignmentEntryKeys = ['actor', 'at', 'deliveryPerson'];
-/** The statuses that hold an assignee (Ticket 40 `ck_orders_assignee`). */
-export const assignedStatuses: readonly StaffOrderStatus[] = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'];
+/** The statuses that hold an assignee (Ticket 40 `ck_orders_assignee`, widened by Ticket 41 D9). */
+export const assignedStatuses: readonly StaffOrderStatus[] = [
+  'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED',
+];
 
 /**
  * Keys that never leave the server in the staff projection (D3), at any depth: Ticket 33's `forbiddenOrderKeys`
@@ -177,7 +195,7 @@ export type StaffLine = {
   name: string; genericName: string | null; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string;
   requiresReview: boolean;
 };
-export type HistoryEntry = { status: StaffOrderStatus; at: string; actor: string | null };
+export type HistoryEntry = { status: StaffOrderStatus; at: string; actor: string | null; note: string | null };
 export type ReviewEntry = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
 };
@@ -224,7 +242,7 @@ function expectNoForbiddenKeys(body: unknown): void {
 }
 
 /** An ISO-8601 UTC instant (`Z`), as plan §4.1 fixes. */
-function expectInstant(value: unknown, what: string): void {
+export function expectInstant(value: unknown, what: string): void {
   expect(typeof value === 'string' && value.length <= 40 && /Z$/.test(value) && !Number.isNaN(Date.parse(value)),
     `${what} is a UTC instant`).toBe(true);
 }
@@ -235,8 +253,9 @@ function expectInstant(value: unknown, what: string): void {
  * a lower-case UUID, a Tracking Number, known enums, `COD`, a UTC instant and a money total; for a status tab every
  * item has that status, and for the Review tab (Ticket 37 D12, Ticket 40 D6) every item is `PLACED`, `CONFIRMED` or
  * `READY_FOR_DELIVERY` with review `PENDING`. Sort (D10): Placed and Review `placedAt` ascending with ids ascending on
- * equal `placedAt` strings; Confirmed, Ready (Ticket 40 10.2), Failed messages (Ticket 52, any status) and All descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or
- * 6 fraction digits), ids only on equal strings. No internal key. Pure.
+ * equal `placedAt` strings; Confirmed, Ready (Ticket 40 10.2), Failed messages (Ticket 52, any status) and All
+ * descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or 6 fraction
+ * digits), ids only on equal strings; Failed delivery (Ticket 41 D18) sorts like Placed. No internal key. Pure.
  */
 export function expectQueuePage(body: unknown, options: { page: number; status: QueueFilter }): QueuePage {
   expectKeys(body, queuePageKeys, 'queue page');
@@ -247,7 +266,7 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
   expect(Array.isArray(view.items), 'items is an array').toBe(true);
   const expectedCount = Math.max(0, Math.min(staffQueuePageSize, view.totalItems - view.page * staffQueuePageSize));
   expect(view.items.length, 'the item count of this page of totalItems').toBe(expectedCount);
-  const ascending = options.status === 'PLACED' || options.status === 'REVIEW';
+  const ascending = options.status === 'PLACED' || options.status === 'REVIEW' || options.status === 'FAILED_DELIVERY';
   for (const [index, item] of view.items.entries()) {
     expectKeys(item, queueItemKeys, `item ${index}`);
     expect(lowerUuid.test(item.id), `item ${index} id is a lower-case UUID`).toBe(true);
@@ -284,6 +303,21 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
  * Ticket 40 D6 to `READY_FOR_DELIVERY` (approve and reject stay allowed until pickup).
  */
 export const reviewableStatuses: readonly StaffOrderStatus[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY'];
+
+/**
+ * The status changes an Order may make (Ticket 41 D1 on top of Tickets 34, 37 and 40): a cancellation only before
+ * pickup, a retry (Failed to Out) any number of times, Delivered and Returned final.
+ */
+const nextStatuses: Record<StaffOrderStatus, readonly StaffOrderStatus[]> = {
+  PLACED: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['READY_FOR_DELIVERY', 'CANCELLED'],
+  READY_FOR_DELIVERY: ['OUT_FOR_DELIVERY', 'CANCELLED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'FAILED_DELIVERY'],
+  FAILED_DELIVERY: ['OUT_FOR_DELIVERY', 'RETURNED'],
+  DELIVERED: [],
+  RETURNED: [],
+  CANCELLED: [],
+};
 
 /** What `expectStaffOrderDetail` pins beyond the stored snapshot. */
 export type DetailExpectation = {
@@ -335,8 +369,8 @@ function isReviewEntry(value: unknown): boolean {
  * UTF-16 code units, not blank); `REJECTED` exactly when a rejection is recorded, which is then the last entry and
  * matches the `CANCELLED` history entry's time and actor (Ticket 37 D8); `APPROVED` only with an approval and no
  * rejection; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement (`actor` null, `at` =
- * `placedAt`), then `CONFIRMED`, `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY` in order or a final `CANCELLED` before
- * pickup, as the status says; `version` as
+ * `placedAt`), then the transitions of `nextStatuses` (Ticket 41: Out, Failed and retries, Delivered or Returned
+ * final; a `note` exactly on a Failed entry), as the status says; `version` as
  * `expected.version` (default in `DetailExpectation`); and `guestAccess` (Ticket 45): null for an account Order,
  * exactly `{credentialVersion}` (integer from 1) for a guest Order. No internal key. Pure.
  */
@@ -393,20 +427,23 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
     expectInstant(entry.at, `history ${index} at`);
     expect(entry.actor === null || (typeof entry.actor === 'string' && entry.actor.length > 0), `history ${index} actor`)
       .toBe(true);
+    // Ticket 41 D11: a note exactly on a Failed delivery entry, 1-500 UTF-16 units, not blank.
+    if (entry.status === 'FAILED_DELIVERY') {
+      expect(typeof entry.note === 'string' && entry.note.trim() !== '' && entry.note.length <= 500,
+        `history ${index} carries a note of 1-500 characters`).toBe(true);
+    } else {
+      expect(entry.note, `history ${index} carries no note`).toBeNull();
+    }
   }
-  expect(detail.history[0], 'the placement entry').toEqual({ status: 'PLACED', at: detail.placedAt, actor: null });
+  expect(detail.history[0], 'the placement entry').toEqual({ status: 'PLACED', at: detail.placedAt, actor: null, note: null });
   const transitions = detail.history.slice(1);
   const statuses = transitions.map((entry) => entry.status);
-  const allowed: Record<StaffOrderStatus, string[][]> = {
-    PLACED: [[]],
-    CONFIRMED: [['CONFIRMED']],
-    READY_FOR_DELIVERY: [['CONFIRMED', 'READY_FOR_DELIVERY']],
-    OUT_FOR_DELIVERY: [['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY']],
-    CANCELLED: [['CANCELLED'], ['CONFIRMED', 'CANCELLED'], ['CONFIRMED', 'READY_FOR_DELIVERY', 'CANCELLED']],
-  };
-  expect(allowed[detail.status].some((path) => JSON.stringify(path) === JSON.stringify(statuses)),
-    'the transitions lead to the status (Placed → Confirmed → Ready → Out, or a final CANCELLED before pickup)')
-    .toBe(true);
+  let at: StaffOrderStatus = 'PLACED';
+  for (const [index, status] of statuses.entries()) {
+    expect(nextStatuses[at].includes(status), `transition ${index} (${at} to ${status}) is allowed`).toBe(true);
+    at = status;
+  }
+  expect(at, 'the transitions lead to the status').toBe(detail.status);
   for (const [index, entry] of transitions.entries()) {
     expect(Date.parse(entry.at) >= Date.parse(detail.placedAt), `transition ${index} is not before the placement`).toBe(true);
     if (index > 0) {
@@ -446,9 +483,12 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
 
   expect(Number.isInteger(detail.version) && detail.version >= 0, 'version is a non-negative integer').toBe(true);
   const cancelledWithoutRejection = statuses.includes('CANCELLED') && rejections.length === 0 ? 1 : 0;
-  const counted: string[] = ['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'];
+  const counted: string[] = ['CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED'];
+  // A change of person while Ready is its own version bump; an assignment made by a transition (Mark ready, a retry)
+  // shares that transition's instant and adds none.
+  const standalone = detail.assignments.filter((entry) => !transitions.some((transition) => transition.at === entry.at)).length;
   const derived = statuses.filter((status) => counted.includes(status)).length + detail.reviews.length
-    + cancelledWithoutRejection + Math.max(0, detail.assignments.length - 1);
+    + cancelledWithoutRejection + standalone;
   expect(detail.version, expected.version === undefined ? 'version counts the changes' : 'version is orders.version')
     .toBe(expected.version ?? derived);
   expectNoForbiddenKeys(body);
@@ -478,7 +518,7 @@ function expectAssignments(detail: StaffOrderDetail, transitions: HistoryEntry[]
   const ready = transitions.find((entry) => entry.status === 'READY_FOR_DELIVERY');
   expect(detail.assignments.length > 0, 'assignments exist exactly when the Order was marked ready').toBe(ready !== undefined);
   if (assignedStatuses.includes(detail.status)) {
-    expect(detail.deliveryPerson !== null, 'a Ready or Out-for-delivery Order has a delivery person').toBe(true);
+    expect(detail.deliveryPerson !== null, 'an Order from Ready to Returned has a delivery person').toBe(true);
   }
   if (detail.assignments.length === 0) {
     expect(detail.deliveryPerson, 'no delivery person before Mark ready').toBeNull();

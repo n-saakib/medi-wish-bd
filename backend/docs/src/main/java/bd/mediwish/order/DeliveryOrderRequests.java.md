@@ -9,3 +9,5 @@ Ticket 40 input parsing for the delivery routes (contract 4.5). Every refusal is
 - `pickupVersion(body)`: the Ticket 34 confirm body, exactly `{"version": n}` with 0 ≤ n ≤ 2^53−1.
 
 Covered by `DeliveryOrderRequestsTest`.
+
+Ticket 41: `deliveredVersion(body)` (exactly `version`, as pickup) and `failedBody(body)`, which returns the shared `StaffOrderRequests.Failed` (exactly `version` and `note`, the note under the T37-REASON rule). The outcome statuses are not list filters (`400`).

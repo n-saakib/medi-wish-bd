@@ -21,6 +21,8 @@ Ticket 37 (V6): `drain()` counts unfanned `ORDER_REJECTED` events as open work t
 
 Ticket 40 (IT-40-09): `drain()` counts unfanned `ORDER_OUT_FOR_DELIVERY` events as open work too.
 
+Ticket 41: the open-work event-type list adds the three outcome types; `eventDeliveries(tracking, eventType)` returns the deliveries per outbox row (oldest first, SMS first) for the repeatable types; `delivery(tracking, eventType, channel)` stays for once-per-Order types.
+
 Ticket 52 additions:
 
 - **Drive per event.** `driveToTerminal(tracking, eventType, channel, start)` through the `Driver` seam (`runOnce`, `delivery`, `calls`, `maxAttempts`, `backoff`), so the loop is unit-tested in [`NotificationTestApiTest`](NotificationTestApiTest.java.md); every call on the channel must carry the target's dedupe key (`assertOnlyTarget`). The `ORDER_PLACED` signature delegates here.

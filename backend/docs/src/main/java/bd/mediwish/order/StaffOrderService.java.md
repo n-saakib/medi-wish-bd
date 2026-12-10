@@ -28,6 +28,8 @@ Ticket 40:
 
 Covered by `StaffOrderServiceTest` and the `Dispatch*IT` classes.
 
+Ticket 41 `retry`, `returned` and `recordFailed` lock the Order and check status and version with `DispatchRules.fromFailed` / `staffFailed` first; only then (retry: the target; staff failed: the assignee) read the User `FOR SHARE` and refuse an ineligible target or an eligible assignee. A retry to another person writes one assignment row; each command writes one status row and one outbox row (`ORDER_OUT_FOR_DELIVERY`, `ORDER_RETURNED`, `ORDER_DELIVERY_FAILED`) at one instant; refusals are `409` with nothing written.
+
 Ticket 52:
 
 - `queue(status, reviewPending, failedMessages, page)` passes the failed-messages filter to the count and page in the same `REPEATABLE_READ` snapshot; past the end still skips the page query.

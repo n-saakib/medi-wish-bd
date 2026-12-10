@@ -28,6 +28,10 @@ The tabs are **Placed**, **Review**, **Confirmed**, **All**. Review lists pendin
 
 Tabs are Placed, Review, Confirmed, **Ready** (`READY_FOR_DELIVERY`, caption "Orders ready for delivery, newest first", empty "No orders ready for delivery.") and All. Ready and Out for delivery chips use `chip-brand`.
 
+## Ticket 41
+
+A **Failed delivery** tab (`FAILED_DELIVERY`) sits after **Ready** (before Ticket 52's **Failed messages** and **All**); caption "Orders whose delivery failed, oldest order first", empty "No failed deliveries.". Failed delivery and Cancelled chips are `chip-danger`, Delivered `chip-success`, Returned plain.
+
 ## Ticket 52
 
-The tab row is Placed, Review, Confirmed, Ready, **Failed messages**, All. Failed messages reads `?messages=FAILED&page=` (caption "Orders with a customer message to follow up, newest first"; empty "No failed customer messages."). Rows, pager, loading and failure with Try again are the other tabs'.
+The tab row is Placed, Review, Confirmed, Ready, Failed delivery, **Failed messages**, All. Failed messages reads `?messages=FAILED&page=` (caption "Orders with a customer message to follow up, newest first"; empty "No failed customer messages."). Rows, pager, loading and failure with Try again are the other tabs'.

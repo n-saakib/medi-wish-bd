@@ -61,3 +61,5 @@ Ticket 53: `monitoring.alert.subject` (`{0}` the Ticket 54 deployment identity `
 Ticket 37 adds `notification.ORDER_REJECTED.sms`, `.email.subject` and `.email.body` (Tracking Number `{0}`, reason `{1}`).
 
 Ticket 40: adds `notification.ORDER_OUT_FOR_DELIVERY.sms`, `.email.subject` and `.email.body` (`{0}` the Tracking Number, `{1}` the total in Taka to pay in cash). The SMS stays GSM-7 and within 160 characters for the largest total.
+
+Ticket 41 adds nine keys: SMS text, email subject and email body for `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED`, each with the Tracking Number only.

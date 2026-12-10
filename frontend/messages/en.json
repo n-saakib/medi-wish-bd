@@ -147,6 +147,9 @@
       "CONFIRMED": "Confirmed",
       "READY_FOR_DELIVERY": "Ready for delivery",
       "OUT_FOR_DELIVERY": "Out for delivery",
+      "FAILED_DELIVERY": "Failed delivery",
+      "DELIVERED": "Delivered",
+      "RETURNED": "Returned",
       "CANCELLED": "Cancelled"
     },
     "showing": "Showing {start}–{end} of {total}",
@@ -779,7 +782,20 @@
       "CONFIRMED": "Confirmed",
       "READY_FOR_DELIVERY": "Ready for delivery",
       "OUT_FOR_DELIVERY": "Out for delivery",
+      "FAILED_DELIVERY": "Delivery attempt failed",
+      "DELIVERED": "Delivered",
+      "RETURNED": "Returned",
       "CANCELLED": "Cancelled"
+    },
+    "progress": {
+      "label": "Progress",
+      "placed": "Placed",
+      "confirmed": "Confirmed",
+      "ready": "Ready",
+      "onTheWay": "On the way",
+      "delivered": "Delivered",
+      "done": "done",
+      "current": "current"
     },
     "detailTitle": "Order details",
     "backToOrders": "My orders",
@@ -829,6 +845,7 @@
       "REVIEW": "Review",
       "CONFIRMED": "Confirmed",
       "READY_FOR_DELIVERY": "Ready",
+      "FAILED_DELIVERY": "Failed delivery",
       "MESSAGES": "Failed messages",
       "ALL": "All"
     },
@@ -837,6 +854,7 @@
       "REVIEW": "Orders waiting for review, oldest first",
       "CONFIRMED": "Confirmed orders, newest first",
       "READY_FOR_DELIVERY": "Orders ready for delivery, newest first",
+      "FAILED_DELIVERY": "Orders whose delivery failed, oldest order first",
       "MESSAGES": "Orders with a customer message to follow up, newest first",
       "ALL": "All orders, newest first"
     },
@@ -851,6 +869,9 @@
       "CONFIRMED": "Confirmed",
       "READY_FOR_DELIVERY": "Ready for delivery",
       "OUT_FOR_DELIVERY": "Out for delivery",
+      "FAILED_DELIVERY": "Failed delivery",
+      "DELIVERED": "Delivered",
+      "RETURNED": "Returned",
       "CANCELLED": "Cancelled"
     },
     "review": {
@@ -873,6 +894,7 @@
       "REVIEW": "No orders waiting for review.",
       "CONFIRMED": "No confirmed orders.",
       "READY_FOR_DELIVERY": "No orders ready for delivery.",
+      "FAILED_DELIVERY": "No failed deliveries.",
       "MESSAGES": "No failed customer messages.",
       "ALL": "No orders yet."
     },
@@ -903,6 +925,9 @@
       "CONFIRMED": "Confirmed · {time} · {actor}",
       "READY_FOR_DELIVERY": "Ready for delivery · {time} · {actor} (to {deliveryPerson})",
       "OUT_FOR_DELIVERY": "Out for delivery · {time} · {actor}",
+      "FAILED_DELIVERY": "Delivery failed · {time} · {actor} — “{note}”",
+      "DELIVERED": "Delivered · {time} · {actor}",
+      "RETURNED": "Returned · {time} · {actor}",
       "CANCELLED": "Cancelled · {time} · {actor}",
       "APPROVED": "Approved · {time} · {actor}",
       "REJECTED": "Rejected · {time} · {actor}"
@@ -996,18 +1021,56 @@
     "changedEntry": "Delivery person changed to {deliveryPerson} · {time} · {actor}",
     "formerUser": "a former user"
   },
+  "outcome": {
+    "arrangeRetry": "Arrange retry",
+    "recordReturn": "Record return",
+    "recordFailed": "Record failed attempt",
+    "retryTitle": "Send this order out again?",
+    "retryBody": "The parcel goes back out with the delivery person you choose.",
+    "retrySubmit": "Send out again",
+    "returnTitle": "Record parcel returned?",
+    "returnBody": "Only record this when the parcel is physically back at the store. It does not refund money or restock products.",
+    "failedHint": "The next delivery person sees this note.",
+    "retried": "Order sent out again.",
+    "returned": "Return recorded.",
+    "failedRecorded": "Failed attempt recorded.",
+    "ineligibleOut": "This person can no longer deliver.",
+    "lastAttempt": "Last attempt failed · {time} · “{note}”",
+    "note": {
+      "label": "Short note for the team",
+      "invalid": {
+        "required": "Write a short note.",
+        "tooLong": "Shorten the note to 500 characters or fewer.",
+        "control": "Remove tabs and other special characters from the note.",
+        "refused": "Check the note and try again."
+      },
+      "back": "Back",
+      "submit": "Record failed attempt"
+    }
+  },
   "delivery": {
     "title": "My deliveries",
     "loading": "Loading your deliveries…",
     "filterLabel": "Delivery status",
     "tabs": {
-      "READY_FOR_DELIVERY": "Ready to pick up",
-      "OUT_FOR_DELIVERY": "On the way"
+      "OUT_FOR_DELIVERY": "To deliver",
+      "READY_FOR_DELIVERY": "Ready to pick up"
     },
     "status": {
       "READY_FOR_DELIVERY": "Ready for delivery",
       "OUT_FOR_DELIVERY": "Out for delivery"
     },
+    "retryChip": "Retry",
+    "previousAttempt": "Previous attempt {time}: “{note}”",
+    "deliveredButton": "Delivered",
+    "failedButton": "Couldn't deliver",
+    "deliveredTitle": "Confirm delivery",
+    "deliveredBody": "{trackingNumber} handed to the customer.",
+    "confirmDelivered": "Confirm delivered",
+    "failedTitle": "Couldn't deliver",
+    "delivered": "Marked delivered.",
+    "failedRecorded": "Failed attempt recorded.",
+    "alreadyUpdated": "This order was already updated.",
     "address": "{addressLine}, {city}",
     "products": "{count, plural, one {# product} other {# products}}",
     "line": "{name} · {saleUnit} × {quantity}",
@@ -1022,7 +1085,7 @@
     "notAssigned": "This order is no longer assigned to you.",
     "empty": {
       "READY_FOR_DELIVERY": "Nothing to pick up.",
-      "OUT_FOR_DELIVERY": "Nothing on the way."
+      "OUT_FOR_DELIVERY": "Nothing to deliver."
     },
     "showing": "Showing {start}–{end} of {total}",
     "previous": "Previous",

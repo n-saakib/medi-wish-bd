@@ -8,4 +8,6 @@ Ticket 37 (U-B2): the `review` key; `CANCELLED` refused as a queue status; the e
 
 Ticket 40: the queue accepts `READY_FOR_DELIVERY` (not lower case, not `OUT_FOR_DELIVERY`); the dispatch body accepts exactly a version and a lower-case canonical UUID string and refuses missing, extra, upper-case, unhyphenated, braced, padded, null, numeric or array ids and bad versions.
 
+Ticket 41 (U-B3): the `FAILED_DELIVERY` filter, the returned body and the failed body under the note rule.
+
 Ticket 52: the queue's `messages` key accepts only `FAILED` (with or without `page`) and refuses other values, lower case, empty, repeated, and combinations with `status` or `review`; existing `Queue` expectations gain `failedMessages = false`.

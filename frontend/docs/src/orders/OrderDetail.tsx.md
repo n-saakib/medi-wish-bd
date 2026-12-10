@@ -22,3 +22,7 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 ## Ticket 37
 
 A rejected Order shows only the **Cancelled** chip (`chip-danger`, via `orderStatusChipClass`); no reason, review or approval wording is shown (OQ4) and there is no action.
+
+## Ticket 41
+
+`OrderSnapshot` renders [`OrderProgress`](OrderProgress.tsx.md) between the status row and the Products card, so the account detail and the guest tracked view show the five-step tracker (hidden for Cancelled and Returned). This supersedes "no progress tracker" above. The chip shows Delivered (success), "Delivery attempt failed" (warn) and Returned (danger) as status text only; no note, assignee or refund wording.

@@ -1164,6 +1164,43 @@ databaseChangeLog:
                 CONSTRAINT uk_order_assignments_version UNIQUE (order_id, order_version)
               );
   - changeSet:
+      id: 041-delivery-outcomes
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE orders DROP CONSTRAINT ck_orders_status;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_status CHECK (status IN ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY',
+                'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED', 'CANCELLED'));
+              ALTER TABLE orders DROP CONSTRAINT ck_orders_assignee;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_assignee CHECK (status NOT IN ('READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY',
+                'FAILED_DELIVERY', 'DELIVERED', 'RETURNED') OR delivery_person_user_id IS NOT NULL);
+              ALTER TABLE orders DROP CONSTRAINT ck_orders_dispatch;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_dispatch CHECK (
+                (dispatched_contents_revision IS NULL) = (dispatched_at IS NULL)
+                AND ((status IN ('OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED')) = (dispatched_at IS NOT NULL))
+                AND (dispatched_contents_revision IS NULL OR dispatched_contents_revision BETWEEN 1 AND contents_revision));
+              ALTER TABLE order_status_changes ADD COLUMN note VARCHAR(500);
+              ALTER TABLE order_status_changes ADD CONSTRAINT ck_order_status_changes_note CHECK (
+                (to_status = 'FAILED_DELIVERY') = (note IS NOT NULL) AND (note IS NULL OR btrim(note) <> ''));
+              ALTER TABLE order_status_changes DROP CONSTRAINT ck_order_status_changes_transition;
+              ALTER TABLE order_status_changes ADD CONSTRAINT ck_order_status_changes_transition CHECK (
+                (from_status = 'PLACED' AND to_status = 'CONFIRMED')
+                OR (from_status IN ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY') AND to_status = 'CANCELLED')
+                OR (from_status = 'CONFIRMED' AND to_status = 'READY_FOR_DELIVERY')
+                OR (from_status = 'READY_FOR_DELIVERY' AND to_status = 'OUT_FOR_DELIVERY')
+                OR (from_status = 'OUT_FOR_DELIVERY' AND to_status IN ('DELIVERED', 'FAILED_DELIVERY'))
+                OR (from_status = 'FAILED_DELIVERY' AND to_status IN ('OUT_FOR_DELIVERY', 'RETURNED')));
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED',
+                'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
+                'ORDER_RETURNED'));
+              ALTER TABLE outbox_events DROP CONSTRAINT uk_outbox_events_order;
+              CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events (order_id, event_type)
+                WHERE event_type NOT IN ('ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERY_FAILED');
+              CREATE INDEX ix_outbox_events_order ON outbox_events (order_id);
+  - changeSet:
       id: 052-notification-follow-up
       author: medi-wish
       changes:
