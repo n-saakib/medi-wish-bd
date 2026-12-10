@@ -78,10 +78,19 @@ final class StaffOrderViews {
         }
     }
 
-    /** {@code actor} is the staff username, or {@code null} for the placement and for a deleted actor. */
-    record HistoryEntry(String status, String at, String actor) {
-        static HistoryEntry of(String status, Instant at, String actor) {
-            return new HistoryEntry(status, at.toString(), actor);
+    /**
+     * {@code actor} is the staff (or, Ticket 40/41, the delivery person's) username, or {@code null} for the placement and
+     * for a deleted actor; {@code note} (Ticket 41 D11) is the failure note of a {@code FAILED_DELIVERY} entry, else
+     * {@code null}. The text form leaves the note out (D24).
+     */
+    record HistoryEntry(String status, String at, String actor, String note) {
+        static HistoryEntry of(String status, Instant at, String actor, String note) {
+            return new HistoryEntry(status, at.toString(), actor, note);
+        }
+
+        @Override
+        public String toString() {
+            return "HistoryEntry[status=" + status + ", at=" + at + "]";
         }
     }
 
@@ -117,7 +126,7 @@ final class StaffOrderViews {
     static OrderDetail detail(Header header, List<OrderLine> lines, List<HistoryEntry> changes,
                               List<ReviewEntry> reviews, List<AssignmentEntry> assignments) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
-        history.add(HistoryEntry.of("PLACED", header.placedAt(), null));
+        history.add(HistoryEntry.of("PLACED", header.placedAt(), null, null));
         history.addAll(changes);
         var review = ReviewState.of(lines.stream().anyMatch(OrderLine::requiresReview),
                 reviews.stream().anyMatch(entry -> ReviewState.REJECTED.name().equals(entry.decision())),

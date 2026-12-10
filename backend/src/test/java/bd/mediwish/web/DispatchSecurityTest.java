@@ -40,7 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Ticket 40: the dispatch routes through the production filter chain, without PostgreSQL. Ready, assignment and the
  * delivery-people read are Moderator and Admin only; the delivery list and pickup are DeliveryPerson and higher
  * (TEST-32). The commands need no CSRF token and their bodies are bounded only after authorization; other methods
- * and path shapes stay denied.
+ * and path shapes stay denied. Ticket 41 U-B6: retry, returned and the staff failed attempt join the staff dispatch
+ * routes; Delivered and the assignee's failed attempt join the delivery routes; no staff Delivered and no assignee
+ * retry or return route exists.
  */
 class DispatchSecurityTest {
     private static final String ORDER = "/api/staff/orders/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10";
@@ -49,11 +51,16 @@ class DispatchSecurityTest {
     private static final String PEOPLE = "/api/staff/delivery-people";
     private static final String DELIVERY = "/api/delivery/orders";
     private static final String PICKUP = DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/pickup";
+    private static final String RETRY = ORDER + "/retry";
+    private static final String RETURNED = ORDER + "/returned";
+    private static final String STAFF_FAILED = ORDER + "/failed";
+    private static final String DELIVERED = DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/delivered";
+    private static final String FAILED = DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/failed";
     private static final String BODY = "{\"version\":0}";
 
     @Test
     void theRoutesSitInTheirMatchers() {
-        for (String path : new String[] {READY, ASSIGNMENT}) {
+        for (String path : new String[] {READY, ASSIGNMENT, RETRY, RETURNED, STAFF_FAILED}) {
             var command = new MockHttpServletRequest("POST", path);
             assertThat(SecurityConfiguration.STAFF_ORDER_DISPATCH.matches(command)).as(path).isTrue();
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(command)).as(path).isTrue();
@@ -64,6 +71,13 @@ class DispatchSecurityTest {
         assertThat(SecurityConfiguration.DELIVERY_ORDER_PICKUP.matches(pickup)).isTrue();
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(pickup)).isTrue();
         assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(pickup)).isTrue();
+        for (String path : new String[] {DELIVERED, FAILED}) {
+            var outcome = new MockHttpServletRequest("POST", path);
+            assertThat(SecurityConfiguration.DELIVERY_ORDER_OUTCOMES.matches(outcome)).as(path).isTrue();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(outcome)).as(path).isTrue();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(outcome)).as(path).isTrue();
+            assertThat(SecurityConfiguration.DELIVERY_ORDER_PICKUP.matches(outcome)).as(path).isFalse();
+        }
         for (String[] read : new String[][] {{PEOPLE, "people"}, {DELIVERY, "delivery"}}) {
             var get = new MockHttpServletRequest("GET", read[0]);
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(get)).as(read[0]).isTrue();
@@ -77,12 +91,17 @@ class DispatchSecurityTest {
         for (String[] other : new String[][] {{"GET", READY}, {"POST", READY + "/"}, {"PUT", ASSIGNMENT},
                 {"DELETE", ASSIGNMENT}, {"POST", ORDER + "/pickup"}, {"POST", ORDER + "/unassign"},
                 {"GET", PICKUP}, {"POST", PICKUP + "/"}, {"POST", DELIVERY}, {"GET", DELIVERY + "/"},
-                {"GET", PEOPLE + "/"}, {"POST", PEOPLE}}) {
+                {"GET", PEOPLE + "/"}, {"POST", PEOPLE}, {"POST", ORDER + "/delivered"}, {"GET", RETRY},
+                {"POST", RETURNED + "/"}, {"PUT", STAFF_FAILED},
+                {"POST", DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/retry"},
+                {"POST", DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/returned"}, {"GET", DELIVERED},
+                {"POST", FAILED + "/"}}) {
             var request = new MockHttpServletRequest(other[0], other[1]);
             assertThat(SecurityConfiguration.STAFF_ORDER_DISPATCH.matches(request)
                     || SecurityConfiguration.STAFF_DELIVERY_PEOPLE.matches(request)
                     || SecurityConfiguration.DELIVERY_ORDER_READS.matches(request)
-                    || SecurityConfiguration.DELIVERY_ORDER_PICKUP.matches(request)).as(other[0] + " " + other[1])
+                    || SecurityConfiguration.DELIVERY_ORDER_PICKUP.matches(request)
+                    || SecurityConfiguration.DELIVERY_ORDER_OUTCOMES.matches(request)).as(other[0] + " " + other[1])
                     .isFalse();
         }
     }
@@ -94,7 +113,9 @@ class DispatchSecurityTest {
             var users = context.getBean(CurrentUserAuthentication.class);
             when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
             for (String[] route : new String[][] {{"POST", READY, "staff"}, {"POST", ASSIGNMENT, "staff"},
-                    {"GET", PEOPLE, "staff"}, {"GET", DELIVERY, "delivery"}, {"POST", PICKUP, "delivery"}}) {
+                    {"GET", PEOPLE, "staff"}, {"GET", DELIVERY, "delivery"}, {"POST", PICKUP, "delivery"},
+                    {"POST", RETRY, "staff"}, {"POST", RETURNED, "staff"}, {"POST", STAFF_FAILED, "staff"},
+                    {"POST", DELIVERED, "delivery"}, {"POST", FAILED, "delivery"}}) {
                 for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
                         "ADMIN"}) {
                     var call = request(HttpMethod.valueOf(route[0]), route[1]);
@@ -129,7 +150,8 @@ class DispatchSecurityTest {
             var users = context.getBean(CurrentUserAuthentication.class);
             String oversized = BODY + " ".repeat(16 * 1024 - BODY.length() + 1);
             for (String[] route : new String[][] {{READY, "MODERATOR"}, {ASSIGNMENT, "ADMIN"},
-                    {PICKUP, "DELIVERY_PERSON"}}) {
+                    {PICKUP, "DELIVERY_PERSON"}, {RETRY, "MODERATOR"}, {RETURNED, "ADMIN"}, {STAFF_FAILED, "MODERATOR"},
+                    {DELIVERED, "DELIVERY_PERSON"}, {FAILED, "DELIVERY_PERSON"}}) {
                 when(users.authenticate("actor")).thenReturn(actor("CUSTOMER"));
                 mvc.perform(json(request(HttpMethod.POST, route[0]), oversized).header("Authorization", "Bearer actor"))
                         .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -153,7 +175,11 @@ class DispatchSecurityTest {
                     {"DELETE", ASSIGNMENT, "403"}, {"POST", ORDER + "/pickup", "403"},
                     {"POST", ORDER + "/unassign", "403"}, {"GET", PICKUP, "401"}, {"POST", PICKUP + "/", "403"},
                     {"POST", DELIVERY, "403"}, {"GET", DELIVERY + "/", "401"}, {"POST", PEOPLE, "403"},
-                    {"GET", PEOPLE + "/", "401"}}) {
+                    {"GET", PEOPLE + "/", "401"}, {"POST", ORDER + "/delivered", "403"}, {"GET", RETRY, "401"},
+                    {"POST", RETURNED + "/", "403"}, {"PUT", STAFF_FAILED, "403"},
+                    {"POST", DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/retry", "403"},
+                    {"POST", DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/returned", "403"},
+                    {"GET", DELIVERED, "401"}, {"POST", FAILED + "/", "403"}}) {
                 var call = request(HttpMethod.valueOf(denied[0]), denied[1]).header("Authorization", "Bearer actor");
                 if (!denied[0].equals("GET")) json(call, BODY);
                 mvc.perform(call).andExpect(status().is(Integer.parseInt(denied[2])));
@@ -199,7 +225,10 @@ class DispatchSecurityTest {
     @RestController
     static class ProbeController {
         @RequestMapping({READY, READY + "/", ASSIGNMENT, ASSIGNMENT + "/", ORDER + "/pickup", ORDER + "/unassign",
-                PEOPLE, PEOPLE + "/", DELIVERY, DELIVERY + "/", PICKUP, PICKUP + "/"})
+                PEOPLE, PEOPLE + "/", DELIVERY, DELIVERY + "/", PICKUP, PICKUP + "/", RETRY, RETURNED, RETURNED + "/",
+                STAFF_FAILED, ORDER + "/delivered", DELIVERED, FAILED, FAILED + "/",
+                DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/retry",
+                DELIVERY + "/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/returned"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

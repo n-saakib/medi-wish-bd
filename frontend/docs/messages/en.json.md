@@ -85,3 +85,13 @@ Ticket 37 adds `orders.status.CANCELLED` and `staffGuestOrders.status.CANCELLED`
 - `delivery.*`: the `/delivery` page (tabs, status chips, card text, products plural, cash label, pickup dialog, outcome messages, empty states, pager, Try again).
 - `staffOrders`: the Ready tab, caption and empty text, and History lines for Ready and Out for delivery.
 - `status.READY_FOR_DELIVERY` and `status.OUT_FOR_DELIVERY` in `orders`, `staffOrders` and `staffGuestOrders`; `account.myDeliveries`.
+
+## Ticket 41 (customer part)
+
+`orders.status.FAILED_DELIVERY` ("Delivery attempt failed"), `DELIVERED` ("Delivered") and `RETURNED` ("Returned"); `staffGuestOrders.status.FAILED_DELIVERY` ("Failed delivery"), `DELIVERED` and `RETURNED`; `orders.progress.*`: `label` ("Progress"), the five step labels (`placed`, `confirmed`, `ready`, `onTheWay`, `delivered`) and the hidden words `done` and `current`.
+
+## Ticket 41 (staff and delivery part)
+
+- `delivery.tabs` order is OUT_FOR_DELIVERY ("To deliver") then READY_FOR_DELIVERY ("Ready to pick up"); new keys `retryChip`, `previousAttempt`, `deliveredButton`, `failedButton`, `deliveredTitle`, `deliveredBody`, `confirmDelivered`, `failedTitle`, `delivered`, `failedRecorded`, `alreadyUpdated`; `empty.OUT_FOR_DELIVERY`.
+- `staffOrders`: the Failed delivery tab, caption and empty text; `status.FAILED_DELIVERY`, `DELIVERED`, `RETURNED`; `historyEntry` lines for the same three.
+- New top-level `outcome`: `arrangeRetry`, `recordReturn`, `recordFailed`, `retryTitle`, `retryBody`, `retrySubmit`, `returnTitle`, `returnBody`, `failedHint`, `retried`, `returned`, `failedRecorded`, `ineligibleOut`, `lastAttempt`, and `note` (`label`, `back`, `submit`, `invalid.required`, `invalid.tooLong`, `invalid.control`, `invalid.refused`).

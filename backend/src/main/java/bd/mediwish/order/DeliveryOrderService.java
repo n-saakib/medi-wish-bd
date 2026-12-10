@@ -21,7 +21,11 @@ import java.util.UUID;
  * Order row lock ({@link StaffOrderRepository#lockForReview}), then the caller's {@code users} row {@code FOR SHARE}
  * and role ({@link UserRepository#findByIdForShare}), then the review state of the locked contents revision; checked in
  * D12 order, it writes {@code OUT_FOR_DELIVERY} with the dispatched snapshot, one status change with the assignee as
- * actor and one {@code ORDER_OUT_FOR_DELIVERY} outbox row at one instant, or nothing.
+ * actor and one {@code ORDER_OUT_FOR_DELIVERY} outbox row at one instant, or nothing. Ticket 41 adds the assignee's
+ * outcomes (D5, D6, OD1): Delivered and a failed attempt with a note, under the same lock order, checked by
+ * {@link DispatchRules#outcome}; each writes its status, one status change (the assignee as actor, the note only for a
+ * failure) and one outbox row ({@code ORDER_DELIVERED} or {@code ORDER_DELIVERY_FAILED}) at one instant, or nothing.
+ * Neither writes a collection, refund, payment or stock change (D16).
  */
 @Service
 class DeliveryOrderService {
@@ -73,9 +77,44 @@ class DeliveryOrderService {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.markOutForDelivery(orderId, now);
         orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.READY, DispatchRules.OUT, version + 1,
-                actorId, now, MDC.get("requestId"));
+                actorId, now, MDC.get("requestId"), null);
         // As ORDER_PLACED, the SMS channel always exists, so the notice row is written for every Order (OD6).
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_OUT_FOR_DELIVERY", now);
+        return deliveries.item(orderId).orElseThrow(OrderNotFoundException::new);
+    }
+
+    /**
+     * Ticket 41: the assignee records the parcel as handed over. Outside the caller's visibility (unknown, another
+     * assignee, a caller no longer eligible, a status outside the assigned set) is {@link OrderNotFoundException}; a
+     * version mismatch or any status but Out (also the caller's own replay) is {@link StaleUpdateException}.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    DeliveryOrderViews.Item delivered(UUID orderId, long version, UUID actorId) {
+        return outcome(orderId, version, actorId, DispatchRules.DELIVERED, null, "ORDER_DELIVERED");
+    }
+
+    /** Ticket 41: the assignee records a failed attempt with the stripped {@code note}; refusals as {@link #delivered}. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    DeliveryOrderViews.Item failed(UUID orderId, long version, String note, UUID actorId) {
+        return outcome(orderId, version, actorId, DispatchRules.FAILED, note, "ORDER_DELIVERY_FAILED");
+    }
+
+    private DeliveryOrderViews.Item outcome(UUID orderId, long version, UUID actorId, String to, String note,
+                                            String eventType) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        boolean actorEligible = eligible(users.findByIdForShare(actorId));
+        switch (DispatchRules.outcome(actorId.equals(locked.deliveryPersonId()), actorEligible, locked.status(),
+                locked.version(), version)) {
+            case NOT_FOUND -> throw new OrderNotFoundException();
+            case STALE -> throw new StaleUpdateException();
+            case OK -> { }
+        }
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (DispatchRules.DELIVERED.equals(to)) orders.markDelivered(orderId);
+        else orders.markFailed(orderId);
+        orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.OUT, to, version + 1, actorId, now,
+                MDC.get("requestId"), note);
+        orders.insertOutbox(UUID.randomUUID(), orderId, eventType, now);
         return deliveries.item(orderId).orElseThrow(OrderNotFoundException::new);
     }
 

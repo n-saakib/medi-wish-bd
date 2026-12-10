@@ -45,6 +45,10 @@ describe('projectGuestOrderPage', () => {
     expect(projectGuestOrderPage(page([{ ...item, status: 'CANCELLED' }]))?.items[0].status).toBe('CANCELLED');
   });
 
+  it.each(['FAILED_DELIVERY', 'DELIVERED', 'RETURNED'])('accepts a %s guest Order (Ticket 41 U-F1)', (status) => {
+    expect(projectGuestOrderPage(page([{ ...item, status }]))?.items[0].status).toBe(status);
+  });
+
   it.each([
     ['an extra page key', { ...page([item]), extra: 1 }],
     ['an extra item key', page([{ ...item, email: 'a@b.test' }])],

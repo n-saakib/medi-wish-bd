@@ -13,11 +13,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 40: eligibility (OD1, OD11), the ready and reassign refusals (all stale), and pickup's D12 check order where
- * visibility comes before the version and the review gate.
+ * visibility comes before the version and the review gate. Ticket 41 U-B1: over every status, only the five outcome
+ * transitions are accepted, nothing leaves {@code DELIVERED}, {@code RETURNED} or {@code CANCELLED}, and the assignee
+ * outcome checks visibility (D6) before the version; staff failed, retry and returned check status and version only
+ * (eligibility is read by the service).
  */
 class DispatchRulesTest {
     private static final List<String> STATUSES =
             List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "CANCELLED");
+    /** Ticket 41: every status after {@code 041-delivery-outcomes}. */
+    private static final List<String> ALL_STATUSES = List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
+            "OUT_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED", "CANCELLED");
 
     @Test
     void onlyAnActiveDeliveryPersonIsEligible() {
@@ -81,6 +87,82 @@ class DispatchRulesTest {
                 assertThat(DispatchRules.pickupAllowed(status, review)).as(status + " " + review)
                         .isEqualTo(status.equals("READY_FOR_DELIVERY") && review.permitsDispatch());
             }
+        }
+    }
+
+    // Ticket 41 U-B1 (D6)
+    @Test
+    void theAssignedSetIsReadyOutAndTheOutcomeStatuses() {
+        for (String status : ALL_STATUSES) {
+            assertThat(DispatchRules.assigned(status)).as(status).isEqualTo(!List.of("PLACED", "CONFIRMED",
+                    "CANCELLED").contains(status));
+        }
+    }
+
+    // Ticket 41 U-B1 (D2, D6)
+    @Test
+    void anOutcomeIsAcceptedOnlyFromOutAndChecksVisibilityBeforeTheVersion() {
+        for (String status : ALL_STATUSES) {
+            var expected = !DispatchRules.assigned(status) ? NOT_FOUND : status.equals("OUT_FOR_DELIVERY") ? OK : STALE;
+            assertThat(DispatchRules.outcome(true, true, status, 9, 9)).as(status).isEqualTo(expected);
+            // Non-assignee or ineligible caller: 404 whatever the status or version.
+            assertThat(DispatchRules.outcome(false, true, status, 9, 9)).as(status).isEqualTo(NOT_FOUND);
+            assertThat(DispatchRules.outcome(false, true, status, 9, 8)).as(status).isEqualTo(NOT_FOUND);
+            assertThat(DispatchRules.outcome(true, false, status, 9, 9)).as(status).isEqualTo(NOT_FOUND);
+        }
+        // The assignee at a wrong version, or replaying their own outcome on a terminal Order, is stale.
+        assertThat(DispatchRules.outcome(true, true, "OUT_FOR_DELIVERY", 9, 8)).isEqualTo(STALE);
+        assertThat(DispatchRules.outcome(true, true, "OUT_FOR_DELIVERY", 9, 10)).isEqualTo(STALE);
+        assertThat(DispatchRules.outcome(true, true, "DELIVERED", 10, 9)).isEqualTo(STALE);
+        assertThat(DispatchRules.outcome(true, true, "FAILED_DELIVERY", 10, 10)).isEqualTo(STALE);
+        // Every role and account state but an active DeliveryPerson is an ineligible caller.
+        for (var role : UserRole.values()) {
+            for (var state : AccountState.values()) {
+                assertThat(DispatchRules.outcome(true, DispatchRules.eligible(role, state), "OUT_FOR_DELIVERY", 9, 9))
+                        .as(role + " " + state).isEqualTo(DispatchRules.eligible(role, state) ? OK : NOT_FOUND);
+            }
+        }
+    }
+
+    // Ticket 41 U-B1 (OD3): the assignee's eligibility is checked by the service (StaffOrderServiceTest).
+    @Test
+    void staffRecordAFailureOnlyOnAnOutOrderAtTheVersion() {
+        for (String status : ALL_STATUSES) {
+            assertThat(DispatchRules.staffFailed(status, 9, 9)).as(status)
+                    .isEqualTo(status.equals("OUT_FOR_DELIVERY") ? OK : STALE);
+        }
+        assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 8)).isEqualTo(STALE);
+        assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 10)).isEqualTo(STALE);
+    }
+
+    // Ticket 41 U-B1 (D7, D8, OD4, OD6): retry and returned; a retry target's eligibility is checked by the service.
+    @Test
+    void aRetryOrReturnIsAcceptedOnlyFromFailedAtTheVersion() {
+        for (String status : ALL_STATUSES) {
+            assertThat(DispatchRules.fromFailed(status, 9, 9)).as(status)
+                    .isEqualTo(status.equals("FAILED_DELIVERY") ? OK : STALE);
+        }
+        assertThat(DispatchRules.fromFailed("FAILED_DELIVERY", 9, 8)).isEqualTo(STALE);
+        assertThat(DispatchRules.fromFailed("FAILED_DELIVERY", 9, 10)).isEqualTo(STALE);
+    }
+
+    // Ticket 41 U-B1 (D2, SPEC-128): no rule leaves a terminal status, and Ticket 40's rules ignore the new statuses.
+    @Test
+    void nothingLeavesDeliveredReturnedOrCancelled() {
+        for (String status : List.of("DELIVERED", "RETURNED", "CANCELLED")) {
+            assertThat(DispatchRules.outcome(true, true, status, 9, 9)).as(status).isNotEqualTo(OK);
+            assertThat(DispatchRules.staffFailed(status, 9, 9)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.fromFailed(status, 9, 9)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.ready(status, 9, 9, true)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.reassign(status, 9, 9, true, false)).as(status).isEqualTo(STALE);
+        }
+        for (String status : List.of("FAILED_DELIVERY", "DELIVERED", "RETURNED")) {
+            // D6: pickup keeps Ticket 40's visibility (Ready and Out), so the assignee gets 404 here.
+            assertThat(DispatchRules.pickup(true, true, status, 9, 9, ReviewState.APPROVED)).as(status)
+                    .isEqualTo(NOT_FOUND);
+            assertThat(DispatchRules.visible(status)).as(status).isFalse();
+            assertThat(DispatchRules.ready(status, 9, 9, true)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.reassign(status, 9, 9, true, false)).as(status).isEqualTo(STALE);
         }
     }
 }

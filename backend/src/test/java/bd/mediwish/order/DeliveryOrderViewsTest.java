@@ -12,7 +12,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 40 D14: the exact delivery item keys in contract order, {@code pickupAllowed} from status and review only,
- * the cash to collect as a two-decimal string, and text forms that leave recipient data and contents out.
+ * the cash to collect as a two-decimal string, and text forms that leave recipient data and contents out. Ticket 41
+ * U-B5: {@code previousAttempt} is the last key, {@code null} or exactly {@code at} and {@code note}, and no text form
+ * holds the note.
  */
 class DeliveryOrderViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -23,13 +25,37 @@ class DeliveryOrderViewsTest {
         JsonNode item = JSON.valueToTree(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.APPROVED),
                 List.of(new DeliveryOrderViews.Line("Napa Extra 500 mg", "Strip of 10 tablets", 2))));
         assertThat(item.propertyNames()).containsExactly("id", "trackingNumber", "version", "status",
-                "pickupAllowed", "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect");
+                "pickupAllowed", "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect",
+                "previousAttempt");
+        assertThat(item.get("previousAttempt").isNull()).isTrue();
         assertThat(item.get("lines").get(0).propertyNames()).containsExactly("name", "saleUnit", "quantity");
         assertThat(item.get("cashToCollect").asString()).isEqualTo("67.00");
         assertThat(item.get("version").isIntegralNumber()).isTrue();
         assertThat(item.get("pickupAllowed").booleanValue()).isTrue();
         JsonNode page = JSON.valueToTree(new DeliveryOrderViews.Page(List.of(), 0, 20, 0));
         assertThat(page.propertyNames()).containsExactly("items", "page", "size", "totalItems");
+    }
+
+    // Ticket 41 U-B5 (D13, contract 4.2)
+    @Test
+    void aPreviousAttemptHoldsExactlyItsTimeAndNote() {
+        var attempt = DeliveryOrderViews.Attempt.of(java.time.Instant.parse("2026-12-10T08:15:00.000001Z"),
+                "Nobody home, phone off.");
+        JsonNode item = JSON.valueToTree(DeliveryOrderViews.item(header("OUT_FOR_DELIVERY", ReviewState.APPROVED,
+                attempt), List.of()));
+        assertThat(item.get("previousAttempt").propertyNames()).containsExactly("at", "note");
+        assertThat(item.get("previousAttempt").get("at").asString()).isEqualTo("2026-12-10T08:15:00.000001Z");
+        assertThat(item.get("previousAttempt").get("note").asString()).isEqualTo("Nobody home, phone off.");
+        assertThat(item.get("pickupAllowed").booleanValue()).isFalse();
+        for (String status : List.of("DELIVERED", "FAILED_DELIVERY", "RETURNED")) {
+            assertThat(DeliveryOrderViews.item(header(status, ReviewState.APPROVED), List.of()).pickupAllowed())
+                    .as(status).isFalse();
+        }
+        var header = header("OUT_FOR_DELIVERY", ReviewState.APPROVED, attempt);
+        for (String text : List.of(attempt.toString(), header.toString(),
+                DeliveryOrderViews.item(header, List.of()).toString())) {
+            assertThat(text).doesNotContain("Nobody", "phone");
+        }
     }
 
     @Test
@@ -53,7 +79,12 @@ class DeliveryOrderViewsTest {
     }
 
     private static DeliveryOrderViews.Header header(String status, ReviewState review) {
+        return header(status, review, null);
+    }
+
+    private static DeliveryOrderViews.Header header(String status, ReviewState review,
+                                                    DeliveryOrderViews.Attempt previousAttempt) {
         return new DeliveryOrderViews.Header(ID, "MW-7K3Q-92XD", 4, status, review, "Rahim Uddin", "01711111111",
-                "House 4, Road 2", "Dhaka", new BigDecimal("67"));
+                "House 4, Road 2", "Dhaka", new BigDecimal("67"), previousAttempt);
     }
 }

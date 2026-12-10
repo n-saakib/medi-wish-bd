@@ -24,7 +24,12 @@ import java.util.UUID;
  * reassignment while ready: both lock the Order first, then read the target User with
  * {@link UserRepository#findByIdForShare} (the {@code users} row {@code FOR SHARE}, then its role in a later statement,
  * D7), so the lock order is always {@code orders} then {@code users}; neither consults review (D6) nor writes a notice
- * (OD6, OD7).
+ * (OD6, OD7). Ticket 41 adds the staff delivery outcomes (D7, D8, OD3, OD4): retry ({@code FAILED_DELIVERY ->
+ * OUT_FOR_DELIVERY} to an eligible person read as in ready), returned ({@code FAILED_DELIVERY -> RETURNED}) and a failed
+ * attempt on an Out Order whose assignee is no longer eligible (the assignee read {@code FOR SHARE} after the lock).
+ * Each writes the status, one status change, an assignment row only when a retry changes the assignee, and one outbox
+ * row at one instant; none writes a collection, refund, payment or stock change (D16), and a retry never rewrites the
+ * dispatched snapshot (D9).
  */
 @Service
 class StaffOrderService {
@@ -73,7 +78,7 @@ class StaffOrderService {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.markConfirmed(orderId);
         orders.insertStatusChange(UUID.randomUUID(), orderId, "PLACED", "CONFIRMED", version + 1, actorId, now,
-                MDC.get("requestId"));
+                MDC.get("requestId"), null);
         // Guest and no-email Orders get no confirmation notice, so no row that would fan out to nothing is written.
         if (locked.customerHasEmail()) orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_CONFIRMED", now);
         return read(orderId);
@@ -108,7 +113,7 @@ class StaffOrderService {
         orders.insertReview(UUID.randomUUID(), orderId, ReviewState.REJECTED, locked.contentsRevision(), version + 1,
                 reason, actorId, now, requestId);
         orders.insertStatusChange(UUID.randomUUID(), orderId, locked.status(), "CANCELLED", version + 1, actorId, now,
-                requestId);
+                requestId, null);
         // As ORDER_PLACED, the SMS channel always exists, so the notice row is written for every Order.
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_REJECTED", now);
         return read(orderId);
@@ -136,7 +141,7 @@ class StaffOrderService {
         orders.markReady(orderId, deliveryPersonId);
         orders.insertAssignment(UUID.randomUUID(), orderId, deliveryPersonId, version + 1, actorId, now, requestId);
         orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.CONFIRMED, DispatchRules.READY,
-                version + 1, actorId, now, requestId);
+                version + 1, actorId, now, requestId, null);
         return read(orderId);
     }
 
@@ -155,6 +160,71 @@ class StaffOrderService {
         orders.reassign(orderId, deliveryPersonId);
         orders.insertAssignment(UUID.randomUUID(), orderId, deliveryPersonId, version + 1, actorId, now,
                 MDC.get("requestId"));
+        return read(orderId);
+    }
+
+    /**
+     * Ticket 41 D7, OD4: sends a {@code FAILED_DELIVERY} Order out again with an eligible delivery person (the same or
+     * another): the status, the assignee, an assignment row only when the assignee changes, one status change and a
+     * second {@code ORDER_OUT_FOR_DELIVERY} intent at one time; {@code dispatched_*} stay as at the first pickup. A
+     * version mismatch, another status and an ineligible or unknown target (also the ineligible current assignee) are
+     * {@link StaleUpdateException} with nothing written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail retry(UUID orderId, long version, UUID deliveryPersonId, UUID actorId) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        // Version and status first, so a stale request never waits on the target's users row (as ready).
+        if (DispatchRules.fromFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK
+                || !eligible(deliveryPersonId)) throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        String requestId = MDC.get("requestId");
+        orders.markRetry(orderId, deliveryPersonId);
+        if (!deliveryPersonId.equals(locked.deliveryPersonId())) {
+            orders.insertAssignment(UUID.randomUUID(), orderId, deliveryPersonId, version + 1, actorId, now,
+                    requestId);
+        }
+        orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.FAILED, DispatchRules.OUT, version + 1,
+                actorId, now, requestId, null);
+        // The pickup notice again (D14, D15): the partial uk_outbox_events_order admits one row per attempt.
+        orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_OUT_FOR_DELIVERY", now);
+        return read(orderId);
+    }
+
+    /**
+     * Ticket 41 D8, OD6: records that the parcel of a {@code FAILED_DELIVERY} Order is back: the status, one status
+     * change and one {@code ORDER_RETURNED} intent. No money, refund or stock is touched. Every refusal is
+     * {@link StaleUpdateException} with nothing written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail returned(UUID orderId, long version, UUID actorId) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        if (DispatchRules.fromFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK)
+            throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        orders.markReturned(orderId);
+        orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.FAILED, DispatchRules.RETURNED,
+                version + 1, actorId, now, MDC.get("requestId"), null);
+        orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_RETURNED", now);
+        return read(orderId);
+    }
+
+    /**
+     * Ticket 41 OD3: records a failed attempt with the stripped {@code note} on an {@code OUT_FOR_DELIVERY} Order whose
+     * assignee is no longer eligible (read {@code FOR SHARE} after the Order lock): the status, one status change with
+     * the staff actor and one {@code ORDER_DELIVERY_FAILED} intent. A version mismatch, another status and an eligible
+     * assignee are {@link StaleUpdateException} with nothing written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail recordFailed(UUID orderId, long version, String note, UUID actorId) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        // Version and status first, then the assignee's eligibility (an eligible assignee refuses the command).
+        if (DispatchRules.staffFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK
+                || eligible(locked.deliveryPersonId())) throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        orders.markFailed(orderId);
+        orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.OUT, DispatchRules.FAILED, version + 1,
+                actorId, now, MDC.get("requestId"), note);
+        orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_DELIVERY_FAILED", now);
         return read(orderId);
     }
 

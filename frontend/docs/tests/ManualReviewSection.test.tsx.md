@@ -7,3 +7,7 @@ Ticket 37 U-F3 component tests of [`ManualReviewSection`](../src/staffOrders/Man
 ## Ticket 40
 
 Approve is secondary beside Mark ready on a Confirmed Order and primary on a pending Ready Order, beside the secondary **Change delivery person**.
+
+## Ticket 41
+
+History entries of the fixtures carry `note: null` (the staff detail contract), and the reason checks use `noteProblem` from [`noteText.ts`](../src/lib/noteText.ts.md).

@@ -5,13 +5,14 @@ import {
   checkoutUi, expectPlacementResponse, fillRecipient, openCheckoutByLink, placeGuestOrderThroughApi, placementResponseWhere,
   ready, secretForms, seedDiscountedProduct, storedOrders, syntheticRecipient,
 } from './checkoutSupport';
+import { expectTracker } from './deliveryOutcomeSupport';
 import { allDiscounts, discountApi } from './discountSupport';
 import {
   accessCookie, browserStoreText, endTracking, expectAccessNotice, expectEmptyForm, expectEmptyValue, expectRefusedTrack,
   expectTextHolds, expectTracked, expectTrackedView, guestTrackingCopy, guestTrackingRoutes, isCurrentRequest, mainTrackingLinks, trackingResponseWhere,
   trackingUi, trackOrder,
 } from './guestTrackingSupport';
-import { expectSame, holdsAny, orderHistoryCopy, orderSnapshot } from './orderHistorySupport';
+import { expectSame, holdsAny, orderHistoryCopy, orderSnapshot, type CustomerOrderStatus } from './orderHistorySupport';
 import { syntheticMobile, urlScanText } from './profileSupport';
 import { word } from './searchSupport';
 import { openStorefront, pageTitle, storefront } from './storefrontSupport';
@@ -200,11 +201,11 @@ test.describe('E2E-30-02 accepted snapshot', () => {
         await expect(ui.placedTime).toHaveAttribute('datetime', g.placedAt);
       });
 
-      await test.step('the view offers only Track another order: no Cancel, refund, payment, progress or saving row', async () => {
+      await test.step('the view offers only Track another order and the read-only Ticket 41 tracker: no Cancel, refund, payment or saving row', async () => {
         await expect(ui.main.getByRole('button'), 'one button on the view').toHaveCount(1);
         await expect(ui.trackAnother).toBeVisible();
         await expect(ui.main).not.toContainText(/cancel|refund|payment|originally ৳/i);
-        await expect(ui.main.locator('[role="progressbar"], .progress, .steps, .stepper')).toHaveCount(0);
+        await expectTracker(page, stored.status as CustomerOrderStatus);
         await expect(ui.myOrders, 'no My orders link on the tracked view').toHaveCount(0);
         expectSame(orderSnapshot([g.trackingNumber])[0].lines, stored.lines, 'the stored lines are unchanged');
       });

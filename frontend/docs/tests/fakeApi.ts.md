@@ -36,3 +36,7 @@ Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.
 ## Ticket 40
 
 `staffOrderBody` now carries `deliveryPerson: null` and `assignments: []`. `deliveryOrderBody(index)` is a Ready delivery item whose pickup is allowed.
+
+## Ticket 41
+
+The staff detail's Placed History entry carries `note: null`; `deliveryOrderBody` carries `previousAttempt: null`.

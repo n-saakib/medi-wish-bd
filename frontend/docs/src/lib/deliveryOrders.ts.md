@@ -17,3 +17,12 @@ Client and strict projections of the delivery person's API (Ticket 40 §4.4, D14
 ## Verification
 
 [`tests/deliveryOrders.test.ts`](../../tests/deliveryOrders.test.ts.md) (Ticket 40 U-F1).
+
+## Ticket 41
+
+- `deliveryStatuses` is now `['OUT_FOR_DELIVERY', 'READY_FOR_DELIVERY']` (To deliver first, then Ready to pick up).
+- Items gain `previousAttempt`: `null` or exactly `{at, note}` with an instant and a note [`noteProblem`](noteText.ts.md) accepts. `projectDeliveryOrder` still takes only Ready and Out items.
+- `projectOutcomeAnswer(body, status, sentVersion)`: the answer to a command must be the item at exactly `DELIVERED` or `FAILED_DELIVERY`, version `sent + 1`, `pickupAllowed` false; a Failed answer needs a non-null `previousAttempt`.
+- `recordDelivered(session, orderId, version)` posts exactly `{version}` to `…/delivered`; `recordFailedAttempt(session, orderId, version, note)` posts exactly `{version, note}` to `…/failed`. A wrong answer or another Order is `INVALID_RESPONSE`; refusals keep the bounded code (`400`, `404`, `409 STALE_UPDATE`). Never retried.
+
+Verified by [`tests/deliveryOrders.test.ts`](../../tests/deliveryOrders.test.ts.md) (U-F3) and [`tests/deliveryOutcomeContract.test.ts`](../../tests/deliveryOutcomeContract.test.ts.md).

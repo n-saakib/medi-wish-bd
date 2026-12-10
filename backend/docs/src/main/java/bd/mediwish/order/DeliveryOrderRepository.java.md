@@ -8,3 +8,5 @@ Ticket 40 native SQL for the delivery list and the pickup answer, in the caller'
 - `count(person, status)` and `page(person, status, offset, limit)`: the caller's own Orders in one status, `ORDER BY placed_at ASC, id ASC` (D15), served by `ix_orders_delivery_person`.
 - `item(orderId)`: one Order as a delivery item, used after pickup (the service has already checked visibility).
 - A page's lines are one `IN (:ids)` statement grouped in Java, so the statement count does not grow with the number of items (`DispatchPerformanceIT`).
+
+Ticket 41 (D13, OD9): the list statement adds `previousAttempt` per item with a `LEFT JOIN LATERAL` on the item's latest `order_status_changes` row with `to_status = 'FAILED_DELIVERY'` (time and note), so the page stays one statement whatever its size (IT-41-07). The list filter stays Ready/Out (OD8).

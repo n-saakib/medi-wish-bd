@@ -163,6 +163,28 @@ describe('/track/order view (U-F3)', () => {
     expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
   });
 
+  it.each([
+    ['OUT_FOR_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Out for delivery'],
+    ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Delivery attempt failed'],
+    ['DELIVERED', ['done', 'done', 'done', 'done', 'done'], 'Delivered'],
+  ])('shows the progress tracker for a tracked %s Order (Ticket 41 U-F2)', async (status, expected, text) => {
+    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status }) });
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    await settle();
+    expect(requiredElement(view, 'section[aria-label="Progress"]')).not.toBeNull();
+    expect([...view.querySelectorAll('ol.progress > li')].map((step) =>
+      step.classList.contains('is-current') ? 'current' : step.classList.contains('is-done') ? 'done' : 'todo')).toEqual(expected);
+    expect(requiredElement(view, '.chip').textContent).toBe(text);
+  });
+
+  it('shows a Returned tracked Order with no tracker (Ticket 41 OD7)', async () => {
+    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'RETURNED' }) });
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    await settle();
+    expect(requiredElement(view, '.chip').textContent).toBe('Returned');
+    expect(view.querySelector('ol.progress')).toBeNull();
+  });
+
   it('shows the form with the notice in place without access, and a match reloads the Order here', async () => {
     let access = false;
     serve({

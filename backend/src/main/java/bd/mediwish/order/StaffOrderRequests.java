@@ -12,14 +12,17 @@ import java.util.regex.Pattern;
 /**
  * Ticket 34 input parsing: the staff queue's {@code status} and {@code page}, the Order id and the confirm body; Ticket
  * 37 adds the queue's {@code review} filter and the approve and reject bodies; Ticket 40 the {@code READY_FOR_DELIVERY}
- * filter and the ready and assignment body.
+ * filter and the ready and assignment body; Ticket 41 the {@code FAILED_DELIVERY} filter, the retry body (as ready), the
+ * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note}).
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
     private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "page");
-    private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY");
+    private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
+            DispatchRules.FAILED);
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
     private static final Set<String> DISPATCH_KEYS = Set.of("version", "deliveryPersonId");
+    private static final Set<String> FAILED_KEYS = Set.of("version", "note");
     private static final Pattern USER_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_REASON = 500;
@@ -39,11 +42,23 @@ final class StaffOrderRequests {
         }
     }
 
-    /** Ticket 40: the ready and assignment body; the version the staff member saw and the chosen delivery person. */
+    /**
+     * Ticket 40: the ready and assignment body (Ticket 41: also retry); the version the staff member saw and the chosen
+     * delivery person.
+     */
     record Dispatch(long version, UUID deliveryPersonId) {}
 
+    /** Ticket 41: a failed-attempt body (delivery and staff routes); the note never appears in the text form (D24). */
+    record Failed(long version, String note) {
+        @Override
+        public String toString() {
+            return "Failed[version=" + version + "]";
+        }
+    }
+
     /**
-     * Only {@code status} ({@code PLACED}, {@code CONFIRMED} or {@code READY_FOR_DELIVERY}; absent means all) or {@code review} (only
+     * Only {@code status} ({@code PLACED}, {@code CONFIRMED}, {@code READY_FOR_DELIVERY} or {@code FAILED_DELIVERY};
+     * absent means all) or {@code review} (only
      * {@code PENDING}, the Review queue), never both, and {@code page} (0-based, absent means 0). Any other key or
      * value, a repeated or empty value, or a non-canonical number is 400.
      */
@@ -75,27 +90,45 @@ final class StaffOrderRequests {
         return confirmVersion(body);
     }
 
-    /**
-     * Exactly {@code version} (as confirm) and {@code reason}: a JSON string of 1 to 500 UTF-16 code units after
-     * {@link String#strip()} (so whitespace-only is refused), with no control character but a line feed and no unpaired
-     * surrogate (the database would store it as {@code ?}). Anything else is 400.
-     */
+    /** Exactly {@code version} (as confirm) and {@code reason} under the free-text rule ({@link #note}). */
     static Reject reject(JsonNode body) {
         if (body == null || !body.isObject() || !REJECT_KEYS.equals(Set.copyOf(body.propertyNames())))
             throw new InvalidRequestException();
-        long version = version(body.get("version"));
-        JsonNode value = body.get("reason");
-        if (!value.isString()) throw new InvalidRequestException();
-        String reason = value.asString().strip();
-        if (reason.isEmpty() || reason.length() > MAX_REASON
-                || reason.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))
-                || reason.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
-            throw new InvalidRequestException();
-        return new Reject(version, reason);
+        return new Reject(version(body.get("version")), note(body.get("reason")));
     }
 
     /**
-     * Ticket 40 ready and assignment: exactly {@code version} (as confirm) and {@code deliveryPersonId}, a JSON string
+     * Ticket 41 failed attempt (OD2): exactly {@code version} (as confirm) and {@code note}, a free text under the
+     * rejection reason rule ({@link #note}). Anything else is 400.
+     */
+    static Failed failed(JsonNode body) {
+        if (body == null || !body.isObject() || !FAILED_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        return new Failed(version(body.get("version")), note(body.get("note")));
+    }
+
+    /** Ticket 41 returned: exactly {@code {"version": n}}, as confirm (no note, OD2). */
+    static long returnedVersion(JsonNode body) {
+        return confirmVersion(body);
+    }
+
+    /**
+     * Staff-entered free text (Ticket 37 reason, Ticket 41 failure note): a JSON string of 1 to 500 UTF-16 code units
+     * after {@link String#strip()} (so whitespace-only is refused), with no control character but a line feed and no
+     * unpaired surrogate (the database would store it as {@code ?}); returned stripped. Anything else is 400.
+     */
+    static String note(JsonNode value) {
+        if (!value.isString()) throw new InvalidRequestException();
+        String text = value.asString().strip();
+        if (text.isEmpty() || text.length() > MAX_REASON
+                || text.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))
+                || text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
+            throw new InvalidRequestException();
+        return text;
+    }
+
+    /**
+     * Ticket 40 ready and assignment (Ticket 41: also retry, OD4): exactly {@code version} (as confirm) and {@code deliveryPersonId}, a JSON string
      * holding a lower-case canonical UUID. Anything else is 400.
      */
     static Dispatch dispatch(JsonNode body) {

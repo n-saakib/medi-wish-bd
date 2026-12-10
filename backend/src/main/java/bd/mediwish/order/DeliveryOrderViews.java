@@ -1,6 +1,7 @@
 package bd.mediwish.order;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,7 +12,9 @@ import static bd.mediwish.order.OrderHistoryViews.money;
  * parcel over. It never holds the customer's id, username, email or saved addresses, prices per line, generic names,
  * review state or reason, history or any other assignee; a pending review shows only as {@code pickupAllowed: false}.
  * {@code cashToCollect} is the Order total (release 1 is COD only). The text forms leave recipient data and contents
- * out. Records keep the JSON key order of contract 4.4.
+ * out. Records keep the JSON key order of contract 4.4. Ticket 41 (D13, OD9) adds {@code previousAttempt}: the time and
+ * note of the Order's latest failed attempt, whoever recorded it, or {@code null}; outcome answers may carry
+ * {@code DELIVERED} or {@code FAILED_DELIVERY}. The note never appears in a text form (D24).
  */
 final class DeliveryOrderViews {
     private DeliveryOrderViews() {}
@@ -20,7 +23,7 @@ final class DeliveryOrderViews {
 
     record Item(UUID id, String trackingNumber, long version, String status, boolean pickupAllowed,
                 String recipientName, String mobile, String addressLine, String city, List<Line> lines,
-                String cashToCollect) {
+                String cashToCollect, Attempt previousAttempt) {
         @Override
         public String toString() {
             return "Item[id=" + id + ", version=" + version + ", status=" + status + ", pickupAllowed="
@@ -36,9 +39,22 @@ final class DeliveryOrderViews {
         }
     }
 
+    /** Ticket 41: the latest failed attempt, its time (ISO-8601 UTC) and note; the text form leaves the note out. */
+    record Attempt(String at, String note) {
+        static Attempt of(Instant at, String note) {
+            return new Attempt(at.toString(), note);
+        }
+
+        @Override
+        public String toString() {
+            return "Attempt[at=" + at + "]";
+        }
+    }
+
     /** The stored Order columns of one item before its lines are added. */
     record Header(UUID id, String trackingNumber, long version, String status, ReviewState review,
-                  String recipientName, String mobile, String addressLine, String city, BigDecimal total) {
+                  String recipientName, String mobile, String addressLine, String city, BigDecimal total,
+                  Attempt previousAttempt) {
         @Override
         public String toString() {
             return "Header[id=" + id + ", version=" + version + ", status=" + status + "]";
@@ -49,6 +65,7 @@ final class DeliveryOrderViews {
     static Item item(Header header, List<Line> lines) {
         return new Item(header.id(), header.trackingNumber(), header.version(), header.status(),
                 DispatchRules.pickupAllowed(header.status(), header.review()), header.recipientName(),
-                header.mobile(), header.addressLine(), header.city(), List.copyOf(lines), money(header.total()));
+                header.mobile(), header.addressLine(), header.city(), List.copyOf(lines), money(header.total()),
+                header.previousAttempt());
     }
 }

@@ -118,10 +118,9 @@ describe('Ticket 34: Confirmed Orders in the Customer projection', () => {
   it('accepts CONFIRMED in a history item, keeps the order checks and still refuses other statuses', () => {
     const body = page([item({ status: 'CONFIRMED' }), item({ id: idB, placedAt: '2026-12-06T09:15:29Z' })]);
     expect(expectHistoryPage(body, { page: 0 }).items[0].status).toBe('CONFIRMED');
-    for (const status of ['SHIPPED', 'confirmed', 'cancelled', 'DELIVERED', null]) {
+    for (const status of ['SHIPPED', 'confirmed', 'cancelled', 'delivered', 'FAILED', null]) {
       expect(() => expectHistoryPage(page([item({ status })]), { page: 0 }), String(status)).toThrow();
     }
-    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED']);
     expect(orderHistoryCopy.statusConfirmed).toBe('Confirmed');
   });
 
@@ -149,8 +148,29 @@ describe('Ticket 37: Cancelled Orders in the Customer projection', () => {
     expect(() => expectOrderDetail({ ...detail({ status: 'CANCELLED' }), reason: 'x' }, { ...stored, status: 'CANCELLED' },
       placed)).toThrow();
     expect(orderHistoryCopy.statusCancelled).toBe('Cancelled');
-    expect(customerOrderStatuses.map(customerStatusText))
-      .toEqual(['Placed', 'Confirmed', 'Ready for delivery', 'Out for delivery', 'Cancelled']);
+  });
+});
+
+describe('Ticket 41: delivery outcomes in the Customer projection', () => {
+  it('accepts the three outcome statuses in a history item and a detail only when the database holds them', () => {
+    expect(customerOrderStatuses).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY',
+      'DELIVERED', 'RETURNED', 'CANCELLED']);
+    for (const status of ['FAILED_DELIVERY', 'DELIVERED', 'RETURNED']) {
+      expect(expectHistoryPage(page([item({ status })]), { page: 0 }).items[0].status).toBe(status);
+      expect(expectOrderDetail(detail({ status }), { ...stored, status }, placed).status).toBe(status);
+      expect(() => expectOrderDetail(detail({ status }), stored, placed), status).toThrow();
+      expect(() => expectOrderDetail(detail(), { ...stored, status }, placed), status).toThrow();
+    }
+  });
+
+  it('names every chip and keeps the note, the assignee and the actor out of the Customer keys', () => {
+    expect(customerOrderStatuses.map(customerStatusText)).toEqual(['Placed', 'Confirmed', 'Ready for delivery',
+      'Out for delivery', 'Delivery attempt failed', 'Delivered', 'Returned', 'Cancelled']);
+    for (const keys of [historyItemKeys, orderDetailKeys]) {
+      expect(keys.filter((key) => ['note', 'previousAttempt', 'deliveryPerson', 'assignments'].includes(key))).toEqual([]);
+    }
+    expect(() => expectOrderDetail({ ...detail({ status: 'FAILED_DELIVERY' }), note: 'x' },
+      { ...stored, status: 'FAILED_DELIVERY' }, placed)).toThrow();
   });
 });
 

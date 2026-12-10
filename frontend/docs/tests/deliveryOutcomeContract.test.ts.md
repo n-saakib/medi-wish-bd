@@ -1,0 +1,7 @@
+# `tests/deliveryOutcomeContract.test.ts`
+
+Source: [`tests/deliveryOutcomeContract.test.ts`](../../tests/deliveryOutcomeContract.test.ts)
+
+## Purpose
+
+Ticket 41 C1 shape assertions over [`fixtures/deliveryOutcomeContract.json`](fixtures/deliveryOutcomeContract.json.md): the delivery items project unchanged, `previousAttempt` is last in key order, the Delivered and Failed answers are accepted by `projectOutcomeAnswer` at the next version and refused as list items, the staff detail projects with its failure note and eligible assignee, and the delivery and staff clients send exactly the command bodies of plan 4.4.

@@ -519,3 +519,15 @@ Staff mark a confirmed Order ready with an eligible DeliveryPerson, may reassign
 - **Pickup (D8, D12).** Order lock → caller `FOR SHARE` → review state; outside visibility is `404`, a stale version, replay or review block `409`; on success `OUT_FOR_DELIVERY` with `dispatched_contents_revision` copied from the locked row, one status change with the assignee as actor and one `ORDER_OUT_FOR_DELIVERY` outbox row (the `ORDER_PLACED` channels).
 
 No new log statement, error code or `ApiExceptionHandler` mapping.
+
+## Ticket 41 delivery outcomes
+
+The assignee records Delivered or a failed attempt with a required note; Moderator and Admin arrange a retry or record the return after a failed attempt, and record a failed attempt for an assignee who is no longer eligible (OD3). Same classes as Ticket 40; `DispatchRules` holds the outcome rules; `notification` gains three notice types.
+
+- **Statuses (D7).** `OUT_FOR_DELIVERY → DELIVERED | FAILED_DELIVERY`; `FAILED_DELIVERY → OUT_FOR_DELIVERY` (retry) `| RETURNED`. Delivered and Returned are terminal; no outcome command changes money, stock, contents or the dispatched snapshot (`payment.state` stays `NOT_COLLECTED`, Ticket 42).
+- **Delivery routes.** `POST /api/delivery/orders/{orderId}/delivered` (`{"version": n}`) and `…/failed` (`{"version": n, "note": "…"}`), matcher `DELIVERY_ORDER_OUTCOMES`. D6 order: Order lock → caller `FOR SHARE` → not the eligible assignee of an assigned-status Order is `404`, then a wrong version or a status other than Out `409`. The answer is the delivery item; list items gain `previousAttempt {at, note}` of the latest failed change (staff-recorded included), read in the same statement.
+- **Staff routes.** `POST /api/staff/orders/{orderId}/retry` (`{"version", "deliveryPersonId"}`; same or another eligible person, one assignment row only for another), `…/returned` (`{"version"}`) and `…/failed` (`{"version", "note"}`, only for an ineligible assignee), under `STAFF_ORDER_DISPATCH`. Refusals are `409` with nothing written. The queue gains the `FAILED_DELIVERY` filter (oldest first); history entries gain `note`.
+- **Note (D24).** 1–500 UTF-16 units after strip, no control character but LF, no lone surrogate (the rejection-reason rule, `StaffOrderRequests.note`); stored on the status change, shown to staff and the assignee only, never in customer views, logs, `toString()` or errors.
+- **Notices (OD1).** Each accepted command writes one outbox row in its transaction: `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED`, `ORDER_RETURNED`, or Ticket 40's `ORDER_OUT_FOR_DELIVERY` again on retry, all on the `ORDER_PLACED` channels with the Tracking Number only.
+
+No new log statement, error code or `ApiExceptionHandler` mapping.

@@ -19,3 +19,5 @@ Ticket 45: the detail's key set now includes `guestAccess` (compared as a set, s
 Ticket 37: the detail key set includes `reviews` (entries keyed `decision`, `contentsRevision`, `at`, `actor`, `reason`), and the expected queue items derive `review` as D2 does (rejection, approval of the current revision).
 
 Ticket 40: the detail key set includes `deliveryPerson` (null, or exactly `{username, eligible}` with a boolean `eligible`) and `assignments` (entries keyed exactly `deliveryPerson`, `at`, `actor`).
+
+Ticket 41: each history entry has exactly `status`, `at`, `actor`, `note`; `note` is non-null exactly for `FAILED_DELIVERY`.

@@ -141,7 +141,8 @@ test.describe('E2E-40-01 mark ready, pick up, everyone sees it', () => {
 
         const delivery = deliveryUi(dp.page);
         await test.step('D1 follows My deliveries and sees P and G with only delivery data', async () => {
-          const listed = await delivery.openFromAccount();
+          await delivery.openFromAccount();
+          const listed = await delivery.selectTab('READY_FOR_DELIVERY');
           expect(listed.items.map((item) => item.trackingNumber).sort(), 'exactly P and G')
             .toEqual([trackingNumber, g.trackingNumber].sort());
           const stored = storedOrderOf(trackingNumber);
@@ -157,14 +158,13 @@ test.describe('E2E-40-01 mark ready, pick up, everyone sees it', () => {
             'no store, catalog or staff navigation').toHaveCount(0);
         });
 
-        await test.step('D1 picks P up: "Picked up.", and after reload P is under On the way', async () => {
+        await test.step('D1 picks P up: "Picked up.", and after reload P is under To deliver', async () => {
           await expectDeliveryItemResponse(await pickUpInPage(dp.page, trackingNumber),
             { id: p.orderId, status: 'OUT_FOR_DELIVERY', pickupAllowed: false });
           await expect(delivery.done).toBeVisible();
           await expect(delivery.heading).toBeFocused();
-          await delivery.reload();
-          const out = await delivery.selectTab('OUT_FOR_DELIVERY');
-          expect(out.items.map((item) => item.trackingNumber), 'P is on the way').toEqual([trackingNumber]);
+          const out = await delivery.reload();
+          expect(out.items.map((item) => item.trackingNumber), 'P is to deliver').toEqual([trackingNumber]);
           await expect(delivery.cardChip(trackingNumber)).toHaveText(deliveryCopy.status.OUT_FOR_DELIVERY);
           await expect(delivery.pickedUp(trackingNumber)).toHaveCount(0);
         });
@@ -246,7 +246,8 @@ test.describe('E2E-40-02 a flagged Order waits for approval', () => {
         const delivery = deliveryUi(dp.page);
         await test.step('D1 sees F not ready for pickup, with no button and no review details, also after reload', async () => {
           for (const load of [() => delivery.openFromAccount(), () => delivery.reload()]) {
-            const listed = await load();
+            await load();
+            const listed = await delivery.selectTab('READY_FOR_DELIVERY');
             expect(listed.items.find((item) => item.id === f.orderId)?.pickupAllowed, 'pickup not allowed').toBe(false);
             await expect(delivery.notReady(f.trackingNumber)).toBeVisible();
             await expect(delivery.pickedUp(f.trackingNumber)).toHaveCount(0);
@@ -270,6 +271,7 @@ test.describe('E2E-40-02 a flagged Order waits for approval', () => {
 
         await test.step('D1 reloads, sees Picked up and picks F up once', async () => {
           await delivery.reload();
+          await delivery.selectTab('READY_FOR_DELIVERY');
           await expect(delivery.pickedUp(f.trackingNumber)).toBeVisible();
           await expectDeliveryItemResponse(await pickUpInPage(dp.page, f.trackingNumber),
             { id: f.orderId, status: 'OUT_FOR_DELIVERY' });
@@ -311,17 +313,22 @@ test.describe('E2E-40-03 wrong actors see nothing', () => {
       const d1Page = await userContext(browser, d1.user);
       const anonymous = await browser.newContext({ baseURL: frontendUrl });
       try {
-        await test.step('D2 sees "Nothing to pick up." and no P', async () => {
-          const listed = await deliveryUi(d2Page.page).openFromAccount();
-          expect(listed.items, 'D2 has nothing').toEqual([]);
-          await expect(deliveryUi(d2Page.page).empty('READY_FOR_DELIVERY')).toBeVisible();
+        await test.step('D2 sees "Nothing to deliver." and "Nothing to pick up." and no P', async () => {
+          const d2Delivery = deliveryUi(d2Page.page);
+          const listed = await d2Delivery.openFromAccount();
+          expect(listed.items, 'D2 has nothing to deliver').toEqual([]);
+          await expect(d2Delivery.empty('OUT_FOR_DELIVERY')).toBeVisible();
+          expect((await d2Delivery.selectTab('READY_FOR_DELIVERY')).items, 'D2 has nothing to pick up').toEqual([]);
+          await expect(d2Delivery.empty('READY_FOR_DELIVERY')).toBeVisible();
         });
 
         await test.step('M opens /delivery directly: no link in the staff shell, an empty list', async () => {
           await expect(m.page.getByRole('link', { name: deliveryCopy.accountLink, exact: true })).toHaveCount(0);
-          const listed = await deliveryUi(m.page).open();
-          expect(listed.items, 'the Moderator has nothing').toEqual([]);
-          await expect(deliveryUi(m.page).empty('READY_FOR_DELIVERY')).toBeVisible();
+          const mDelivery = deliveryUi(m.page);
+          expect((await mDelivery.open()).items, 'the Moderator has nothing to deliver').toEqual([]);
+          await expect(mDelivery.empty('OUT_FOR_DELIVERY')).toBeVisible();
+          expect((await mDelivery.selectTab('READY_FOR_DELIVERY')).items, 'the Moderator has nothing to pick up').toEqual([]);
+          await expect(mDelivery.empty('READY_FOR_DELIVERY')).toBeVisible();
         });
 
         await test.step('K is sent to /account without a delivery request', async () => {
@@ -350,7 +357,9 @@ test.describe('E2E-40-03 wrong actors see nothing', () => {
             await settledGoto(d1Page.page, path);
             await expect(d1Page.page, 'sent to the account page').toHaveURL('/account');
           }
-          const listed = await deliveryUi(d1Page.page).openFromAccount();
+          const d1Delivery = deliveryUi(d1Page.page);
+          await d1Delivery.openFromAccount();
+          const listed = await d1Delivery.selectTab('READY_FOR_DELIVERY');
           expect(listed.items.map((item) => item.id), 'D1 sees exactly P').toEqual([p.orderId]);
         });
       } finally {

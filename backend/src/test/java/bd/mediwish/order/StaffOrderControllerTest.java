@@ -33,7 +33,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * Ticket 34 U-B5: the three staff Order routes over a mocked service (contract 4.1 to 4.5). Ticket 37 U-B6: the Review
- * queue key and the approve and reject commands (status codes, {@code no-store}, envelopes).
+ * queue key and the approve and reject commands (status codes, {@code no-store}, envelopes). Ticket 41 U-B6: retry,
+ * returned and the staff failed attempt, with the stripped note passed on and never echoed in an error.
  */
 class StaffOrderControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -87,7 +88,8 @@ class StaffOrderControllerTest {
                 + "\"summary\":{\"items\":\"50.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"67.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01711111111\","
                 + "\"addressLine\":\"House 4, Road 2\",\"city\":\"Dhaka\"},"
-                + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null}],\"reviews\":[],"
+                + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null,"
+                + "\"note\":null}],\"reviews\":[],"
                 + "\"deliveryPerson\":null,\"assignments\":[],"
                 + "\"guestAccess\":{\"credentialVersion\":1}}");
         var confirmed = ok(perform(post(CONFIRM).contentType("application/json").content("{\"version\":0}")));
@@ -213,6 +215,57 @@ class StaffOrderControllerTest {
         JsonNode stale = envelope(perform(post(CONFIRM).contentType("application/json").content("{\"version\":3}")),
                 409, "STALE_UPDATE");
         assertThat(stale.get("message").asString()).doesNotContain(ID.toString());
+    }
+
+    // Ticket 41 U-B6
+    @Test
+    void retryReturnedAndFailedAnswerTheDetail() throws Exception {
+        UUID person = UUID.fromString("0b6f6c55-2c1e-4d4e-9b1a-6d0f3c2e1a77");
+        when(orders.retry(ID, 9, person, actor)).thenReturn(detail("OUT_FOR_DELIVERY", 10));
+        when(orders.returned(ID, 9, actor)).thenReturn(detail("RETURNED", 10));
+        when(orders.recordFailed(ID, 8, "Assignee left; parcel recovered.", actor))
+                .thenReturn(detail("FAILED_DELIVERY", 9));
+
+        assertThat(ok(perform(post(DETAIL + "/retry").contentType("application/json")
+                .content("{\"version\":9,\"deliveryPersonId\":\"" + person + "\"}"))).get("status").asString())
+                .isEqualTo("OUT_FOR_DELIVERY");
+        assertThat(ok(perform(post(DETAIL + "/returned").contentType("application/json")
+                .content("{\"version\":9}"))).get("status").asString()).isEqualTo("RETURNED");
+        assertThat(ok(perform(post(DETAIL + "/failed").contentType("application/json")
+                .content("{\"version\":8,\"note\":\"  Assignee left; parcel recovered.\\n\"}"))).get("status")
+                .asString()).isEqualTo("FAILED_DELIVERY");
+        verify(orders).retry(ID, 9, person, actor);
+        verify(orders).returned(ID, 9, actor);
+        verify(orders).recordFailed(ID, 8, "Assignee left; parcel recovered.", actor);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 41 U-B6
+    @Test
+    void badOutcomeBodiesAreInvalidBeforeTheServiceAndRefusalsAreStaleOrNotFound() throws Exception {
+        for (String[] bad : new String[][] {{"/retry", "{\"version\":9}"},
+                {"/retry", "{\"version\":9,\"deliveryPersonId\":\"x\"}"},
+                {"/returned", "{\"version\":9,\"note\":\"x\"}"}, {"/returned", "{}"}, {"/failed", "{\"version\":8}"},
+                {"/failed", "{\"version\":8,\"note\":\"  \"}"},
+                {"/failed", "{\"version\":8,\"note\":\"" + "n".repeat(501) + "\"}"},
+                {"/failed", "{\"version\":8,\"note\":\"x\",\"reason\":\"y\"}"}}) {
+            JsonNode refused = envelope(perform(post(DETAIL + bad[0]).contentType("application/json").content(bad[1])),
+                    400, "INVALID_REQUEST");
+            assertThat(refused.toString()).as(bad[0]).doesNotContain("nnnn");
+        }
+        envelope(perform(post(DETAIL + "/returned").contentType("text/plain").content("{\"version\":9}")), 415,
+                "INVALID_REQUEST");
+        verifyNoInteractions(orders);
+
+        when(orders.recordFailed(ID, 8, "Secret note", actor)).thenThrow(new StaleUpdateException());
+        when(orders.returned(ID, 9, actor)).thenThrow(new OrderNotFoundException());
+        JsonNode stale = envelope(perform(post(DETAIL + "/failed").contentType("application/json")
+                .content("{\"version\":8,\"note\":\"Secret note\"}")), 409, "STALE_UPDATE");
+        assertThat(stale.toString()).doesNotContain("Secret note");
+        envelope(perform(post(DETAIL + "/returned").contentType("application/json").content("{\"version\":9}")), 404,
+                "NOT_FOUND");
+        envelope(perform(post("/api/staff/orders/NOT-A-UUID/retry").contentType("application/json")
+                .content("{\"version\":9,\"deliveryPersonId\":\"" + ID + "\"}")), 404, "NOT_FOUND");
     }
 
     private static StaffOrderViews.OrderDetail detail(String status, long version) {

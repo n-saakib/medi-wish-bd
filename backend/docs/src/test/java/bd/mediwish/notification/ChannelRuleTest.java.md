@@ -7,3 +7,5 @@ Ticket 26 U-N7 for [`ChannelRule`](../../../../../main/java/bd/mediwish/notifica
 Ticket 37 (U-B5): `ORDER_REJECTED` follows the `ORDER_PLACED` channels. 4 tests in all.
 
 Ticket 40: `ORDER_OUT_FOR_DELIVERY` has the `ORDER_PLACED` channels, and the exhaustive switch covers it for guest and account Orders.
+
+Ticket 41: `theDeliveryOutcomeNoticesUseTheOrderPlacedChannels` (U-B8).

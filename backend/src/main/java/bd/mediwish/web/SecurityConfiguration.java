@@ -142,16 +142,26 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_ORDER_REVIEW = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/approve"),
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/reject"));
-    /** Ticket 40: marking an Order ready with its delivery person and reassigning it; Bearer-only JSON commands. */
+    /**
+     * Ticket 40: marking an Order ready with its delivery person and reassigning it; Ticket 41: arranging a retry,
+     * recording a return and recording a failed attempt for an ineligible assignee. Bearer-only JSON commands.
+     */
     static final RequestMatcher STAFF_ORDER_DISPATCH = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/ready"),
-            route(HttpMethod.POST, "/api/staff/orders/{orderId}/assignment"));
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/assignment"),
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/retry"),
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/returned"),
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/failed"));
     /** Ticket 40: the eligible delivery people for the staff picker (Admin and Moderator). */
     static final RequestMatcher STAFF_DELIVERY_PEOPLE = route(HttpMethod.GET, "/api/staff/delivery-people");
     /** Ticket 40: the caller's own assigned Orders (DeliveryPerson and higher, TEST-32). */
     static final RequestMatcher DELIVERY_ORDER_READS = route(HttpMethod.GET, "/api/delivery/orders");
     /** Ticket 40: the assignee's pickup; a Bearer-only JSON command. */
     static final RequestMatcher DELIVERY_ORDER_PICKUP = route(HttpMethod.POST, "/api/delivery/orders/{orderId}/pickup");
+    /** Ticket 41: the assignee's Delivered and failed-attempt outcomes; Bearer-only JSON commands. */
+    static final RequestMatcher DELIVERY_ORDER_OUTCOMES = new OrRequestMatcher(
+            route(HttpMethod.POST, "/api/delivery/orders/{orderId}/delivered"),
+            route(HttpMethod.POST, "/api/delivery/orders/{orderId}/failed"));
     /** Ticket 44: staff guest-Order search; POST keeps the mobile and Tracking Number out of URLs. */
     static final RequestMatcher STAFF_GUEST_ORDER_SEARCH = route(HttpMethod.POST, "/api/staff/guest-orders/search");
     /** Ticket 45: staff regenerate one guest Order's password after recorded verification. */
@@ -176,14 +186,16 @@ class SecurityConfiguration {
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
             USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
-            STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND, STAFF_ORDER_DISPATCH, DELIVERY_ORDER_PICKUP);
+            STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND, STAFF_ORDER_DISPATCH, DELIVERY_ORDER_PICKUP,
+            DELIVERY_ORDER_OUTCOMES);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_READS, STAFF_ORDER_CONFIRM,
             STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND,
-            OPERATIONS_DIAGNOSTICS, STAFF_ORDER_DISPATCH, STAFF_DELIVERY_PEOPLE, DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP);
+            OPERATIONS_DIAGNOSTICS, STAFF_ORDER_DISPATCH, STAFF_DELIVERY_PEOPLE, DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP,
+            DELIVERY_ORDER_OUTCOMES);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -251,7 +263,7 @@ class SecurityConfiguration {
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
                         new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND,
-                        STAFF_ORDER_DISPATCH, DELIVERY_ORDER_PICKUP), errors), AuthorizationFilter.class)
+                        STAFF_ORDER_DISPATCH, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES), errors), AuthorizationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(auth -> auth
@@ -286,7 +298,8 @@ class SecurityConfiguration {
                                 STAFF_GUEST_PASSWORD, STAFF_ORDER_DISPATCH, STAFF_DELIVERY_PEOPLE).hasRole("MODERATOR")
                         // Ticket 40: DeliveryPerson, and Moderator and Admin through the hierarchy (TEST-32); the
                         // service limits the answer to the caller's own assignments while eligible.
-                        .requestMatchers(DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP).hasRole("DELIVERY_PERSON")
+                        .requestMatchers(DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES)
+                        .hasRole("DELIVERY_PERSON")
                         // Actuator's own health roles (ADMIN,MODERATOR) gate the details as a second check.
                         .requestMatchers(OPERATIONS_DIAGNOSTICS).hasAnyRole("ADMIN", "MODERATOR")
                         .anyRequest().denyAll())

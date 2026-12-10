@@ -10,3 +10,5 @@ Ticket 40 IT-40-09 (tags `integration`, `contract`; K20, K15's outbox failure; A
 - **Rollback (K15).** A failing outbox insert makes the pickup `500` with nothing written; the retry succeeds with one row.
 - **Signals.** The pending row counts in Ticket 53's `NotificationSignals.backlog`; the liveness and readiness probes stay exactly `{status: UP}`; after the run the backlog is empty.
 - **Failure and restart.** A rejected SMS leaves the delivery `FAILED` and the Order Out; a row pending across `api.restart` is delivered once.
+
+Ticket 41 (OD1): a retry repeats `ORDER_OUT_FOR_DELIVERY`, so the duplicate-row probe in IT-40-09 now uses `ORDER_PLACED` to show `uk_outbox_events_order` still holds; the replayed pickup still writes no second row.

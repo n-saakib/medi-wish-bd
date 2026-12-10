@@ -10,7 +10,7 @@ Ticket 34 native SQL through the `EntityManager`, in the caller's transaction.
 | `page(status, offset, limit)` | one page of `orders`: `PLACED` oldest first (`placed_at ASC, id ASC`), `CONFIRMED` and all newest first (`DESC`); the guest flag is `customer_user_id IS NULL` and the review flag an `EXISTS` over the lines' `require_validation` |
 | `header(id)` | the Order's snapshot columns, `version` and the guest flag |
 | `lines(id)` | the line snapshot in `line_number` order |
-| `history(id)` | `order_status_changes` by `occurred_at, order_version`, with the actor's username (`LEFT JOIN users`, `null` once the actor is deleted) |
+| `history(id)` | `order_status_changes` by `order_version` alone (Ticket 41: statuses repeat through retries, so the application clock must not decide the order), with the actor's username (`LEFT JOIN users`, `null` once the actor is deleted) |
 | `lockForConfirm(id)` | `status`, `version` and `users.email IS NOT NULL` under `FOR UPDATE OF o` (only the Order row is locked) |
 | `markConfirmed(id)` | `UPDATE orders SET status = 'CONFIRMED', version = version + 1`; any row count but 1 is an `IllegalStateException` |
 | `insertStatusChange`, `insertOutbox` | the audit row (`PLACED` to `CONFIRMED`) and the `ORDER_CONFIRMED` outbox row |
@@ -35,3 +35,5 @@ Ticket 40:
 - `assignments(orderId)` reads the history oldest first with usernames (`null` once a User is deleted).
 - `deliveryPeople(limit)`: eligible people (`DELIVERY_PERSON`, `ACTIVE`) by username with a window count taken before the limit.
 - `insertOutbox` also writes `ORDER_OUT_FOR_DELIVERY` (from `DeliveryOrderService`).
+
+Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and version + 1) and `markRetry(orderId, person)` (also the assignee), run under the Order lock after the service checks; the dispatched snapshot is never touched. `insertStatusChange` takes a `note` (`CAST(:note AS varchar)`, null except for a failed attempt); the history read selects the note; the staff queue lists `FAILED_DELIVERY` oldest first; `instant(Object)` is package-private for the delivery repository.

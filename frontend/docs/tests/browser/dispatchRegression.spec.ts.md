@@ -11,3 +11,5 @@ Ticket 40 T6 regression, security and recovery specs ([`ticket-40-e2e.md`](../..
 - **E2E-40-15** (`@regression @cross-37-40`): after a contents revision the stale pickup is one `409` with the changed message, focus on My deliveries, the not-ready card and nothing written; the Order is back in Review with the old approval kept; after re-approval the pickup dispatches revision 2.
 
 Tags: `@t40`, `@t40-T6`. Written test-first on 2026-12-09.
+
+Ticket 41 (2026-12-10): specs that need the Ready list select **Ready to pick up** after opening `/delivery`, which now defaults to **To deliver**.

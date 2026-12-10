@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4, Ticket 37 U-B5 and Ticket 40: English message text from the production
- * bundle, with no password path.
+ * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40 and Ticket 41 U-B8: English message text from
+ * the production bundle, with no password path.
  */
 class OrderMessagesTest {
     private static final String TRACKING = "MW-7K2D-9QXA";
@@ -116,6 +116,37 @@ class OrderMessagesTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    // Ticket 41 U-B8 (OD1, D24): the pinned texts carry only the Tracking Number, never an amount or a note.
+    @Test
+    void theOutcomeNoticesCarryOnlyTheTrackingNumber() {
+        var order = order("1250.5", "buyer@example.test");
+        String[][] texts = {
+                {"ORDER_DELIVERED", "Medi Wish: your order " + TRACKING
+                        + " has been delivered. Thank you for shopping with us.",
+                        "Your Medi Wish order " + TRACKING + " has been delivered"},
+                {"ORDER_DELIVERY_FAILED", "Medi Wish: we could not deliver your order " + TRACKING
+                        + ". Our team will contact you about the next step.",
+                        "We could not deliver your Medi Wish order " + TRACKING},
+                {"ORDER_RETURNED", "Medi Wish: your order " + TRACKING
+                        + " was not delivered and has come back to our store.",
+                        "Your Medi Wish order " + TRACKING + " was not delivered"}};
+        for (String[] text : texts) {
+            var type = NotificationEventType.valueOf(text[0]);
+            String sms = messages.sms(type, order);
+            assertThat(sms).as(text[0]).isEqualTo(text[1]).hasSizeLessThanOrEqualTo(160);
+            assertGsm7(sms);
+            assertThat(messages.emailBody(type, order)).as(text[0]).isEqualTo(text[1]);
+            assertThat(messages.emailSubject(type, order)).as(text[0]).isEqualTo(text[2]);
+            for (String rendered : new String[] {sms, messages.emailSubject(type, order)}) {
+                assertThat(rendered).doesNotContain("1250", "Tk", "buyer@example.test", "01700000000")
+                        .doesNotContainIgnoringCase("password").doesNotContainIgnoringCase("refund");
+            }
+            // No payment wording, so any payment method renders.
+            var card = new OrderMessage(TRACKING, new BigDecimal("10.00"), "CARD", "01700000000", null, null);
+            assertThat(messages.sms(type, card)).as(text[0]).isEqualTo(text[1]);
+        }
+    }
+
     // U-B5
     @Test
     void aRejectionNoticeWithoutAReasonThrowsForTheWorkerToRecordAsLocalFailure() {
@@ -133,7 +164,8 @@ class OrderMessagesTest {
             String[] parts = switch (type) {
                 case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
                 case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
-                case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY -> new String[] {"sms", "email.subject", "email.body"};
+                case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED ->
+                        new String[] {"sms", "email.subject", "email.body"};
             };
             for (String part : parts) {
                 String key = "notification." + type.name() + "." + part;

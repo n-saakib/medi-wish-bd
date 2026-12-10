@@ -411,6 +411,7 @@ class StaffOrderIT {
         entry.put("status", status);
         entry.put("at", at);
         entry.put("actor", actor);
+        entry.put("note", null);
         return entry;
     }
 
@@ -460,7 +461,11 @@ class StaffOrderIT {
         assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
-        for (var entry : items(body, "history")) assertThat(entry.keySet()).containsExactly("status", "at", "actor");
+        // Ticket 41 D11: each history entry carries the failed attempt's note, null for every other status.
+        for (var entry : items(body, "history")) {
+            assertThat(entry.keySet()).containsExactly("status", "at", "actor", "note");
+            assertThat(entry.get("note") == null).isEqualTo(!"FAILED_DELIVERY".equals(entry.get("status")));
+        }
         for (var entry : items(body, "reviews")) {
             assertThat(entry.keySet()).containsExactly("decision", "contentsRevision", "at", "actor", "reason");
         }

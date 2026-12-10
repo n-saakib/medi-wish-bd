@@ -10,7 +10,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 40: the pure parts of {@link DispatchTestApi} (bodies, the D14 item check, the key walk). */
+/** Ticket 40: the pure parts of {@link DispatchTestApi} (bodies, the D14 item check, the key walk); Ticket 41 key. */
 class DispatchTestApiTest {
     @Test
     void bodiesCarryExactlyTheContractKeys() {
@@ -63,6 +63,7 @@ class DispatchTestApiTest {
         item.put("city", "Dhaka");
         item.put("lines", List.of(line()));
         item.put("cashToCollect", "67.25");
+        item.put("previousAttempt", null);
         return item;
     }
 

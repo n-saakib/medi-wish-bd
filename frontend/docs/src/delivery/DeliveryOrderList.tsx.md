@@ -17,3 +17,12 @@ Review round 2: "no longer assigned" after a lost answer also requires that the 
 ## Verification
 
 [`tests/DeliveryOrderList.test.tsx`](../../tests/DeliveryOrderList.test.tsx.md) (Ticket 40 U-F5); browser specs `dispatch*.spec.ts` ([ticket-40-e2e.md](../../ticket-40-e2e.md)).
+
+## Ticket 41
+
+- Tabs are now **To deliver** (default, Out for delivery) then **Ready to pick up**. Empty state "Nothing to deliver.".
+- An Out for delivery card shows a **Retry** danger chip beside the status chip and, as the first line of the card body (design `delivery-orders.html`), the muted line "Previous attempt {time}: “{note}”" (`.review-reason`, so a long unbroken note wraps at 375 px) when `previousAttempt` is set, and the card foot has **Delivered** (primary) and **Couldn't deliver** (danger outline). Ready cards are unchanged.
+- **Delivered** opens a confirmation ("Mark as delivered?", Back and Delivered; one request despite a double press, `{version}`). **Couldn't deliver** opens the shared [`FailedAttemptDialog`](../shell/FailedAttemptDialog.tsx.md) ("Couldn't deliver this parcel?") with the required note. Back and Escape send nothing and return focus to the opening button.
+- After an outcome the To deliver page is read again, the dialog closes, focus moves to the heading and the polite region says "Marked delivered." or "Failed attempt recorded."; `404` "This order is no longer assigned to you."; `409` "This order changed. Check it and try again." unless the reload shows it gone, which reads "This order was already updated.". A `400` on the failed command keeps the dialog open ("Check the note and try again."). A lost answer reloads once: the Order still listed at the sent version keeps the failure alert; absent is judged by a bounded scan of To deliver pages (five), then "already updated" (found elsewhere or gone) or the neutral "changed" when unproven. An answer of the wrong status is an invalid-response alert. When the last card of a later page is recorded the last page is read instead of a blank list. Nothing retries.
+
+Verified by [`tests/DeliveryOrderList.test.tsx`](../../tests/DeliveryOrderList.test.tsx.md) (U-F3).

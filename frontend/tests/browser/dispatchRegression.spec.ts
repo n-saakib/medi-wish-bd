@@ -50,7 +50,8 @@ test.describe('E2E-40-11 reassigned while the old page is open', () => {
       try {
         const delivery = deliveryUi(dp.page);
         await test.step('D1 opens My deliveries with P', async () => {
-          const listed = await delivery.openFromAccount();
+          await delivery.openFromAccount();
+          const listed = await delivery.selectTab('READY_FOR_DELIVERY');
           expect(listed.items.map((item) => item.id), 'exactly P').toEqual([p.orderId]);
         });
 
@@ -112,6 +113,7 @@ test.describe('E2E-40-12 DeliveryPerson demoted with the page open', () => {
         const delivery = deliveryUi(dp.page);
         await test.step('D3 opens P; the Super Admin demotes D3 to Customer; D3\'s press goes to sign-in', async () => {
           await delivery.openFromAccount();
+          await delivery.selectTab('READY_FOR_DELIVERY');
           await expect(delivery.pickedUp(p.trackingNumber)).toBeVisible();
           await changeRole(owner.session, d3Id, 'CUSTOMER', (await readUserRoles(owner.session, d3Id)).rolesVersion);
           await delivery.pickedUp(p.trackingNumber).click();
@@ -178,6 +180,7 @@ test.describe('E2E-40-13 double submit, lost answer, competing staff action', ()
       try {
         const delivery = deliveryUi(dp.page);
         await delivery.openFromAccount();
+        await delivery.selectTab('READY_FOR_DELIVERY');
 
         await test.step('(a) a held pickup disables the control; a double press sends one request', async () => {
           const release = await holdNext(dp.page, isPickupRequest);
@@ -198,6 +201,7 @@ test.describe('E2E-40-13 double submit, lost answer, competing staff action', ()
 
         await test.step('(b) a lost answer: the page reloads and shows Picked up, with no second POST', async () => {
           await delivery.reload();
+          await delivery.selectTab('READY_FOR_DELIVERY');
           const answers = await loseFirstResponse(dp.page, isPickupRequest);
           const reloaded = dp.page.waitForResponse((response) => response.status() !== 401
             && new URL(response.url()).pathname === '/api/delivery/orders');
@@ -213,12 +217,14 @@ test.describe('E2E-40-13 double submit, lost answer, competing staff action', ()
         });
 
         await test.step('(c) A rejects F2 while D1\'s page is open; after reload F2 is gone and Cancelled', async () => {
-          const ready = await delivery.reload();
+          await delivery.reload();
+          const ready = await delivery.selectTab('READY_FOR_DELIVERY');
           expect(ready.items.some((item) => item.id === f2.orderId), 'F2 listed before').toBe(true);
           await expectStaffDetailResponse(await reviewApi(a.session).reject(f2.orderId, orderVersion(f2.trackingNumber),
             syntheticReason()), storedOrderOf(f2.trackingNumber),
           { id: f2.orderId, review: 'REJECTED', version: orderVersion(f2.trackingNumber) });
-          const after = await delivery.reload();
+          await delivery.reload();
+          const after = await delivery.selectTab('READY_FOR_DELIVERY');
           expect(after.items.some((item) => item.id === f2.orderId), 'F2 gone').toBe(false);
           expect(storedOrderOf(f2.trackingNumber).status, 'F2 Cancelled').toBe('CANCELLED');
         });
@@ -271,6 +277,7 @@ test.describe('E2E-40-14 private data stays private', () => {
         await test.step('D1 and M show the markup as text; D1 picks up G', async () => {
           const delivery = deliveryUi(dp.page);
           await delivery.openFromAccount();
+          await delivery.selectTab('READY_FOR_DELIVERY');
           await expect(delivery.card(a.trackingNumber)).toContainText(ra.addressLine);
           await expect(delivery.telLink(a.trackingNumber)).toHaveAttribute('href', `tel:${ra.mobile}`);
           const answer = await pickUpInPage(dp.page, g.trackingNumber);
@@ -345,6 +352,7 @@ test.describe('E2E-40-15 an old approval cannot authorize dispatch', () => {
         const delivery = deliveryUi(dp.page);
         await test.step('D1 opens My deliveries: FA shows Picked up', async () => {
           await delivery.openFromAccount();
+          await delivery.selectTab('READY_FOR_DELIVERY');
           await expect(delivery.pickedUp(fa.trackingNumber)).toBeVisible();
         });
 
@@ -380,6 +388,7 @@ test.describe('E2E-40-15 an old approval cannot authorize dispatch', () => {
 
         await test.step('D1 reloads and picks FA up; revision 2 is dispatched', async () => {
           await delivery.reload();
+          await delivery.selectTab('READY_FOR_DELIVERY');
           await expectDeliveryItemResponse(await pickUpInPage(dp.page, fa.trackingNumber),
             { id: fa.orderId, status: 'OUT_FOR_DELIVERY' });
           expect(dispatchedRevision(fa.trackingNumber), 'revision 2 dispatched').toBe(2);

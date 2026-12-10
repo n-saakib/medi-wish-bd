@@ -16,3 +16,12 @@ Ticket 40 staff dispatch controls on `/staff/orders/{id}` (plan §10.1), rendere
 ## Verification
 
 [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) (Ticket 40 U-F3); browser specs `dispatch*.spec.ts` ([ticket-40-e2e.md](../../ticket-40-e2e.md)).
+
+## Ticket 41
+
+- `FailedDeliveryActions` (header, Failed delivery Order, hidden while a reload runs): **Arrange retry** (primary) and **Record return** (secondary), each opening the delivery-person dialog in `retry` or `return` mode with its own focus return.
+- Retry mode lists every eligible delivery person and preselects the current assignee when eligible; **Send out again** posts `{version, deliveryPersonId}` to `…/retry` ("Order sent out again."). Return mode has no people load and no field, only the warning that it does not refund or restock; **Record return** posts `{version}` to `…/returned` ("Return recorded.").
+- `DeliveryPersonCard`: a **Last attempt failed · time · “note”** line while Failed; the warning "This person can no longer deliver. Choose someone else." for Ready or Failed with an ineligible assignee; for Out for delivery with an ineligible assignee the warning "This person can no longer deliver." and a secondary **Record failed attempt** (OD3) that opens the shared note dialog with the hint "The next delivery person sees this note." (`POST …/failed` `{version, note}`, "Failed attempt recorded."). An eligible Out assignee shows neither.
+- Lost answers are judged by the reloaded History: the last entry has the target status with this user as actor gives `dispatchWentThrough`; an unchanged version keeps the failure; anything else is `stale`. A `409` reloads with `stale`; a `400` on the failed command keeps its dialog open.
+
+Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) (U-F4).

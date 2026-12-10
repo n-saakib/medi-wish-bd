@@ -11,3 +11,7 @@ Ticket 34 U-F2: [`StaffOrderList`](../src/staffOrders/StaffOrderList.tsx.md) thr
 ## Ticket 40
 
 The tab row is Placed, Review, Confirmed, Ready, All.
+
+## Ticket 41 (U-F4)
+
+The tab row is Placed, Review, Confirmed, Ready, Failed delivery, All. The Failed delivery tab reads `?status=FAILED_DELIVERY`, shows its caption, danger chips and empty text, and refuses an item of another status; Delivered and Returned chips under All.

@@ -11,6 +11,7 @@ import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
 import { loadOrderDetail, orderStatusChipClass, type OrderDetailResult, type TrackedOrder } from '../lib/orders';
 import { Alert } from '../shell/Alert';
+import { OrderProgress } from './OrderProgress';
 
 /**
  * `/account/orders/{orderId}`: one of the account's Orders from its stored snapshot. The view is keyed by session and
@@ -75,7 +76,7 @@ function NotFound({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * One Order's stored snapshot: the Tracking Number heading, status, lines, totals and, behind a disclosure, delivery and
+ * One Order's stored snapshot: the Tracking Number heading, status, the progress tracker (Ticket 41), lines, totals and, behind a disclosure, delivery and
  * history. Shared by the account details and the guest tracked view (Ticket 30 D16); `focusHeading` focuses the h1 on
  * arrival.
  */
@@ -95,6 +96,7 @@ export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedO
       </div>
       <span className={orderStatusChipClass(order.status)}>{t(`status.${order.status}`)}</span>
     </div>
+    <OrderProgress status={order.status} />
     <section className="card" aria-label={t('productsLabel')}>
       <div className="card-body">
         {order.lines.map((line, index) => <div key={index} className="line-item no-thumb">
