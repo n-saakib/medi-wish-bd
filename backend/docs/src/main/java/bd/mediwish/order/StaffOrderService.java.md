@@ -27,3 +27,5 @@ Ticket 40:
 - `read` adds the assignments, so the detail costs five statements.
 
 Covered by `StaffOrderServiceTest` and the `Dispatch*IT` classes.
+
+Ticket 41 `retry`, `returned` and `recordFailed` lock the Order, then (retry: the target; staff failed: the assignee) read the User `FOR SHARE`, then decide with `DispatchRules`. A retry to another person writes one assignment row; each command writes one status row and one outbox row (`ORDER_OUT_FOR_DELIVERY`, `ORDER_RETURNED`, `ORDER_DELIVERY_FAILED`) at one instant; refusals are `409` with nothing written.

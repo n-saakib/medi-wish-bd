@@ -14,7 +14,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 34 U-B1: the queue's query keys, the Order id path segment and the confirm body (contract 4.1, 4.4). Ticket 37
- * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10).
+ * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10). Ticket 41 U-B2: the
+ * Failed filter, the returned body and the failed body with the reason rule applied to {@code note}.
  */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -180,6 +181,60 @@ class StaffOrderRequestsTest {
                     .isInstanceOf(InvalidRequestException.class);
         }
         assertThatThrownBy(() -> StaffOrderRequests.dispatch(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // Ticket 41 U-B2
+    @Test
+    void theQueueTakesTheFailedFilterButNoOtherOutcomeStatus() {
+        assertThat(StaffOrderRequests.queue(query("status", "FAILED_DELIVERY")))
+                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, 0));
+        for (String bad : new String[] {"failed_delivery", "DELIVERED", "RETURNED"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", "FAILED_DELIVERY", "review", "PENDING")))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    // Ticket 41 U-B2 (D8)
+    @Test
+    void theReturnedBodyIsExactlyTheVersion() {
+        assertThat(StaffOrderRequests.returnedVersion(JSON.readTree("{\"version\":9}"))).isEqualTo(9);
+        for (String bad : new String[] {"{}", "{\"version\":-1}", "{\"version\":\"9\"}",
+                "{\"version\":9,\"note\":\"x\"}", "[]", "null"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.returnedVersion(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
+    // Ticket 41 U-B2 (D5, T37-REASON)
+    @Test
+    void theFailedBodyIsAVersionAndAStrippedNoteOfOneTo500CodeUnits() {
+        assertThat(failed(3, "  Nobody home, phone off.\n  "))
+                .isEqualTo(new StaffOrderRequests.Failed(3, "Nobody home, phone off."));
+        assertThat(failed(0, "a\nb").note()).isEqualTo("a\nb");
+        assertThat(failed(0, " ".repeat(10) + "n".repeat(500) + "\t").note()).hasSize(500);
+        assertThat(failed(0, "n".repeat(498) + "\uD83D\uDE00").note()).hasSize(500);
+        for (String note : new String[] {"", " ", "   \n\t ", "n".repeat(501), "n".repeat(499) + "\uD83D\uDE00",
+                "a\u0000b", "a\rb", "a\tb", "a\u001Bb", "a\u007Fb", "a\uD83Db", "r\uDE00"}) {
+            assertThatThrownBy(() -> failed(0, note)).as("length " + note.length())
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        for (String bad : new String[] {"{}", "{\"version\":0}", "{\"note\":\"x\"}",
+                "{\"version\":0,\"note\":null}", "{\"version\":0,\"note\":5}", "{\"version\":0,\"note\":[\"x\"]}",
+                "{\"version\":-1,\"note\":\"x\"}", "{\"version\":\"0\",\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":\"x\"}", "{\"version\":0,\"note\":\"x\",\"reason\":\"y\"}",
+                "{\"version\":0,\"note\":\"x\",\"deliveryPersonId\":\"y\"}", "[]", "null"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.failed(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.failed(null)).isInstanceOf(InvalidRequestException.class);
+        assertThat(new StaffOrderRequests.Failed(3, "secret-note").toString())
+                .isEqualTo("Failed[version=3]").doesNotContain("secret-note");
+    }
+
+    private static StaffOrderRequests.Failed failed(long version, String note) {
+        return StaffOrderRequests.failed(JSON.createObjectNode().put("version", version).put("note", note));
     }
 
     private static StaffOrderRequests.Reject reject(long version, String reason) {

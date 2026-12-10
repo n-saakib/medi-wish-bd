@@ -4,9 +4,10 @@ import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import {
-  approveStaffOrder, javaStrip, loadStaffOrderDetail, rejectionReasonMaxLength, rejectionReasonProblem, rejectStaffOrder,
-  type ReviewDecision, type StaffOrderDetail, type StaffOrderDetailResult,
+  approveStaffOrder, loadStaffOrderDetail, rejectStaffOrder, type ReviewDecision, type StaffOrderDetail,
+  type StaffOrderDetailResult,
 } from '../lib/staffOrders';
 import { trapFocus } from '../shell/trapFocus';
 
@@ -133,7 +134,7 @@ function ReviewDialog({ decision, returnFocus, send, onClose }: {
     if (flight.current) return;
     const stripped = javaStrip(reason);
     if (rejecting) {
-      const problem = rejectionReasonProblem(reason);
+      const problem = noteProblem(reason);
       setInvalid(problem);
       if (problem) {
         reasonInput.current?.focus();
@@ -177,8 +178,8 @@ function ReviewDialog({ decision, returnFocus, send, onClose }: {
           disabled={busy} aria-invalid={invalid ? true : undefined}
           aria-describedby={[invalid ? errorId : '', `${id}-count`].filter(Boolean).join(' ')}
           onChange={(event) => { setReason(event.target.value); setInvalid(null); }} />
-        <p id={`${id}-count`} className={units > rejectionReasonMaxLength ? 'hint mb-0 field-error' : 'hint mb-0'}>
-          {t('reasonCount', { count: units, max: rejectionReasonMaxLength })}</p>
+        <p id={`${id}-count`} className={units > noteMaxLength ? 'hint mb-0 field-error' : 'hint mb-0'}>
+          {t('reasonCount', { count: units, max: noteMaxLength })}</p>
         {invalid && <p id={errorId} role="alert" className="field-error mb-0">
           {invalid === 'refused' ? t('checkReason') : t(`reasonInvalid.${invalid}`)}</p>}
       </div>}

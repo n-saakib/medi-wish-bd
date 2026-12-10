@@ -149,9 +149,11 @@ class DispatchNotificationIT {
         assertError(dispatch.pickup(d1.session(), plain.id(), review.version(plain.id())), 409, "STALE_UPDATE");
         assertThat(dispatch.outForDeliveryEvents(plain.id())).as("one notice per pickup").isOne();
 
+        // Ticket 41 (OD1): a retry repeats the notice, so uk_outbox_events_order no longer covers this type; the
+        // database keeps the once-per-Order rule for ORDER_PLACED, and the replay above wrote no second row.
         var duplicate = catchThrowableOfType(SQLException.class, () -> api.database().update(
                 "INSERT INTO outbox_events (id, event_type, order_id, created_at) VALUES (?, ?, ?::uuid, now())",
-                UUID.randomUUID(), TYPE, plain.id()));
+                UUID.randomUUID(), "ORDER_PLACED", plain.id()));
         assertThat((Throwable) duplicate).isNotNull();
         assertThat(duplicate.getSQLState()).isEqualTo("23505");
         assertThat(duplicate.getMessage()).contains("uk_outbox_events_order");

@@ -1,17 +1,18 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys } from './addresses';
 import { isMoney, projectSummary, type CheckoutAddress, type OrderSummary } from './checkout';
+import { noteProblem } from './noteText';
 import {
   isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, projectDelivery, type OrderStatus,
 } from './orders';
 import type { SessionClient } from './session';
 
 /**
- * A queue tab: `PLACED`, `CONFIRMED` or Ticket 40's `READY_FOR_DELIVERY` (`?status=`), `REVIEW` (Ticket 37's Pending
- * Approval queue, `?review=PENDING`) or `ALL` (neither key). `CANCELLED` and `OUT_FOR_DELIVERY` are no tab: those
- * Orders appear only under All.
+ * A queue tab: `PLACED`, `CONFIRMED`, Ticket 40's `READY_FOR_DELIVERY` or Ticket 41's `FAILED_DELIVERY` (`?status=`),
+ * `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`) or `ALL` (neither key). `CANCELLED`,
+ * `OUT_FOR_DELIVERY`, `DELIVERED` and `RETURNED` are no tab: those Orders appear only under All.
  */
-export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'REVIEW' | 'ALL';
+export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW' | 'ALL';
 export type OrderType = 'GUEST' | 'ACCOUNT';
 /** Ticket 37 D2: derived by the server from recorded decisions; `PENDING` until the current contents are approved. */
 export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -25,8 +26,11 @@ export type StaffOrderLine = {
   name: string; genericName: string | null; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string;
   requiresReview: boolean;
 };
-/** One status change; `actor` is the staff username, or null for the placement and a deleted actor. */
-export type StaffOrderEvent = { status: OrderStatus; at: string; actor: string | null };
+/**
+ * One status change; `actor` is the staff or delivery username, or null for the placement and a deleted actor. `note`
+ * (Ticket 41 D11) is the failed-attempt note, exactly on a `FAILED_DELIVERY` entry, else null.
+ */
+export type StaffOrderEvent = { status: OrderStatus; at: string; actor: string | null; note: string | null };
 /** One recorded review decision (Ticket 37 §4.3); `reason` only on a rejection, `actor` null for a deleted actor. */
 export type StaffOrderReview = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
@@ -82,45 +86,20 @@ type Session = Pick<SessionClient, 'authenticatedFetch'>;
 const path = '/api/staff/orders';
 /**
  * Fifty lines whose stored name (160), generic name (200) and sale unit (80) are all 3-byte UTF-8 characters reach
- * about 74 KB, so the detail bound is 128 KiB rather than Ticket 33's 64 KiB.
+ * about 74 KB; about 100 failed attempts of 500 three-byte characters add about 150 KB (Ticket 41 C14). The detail
+ * bound is 512 KiB rather than Ticket 33's 64 KiB.
  */
-const maxDetailBytes = 128 * 1024;
+const maxDetailBytes = 512 * 1024;
 /** 200 people at up to about 210 bytes each (a 50-character username of 3-byte characters) is about 42 KB. */
 const maxDeliveryPeopleBytes = 64 * 1024;
-const maxHistoryEntries = 50;
+/** Every retry cycle adds up to three entries (Out, Failed, Out), so history is bounded far above the review cap. */
+const maxHistoryEntries = 200;
+const maxReviewEntries = 50;
 /** Every reassignment adds one; generous so a busy Order still loads within the byte bound. */
 const maxAssignments = 200;
 /** D17: the picker lists at most this many people. */
 const maxDeliveryPeople = 200;
 const deliveryPeoplePath = '/api/staff/delivery-people';
-
-/** The longest rejection reason, in UTF-16 code units after stripping (Ticket 37 D10). */
-export const rejectionReasonMaxLength = 500;
-/**
- * Java `Character.isWhitespace`, the set `String.strip()` removes (D10): tab, line feed, U+000B, form feed, carriage
- * return, U+001C–U+001F and the Unicode space separators except the no-break ones (U+00A0, U+2007, U+202F). Unlike
- * `trim()`, U+00A0, U+2007, U+202F and U+FEFF are kept and counted, as the server does.
- */
-const javaWhitespace = '\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000';
-const javaStripPattern = new RegExp(`^[${javaWhitespace}]+|[${javaWhitespace}]+$`, 'g');
-/**
- * Java `Character.isISOControl` except line feed, which a reason may hold, and an unpaired surrogate (the server
- * refuses it; with the `u` flag the surrogate range matches only a lone half, not a pair).
- */
-const reasonControlPattern = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\uD800-\uDFFF]/u;
-
-/** `text` as Java `String.strip()` returns it. Pure. */
-export function javaStrip(text: string): string {
-  return text.replace(javaStripPattern, '');
-}
-
-/** Why a typed rejection reason would be refused (D10), or null when the server accepts its stripped form. Pure. */
-export function rejectionReasonProblem(reason: string): 'required' | 'tooLong' | 'control' | null {
-  const stripped = javaStrip(reason);
-  if (stripped === '') return 'required';
-  if (stripped.length > rejectionReasonMaxLength) return 'tooLong';
-  return reasonControlPattern.test(stripped) ? 'control' : null;
-}
 
 /**
  * The History disclosure's lines (Ticket 37 §7.2, Ticket 40 §10.1): status changes, review decisions and changes of
@@ -150,11 +129,14 @@ function compareInstants(a: string, b: string): number {
 
 /**
  * The staff chip class of a fulfillment status (the chip holds its text, so status is not shown by color alone); the
- * two delivery statuses use the design's brand chip (`staff-orders.html`).
+ * two delivery statuses use the design's brand chip (`staff-orders.html`), Delivered success and a failed delivery
+ * danger (Ticket 41 D20); Returned stays the neutral chip.
  */
 export function statusChipClass(status: OrderStatus): string {
   if (status === 'READY_FOR_DELIVERY' || status === 'OUT_FOR_DELIVERY') return 'chip chip-brand';
-  return status === 'CONFIRMED' ? 'chip chip-info' : status === 'CANCELLED' ? 'chip chip-danger' : 'chip';
+  if (status === 'DELIVERED') return 'chip chip-success';
+  return status === 'CONFIRMED' ? 'chip chip-info' : status === 'CANCELLED' || status === 'FAILED_DELIVERY' ? 'chip chip-danger'
+    : 'chip';
 }
 
 /** The staff chip class of a review state (the detail shows no chip for `NOT_REQUIRED`). */
@@ -217,7 +199,7 @@ function projectReview(entry: unknown): StaffOrderReview | undefined {
     || (entry.decision !== 'APPROVED' && entry.decision !== 'REJECTED') || !isVersion(entry.contentsRevision)
     || !isInstant(entry.at) || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
   if (entry.decision === 'APPROVED' ? entry.reason !== null
-    : typeof entry.reason !== 'string' || rejectionReasonProblem(entry.reason) !== null) return undefined;
+    : typeof entry.reason !== 'string' || noteProblem(entry.reason) !== null) return undefined;
   return {
     decision: entry.decision, contentsRevision: entry.contentsRevision, at: entry.at, actor: entry.actor,
     reason: entry.reason as string | null,
@@ -245,28 +227,35 @@ function projectAssignment(entry: unknown): StaffOrderAssignment | undefined {
   return { deliveryPerson: entry.deliveryPerson as string | null, at: entry.at, actor: entry.actor as string | null };
 }
 
+/** The statuses that always have an assignee (Ticket 40 D19, Ticket 41 D9): Ready and every post-dispatch status. */
+const assigned: readonly OrderStatus[] = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED'];
+
 /**
  * `deliveryPerson` (Ticket 40 D19): null exactly while nothing was assigned, else exactly `{username, eligible}`; an
- * Order that is Ready or Out for delivery always has one.
+ * Order that is Ready, Out, Failed, Delivered or Returned always has one.
  */
 function projectDeliveryPerson(value: unknown, status: OrderStatus, assignments: number)
   : StaffDeliveryPerson | null | undefined {
-  if (value === null) {
-    return assignments === 0 && status !== 'READY_FOR_DELIVERY' && status !== 'OUT_FOR_DELIVERY' ? null : undefined;
-  }
+  if (value === null) return assignments === 0 && !assigned.includes(status) ? null : undefined;
   return assignments > 0 && keys(value, ['username', 'eligible']) && boundedText(value.username, 50)
     && typeof value.eligible === 'boolean' ? { username: value.username, eligible: value.eligible } : undefined;
 }
 
+/**
+ * A History entry (Ticket 41 D11): exact keys, a known status, an instant, a bounded actor and a `note` that is a
+ * string the shared note check accepts exactly on a `FAILED_DELIVERY` entry and null otherwise.
+ */
 function projectEvent(entry: unknown): StaffOrderEvent | undefined {
-  if (!keys(entry, ['status', 'at', 'actor']) || !isOrderStatus(entry.status) || !isInstant(entry.at)
+  if (!keys(entry, ['status', 'at', 'actor', 'note']) || !isOrderStatus(entry.status) || !isInstant(entry.at)
     || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
-  return { status: entry.status, at: entry.at, actor: entry.actor };
+  if (entry.status === 'FAILED_DELIVERY' ? typeof entry.note !== 'string' || noteProblem(entry.note) !== null
+    : entry.note !== null) return undefined;
+  return { status: entry.status, at: entry.at, actor: entry.actor, note: entry.note as string | null };
 }
 
 /**
  * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD`/`NOT_COLLECTED`, 1–50 lines, the
- * Order's own delivery snapshot, a history of 1–50 entries that starts with the placement, a `review` that agrees
+ * Order's own delivery snapshot, a history of 1–200 entries that starts with the placement, a `review` that agrees
  * with the decisions and status, and Ticket 40's assignee and assignments; otherwise undefined.
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
@@ -278,7 +267,7 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total']) || !Array.isArray(body.history)
     || body.history.length < 1 || body.history.length > maxHistoryEntries || !Array.isArray(body.reviews)
-    || body.reviews.length > maxHistoryEntries || !Array.isArray(body.assignments)
+    || body.reviews.length > maxReviewEntries || !Array.isArray(body.assignments)
     || body.assignments.length > maxAssignments) return undefined;
   const lines = body.lines.map(projectLine);
   const history = body.history.map(projectEvent);
@@ -407,7 +396,7 @@ export function approveStaffOrder(session: Session, orderId: string, version: nu
 
 /**
  * `POST /api/staff/orders/{orderId}/reject` with exactly `{"version": n, "reason": "…"}`: the rejected (Cancelled)
- * detail, or the bounded error. `reason` is the caller's stripped reason that `rejectionReasonProblem` accepted; the
+ * detail, or the bounded error. `reason` is the caller's stripped reason that `noteProblem` accepted; the
  * server checks it again (D10). Never retried here.
  */
 export function rejectStaffOrder(session: Session, orderId: string, version: number, reason: string)
@@ -466,5 +455,39 @@ export function changeDeliveryPerson(session: Session, orderId: string, version:
   : Promise<StaffOrderDetail> {
   return session.authenticatedFetch(`${path}/${orderId}/assignment`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, deliveryPersonId }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/retry` with exactly `{"version": n, "deliveryPersonId": "…"}` (Ticket 41 D4, OD4):
+ * the Out-for-delivery detail with the chosen assignee, or the bounded error (every refusal is `409 STALE_UPDATE`).
+ * Never retried here: a lost answer may have committed.
+ */
+export function arrangeRetry(session: Session, orderId: string, version: number, deliveryPersonId: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/retry`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, deliveryPersonId }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/returned` with exactly `{"version": n}` (Ticket 41 D4, D8): the Returned detail,
+ * or the bounded error. Never retried here.
+ */
+export function recordReturn(session: Session, orderId: string, version: number): Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/returned`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/failed` with exactly `{"version": n, "note": "…"}` (Ticket 41 D4, OD3): the Failed
+ * detail, or the bounded error. `note` is the caller's stripped note that `noteProblem` accepted; the server checks it
+ * again (`400`). Never retried here.
+ */
+export function recordFailedAttempt(session: Session, orderId: string, version: number, note: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/failed`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, note }),
   }, (response) => readDetail(response, orderId));
 }

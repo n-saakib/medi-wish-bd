@@ -15,3 +15,7 @@ Ticket 45: the shared fixture carries `guestAccess` (`null` for the account Orde
 ## Ticket 40
 
 Dispatch client (U-F1): Ready tab query; the picker list read and its refused shapes (extra keys, upper-case id, empty username, wrong counts, over 200; a full 200-person list above the default 16 KiB bound is read); ready and assignment bodies of exactly `{version, deliveryPersonId}`; refusal codes; accepted and refused `deliveryPerson`/`assignments`; the merged timeline with the first assignee on the Ready line; brand chips.
+
+## Ticket 41 (U-F4)
+
+History `note` kept for Failed delivery and refused elsewhere or when missing; limits of 200 history entries, 50 reviews and a 512 KiB body (a 100-note detail over 128 KiB loads); the assignee rules; the Failed tab query; chip classes; retry, returned and failed bodies, refusal codes with no retry, and an answer for another Order. The reason rule tests moved to [`noteText.test.ts`](noteText.test.ts.md).

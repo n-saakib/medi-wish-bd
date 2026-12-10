@@ -57,7 +57,7 @@ describe('Order details (U-F3)', () => {
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
     expect(view.textContent).toContain('6 Dec 2026, 3:15 pm · Cash on Delivery');
     expect(requiredElement(view, '.chip').textContent).toBe('Placed');
-    expect(requiredElement(view, 'section.card').getAttribute('aria-label')).toBe('Products');
+    expect([...view.querySelectorAll('section.card')].map((card) => card.getAttribute('aria-label'))).toEqual(['Progress', 'Products']);
     const lines = [...view.querySelectorAll('.line-item')];
     expect(lines).toHaveLength(1);
     expect(requiredElement(lines[0], '.meta').textContent).toBe('Strip of 10 tablets · 2 × ৳27.00');
@@ -163,4 +163,61 @@ it('shows a rejected Order only as Cancelled with no action, reason or approval 
   expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
   expect(buttons(view)).toEqual([]);
   expect(view.textContent).not.toMatch(/approv|reject|reason|refund/i);
+});
+
+describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
+  const states = (view: HTMLElement) => [...view.querySelectorAll('ol.progress > li')].map((step) =>
+    step.classList.contains('is-current') ? 'current' : step.classList.contains('is-done') ? 'done' : 'todo');
+
+  it.each([
+    ['PLACED', ['current', 'todo', 'todo', 'todo', 'todo'], 'Placed'],
+    ['CONFIRMED', ['done', 'current', 'todo', 'todo', 'todo'], 'Confirmed'],
+    ['READY_FOR_DELIVERY', ['done', 'done', 'current', 'todo', 'todo'], 'Ready for delivery'],
+    ['OUT_FOR_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Out for delivery'],
+    ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Delivery attempt failed'],
+    ['DELIVERED', ['done', 'done', 'done', 'done', 'done'], 'Delivered'],
+  ])('shows a %s Order with the tracker states %j and the status text', async (status, expected, text) => {
+    const { view } = await mount(order.id, () => Response.json({ ...order, status }));
+    expect(states(view)).toEqual(expected);
+    expect(requiredElement(view, '.chip').textContent).toBe(text);
+  });
+
+  it('names the tracker "Progress", lists the five labelled steps and marks only the current one aria-current', async () => {
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED' }));
+    const section = requiredElement(view, 'section[aria-label="Progress"]');
+    expect(section.querySelector('ol.progress')).not.toBeNull();
+    const steps = [...section.querySelectorAll('li.progress-step')];
+    expect(steps.map((step) => step.querySelector('.lbl')?.textContent))
+      .toEqual(['Placed', 'Confirmed', 'Ready', 'On the way', 'Delivered']);
+    expect(section.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+    expect(steps[1].getAttribute('aria-current')).toBe('step');
+    // The tracker sits above the products card.
+    expect(section.compareDocumentPosition(requiredElement(view, 'section[aria-label="Products"]')))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('tells each step\'s state in text, so colour is not the only signal', async () => {
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'OUT_FOR_DELIVERY' }));
+    const words = [...view.querySelectorAll('ol.progress > li')].map((step) => step.querySelector('.sr-only')?.textContent ?? null);
+    expect(words).toEqual(['done', 'done', 'done', 'current', null]);
+  });
+
+  it('marks no step current once Delivered', async () => {
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'DELIVERED' }));
+    expect(view.querySelectorAll('[aria-current="step"]')).toHaveLength(0);
+    expect([...view.querySelectorAll('.sr-only')].map((word) => word.textContent)).toEqual(Array(5).fill('done'));
+  });
+
+  it.each(['CANCELLED', 'RETURNED'])('shows no tracker for a %s Order', async (status) => {
+    const { view } = await mount(order.id, () => Response.json({ ...order, status }));
+    expect(view.querySelector('ol.progress')).toBeNull();
+    expect(view.querySelector('[aria-label="Progress"]')).toBeNull();
+  });
+
+  it('shows a Returned Order as a danger chip with no refund wording', async () => {
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'RETURNED' }));
+    const chip = requiredElement(view, '.chip');
+    expect([chip.textContent, chip.className]).toEqual(['Returned', 'chip chip-danger']);
+    expect(view.textContent).not.toMatch(/refund/i);
+  });
 });

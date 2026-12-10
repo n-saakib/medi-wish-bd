@@ -27,13 +27,13 @@ type Body = ReturnType<typeof staffOrderBody> & { guestAccess: null };
 const pending: Body = { ...staffOrderBody(7), review: 'PENDING', guestAccess: null,
   lines: [{ ...staffOrderBody(7).lines[0], requiresReview: true }] };
 const confirmedPending: Body = { ...pending, version: 1, status: 'CONFIRMED',
-  history: [...pending.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'mod.one' }] };
+  history: [...pending.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'mod.one', note: null }] };
 const at = '2026-12-06T11:00:00.000001Z';
 const approvedBy = (actor: string): Body => ({ ...pending, version: 1, review: 'APPROVED',
   reviews: [{ decision: 'APPROVED', contentsRevision: 1, at, actor, reason: null }] });
 const rejectedBy = (actor: string, reason = 'Synthetic: stock could not be confirmed'): Body => ({
   ...pending, version: 1, status: 'CANCELLED', review: 'REJECTED',
-  history: [...pending.history, { status: 'CANCELLED', at, actor }],
+  history: [...pending.history, { status: 'CANCELLED', at, actor, note: null }],
   reviews: [{ decision: 'REJECTED', contentsRevision: 1, at, actor, reason }] });
 const detailPath = `/api/staff/orders/${pending.id}`;
 const stale = 'This order changed after you opened it. The latest version is shown.';
@@ -100,7 +100,7 @@ describe('Manual review card (Ticket 37 U-F3)', () => {
     expect(button(card(confirmedView)!, 'Approve').className).toBe('btn btn-secondary');
     await unmountAll();
     const readyPending: Body = { ...confirmedPending, version: 2, status: 'READY_FOR_DELIVERY',
-      history: [...confirmedPending.history, { status: 'READY_FOR_DELIVERY', at: '2026-12-06T10:10:00Z', actor: 'mod.one' }],
+      history: [...confirmedPending.history, { status: 'READY_FOR_DELIVERY', at: '2026-12-06T10:10:00Z', actor: 'mod.one', note: null }],
       deliveryPerson: { username: 'rider.one', eligible: true },
       assignments: [{ deliveryPerson: 'rider.one', at: '2026-12-06T10:10:00Z', actor: 'mod.one' }] };
     const { view: readyView } = await mount(server(readyPending, () => Response.json({})));

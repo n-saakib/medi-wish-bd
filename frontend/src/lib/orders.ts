@@ -6,9 +6,10 @@ import type { SessionClient } from './session';
 /**
  * An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`; Ticket 37 adds `CANCELLED`, which a
  * rejected Order shows with no reason, owner OQ4; Ticket 40 adds `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`, shown
- * as status text only, D20).
+ * as status text only, D20; Ticket 41 adds `FAILED_DELIVERY`, `DELIVERED` and `RETURNED`, D20).
  */
-export type OrderStatus = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'OUT_FOR_DELIVERY' | 'CANCELLED';
+export type OrderStatus = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'OUT_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'DELIVERED'
+  | 'RETURNED' | 'CANCELLED';
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
@@ -40,11 +41,35 @@ export const isCount = (value: unknown, minimum = 0): value is number =>
 export const isInstant = (value: unknown): value is string =>
   boundedText(value, maxTimestampLength) && !Number.isNaN(Date.parse(value));
 export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
-const orderStatuses: readonly unknown[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'CANCELLED'];
+const orderStatuses: readonly unknown[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY',
+  'DELIVERED', 'RETURNED', 'CANCELLED'];
 export const isOrderStatus = (value: unknown): value is OrderStatus => orderStatuses.includes(value);
-/** The customer status chip class: danger for a Cancelled Order, info otherwise. */
+/**
+ * The customer status chip class (Ticket 41 D20, OD7): success for Delivered, warn for a failed attempt, danger for a
+ * Cancelled or Returned Order, info otherwise. The chip holds its text, so status is not shown by colour alone.
+ */
 export const orderStatusChipClass = (status: OrderStatus): string =>
-  status === 'CANCELLED' ? 'chip chip-danger' : 'chip chip-info';
+  status === 'DELIVERED' ? 'chip chip-success' : status === 'FAILED_DELIVERY' ? 'chip chip-warn'
+    : status === 'CANCELLED' || status === 'RETURNED' ? 'chip chip-danger' : 'chip chip-info';
+
+/** One tracker step's state (Ticket 41 D21). */
+export type ProgressStepState = 'done' | 'current' | 'todo';
+/** The tracker's five steps: Placed, Confirmed, Ready, On the way, Delivered. */
+export const progressStepCount = 5;
+const currentStep: Partial<Record<OrderStatus, number>> = {
+  PLACED: 0, CONFIRMED: 1, READY_FOR_DELIVERY: 2, OUT_FOR_DELIVERY: 3, FAILED_DELIVERY: 3,
+};
+
+/**
+ * The customer tracker's five step states for `status` (Ticket 41 D21, OD7): earlier steps `done`, the status's own
+ * step `current` (a failed attempt keeps step 4, "On the way", current), later steps `todo`; Delivered has all five
+ * `done`; `null` (no tracker) for Cancelled and Returned. Pure.
+ */
+export function progressSteps(status: OrderStatus): ProgressStepState[] | null {
+  if (status === 'CANCELLED' || status === 'RETURNED') return null;
+  const current = currentStep[status] ?? progressStepCount;
+  return Array.from({ length: progressStepCount }, (_, index) => (index < current ? 'done' : index === current ? 'current' : 'todo'));
+}
 
 /** A list page (plan §4.2): exact keys, at most `size` items, each with a known status and a 2-decimal total; otherwise undefined. */
 export function projectOrderPage(body: unknown): OrderPage | undefined {

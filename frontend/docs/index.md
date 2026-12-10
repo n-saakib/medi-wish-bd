@@ -60,6 +60,8 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/shell/SiteHeader.tsx`](../src/shell/SiteHeader.tsx) | [`src/shell/SiteHeader.tsx.md`](src/shell/SiteHeader.tsx.md) |
 | [`src/shell/AuthHeader.tsx`](../src/shell/AuthHeader.tsx) | [`src/shell/AuthHeader.tsx.md`](src/shell/AuthHeader.tsx.md) |
 | [`src/shell/StaffHeader.tsx`](../src/shell/StaffHeader.tsx) | [`src/shell/StaffHeader.tsx.md`](src/shell/StaffHeader.tsx.md) |
+| [`src/shell/FailedAttemptDialog.tsx`](../src/shell/FailedAttemptDialog.tsx) | [`src/shell/FailedAttemptDialog.tsx.md`](src/shell/FailedAttemptDialog.tsx.md) |
+| [`src/lib/noteText.ts`](../src/lib/noteText.ts) | [`src/lib/noteText.ts.md`](src/lib/noteText.ts.md) |
 | [`src/shell/Logo.tsx`](../src/shell/Logo.tsx) | [`src/shell/Logo.tsx.md`](src/shell/Logo.tsx.md) |
 | [`src/shell/Icon.tsx`](../src/shell/Icon.tsx) | [`src/shell/Icon.tsx.md`](src/shell/Icon.tsx.md) |
 | [`src/shell/Alert.tsx`](../src/shell/Alert.tsx) | [`src/shell/Alert.tsx.md`](src/shell/Alert.tsx.md) |
@@ -808,6 +810,7 @@ Guest Order tracking (30.T3): the header **Track order** link and My orders' "Tr
 | `src/lib/guestTracking.ts` | [Guest tracking client](src/lib/guestTracking.ts.md) |
 | `src/lib/orders.ts` | [Order history client and projections](src/lib/orders.ts.md) — `projectTrackedOrder`, `TrackedOrder`, `maxDetailBytes` |
 | `src/orders/OrderDetail.tsx` | [Order details](src/orders/OrderDetail.tsx.md) — exported `OrderSnapshot` |
+| `src/orders/OrderProgress.tsx` | [Order progress tracker](src/orders/OrderProgress.tsx.md) — five steps, hidden for Cancelled and Returned (Ticket 41) |
 | `src/orders/OrderHistory.tsx` | [Order history](src/orders/OrderHistory.tsx.md) — "Track it here" prompt |
 | `src/shell/SiteHeader.tsx` | [Store header](src/shell/SiteHeader.tsx.md) — Track order link |
 | `src/shell/Alert.tsx` | [Alert](src/shell/Alert.tsx.md) — `info` tone, `icon`, `urgent` |
@@ -997,6 +1000,23 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | `tests/orderHistorySupport.test.ts` | [tests/orderHistorySupport.test.ts](tests/orderHistorySupport.test.ts.md) — Ticket 41: eight customer statuses |
 | `tests/browser/dispatchPages.spec.ts`, `dispatchRegression.spec.ts`, `dispatchSmoke.spec.ts`, `dispatchA11y.spec.ts`, `dispatchDemo.spec.ts` | [dispatchPages](tests/browser/dispatchPages.spec.ts.md), [dispatchRegression](tests/browser/dispatchRegression.spec.ts.md), [dispatchSmoke](tests/browser/dispatchSmoke.spec.ts.md), [dispatchA11y](tests/browser/dispatchA11y.spec.ts.md), [dispatchDemo](tests/browser/dispatchDemo.spec.ts.md) — Ticket 41: select the Ready tab explicitly (default is To deliver) |
 | `tests/browser/accountOrdersPages.spec.ts`, `tests/browser/guestTrackingPages.spec.ts` | [accountOrdersPages](tests/browser/accountOrdersPages.spec.ts.md), [guestTrackingPages](tests/browser/guestTrackingPages.spec.ts.md) — Ticket 41: the "no progress tracker" assertion no longer matches `.progress` |
+
+## Ticket 41 delivery outcomes frontend
+
+| Project file | Documentation |
+| --- | --- |
+| `src/lib/noteText.ts` | [Note rule](src/lib/noteText.ts.md) — `javaStrip`, `noteProblem`, `noteMaxLength` |
+| `src/shell/FailedAttemptDialog.tsx` | [Failed-attempt note dialog](src/shell/FailedAttemptDialog.tsx.md) — shared by delivery and staff |
+| `src/lib/deliveryOrders.ts` | [Delivery client](src/lib/deliveryOrders.ts.md) — `previousAttempt`, `recordDelivered`, `recordFailedAttempt` |
+| `src/lib/staffOrders.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — Failed filter, History `note`, retry, return and failed commands |
+| `src/delivery/DeliveryOrderList.tsx` | [My deliveries](src/delivery/DeliveryOrderList.tsx.md) — To deliver tab, Delivered and Couldn't deliver |
+| `src/staffOrders/DispatchSection.tsx` | [Dispatch section](src/staffOrders/DispatchSection.tsx.md) — Arrange retry, Record return, Record failed attempt |
+| `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx`, `src/staffOrders/ManualReviewSection.tsx` | [detail](src/staffOrders/StaffOrderDetail.tsx.md), [list](src/staffOrders/StaffOrderList.tsx.md), [review](src/staffOrders/ManualReviewSection.tsx.md) — outcome notices and History notes, Failed delivery tab, shared note rule |
+| `messages/en.json` | [Messages](messages/en.json.md) — `outcome.*`, delivery and staff copy |
+| `tests/fixtures/deliveryOutcomeContract.json` | [Contract examples](tests/fixtures/deliveryOutcomeContract.json.md) — plan section 4 |
+| `tests/deliveryOutcomeContract.test.ts` | [Contract shape units](tests/deliveryOutcomeContract.test.ts.md) — C1 |
+| `tests/noteText.test.ts` | [Note rule units](tests/noteText.test.ts.md) |
+| `tests/deliveryOrders.test.ts`, `tests/DeliveryOrderList.test.tsx`, `tests/staffOrders.test.ts`, `tests/DispatchSection.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/ManualReviewSection.test.tsx`, `tests/fakeApi.ts` | [deliveryOrders](tests/deliveryOrders.test.ts.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [staffOrders](tests/staffOrders.test.ts.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md), [fakeApi](tests/fakeApi.ts.md) — U-F3, U-F4 |
 
 ## Ticket 40 dispatch acceptance tests
 

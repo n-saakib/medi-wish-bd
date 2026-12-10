@@ -35,3 +35,5 @@ Ticket 40:
 - `assignments(orderId)` reads the history oldest first with usernames (`null` once a User is deleted).
 - `deliveryPeople(limit)`: eligible people (`DELIVERY_PERSON`, `ACTIVE`) by username with a window count taken before the limit.
 - `insertOutbox` also writes `ORDER_OUT_FOR_DELIVERY` (from `DeliveryOrderService`).
+
+Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and version + 1) and `markRetry(orderId, person)` (also the assignee), run under the Order lock after the service checks; the dispatched snapshot is never touched. `insertStatusChange` takes a `note` (`CAST(:note AS varchar)`, null except for a failed attempt); the history read selects the note; the staff queue lists `FAILED_DELIVERY` oldest first; `instant(Object)` is package-private for the delivery repository.

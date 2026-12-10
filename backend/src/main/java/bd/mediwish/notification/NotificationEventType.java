@@ -11,6 +11,15 @@ enum NotificationEventType {
     ORDER_CONFIRMED,
     /** Ticket 37: written by every rejection; channels as {@code ORDER_PLACED}, the reason read at send time. */
     ORDER_REJECTED,
-    /** Ticket 40: written by every pickup; channels as {@code ORDER_PLACED}, the cash to collect is the Order total. */
-    ORDER_OUT_FOR_DELIVERY
+    /**
+     * Ticket 40: written by every pickup (Ticket 41: and every retry, so an Order may hold several); channels as
+     * {@code ORDER_PLACED}, the cash to collect is the Order total.
+     */
+    ORDER_OUT_FOR_DELIVERY,
+    /** Ticket 41: written by Delivered; channels as {@code ORDER_PLACED}, the Tracking Number only. */
+    ORDER_DELIVERED,
+    /** Ticket 41: written by every failed attempt (either actor, one per attempt); the Tracking Number only, no note. */
+    ORDER_DELIVERY_FAILED,
+    /** Ticket 41: written by Returned; channels as {@code ORDER_PLACED}, the Tracking Number only, no refund wording. */
+    ORDER_RETURNED
 }

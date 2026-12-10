@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  loadDeliveryOrders, pickUpDeliveryOrder, projectDeliveryOrder, projectDeliveryOrderPage,
+  deliveryStatuses, loadDeliveryOrders, pickUpDeliveryOrder, projectDeliveryOrder, projectDeliveryOrderPage,
+  recordDelivered, recordFailedAttempt,
 } from '../src/lib/deliveryOrders';
 import { apiErrorResponse, apiRoutes, deliveryOrderBody } from './fakeApi';
 
@@ -41,7 +42,7 @@ describe('Delivery list client (Ticket 40 U-F1)', () => {
     const loaded = await loadDeliveryOrders(client, 'READY_FOR_DELIVERY', 0);
     expect(loaded.items).toEqual([item, { ...item, id: out.id, pickupAllowed: false }]);
     expect(Object.keys(loaded.items[0]).sort()).toEqual(['addressLine', 'cashToCollect', 'city', 'id', 'lines', 'mobile',
-      'pickupAllowed', 'recipientName', 'status', 'trackingNumber', 'version']);
+      'pickupAllowed', 'previousAttempt', 'recipientName', 'status', 'trackingNumber', 'version']);
   });
 
   it.each([
@@ -65,8 +66,25 @@ describe('Delivery list client (Ticket 40 U-F1)', () => {
     ['a bad mobile', { ...item, mobile: '+8801712345678' }],
     ['a bad amount', { ...item, cashToCollect: '71.2' }],
     ['an upper-case id', { ...item, id: item.id.toUpperCase() }],
+    ['no previousAttempt key', without(item, 'previousAttempt')],
+    ['a previous attempt without a note', { ...out, previousAttempt: { at: '2026-12-08T08:15:00Z' } }],
+    ['a previous attempt with an extra key', { ...out, previousAttempt: { at: '2026-12-08T08:15:00Z', note: 'x', actor: 'a' } }],
+    ['a previous attempt with a bad time', { ...out, previousAttempt: { at: 'yesterday', note: 'x' } }],
+    ['a blank previous note', { ...out, previousAttempt: { at: '2026-12-08T08:15:00Z', note: '  ' } }],
+    ['a 501-character previous note', { ...out, previousAttempt: { at: '2026-12-08T08:15:00Z', note: 'x'.repeat(501) } }],
+    ['a previous note with a control character', { ...out, previousAttempt: { at: '2026-12-08T08:15:00Z', note: 'a\tb' } }],
+    ['a Delivered status in a list item', { ...out, status: 'DELIVERED' }],
   ])('refuses an item with %s', (_, body) => {
     expect(projectDeliveryOrder(body)).toBeUndefined();
+  });
+
+  it('lists To deliver before Ready to pick up (D17)', () => {
+    expect(deliveryStatuses).toEqual(['OUT_FOR_DELIVERY', 'READY_FOR_DELIVERY']);
+  });
+
+  it('keeps a previous attempt: its time and its note, line feed included', () => {
+    const previousAttempt = { at: '2026-12-08T08:15:00Z', note: 'Nobody home\nCalled twice' };
+    expect(projectDeliveryOrder({ ...out, previousAttempt })).toMatchObject({ previousAttempt });
   });
 
   it('refuses a page with more items than its size', () => {
@@ -95,4 +113,55 @@ describe('Pickup client (Ticket 40 U-F1)', () => {
     const client = session({ [pickupPath]: () => Response.json(out) });
     await expect(pickUpDeliveryOrder(client, item.id, 2)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
+});
+
+describe('Outcome clients (Ticket 41 U-F3)', () => {
+  const sent = { ...out, previousAttempt: null };
+  const deliveredPath = `${listPath}/${out.id}/delivered`;
+  const failedPath = `${listPath}/${out.id}/failed`;
+  const delivered = { ...sent, status: 'DELIVERED', version: 4 };
+  const failed = { ...sent, status: 'FAILED_DELIVERY', version: 4, previousAttempt: { at: '2026-12-09T08:00:00Z', note: 'Nobody home' } };
+
+  it('posts exactly the version for Delivered and reads the Delivered item at the next version', async () => {
+    const client = session({ [deliveredPath]: () => Response.json(delivered) });
+    await expect(recordDelivered(client, out.id, 3)).resolves.toMatchObject({ status: 'DELIVERED', version: 4, pickupAllowed: false });
+    const [request] = client.api.requests;
+    expect([request.method, request.headers.get('Content-Type'), await request.text()]).toEqual(['POST', 'application/json', '{"version":3}']);
+  });
+
+  it('posts exactly the version and note for a failed attempt and reads the Failed item with its previous attempt', async () => {
+    const client = session({ [failedPath]: () => Response.json(failed) });
+    await expect(recordFailedAttempt(client, out.id, 3, 'Nobody home')).resolves
+      .toMatchObject({ status: 'FAILED_DELIVERY', previousAttempt: { note: 'Nobody home' } });
+    expect(await client.api.requests[0].text()).toBe('{"version":3,"note":"Nobody home"}');
+  });
+
+  it.each([
+    ['a list status', { ...delivered, status: 'OUT_FOR_DELIVERY' }],
+    ['the other outcome status', { ...delivered, status: 'FAILED_DELIVERY' }],
+    ['the sent version', { ...delivered, version: 3 }],
+    ['a later version', { ...delivered, version: 5 }],
+    ['pickup allowed', { ...delivered, pickupAllowed: true }],
+    ['another Order', { ...delivered, id: item.id }],
+    ['an extra key', { ...delivered, note: 'x' }],
+  ])('refuses a Delivered answer with %s', async (_, body) => {
+    const client = session({ [deliveredPath]: () => Response.json(body) });
+    await expect(recordDelivered(client, out.id, 3)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it.each([
+    ['the Delivered status', { ...failed, status: 'DELIVERED' }],
+    ['no previous attempt', { ...failed, previousAttempt: null }],
+    ['the sent version', { ...failed, version: 3 }],
+  ])('refuses a failed answer with %s', async (_, body) => {
+    const client = session({ [failedPath]: () => Response.json(body) });
+    await expect(recordFailedAttempt(client, out.id, 3, 'Nobody home')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it.each([[400, 'INVALID_REQUEST'], [404, 'NOT_FOUND'], [409, 'STALE_UPDATE'], [403, 'ACCESS_DENIED']])(
+    'keeps only the code of a %i refusal for either command', async (status, code) => {
+      const client = session({ [deliveredPath]: () => apiErrorResponse(status, code), [failedPath]: () => apiErrorResponse(status, code) });
+      await expect(recordDelivered(client, out.id, 3)).rejects.toEqual(new ApiError(code, status));
+      await expect(recordFailedAttempt(client, out.id, 3, 'x')).rejects.toEqual(new ApiError(code, status));
+    });
 });

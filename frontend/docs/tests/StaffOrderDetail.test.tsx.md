@@ -15,3 +15,7 @@ Ticket 45: the fixtures carry `guestAccess` (`null` for an account Order, `{cred
 ## Ticket 40
 
 A Confirmed Order now shows **Mark ready for delivery** in place of Confirm order, including after a confirm and its went-through or stale reload.
+
+## Ticket 41
+
+History entries carry `note: null`; the Failed delivery, Delivered and Returned cases are covered through [`DispatchSection.test.tsx`](DispatchSection.test.tsx.md).

@@ -526,3 +526,12 @@ erDiagram
 - `orders` gains `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`; `ck_orders_assignee` (an assignee while Ready or Out), `ck_orders_dispatch` (both dispatched columns exactly when Out, revision within `1..contents_revision`) and the partial index `ix_orders_delivery_person` for the delivery list.
 - `ck_orders_status` admits `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`; `ck_order_status_changes_transition` admits `CONFIRMED → READY_FOR_DELIVERY`, `READY_FOR_DELIVERY → OUT_FOR_DELIVERY` and `READY_FOR_DELIVERY → CANCELLED`; `ck_outbox_events_type` admits `ORDER_OUT_FOR_DELIVERY`.
 - Eligibility is never stored; it is read from `users` and `user_roles`. Additive only; rollback is a forward fix.
+
+## Ticket 41 delivery outcomes
+
+Changeset `041-delivery-outcomes` (after `040-dispatch`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `ck_orders_status` admits `FAILED_DELIVERY`, `DELIVERED`, `RETURNED`; `ck_orders_assignee` and `ck_orders_dispatch` require the assignee and the dispatched snapshot in Out and the three new statuses; `ix_orders_delivery_person` keeps its Ready/Out predicate.
+- `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note`: present exactly on `FAILED_DELIVERY` changes and never blank. `ck_order_status_changes_transition` admits Ticket 40's six pairs plus `OUT → DELIVERED`, `OUT → FAILED_DELIVERY`, `FAILED_DELIVERY → OUT`, `FAILED_DELIVERY → RETURNED`.
+- `ck_outbox_events_type` admits the three outcome types. The `uk_outbox_events_order` constraint becomes a partial unique index on `(order_id, event_type)` excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, which repeat with retries; `ix_outbox_events_order (order_id)` keeps per-Order reads indexed.
+- Existing rows are unchanged (`note` null). Rollback is a forward fix.

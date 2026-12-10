@@ -81,19 +81,22 @@ class GuestOrderSearchMigrationIT {
     }
 
     private static long indexCount(TestDatabase db, List<String> tables) throws SQLException {
-        // Ticket 40's changeset 040 runs after 044 and adds ix_orders_delivery_person to an existing table.
-        return db.query("SELECT tablename FROM pg_indexes WHERE schemaname = ? AND indexname <> ?",
-                r -> r.getString(1), db.schema(), "ix_orders_delivery_person").stream().filter(tables::contains).count();
+        // Ticket 40's changeset 040 runs after 044 and adds ix_orders_delivery_person to an existing table; Ticket 41's
+        // 041 adds ix_outbox_events_order (and turns uk_outbox_events_order into a partial index of the same name).
+        return db.query("SELECT tablename FROM pg_indexes WHERE schemaname = ? AND indexname NOT IN (?, ?)",
+                r -> r.getString(1), db.schema(), "ix_orders_delivery_person", "ix_outbox_events_order").stream()
+                .filter(tables::contains).count();
     }
 
     /**
      * Every row as text, without Ticket 32's {@code orders.guest_email} (changeset 032 adds it as null) and Ticket 37's
      * {@code orders.contents_revision} (changeset 037 adds it as 1), nor Ticket 40's three dispatch columns
-     * (changeset 040 adds them as null).
+     * (changeset 040 adds them as null), nor Ticket 41's {@code order_status_changes.note} (041 adds it as null).
      */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision'"
-                + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at')::text FROM " + table + " r ORDER BY 1",
+                + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at' - 'note')::text FROM "
+                + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 

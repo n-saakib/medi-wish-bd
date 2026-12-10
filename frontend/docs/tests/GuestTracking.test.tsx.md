@@ -14,3 +14,7 @@ The plan's shared `guestTrackingRoutes` fake (§8.2) is not used: each case decl
 Run with `npx vitest run --project unit tests/GuestTracking.test.tsx`.
 
 **Ticket 37 (U-F4).** A rejected tracked Order shows only Cancelled and no review wording.
+
+## Ticket 41
+
+Ticket 41 U-F2: the tracker for a tracked Out, Failed and Delivered Order, and none for Returned.

@@ -18,3 +18,5 @@ Ticket 40:
 
 - `GET /api/staff/delivery-people`: the eligible delivery people for the picker.
 - `POST /api/staff/orders/{orderId}/ready` and `POST /api/staff/orders/{orderId}/assignment` (JSON only): parse the Order id first (malformed is the same `404` as the detail), then the body with `StaffOrderRequests.dispatch`, then call `ready` or `reassign`; both answer the staff detail. The `/api/staff/orders` handler inventory is now nine routes.
+
+Ticket 41 adds `POST /api/staff/orders/{orderId}/retry` (`{"version", "deliveryPersonId"}`, as ready), `POST …/returned` (`{"version"}`) and `POST …/failed` (`{"version", "note"}`, OD3). Each answers `200` with the staff detail; a bad body `400` before the service; refusals `409` or the Ticket 34 `404`.

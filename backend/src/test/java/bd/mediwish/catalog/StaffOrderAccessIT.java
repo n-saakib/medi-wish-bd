@@ -33,10 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
  * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
- * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly nine routes: Ticket
- * 26's status read, Ticket 34's three, Ticket 45's guest-password command, Ticket 37's approve and reject and Ticket
- * 40's ready and assignment, plus Ticket 40's delivery-people read and two delivery routes (V3); reads and confirms
- * leave no Order data in the log (4.6).
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly twelve routes:
+ * Ticket 26's status read, Ticket 34's three, Ticket 45's guest-password command, Ticket 37's approve and reject, Ticket
+ * 40's ready and assignment and Ticket 41's retry, returned and failed, plus Ticket 40's delivery-people read and two
+ * delivery routes and Ticket 41's two delivery outcomes (V3); reads and confirms leave no Order data in the log (4.6).
  */
 @Tag("integration")
 @Tag("regression")
@@ -160,9 +160,10 @@ class StaffOrderAccessIT {
 
     // IT-34-04: V3 route inventory, Ticket 37 (two review commands, no line-level, upload or customer review route),
     // Ticket 40 (ready, assignment, the delivery-people read and the two delivery routes; no unassign, no
-    // back-to-Confirmed and no staff pickup route)
+    // back-to-Confirmed and no staff pickup route), Ticket 41 (retry, returned, staff failed and the assignee's
+    // delivered and failed; no staff delivered and no assignee retry or return)
     @Test
-    void theStaffOrderRoutesAreExactlyTheNineKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheTwelveKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -174,7 +175,8 @@ class StaffOrderAccessIT {
                 "GET " + STAFF_ORDERS + "/{orderId}", "POST " + STAFF_ORDERS + "/{orderId}/confirm",
                 "POST " + STAFF_ORDERS + "/{orderId}/guest-password", "POST " + STAFF_ORDERS + "/{orderId}/approve",
                 "POST " + STAFF_ORDERS + "/{orderId}/reject", "POST " + STAFF_ORDERS + "/{orderId}/ready",
-                "POST " + STAFF_ORDERS + "/{orderId}/assignment");
+                "POST " + STAFF_ORDERS + "/{orderId}/assignment", "POST " + STAFF_ORDERS + "/{orderId}/retry",
+                "POST " + STAFF_ORDERS + "/{orderId}/returned", "POST " + STAFF_ORDERS + "/{orderId}/failed");
         Set<String> dispatch = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -183,9 +185,10 @@ class StaffOrderAccessIT {
                         .flatMap(path -> info.getMethodsCondition().getMethods().stream()
                                 .map(method -> method.name() + " " + path)))
                 .collect(Collectors.toSet());
-        assertThat(dispatch).as("Ticket 40: one staff read and the two delivery routes").containsExactlyInAnyOrder(
-                "GET /api/staff/delivery-people", "GET /api/delivery/orders",
-                "POST /api/delivery/orders/{orderId}/pickup");
+        assertThat(dispatch).as("Ticket 40: one staff read and the two delivery routes; Ticket 41: two outcomes")
+                .containsExactlyInAnyOrder("GET /api/staff/delivery-people", "GET /api/delivery/orders",
+                        "POST /api/delivery/orders/{orderId}/pickup", "POST /api/delivery/orders/{orderId}/delivered",
+                        "POST /api/delivery/orders/{orderId}/failed");
     }
 
     // IT-34-04: 4.6

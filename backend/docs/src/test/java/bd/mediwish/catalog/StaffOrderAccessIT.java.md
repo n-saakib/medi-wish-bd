@@ -15,3 +15,5 @@ Ticket 45 widens the route inventory (V3): the handler paths under `/api/staff/o
 Ticket 37 widens the route inventory (V3) to exactly seven: Ticket 45's five plus `POST …/{orderId}/approve` and `POST …/{orderId}/reject`.
 
 Ticket 40 widens the route inventory (V3) to exactly nine under `/api/staff/orders`: Ticket 37's seven plus `POST …/{orderId}/ready` and `POST …/{orderId}/assignment` (`theStaffOrderRoutesAreExactlyTheNineKnownOnes`). A second check pins the other dispatch routes to exactly `GET /api/staff/delivery-people`, `GET /api/delivery/orders` and `POST /api/delivery/orders/{orderId}/pickup`; there is no unassign, back-to-Confirmed or staff pickup route.
+
+Ticket 41 widens the route inventory to exactly twelve under `/api/staff/orders` (`theStaffOrderRoutesAreExactlyTheTwelveKnownOnes`): Ticket 40's nine plus `POST …/{orderId}/retry`, `…/returned` and `…/failed`; the delivery routes add `POST /api/delivery/orders/{orderId}/delivered` and `…/failed`. No staff delivered and no assignee retry or return route exists.

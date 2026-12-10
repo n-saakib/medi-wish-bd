@@ -17,3 +17,7 @@ The Ticket 44 staff guest Order search boundary (plan D3-D4, D7, §4), through t
 ## Verification
 
 [`tests/staffGuestOrders.test.ts`](../../tests/staffGuestOrders.test.ts.md) (U-F1); [`tests/staffGuestOrders.integration.test.ts`](../../tests/staffGuestOrders.integration.test.ts.md) against the real API.
+
+## Ticket 41
+
+`projectGuestOrderPage` accepts `FAILED_DELIVERY`, `DELIVERED` and `RETURNED` through `isOrderStatus`; no code change. Verified in [`tests/staffGuestOrders.test.ts`](../../tests/staffGuestOrders.test.ts.md).

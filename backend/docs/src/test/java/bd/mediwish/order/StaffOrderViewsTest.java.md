@@ -9,3 +9,5 @@ Ticket 45: the detail's key list ends with `guestAccess`; a guest Order projects
 Ticket 37 (U-B4): `ReviewState` derived from decisions per revision; `reviews` order and nulls; `ReviewEntry.toString` omits the reason; the key sets include `reviews`.
 
 Ticket 40: the detail key list adds `deliveryPerson` and `assignments` before `guestAccess`; the header helper passes no assignee.
+
+Ticket 41 (U-B5): history key sets include `note`; `aFailedEntryCarriesItsNoteOnlyInTheJsonAndPaymentStaysUncollected`.

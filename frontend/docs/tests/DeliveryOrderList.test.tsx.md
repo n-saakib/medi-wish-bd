@@ -9,3 +9,7 @@ Ticket 40 U-F5 component tests of [`DeliveryOrderList`](../src/delivery/Delivery
 Review fixes (L1-L3): a second pickup in a row clears the status first and announces "Picked up." again; an unproven lost answer (more than 20 Ready, or On the way pages not fully read) says "This order changed" instead of "no longer assigned"; picking up the last card of Ready page 2 reloads page 1.
 
 Review round 2: a lost answer read from an emptied Ready page 2 says "This order changed", not "no longer assigned"; a pickup that went through still says "Picked up." beside the failure when the Ready reload fails.
+
+## Ticket 41 (U-F3)
+
+The helpers open the Ready tab explicitly (the default is To deliver) and Ticket 40 cases were adapted. New: To deliver cards with the Retry chip and previous attempt; Delivered confirmation (one `{version}` request despite a double press, "Marked delivered.", heading focus); Back and Escape focus return; the failed-attempt dialog (inline errors with `aria-describedby`, stripped note sent, `400` keeps it open); an invalid answer status; a refused and lost-answer matrix (`404`, `409` gone or changed, lost answer gone, other version, same version, scan bound reached) for both commands; and the last-page fallback.

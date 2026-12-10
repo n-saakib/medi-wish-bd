@@ -31,9 +31,9 @@ final class DispatchTestApi {
     static final String DELIVERY_ORDERS = "/api/delivery/orders";
     static final String READY = "READY_FOR_DELIVERY";
     static final String OUT = "OUT_FOR_DELIVERY";
-    /** D14: the exact delivery item keys, in contract order. */
+    /** D14: the exact delivery item keys, in contract order; Ticket 41 D13 appends {@code previousAttempt}. */
     static final List<String> ITEM_KEYS = List.of("id", "trackingNumber", "version", "status", "pickupAllowed",
-            "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect");
+            "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect", "previousAttempt");
     static final List<String> LINE_KEYS = List.of("name", "saleUnit", "quantity");
     /** Keys a delivery answer never carries at any depth: customer profile, prices, review, history, other assignee. */
     static final Set<String> FORBIDDEN_KEYS = Set.of("customerId", "customerUserId", "userId", "username", "email",

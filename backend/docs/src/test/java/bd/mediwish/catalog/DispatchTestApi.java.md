@@ -11,3 +11,5 @@ Ticket 40 shared IT helper (e2e plan section 5), built over `ManualReviewTestApi
 - **SQL by Order id.** `assignmentRows`, `dispatchedRevision`, `dispatchedAt`, `assignee`, `statusRow` (exactly one change to a status), `outForDeliveryEvents`, `lineRows`, and `written` (Ticket 37's `written` plus `order_assignments`: equal values mean nothing was written).
 
 Synthetic data only.
+
+Ticket 41: `ITEM_KEYS` ends with `previousAttempt`.

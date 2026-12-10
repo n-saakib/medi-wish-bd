@@ -17,7 +17,8 @@ import java.util.UUID;
 /**
  * Ticket 34 staff routes (Admin and Moderator, authorized in {@code SecurityConfiguration}): the Order queue, one
  * Order's details and its confirmation; Ticket 37 adds the Review queue filter and the approve and reject commands;
- * Ticket 40 adds the {@code READY_FOR_DELIVERY} filter, the ready and assignment commands and the delivery-people read.
+ * Ticket 40 adds the {@code READY_FOR_DELIVERY} filter, the ready and assignment commands and the delivery-people read;
+ * Ticket 41 the {@code FAILED_DELIVERY} filter and the retry, returned and failed-attempt commands (D4, OD3, OD4).
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -81,5 +82,28 @@ class StaffOrderController {
         UUID id = StaffOrderRequests.orderId(orderId);
         var request = StaffOrderRequests.dispatch(body);
         return orders.reassign(id, request.version(), request.deliveryPersonId(), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/retry", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail retry(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                      @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        var request = StaffOrderRequests.dispatch(body);
+        return orders.retry(id, request.version(), request.deliveryPersonId(), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/returned", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail returned(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                         @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        return orders.returned(id, StaffOrderRequests.returnedVersion(body), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/failed", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail failed(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                       @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        var request = StaffOrderRequests.failed(body);
+        return orders.recordFailed(id, request.version(), request.note(), actorId);
     }
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  approveStaffOrder, changeDeliveryPerson, confirmStaffOrder, javaStrip, loadDeliveryPeople, markReadyForDelivery,
+  approveStaffOrder, arrangeRetry, changeDeliveryPerson, confirmStaffOrder, loadDeliveryPeople, recordFailedAttempt,
+  recordReturn, markReadyForDelivery,
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
-  projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectionReasonProblem, rejectStaffOrder,
+  projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
   staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
@@ -25,7 +26,7 @@ function session(routes: Routes) {
 const detail = { ...staffOrderBody(1), guestAccess: null as { credentialVersion: number } | null };
 const item = staffOrderItem(detail);
 const confirmed = { ...detail, version: 1, status: 'CONFIRMED',
-  history: [...detail.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'owner.admin' }] };
+  history: [...detail.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'owner.admin', note: null }] };
 const page = (items: unknown[], extra: Record<string, unknown> = {}) => ({ items, page: 0, size: 20, totalItems: items.length, ...extra });
 const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 const detailPath = `/api/staff/orders/${detail.id}`;
@@ -91,13 +92,13 @@ describe('Staff Order requests (U-F1)', () => {
       await expect(confirmStaffOrder(client, detail.id, 0)).rejects.toMatchObject({ code, status });
     });
 
-  it('accepts a 50-line detail of maximum-length 3-byte names over 64 KiB and refuses one over 128 KiB', async () => {
+  it('accepts a 50-line detail of maximum-length 3-byte names over 64 KiB and refuses one over 512 KiB', async () => {
     const line = { ...detail.lines[0], name: 'অ'.repeat(160), genericName: 'গ'.repeat(200), saleUnit: 'স'.repeat(80) };
     const large = { ...detail, lines: Array.from({ length: 50 }, () => line) };
     expect(new TextEncoder().encode(JSON.stringify(large)).length).toBeGreaterThan(64 * 1024);
     await expect(loadStaffOrderDetail(session({ [detailPath]: () => Response.json(large) }), detail.id))
       .resolves.toMatchObject({ kind: 'found' });
-    const padded = session({ [detailPath]: () => new Response(`${JSON.stringify(large)}${' '.repeat(128 * 1024)}`) });
+    const padded = session({ [detailPath]: () => new Response(`${JSON.stringify(large)}${' '.repeat(512 * 1024)}`) });
     await expect(loadStaffOrderDetail(padded, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 });
@@ -138,7 +139,8 @@ describe('Staff Order projections (U-F1)', () => {
     ['a history not starting with the placement', { ...detail, history: [confirmed.history[1]] }],
     ['an extra history key', { ...detail, history: [{ ...detail.history[0], note: 'x' }] }],
     ['an over-long actor', { ...detail, history: [detail.history[0], { ...confirmed.history[1], actor: 'a'.repeat(51) }] }],
-    ['51 history entries', { ...detail, history: Array.from({ length: 51 }, () => detail.history[0]) }],
+    ['201 history entries', { ...detail, history: Array.from({ length: 201 }, () => detail.history[0]) }],
+    ['a history entry without its note key', { ...detail, history: [without(detail.history[0], 'note')] }],
     ['an extra delivery key', { ...detail, delivery: { ...detail.delivery, email: 'x@example.test' } }],
   ])('refuses details with %s', (_, body) => {
     expect(projectStaffOrderDetail(body)).toBeUndefined();
@@ -247,7 +249,7 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
   const approval = { decision: 'APPROVED', contentsRevision: 1, at: '2026-12-06T10:00:00.123456Z', actor: 'mod.one', reason: null };
   const rejection = { decision: 'REJECTED', contentsRevision: 1, at: '2026-12-06T11:00:00.000001Z', actor: null,
     reason: 'Synthetic: stock could not be confirmed' };
-  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: 'mod.one' };
+  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: 'mod.one', note: null };
   const rejected = { ...detail, version: 1, status: 'CANCELLED', review: 'REJECTED',
     history: [...detail.history, cancelled], reviews: [rejection] };
 
@@ -337,36 +339,9 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
     await expect(approveStaffOrder(client, detail.id, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
-  it.each([
-    ['empty', '', 'required'],
-    ['whitespace only', ' \t\n\u2003\u3000 ', 'required'],
-    ['501 units after strip', `  ${'x'.repeat(501)}  `, 'tooLong'],
-    ['499 units and an emoji (501)', `${'x'.repeat(499)}😀`, 'tooLong'],
-    ['a tab inside', 'stock\tcheck', 'control'],
-    ['a DEL inside', 'stock\u007Fcheck', 'control'],
-    ['a lone high surrogate inside', 'a\uD83Db', 'control'],
-    ['a lone low surrogate at the end', 'stock\uDE00', 'control'],
-    ['500 units after strip', ` ${'x'.repeat(500)}\n`, null],
-    ['498 units and an emoji (500)', `${'x'.repeat(498)}😀`, null],
-    ['one character', 'x', null],
-    ['a line feed inside', 'line one\nline two', null],
-    ['a no-break space only', '\u00A0', null],
-  ] as const)('checks a reason that is %s', (_, reason, problem) => {
-    expect(rejectionReasonProblem(reason)).toBe(problem);
-  });
-
-  it('strips exactly Java\'s whitespace, keeping and counting U+00A0, U+2007, U+202F and U+FEFF', () => {
-    expect(javaStrip('\u001C\t x \r\n\u001F')).toBe('x');
-    for (const kept of ['\u00A0', '\u2007', '\u202F', '\uFEFF']) {
-      expect(javaStrip(` ${kept}x${kept} `)).toBe(`${kept}x${kept}`);
-      expect(javaStrip(`${kept}${'x'.repeat(499)}`).length).toBe(500);
-    }
-    expect(rejectionReasonProblem(`\u00A0${'x'.repeat(500)}`)).toBe('tooLong');
-  });
-
   it('merges History by time to the microsecond, a decision before a status change at the same time', () => {
     const order = projectStaffOrderDetail({ ...rejected, history: [
-      detail.history[0], { status: 'CONFIRMED', at: '2026-12-06T10:00:00.123457Z', actor: 'mod.one' }, cancelled,
+      detail.history[0], { status: 'CONFIRMED', at: '2026-12-06T10:00:00.123457Z', actor: 'mod.one', note: null }, cancelled,
     ], reviews: [approval, rejection] }) as StaffOrderDetail;
     expect(staffOrderTimeline(order).map((line) => line.kind === 'review' ? line.entry.decision
       : line.kind === 'status' ? line.entry.status : 'ASSIGNMENT'))
@@ -379,7 +354,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
   const otherId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c02';
   const readyAt = '2026-12-06T11:00:00.000001Z';
   const ready = { ...confirmed, version: 2, status: 'READY_FOR_DELIVERY',
-    history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'owner.admin' }],
+    history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'owner.admin', note: null }],
     deliveryPerson: { username: 'rider.one', eligible: true },
     assignments: [{ deliveryPerson: 'rider.one', at: readyAt, actor: 'owner.admin' }] };
   const people = { items: [{ id: personId, username: 'rider.one' }, { id: otherId, username: 'rider.two' }], totalItems: 2 };
@@ -441,7 +416,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
       assignments: [...ready.assignments, { deliveryPerson: 'rider.two', at: '2026-12-06T11:05:00Z', actor: null }] };
     expect(projectStaffOrderDetail(changed)).toEqual(changed);
     const out = { ...changed, version: 4, status: 'OUT_FOR_DELIVERY',
-      history: [...changed.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T12:00:00Z', actor: 'rider.two' }] };
+      history: [...changed.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T12:00:00Z', actor: 'rider.two', note: null }] };
     expect(projectStaffOrderDetail(out)).toEqual(out);
   });
 
@@ -474,5 +449,97 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
     expect(statusChipClass('READY_FOR_DELIVERY')).toBe('chip chip-brand');
     expect(statusChipClass('OUT_FOR_DELIVERY')).toBe('chip chip-brand');
     expect(statusChipClass('CONFIRMED')).toBe('chip chip-info');
+  });
+});
+
+describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
+  const personId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01';
+  const at = '2026-12-06T11:00:00.000001Z';
+  const entry = (status: string, actor: string | null = 'rider.one', note: string | null = null) => ({ status, at, actor, note });
+  const dispatched = { ...confirmed, version: 3, status: 'OUT_FOR_DELIVERY',
+    history: [...confirmed.history, entry('READY_FOR_DELIVERY', 'owner.admin'), entry('OUT_FOR_DELIVERY')],
+    deliveryPerson: { username: 'rider.one', eligible: true },
+    assignments: [{ deliveryPerson: 'rider.one', at, actor: 'owner.admin' }] };
+  const failed = { ...dispatched, version: 4, status: 'FAILED_DELIVERY',
+    history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'Nobody home\nCalled twice')] };
+
+  it('keeps the note of a Failed history entry, line feed included, and null on every other entry', () => {
+    const order = projectStaffOrderDetail(failed) as StaffOrderDetail;
+    expect(order.history.map((line) => line.note)).toEqual([null, null, null, null, 'Nobody home\nCalled twice']);
+  });
+
+  it.each([
+    ['a Failed entry without a note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY')] }],
+    ['a Failed entry with a blank note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', '  ')] }],
+    ['a Failed entry with a 501-character note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'x'.repeat(501))] }],
+    ['a Failed entry with a tab in its note', { ...failed, history: [...dispatched.history, entry('FAILED_DELIVERY', 'rider.one', 'a\tb')] }],
+    ['a note on a Delivered entry', { ...failed, status: 'DELIVERED', history: [...dispatched.history, entry('DELIVERED', 'rider.one', 'x')] }],
+    ['a note on the placement', { ...failed, history: [{ ...failed.history[0], note: 'x' }, ...failed.history.slice(1)] }],
+    ['a Failed Order with no assignee', { ...failed, deliveryPerson: null, assignments: [] }],
+    ['a Delivered Order with no assignee', { ...failed, status: 'DELIVERED', deliveryPerson: null, assignments: [],
+      history: [...dispatched.history, entry('DELIVERED')] }],
+    ['a Returned Order with no assignee', { ...failed, status: 'RETURNED', deliveryPerson: null, assignments: [],
+      history: [...failed.history, entry('RETURNED', 'owner.admin')] }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+
+  it('accepts Delivered and Returned Orders with their assignee', () => {
+    const delivered = { ...dispatched, version: 4, status: 'DELIVERED', history: [...dispatched.history, entry('DELIVERED')] };
+    const returned = { ...failed, version: 5, status: 'RETURNED', history: [...failed.history, entry('RETURNED', 'owner.admin')] };
+    expect(projectStaffOrderDetail(delivered)).toEqual(delivered);
+    expect(projectStaffOrderDetail(returned)).toEqual(returned);
+  });
+
+  it('loads a detail with 200 history entries and refuses 51 reviews', () => {
+    const history = [dispatched.history[0], ...Array.from({ length: 199 }, () => entry('FAILED_DELIVERY', 'rider.one', 'x'))];
+    expect(projectStaffOrderDetail({ ...failed, history })).toBeDefined();
+    const reviewed = { ...failed, review: 'APPROVED', reviews: Array.from({ length: 51 }, () =>
+      ({ decision: 'APPROVED', contentsRevision: 1, at, actor: 'mod.one', reason: null })) };
+    expect(projectStaffOrderDetail(reviewed)).toBeUndefined();
+  });
+
+  it('accepts a detail of 100 failed attempts with maximum-length 3-byte notes, about 150 KB', async () => {
+    const note = 'অ'.repeat(500);
+    const history = [dispatched.history[0], ...Array.from({ length: 100 }, () => entry('FAILED_DELIVERY', 'rider.one', note))];
+    const body = { ...failed, history };
+    expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeGreaterThan(128 * 1024);
+    await expect(loadStaffOrderDetail(session({ [detailPath]: () => Response.json(body) }), detail.id))
+      .resolves.toMatchObject({ kind: 'found' });
+  });
+
+  it('shows a failure as danger, Delivered as success and Returned as the neutral chip', () => {
+    expect([statusChipClass('FAILED_DELIVERY'), statusChipClass('DELIVERED'), statusChipClass('RETURNED')])
+      .toEqual(['chip chip-danger', 'chip chip-success', 'chip']);
+  });
+
+  it('reads the Failed delivery tab with only its status and page', async () => {
+    const client = session({ '/api/staff/orders': () => Response.json(page([{ ...item, status: 'FAILED_DELIVERY' }])) });
+    await loadStaffOrderPage(client, 'FAILED_DELIVERY', 0);
+    expect(client.urls()).toEqual(['/api/staff/orders?status=FAILED_DELIVERY&page=0']);
+    const other = session({ '/api/staff/orders': () => Response.json(page([item])) });
+    await expect(loadStaffOrderPage(other, 'FAILED_DELIVERY', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it.each([
+    ['retry', 'retry', () => arrangeRetry, `{"version":4,"deliveryPersonId":"${personId}"}`],
+    ['returned', 'returned', () => recordReturn, '{"version":4}'],
+    ['failed', 'failed', () => recordFailedAttempt, '{"version":4,"note":"Nobody home"}'],
+  ] as const)('posts %s with exactly its body, reads the detail and never retries a refusal', async (_, name, pick, body) => {
+    const path = `${detailPath}/${name}`;
+    const client = session({ [path]: () => Response.json(failed) });
+    const command = pick() as (...args: unknown[]) => Promise<unknown>;
+    const args = name === 'retry' ? [personId] : name === 'failed' ? ['Nobody home'] : [];
+    await expect(command(client, detail.id, 4, ...args)).resolves.toEqual(failed);
+    const request = client.api.requests[0];
+    expect([request.method, request.headers.get('Content-Type'), await request.text()]).toEqual(['POST', 'application/json', body]);
+    const refused = session({ [path]: () => apiErrorResponse(409, 'STALE_UPDATE') });
+    await expect(command(refused, detail.id, 4, ...args)).rejects.toEqual(new ApiError('STALE_UPDATE', 409));
+    expect(refused.api.requests).toHaveLength(1);
+  });
+
+  it('refuses a command answer for another Order', async () => {
+    const client = session({ [`${detailPath}/returned`]: () => Response.json({ ...staffOrderBody(2), guestAccess: null }) });
+    await expect(recordReturn(client, detail.id, 4)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 });

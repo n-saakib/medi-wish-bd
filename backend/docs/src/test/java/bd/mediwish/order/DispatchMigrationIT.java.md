@@ -9,3 +9,5 @@ Ticket 40 IT-40-08 (tags `integration`, `migration`; K19, AC6) for changeset `04
 - **Constraints by name.** `ck_orders_status` (unknown status), `ck_orders_assignee` (Ready without assignee), `ck_orders_dispatch` (Out without or with a partial or wrong snapshot, or a snapshot before Out), `ck_order_status_changes_transition` (the six allowed transitions pass; backwards and skipping ones fail), `uk_order_assignments_version`, `ck_order_assignments_version`, `uk_outbox_events_order` (one `ORDER_OUT_FOR_DELIVERY` per Order) and `ck_outbox_events_type`. Deleting a user keeps its assignment rows with null references.
 
 `snapshot` compares every row without the three new `orders` columns, plus `order_assignments` once it exists. Synthetic data only.
+
+Ticket 41: after `041-delivery-outcomes` a duplicate `ORDER_OUT_FOR_DELIVERY` is allowed and `ORDER_DELIVERED` is a type, so the once-per-Order probe uses a duplicate `ORDER_PLACED` and the type probe `ORDER_SHIPPED`; the snapshot reads `order_status_changes` without `note`.

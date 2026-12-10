@@ -16,15 +16,15 @@ import {
 import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
-import { DeliveryPersonCard, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
+import { DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
 
 /** What the last command left to say; a load or command failure is shown with **Try again** instead. */
 type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
-  | 'ready' | 'changed' | 'dispatchWentThrough';
+  | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough';
 /** Notices told in the page's polite status region while focus moves to the heading. */
-type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed';
+type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
@@ -54,6 +54,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const guestPassword = useTranslations('staffGuestPassword');
   const review = useTranslations('manualReview');
   const dispatch = useTranslations('dispatch');
+  const outcomeCopy = useTranslations('outcome');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -106,12 +107,12 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
   }
-  /** When a Mark ready or change command starts: clear the last outcome, so a repeated one is announced and focused again. */
+  /** When a Mark ready, change, retry, return or failed-attempt command starts: clear the last outcome, so a repeated one is announced and focused again. */
   function dispatchStarted() {
     setFailure(null);
     setNotice(null);
   }
-  /** After a Mark ready or change command has finished and its dialog closed (Ticket 40 §10.1). */
+  /** After a delivery command has finished and its dialog closed (Ticket 40 and 41 §10.1). */
   function dispatched(outcome: DispatchOutcome) {
     setFailure(outcome.failure ?? null);
     setNotice(outcome.notice ?? null);
@@ -201,6 +202,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
       {order.status === 'CONFIRMED' && !reloading && <MarkReadyAction order={order} username={username}
         onStart={dispatchStarted} onOutcome={dispatched} />}
+      {order.status === 'FAILED_DELIVERY' && !reloading && <FailedDeliveryActions order={order} username={username}
+        onStart={dispatchStarted} onOutcome={dispatched} />}
     </div>
     {failureAlert}
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
@@ -210,8 +213,9 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {/* Mounted empty with the Order, so a decision's or dispatch's message is a text change in a live region screen
         readers already track while focus moves to the heading. */}
     <div role="status" className={decided ? 'alert alert-success' : undefined}>
-      {decided && <><Icon name="check" /><p>{decided === 'ready' || decided === 'changed'
-        ? dispatch(decided) : review(decided)}</p></>}
+      {decided && <><Icon name="check" /><p>{decided === 'ready' || decided === 'changed' ? dispatch(decided)
+        : decided === 'retried' || decided === 'returned' || decided === 'failedRecorded' ? outcomeCopy(decided)
+        : review(decided)}</p></>}
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
     {notice === 'dispatchWentThrough' && <Alert tone="success" urgent focusOnShow>{dispatch('wentThrough')}</Alert>}
@@ -249,7 +253,8 @@ function reviewable(order: Pick<Order, 'status' | 'review'>): boolean {
 }
 
 function politeNotice(notice: Notice): notice is PoliteNotice {
-  return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed';
+  return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed'
+    || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded';
 }
 
 function NotFound() {
@@ -318,6 +323,7 @@ function OrderContent({ order, dispatch }: { order: Order; dispatch: ReactNode }
               ? dispatchCopy('changedEntry', { deliveryPerson: line.entry.deliveryPerson ?? formerUser, time, actor })
               : t(`historyEntry.${line.kind === 'status' ? line.entry.status : line.entry.decision}`, {
                 time, actor, deliveryPerson: line.kind === 'status' ? line.deliveryPerson ?? formerUser : '',
+                note: line.kind === 'status' ? line.entry.note ?? '' : '',
               })}</time>
             {line.kind === 'review' && line.entry.reason !== null
               && <p className="review-reason mb-0">{line.entry.reason}</p>}

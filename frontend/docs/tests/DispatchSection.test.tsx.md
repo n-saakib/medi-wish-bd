@@ -5,3 +5,7 @@ Source: [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx)
 ## Purpose
 
 Ticket 40 U-F3 component tests of [`DispatchSection`](../src/staffOrders/DispatchSection.tsx.md) inside `StaffOrderDetail`, with the fake session and a mocked `showModal`: Not assigned and card placement on a Confirmed Order; the required labelled picker with its placeholder; no request without a choice; Back and Escape return focus; the empty-list text; one ready request with the version and person, the polite notice, heading focus, brand chip and History line; `409` stale; lost answers (went through, someone else, still Confirmed); the ineligible warning, the change dialog without the current assignee and its notice and History line; a repeated change that clears the status when it starts, then announces and focuses the heading again; a lost change that went through; Out for delivery with a former user; no card on a Placed Order.
+
+## Ticket 41 (U-F4)
+
+Failed delivery header actions and chips; no outcome controls on Out, Delivered or Returned; the retry dialog (preselected eligible assignee, all eligible people, one `{version, deliveryPersonId}` request, notice, History lines); the ineligible warning with no preselect; Back and Escape focus return; the return dialog with no field (one `{version}` request, notice); the 409 and lost-answer matrix for retry and return; the ineligible Out assignee's warning and **Record failed attempt** (hint, inline required error with `aria-describedby` and no request, stripped note sent, `400` keeps the dialog, lost answers).
