@@ -63,38 +63,49 @@ class StaffOrderServiceTest {
     void aQueuePageReadsTheCountThenThePage() {
         var item = StaffOrderViews.QueueItem.of(id, "MW-7K3Q-92XD", STORED, true, "PLACED", ReviewState.NOT_REQUIRED,
                 "COD", new BigDecimal("67.25"));
-        when(orders.count("PLACED", false)).thenReturn(23L);
-        when(orders.page("PLACED", false, 20L, 20)).thenReturn(List.of(item));
+        when(orders.count("PLACED", false, false)).thenReturn(23L);
+        when(orders.page("PLACED", false, false, 20L, 20)).thenReturn(List.of(item));
 
-        assertThat(service.queue("PLACED", false, 1))
+        assertThat(service.queue("PLACED", false, false, 1))
                 .isEqualTo(new StaffOrderViews.QueuePage(List.of(item), 1, 20, 23));
-        verify(orders).count("PLACED", false);
-        verify(orders).page("PLACED", false, 20L, 20);
+        verify(orders).count("PLACED", false, false);
+        verify(orders).page("PLACED", false, false, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B3
     @Test
     void theReviewQueuePassesTheReviewFilter() {
-        when(orders.count(null, true)).thenReturn(1L);
-        when(orders.page(null, true, 0L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, true, 0).totalItems()).isEqualTo(1);
-        verify(orders).count(null, true);
-        verify(orders).page(null, true, 0L, 20);
+        when(orders.count(null, true, false)).thenReturn(1L);
+        when(orders.page(null, true, false, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, true, false, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, true, false);
+        verify(orders).page(null, true, false, 0L, 20);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 52 U1
+    @Test
+    void theFailedMessagesQueuePassesItsFilter() {
+        when(orders.count(null, false, true)).thenReturn(21L);
+        when(orders.page(null, false, true, 20L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, true, 1).totalItems()).isEqualTo(21);
+        verify(orders).count(null, false, true);
+        verify(orders).page(null, false, true, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B2
     @Test
     void aPagePastTheEndSkipsThePageQueryAndTheLastPageDoesNotOverflow() {
-        when(orders.count(null, false)).thenReturn(20L);
-        assertThat(service.queue(null, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
-        verify(orders, never()).page(any(), anyBoolean(), anyLong(), anyInt());
+        when(orders.count(null, false, false)).thenReturn(20L);
+        assertThat(service.queue(null, false, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
+        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyLong(), anyInt());
 
-        when(orders.count("CONFIRMED", false)).thenReturn(20_000_000_000L);
-        when(orders.page("CONFIRMED", false, 19_999_999_980L, 20)).thenReturn(List.of());
-        assertThat(service.queue("CONFIRMED", false, 999_999_999).page()).isEqualTo(999_999_999);
-        verify(orders).page("CONFIRMED", false, 19_999_999_980L, 20);
+        when(orders.count("CONFIRMED", false, false)).thenReturn(20_000_000_000L);
+        when(orders.page("CONFIRMED", false, false, 19_999_999_980L, 20)).thenReturn(List.of());
+        assertThat(service.queue("CONFIRMED", false, false, 999_999_999).page()).isEqualTo(999_999_999);
+        verify(orders).page("CONFIRMED", false, false, 19_999_999_980L, 20);
     }
 
     // U-B2

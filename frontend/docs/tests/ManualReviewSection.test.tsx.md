@@ -11,3 +11,7 @@ Approve is secondary beside Mark ready on a Confirmed Order and primary on a pen
 ## Ticket 41
 
 History entries of the fixtures carry `note: null` (the staff detail contract), and the reason checks use `noteProblem` from [`noteText.ts`](../src/lib/noteText.ts.md).
+
+## Ticket 52
+
+`mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, so the request lists below are unchanged by the new section.

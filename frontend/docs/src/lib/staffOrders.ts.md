@@ -54,3 +54,9 @@ Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (D
 - `arrangeRetry(session, orderId, version, deliveryPersonId)` posts exactly `{version, deliveryPersonId}` to `…/retry`; `recordReturn(session, orderId, version)` posts `{version}` to `…/returned`; `recordFailedAttempt(session, orderId, version, note)` posts `{version, note}` to `…/failed`. Each reads the detail answer and none retries.
 
 Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U-F4).
+
+## Ticket 52 additions
+
+- `StaffOrderFilter` gains `MESSAGES` (the **Failed messages** tab). `loadStaffOrderPage(…, 'MESSAGES', page)` reads `?messages=FAILED&page={page}`. The list item carries no message state, so `onTab` accepts every item of a `MESSAGES` page (as for `ALL`); the page and item-count checks still apply. The server decides which Orders have a message to follow up.
+
+Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).

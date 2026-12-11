@@ -18,7 +18,8 @@ import java.util.UUID;
  * Ticket 34 staff routes (Admin and Moderator, authorized in {@code SecurityConfiguration}): the Order queue, one
  * Order's details and its confirmation; Ticket 37 adds the Review queue filter and the approve and reject commands;
  * Ticket 40 adds the {@code READY_FOR_DELIVERY} filter, the ready and assignment commands and the delivery-people read;
- * Ticket 41 the {@code FAILED_DELIVERY} filter and the retry, returned and failed-attempt commands (D4, OD3, OD4).
+ * Ticket 41 the {@code FAILED_DELIVERY} filter and the retry, returned and failed-attempt commands (D4, OD3, OD4);
+ * Ticket 52 the failed customer messages filter.
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -33,7 +34,7 @@ class StaffOrderController {
     @GetMapping("/api/staff/orders")
     StaffOrderViews.QueuePage queue(@RequestParam MultiValueMap<String, String> query) {
         var request = StaffOrderRequests.queue(query);
-        return orders.queue(request.status(), request.reviewPending(), request.page());
+        return orders.queue(request.status(), request.reviewPending(), request.failedMessages(), request.page());
     }
 
     @GetMapping("/api/staff/orders/{orderId}")

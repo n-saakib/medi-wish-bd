@@ -1200,3 +1200,14 @@ databaseChangeLog:
               CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events (order_id, event_type)
                 WHERE event_type NOT IN ('ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERY_FAILED');
               CREATE INDEX ix_outbox_events_order ON outbox_events (order_id);
+  - changeSet:
+      id: 052-notification-follow-up
+      author: medi-wish
+      changes:
+        - sql:
+            sql: |-
+              ALTER TABLE notification_deliveries
+                ADD COLUMN followed_up_at TIMESTAMPTZ,
+                ADD COLUMN followed_up_by UUID REFERENCES users(id) ON DELETE SET NULL,
+                ADD CONSTRAINT ck_notification_deliveries_follow_up
+                  CHECK (followed_up_by IS NULL OR followed_up_at IS NOT NULL);

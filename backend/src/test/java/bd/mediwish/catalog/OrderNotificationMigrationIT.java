@@ -135,6 +135,7 @@ class OrderNotificationMigrationIT {
                     "notification_deliveries_outbox_event_id_fkey");
             assertThat(db.single("SELECT confupdtype::text || confdeltype::text FROM pg_constraint c "
                     + "JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace "
+                    + "JOIN pg_class r ON r.oid = c.confrelid AND r.relname = 'outbox_events' "
                     + "WHERE n.nspname = ? AND t.relname = 'notification_deliveries' AND c.contype = 'f'", String.class,
                     db.schema())).as("NO ACTION on update and delete").isEqualTo("aa");
             assertThatThrownBy(() -> db.update("DELETE FROM outbox_events WHERE id = " + event))

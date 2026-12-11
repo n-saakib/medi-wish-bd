@@ -50,3 +50,11 @@ Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.
 - **History** adds "Delivery failed · time · actor — “note”", "Delivered · time · actor" and "Returned · time · actor"; a retry reads as another "Out for delivery" line.
 
 Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md).
+
+## Ticket 52 customer messages
+
+- `useCustomerMessages` (from [`CustomerMessages`](CustomerMessages.tsx.md)) reads the Order's customer messages once the detail has loaded and again whenever `order.version` changes. A failed read leaves the rest of the page alone; the section shows the error and **Try again**.
+- `FollowUpAlert` (warn, polite, no focus) sits under the page's notices while a message is not delivered or may not have arrived and is not followed up. A `404` from its **Mark followed up** shows the not-found view. The collapsed **Customer messages** disclosure sits after Payment and before History.
+- The page's one primary action is unchanged; **Mark followed up** is secondary.
+
+Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/CustomerMessages.test.tsx`](../../tests/CustomerMessages.test.tsx.md).

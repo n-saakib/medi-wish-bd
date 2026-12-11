@@ -1,0 +1,26 @@
+{
+  "events": ["ORDER_PLACED", "ORDER_CONFIRMED", "ORDER_REJECTED", "ORDER_OUT_FOR_DELIVERY", "ORDER_DELIVERED",
+    "ORDER_DELIVERY_FAILED", "ORDER_RETURNED"],
+  "channels": ["SMS", "EMAIL"],
+  "bounds": {
+    "historyEntries": 200,
+    "readItems": 397,
+    "readBytes": 262144,
+    "maxOccurrence": 200,
+    "followUpMessages": 200,
+    "followUpBytes": 16384,
+    "largestFollowUpBytes": 14014
+  },
+  "read": {
+    "items": [
+      {"event": "ORDER_OUT_FOR_DELIVERY", "channel": "SMS", "occurrence": 2, "status": "PENDING", "reason": null, "attempts": 2, "updatedAt": "2026-12-10T11:15:02.123456Z", "followedUp": null},
+      {"event": "ORDER_DELIVERY_FAILED", "channel": "SMS", "occurrence": 1, "status": "FAILED", "reason": "REFUSED", "attempts": 1, "updatedAt": "2026-12-10T10:02:00Z", "followedUp": null},
+      {"event": "ORDER_OUT_FOR_DELIVERY", "channel": "SMS", "occurrence": 1, "status": "FAILED", "reason": "REFUSED", "attempts": 1, "updatedAt": "2026-12-10T09:20:00Z", "followedUp": null},
+      {"event": "ORDER_CONFIRMED", "channel": "EMAIL", "occurrence": 1, "status": "FAILED", "reason": "NO_CONTACT", "attempts": 1, "updatedAt": "2026-12-10T08:40:11.0001Z", "followedUp": null},
+      {"event": "ORDER_PLACED", "channel": "SMS", "occurrence": 1, "status": "UNCERTAIN", "reason": null, "attempts": 5, "updatedAt": "2026-12-10T08:31:45.5Z", "followedUp": {"by": "moderator.rina", "at": "2026-12-10T08:50:00Z"}},
+      {"event": "ORDER_PLACED", "channel": "EMAIL", "occurrence": 1, "status": "SENT", "reason": null, "attempts": 1, "updatedAt": "2026-12-10T08:30:03Z", "followedUp": null}
+    ],
+    "totalItems": 6
+  },
+  "followUp": {"messages": [{"event": "ORDER_OUT_FOR_DELIVERY", "channel": "SMS", "occurrence": 1}]}
+}

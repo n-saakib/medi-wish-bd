@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
+import { createTranslator } from 'next-intl';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import messages from '../messages/en.json';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -34,19 +36,30 @@ const detailPath = `/api/staff/orders/${order.id}`;
 
 type Answer = (path: string, init: RequestInit) => Response | Promise<Response>;
 
-async function mount(orderId: string, answer: Answer) {
+const noMessages = { items: [], totalItems: 0 };
+
+/**
+ * Mounts the page. Ticket 52's customer-messages reads are kept out of `requests` (they are in `messageRequests`) and
+ * answered by `messages`, an Order without messages by default, so the Order tests below keep their own request lists.
+ */
+async function mount(orderId: string, answer: Answer, messages: () => Response | Promise<Response> = () => Response.json(noMessages)) {
   params.orderId = orderId;
   const requests: { path: string; method: string; body?: string }[] = [];
+  const messageRequests: string[] = [];
   const source = createSessionSource({
     restoreSession: vi.fn().mockResolvedValue(restoredStaff),
     authenticatedFetch: async (path, init, read) => {
+      if (path.endsWith('/customer-messages')) {
+        messageRequests.push(path);
+        return read(await messages());
+      }
       requests.push({ path, method: init.method ?? 'GET', ...(init.body ? { body: String(init.body) } : {}) });
       return read(await answer(path, init));
     },
   });
   const view = await renderWithSession(createElement(StaffOrderDetail), source);
   await settle();
-  return { view, requests };
+  return { view, requests, messageRequests };
 }
 
 /** Answers the detail with `detail()` and the confirm with `confirm()`. */
@@ -84,11 +97,12 @@ describe('Staff Order details (U-F3)', () => {
     expect(requiredElement(view, '.totals').textContent).toBe('Items৳54.00Delivery৳17.25Total৳71.25');
     const disclosures = [...view.querySelectorAll('details')];
     expect(disclosures.map((details) => [details.open, details.querySelector('summary')?.textContent]))
-      .toEqual([[false, 'Delivery details'], [false, 'Payment'], [false, 'History']]);
+      .toEqual([[false, 'Delivery details'], [false, 'Payment'], [false, 'Customer messages'], [false, 'History']]);
     expect(disclosures[0].textContent).toContain('Rahim Uddin');
     expect(disclosures[0].textContent).toContain('01712345678');
     expect(disclosures[1].textContent).toContain('Cash on Delivery · not collected');
-    expect(requiredElement(disclosures[2], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
+    expect(disclosures[2].textContent).toContain('No customer messages yet.');
+    expect(requiredElement(disclosures[3], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
     expect(buttons(view)).toEqual(['Confirm order', 'Approve', 'Reject order', 'Regenerate password', 'Cancel', 'Confirm order']);
     expect(dialog(view).open).toBe(false);
   });
@@ -326,5 +340,51 @@ describe('Guest password section on the Order details (Ticket 45)', () => {
     expect(commands).toHaveLength(2);
     expect(JSON.parse(commands[0].body!).credentialVersion).toBe(3);
     expect(JSON.parse(commands[1].body!).credentialVersion).toBe(4);
+  });
+});
+
+describe('Customer messages on the Order details (Ticket 52)', () => {
+  const copy = createTranslator({ locale: 'en', messages, namespace: 'customerMessages' });
+  const failedMessage = { event: 'ORDER_PLACED', channel: 'SMS', occurrence: 1, status: 'FAILED', reason: 'RETRIES_USED',
+    attempts: 5, updatedAt: '2026-12-10T08:31:45Z', followedUp: null };
+  const withMessages = (...items: unknown[]) => () => Response.json({ items, totalItems: items.length });
+  const detail = () => Response.json(order);
+
+  it('reads the messages after the detail, alerts with the delivery mobile and places the section before History', async () => {
+    const { view, requests, messageRequests } = await mount(order.id, detail, withMessages(failedMessage));
+    expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
+    expect(messageRequests).toEqual([`${detailPath}/customer-messages`]);
+    expect(requiredElement(view, '[data-testid="customer-messages-alert-message"]').textContent)
+      .toBe(copy('alertSingle', { event: copy('events.ORDER_PLACED'), channel: copy('channels.SMS'), kind: 'failed',
+        mobile: order.delivery.mobile }));
+    expect([...view.querySelectorAll('summary')].map((summary) => summary.textContent))
+      .toEqual(['Delivery details', 'Payment', 'Customer messages', 'History']);
+    expect(buttons(view)).toEqual(['Confirm order', 'Mark followed up', 'Cancel', 'Confirm order']);
+  });
+
+  it('counts repeated Out-for-delivery failures of one channel as separate open messages', async () => {
+    const out = { ...failedMessage, event: 'ORDER_OUT_FOR_DELIVERY', reason: 'REFUSED', attempts: 1 };
+    const { view } = await mount(order.id, detail, withMessages({ ...out, occurrence: 2 }, out));
+    expect(requiredElement(view, '[data-testid="customer-messages-alert-message"]').textContent)
+      .toBe(copy('alertMany', { count: 2, kind: 'failed', mobile: order.delivery.mobile }));
+  });
+
+  it('reads the messages again when the Order version changes', async () => {
+    const { view, messageRequests } = await mount(order.id, server(() => Response.json(order),
+      () => Response.json(confirmedBy('owner.admin'))), withMessages());
+    expect(messageRequests).toHaveLength(1);
+    await confirm(view);
+    expect(messageRequests).toHaveLength(2);
+  });
+
+  it('keeps the Order usable and offers Try again when the messages cannot be read', async () => {
+    const { view, requests, messageRequests } = await mount(order.id, detail, () => apiErrorResponse(500, 'INTERNAL_ERROR'));
+    expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
+    expect(buttons(view)).toEqual(['Confirm order', 'Try again', 'Cancel', 'Confirm order']);
+    expect(view.querySelector('.alert')).toBeNull();
+    expect(view.textContent).toContain('Couldn’t load customer messages.');
+    await click(button(view, 'Try again'));
+    expect(messageRequests).toHaveLength(2);
+    expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
   });
 });

@@ -846,6 +846,7 @@
       "CONFIRMED": "Confirmed",
       "READY_FOR_DELIVERY": "Ready",
       "FAILED_DELIVERY": "Failed delivery",
+      "MESSAGES": "Failed messages",
       "ALL": "All"
     },
     "caption": {
@@ -854,6 +855,7 @@
       "CONFIRMED": "Confirmed orders, newest first",
       "READY_FOR_DELIVERY": "Orders ready for delivery, newest first",
       "FAILED_DELIVERY": "Orders whose delivery failed, oldest order first",
+      "MESSAGES": "Orders with a customer message to follow up, newest first",
       "ALL": "All orders, newest first"
     },
     "colOrder": "Order",
@@ -893,6 +895,7 @@
       "CONFIRMED": "No confirmed orders.",
       "READY_FOR_DELIVERY": "No orders ready for delivery.",
       "FAILED_DELIVERY": "No failed deliveries.",
+      "MESSAGES": "No failed customer messages.",
       "ALL": "No orders yet."
     },
     "retry": "Try again",
@@ -935,6 +938,46 @@
     "confirmWentThrough": "Your confirmation went through.",
     "notFoundTitle": "Order not found",
     "notFound": "This order can’t be found."
+  },
+  "customerMessages": {
+    "section": "Customer messages",
+    "loading": "Loading customer messages…",
+    "loadFailed": "Couldn’t load customer messages.",
+    "retry": "Try again",
+    "empty": "No customer messages yet.",
+    "events": {
+      "ORDER_PLACED": "Order placed",
+      "ORDER_CONFIRMED": "Order confirmed",
+      "ORDER_REJECTED": "Order rejected",
+      "ORDER_OUT_FOR_DELIVERY": "Out for delivery",
+      "ORDER_DELIVERED": "Delivered",
+      "ORDER_DELIVERY_FAILED": "Delivery failed",
+      "ORDER_RETURNED": "Returned",
+      "other": "Customer message"
+    },
+    "channels": {
+      "SMS": "SMS",
+      "EMAIL": "Email"
+    },
+    "status": {
+      "PENDING": "Sending",
+      "SENT": "Sent",
+      "FAILED": "Not delivered",
+      "UNCERTAIN": "May not have arrived"
+    },
+    "reasons": {
+      "NO_CONTACT": "No email on file",
+      "REFUSED": "Refused by the provider — check the contact details",
+      "RETRIES_USED": "Couldn’t be sent after retries",
+      "NOT_SENT": "Couldn’t be sent"
+    },
+    "attempts": "{count, plural, one {# try} other {# tries}}",
+    "alertSingle": "“{event}” {channel} {kind, select, uncertain {may not have arrived} other {wasn’t delivered}}. Call the customer on {mobile} to follow up. The Order itself is unchanged.",
+    "alertMany": "{count} customer messages {kind, select, uncertain {may not have arrived} other {weren’t delivered}}. Call the customer on {mobile} to follow up. The Order itself is unchanged.",
+    "markFollowedUp": "Mark followed up",
+    "saveFailed": "Couldn’t save. Try again.",
+    "followedUp": "Followed up by {by}, {time}",
+    "formerStaff": "a former staff member"
   },
   "manualReview": {
     "heading": "Manual review",

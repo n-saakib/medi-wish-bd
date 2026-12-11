@@ -10,9 +10,11 @@ import type { SessionClient } from './session';
 /**
  * A queue tab: `PLACED`, `CONFIRMED`, Ticket 40's `READY_FOR_DELIVERY` or Ticket 41's `FAILED_DELIVERY` (`?status=`),
  * `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`) or `ALL` (neither key). `CANCELLED`,
- * `OUT_FOR_DELIVERY`, `DELIVERED` and `RETURNED` are no tab: those Orders appear only under All.
+ * `OUT_FOR_DELIVERY`, `DELIVERED` and `RETURNED` are no tab: those Orders appear only under All. Ticket 52 adds
+ * `MESSAGES` (`?messages=FAILED`, Orders with a customer message to follow up).
  */
-export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW' | 'ALL';
+export type StaffOrderFilter =
+  'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW' | 'MESSAGES' | 'ALL';
 export type OrderType = 'GUEST' | 'ACCOUNT';
 /** Ticket 37 D2: derived by the server from recorded decisions; `PENDING` until the current contents are approved. */
 export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -327,19 +329,21 @@ export function projectDeliveryPeople(body: unknown): DeliveryPeople | undefined
 
 /** Whether `item` belongs on the `filter` tab: its status, or for `REVIEW` a pending review of an open Order (D12). */
 function onTab(item: StaffOrderItem, filter: StaffOrderFilter): boolean {
-  if (filter === 'ALL') return true;
+  // The list item carries no message state, so the server's `messages=FAILED` filter is trusted for MESSAGES.
+  if (filter === 'ALL' || filter === 'MESSAGES') return true;
   if (filter === 'REVIEW') return item.review === 'PENDING' && item.status !== 'CANCELLED';
   return item.status === filter;
 }
 
 /**
  * `GET /api/staff/orders?status={status}&page={page}`, `?review=PENDING&page={page}` for `REVIEW`, or neither key for
- * `ALL`. The count and the page are read in one snapshot, so the item count must agree with `totalItems`, and a
+ * `ALL`, or `?messages=FAILED&page={page}` for `MESSAGES`. The count and the page are read in one snapshot, so the item count must agree with `totalItems`, and a
  * filtered page lists only its tab's Orders.
  */
 export function loadStaffOrderPage(session: Session, filter: StaffOrderFilter, page: number): Promise<StaffOrderPage> {
   const query = filter === 'ALL' ? `?page=${page}`
-    : filter === 'REVIEW' ? `?review=PENDING&page=${page}` : `?status=${filter}&page=${page}`;
+    : filter === 'REVIEW' ? `?review=PENDING&page=${page}` : filter === 'MESSAGES' ? `?messages=FAILED&page=${page}`
+    : `?status=${filter}&page=${page}`;
   return session.authenticatedFetch(`${path}${query}`, { method: 'GET' }, async (response) => {
     if (response.status !== 200) throw await boundedError(response);
     const loaded = projectStaffOrderPage(await readJsonResponse(response));

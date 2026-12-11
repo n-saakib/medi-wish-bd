@@ -19,6 +19,7 @@ import { allDiscounts, discountDraft } from './discountSupport';
 import { expectTracked, guestTrackingRoutes, trackingUi, trackOrder } from './guestTrackingSupport';
 import { holdsAny, orderHistoryCopy } from './orderHistorySupport';
 import { encodedForms, ProfileApi, setAccountState, storedProfile, syntheticFullName, urlScanText } from './profileSupport';
+import { customerMessagesPath } from './notificationFailuresSupport';
 import { word } from './searchSupport';
 import {
   confirmInPage, expectStaffDetailResponse, expectStaffError, expectStaleAnswer, findInQueue, isConfirmRequest,
@@ -557,8 +558,8 @@ test.describe('E2E-34-14 private data stays out of URLs, titles, storage, consol
           const parsed = new URL(url);
           for (const id of ids) {
             if (!url.includes(id)) continue;
-            expect([staffOrderRoutes.detailPage(id), staffOrderRoutes.detail(id), staffOrderRoutes.confirm(id)],
-              'an id is only the {orderId} segment').toContain(parsed.pathname);
+            expect([staffOrderRoutes.detailPage(id), staffOrderRoutes.detail(id), staffOrderRoutes.confirm(id),
+              customerMessagesPath(id)], 'an id is only the {orderId} segment').toContain(parsed.pathname);
             expect(parsed.search.includes(id), 'an id is never in a query').toBe(false);
           }
         }

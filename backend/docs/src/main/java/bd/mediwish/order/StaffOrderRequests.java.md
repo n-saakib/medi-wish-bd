@@ -18,3 +18,7 @@ Ticket 40:
 - `dispatch(body)`: the ready and assignment body, exactly `{"version": n, "deliveryPersonId": "<uuid>"}`; the version as in confirm, the id a JSON string holding a lower-case canonical UUID. Anything else is `400`. Returns `Dispatch(version, deliveryPersonId)`.
 
 Ticket 41: `FAILED_DELIVERY` is a queue filter; `failed(body)` returns `Failed(version, note)` (exactly two keys) and `returnedVersion(body)` exactly `version`. The free-text rule is extracted as `note(value)` and shared with the rejection reason: 1–500 UTF-16 units after strip, no control character but LF, no lone surrogate. `Failed.toString()` holds only the version (D24).
+
+Ticket 52:
+
+- `QUEUE_KEYS` adds `messages`; its only value is `FAILED`, and it is exclusive with `status` and `review` (a repeated or other value, or a combination, is `400`). `Queue` gains `failedMessages`.

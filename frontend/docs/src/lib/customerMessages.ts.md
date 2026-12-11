@@ -1,0 +1,18 @@
+# `src/lib/customerMessages.ts`
+
+Source: [`src/lib/customerMessages.ts`](../../../src/lib/customerMessages.ts)
+
+## Purpose and behavior
+
+The staff client for one Order's customer messages (Ticket 52 plan 4.2). The server classifies each message; the client sees only a staff status (`PENDING`, `SENT`, `FAILED`, `UNCERTAIN`), a bounded reason and the follow-up record, never recipients, text or raw delivery states.
+
+- `projectCustomerMessages(body)`: exactly `items` and `totalItems` (equal, at most `maxCustomerMessages` = 397, the largest Order within Ticket 41's 200-entry History bound); each item exactly `event`, `channel`, `occurrence` (an integer from 1 to `maxOccurrence` = 200; 1 is the Order's earliest event of that type), `status`, `reason`, `attempts`, `updatedAt`, `followedUp`. `channel` is `SMS`, `EMAIL` or null (a queued event: `PENDING`, 0 attempts, not followed up); `reason` is set exactly on `FAILED`; instants end in `Z`; `followedUp` is null or exactly `{by: string|null, at}`. `event` is an open non-empty string, so a new event type is shown with the generic label instead of failing the read. No `(event, channel, occurrence)` triple repeats (`messageKey(item)` is that identity), and a queued event is the only item of its event occurrence. Items keep the server's order; the client never re-sorts.
+- `loadCustomerMessages(session, orderId)`: `GET /api/staff/orders/{orderId}/customer-messages`, read up to `maxCustomerMessagesBytes` (256 KiB) instead of the default 16 KiB.
+- `markFollowedUp(session, orderId, messages)`: `POST …/customer-messages/follow-up` with exactly `{messages: [{event, channel, occurrence}]}`, answered with the fresh messages. Never retried; the server ignores triples that are no longer open.
+- `openItems(items)` (failed or uncertain, not followed up), `followUpMessages(items)` (the `{event, channel, occurrence}` of the first `maxFollowUp` = 200 of them in received order, known event types only, since the server refuses others; 200 of the longest triples stay inside the shared 16 KiB request limit) and `eventLabelKey(event)` (the event itself when known, else `other`) are pure.
+
+`knownEvents` lists the seven event types the follow-up accepts, including Ticket 41's `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED`; the contract fixture [`customerMessagesContract.json`](../../tests/fixtures/customerMessagesContract.json.md) and the `en.json` labels must match it.
+
+Errors are the bounded `ApiError` of the shared client.
+
+Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test.ts.md).

@@ -85,3 +85,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 41
 
 `.progress` (a five-column grid; the `ol` also resets its list style), `.progress-step` (label, connector line and dot) with `.is-done` and `.is-current`, ported from `order-detail.html` for the customer tracker. `.sr-only` and `.chip-danger` already existed. `.timeline time` also gets `white-space: pre-wrap` and `overflow-wrap: anywhere`, so a long unbroken failed-attempt note in the staff History line wraps and its line feeds are kept.
+
+## Ticket 52
+
+`.message-list` (the Customer messages rows: no bullets, 12 px between rows, the follow-up line under its row) and `.follow-up-alert .alert-body` (spacing between the alert sentence, its **Mark followed up** button and a save error).

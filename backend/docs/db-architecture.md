@@ -535,3 +535,12 @@ Changeset `041-delivery-outcomes` (after `040-dispatch`); column-level detail: [
 - `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note`: present exactly on `FAILED_DELIVERY` changes and never blank. `ck_order_status_changes_transition` admits Ticket 40's six pairs plus `OUT → DELIVERED`, `OUT → FAILED_DELIVERY`, `FAILED_DELIVERY → OUT`, `FAILED_DELIVERY → RETURNED`.
 - `ck_outbox_events_type` admits the three outcome types. The `uk_outbox_events_order` constraint becomes a partial unique index on `(order_id, event_type)` excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, which repeat with retries; `ix_outbox_events_order (order_id)` keeps per-Order reads indexed.
 - Existing rows are unchanged (`note` null). Rollback is a forward fix.
+
+## Ticket 52 notification follow-up
+
+Changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `notification_deliveries` gains nullable `followed_up_at` and `followed_up_by` (FK to `users`, `ON DELETE SET NULL`) and `ck_notification_deliveries_follow_up` (a who implies a when). `followed_up_at` alone marks a `FAILED` or `UNKNOWN` delivery as followed up; the columns are the audit record of "Mark followed up".
+- No new index: the per-Order read (which numbers each type's events by `created_at, id` as `occurrence`) and the failed-list `EXISTS` probe use `ix_outbox_events_order` (the partial `uk_outbox_events_order` cannot serve a bare `order_id` probe since `041-delivery-outcomes`) and `uk_notification_deliveries_event_channel`; the follow-up `UPDATE` picks the `occurrence`-th event of a type through the same index. Final performance at volume is Ticket 59's.
+- The follow-up `UPDATE` writes only the two columns, never the delivery state, attempts, schedule or `updated_at`. Additive only; rollback is a forward fix.
+- Occurrence stability assumes a non-decreasing application clock (D12): an event written with an earlier `created_at` than an existing same-type event would renumber the later ones; equal timestamps are ordered by `id` in both the read and the `UPDATE`, which an integration test pins.

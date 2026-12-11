@@ -36,12 +36,21 @@ describe('Staff Order requests (U-F1)', () => {
     ['PLACED', 0, '/api/staff/orders?status=PLACED&page=0'],
     ['CONFIRMED', 2, '/api/staff/orders?status=CONFIRMED&page=2'],
     ['READY_FOR_DELIVERY', 0, '/api/staff/orders?status=READY_FOR_DELIVERY&page=0'],
+    ['MESSAGES', 0, '/api/staff/orders?messages=FAILED&page=0'],
+    ['MESSAGES', 3, '/api/staff/orders?messages=FAILED&page=3'],
     ['ALL', 1, '/api/staff/orders?page=1'],
   ] as const)('reads the %s tab page %i with only its status and page', async (filter, number, url) => {
     const client = session({ '/api/staff/orders': () => Response.json(page([], { page: number, totalItems: 0 })) });
     await loadStaffOrderPage(client, filter, number);
     expect(client.urls()).toEqual([url]);
     expect(client.api.requests[0].method).toBe('GET');
+  });
+
+  it('accepts a Failed messages page of Orders in any status, since the list item carries no message state', async () => {
+    const items = [item, { ...item, id: staffOrderItem(staffOrderBody(2)).id, status: 'CONFIRMED' },
+      { ...item, id: staffOrderItem(staffOrderBody(3)).id, status: 'OUT_FOR_DELIVERY' }];
+    const client = session({ '/api/staff/orders': () => Response.json(page(items)) });
+    await expect(loadStaffOrderPage(client, 'MESSAGES', 0)).resolves.toMatchObject({ totalItems: 3 });
   });
 
   it('keeps only the contract keys of a queue item', async () => {
@@ -53,6 +62,7 @@ describe('Staff Order requests (U-F1)', () => {
     ['another page number', 'ALL', page([item], { page: 1 })],
     ['fewer items than its count', 'ALL', page([item], { totalItems: 2 })],
     ['a Confirmed Order on the Placed tab', 'PLACED', page([{ ...item, status: 'CONFIRMED' }])],
+    ['fewer items than its count on the Failed messages tab', 'MESSAGES', page([item], { totalItems: 2 })],
   ] as const)('refuses a queue page with %s', async (_, filter, body) => {
     const client = session({ '/api/staff/orders': () => Response.json(body) });
     await expect(loadStaffOrderPage(client, filter, 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));

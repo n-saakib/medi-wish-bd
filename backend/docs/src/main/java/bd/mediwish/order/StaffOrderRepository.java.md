@@ -37,3 +37,7 @@ Ticket 40:
 - `insertOutbox` also writes `ORDER_OUT_FOR_DELIVERY` (from `DeliveryOrderService`).
 
 Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and version + 1) and `markRetry(orderId, person)` (also the assignee), run under the Order lock after the service checks; the dispatched snapshot is never touched. `insertStatusChange` takes a `note` (`CAST(:note AS varchar)`, null except for a failed attempt); the history read selects the note; the staff queue lists `FAILED_DELIVERY` oldest first; `instant(Object)` is package-private for the delivery repository.
+
+Ticket 52:
+
+- `FAILED_MESSAGES_FILTER`: Orders with an `EXISTS` probe for a `FAILED` or `UNKNOWN` delivery with `followed_up_at IS NULL`, through `ix_outbox_events_order` (since `041-delivery-outcomes` `uk_outbox_events_order` is partial and cannot serve a bare `order_id` probe) and `uk_notification_deliveries_event_channel` (no new index); the query is unchanged and needs no occurrence. `count` and `page` take `failedMessages`; the failed list is newest first (`placed_at DESC, id DESC`, D8). The queue item shape is unchanged.

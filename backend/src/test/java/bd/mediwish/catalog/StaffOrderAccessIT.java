@@ -161,9 +161,10 @@ class StaffOrderAccessIT {
     // IT-34-04: V3 route inventory, Ticket 37 (two review commands, no line-level, upload or customer review route),
     // Ticket 40 (ready, assignment, the delivery-people read and the two delivery routes; no unassign, no
     // back-to-Confirmed and no staff pickup route), Ticket 41 (retry, returned, staff failed and the assignee's
-    // delivered and failed; no staff delivered and no assignee retry or return)
+    // delivered and failed; no staff delivered and no assignee retry or return), Ticket 52 (the customer-message read
+    // and its follow-up; no resend)
     @Test
-    void theStaffOrderRoutesAreExactlyTheTwelveKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheFourteenKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -176,7 +177,9 @@ class StaffOrderAccessIT {
                 "POST " + STAFF_ORDERS + "/{orderId}/guest-password", "POST " + STAFF_ORDERS + "/{orderId}/approve",
                 "POST " + STAFF_ORDERS + "/{orderId}/reject", "POST " + STAFF_ORDERS + "/{orderId}/ready",
                 "POST " + STAFF_ORDERS + "/{orderId}/assignment", "POST " + STAFF_ORDERS + "/{orderId}/retry",
-                "POST " + STAFF_ORDERS + "/{orderId}/returned", "POST " + STAFF_ORDERS + "/{orderId}/failed");
+                "POST " + STAFF_ORDERS + "/{orderId}/returned", "POST " + STAFF_ORDERS + "/{orderId}/failed",
+                "GET " + STAFF_ORDERS + "/{orderId}/customer-messages",
+                "POST " + STAFF_ORDERS + "/{orderId}/customer-messages/follow-up");
         Set<String> dispatch = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())

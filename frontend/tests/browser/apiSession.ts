@@ -99,7 +99,7 @@ export class ApiSession {
   }
 
   /** Sends one request; see `CallOptions` for the token rules. */
-  async call(method: 'GET' | 'PUT' | 'POST' | 'OPTIONS', path: string, options: CallOptions = {}): Promise<APIResponse> {
+  async call(method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE' | 'OPTIONS', path: string, options: CallOptions = {}): Promise<APIResponse> {
     let token = options.token;
     if (token === undefined) {
       if (this.tokenAgeMs() > refreshAfterMs) expect((await this.refresh()).status(), 'refresh before a call').toBe(200);

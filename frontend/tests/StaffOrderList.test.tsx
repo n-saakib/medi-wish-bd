@@ -17,14 +17,14 @@ const placed = Array.from({ length: 23 }, (_, index) => staffOrderItem(staffOrde
 const confirmed = { ...staffOrderItem(staffOrderBody(40)), orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING' };
 
 /** Answers each queue request from `answer(status, page)`; `status` is null for All. */
-async function mount(answer: (status: string | null, page: number) => Response | Promise<Response>, restored: unknown = restoredStaff) {
+async function mount(answer: (status: string | null, page: number, params: URLSearchParams) => Response | Promise<Response>, restored: unknown = restoredStaff) {
   const queries: string[] = [];
   const source = createSessionSource({
     restoreSession: vi.fn().mockResolvedValue(restored),
     authenticatedFetch: async (path, _init, read) => {
       const url = new URL(path, 'https://api.example.test');
       queries.push(url.search);
-      return read(await answer(url.searchParams.get('status'), Number(url.searchParams.get('page'))));
+      return read(await answer(url.searchParams.get('status'), Number(url.searchParams.get('page')), url.searchParams));
     },
   });
   const view = await renderWithSession(createElement(StaffOrderList), source);
@@ -115,13 +115,30 @@ describe('Staff Order queue (U-F2)', () => {
     const pending = [{ ...placed[1], review: 'PENDING' }, { ...confirmed, review: 'PENDING' }];
     const { view, queries } = await mount((status, page) => queue(status === null ? pending : placed)(status, page));
     expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent))
-      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'All']);
+      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Failed messages', 'All']);
     await click(button(view, 'Review'));
     expect(button(view, 'Review').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?review=PENDING&page=0']);
     expect(requiredElement(view, 'caption').textContent).toBe('Orders waiting for review, oldest first');
     expect([...view.querySelectorAll('tbody tr')].map((row) => cells(row).slice(2, 4)))
       .toEqual([['Placed', 'Review pending'], ['Confirmed', 'Review pending']]);
+  });
+
+  it('offers Failed messages before All and reads it with messages=FAILED, with its caption, rows and empty text', async () => {
+    const failed = [placed[2], confirmed];
+    const { view, queries } = await mount((status, page, params) =>
+      queue(params.get('messages') === 'FAILED' ? failed : status === null ? [] : placed)(status, page));
+    await click(button(view, 'Failed messages'));
+    expect(button(view, 'Failed messages').getAttribute('aria-pressed')).toBe('true');
+    expect(queries).toEqual(['?status=PLACED&page=0', '?messages=FAILED&page=0']);
+    expect(requiredElement(view, 'caption').textContent).toBe('Orders with a customer message to follow up, newest first');
+    expect([...view.querySelectorAll('tbody tr')].map((row) => cells(row).slice(2, 3))).toEqual([['Placed'], ['Confirmed']]);
+    expect(requiredElement(view, '.pager').textContent).toContain('Showing 1–2 of 2');
+    failed.length = 0;
+    await click(button(view, 'Placed'));
+    await click(button(view, 'Failed messages'));
+    expect(requiredElement(view, 'p.card').textContent).toBe('No failed customer messages.');
+    expect(view.querySelector('table')).toBeNull();
   });
 
   it('shows a failed Review tab load with Try again, which reloads the Review tab', async () => {
@@ -168,9 +185,10 @@ describe('Failed delivery tab (Ticket 41 U-F4)', () => {
   const failedOrders = [{ ...staffOrderItem(staffOrderBody(50)), status: 'FAILED_DELIVERY' },
     { ...staffOrderItem(staffOrderBody(51)), status: 'FAILED_DELIVERY' }];
 
-  it('sits before All, reads ?status=FAILED_DELIVERY and shows its caption and a danger chip', async () => {
+  it('sits before Failed messages and All, reads ?status=FAILED_DELIVERY and shows its caption and a danger chip', async () => {
     const { view, queries } = await mount((status, page) => queue(status === 'FAILED_DELIVERY' ? failedOrders : placed)(status, page));
-    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-2)).toEqual(['Failed delivery', 'All']);
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-3))
+      .toEqual(['Failed delivery', 'Failed messages', 'All']);
     await click(button(view, 'Failed delivery'));
     expect(button(view, 'Failed delivery').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?status=FAILED_DELIVERY&page=0']);

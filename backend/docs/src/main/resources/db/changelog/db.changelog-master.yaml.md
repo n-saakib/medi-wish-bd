@@ -150,3 +150,7 @@ Ticket 40, changeset `040-dispatch` (appended after `054-environment-identity`):
 - New table `order_assignments` (Order; delivery person and actor `ON DELETE SET NULL`; `order_version > 0`, time, request id, unique per Order and version).
 
 Changeset `041-delivery-outcomes` (Ticket 41, after `040-dispatch`): widens `ck_orders_status`, `ck_orders_assignee` and `ck_orders_dispatch` to `FAILED_DELIVERY`, `DELIVERED`, `RETURNED` (assignee and dispatched snapshot required); adds `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note` (required exactly for `FAILED_DELIVERY`, never blank); widens `ck_order_status_changes_transition` to Ticket 40's six pairs plus Out→Delivered, Out→Failed, Failed→Out, Failed→Returned; widens `ck_outbox_events_type`; replaces the `uk_outbox_events_order` constraint by a partial unique index excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, and adds `ix_outbox_events_order (order_id)`. Covered by `DeliveryOutcomeMigrationIT`.
+
+Ticket 52, changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`):
+
+- `notification_deliveries` gains nullable `followed_up_at` (`TIMESTAMPTZ`) and `followed_up_by` (`UUID REFERENCES users(id) ON DELETE SET NULL`), and `ck_notification_deliveries_follow_up` (`followed_up_by IS NULL OR followed_up_at IS NOT NULL`: a who implies a when; a deleted actor leaves the time). Existing rows upgrade with both null. No index is added; no check ties the columns to the state, so the worker's `RECORD` can still move an acknowledged `UNKNOWN` row to `SENT`.

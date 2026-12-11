@@ -11,3 +11,5 @@ Ticket 37 (U-B3): the review queue; absent Order `404`; the refusal matrix with 
 Ticket 40: constructed with a mocked `UserRepository`; every detail re-read also verifies `assignments`. New cases: ready locks the Order then the target and writes the status, assignment and change at one time with no review read or outbox; reassign writes only the assignee and one assignment; every refused ready or reassign (ineligible or unknown target, wrong status or version, same assignee) is `409` with nothing written; an absent Order is `404`, and a stale version or wrong status `409`, before the target is read; approve and reject work while Ready; the picker is limited to 200.
 
 Ticket 41 (U-B4): retry to another person (assignment row) and to the same person (none), returned, staff failed for an ineligible assignee; `everyRefusedOutcomeCommandIsStaleAndNothingIsWritten`; `aStaleOutcomeCommandIsRefusedBeforeAnyUserIsRead`. `insertStatusChange` is verified with its note argument.
+
+Ticket 52: the failed-messages queue passes its flag to `count` and `page`; existing queue expectations gain the `false` flag.

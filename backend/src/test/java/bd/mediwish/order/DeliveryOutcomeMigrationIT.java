@@ -40,8 +40,8 @@ class DeliveryOutcomeMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
-                    .isEqualTo(CHANGESET);
+            // Later changesets (052-notification-follow-up) may follow; 041 must be applied once.
+            assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
             assertThat(db.query("SELECT indexname FROM pg_indexes WHERE schemaname = ? AND tablename = "
                     + "'outbox_events' ORDER BY 1", r -> r.getString(1), db.schema()))
                     .contains("uk_outbox_events_order", "ix_outbox_events_order");

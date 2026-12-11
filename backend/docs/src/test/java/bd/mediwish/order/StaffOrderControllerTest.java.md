@@ -11,3 +11,5 @@ Ticket 37 (U-B6): the review queue, approve and reject answers; bad bodies `400`
 Ticket 40: the detail JSON adds `"deliveryPerson":null,"assignments":[]`; the helper passes no assignee and no assignments.
 
 Ticket 41 (U-B6): the detail JSON history carries `"note": null`; `retryReturnedAndFailedAnswerTheDetail`; `badOutcomeBodiesAreInvalidBeforeTheServiceAndRefusalsAreStaleOrNotFound`.
+
+Ticket 52: the queue stubs and verifications gain the `failedMessages` argument (`false`); no other change.
