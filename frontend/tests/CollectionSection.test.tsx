@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/lib/api';
-import { formatDateTime } from '../src/lib/dateTime';
+import { dhakaInputValue, formatDateTime } from '../src/lib/dateTime';
 import { PaymentDetails } from '../src/staffOrders/CollectionSection';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody, type StaffCollectionBody } from './fakeApi';
@@ -185,6 +185,15 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
       expect(time.getAttribute('aria-describedby')).toContain(hintId);
     }
     expect(commands(requests)).toEqual([]);
+  });
+
+  it('accepts a time a few minutes ahead of this browser\'s clock and leaves the final check to the server', async () => {
+    const { view, requests } = await mount(server(delivered, () => Response.json({})));
+    const dialog = await openRecord(view);
+    await type(field(dialog, 'Received at'), dhakaInputValue(Date.now() + 3 * 60_000));
+    await submit(dialog, 'Record collection');
+    expect(commands(requests)).toHaveLength(1);
+    await unmountAll();
   });
 
   it('shows a hint for a difference, outside any live region, and switches the note label and aria-required', async () => {
@@ -488,6 +497,7 @@ describe('Void collection (Ticket 42 U-F3)', () => {
       [() => withCollections([voidedEntry({ voidedBy: adminUser.username }),
         voidedEntry({ voidedBy: 'mod.one', voidedAt: '2026-12-09T12:00:00Z' })], 8), stale],
       [() => withCollections([mine, entry({ recordedAt: '2026-12-09T11:30:00Z' })], 9), stale],
+      [() => withCollections([voidedEntry({ voidedBy: 'mod.one', voidedAt: '2026-12-09T12:00:00Z' }), mine], 8), wentThrough],
       [() => withCollections([voidedEntry({ voidedBy: 'mod.one' })], 8), stale]] as const) {
       const { view } = await mount(server(collected, () => Promise.reject(new TypeError('network')), reloaded));
       const dialog = await openVoid(view);

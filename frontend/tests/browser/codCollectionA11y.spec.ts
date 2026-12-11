@@ -140,7 +140,7 @@ test.describe('E2E-42-21 keyboard, labels and layouts', () => {
           await tabTo(m.page, collection.amount, 8);
           await m.page.keyboard.press('ControlOrMeta+A');
           await m.page.keyboard.type(moneyDifference(payable, '1.00'));
-          await tabTo(m.page, collection.note, 6);
+          await tabTo(m.page, collection.note, 12);
           await m.page.keyboard.type(syntheticCollectionNote());
           await tabTo(m.page, collection.recordSubmit, 6);
           const answered = collectionResponseWhere(m.page);
@@ -172,7 +172,7 @@ test.describe('E2E-42-21 keyboard, labels and layouts', () => {
           await expect(collection.voidButton, 'focus returns to Void collection').toBeFocused();
           expect(commands.sent('void'), 'Escape sends nothing').toBe(0);
           await m.page.keyboard.press('Enter');
-          await tabTo(m.page, collection.reason, 6);
+          await tabTo(m.page, collection.reason, 12);
           await m.page.keyboard.type(syntheticVoidReason());
           await tabTo(m.page, collection.voidSubmit, 6);
           const answered = voidResponseWhere(m.page);

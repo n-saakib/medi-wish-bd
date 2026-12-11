@@ -1086,7 +1086,7 @@ export function staffDetailUi(page: Page) {
     /** Opens a disclosure by its summary when it is closed. */
     open: async (details: Locator): Promise<void> => {
       if (!await details.evaluate((element) => (element as HTMLDetailsElement).open)) {
-        await details.locator('summary').click();
+        await details.locator('xpath=./summary').click();
       }
       await expect.poll(() => details.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true);
     },

@@ -9,7 +9,7 @@ import { dhakaInputValue, formatDateTime, instantFromDhakaInput } from '../lib/d
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import {
   collectionAmountMinor, collectionNoteProblem, loadStaffOrderDetail, minorMoney, moneyMinor, recordCollection,
-  voidCollection, type CollectionEntry, type StaffOrderDetail, type StaffOrderDetailResult,
+  voidCollection, type StaffOrderDetail, type StaffOrderDetailResult,
 } from '../lib/staffOrders';
 import { trapFocus } from '../shell/trapFocus';
 
@@ -27,23 +27,23 @@ type Sent = { outcome: CollectionOutcome } | { keep: 'badRequest' | ErrorMessage
 type Session = Parameters<typeof loadStaffOrderDetail>[0];
 
 /** Whether `reason` may hide a committed command: no answer, an unreadable answer or a server failure (C9). */
+/** How far ahead of this browser's clock a time may be before it is refused as future; the server has the final say. */
+const CLOCK_TOLERANCE_MS = 5 * 60_000;
+
 function uncertain(reason: unknown): boolean {
   return !(reason instanceof ApiError) || reason.status === 0 || reason.code === 'INVALID_RESPONSE' || reason.status >= 500;
 }
 
 /**
  * Whether the reloaded `order` shows this user's `command` (C9): a record by an active entry of this user, a void by no
- * active entry and a newest voided entry of this user. Only called for a version that moved on.
+ * active entry and a newest (last, in version order) voided entry of this user. Only called for a version that moved on.
  */
 function wentThrough(order: StaffOrderDetail, command: Command, username: string): boolean {
   const entries = order.payment.collections;
   if (command.kind === 'record') return entries.find((entry) => entry.voidedAt === null)?.actor === username;
   if (entries.some((entry) => entry.voidedAt === null)) return false;
-  let newest: CollectionEntry | undefined;
-  for (const entry of entries) {
-    if (entry.voidedAt !== null && (!newest || Date.parse(entry.voidedAt) >= Date.parse(newest.voidedAt as string))) newest = entry;
-  }
-  return newest?.voidedBy === username;
+  // Entries come in version order (oldest first), so the last voided entry is the newest void.
+  return entries.findLast((entry) => entry.voidedAt !== null)?.voidedBy === username;
 }
 
 /**
@@ -221,7 +221,7 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
   const delivered = order.history.findLast((entry) => entry.status === 'DELIVERED');
   const pickup = order.history.find((entry) => entry.status === 'OUT_FOR_DELIVERY');
   const [min] = useState(() => (pickup ? dhakaInputValue(pickup.at) : undefined));
-  const [max] = useState(() => dhakaInputValue(Date.now()));
+  const [max] = useState(() => dhakaInputValue(Date.now() + CLOCK_TOLERANCE_MS));
   const [amount, setAmount] = useState(payable);
   const [at, setAt] = useState(() => dhakaInputValue(delivered?.at ?? Date.now()));
   const [text, setText] = useState('');
@@ -248,7 +248,7 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
     const found: RecordProblems = {};
     if (minor === null) found.amount = true;
     if (instant === null) found.time = 'invalid';
-    else if (Date.parse(instant) > Date.now()) found.time = 'future';
+    else if (Date.parse(instant) > Date.now() + CLOCK_TOLERANCE_MS) found.time = 'future';
     else if (min !== undefined && at < min) found.time = 'beforePickup';
     const noteFound = collectionNoteProblem(amount, payable, text);
     if (noteFound) found.note = noteFound;
