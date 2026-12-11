@@ -18,11 +18,28 @@ Show failed customer notifications in staff Order workflows. Worktree `worktrees
 
 Helpers: [`notificationFailuresSupport.ts`](tests/browser/notificationFailuresSupport.ts.md) and [`notificationFailureSeeds.ts`](tests/browser/notificationFailureSeeds.ts.md), unit-checked by [`notificationFailuresSupport.test.ts`](tests/notificationFailuresSupport.test.ts.md) and [`notificationFailureSeeds.test.ts`](tests/notificationFailureSeeds.test.ts.md). Edited for Ticket 52: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Failed messages tab), [`apiSession.ts`](tests/browser/apiSession.ts.md) (`PATCH` and `DELETE`), and the Ticket 34 and 37 private-data checks ([`staffOrdersRegression.spec.ts`](tests/browser/staffOrdersRegression.spec.ts.md), [`manualReviewRegression.spec.ts`](tests/browser/manualReviewRegression.spec.ts.md)), which now allow the customer-messages path as an Order id segment.
 
-## Ticket 41 amendment (2026-12-10): runs pending
+## Verification after the Ticket 41 amendment (2026-12-11 and 2026-12-12)
 
-The test support and specs were amended after Ticket 41 (triples with `occurrence`, seven event types, Orders R and L, API-52-05, E2E-52-07…09, the scoped E2E-52-11 and Order R in E2E-52-21). Only the static and unit checks have run: `npx tsc --noEmit` and `npx eslint tests --max-warnings 0` clean, and `npx vitest run --project unit tests/notificationFailuresSupport.test.ts tests/notificationFailureSeeds.test.ts tests/staffOrdersSupport.test.ts` 3 files, 121 tests passed; after the implementation `npx tsc --noEmit` and `npx eslint src tests --max-warnings 0` clean and the full `npx vitest run --project unit` 117 files, 3 132 tests passed (the 397-item support case now has a 60 s timeout). The amendment's browser, API and Node integration runs are **pending**: the backend jar is being rebuilt for the amended contract, so no run is recorded for the amended specs. The verification record below predates the amendment.
+Revision `df02a02` (frontend and backend; the jar `backend/target/medi-wish.jar` was rebuilt at that revision and not rebuilt since). Native Windows, test cluster 55433 (shared, left running), `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433`. The harness created and dropped its own `mw_browser_*` role per run. The runs crossed midnight; the Node block ran on 2026-12-12.
 
-## Verification (2026-12-10)
+**Environment (not failures).**
+- Ports 3115 and 18115 were free, so no port shift was used.
+- `npm run build` (Turbopack) fails in a worktree whose `node_modules` is a junction. The runs used a temporary, uncommitted `playwright.config.ts` whose web server built with `npx next build --webpack`; the file was restored with `git checkout` afterwards and no config change is committed.
+
+**Results (no code change was needed; every failure below was rerun or is pre-existing).**
+
+| Check | Command | Chrome | Edge |
+| --- | --- | --- | --- |
+| Ticket 52 | `npx playwright test --grep "@t52"` | 20 passed, 1 skipped (E2E-52-30: no `MEDI_WISH_DEMO_DIR`) | 14 passed, 7 skipped (API-52-01 to 05 and E2E-52-07, Chrome only by design; E2E-52-30) |
+| Ticket 41 and the cross cases | `npx playwright test --grep "@t41\|@cross-41-52"` | 21 passed, 1 skipped (E2E-41-30 demo) | 16 passed, 6 skipped (API-41-01 to 03, API-52-05, E2E-52-07 Chrome only; E2E-41-30) |
+| Tickets 34, 37, 40 | `npx playwright test --grep "@t34\|@t37\|@t40"` | all passed | 1 failed: E2E-40-01 hit its 420 s timeout in the long group run; rerun alone `npx playwright test dispatchPages --grep "E2E-40-01"` passed in Chrome and Edge (2 passed). Together 82 passed, 13 skipped, 1 failed (rerun green) |
+| Staff roles, privacy | `npx playwright test staffRoles privacy` | 120 passed across both browsers | |
+| Node integration | the `startTestApi` block of the plan, section 15 | N-52-01 2/2; orderNotifications, staffOrders, manualReview, deliveryOrders, deliveryOutcomes and operationalSignals integration files 6 files, 11 tests passed; `npm run probe` exit 0 | |
+
+**Not caused by Ticket 52.** E2E-40-01 timing out once at 420 s on Edge under the long group run (the same load sensitivity as E2E-45-10, recorded below for the earlier run); it passes alone.
+
+**Not run.** E2E-52-30 and E2E-41-30 (the demonstrations need `MEDI_WISH_DEMO_DIR`); the `@t33|@t30|@t45|@t32|@t26` group (not requested for this run; E2E-32-02 is a known Chrome failure on `dev`); `npm run verify` and `npm run test:integration` in full (story close); the post-merge sanity set.
+## Earlier verification (2026-12-10, before the Ticket 41 amendment)
 
 Final revision `83177bc` for the frontend (backend code unchanged since `00709cf`; see the [backend index](../../backend/docs/index.md) for the Maven results). Native Windows, test cluster 55433 (shared, left running), one throwaway `TEST_DB_*` role dropped afterwards. The jar was rebuilt with `.\mvnw.cmd -o -q -DskipTests package` at `00709cf` (SHA-256 `01C2055FF97E3EA74C3535BC1FCD29A7F708DA7B20A5B7A1BA221B83A44544BD`).
 
