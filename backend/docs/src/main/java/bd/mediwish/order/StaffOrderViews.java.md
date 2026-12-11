@@ -21,3 +21,9 @@ Ticket 40:
 - `DeliveryPersonOption(id, username)` and `DeliveryPeople(items, totalItems)` are the picker answer.
 
 Ticket 41: `HistoryEntry(status, at, actor, note)`; the note is non-null exactly for `FAILED_DELIVERY` entries and is left out of `toString()` (D24). The detail's `deliveryPerson` is shown for the outcome statuses too; `payment.state` stays `NOT_COLLECTED` (Ticket 42 owns collection).
+
+Ticket 42 (C4, D12, D18):
+
+- `Payment(method, state, payable, collected, excess, collections)`: `Payment.of(method, payable, collections)` derives `state` (`NOT_COLLECTED` or `COLLECTED`), `collected` and `excess` from the one entry with `voidedAt == null` through `CodCollectionRules.figures`; money as strings at scale 2. `toString()` holds the method and state only.
+- `CollectionEntry(amount, collectedAt, recordedAt, actor, note, voidedAt, voidedBy, voidReason)`, oldest first, voided entries kept; usernames are `null` once a User is deleted. `toString()` holds the collection time and whether it is voided, never the amount, note, reason or usernames.
+- `detail(...)` takes the collection list as its sixth argument.

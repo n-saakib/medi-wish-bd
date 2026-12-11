@@ -7,3 +7,7 @@ Unit checks for [`formatDateTime`](../src/lib/dateTime.ts.md): three UTC instant
 ## Ticket 16
 
 Ticket 16 verifies the calendar-date formatter without viewer-timezone shifting; existing Dhaka instant cases remain.
+
+## Ticket 42
+
+U-F2: `dhakaInputValue` shows instants on the Dhaka wall clock floored to the minute (including midnight and the UTC day boundary); `instantFromDhakaInput` reads Dhaka values as whole-minute UTC instants, round-trips, and refuses empty, date-only, seconds, impossible and out-of-range values.

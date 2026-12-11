@@ -37,3 +37,9 @@ Ticket 40:
 - `insertOutbox` also writes `ORDER_OUT_FOR_DELIVERY` (from `DeliveryOrderService`).
 
 Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and version + 1) and `markRetry(orderId, person)` (also the assignee), run under the Order lock after the service checks; the dispatched snapshot is never touched. `insertStatusChange` takes a `note` (`CAST(:note AS varchar)`, null except for a failed attempt); the history read selects the note; the staff queue lists `FAILED_DELIVERY` oldest first; `instant(Object)` is package-private for the delivery repository.
+
+Ticket 42:
+
+- `lockForCollection(orderId)`: `SELECT status, version, dispatched_at, original_total … FOR UPDATE` → `CollectionLock(status, version, dispatchedAt, payable)`; the active collection is read in a later statement (`CodCollectionRepository.active`).
+- `count`/`page`/`filter` take `collectionDue` after `reviewPending`: `COLLECTION_DUE_FILTER` is `status = 'DELIVERED'` with no active `cod_collections` row (`NOT EXISTS … voided_at IS NULL`), sorted oldest first like the review and Failed queues. The status parameter is bound only when neither boolean filter is set.
+- `bumpVersion` is reused by record and void (version + 1, nothing else on the Order).

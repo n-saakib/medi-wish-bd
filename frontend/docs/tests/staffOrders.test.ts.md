@@ -19,3 +19,7 @@ Dispatch client (U-F1): Ready tab query; the picker list read and its refused sh
 ## Ticket 41 (U-F4)
 
 History `note` kept for Failed delivery and refused elsewhere or when missing; limits of 200 history entries, 50 reviews and a 512 KiB body (a 100-note detail over 128 KiB loads); the assignee rules; the Failed tab query; chip classes; retry, returned and failed bodies, refusal codes with no retry, and an answer for another Order. The reason rule tests moved to [`noteText.test.ts`](noteText.test.ts.md).
+
+## Ticket 42
+
+U-F1 additions: the widened payment (not collected, collected, shortfall, excess, voided entries, deleted users), 22 refused payments (key sets, inconsistent state, collected or excess, payable, entry fields), the Cash to record request `?collection=DUE` and its Delivered-only rule, exact record and void bodies with no retry of a refusal, and the amount and note helpers (`collectionAmountMinor`, which refuses surrounding spaces, `collectionNoteProblem`, `moneyMinor`, `minorMoney`).

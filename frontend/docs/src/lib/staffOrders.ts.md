@@ -54,3 +54,12 @@ Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (D
 - `arrangeRetry(session, orderId, version, deliveryPersonId)` posts exactly `{version, deliveryPersonId}` to `…/retry`; `recordReturn(session, orderId, version)` posts `{version}` to `…/returned`; `recordFailedAttempt(session, orderId, version, note)` posts `{version, note}` to `…/failed`. Each reads the detail answer and none retries.
 
 Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U-F4).
+
+## Ticket 42
+
+- `StaffOrderFilter` gains `CASH_TO_RECORD`: `loadStaffOrderPage` requests `?collection=DUE&page={page}`, and every item must be `DELIVERED` (`onTab`).
+- `StaffOrderDetail.payment` is `StaffPayment` (C4): `method`, `state`, `payable`, `collected`, `excess`, `collections[]` of `CollectionEntry` (`amount`, `collectedAt`, `recordedAt`, `actor`, `note`, `voidedAt`, `voidedBy`, `voidReason`). `projectPayment` refuses extra or missing keys, more than one active entry, a `state`, `collected` or `excess` that disagrees with the active entry (compared in BigInt minor units), a `payable` other than `summary.total` (checked in `projectStaffOrderDetail`; Ticket 39, when the payable may differ from the Order total, must relax this check), a zero amount, an unbounded actor and a note or void reason that breaks the shared note rule; void fields must go together.
+- `recordCollection` posts exactly `{version, amount, collectedAt, note}` to `…/collection` and `voidCollection` exactly `{version, reason}` to `…/collection/void`; both read the detail through `readDetail` and are never retried.
+- Pure helpers: `moneyMinor` and `minorMoney` (BigInt minor units), `collectionAmountMinor` (amount pattern `(0|[1-9][0-9]{0,10})(\.[0-9]{1,2})?`, above zero, no trimming: surrounding spaces are refused as the server refuses them, D5) and `collectionNoteProblem(amount, payable, note)` (OD5: an empty note is accepted for an equal or invalid amount and is `required` for a differing one; other notes follow `noteProblem`).
+
+Verified by [`tests/staffOrders.test.ts`](../../../tests/staffOrders.test.ts) (Ticket 42 U-F1).

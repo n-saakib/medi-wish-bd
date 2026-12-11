@@ -846,6 +846,7 @@
       "CONFIRMED": "Confirmed",
       "READY_FOR_DELIVERY": "Ready",
       "FAILED_DELIVERY": "Failed delivery",
+      "CASH_TO_RECORD": "Cash to record",
       "ALL": "All"
     },
     "caption": {
@@ -854,6 +855,7 @@
       "CONFIRMED": "Confirmed orders, newest first",
       "READY_FOR_DELIVERY": "Orders ready for delivery, newest first",
       "FAILED_DELIVERY": "Orders whose delivery failed, oldest order first",
+      "CASH_TO_RECORD": "Delivered orders with no cash collection recorded, oldest order first",
       "ALL": "All orders, newest first"
     },
     "colOrder": "Order",
@@ -893,6 +895,7 @@
       "CONFIRMED": "No confirmed orders.",
       "READY_FOR_DELIVERY": "No orders ready for delivery.",
       "FAILED_DELIVERY": "No failed deliveries.",
+      "CASH_TO_RECORD": "No delivered orders are waiting for a cash record.",
       "ALL": "No orders yet."
     },
     "retry": "Try again",
@@ -915,7 +918,10 @@
     "address": "Address",
     "city": "City",
     "payment": "Payment",
-    "paymentState": "Cash on Delivery · not collected",
+    "paymentState": {
+      "NOT_COLLECTED": "COD · not collected",
+      "COLLECTED": "COD · collected"
+    },
     "history": "History",
     "historyEntry": {
       "PLACED": "Placed · {time}",
@@ -935,6 +941,49 @@
     "confirmWentThrough": "Your confirmation went through.",
     "notFoundTitle": "Order not found",
     "notFound": "This order can’t be found."
+  },
+  "collection": {
+    "record": "Record cash collected",
+    "recordBody": "Enter the cash the store actually received for {trackingNumber}. This does not change the delivery status.",
+    "amountLabel": "Cash received (৳)",
+    "receivedAtLabel": "Received at",
+    "timeHint": "Bangladesh time",
+    "noteOptional": "Note (optional)",
+    "noteRequired": "Note (required)",
+    "hintMore": "This is {difference} more than the order total. Explain the difference in the note.",
+    "hintLess": "This is {difference} less than the order total. Explain the difference in the note.",
+    "back": "Back",
+    "submit": "Record collection",
+    "amountError": "Enter an amount such as 316 or 316.50.",
+    "futureError": "The time can’t be in the future.",
+    "beforePickupError": "The time can’t be before the parcel left the store.",
+    "noteError": "Add a note explaining the difference.",
+    "badRequest": "Check the amount, time and note and try again.",
+    "voidBadRequest": "Check the reason and try again.",
+    "timeError": "Enter the date and time the cash was received.",
+    "noteInvalid": {
+      "tooLong": "Shorten the note to 500 characters or fewer.",
+      "control": "Remove tabs and other special characters from the note."
+    },
+    "reasonInvalid": {
+      "required": "Write a reason.",
+      "tooLong": "Shorten the reason to 500 characters or fewer.",
+      "control": "Remove tabs and other special characters from the reason."
+    },
+    "recorded": "Cash collection recorded.",
+    "voided": "Collection voided.",
+    "orderTotal": "Order total",
+    "collected": "Collected",
+    "more": "More than the order total",
+    "less": "Less than the order total",
+    "entry": "{amount} received {collectedAt} · recorded by {actor} on {recordedAt}",
+    "entryNote": "Note: {note}",
+    "earlierRecords": "Earlier records",
+    "voidedEntry": "Voided {voidedAt} by {voidedBy}: “{reason}”",
+    "voidCollection": "Void collection",
+    "voidTitle": "Void this collection?",
+    "voidBody": "Use this only to correct a mistake. The record stays in the payment history and no longer counts.",
+    "reasonLabel": "Reason"
   },
   "manualReview": {
     "heading": "Manual review",

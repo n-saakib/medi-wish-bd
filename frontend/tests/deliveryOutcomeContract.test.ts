@@ -33,7 +33,9 @@ describe('Ticket 41 contract examples (plan section 4, C1)', () => {
     const order = projectStaffOrderDetail(contract.staffDetailRetried);
     expect(order?.history.map((entry) => entry.note))
       .toEqual([null, null, null, null, 'Nobody home, phone off.', null]);
-    expect(order?.payment).toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+    expect(order?.payment).toEqual({
+      method: 'COD', state: 'NOT_COLLECTED', payable: '316.00', collected: '0.00', excess: '0.00', collections: [],
+    });
     expect(order?.deliveryPerson).toEqual({ username: 'dp.rafiq', eligible: true });
   });
 

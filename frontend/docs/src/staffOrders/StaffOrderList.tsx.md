@@ -31,3 +31,7 @@ Tabs are Placed, Review, Confirmed, **Ready** (`READY_FOR_DELIVERY`, caption "Or
 ## Ticket 41
 
 A **Failed delivery** tab (`FAILED_DELIVERY`) sits before **All**; caption "Orders whose delivery failed, oldest order first", empty "No failed deliveries.". Failed delivery and Cancelled chips are `chip-danger`, Delivered `chip-success`, Returned plain.
+
+## Ticket 42
+
+The tab list gains **Cash to record** between Failed delivery and All. It reads `?collection=DUE&page={page}` ("Delivered orders with no cash collection recorded, oldest order first"; empty: "No delivered orders are waiting for a cash record."). Verified by [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F4).

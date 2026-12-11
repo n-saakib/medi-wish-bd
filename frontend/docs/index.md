@@ -976,6 +976,20 @@ Verification on 2026-12-10, revision `639c9ce` (test clusters 55432 and 55433; j
 
 Post-merge sanity on `dev` (2026-12-10, merge `e951d9c`, main checkout, rebuilt jar): with an API started through `startTestApi`, `npx vitest run --project integration tests/health-probe.integration.test.ts` passed 2 and `npm run probe` reported `{"liveness":"up","readiness":"up"}` (S-54-03); the first attempt was an environment block (port 18115 held by another session) and passed on rerun with `MEDI_WISH_TEST_PORT_SHIFT=100`.
 
+## Ticket 42 cash collection frontend
+
+| Source | Page |
+| --- | --- |
+| `src/staffOrders/CollectionSection.tsx` | [Record cash collected, Payment disclosure and void dialogs](src/staffOrders/CollectionSection.tsx.md) |
+| `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx` | [detail](src/staffOrders/StaffOrderDetail.tsx.md), [list](src/staffOrders/StaffOrderList.tsx.md) — header action, payment slot, notices, Cash to record tab |
+| `src/lib/staffOrders.ts`, `src/lib/dateTime.ts` | [Staff Order client](src/lib/staffOrders.ts.md) — payment projection, record and void commands, amount and note rules; [dateTime](src/lib/dateTime.ts.md) — Dhaka input helpers |
+| `messages/en.json` | [English strings](messages/en.json.md) — `collection` namespace, Cash to record tab |
+| `tests/CollectionSection.test.tsx` | [Collection component units](tests/CollectionSection.test.tsx.md) — U-F3 |
+| `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/dateTime.test.ts`, `tests/fakeApi.ts`, `tests/deliveryOutcomeContract.test.ts` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [dateTime](tests/dateTime.test.ts.md), [fakeApi](tests/fakeApi.ts.md), [deliveryOutcomeContract](tests/deliveryOutcomeContract.test.ts.md) — U-F1, U-F2, U-F4 and widened payment fixtures |
+| `tests/fixtures/deliveryOutcomeContract.json` | [Contract examples](tests/fixtures/deliveryOutcomeContract.json.md) — widened payment |
+| `tests/fixtures/codCollectionContract.json` | [COD collection contract examples](tests/fixtures/codCollectionContract.json.md) — C2, C3 and C4 (W1) |
+| `tests/codCollectionContract.test.ts` | [COD collection contract shape units](tests/codCollectionContract.test.ts.md) — C4 payments accepted, malformed variants refused (W1) |
+
 ## Ticket 42 cash collection acceptance tests
 
 E2E test plan for staff recording the actual cash collected on a Delivered COD Order, voiding a mistaken record and re-recording (`POST /api/staff/orders/{id}/collection` and `/collection/void`, the Cash to record tab `?collection=DUE`, the widened staff `payment`). Cases E2E-42-01-06, 11, 13-15, 20, 21 and 30, API-42-01-03, N-42-01, cross-story tags and the sanity subset: [ticket-42-e2e.md](ticket-42-e2e.md). Written test-first on 2026-12-10; `staffOrdersSupport.ts` and its unit test changed with it (the Cash to record tab, `collection=DUE` and `expectPayment`).

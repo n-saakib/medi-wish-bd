@@ -19,3 +19,7 @@ A Confirmed Order now shows **Mark ready for delivery** in place of Confirm orde
 ## Ticket 41
 
 History entries carry `note: null`; the Failed delivery, Delivered and Returned cases are covered through [`DispatchSection.test.tsx`](DispatchSection.test.tsx.md).
+
+## Ticket 42
+
+The Payment disclosure summary now carries the chip (`Payment COD · not collected`, `chip chip-warn`) and the figures `Order total৳71.25Collected৳0.00`. Collection behaviour is covered by [`tests/CollectionSection.test.tsx`](CollectionSection.test.tsx.md).

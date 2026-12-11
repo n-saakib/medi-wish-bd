@@ -102,6 +102,8 @@ class CodCollectionRegressionIT {
         assertThat(review.moneyFingerprint(failed)).isEqualTo(money);
 
         String staff = outcomes.outOrder(PLAIN, null, moderator, d1).id();
+        // Ticket 41 OD3: staff record a failed attempt only for an assignee who is no longer eligible.
+        dispatch.accountState(d1.id(), "CLOSURE_REQUESTED");
         assertThat(outcomes.staffFailed(admin, staff, review.version(staff), DeliveryOutcomeTestApi.NOTE).statusCode())
                 .isEqualTo(200);
 

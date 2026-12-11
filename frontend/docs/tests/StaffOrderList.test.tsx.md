@@ -15,3 +15,7 @@ The tab row is Placed, Review, Confirmed, Ready, All.
 ## Ticket 41 (U-F4)
 
 The tab row is Placed, Review, Confirmed, Ready, Failed delivery, All. The Failed delivery tab reads `?status=FAILED_DELIVERY`, shows its caption, danger chips and empty text, and refuses an item of another status; Delivered and Returned chips under All.
+
+## Ticket 42
+
+U-F4: the tab order ends `Failed delivery, Cash to record, All`; the Cash to record tab requests `?collection=DUE&page=0`, shows its caption and Delivered rows, shows the empty text, and refuses an item that is not Delivered.

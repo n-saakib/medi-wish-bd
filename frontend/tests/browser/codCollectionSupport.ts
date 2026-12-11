@@ -66,7 +66,7 @@ export const collectionCopy = {
   timeHint: 'Bangladesh time',
   noteOptional: 'Note (optional)',
   noteRequired: 'Note (required)',
-  /** The polite hint under an amount that differs; `difference` is the positive money string (`16.00`). */
+  /** The hint under an amount that differs; `difference` is the positive money string (`16.00`). */
   hint: (difference: string, direction: 'more' | 'less') =>
     `This is ${taka(difference)} ${direction} than the order total. Explain the difference in the note.`,
   back: 'Back',

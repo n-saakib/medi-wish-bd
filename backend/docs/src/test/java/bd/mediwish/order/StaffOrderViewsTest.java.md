@@ -11,3 +11,5 @@ Ticket 37 (U-B4): `ReviewState` derived from decisions per revision; `reviews` o
 Ticket 40: the detail key list adds `deliveryPerson` and `assignments` before `guestAccess`; the header helper passes no assignee.
 
 Ticket 41 (U-B5): history key sets include `note`; `aFailedEntryCarriesItsNoteOnlyInTheJsonAndPaymentStaysUncollected`.
+
+Ticket 42 U-B4: the widened `payment` keys in order (`method, state, payable, collected, excess, collections`) and the entry keys; figures from the active entry only (a voided entry alone stays `NOT_COLLECTED`; 70.50 against 67.25 gives excess 3.25; a short amount gives 0.00); `null` usernames; `Payment` and `CollectionEntry` text forms hold no amount, note, reason or username.

@@ -73,7 +73,7 @@ describe('Staff Order details (U-F3)', () => {
       lines: [{ ...order.lines[0], requiresReview: true }] }), () => Response.json({})));
     expect(requests).toEqual([{ path: detailPath, method: 'GET' }]);
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
-    expect([...view.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual(['Placed', 'Review pending', 'Guest', 'Requires review']);
+    expect([...view.querySelectorAll('.chip')].map((chip) => chip.textContent)).toEqual(['Placed', 'Review pending', 'Guest', 'Requires review', 'COD · not collected']);
     expect(view.textContent).toContain('Placed 6 Dec 2026, 3:15 pm · Cash on Delivery');
     expect(requiredElement(view, 'nav a').getAttribute('href')).toBe('/staff/orders');
     const line = requiredElement(view, '.line-item');
@@ -84,10 +84,11 @@ describe('Staff Order details (U-F3)', () => {
     expect(requiredElement(view, '.totals').textContent).toBe('Items৳54.00Delivery৳17.25Total৳71.25');
     const disclosures = [...view.querySelectorAll('details')];
     expect(disclosures.map((details) => [details.open, details.querySelector('summary')?.textContent]))
-      .toEqual([[false, 'Delivery details'], [false, 'Payment'], [false, 'History']]);
+      .toEqual([[false, 'Delivery details'], [false, 'Payment COD · not collected'], [false, 'History']]);
     expect(disclosures[0].textContent).toContain('Rahim Uddin');
     expect(disclosures[0].textContent).toContain('01712345678');
-    expect(disclosures[1].textContent).toContain('Cash on Delivery · not collected');
+    expect(requiredElement(disclosures[1], 'summary .chip').className).toBe('chip chip-warn');
+    expect(disclosures[1].textContent).toContain('Order total৳71.25Collected৳0.00');
     expect(requiredElement(disclosures[2], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
     expect(buttons(view)).toEqual(['Confirm order', 'Approve', 'Reject order', 'Regenerate password', 'Cancel', 'Confirm order']);
     expect(dialog(view).open).toBe(false);

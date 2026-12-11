@@ -9,3 +9,5 @@ V2 (informational, printed): with 10,000 seeded Orders (three in four `PLACED`) 
 Ticket 37: a not-found detail costs `detailOne - 3` (the reviews read is skipped too); the V2 page SQL follows the new `PAGE` query and the counts use the `orders o` alias.
 
 Ticket 40: a not-found detail costs `detailOne - 4`, since the assignments read is skipped too.
+
+Ticket 42 (W17): the detail reads the collection list too, so a missing Order costs `detailOne - 5` statements.

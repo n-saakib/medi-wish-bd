@@ -14,3 +14,26 @@ export function formatDate(isoDate: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
     .format(new Date(`${isoDate}T12:00:00Z`));
 }
+
+/** Asia/Dhaka is a fixed UTC+06:00 (no daylight saving). */
+const dhakaOffsetMs = 6 * 60 * 60 * 1000;
+const dhakaInputPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+/**
+ * `instant` as the `datetime-local` value `YYYY-MM-DDTHH:mm` on the Asia/Dhaka wall clock, floored to the minute
+ * (Ticket 42 D23). Independent of the viewer's timezone.
+ */
+export function dhakaInputValue(instant: string | number | Date): string {
+  return new Date(new Date(instant).getTime() + dhakaOffsetMs).toISOString().slice(0, 16);
+}
+
+/**
+ * The UTC instant `YYYY-MM-DDTHH:mm:00Z` of a `datetime-local` value read as Asia/Dhaka time, or null for an empty,
+ * malformed or impossible value (such as `2026-02-30T10:00`).
+ */
+export function instantFromDhakaInput(value: string): string | null {
+  if (!dhakaInputPattern.test(value)) return null;
+  const local = Date.parse(`${value}:00Z`);
+  if (Number.isNaN(local) || new Date(local).toISOString().slice(0, 16) !== value) return null;
+  return new Date(local - dhakaOffsetMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}

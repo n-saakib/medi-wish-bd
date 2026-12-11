@@ -1,5 +1,6 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.user.UserRepository;
 import bd.mediwish.web.StaleUpdateException;
 import org.slf4j.MDC;
@@ -7,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
@@ -29,7 +32,10 @@ import java.util.UUID;
  * attempt on an Out Order whose assignee is no longer eligible (the assignee read {@code FOR SHARE} after the lock).
  * Each writes the status, one status change, an assignment row only when a retry changes the assignee, and one outbox
  * row at one instant; none writes a collection, refund, payment or stock change (D16), and a retry never rewrites the
- * dispatched snapshot (D9).
+ * dispatched snapshot (D9). Ticket 42 adds recording a Delivered Order's actual COD collection and voiding it (OD1,
+ * OD6): both lock the Order row, read the active collection in a later statement and write one collection row or its
+ * void columns and the version bump at one instant; neither changes the status nor writes a notice, refund or payment
+ * attempt (D15, D16).
  */
 @Service
 class StaffOrderService {
@@ -40,25 +46,29 @@ class StaffOrderService {
     private static final Set<String> REVIEWABLE = Set.of("PLACED", "CONFIRMED", DispatchRules.READY);
 
     private final StaffOrderRepository orders;
+    private final CodCollectionRepository collections;
     private final UserRepository users;
     private final Clock clock;
 
-    StaffOrderService(StaffOrderRepository orders, UserRepository users, Clock clock) {
+    StaffOrderService(StaffOrderRepository orders, CodCollectionRepository collections, UserRepository users,
+                      Clock clock) {
         this.orders = orders;
+        this.collections = collections;
         this.users = users;
         this.clock = clock;
     }
 
     /**
-     * One page of the Review queue when {@code reviewPending}, else of {@code status} ({@code null}: all); past the end
-     * is empty with the real total and no page query.
+     * One page of the Review queue when {@code reviewPending}, of Ticket 42's Cash to record when
+     * {@code collectionDue}, else of {@code status} ({@code null}: all); past the end is empty with the real total and
+     * no page query.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    StaffOrderViews.QueuePage queue(String status, boolean reviewPending, int page) {
-        long total = orders.count(status, reviewPending);
+    StaffOrderViews.QueuePage queue(String status, boolean reviewPending, boolean collectionDue, int page) {
+        long total = orders.count(status, reviewPending, collectionDue);
         long offset = (long) page * PAGE_SIZE;
         var items = offset >= total ? List.<StaffOrderViews.QueueItem>of()
-                : orders.page(status, reviewPending, offset, PAGE_SIZE);
+                : orders.page(status, reviewPending, collectionDue, offset, PAGE_SIZE);
         return new StaffOrderViews.QueuePage(items, page, PAGE_SIZE, total);
     }
 
@@ -228,6 +238,48 @@ class StaffOrderService {
         return read(orderId);
     }
 
+    /**
+     * Ticket 42 C7: records the cash actually received for a {@code DELIVERED} Order with no active collection, at the
+     * version the staff member saw: one collection row (actor, record time and request id written here) and the version
+     * bump at one instant; nothing else changes. A version mismatch, another status and an active collection are
+     * {@link StaleUpdateException}; then a time before the pickup minute or after now, and (OD5) an amount differing
+     * from the payable total without a note, are {@link InvalidRequestException}. Every refusal writes
+     * nothing.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail recordCollection(UUID orderId, long version, BigDecimal amount, Instant collectedAt,
+                                                 String note, UUID actorId) {
+        var locked = orders.lockForCollection(orderId).orElseThrow(OrderNotFoundException::new);
+        boolean hasActive = collections.active(orderId) != null;
+        if (CodCollectionRules.record(locked.status(), locked.version(), version, hasActive)
+                != CodCollectionRules.Outcome.OK) throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (CodCollectionRules.timeAllowed(collectedAt, locked.dispatchedAt(), now) != CodCollectionRules.Outcome.OK
+                || CodCollectionRules.noteAllowed(amount, locked.payable(), note) != CodCollectionRules.Outcome.OK)
+            throw new InvalidRequestException();
+        orders.bumpVersion(orderId);
+        collections.insert(UUID.randomUUID(), orderId, amount, collectedAt, note, version + 1, actorId, now,
+                MDC.get("requestId"));
+        return read(orderId);
+    }
+
+    /**
+     * Ticket 42 OD6: voids the Order's active collection with the staff member's reason at the version they saw: the
+     * void columns, once, and the version bump at one instant; the amount, time and note stay as recorded. A version
+     * mismatch and no active collection are {@link StaleUpdateException} with nothing written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail voidCollection(UUID orderId, long version, String reason, UUID actorId) {
+        var locked = orders.lockForCollection(orderId).orElseThrow(OrderNotFoundException::new);
+        boolean hasActive = collections.active(orderId) != null;
+        if (CodCollectionRules.voidable(locked.version(), version, hasActive) != CodCollectionRules.Outcome.OK)
+            throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        orders.bumpVersion(orderId);
+        collections.voidActive(orderId, version + 1, actorId, now, reason);
+        return read(orderId);
+    }
+
     /** D7: read after the Order lock, the target's {@code users} row shared, then its role; unknown is ineligible. */
     private boolean eligible(UUID userId) {
         return users.findByIdForShare(userId)
@@ -250,6 +302,6 @@ class StaffOrderService {
     private StaffOrderViews.OrderDetail read(UUID orderId) {
         var header = orders.header(orderId).orElseThrow(OrderNotFoundException::new);
         return StaffOrderViews.detail(header, orders.lines(orderId), orders.history(orderId), orders.reviews(orderId),
-                orders.assignments(orderId));
+                orders.assignments(orderId), collections.list(orderId));
     }
 }

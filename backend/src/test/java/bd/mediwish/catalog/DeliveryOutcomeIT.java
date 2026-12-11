@@ -100,7 +100,7 @@ class DeliveryOutcomeIT {
         assertThat(review.moneyFingerprint(id)).isEqualTo(money);
         var shown = review.detail(moderator, id);
         assertThat(shown).containsEntry("status", DELIVERED);
-        assertThat(object(shown.get("payment"))).containsEntry("state", "NOT_COLLECTED");
+        assertThat(object(shown.get("payment"))).containsEntry("state", "NOT_COLLECTED").containsEntry("collected", "0.00");
         assertThat(items(shown, "history")).last().satisfies(entry -> assertThat(entry)
                 .containsEntry("status", DELIVERED).containsEntry("actor", d1.username()).containsEntry("note", null));
     }

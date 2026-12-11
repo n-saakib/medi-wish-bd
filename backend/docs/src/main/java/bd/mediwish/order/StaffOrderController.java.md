@@ -20,3 +20,8 @@ Ticket 40:
 - `POST /api/staff/orders/{orderId}/ready` and `POST /api/staff/orders/{orderId}/assignment` (JSON only): parse the Order id first (malformed is the same `404` as the detail), then the body with `StaffOrderRequests.dispatch`, then call `ready` or `reassign`; both answer the staff detail. The `/api/staff/orders` handler inventory is now nine routes.
 
 Ticket 41 adds `POST /api/staff/orders/{orderId}/retry` (`{"version", "deliveryPersonId"}`, as ready), `POST …/returned` (`{"version"}`) and `POST …/failed` (`{"version", "note"}`, OD3). Each answers `200` with the staff detail; a bad body `400` before the service; refusals `409` or the Ticket 34 `404`.
+
+Ticket 42 (OD1, OD6, OD9):
+
+- The queue passes the `collection=DUE` filter (Cash to record) to the service.
+- `POST /api/staff/orders/{orderId}/collection` (`{"version", "amount", "collectedAt", "note"}`) and `POST …/collection/void` (`{"version", "reason"}`), JSON only: parse the Order id first (malformed is the same `404`), then the body with `StaffOrderRequests.collection` or `voidCollection`, then call `recordCollection` or `voidCollection`; each answers `200` with the staff detail. A bad body is `400` before the service; refusals are `409 STALE_UPDATE`, the Ticket 34 `404`, or `400` for a time or note refused after the lock. The `/api/staff/orders` handler inventory is now fourteen routes.

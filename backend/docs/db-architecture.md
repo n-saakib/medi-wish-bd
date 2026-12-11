@@ -535,3 +535,13 @@ Changeset `041-delivery-outcomes` (after `040-dispatch`); column-level detail: [
 - `order_status_changes.note VARCHAR(500)` with `ck_order_status_changes_note`: present exactly on `FAILED_DELIVERY` changes and never blank. `ck_order_status_changes_transition` admits Ticket 40's six pairs plus `OUT → DELIVERED`, `OUT → FAILED_DELIVERY`, `FAILED_DELIVERY → OUT`, `FAILED_DELIVERY → RETURNED`.
 - `ck_outbox_events_type` admits the three outcome types. The `uk_outbox_events_order` constraint becomes a partial unique index on `(order_id, event_type)` excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, which repeat with retries; `ix_outbox_events_order (order_id)` keeps per-Order reads indexed.
 - Existing rows are unchanged (`note` null). Rollback is a forward fix.
+
+## Ticket 42 COD collections
+
+Changeset `042-cod-collections` (after `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `cod_collections`: Order FK, `amount NUMERIC(13,2) > 0`, `collected_at ≤ recorded_at`, optional non-blank `note`, `order_version > 0` (unique per Order), recorder and voider `ON DELETE SET NULL` (rows outlive account closure as transaction evidence), `request_id`, and the void columns `voided_at`, `voided_by_user_id`, `void_reason`, `void_order_version`, set together with a non-blank reason and a later version (`ck_cod_collections_void`).
+- Indexes: `uk_cod_collections_active (order_id) WHERE voided_at IS NULL` (at most one active collection; serves the detail, the C8 read and the Cash to record `NOT EXISTS`), `uk_cod_collections_version (order_id, order_version)` (the detail's order).
+- The note-when-the-amount-differs rule (OD5) is application-level: payable lives on `orders`. No change to `orders`, `outbox_events` or any earlier CHECK. Rollback is a forward fix.
+
+C8 read seam (for Tickets 35, 49 and 50): collected = the active row's `amount` or 0, read after the Order row lock `FOR UPDATE` (every collection writer holds it); refundable excess = `max(0, collected − orders.original_total)`; Paid = `DELIVERED` with an active collection; collections in a period count active rows by `collected_at` (Asia/Dhaka days), never voided ones.

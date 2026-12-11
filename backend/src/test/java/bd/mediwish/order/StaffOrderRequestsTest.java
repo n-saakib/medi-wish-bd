@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.LinkedMultiValueMap;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -15,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Ticket 34 U-B1: the queue's query keys, the Order id path segment and the confirm body (contract 4.1, 4.4). Ticket 37
  * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10). Ticket 41 U-B2: the
- * Failed filter, the returned body and the failed body with the reason rule applied to {@code note}.
+ * Failed filter, the returned body and the failed body with the reason rule applied to {@code note}. Ticket 42 U-B2: the
+ * {@code collection} filter and the collection record and void bodies (C2, C3), whose text forms hold the version only.
  */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -23,11 +26,11 @@ class StaffOrderRequestsTest {
     // U-B1
     @Test
     void theQueueTakesOnlyAKnownStatusAndACanonicalPage() {
-        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, 0));
+        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "PLACED")))
-                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "CONFIRMED", "page", "3")))
-                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, 3));
+                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, false, 3));
         assertThat(StaffOrderRequests.queue(query("page", "999999999")).page()).isEqualTo(999_999_999);
 
         for (String[] bad : new String[][] {{"status", "placed"}, {"status", ""}, {"status", "ALL"},
@@ -48,9 +51,9 @@ class StaffOrderRequestsTest {
     @Test
     void theReviewKeyTakesOnlyPendingAndNeverWithAStatus() {
         assertThat(StaffOrderRequests.queue(query("review", "PENDING")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, 0));
         assertThat(StaffOrderRequests.queue(query("review", "PENDING", "page", "2")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, 2));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, 2));
 
         for (String[] bad : new String[][] {{"review", "APPROVED"}, {"review", "REJECTED"}, {"review", "NOT_REQUIRED"},
                 {"review", "pending"}, {"review", ""}, {"review", "PENDING", "status", "PLACED"},
@@ -153,7 +156,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheReadyFilter() {
         assertThat(StaffOrderRequests.queue(query("status", "READY_FOR_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, false, 0));
         for (String bad : new String[] {"ready_for_delivery", "OUT_FOR_DELIVERY"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
@@ -187,7 +190,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheFailedFilterButNoOtherOutcomeStatus() {
         assertThat(StaffOrderRequests.queue(query("status", "FAILED_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, false, 0));
         for (String bad : new String[] {"failed_delivery", "DELIVERED", "RETURNED"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
@@ -234,6 +237,131 @@ class StaffOrderRequestsTest {
         assertThatThrownBy(() -> StaffOrderRequests.failed(null)).isInstanceOf(InvalidRequestException.class);
         assertThat(new StaffOrderRequests.Failed(3, "secret-note").toString())
                 .isEqualTo("Failed[version=3]").doesNotContain("secret-note");
+    }
+
+    // Ticket 42 U-B2 (C5)
+    @Test
+    void theCollectionKeyTakesOnlyDueAndNeverWithAnotherFilter() {
+        assertThat(StaffOrderRequests.queue(query("collection", "DUE")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, 0));
+        assertThat(StaffOrderRequests.queue(query("collection", "DUE", "page", "4")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, 4));
+        for (String[] bad : new String[][] {{"collection", "due"}, {"collection", ""}, {"collection", "PAID"},
+                {"collection", "COLLECTED"}, {"collection", "NOT_COLLECTED"}, {"collection", "DUE", "status", "PLACED"},
+                {"status", "FAILED_DELIVERY", "collection", "DUE"}, {"collection", "DUE", "review", "PENDING"},
+                {"review", "PENDING", "collection", "DUE"}, {"collection", "DUE", "page", "01"},
+                {"collection", "DUE", "payment", "NOT_COLLECTED"}}) {
+            assertThatThrownBy(() -> StaffOrderRequests.queue(query(bad))).as(Arrays.toString(bad))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        var repeated = new LinkedMultiValueMap<String, String>();
+        repeated.put("collection", List.of("DUE", "DUE"));
+        assertThatThrownBy(() -> StaffOrderRequests.queue(repeated)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // Ticket 42 U-B2 (C2, D5)
+    @Test
+    void theAmountIsACanonicalPositiveStringOfAtMostElevenDigitsAndTwoDecimals() {
+        for (String[] good : new String[][] {{"316", "316.00"}, {"316.5", "316.50"}, {"316.00", "316.00"},
+                {"0.01", "0.01"}, {"0.5", "0.50"}, {"99999999999.99", "99999999999.99"}, {"10", "10.00"}}) {
+            var amount = collection(recordBody(1, good[0], "2026-12-10T08:15:00Z", null)).amount();
+            assertThat(amount).as(good[0]).isEqualTo(new BigDecimal(good[1]));
+            assertThat(amount.scale()).isEqualTo(2);
+        }
+        for (String bad : new String[] {"\"0\"", "\"0.00\"", "\"0.0\"", "\"-1\"", "\"1.234\"", "\"0316\"",
+                "\"1e3\"", "\" 316\"", "\"316 \"", "\"+5\"", "\".5\"", "\"5.\"", "\"1,000\"", "\"\"",
+                "\"NaN\"", "\"123456789012\"", "\"123456789012.00\"", "316", "316.5", "null", "[\"1\"]",
+                "true"}) {
+            assertThatThrownBy(() -> collection("{\"version\":1,\"amount\":" + bad
+                    + ",\"collectedAt\":\"2026-12-10T08:15:00Z\",\"note\":null}")).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
+    // Ticket 42 U-B2 (C2, D6)
+    @Test
+    void theCollectionTimeIsAUtcInstantWithSecondsAndAtMostSixFractionDigits() {
+        assertThat(collection(recordBody(1, "1", "2026-12-10T08:15:00Z", null)).collectedAt())
+                .isEqualTo(Instant.parse("2026-12-10T08:15:00Z"));
+        assertThat(collection(recordBody(1, "1", "2026-12-10T08:15:07.123456Z", null)).collectedAt())
+                .isEqualTo(Instant.parse("2026-12-10T08:15:07.123456Z"));
+        assertThat(collection(recordBody(1, "1", "2024-02-29T23:59:59.9Z", null)).collectedAt())
+                .isEqualTo(Instant.parse("2024-02-29T23:59:59.900Z"));
+        for (String bad : new String[] {"2026-12-10T08:15:00", "2026-12-10T08:15:00+06:00", "2026-12-10T08:15Z",
+                "2026-12-10T08:15:00.1234567Z", "2026-12-10T08:15:00.Z", "2026-02-30T08:15:00Z", "2025-02-29T08:15:00Z",
+                "2026-13-01T08:15:00Z", "2026-12-32T08:15:00Z", "2026-12-10T24:00:00Z", "2026-12-10T23:59:60Z",
+                "2026-12-10T08:60:00Z", "2026-12-10", "2026-12-10t08:15:00z", " 2026-12-10T08:15:00Z", ""}) {
+            assertThatThrownBy(() -> collection(recordBody(1, "1", bad, null))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        for (String bad : new String[] {"1765000000", "null", "[\"2026-12-10T08:15:00Z\"]"}) {
+            assertThatThrownBy(() -> collection("{\"version\":1,\"amount\":\"1\",\"collectedAt\":" + bad
+                    + ",\"note\":null}")).as(bad).isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
+    // Ticket 42 U-B2 (C2, D7, T37-REASON)
+    @Test
+    void theRecordBodyIsExactAndItsNoteIsNullOrStrippedFreeText() {
+        var parsed = collection(recordBody(7, "316.00", "2026-12-10T08:15:00Z", "  Cash counted.\n "));
+        assertThat(parsed).isEqualTo(new StaffOrderRequests.Collection(7, new BigDecimal("316.00"),
+                Instant.parse("2026-12-10T08:15:00Z"), "Cash counted."));
+        assertThat(collection(recordBody(0, "316", "2026-12-10T08:15:00Z", null)).note()).isNull();
+        // OD5 needs the payable total, so a differing amount without a note still parses; the service refuses it.
+        assertThat(collection(recordBody(0, "3160", "2026-12-10T08:15:00Z", null)).amount())
+                .isEqualTo(new BigDecimal("3160.00"));
+        assertThat(collection(recordBody(0, "1", "2026-12-10T08:15:00Z", "n".repeat(498) + "\uD83D\uDE00")).note())
+                .hasSize(500);
+        for (String note : new String[] {"", "   ", "\n", "n".repeat(501), "a\u0007b", "a\tb", "a\rb", "a\uD800b"}) {
+            assertThatThrownBy(() -> collection(recordBody(0, "1", "2026-12-10T08:15:00Z", note)))
+                    .as("length " + note.length()).isInstanceOf(InvalidRequestException.class);
+        }
+        String time = "\"collectedAt\":\"2026-12-10T08:15:00Z\"";
+        for (String bad : new String[] {"{}", "[]", "null", "0",
+                "{\"version\":1,\"amount\":\"1\"," + time + "}",
+                "{\"amount\":\"1\"," + time + ",\"note\":null}",
+                "{\"version\":1," + time + ",\"note\":null}",
+                "{\"version\":1,\"amount\":\"1\",\"note\":null}",
+                "{\"version\":1,\"amount\":\"1\"," + time + ",\"note\":null,\"state\":\"x\"}",
+                "{\"version\":-1,\"amount\":\"1\"," + time + ",\"note\":null}",
+                "{\"version\":\"1\",\"amount\":\"1\"," + time + ",\"note\":null}",
+                "{\"version\":1.5,\"amount\":\"1\"," + time + ",\"note\":null}",
+                "{\"version\":9007199254740992,\"amount\":\"1\"," + time + ",\"note\":null}",
+                "{\"version\":1,\"amount\":\"1\"," + time + ",\"note\":7}",
+                "{\"version\":1,\"amount\":\"1\"," + time + ",\"note\":[\"x\"]}"}) {
+            assertThatThrownBy(() -> collection(bad)).as(bad).isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.collection(null)).isInstanceOf(InvalidRequestException.class);
+        assertThat(parsed.toString()).isEqualTo("Collection[version=7]").doesNotContain("316", "Cash", "08:15");
+    }
+
+    // Ticket 42 U-B2 (C3, T37-REASON)
+    @Test
+    void theVoidBodyIsAVersionAndARequiredStrippedReason() {
+        var parsed = StaffOrderRequests.voidCollection(
+                JSON.createObjectNode().put("version", 8).put("reason", "  Typed 3160 instead of 316.\n"));
+        assertThat(parsed).isEqualTo(new StaffOrderRequests.VoidCollection(8, "Typed 3160 instead of 316."));
+        for (String bad : new String[] {"{}", "[]", "null", "{\"version\":8}", "{\"reason\":\"x\"}",
+                "{\"version\":8,\"reason\":null}", "{\"version\":8,\"reason\":\"\"}",
+                "{\"version\":8,\"reason\":\"  \"}", "{\"version\":8,\"reason\":7}",
+                "{\"version\":8,\"reason\":\"a\\u0007b\"}", "{\"version\":-1,\"reason\":\"x\"}",
+                "{\"version\":8,\"reason\":\"x\",\"amount\":\"1.00\"}",
+                "{\"version\":8,\"reason\":\"" + "r".repeat(501) + "\"}"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.voidCollection(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThat(parsed.toString()).isEqualTo("VoidCollection[version=8]").doesNotContain("Typed");
+    }
+
+    private static StaffOrderRequests.Collection collection(String body) {
+        return StaffOrderRequests.collection(JSON.readTree(body));
+    }
+
+    private static String recordBody(long version, String amount, String collectedAt, String note) {
+        var body = JSON.createObjectNode().put("version", version).put("amount", amount).put("collectedAt", collectedAt);
+        if (note == null) body.putNull("note");
+        else body.put("note", note);
+        return body.toString();
     }
 
     private static StaffOrderRequests.Failed failed(long version, String note) {

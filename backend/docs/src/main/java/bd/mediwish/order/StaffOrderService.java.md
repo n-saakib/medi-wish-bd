@@ -29,3 +29,12 @@ Ticket 40:
 Covered by `StaffOrderServiceTest` and the `Dispatch*IT` classes.
 
 Ticket 41 `retry`, `returned` and `recordFailed` lock the Order and check status and version with `DispatchRules.fromFailed` / `staffFailed` first; only then (retry: the target; staff failed: the assignee) read the User `FOR SHARE` and refuse an ineligible target or an eligible assignee. A retry to another person writes one assignment row; each command writes one status row and one outbox row (`ORDER_OUT_FOR_DELIVERY`, `ORDER_RETURNED`, `ORDER_DELIVERY_FAILED`) at one instant; refusals are `409` with nothing written.
+
+Ticket 42 (C7):
+
+- The constructor takes `CodCollectionRepository`; `queue(status, reviewPending, collectionDue, page)` passes the Cash to record filter.
+- `recordCollection(orderId, version, amount, collectedAt, note, actor)`: lock (`lockForCollection`, `404` when absent), read the active collection in a later statement, `CodCollectionRules.record` (`409` unless Delivered, at the version, with nothing active), take one `now` truncated to microseconds, then `timeAllowed` (pickup minute ≤ time ≤ now) and `noteAllowed` (note required when the amount differs from the payable total, OD5) → `400 INVALID_REQUEST`. Only then bump the version and insert one `cod_collections` row (version + 1, actor, `recorded_at = now`, request id). No status change, outbox row, stock or money table is touched.
+- `voidCollection(orderId, version, reason, actor)`: lock, active read, `voidable` (`409` unless at the version with an active collection), one `now`, version bump, then the void columns on the active row (`void_order_version = version + 1`).
+- `read` adds the collection list, so the detail costs six statements; the payment figures come from the summary total and the active entry.
+
+Covered by `StaffOrderServiceTest`, `CodCollectionRulesTest` and the `CodCollection*IT` classes.

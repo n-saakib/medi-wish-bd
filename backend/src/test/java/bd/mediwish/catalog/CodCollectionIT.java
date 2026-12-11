@@ -403,10 +403,11 @@ class CodCollectionIT {
         String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
         var other = outcomes.outOrder(PLAIN, null, moderator, d1);
         var ready = dispatch.readyOrder(PLAIN, null, moderator, d1);
-        var queueBefore = review.queueItem(moderator, "?status=" + DELIVERED, id);
+        // The staff status filter has no DELIVERED value (Ticket 41, C5 unchanged), so the item is read from All.
+        var queueBefore = review.queueItem(moderator, "", id);
         collections.recorded(moderator, id, null, null);
 
-        var queueAfter = review.queueItem(moderator, "?status=" + DELIVERED, id);
+        var queueAfter = review.queueItem(moderator, "", id);
         assertThat(queueAfter).as("the queue item is unchanged by a collection").isEqualTo(queueBefore);
         assertThat(queueAfter.keySet()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
                 "review", "paymentMethod", "total");

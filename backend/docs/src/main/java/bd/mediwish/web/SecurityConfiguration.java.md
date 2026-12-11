@@ -115,3 +115,5 @@ Ticket 40:
 - All four are in `PROTECTED_ROUTES`; the three commands are Bearer commands (no CSRF) and in the post-authorization body-limit list.
 
 Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}/retry`, `…/returned` and `…/failed` (Moderator and Admin); the new `DELIVERY_ORDER_OUTCOMES` matcher (`POST /api/delivery/orders/{orderId}/delivered` and `…/failed`) is protected, Bearer-only JSON, body-limited and open to DeliveryPerson, Moderator and Admin as the pickup route (the service answers `404` to non-assignees).
+
+Ticket 42: the new `STAFF_ORDER_COLLECTION` matcher (`POST /api/staff/orders/{orderId}/collection` and `…/collection/void`) is protected, a Bearer command without CSRF, body-limited after authorization and `hasRole("MODERATOR")` (Moderator and Admin; a DeliveryPerson is `403`, AC4). Other methods and a trailing slash stay outside every matcher.

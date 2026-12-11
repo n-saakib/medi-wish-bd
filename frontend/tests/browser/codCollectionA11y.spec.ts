@@ -117,7 +117,7 @@ test.describe('E2E-42-21 keyboard, labels and layouts', () => {
           await m.page.keyboard.type(moneyDifference(payable, '1.00'));
           await expect(collection.noteLabel('required'), 'the label switches to required').toBeVisible();
           await expect(collection.note).toHaveAttribute('aria-required', 'true');
-          await expect(collection.hint('1.00', 'less'), 'the difference hint is announced politely').toBeVisible();
+          await expect(collection.hint('1.00', 'less'), 'the difference hint is shown').toBeVisible();
           await tabTo(m.page, collection.recordSubmit, 12);
           await m.page.keyboard.press('Enter');
           const alert = collection.recordError(collectionCopy.noteError);

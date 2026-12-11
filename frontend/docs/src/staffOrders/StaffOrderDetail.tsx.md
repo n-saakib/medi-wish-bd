@@ -50,3 +50,10 @@ Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.
 - **History** adds "Delivery failed · time · actor — “note”", "Delivered · time · actor" and "Returned · time · actor"; a retry reads as another "Out for delivery" line.
 
 Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md).
+
+## Ticket 42
+
+- The header shows `RecordCollectionAction` only for a Delivered Order whose `payment.state` is `NOT_COLLECTED`, and not while a reload runs. `OrderContent` takes a `payment` slot (like `dispatch`) holding `PaymentDetails` (`locked` while reloading), replacing the static Payment disclosure.
+- `Notice` and `PoliteNotice` gain `collectionRecorded` ("Cash collection recorded.") and `collectionVoided` ("Collection voided."): told in the polite status region while focus moves to the heading. `collected(outcome)` stores a finished collection command's order, notice and failure: a failure stays in the dialog, except a failed reload after a `409`, which shows the page alert with **Try again**. A `dispatchWentThrough` or `stale` outcome shows the existing alerts.
+
+See [`CollectionSection`](CollectionSection.tsx.md). Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/CollectionSection.test.tsx`](../../tests/CollectionSection.test.tsx.md).

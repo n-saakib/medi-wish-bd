@@ -28,7 +28,9 @@ import java.util.UUID;
  * once, at the first pickup, never by a retry) and {@code version}; the line snapshot and {@code contents_revision} are
  * never written. Ticket 41 status changes carry the failure note (only for {@code FAILED_DELIVERY}), read back only into
  * the staff history. Review state is derived (Ticket
- * 37 D2) from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog.
+ * 37 D2) from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket
+ * 42 adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
+ * themselves belong to {@link CodCollectionRepository}.
  */
 @Repository
 class StaffOrderRepository {
@@ -44,6 +46,14 @@ class StaffOrderRepository {
               AND NOT EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id
                   AND (r.decision = 'REJECTED'
                       OR (r.decision = 'APPROVED' AND r.contents_revision = o.contents_revision)))
+            """;
+    /**
+     * Ticket 42 Cash to record (D14, OD9): {@code DELIVERED} Orders with no active collection. The only SQL copy of the
+     * "collection due" rule.
+     */
+    private static final String COLLECTION_DUE_FILTER = """
+            WHERE o.status = 'DELIVERED'
+              AND NOT EXISTS (SELECT 1 FROM cod_collections c WHERE c.order_id = o.id AND c.voided_at IS NULL)
             """;
     /** {@code %1$s} is the optional filter. */
     private static final String COUNT = "SELECT count(*) FROM orders o %1$s";
@@ -101,6 +111,12 @@ class StaffOrderRepository {
             """;
     /** No sub-select: inputs read here would come from the statement's pre-wait snapshot (Ticket 37 D7). */
     private static final String LOCK_FOR_REVIEW = "SELECT status, version, contents_revision, delivery_person_user_id "
+            + "FROM orders WHERE id = :id FOR UPDATE";
+    /**
+     * Ticket 42 D9: the Order's own columns only; the active collection is read in a later statement (Ticket 37 D7).
+     * {@code original_total} is the payable total of the note rule (D7, D11).
+     */
+    private static final String LOCK_FOR_COLLECTION = "SELECT status, version, dispatched_at, original_total "
             + "FROM orders WHERE id = :id FOR UPDATE";
     private static final String REVIEW_INPUTS = """
             SELECT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = :id AND l.require_validation),
@@ -168,24 +184,32 @@ class StaffOrderRepository {
     record ReviewLock(String status, long version, int contentsRevision, UUID deliveryPersonId) {}
 
     /**
-     * The Review queue when {@code reviewPending}, else Orders with {@code status}, or all Orders when it is
-     * {@code null}.
+     * Ticket 42: the Order's state under its row lock, before the active collection is read; {@code dispatchedAt} is
+     * {@code null} before the first pickup and {@code payable} is {@code original_total} (D11).
      */
-    long count(String status, boolean reviewPending) {
-        Query query = entities.createNativeQuery(COUNT.formatted(filter(status, reviewPending)));
-        if (status != null && !reviewPending) query.setParameter("status", status);
+    record CollectionLock(String status, long version, Instant dispatchedAt, BigDecimal payable) {}
+
+    /**
+     * The Review queue when {@code reviewPending}, Ticket 42's Cash to record when {@code collectionDue}, else Orders
+     * with {@code status}, or all Orders when it is {@code null}.
+     */
+    long count(String status, boolean reviewPending, boolean collectionDue) {
+        Query query = entities.createNativeQuery(COUNT.formatted(filter(status, reviewPending, collectionDue)));
+        if (status != null && !reviewPending && !collectionDue) query.setParameter("status", status);
         return ((Number) query.getSingleResult()).longValue();
     }
 
     /**
-     * One page: {@code PLACED}, Ticket 41's {@code FAILED_DELIVERY} and the Review queue oldest first (the
-     * longest-waiting Order on top), {@code CONFIRMED}, {@code READY_FOR_DELIVERY} and all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
+     * One page: {@code PLACED}, Ticket 41's {@code FAILED_DELIVERY}, the Review queue and Ticket 42's Cash to record
+     * oldest first (the longest-waiting Order on top), {@code CONFIRMED}, {@code READY_FOR_DELIVERY} and all newest
+     * first. {@code offset} is a {@code long} so the last valid page cannot overflow.
      */
-    List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, long offset, int limit) {
-        String sql = PAGE.formatted(filter(status, reviewPending),
-                reviewPending || "PLACED".equals(status) || DispatchRules.FAILED.equals(status) ? "ASC" : "DESC");
+    List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, boolean collectionDue, long offset,
+                                         int limit) {
+        String sql = PAGE.formatted(filter(status, reviewPending, collectionDue), reviewPending || collectionDue
+                || "PLACED".equals(status) || DispatchRules.FAILED.equals(status) ? "ASC" : "DESC");
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
-        if (status != null && !reviewPending) query.setParameter("status", status);
+        if (status != null && !reviewPending && !collectionDue) query.setParameter("status", status);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.QueueItem.of((UUID) row[0],
                 (String) row[1], instant(row[2]), (Boolean) row[3], (String) row[4],
@@ -193,8 +217,9 @@ class StaffOrderRepository {
                 (BigDecimal) row[9])).toList();
     }
 
-    private static String filter(String status, boolean reviewPending) {
+    private static String filter(String status, boolean reviewPending, boolean collectionDue) {
         if (reviewPending) return PENDING_FILTER;
+        if (collectionDue) return COLLECTION_DUE_FILTER;
         return status == null ? "" : STATUS_FILTER;
     }
 
@@ -276,6 +301,19 @@ class StaffOrderRepository {
                 ((Number) row[2]).intValue(), (UUID) row[3]));
     }
 
+    /**
+     * Ticket 42 D9: locks the Order row and reads only its own columns; the active collection is read afterwards by
+     * {@link CodCollectionRepository#active}. Every writer of {@code cod_collections} holds this lock and bumps
+     * {@code version}.
+     */
+    Optional<CollectionLock> lockForCollection(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(LOCK_FOR_COLLECTION).setParameter("id", orderId).getResultList();
+        if (rows.isEmpty()) return Optional.empty();
+        Object[] row = (Object[]) rows.getFirst();
+        return Optional.of(new CollectionLock((String) row[0], ((Number) row[1]).longValue(),
+                row[2] == null ? null : instant(row[2]), (BigDecimal) row[3]));
+    }
+
     /** The review state of the Order's contents {@code revision}, from its line snapshot and recorded decisions. */
     ReviewState reviewState(UUID orderId, int revision) {
         Object[] row = (Object[]) entities.createNativeQuery(REVIEW_INPUTS).setParameter("id", orderId)
@@ -292,7 +330,10 @@ class StaffOrderRepository {
         update(MARK_CANCELLED, orderId);
     }
 
-    /** Ticket 37 approval: review state is staff-visible content, so it bumps the version without a transition. */
+    /**
+     * Ticket 37 approval and Ticket 42 collection record and void: staff-visible content, so each bumps the version
+     * without a transition.
+     */
     void bumpVersion(UUID orderId) {
         update(BUMP_VERSION, orderId);
     }

@@ -247,7 +247,7 @@ class CodCollectionMigrationIT {
                     + " AND actor_user_id IS NULL", Long.class)).as("the actor is optional").isOne();
 
             for (UUID id : List.of(actor, voider)) {
-                db.update("DELETE FROM user_roles WHERE user_id = ?", id);
+                // user_roles cascades; deleting it first trips the user_role_required trigger.
                 assertThat(db.update("DELETE FROM users WHERE id = ?", id)).isOne();
             }
             var row = db.query("SELECT actor_user_id IS NULL, voided_by_user_id IS NULL, void_reason, amount::text "
