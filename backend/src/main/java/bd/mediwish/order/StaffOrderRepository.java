@@ -185,9 +185,15 @@ class StaffOrderRepository {
 
     /**
      * Ticket 42: the Order's state under its row lock, before the active collection is read; {@code dispatchedAt} is
-     * {@code null} before the first pickup and {@code payable} is {@code original_total} (D11).
+     * {@code null} before the first pickup and {@code payable} is {@code original_total} (D11). The text form holds
+     * no amount (D18).
      */
-    record CollectionLock(String status, long version, Instant dispatchedAt, BigDecimal payable) {}
+    record CollectionLock(String status, long version, Instant dispatchedAt, BigDecimal payable) {
+        @Override
+        public String toString() {
+            return "CollectionLock[status=" + status + ", version=" + version + "]";
+        }
+    }
 
     /**
      * The Review queue when {@code reviewPending}, Ticket 42's Cash to record when {@code collectionDue}, else Orders

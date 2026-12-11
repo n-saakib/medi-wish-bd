@@ -40,6 +40,6 @@ Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and ver
 
 Ticket 42:
 
-- `lockForCollection(orderId)`: `SELECT status, version, dispatched_at, original_total … FOR UPDATE` → `CollectionLock(status, version, dispatchedAt, payable)`; the active collection is read in a later statement (`CodCollectionRepository.active`).
+- `lockForCollection(orderId)`: `SELECT status, version, dispatched_at, original_total … FOR UPDATE` → `CollectionLock(status, version, dispatchedAt, payable)`; the active collection is read in a later statement (`CodCollectionRepository.active`). `CollectionLock.toString()` shows only status and version, never the payable total (D18).
 - `count`/`page`/`filter` take `collectionDue` after `reviewPending`: `COLLECTION_DUE_FILTER` is `status = 'DELIVERED'` with no active `cod_collections` row (`NOT EXISTS … voided_at IS NULL`), sorted oldest first like the review and Failed queues. The status parameter is bound only when neither boolean filter is set.
 - `bumpVersion` is reused by record and void (version + 1, nothing else on the Order).

@@ -690,6 +690,14 @@ class StaffOrderServiceTest {
         verify(orders, never()).bumpVersion(any());
     }
 
+    // Ticket 42 D18: the collection lock's text form holds the status and version, never the payable total
+    @Test
+    void theCollectionLockTextFormHoldsNoAmount() {
+        var lock = new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP, PAYABLE);
+        assertThat(lock.toString()).isEqualTo("CollectionLock[status=DELIVERED, version=12]")
+                .doesNotContain("67.25", "67");
+    }
+
     private void lockForCollection(String status, long version, BigDecimal active) {
         when(orders.lockForCollection(id))
                 .thenReturn(Optional.of(new StaffOrderRepository.CollectionLock(status, version, PICKUP, PAYABLE)));

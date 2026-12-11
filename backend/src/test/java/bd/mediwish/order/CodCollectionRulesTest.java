@@ -88,4 +88,13 @@ class CodCollectionRulesTest {
             else assertThat(figures.collected().subtract(figures.excess())).isEqualByComparingTo(PAYABLE);
         }
     }
+
+    @Test
+    void theFiguresTextFormHoldsTheStateAndNoAmount() {
+        var figures = CodCollectionRules.figures(PAYABLE, new BigDecimal("3160.00"));
+        assertThat(figures.toString()).isEqualTo("Figures[state=COLLECTED]")
+                .doesNotContain("3160", "2844", "316");
+        assertThat(CodCollectionRules.figures(PAYABLE, null).toString()).isEqualTo("Figures[state=NOT_COLLECTED]")
+                .doesNotContain("0.00");
+    }
 }

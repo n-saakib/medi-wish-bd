@@ -18,8 +18,13 @@ final class CodCollectionRules {
     /** A command's answer: accepted, {@code 409 STALE_UPDATE} or {@code 400 INVALID_REQUEST}. */
     enum Outcome { OK, STALE, INVALID }
 
-    /** D12: the derived payment figures, each at scale 2. */
-    record Figures(String state, BigDecimal collected, BigDecimal excess) {}
+    /** D12: the derived payment figures, each at scale 2. The text form holds no amount (D18). */
+    record Figures(String state, BigDecimal collected, BigDecimal excess) {
+        @Override
+        public String toString() {
+            return "Figures[state=" + state + "]";
+        }
+    }
 
     private CodCollectionRules() {}
 

@@ -45,6 +45,8 @@ class CodCollectionMigrationIT {
             migrate(db, false);
             assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
                     .isEqualTo(CHANGESET);
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 2",
+                    r -> r.getString(1))).as("042 is applied last, directly after 041").containsExactly(CHANGESET, PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
