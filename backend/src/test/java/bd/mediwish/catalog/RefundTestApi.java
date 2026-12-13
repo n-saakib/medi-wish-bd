@@ -547,11 +547,13 @@ final class RefundTestApi {
                 row -> "refund_requests|" + row.getString(1), orderId);
     }
 
-    /** Everything a Ticket 37 to 42 or 35 command may write for this Order, as text: equal means nothing written. */
+    /**
+     * Everything a Ticket 37 to 42 or 35 command may write for this Order, as text: equal means nothing written.
+     * {@code CodCollectionTestApi.written} carries the {@code refund_requests} rows since W21 (a record above the total
+     * opens one), so they are not added twice.
+     */
     List<String> written(String orderId) throws SQLException {
-        var rows = new ArrayList<>(collections.written(orderId));
-        rows.addAll(refundText(orderId));
-        return rows;
+        return collections.written(orderId);
     }
 
     /**

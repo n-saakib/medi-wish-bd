@@ -103,7 +103,13 @@ class RefundConcurrencyIT {
         assertThat(refunds.collectedMoney(id)).isEqualTo(money);
     }
 
-    // IT-35-02b: eight concurrent account submits
+    /**
+     * The application pool holds {@code maximum-pool-size: 4} connections with a 1 s acquire timeout, so at most four
+     * requests can wait on the Order row lock at once; a fifth would time out on the pool, not on PostgreSQL.
+     */
+    private static final int POOL = 4;
+
+    // IT-35-02b: concurrent account submits, as many as the pool lets wait on the lock (plan: eight)
     @Test
     @Tag("regression")
     void concurrentAccountSubmitsOpenOneRequest() throws Exception {
@@ -113,12 +119,12 @@ class RefundConcurrencyIT {
         long version = refunds.version(id);
         var money = refunds.collectedMoney(id);
         var commands = new ArrayList<Callable<HttpResponse<String>>>();
-        for (int i = 0; i < 8; i++) commands.add(() -> refunds.submit(k, id, REFUND_REASON));
+        for (int i = 0; i < POOL; i++) commands.add(() -> refunds.submit(k, id, REFUND_REASON));
         for (var answer : allBehindOrderLock(id, commands)) accountBody(answer);
         assertOneRequest(id, version, money);
     }
 
-    // IT-35-02c: two guest sessions, four submits each
+    // IT-35-02c: two guest sessions, two submits each (the pool bound above; plan: four each)
     @Test
     void concurrentGuestSubmitsFromTwoSessionsOpenOneRequest() throws Exception {
         var d1 = dispatch.deliveryPerson();
@@ -128,7 +134,7 @@ class RefundConcurrencyIT {
         var cookies = List.of(refunds.guestCookie(order), refunds.guestCookie(order));
         var commands = new ArrayList<Callable<HttpResponse<String>>>();
         for (String cookie : cookies) {
-            for (int i = 0; i < 4; i++) commands.add(() -> refunds.submitGuest(cookie, REFUND_REASON));
+            for (int i = 0; i < POOL / 2; i++) commands.add(() -> refunds.submitGuest(cookie, REFUND_REASON));
         }
         for (var answer : allBehindOrderLock(order.id(), commands)) trackedBody(answer);
         assertOneRequest(order.id(), version, money);

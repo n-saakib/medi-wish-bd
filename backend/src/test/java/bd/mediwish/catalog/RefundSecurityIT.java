@@ -139,9 +139,13 @@ class RefundSecurityIT {
 
         // Guest access: no cookie, an ended cookie, a cookie after regeneration (401); no CSRF pair (403).
         assertError(refunds.submitGuest(null, REASON), 401, "AUTHENTICATION_REQUIRED");
-        String ended = refunds.guestCookie(guest);
-        assertThat(checkout.endTracking(ended).statusCode()).isEqualTo(204);
-        assertError(refunds.submitGuest(ended, REASON), 401, "AUTHENTICATION_REQUIRED");
+        // Ticket 30 D13: ending access clears the browser's cookie (the token is not revoked server-side), so the
+        // browser's next submit carries no cookie.
+        var ended = checkout.endTracking(refunds.guestCookie(guest));
+        assertThat(ended.statusCode()).isEqualTo(204);
+        assertThat(ended.headers().allValues("Set-Cookie")).singleElement().asString()
+                .startsWith("MW_GUEST_ORDER=;").contains("Max-Age=0");
+        assertError(refunds.submitGuest(null, REASON), 401, "AUTHENTICATION_REQUIRED");
         String rotated = refunds.guestCookie(guest);
         assertThat(api.database().update("UPDATE orders SET guest_credential_version = guest_credential_version + 1 "
                 + "WHERE id = ?::uuid", guest.id())).isOne();
