@@ -9,3 +9,5 @@ Ticket 41 T5 API contract on the packaged jar, Chrome only ([`ticket-41-e2e.md`]
 - **API-41-03** (`@security`): `409 STALE_UPDATE` with one cause each (one version below, wrong status, terminal Orders, ineligible and unknown retry target, a pickup of a Failed Order is `404`); `400 INVALID_REQUEST` note and body rows; `415`; nothing written, and no notice on any of the five Orders (D14); positive control: one accepted delivered, then the replay is `409`.
 
 Tags: `@t41`, `@t41-T5`. Written test-first on 2026-12-10.
+
+Ticket 42 (2026-12-10, e2e plan section 12): API-41-01's Returned answer checks `payment` with `expectPayment` (the widened C4 object, nothing collected) instead of the two-key `toEqual`.

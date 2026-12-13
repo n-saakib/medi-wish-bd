@@ -1,7 +1,7 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys } from './addresses';
 import { isMoney, projectSummary, type CheckoutAddress, type OrderSummary } from './checkout';
-import { noteProblem } from './noteText';
+import { javaStrip, noteProblem } from './noteText';
 import {
   isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, projectDelivery, type OrderStatus,
 } from './orders';
@@ -9,12 +9,13 @@ import type { SessionClient } from './session';
 
 /**
  * A queue tab: `PLACED`, `CONFIRMED`, Ticket 40's `READY_FOR_DELIVERY` or Ticket 41's `FAILED_DELIVERY` (`?status=`),
- * `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`) or `ALL` (neither key). `CANCELLED`,
- * `OUT_FOR_DELIVERY`, `DELIVERED` and `RETURNED` are no tab: those Orders appear only under All. Ticket 52 adds
- * `MESSAGES` (`?messages=FAILED`, Orders with a customer message to follow up).
+ * `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`), Ticket 42's `CASH_TO_RECORD` (Delivered
+ * Orders with no cash collection, `?collection=DUE`) or `ALL` (no key). `CANCELLED`, `OUT_FOR_DELIVERY`, `DELIVERED`
+ * and `RETURNED` are no status tab: those Orders appear under All (a Delivered one also under Cash to record). Ticket
+ * 52 adds `MESSAGES` (`?messages=FAILED`, Orders with a customer message to follow up).
  */
-export type StaffOrderFilter =
-  'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW' | 'MESSAGES' | 'ALL';
+export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW'
+  | 'CASH_TO_RECORD' | 'MESSAGES' | 'ALL';
 export type OrderType = 'GUEST' | 'ACCOUNT';
 /** Ticket 37 D2: derived by the server from recorded decisions; `PENDING` until the current contents are approved. */
 export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -55,9 +56,26 @@ export type StaffDeliveryPerson = { username: string; eligible: boolean };
  */
 export type StaffOrderTimelineEntry = { kind: 'status'; entry: StaffOrderEvent; deliveryPerson?: string | null }
   | { kind: 'review'; entry: StaffOrderReview } | { kind: 'assignment'; entry: StaffOrderAssignment };
+/**
+ * One cash collection of the Payment disclosure (Ticket 42 C4): the amount received, when it was received and recorded, by
+ * whom, and the optional note. A voided entry also carries when and by whom it was voided and why; `actor` and
+ * `voidedBy` are null for a deleted user.
+ */
+export type CollectionEntry = {
+  amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
+  voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
+};
+export type PaymentState = 'NOT_COLLECTED' | 'COLLECTED';
+/**
+ * The detail's `payment` (Ticket 42 C4, D12): `collected` is the one active entry's amount or `0.00`, `excess` what it
+ * exceeds `payable` by, and `collections` every entry oldest first (at most one is active, not voided).
+ */
+export type StaffPayment = {
+  method: 'COD'; state: PaymentState; payable: string; collected: string; excess: string; collections: CollectionEntry[];
+};
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: OrderStatus; review: ReviewState;
-  payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
+  payment: StaffPayment; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
   delivery: CheckoutAddress; history: StaffOrderEvent[];
   /** Ticket 37: the review decisions, oldest first; empty when none. */
   reviews: StaffOrderReview[];
@@ -261,8 +279,58 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
   return { status: entry.status, at: entry.at, actor: entry.actor, note: entry.note as string | null, byCustomer: entry.byCustomer };
 }
 
+/** Whole minor units (paisa) of a 2-decimal money string; BigInt, so no money passes through floating point. */
+export function moneyMinor(money: string): bigint {
+  const [whole, fraction = ''] = money.split('.');
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+
+/** The 2-decimal money string of whole minor units (not negative). */
+export function minorMoney(units: bigint): string {
+  return `${units / 100n}.${String(units % 100n).padStart(2, '0')}`;
+}
+
+/** A collection entry (Ticket 42 C4): exact keys, a positive amount, instants, bounded users, and void fields that go together. */
+function projectCollectionEntry(entry: unknown): CollectionEntry | undefined {
+  if (!keys(entry, ['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason'])
+    || !isMoney(entry.amount) || moneyMinor(entry.amount) === 0n || !isInstant(entry.collectedAt)
+    || !isInstant(entry.recordedAt) || (entry.actor !== null && !boundedText(entry.actor, 50))
+    || (entry.note !== null && (typeof entry.note !== 'string' || noteProblem(entry.note) !== null))) return undefined;
+  if (entry.voidedAt !== null
+    ? !isInstant(entry.voidedAt) || typeof entry.voidReason !== 'string' || noteProblem(entry.voidReason) !== null
+      || (entry.voidedBy !== null && !boundedText(entry.voidedBy, 50))
+    : entry.voidedBy !== null || entry.voidReason !== null) return undefined;
+  return {
+    amount: entry.amount, collectedAt: entry.collectedAt, recordedAt: entry.recordedAt, actor: entry.actor as string | null,
+    note: entry.note as string | null, voidedAt: entry.voidedAt as string | null, voidedBy: entry.voidedBy as string | null,
+    voidReason: entry.voidReason as string | null,
+  };
+}
+
 /**
- * The staff detail (plan §4.3): exact keys at every level, known enums, payment `COD`/`NOT_COLLECTED`, 1–50 lines, the
+ * `payment` (Ticket 42 C4, D12): exact keys, `COD`, at most one active entry, `collected` equal to its amount (or zero),
+ * `excess` equal to what it exceeds `payable` by and `state` agreeing, all compared in minor units; otherwise undefined.
+ */
+function projectPayment(value: unknown): StaffPayment | undefined {
+  if (!keys(value, ['method', 'state', 'payable', 'collected', 'excess', 'collections']) || value.method !== 'COD'
+    || (value.state !== 'NOT_COLLECTED' && value.state !== 'COLLECTED') || !isMoney(value.payable)
+    || !isMoney(value.collected) || !isMoney(value.excess) || !Array.isArray(value.collections)) return undefined;
+  const entries = value.collections.map(projectCollectionEntry);
+  if (entries.some((entry) => !entry)) return undefined;
+  const collections = entries as CollectionEntry[];
+  const active = collections.filter((entry) => entry.voidedAt === null);
+  const collected = active.length === 1 ? moneyMinor(active[0].amount) : 0n;
+  const payable = moneyMinor(value.payable);
+  if (active.length > 1 || (value.state === 'COLLECTED') !== (active.length === 1)
+    || moneyMinor(value.collected) !== collected
+    || moneyMinor(value.excess) !== (collected > payable ? collected - payable : 0n)) return undefined;
+  return {
+    method: 'COD', state: value.state, payable: value.payable, collected: value.collected, excess: value.excess, collections,
+  };
+}
+
+/**
+ * The staff detail (plan §4.3): exact keys at every level, known enums, a consistent `payment` (Ticket 42), 1–50 lines, the
  * Order's own delivery snapshot, a history of 1–200 entries that starts with the placement, a `review` that agrees
  * with the decisions and status, and Ticket 40's assignee and assignments; otherwise undefined.
  */
@@ -271,7 +339,6 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
     'summary', 'delivery', 'history', 'reviews', 'deliveryPerson', 'assignments', 'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
-    || !keys(body.payment, ['method', 'state']) || body.payment.method !== 'COD' || body.payment.state !== 'NOT_COLLECTED'
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total']) || !Array.isArray(body.history)
     || body.history.length < 1 || body.history.length > maxHistoryEntries || !Array.isArray(body.reviews)
@@ -280,18 +347,19 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
   const lines = body.lines.map(projectLine);
   const history = body.history.map(projectEvent);
   const reviews = body.reviews.map(projectReview);
+  const payment = projectPayment(body.payment);
   const summary = projectSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
   const guestAccess = projectGuestAccess(body.guestAccess, body.orderType);
   const assignments = body.assignments.map(projectAssignment);
   const deliveryPerson = projectDeliveryPerson(body.deliveryPerson, body.status, assignments.length);
-  if (lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
+  if (!payment || payment.payable !== summary?.total || lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
     || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined
     || assignments.some((entry) => !entry) || deliveryPerson === undefined
     || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
-    status: body.status, review: body.review, payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: body.placedAt,
+    status: body.status, review: body.review, payment, placedAt: body.placedAt,
     lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[],
     reviews: reviews as StaffOrderReview[], deliveryPerson, assignments: assignments as StaffOrderAssignment[],
     guestAccess,
@@ -333,23 +401,28 @@ export function projectDeliveryPeople(body: unknown): DeliveryPeople | undefined
   return { items, totalItems: body.totalItems };
 }
 
-/** Whether `item` belongs on the `filter` tab: its status, or for `REVIEW` a pending review of an open Order (D12). */
+/**
+ * Whether `item` belongs on the `filter` tab: its status, for `REVIEW` a pending review of an open Order (D12), and for
+ * `CASH_TO_RECORD` a Delivered Order (Ticket 42 W9: the tab's name is no status).
+ */
 function onTab(item: StaffOrderItem, filter: StaffOrderFilter): boolean {
   // The list item carries no message state, so the server's `messages=FAILED` filter is trusted for MESSAGES.
   if (filter === 'ALL' || filter === 'MESSAGES') return true;
+  if (filter === 'CASH_TO_RECORD') return item.status === 'DELIVERED';
   if (filter === 'REVIEW') return item.review === 'PENDING' && item.status !== 'CANCELLED';
   return item.status === filter;
 }
 
 /**
- * `GET /api/staff/orders?status={status}&page={page}`, `?review=PENDING&page={page}` for `REVIEW`, or neither key for
- * `ALL`, or `?messages=FAILED&page={page}` for `MESSAGES`. The count and the page are read in one snapshot, so the item count must agree with `totalItems`, and a
+ * `GET /api/staff/orders?status={status}&page={page}`, `?review=PENDING&page={page}` for `REVIEW`,
+ * `?collection=DUE&page={page}` for `CASH_TO_RECORD`, `?messages=FAILED&page={page}` for `MESSAGES`, or neither key
+ * for `ALL`. The count and the page are read in one snapshot, so the item count must agree with `totalItems`, and a
  * filtered page lists only its tab's Orders.
  */
 export function loadStaffOrderPage(session: Session, filter: StaffOrderFilter, page: number): Promise<StaffOrderPage> {
   const query = filter === 'ALL' ? `?page=${page}`
-    : filter === 'REVIEW' ? `?review=PENDING&page=${page}` : filter === 'MESSAGES' ? `?messages=FAILED&page=${page}`
-    : `?status=${filter}&page=${page}`;
+    : filter === 'REVIEW' ? `?review=PENDING&page=${page}` : filter === 'CASH_TO_RECORD' ? `?collection=DUE&page=${page}`
+      : filter === 'MESSAGES' ? `?messages=FAILED&page=${page}` : `?status=${filter}&page=${page}`;
   return session.authenticatedFetch(`${path}${query}`, { method: 'GET' }, async (response) => {
     if (response.status !== 200) throw await boundedError(response);
     const loaded = projectStaffOrderPage(await readJsonResponse(response));
@@ -499,6 +572,56 @@ export function recordFailedAttempt(session: Session, orderId: string, version: 
   : Promise<StaffOrderDetail> {
   return session.authenticatedFetch(`${path}/${orderId}/failed`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, note }),
+  }, (response) => readDetail(response, orderId));
+}
+
+const amountPattern = /^(0|[1-9][0-9]{0,10})(\.[0-9]{1,2})?$/;
+
+/**
+ * The typed cash amount in minor units, or null when the server would refuse it (Ticket 42 C2: canonical digits, at most
+ * 11 whole digits, at most 2 decimals, above zero). Surrounding spaces are refused, as the server refuses them (D5).
+ */
+export function collectionAmountMinor(typed: string): bigint | null {
+  if (!amountPattern.test(typed)) return null;
+  const minor = moneyMinor(typed);
+  return minor > 0n ? minor : null;
+}
+
+/**
+ * Why the note of a collection would be refused (Ticket 42 OD5, W9): an empty note is fine when the amount equals
+ * `payable` or is no valid amount (the amount error shows instead), `required` when the amount differs; any other
+ * note follows the shared note rule. Pure.
+ */
+export function collectionNoteProblem(amount: string, payable: string, note: string): ReturnType<typeof noteProblem> {
+  if (javaStrip(note) !== '') return noteProblem(note);
+  const minor = collectionAmountMinor(amount);
+  return minor !== null && minor !== moneyMinor(payable) ? 'required' : null;
+}
+
+/** What a record carries besides the Order's version: `amount` as typed, `collectedAt` a whole-minute UTC instant. */
+export type CollectionRecord = { amount: string; collectedAt: string; note: string | null };
+
+/**
+ * `POST /api/staff/orders/{orderId}/collection` with exactly `{"version", "amount", "collectedAt", "note"}` (Ticket 42 C2):
+ * the detail with the collection, or the bounded error. `note` is the stripped note, or null only for an amount equal to
+ * the Order total. Never retried here: a lost answer may have committed.
+ */
+export function recordCollection(session: Session, orderId: string, version: number, record: CollectionRecord)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/collection`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, amount: record.amount, collectedAt: record.collectedAt, note: record.note }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/collection/void` with exactly `{"version", "reason"}` (Ticket 42 C3): the detail with
+ * the collection voided, or the bounded error. `reason` is the stripped reason. Never retried here.
+ */
+export function voidCollection(session: Session, orderId: string, version: number, reason: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/collection/void`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, reason }),
   }, (response) => readDetail(response, orderId));
 }
 

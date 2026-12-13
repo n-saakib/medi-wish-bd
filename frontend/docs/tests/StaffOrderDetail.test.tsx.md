@@ -26,6 +26,11 @@ History entries carry `note: null`; the Failed delivery, Delivered and Returned 
 
 **After Ticket 41 (2026-12-10).** Message fixtures carry `occurrence`; the expected alert is built from `messages/en.json`; a new case shows two failed Out-for-delivery SMS occurrences as the plural "2 customer messages…" alert.
 
+## Ticket 42
+
+The Payment disclosure summary now carries the chip (`Payment COD · not collected`, `chip chip-warn`) and the figures `Order total৳71.25Collected৳0.00`. Collection behaviour is covered by [`tests/CollectionSection.test.tsx`](CollectionSection.test.tsx.md).
+
+After merging Tickets 42 and 52, the disclosure lists in both blocks read Delivery details, `Payment COD · not collected`, Customer messages, History.
 ## Ticket 38
 
 Adds the Cancel order units (U-F6): the action only on Placed, Confirmed and Ready Orders, the dialog with its counter, Keep order and Escape sending nothing, the reason checks (empty, blank, 501 characters, control character) without a request, the single `{version, reason}` request with the stripped reason, the notices, reloads after a 409 or a lost answer, a 400 kept inside the dialog, and the History lines. Button expectations now include **Cancel order**.

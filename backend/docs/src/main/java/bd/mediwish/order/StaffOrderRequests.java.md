@@ -23,4 +23,10 @@ Ticket 52:
 
 - `QUEUE_KEYS` adds `messages`; its only value is `FAILED`, and it is exclusive with `status` and `review` (a repeated or other value, or a combination, is `400`). `Queue` gains `failedMessages`.
 
+Ticket 42 (C2, C3, C5):
+
+- Queue key `collection`: only `DUE`, never with `status`, `review` or (Ticket 52) `messages`, once. With both tickets the record is `Queue(status, reviewPending, collectionDue, failedMessages, page)` and `QUEUE_KEYS` is `status`, `review`, `collection`, `messages`, `page`.
+- `collection(body)`: exactly `version`, `amount`, `collectedAt`, `note`. `amount` is a JSON string `(0|[1-9][0-9]{0,10})(\.[0-9]{1,2})?`, positive, returned at scale 2; `collectedAt` a JSON string `YYYY-MM-DDTHH:MM:SS[.ffffff]Z` that `Instant.parse` accepts (no offset, no leap second, real dates); `note` is `null` or the shared free-text rule. An amount that differs from the payable total still parses: the OD5 note rule needs the payable total and runs in the service after the lock. Returns `Collection(version, amount, collectedAt, note)`.
+- `voidCollection(body)`: exactly `version` and `reason` (required, the shared free-text rule) → `VoidCollection(version, reason)`.
+- Both records' `toString()` hold the version only (D18).
 Ticket 38: `cancel(body)` is the reject rule and returns a `Reject` (no separate record): exactly `{version, reason}`, the reason under the existing `note` rule (1–500 UTF-16 units after `strip()`, no control character but line feed, no unpaired surrogate); `Reject.toString` shows only the version. Staff cancel therefore reuses the rejection body rule (`cancel(body)` = `reject(body)`): a change to the rejection reason rule changes cancellation too.

@@ -40,7 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Ticket 34 U-B6: the staff Order routes through the production filter chain, without PostgreSQL: the actor matrix,
  * the CSRF exemption of the Bearer confirm, its body limit after authorization, and path shapes that never reach a
- * handler (plan V1). Ticket 37 U-B7 adds the approve and reject commands to each of these; Ticket 38 U-B8 the support
+ * handler (plan V1). Ticket 37 U-B7 adds the approve and reject commands to each of these. Ticket 42 U-B6 adds the
+ * collection record and void commands: Moderator and Admin only (a DeliveryPerson is refused, AC4), Bearer without
+ * CSRF, bounded after authorization, other methods and path shapes denied. Ticket 38 U-B8 adds the support
  * cancellation.
  */
 class StaffOrderSecurityTest {
@@ -50,6 +52,8 @@ class StaffOrderSecurityTest {
     private static final String APPROVE = DETAIL + "/approve";
     private static final String REJECT = DETAIL + "/reject";
     private static final String CANCEL = DETAIL + "/cancel";
+    private static final String COLLECTION = DETAIL + "/collection";
+    private static final String VOID = COLLECTION + "/void";
     private static final String BODY = "{\"version\":0}";
 
     // U-B6
@@ -202,6 +206,75 @@ class StaffOrderSecurityTest {
         }
     }
 
+    // U-B6 (Ticket 42 W8)
+    @Test
+    void theCollectionCommandsAreStaffOnlyBearerCommandsBoundedAfterAuthorization() throws Exception {
+        for (String path : new String[] {COLLECTION, VOID}) {
+            var command = new MockHttpServletRequest("POST", path);
+            assertThat(SecurityConfiguration.STAFF_ORDER_COLLECTION.matches(command)).as(path).isTrue();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(command)).as(path).isTrue();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(command)).as(path).isTrue();
+            assertThat(SecurityConfiguration.STAFF_ORDER_DISPATCH.matches(command)).as(path).isFalse();
+            assertThat(SecurityConfiguration.DELIVERY_ORDER_OUTCOMES.matches(command)).as(path).isFalse();
+            for (String[] other : new String[][] {{"GET", path}, {"PUT", path}, {"DELETE", path}, {"POST", path + "/"}}) {
+                assertThat(SecurityConfiguration.STAFF_ORDER_COLLECTION.matches(
+                        new MockHttpServletRequest(other[0], other[1]))).as(other[0] + " " + other[1]).isFalse();
+            }
+        }
+        for (String path : new String[] {ORDERS + "/collection", DETAIL, COLLECTION + "/edit",
+                "/api/delivery/orders/3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10/collection"}) {
+            assertThat(SecurityConfiguration.STAFF_ORDER_COLLECTION.matches(new MockHttpServletRequest("POST", path)))
+                    .as(path).isFalse();
+        }
+        try (var context = context()) {
+            MockMvc mvc = mvc(context);
+            var users = context.getBean(CurrentUserAuthentication.class);
+            when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
+            String oversized = BODY + " ".repeat(16 * 1024 - BODY.length() + 1);
+            for (String path : new String[] {COLLECTION, VOID}) {
+                for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
+                        "ADMIN"}) {
+                    var call = json(request(HttpMethod.POST, path), BODY);
+                    if (actor.equals("INVALID")) call.header("Authorization", "Bearer invalid");
+                    else if (!actor.equals("ANONYMOUS")) {
+                        when(users.authenticate("actor")).thenReturn(actor(actor));
+                        call.header("Authorization", "Bearer actor");
+                    }
+                    int expected = switch (actor) {
+                        case "ANONYMOUS", "INVALID" -> 401;
+                        case "CUSTOMER", "DELIVERY_PERSON" -> 403;
+                        default -> 200;
+                    };
+                    var response = mvc.perform(call).andExpect(status().is(expected))
+                            .andExpect(header().string("Cache-Control", "no-store"))
+                            .andExpect(header().doesNotExist("Set-Cookie"));
+                    if (expected == 401) response.andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+                    if (expected == 403) response.andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                    if (expected == 200) response.andExpect(jsonPath("$.accepted").value(true));
+                }
+                when(users.authenticate("actor")).thenReturn(actor("DELIVERY_PERSON"));
+                mvc.perform(json(request(HttpMethod.POST, path), oversized).header("Authorization", "Bearer actor"))
+                        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                when(users.authenticate("actor")).thenReturn(actor("MODERATOR"));
+                mvc.perform(json(request(HttpMethod.POST, path), oversized).header("Authorization", "Bearer actor"))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                for (String[] denied : new String[][] {{"GET", path, "401"}, {"PUT", path, "403"},
+                        {"DELETE", path, "403"}, {"POST", path + "/", "403"}}) {
+                    var call = request(HttpMethod.valueOf(denied[0]), denied[1]).header("Authorization", "Bearer actor");
+                    if (!denied[0].equals("GET")) json(call, BODY);
+                    mvc.perform(call).andExpect(status().is(Integer.parseInt(denied[2])));
+                }
+            }
+            when(users.authenticate("actor")).thenReturn(actor("ADMIN"));
+            for (String raw : new String[] {ORDERS + "/a%2Fb/collection", DETAIL + "%2Fcollection",
+                    COLLECTION + "%2Fvoid", COLLECTION + "%00", VOID + "%2F",
+                    DETAIL + "/../" + DETAIL.substring(ORDERS.length() + 1) + "/collection"}) {
+                mvc.perform(json(request(HttpMethod.POST, URI.create(raw)), BODY)
+                        .header("Authorization", "Bearer actor")).andExpect(status().isBadRequest());
+            }
+        }
+    }
+
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
         return request.contentType("application/json").content(body);
     }
@@ -241,7 +314,9 @@ class StaffOrderSecurityTest {
     static class ProbeController {
         @RequestMapping({ORDERS, ORDERS + "/", ORDERS + "/{id}", ORDERS + "/{id}/", ORDERS + "/{id}/confirm",
                 ORDERS + "/{id}/confirm/", ORDERS + "/{id}/approve", ORDERS + "/{id}/approve/",
-                ORDERS + "/{id}/reject", ORDERS + "/{id}/reject/", ORDERS + "/{id}/cancel"})
+                ORDERS + "/{id}/reject", ORDERS + "/{id}/reject/", ORDERS + "/{id}/collection",
+                ORDERS + "/{id}/collection/", ORDERS + "/{id}/collection/void", ORDERS + "/{id}/collection/void/",
+                ORDERS + "/{id}/cancel"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

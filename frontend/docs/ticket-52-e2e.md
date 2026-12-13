@@ -40,6 +40,32 @@ Revision `df02a02` (frontend and backend; the jar `backend/target/medi-wish.jar`
 **Not caused by Ticket 52.** E2E-40-01 timing out once at 420 s on Edge under the long group run (the same load sensitivity as E2E-45-10, recorded below for the earlier run); it passes alone.
 
 **Not run.** E2E-52-30 and E2E-41-30 (the demonstrations need `MEDI_WISH_DEMO_DIR`); the `@t33|@t30|@t45|@t32|@t26` group (not requested for this run; E2E-32-02 is a known Chrome failure on `dev`); `npm run verify` and `npm run test:integration` in full (story close); the post-merge sanity set.
+## Post-merge sanity on `dev` (2026-12-12)
+
+Ticket 52 was merged into `dev` as `95685b2` (dev had not moved since Ticket 41's `c830a68`). The jar was rebuilt (`mvnw -o -DskipTests package`, exit 0), with `TEST_DB_PORT=55433` and default ports 3115/18115 free:
+
+- E2E-52-20 (`npx playwright test --project=chrome --project=msedge --grep E2E-52-20`): 2 passed (Chrome, Edge).
+- N-52-01 (`vitest --project integration tests/notificationFailures.integration.test.ts -t N-52-01` against the started test API): 2 passed.
+- `npm run probe`: exit 0.
+
+Only the sanity set ran after the merge, as the loop requires. The full cumulative suite was not run.
+
+## Full story run on `dev` (2026-12-12 and 2026-12-13)
+
+At the user's request, the story's full unit, integration and browser suites ran on `dev` `95a9373`. They used cluster 55433, a throwaway role (dropped) and the default ports 3115/18115.
+
+- Backend (`mvnw -o verify`): 1870 units passed. Of 1012 ITs, 1010 passed, 1 was skipped and 1 failed: `GuestPasswordEmailIT.theChangesetAppliesAndItsChecksHold`.
+  - That failure predates Ticket 52. The Ticket 32 test migrates to the latest changeset and expects `orders` rows unchanged, but Ticket 40's `040-dispatch` adds three nullable `orders` columns.
+  - `052-notification-follow-up` alters only `notification_deliveries`.
+- Frontend:
+  - `npm run lint` and `npm run typecheck` were clean.
+  - `npm run test:unit` passed 3131 of 3132. `HeaderSearch` "sends a stored query only once the input is focused" failed while the backend suite ran in parallel, then passed 4 of 4 runs alone (16/16 each). It is load-sensitive and not a Ticket 52 file.
+- Frontend integration (`vitest --project integration` against the started test API): 28 files passed and 1 skipped; 50 tests passed and 6 skipped.
+- `@t52` on Chrome and Edge with `MEDI_WISH_DEMO_DIR` set: 36 passed, 6 skipped (API-52-01–05 and E2E-52-07 are Chrome-only).
+  - Demo E2E-52-30 wrote 7 PASS steps per browser at revision `95a9373`.
+
+Not run: the full cumulative browser suite of every ticket.
+
 ## Earlier verification (2026-12-10, before the Ticket 41 amendment)
 
 Final revision `83177bc` for the frontend (backend code unchanged since `00709cf`; see the [backend index](../../backend/docs/index.md) for the Maven results). Native Windows, test cluster 55433 (shared, left running), one throwaway `TEST_DB_*` role dropped afterwards. The jar was rebuilt with `.\mvnw.cmd -o -q -DskipTests package` at `00709cf` (SHA-256 `01C2055FF97E3EA74C3535BC1FCD29A7F708DA7B20A5B7A1BA221B83A44544BD`).

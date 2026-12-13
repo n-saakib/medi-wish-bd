@@ -14,6 +14,9 @@ Failed delivery header actions and chips; no outcome controls on Out, Delivered 
 
 `mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, so the request lists below are unchanged by the new section.
 
+## Ticket 42
+
+A Delivered Order now offers one page button, **Record cash collected**; Returned and Out for delivery Orders still offer none.
 ## Ticket 38
 
 History fixtures carry `byCustomer`; the header and card button lists include **Cancel order**.

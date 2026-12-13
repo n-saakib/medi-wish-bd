@@ -115,7 +115,7 @@ describe('Staff Order queue (U-F2)', () => {
     const pending = [{ ...placed[1], review: 'PENDING' }, { ...confirmed, review: 'PENDING' }];
     const { view, queries } = await mount((status, page) => queue(status === null ? pending : placed)(status, page));
     expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent))
-      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Failed messages', 'All']);
+      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Cash to record', 'Failed messages', 'All']);
     await click(button(view, 'Review'));
     expect(button(view, 'Review').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?review=PENDING&page=0']);
@@ -194,10 +194,10 @@ describe('Failed delivery tab (Ticket 41 U-F4)', () => {
   const failedOrders = [{ ...staffOrderItem(staffOrderBody(50)), status: 'FAILED_DELIVERY' },
     { ...staffOrderItem(staffOrderBody(51)), status: 'FAILED_DELIVERY' }];
 
-  it('sits before Failed messages and All, reads ?status=FAILED_DELIVERY and shows its caption and a danger chip', async () => {
+  it('sits before Cash to record, Failed messages and All, reads ?status=FAILED_DELIVERY and shows its caption and a danger chip', async () => {
     const { view, queries } = await mount((status, page) => queue(status === 'FAILED_DELIVERY' ? failedOrders : placed)(status, page));
-    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-3))
-      .toEqual(['Failed delivery', 'Failed messages', 'All']);
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-4))
+      .toEqual(['Failed delivery', 'Cash to record', 'Failed messages', 'All']);
     await click(button(view, 'Failed delivery'));
     expect(button(view, 'Failed delivery').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?status=FAILED_DELIVERY&page=0']);
@@ -223,5 +223,31 @@ describe('Failed delivery tab (Ticket 41 U-F4)', () => {
     await click(button(view, 'All'));
     expect([...view.querySelectorAll('tbody td:nth-child(3) .chip')].map((chip) => [chip.textContent, chip.className]))
       .toEqual([['Delivered', 'chip chip-success'], ['Returned', 'chip']]);
+  });
+});
+
+describe('Cash to record tab (Ticket 42 U-F4)', () => {
+  const due = [{ ...staffOrderItem(staffOrderBody(60)), status: 'DELIVERED' }, { ...staffOrderItem(staffOrderBody(61)), status: 'DELIVERED' }];
+
+  it('sits between Failed delivery and Failed messages, reads ?collection=DUE and shows its caption', async () => {
+    const { view, queries } = await mount((status, page) => queue(status === null ? due : placed)(status, page));
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent)).toEqual(
+      ['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Cash to record', 'Failed messages', 'All']);
+    await click(button(view, 'Cash to record'));
+    expect(button(view, 'Cash to record').getAttribute('aria-pressed')).toBe('true');
+    expect(queries).toEqual(['?status=PLACED&page=0', '?collection=DUE&page=0']);
+    expect(requiredElement(view, 'caption').textContent).toBe('Delivered orders with no cash collection recorded, oldest order first');
+    expect([...view.querySelectorAll('tbody tr')].map((row) => cells(row)[2])).toEqual(['Delivered', 'Delivered']);
+  });
+
+  it('says no delivered orders are waiting, and refuses an item that is not Delivered', async () => {
+    const empty = await mount((status, page) => queue(status === null ? [] : placed)(status, page));
+    await click(button(empty.view, 'Cash to record'));
+    expect(empty.view.textContent).toContain('No delivered orders are waiting for a cash record.');
+    await unmountAll();
+    const wrong = await mount((status, page) => queue(status === null ? placed.slice(0, 1) : placed)(status, page));
+    await click(button(wrong.view, 'Cash to record'));
+    expect(wrong.view.querySelector('tbody tr')).toBeNull();
+    expect(requiredElement(wrong.view, '[role="alert"]')).toBeTruthy();
   });
 });

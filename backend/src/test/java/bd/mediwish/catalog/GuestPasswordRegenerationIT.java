@@ -569,10 +569,12 @@ class GuestPasswordRegenerationIT {
             // Ticket 37: its changeset 037 follows them and adds the order_reviews ledger.
             // Ticket 54: changeset 054 adds the empty environment_identity table (claimed only by an application start).
             // Ticket 40: changeset 040 follows 054 and adds the order_assignments ledger.
+            // Ticket 42: changeset 042 follows 041 and adds the cod_collections ledger.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
-            assertThat(tablesAfter).as("only these tables are new").containsExactly("environment_identity",
-                    "guest_password_emails", TABLE, "order_assignments", "order_reviews", "store_settings");
+            assertThat(tablesAfter).as("only these tables are new").containsExactly("cod_collections",
+                    "environment_identity", "guest_password_emails", TABLE, "order_assignments", "order_reviews",
+                    "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }

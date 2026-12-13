@@ -5,6 +5,7 @@ import {
   recordReturn, markReadyForDelivery,
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
+  collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, voidCollection,
   staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
@@ -594,5 +595,151 @@ describe('Staff cancellation client (Ticket 38 U-F5)', () => {
     await expect(cancelStaffOrder(invalid, detail.id, 1, 'x')).rejects.toMatchObject({ status: 400 });
     const other = session({ [`${detailPath}/cancel`]: () => Response.json({ ...answer, id: staffOrderBody(2).id }) });
     await expect(cancelStaffOrder(other, detail.id, 1, 'x')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});
+
+describe('Cash collection client (Ticket 42 U-F1)', () => {
+  const at = '2026-12-10T08:00:00Z';
+  const entryAt = (status: string, actor: string | null) => ({ status, at, actor, note: null as string | null,
+    byCustomer: false });
+  const out = { ...confirmed, version: 5, status: 'OUT_FOR_DELIVERY',
+    history: [...confirmed.history, entryAt('READY_FOR_DELIVERY', 'owner.admin'), entryAt('OUT_FOR_DELIVERY', 'rider.one')],
+    deliveryPerson: { username: 'rider.one', eligible: true },
+    assignments: [{ deliveryPerson: 'rider.one', at, actor: 'owner.admin' }] };
+  const delivered = { ...out, version: 6, status: 'DELIVERED', history: [...out.history, entryAt('DELIVERED', 'rider.one')] };
+  const active = { amount: '71.25', collectedAt: '2026-12-10T08:00:00Z', recordedAt: '2026-12-10T09:00:00Z', actor: 'mod.one',
+    note: null as string | null, voidedAt: null as string | null, voidedBy: null as string | null, voidReason: null as string | null };
+  const voided = { ...active, amount: '712.50', note: 'Typed ten times.', voidedAt: '2026-12-10T09:30:00Z', voidedBy: 'admin.a',
+    voidReason: 'Typed 712.50 instead of 71.25.' };
+  const payment = (over: Record<string, unknown> = {}) => ({ ...delivered.payment, ...over });
+  const collected = (entry: Record<string, unknown> = active, over: Record<string, unknown> = {}) =>
+    ({ ...delivered, version: 7, payment: payment({ state: 'COLLECTED', collected: entry.amount, collections: [entry], ...over }) });
+
+  it('reads the not collected payment, the collected one and a shortfall or an excess in minor units', () => {
+    expect(projectStaffOrderDetail(delivered)?.payment).toEqual(delivered.payment);
+    expect(projectStaffOrderDetail(collected())?.payment)
+      .toEqual({ method: 'COD', state: 'COLLECTED', payable: '71.25', collected: '71.25', excess: '0.00', collections: [active] });
+    const short = collected({ ...active, amount: '55.25', note: 'Gave a discount.' });
+    expect(projectStaffOrderDetail(short)?.payment.excess).toBe('0.00');
+    const over = collected({ ...active, amount: '75.25', note: 'No change.' }, { excess: '4.00' });
+    expect(projectStaffOrderDetail(over)?.payment).toMatchObject({ collected: '75.25', excess: '4.00' });
+  });
+
+  it('keeps the key order of the payment and of an entry', () => {
+    const order = projectStaffOrderDetail(collected());
+    expect(Object.keys(order?.payment ?? {})).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections']);
+    expect(Object.keys(order?.payment.collections[0] ?? {})).toEqual(
+      ['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason']);
+  });
+
+  it('reads voided entries beside the active one, and a voided one alone as not collected', () => {
+    const both = collected(active, { collections: [voided, active] });
+    expect(projectStaffOrderDetail(both)?.payment.collections).toEqual([voided, active]);
+    const none = { ...delivered, payment: payment({ collections: [voided] }) };
+    expect(projectStaffOrderDetail(none)?.payment).toMatchObject({ state: 'NOT_COLLECTED', collected: '0.00', collections: [voided] });
+  });
+
+  it('accepts a null actor and voider (a deleted user) and 500-unit notes', () => {
+    const gone = collected({ ...active, actor: null }, { collections: [{ ...voided, voidedBy: null }, { ...active, actor: null, note: 'n'.repeat(500) }] });
+    expect(projectStaffOrderDetail(gone)).toBeDefined();
+  });
+
+  it.each([
+    ['the old two-key payment', () => ({ ...delivered, payment: { method: 'COD', state: 'NOT_COLLECTED' } })],
+    ['an extra payment key', () => ({ ...delivered, payment: payment({ reference: 'x' }) })],
+    ['another method', () => ({ ...delivered, payment: payment({ method: 'ONLINE' }) })],
+    ['a payable other than the total', () => ({ ...delivered, payment: payment({ payable: '71.26' }) })],
+    ['bad money', () => ({ ...delivered, payment: payment({ collected: '0' }) })],
+    ['collected state without an active entry', () => ({ ...delivered, payment: payment({ state: 'COLLECTED' }) })],
+    ['not collected with an active entry', () => ({ ...delivered, payment: payment({ collected: '71.25', collections: [active] }) })],
+    ['two active entries', () => collected(active, { collections: [active, { ...active, recordedAt: '2026-12-10T09:05:00Z' }] })],
+    ['a collected figure that is not the active amount', () => collected(active, { collected: '71.24' })],
+    ['an excess that is not the difference', () => collected({ ...active, amount: '75.25', note: 'x' }, { excess: '0.00' })],
+    ['an excess without a surplus', () => collected(active, { excess: '1.00' })],
+    ['an entry with an extra key', () => collected({ ...active, method: 'CASH' })],
+    ['an entry without a key', () => collected(without(active, 'note'))],
+    ['a zero amount', () => collected({ ...active, amount: '0.00' }, { collected: '0.00' })],
+    ['an amount with one decimal', () => collected({ ...active, amount: '71.2' })],
+    ['an unreadable instant', () => collected({ ...active, collectedAt: 'yesterday' })],
+    ['an empty note', () => collected({ ...active, note: '' })],
+    ['a 501-unit note', () => collected({ ...active, note: 'n'.repeat(501) })],
+    ['an over-long actor', () => collected({ ...active, actor: 'a'.repeat(51) })],
+    ['a voided entry without a reason', () => collected(active, { collections: [{ ...voided, voidReason: null }, active] })],
+    ['a void reason on an active entry', () => collected({ ...active, voidReason: 'x' })],
+    ['a voider on an active entry', () => collected({ ...active, voidedBy: 'admin.a' })],
+    ['a voided entry with a bad instant', () => collected(active, { collections: [{ ...voided, voidedAt: 'yesterday' }, active] })],
+  ])('refuses a detail with %s', (_, build) => {
+    expect(projectStaffOrderDetail(build())).toBeUndefined();
+  });
+
+  it('reads Cash to record as ?collection=DUE and refuses an item that is not Delivered', async () => {
+    const dueItem = { ...item, status: 'DELIVERED' };
+    const client = session({ '/api/staff/orders': () => Response.json(page([dueItem])) });
+    await expect(loadStaffOrderPage(client, 'CASH_TO_RECORD', 0))
+      .resolves.toMatchObject({ items: [dueItem] });
+    expect(client.urls()).toEqual(['/api/staff/orders?collection=DUE&page=0']);
+    const other = session({ '/api/staff/orders': () => Response.json(page([item])) });
+    await expect(loadStaffOrderPage(other, 'CASH_TO_RECORD', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it('posts the record with exactly its four keys, reads the detail and never retries a refusal', async () => {
+    const path = `/api/staff/orders/${delivered.id}/collection`;
+    const client = session({ [path]: () => Response.json(collected()) });
+    await expect(recordCollection(client, delivered.id, 6, { amount: '71.25', collectedAt: '2026-12-10T08:00:00Z', note: null }))
+      .resolves.toEqual(collected());
+    const request = client.api.requests[0];
+    expect([request.method, request.headers.get('Content-Type'), await request.text()]).toEqual(['POST', 'application/json',
+      '{"version":6,"amount":"71.25","collectedAt":"2026-12-10T08:00:00Z","note":null}']);
+    const refused = session({ [path]: () => apiErrorResponse(409, 'STALE_UPDATE') });
+    await expect(recordCollection(refused, delivered.id, 6, { amount: '71.25', collectedAt: '2026-12-10T08:00:00Z', note: 'x' }))
+      .rejects.toEqual(new ApiError('STALE_UPDATE', 409));
+    expect(refused.api.requests).toHaveLength(1);
+  });
+
+  it('posts the void with exactly its two keys, reads the detail and never retries a refusal', async () => {
+    const path = `/api/staff/orders/${delivered.id}/collection/void`;
+    const answer = { ...delivered, version: 8, payment: payment({ collections: [voided] }) };
+    const client = session({ [path]: () => Response.json(answer) });
+    await expect(voidCollection(client, delivered.id, 7, 'Typed it twice.')).resolves.toEqual(answer);
+    const request = client.api.requests[0];
+    expect([request.method, request.headers.get('Content-Type'), await request.text()])
+      .toEqual(['POST', 'application/json', '{"version":7,"reason":"Typed it twice."}']);
+    const refused = session({ [path]: () => apiErrorResponse(400, 'INVALID_REQUEST') });
+    await expect(voidCollection(refused, delivered.id, 7, 'x')).rejects.toEqual(new ApiError('INVALID_REQUEST', 400));
+    expect(refused.api.requests).toHaveLength(1);
+  });
+
+  it('refuses a collection answer for another Order', async () => {
+    const path = `/api/staff/orders/${delivered.id}/collection`;
+    const client = session({ [path]: () => Response.json({ ...collected(), id: staffOrderBody(2).id }) });
+    await expect(recordCollection(client, delivered.id, 6, { amount: '71.25', collectedAt: '2026-12-10T08:00:00Z', note: null }))
+      .rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+});
+
+describe('Cash amounts and notes (Ticket 42 U-F1)', () => {
+  it.each([
+    ['316', 31600n], ['316.5', 31650n], ['316.50', 31650n], ['0.01', 1n], ['  71.25 ', null], [' 316', null], ['316 ', null], ['0', null], ['0.00', null],
+    ['', null], ['-1', null], ['1.234', null], ['316.', null], ['.5', null], ['٣١٦', null], ['1e3', null], ['012', null],
+    ['99999999999.99', 9999999999999n], ['100000000000', null],
+  ])('reads the typed amount %j as %s minor units', (typed, minor) => {
+    expect(collectionAmountMinor(typed)).toBe(minor);
+  });
+
+  it('converts money to minor units and back without floating point', () => {
+    expect(moneyMinor('99999999999.99')).toBe(9999999999999n);
+    expect(minorMoney(9999999999999n)).toBe('99999999999.99');
+    expect(minorMoney(5n)).toBe('0.05');
+    expect(minorMoney(moneyMinor('316.00'))).toBe('316.00');
+  });
+
+  it.each([
+    ['316.00', '316.00', '', null], ['316', '316.00', '   ', null], ['316.0', '316.00', '', null],
+    ['315.99', '316.00', '', 'required'], ['315.99', '316.00', '  \t ', 'required'], ['3160', '316.00', '', 'required'],
+    ['', '316.00', '', null], ['abc', '316.00', '', null], ['0', '316.00', '', null],
+    ['315.99', '316.00', 'Discount.', null], ['316', '316.00', 'Paid in full.', null],
+    ['316', '316.00', 'x'.repeat(501), 'tooLong'], ['316', '316.00', 'a\u0007b', 'control'],
+  ])('answers %j against %j with note %j: %j', (amount, payable, note, problem) => {
+    expect(collectionNoteProblem(amount, payable, note)).toBe(problem);
   });
 });

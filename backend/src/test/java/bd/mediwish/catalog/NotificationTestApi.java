@@ -561,12 +561,17 @@ final class NotificationTestApi {
     /** Until closed, a checkout for recipient {@code marker} writes its Order and outbox row and fails at COMMIT. */
     AutoCloseable withRollbackTrigger(String marker) throws SQLException {
         if (!marker.matches("[A-Za-z ]{1,40}")) throw new IllegalArgumentException("Unsafe marker");
-        return withCommitFailure("orders", "NEW.recipient_name = '" + marker + "'");
+        return withCommitFailure("orders", "NEW.recipient_name = '" + marker + "'", "INSERT");
     }
 
     /** Until closed, every transaction inserting into {@code table} rolls back at COMMIT, as a crash before commit. */
     AutoCloseable withFailingTrigger(String table) throws SQLException {
         return withFailingTrigger(table, "INSERT");
+    }
+
+    /** Until closed, every transaction updating a row of {@code table} rolls back at COMMIT, as a crash before commit. */
+    AutoCloseable withFailingUpdateTrigger(String table) throws SQLException {
+        return withFailingTrigger(table, "UPDATE");
     }
 
     /**

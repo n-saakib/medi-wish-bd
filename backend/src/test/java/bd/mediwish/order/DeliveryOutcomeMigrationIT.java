@@ -40,7 +40,8 @@ class DeliveryOutcomeMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            // Later changesets (052-notification-follow-up) may follow; 041 must be applied once.
+            // Later changesets (052-notification-follow-up, 042-cod-collections, then 038-cancel-policy) follow; 041
+            // must be applied once.
             assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
             assertThat(db.query("SELECT indexname FROM pg_indexes WHERE schemaname = ? AND tablename = "
                     + "'outbox_events' ORDER BY 1", r -> r.getString(1), db.schema()))

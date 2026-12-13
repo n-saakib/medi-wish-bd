@@ -11,7 +11,7 @@ Shared Ticket 26 IT helper over [`CheckoutApi`](CheckoutApi.java.md). It holds n
 | Status route | `statusResponse`, `status` and `statusBody` (exact 3.1 key sets, no Tracking Number echo), `event` (the only event, which must be `ORDER_PLACED`) and `event(status, type)` (Ticket 34: the one event of a type), `channels`, `delivery`, `instant`. |
 | Stored deliveries | `deliveries(db, tracking)` and `delivery(tracking, channel)` read the `ORDER_PLACED` event; Ticket 34 adds `deliveries(db, tracking, eventType)` and `delivery(tracking, eventType, channel)`, since a confirmed account Order has two `EMAIL` deliveries; `deliveryRow(key)` by SQL. `drain()` counts unfanned events of both known types. |
 | Capture files | `captured(directory, channel, key)`: parses `<CHANNEL>-<dedupeKey>-<uuid>.json` files of one key. |
-| Processes and failures | `secondProcess(overrides)` and `process(...)` on the same schema; `withRollbackTrigger(marker)` and `withFailingTrigger(table)` install a deferred constraint trigger that fails at COMMIT (names validated). |
+| Processes and failures | `secondProcess(overrides)` and `process(...)` on the same schema; `withRollbackTrigger(marker)` and `withFailingTrigger(table)` (inserts) and `withFailingUpdateTrigger(table)` (updates, added for Ticket 42; after the merge with Ticket 52 it delegates to `withFailingTrigger(table, "UPDATE")`) install a deferred constraint trigger that fails at COMMIT (names validated). |
 | Privacy scans | `secretForms(password)`; `tablesContaining(values)` (token-like values only). |
 | SQL seeds | `seedOrder`, `seedCustomer`, `signIn`. |
 

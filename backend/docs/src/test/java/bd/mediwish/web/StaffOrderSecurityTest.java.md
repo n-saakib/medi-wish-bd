@@ -8,4 +8,5 @@ Ticket 45: `STAFF_GUEST_PASSWORD` is its own matcher (in `PROTECTED_ROUTES` and 
 
 Ticket 37 (U-B7): the approve and reject matchers; the actor matrix over five routes; the body limit after authorization (anonymous oversized `401`); path shapes (`GET` `401`, trailing slash, `PUT` and `DELETE` `403`, `%2F`, `..` and `%00` `400`).
 
+Ticket 42 U-B6: `POST …/collection` and `…/collection/void` sit in `STAFF_ORDER_COLLECTION` (protected, Bearer, outside the dispatch and delivery-outcome matchers); the actor matrix (anonymous and invalid `401`, Customer and DeliveryPerson `403`, Moderator and Admin `200`) without CSRF; an oversized body is `403` for a DeliveryPerson and `400` only after authorization; other methods, trailing slashes and encoded or traversal paths are refused. The probe controller maps both routes.
 Ticket 38 U-B8: the staff cancel sits in its own matcher, only Moderator and Admin pass without CSRF, and its body is limited after authorization.

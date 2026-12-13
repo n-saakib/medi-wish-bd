@@ -22,6 +22,7 @@ Ticket 40: the detail key set includes `deliveryPerson` (null, or exactly `{user
 
 Ticket 41: each history entry has exactly `status`, `at`, `actor`, `note`; `note` is non-null exactly for `FAILED_DELIVERY`.
 
+Ticket 42 (W17): the uncollected payment is asserted as the full widened object (`notCollected(total)`: `payable` equals the summary total, `collected` and `excess` `"0.00"`, no entries); the detail key checks cover the six payment keys and each collection entry's eight keys.
 Ticket 38 (D17): history entries are keyed exactly `status`, `at`, `actor`, `note`, `byCustomer`; these tests make no staff cancellation, so `note` is still set only on `FAILED_DELIVERY` here.
 
 Ticket 38 implementation fixes (2026-12-13): the expected `PLACED` entry carries `byCustomer: false`, and the shared detail check accepts a note on a `CANCELLED` entry (a staff cancellation's reason), since `ManualReviewTestApi.detail` reads cancelled Orders through it.

@@ -61,6 +61,14 @@ Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U
 
 Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).
 
+## Ticket 42
+
+- `StaffOrderFilter` gains `CASH_TO_RECORD` (before Ticket 52's `MESSAGES`): `loadStaffOrderPage` requests `?collection=DUE&page={page}`, and every item must be `DELIVERED` (`onTab`).
+- `StaffOrderDetail.payment` is `StaffPayment` (C4): `method`, `state`, `payable`, `collected`, `excess`, `collections[]` of `CollectionEntry` (`amount`, `collectedAt`, `recordedAt`, `actor`, `note`, `voidedAt`, `voidedBy`, `voidReason`). `projectPayment` refuses extra or missing keys, more than one active entry, a `state`, `collected` or `excess` that disagrees with the active entry (compared in BigInt minor units), a `payable` other than `summary.total` (checked in `projectStaffOrderDetail`; Ticket 39, when the payable may differ from the Order total, must relax this check), a zero amount, an unbounded actor and a note or void reason that breaks the shared note rule; void fields must go together.
+- `recordCollection` posts exactly `{version, amount, collectedAt, note}` to `…/collection` and `voidCollection` exactly `{version, reason}` to `…/collection/void`; both read the detail through `readDetail` and are never retried.
+- Pure helpers: `moneyMinor` and `minorMoney` (BigInt minor units), `collectionAmountMinor` (amount pattern `(0|[1-9][0-9]{0,10})(\.[0-9]{1,2})?`, above zero, no trimming: surrounding spaces are refused as the server refuses them, D5) and `collectionNoteProblem(amount, payable, note)` (OD5: an empty note is accepted for an equal or invalid amount and is `required` for a differing one; other notes follow `noteProblem`).
+
+Verified by [`tests/staffOrders.test.ts`](../../../tests/staffOrders.test.ts) (Ticket 42 U-F1).
 ## Ticket 38
 
 History entries (`StaffOrderEvent`) gain `byCustomer` (exact keys `status, at, actor, note, byCustomer`): true only on a self-service `CANCELLED` entry, which then has no actor and no note. A `note` is now a valid string on a `FAILED_DELIVERY` entry (Ticket 41) and on a staff `CANCELLED` entry (the cancellation reason), null on every other entry (a Ticket 37 rejection's `CANCELLED` stays null). `cancelStaffOrder(session, orderId, version, reason)` is `POST /api/staff/orders/{orderId}/cancel` with exactly `{"version": n, "reason": "…"}` and answers the Cancelled detail (every refusal is `409 STALE_UPDATE`, a bad reason `400`); never retried here. Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).

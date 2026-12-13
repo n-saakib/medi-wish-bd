@@ -9,9 +9,10 @@ import type { StoredOrder } from './browser/checkoutSupport';
 import { forbiddenOrderKeys } from './browser/orderHistorySupport';
 import {
   acceptedSnapshot, assignmentEntryKeys, captureNames, deliveryPersonKeys, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
-  expectStaffJson, expectStaleAnswer,
+  expectStaffJson, expectStaleAnswer, expectPayment, minorUnits, paymentKeyOrder, collectionEntryKeyOrder,
+  collectionEntryKeys,
   expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
-  isStaffDetailRequest, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
+  isStaffDetailRequest, leadingText, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
   queuePageKeys, queueQuery, queueResponseWhere, queueStatusFilters, reviewDecisions, reviewEntryKeys, reviewStates,
   signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
   staffLineKeys, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffQueuePageSize, staffSummaryKeys, statusEvents,
@@ -41,7 +42,8 @@ const queue = (items: unknown[], overrides: Record<string, unknown> = {}) => ({
 /** The plan §4.3 example detail, verbatim. */
 const example = {
   id: idA, trackingNumber: tracking, version: 1, orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING',
-  payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt: '2026-12-08T04:42:10.123456Z',
+  payment: { method: 'COD', state: 'NOT_COLLECTED', payable: '67.25', collected: '0.00', excess: '0.00', collections: [] as unknown[] },
+  placedAt: '2026-12-08T04:42:10.123456Z',
   lines: [{
     name: 'Napa Extra 500 mg', genericName: 'Paracetamol + Caffeine', saleUnit: 'Strip of 10 tablets', quantity: 2,
     unitPrice: '25.00', lineTotal: '50.00', requiresReview: true,
@@ -92,7 +94,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetAllMocks();
 describe('contract', () => {
   it('keeps the key lists sorted and every projected key out of the forbidden list', () => {
     for (const keys of [queuePageKeys, queueItemKeys, staffDetailKeys, staffLineKeys, staffSummaryKeys, staffDeliveryKeys,
-      paymentKeys, historyEntryKeys, reviewEntryKeys, assignmentEntryKeys]) {
+      paymentKeys, collectionEntryKeys, historyEntryKeys, reviewEntryKeys, assignmentEntryKeys]) {
       expect(keys).toEqual([...keys].sort());
       expect(keys.filter((key) => forbiddenStaffOrderKeys.includes(key))).toEqual([]);
     }
@@ -133,13 +135,21 @@ describe('contract', () => {
   });
 
   it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
-    expect(queueFilters)
-      .toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL']);
+    expect(queueFilters).toEqual([
+      'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'MESSAGES', 'ALL',
+    ]);
     expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY']);
     expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
     expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
-    expect(Object.keys(staffOrdersCopy.tabs))
-      .toEqual(['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'MESSAGES', 'ALL']);
+    expect(Object.keys(staffOrdersCopy.tabs)).toEqual([
+      'PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'MESSAGES', 'ALL',
+    ]);
+    expect(staffOrdersCopy.tabs.CASH_TO_RECORD).toBe('Cash to record');
+    expect(staffOrdersCopy.caption.CASH_TO_RECORD)
+      .toBe('Delivered orders with no cash collection recorded, oldest order first');
+    expect(staffOrdersCopy.empty.CASH_TO_RECORD).toBe('No delivered orders are waiting for a cash record.');
+    expect(staffOrdersCopy.paymentState).toBe('COD · not collected');
+    expect(staffOrdersCopy.paymentStateCollected).toBe('COD · collected');
     expect(staffOrdersCopy.tabs.READY_FOR_DELIVERY).toBe('Ready');
     expect(staffOrdersCopy.status.READY_FOR_DELIVERY).toBe('Ready for delivery');
     expect(staffOrdersCopy.status.OUT_FOR_DELIVERY).toBe('Out for delivery');
@@ -162,6 +172,8 @@ describe('contract', () => {
     expect(queueQuery('REVIEW', 2)).toBe('?review=PENDING&page=2');
     expect(queueQuery('ALL', 1)).toBe('?page=1');
     expect(queueQuery('READY_FOR_DELIVERY')).toBe('?status=READY_FOR_DELIVERY&page=0');
+    expect(queueQuery('CASH_TO_RECORD')).toBe('?collection=DUE&page=0');
+    expect(queueQuery('CASH_TO_RECORD', 2)).toBe('?collection=DUE&page=2');
     expect(queueQuery('MESSAGES')).toBe('?messages=FAILED&page=0');
     expect(queueQuery('MESSAGES', 2)).toBe('?messages=FAILED&page=2');
   });
@@ -249,6 +261,23 @@ describe('expectQueuePage', () => {
       .not.toThrow();
   });
 
+  it('holds Ticket 42\'s Cash to record tab to Delivered items, oldest first', () => {
+    const delivered = (overrides: Record<string, unknown>) => item({ status: 'DELIVERED', review: 'APPROVED', ...overrides });
+    const older = delivered({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+    const newer = delivered({ placedAt: '2026-12-08T04:42:10.123456Z' });
+    expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'CASH_TO_RECORD' }).items).toHaveLength(2);
+    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'CASH_TO_RECORD' }), 'newest first').toThrow();
+    expect(() => expectQueuePage(queue([delivered({ id: idA }), delivered({ id: idB })]), { page: 0, status: 'CASH_TO_RECORD' }))
+      .not.toThrow();
+    expect(() => expectQueuePage(queue([delivered({ id: idB }), delivered({ id: idA })]), { page: 0, status: 'CASH_TO_RECORD' }),
+      'ids descending').toThrow();
+    for (const status of ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'RETURNED', 'CANCELLED']) {
+      expect(() => expectQueuePage(queue([delivered({ status })]), { page: 0, status: 'CASH_TO_RECORD' }), status).toThrow();
+    }
+    expect(() => expectQueuePage(queue([delivered({ status: 'DELIVERED' })]), { page: 0, status: 'ALL' })).not.toThrow();
+    expect(() => expectQueuePage(queue([delivered({})]), { page: 0, status: 'PLACED' }), 'Delivered is no Placed item').toThrow();
+  });
+
   it('refuses a wrong page, size, extra key, bad item and a nested forbidden key', () => {
     expect(() => expectQueuePage(queue([item()]), { page: 1, status: 'PLACED' })).toThrow();
     expect(() => expectQueuePage(queue([item()], { size: 50 }), { page: 0, status: 'PLACED' })).toThrow();
@@ -287,7 +316,9 @@ describe('expectStaffOrderDetail', () => {
       ['a non-UTC history time', detail({ history: [example.history[0], { ...example.history[1], at: '2026-12-08T11:10:02+06:00' }] })],
       ['review not pending for a flagged line', detail({ review: 'NOT_REQUIRED' })],
       ['a guest Order as an account Order', detail({ orderType: 'ACCOUNT' })],
-      ['a collected payment', detail({ payment: { method: 'COD', state: 'COLLECTED' } })],
+      ['a collected payment without its entry', detail({ payment: { ...example.payment, state: 'COLLECTED', collected: '67.25' } })],
+      ['a payable that is not the total', detail({ payment: { ...example.payment, payable: '67.00' } })],
+      ['the old two-key payment', detail({ payment: { method: 'COD', state: 'NOT_COLLECTED' } })],
       ['requiresReview off', detail({ lines: [{ ...line, requiresReview: false }] })],
       ['another generic name', detail({ lines: [{ ...line, genericName: 'Paracetamol' }] })],
       ['a renamed line', detail({ lines: [{ ...line, name: 'Renamed' }] })],
@@ -615,6 +646,12 @@ describe('answers and queries', () => {
     expect(expectQueueQuery('?status=PLACED&page=2')).toEqual({ status: 'PLACED', page: 2 });
     expect(expectQueueQuery('?review=PENDING&page=1')).toEqual({ status: 'REVIEW', page: 1 });
     expect(expectQueueQuery('?status=READY_FOR_DELIVERY&page=0')).toEqual({ status: 'READY_FOR_DELIVERY', page: 0 });
+    expect(expectQueueQuery('?collection=DUE&page=3')).toEqual({ status: 'CASH_TO_RECORD', page: 3 });
+    expect(expectQueueQuery('?collection=DUE')).toEqual({ status: 'CASH_TO_RECORD', page: 0 });
+    for (const bad of ['?collection=PAID', '?collection=due', '?collection=', '?collection=DUE&collection=DUE',
+      '?collection=DUE&status=DELIVERED', '?collection=DUE&status=PLACED', '?collection=DUE&review=PENDING']) {
+      expect(() => expectQueueQuery(bad), bad).toThrow();
+    }
     for (const bad of ['?status=CANCELLED', '?status=OUT_FOR_DELIVERY', '?review=APPROVED', '?review=pending', '?review=PENDING&status=PLACED',
       '?review=PENDING&review=PENDING']) {
       expect(() => expectQueueQuery(bad), bad).toThrow();
@@ -794,5 +831,167 @@ describe('request matchers and waiters', () => {
     expect(one(answer(200, '/api/staff/orders'))).toBe(false);
     expect(confirm(answer(409, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(true);
     expect(confirm(answer(401, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(false);
+  });
+});
+
+describe('leadingText', () => {
+  // Ticket 42 adds a status chip inside the Payment summary, so the disclosure lookup matches the leading word only.
+  it('accepts the name with or without a trailing status chip', () => {
+    const payment = leadingText('Payment');
+    expect(payment.test('Payment')).toBe(true);
+    expect(payment.test('PaymentCOD · collected')).toBe(true);
+    expect(payment.test('Payment COD · not collected')).toBe(true);
+  });
+
+  it('rejects a longer word, another summary and a chip without the name', () => {
+    const payment = leadingText('Payment');
+    expect(payment.test('Payments')).toBe(false);
+    expect(payment.test('Delivery details')).toBe(false);
+    expect(payment.test('COD · collected')).toBe(false);
+  });
+
+  it('escapes regular-expression characters in the name', () => {
+    expect(leadingText('A.B').test('A.B')).toBe(true);
+    expect(leadingText('A.B').test('AxB')).toBe(false);
+  });
+});
+
+describe('expectPayment (Ticket 42, C4)', () => {
+  const entry = (overrides: Record<string, unknown> = {}) => ({
+    amount: '67.25', collectedAt: '2026-12-09T10:00:00Z', recordedAt: '2026-12-09T10:05:00.123456Z', actor: 'moderator.m',
+    note: null, voidedAt: null, voidedBy: null, voidReason: null, ...overrides,
+  });
+  const voided = (overrides: Record<string, unknown> = {}) => entry({
+    voidedAt: '2026-12-09T10:20:00Z', voidedBy: 'admin.a', voidReason: 'Entered by mistake', ...overrides,
+  });
+  const payment = (overrides: Record<string, unknown> = {}) => ({ ...structuredClone(example.payment), ...overrides });
+  const collected = (...entries: unknown[]) => payment({
+    state: 'COLLECTED', collected: (entries.at(-1) as { amount: string }).amount, collections: entries,
+  });
+
+  it('pins the key order of the payment and of an entry, and keeps the lists sorted', () => {
+    expect(paymentKeyOrder).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections']);
+    expect(collectionEntryKeyOrder).toEqual(['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason']);
+    expect(paymentKeys).toEqual([...paymentKeyOrder].sort());
+    expect(collectionEntryKeys).toEqual([...collectionEntryKeyOrder].sort());
+  });
+
+  it('accepts nothing collected by default and holds every field to it', () => {
+    expect(expectPayment(payment(), '67.25').state).toBe('NOT_COLLECTED');
+    for (const [what, body] of [
+      ['a missing collections', (() => { const rest: Record<string, unknown> = payment(); delete rest.collections; return rest; })()],
+      ['an extra key', { ...payment(), refunds: [] }],
+      ['another key order', { state: 'NOT_COLLECTED', method: 'COD', payable: '67.25', collected: '0.00', excess: '0.00', collections: [] }],
+      ['a payable that is not the total', payment({ payable: '67.20' })],
+      ['a payable without cents', payment({ payable: '67.2' })],
+      ['a collected amount without an entry', payment({ collected: '1.00' })],
+      ['an excess without an entry', payment({ excess: '1.00' })],
+      ['another method', payment({ method: 'CARD' })],
+      ['an unknown state', payment({ state: 'PAID' })],
+    ] as [string, unknown][]) {
+      expect(() => expectPayment(body, '67.25'), what).toThrow();
+    }
+  });
+
+  it('accepts one active entry as collected, with the amount as collected and no excess at the total', () => {
+    const view = expectPayment(collected(entry()), '67.25', {
+      state: 'COLLECTED', collected: '67.25', entries: 1, active: { amount: '67.25', actor: 'moderator.m', note: null },
+    });
+    expect(view.collections).toHaveLength(1);
+    expect(() => expectPayment(collected(entry()), '67.25'), 'the default expects nothing collected').toThrow();
+    expect(() => expectPayment(collected(entry()), '67.25', { state: 'COLLECTED', collected: '67.25', entries: 1, active: { amount: '1.00' } }))
+      .toThrow();
+    expect(() => expectPayment(collected(entry()), '67.25', { state: 'COLLECTED', collected: '67.25', entries: 1, active: { actor: 'admin.a' } }))
+      .toThrow();
+    expect(() => expectPayment(collected(entry()), '67.25', { state: 'COLLECTED', collected: '67.25', entries: 1, active: { note: 'x' } }))
+      .toThrow();
+    expect(() => expectPayment(collected(entry()), '67.25', {
+      state: 'COLLECTED', collected: '67.25', entries: 1, active: { collectedAt: '2026-12-09T10:01:00Z' },
+    })).toThrow();
+    expect(() => expectPayment(collected(entry()), '67.25', {
+      state: 'COLLECTED', collected: '67.25', entries: 1, active: { collectedAt: '2026-12-09T16:00:00+06:00' },
+    })).not.toThrow();
+  });
+
+  it('derives the excess as max(0, collected - payable) and states the shortfall as no excess', () => {
+    const over = collected(entry({ amount: '71.25', note: 'Customer rounded up' }));
+    expect(expectPayment({ ...over, excess: '4.00' }, '67.25', { state: 'COLLECTED', collected: '71.25', excess: '4.00', entries: 1 }).excess)
+      .toBe('4.00');
+    expect(() => expectPayment(over, '67.25', { state: 'COLLECTED', collected: '71.25', entries: 1 }), 'excess left at 0.00').toThrow();
+    const short = collected(entry({ amount: '51.25', note: 'Customer short' }));
+    expect(() => expectPayment(short, '67.25', { state: 'COLLECTED', collected: '51.25', entries: 1 })).not.toThrow();
+    expect(() => expectPayment({ ...short, excess: '16.00' }, '67.25', { state: 'COLLECTED', collected: '51.25', excess: '16.00', entries: 1 }),
+      'a shortfall has no excess').toThrow();
+  });
+
+  it('names the field, never an amount, when a collected amount or excess disagrees', () => {
+    const over = collected(entry({ amount: '71.25', note: 'Customer rounded up' }));
+    for (const expected of [{ collected: '99.99' }, { collected: '71.25', excess: '8.88' }]) {
+      let message = '';
+      try {
+        expectPayment({ ...over, excess: '4.00' }, '67.25', { state: 'COLLECTED', entries: 1, ...expected });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toMatch(/the expected (collected amount|excess)/);
+      expect(/\d+\.\d\d/.test(message), 'no money string in the failure').toBe(false);
+    }
+  });
+
+  it('refuses a state that disagrees with the entries (D12) and more than one active entry', () => {
+    expect(() => expectPayment(payment({ state: 'COLLECTED', collections: [entry()], collected: '67.25' }), '67.25',
+      { state: 'NOT_COLLECTED', entries: 1 }), 'COLLECTED stated while not expected').toThrow();
+    expect(() => expectPayment(payment({ state: 'NOT_COLLECTED', collections: [entry()], collected: '67.25' }), '67.25',
+      { collected: '67.25', entries: 1 }), 'NOT_COLLECTED with an active entry').toThrow();
+    expect(() => expectPayment(payment({ state: 'COLLECTED', collected: '67.25', collections: [entry(), entry({ recordedAt: '2026-12-09T10:06:00Z' })] }),
+      '67.25', { state: 'COLLECTED', collected: '67.25', entries: 2 }), 'two active entries').toThrow();
+    expect(() => expectPayment(payment({ state: 'COLLECTED', collected: '0.00', collections: [] }), '67.25', { state: 'COLLECTED' }),
+      'COLLECTED with no entry').toThrow();
+  });
+
+  it('shows a voided entry as not collected, oldest first, and a re-record as collected by the newest', () => {
+    const none = payment({ collections: [voided()] });
+    expect(expectPayment(none, '67.25', { entries: 1, voided: 1 }).collections).toHaveLength(1);
+    expect(() => expectPayment(none, '67.25'), 'the voided entry counts as an entry').toThrow();
+    const again = collected(voided(), entry({ amount: '71.25', recordedAt: '2026-12-09T10:30:00Z', actor: 'admin.a', note: 'Excess' }));
+    expect(() => expectPayment({ ...again, excess: '4.00' }, '67.25',
+      { state: 'COLLECTED', collected: '71.25', excess: '4.00', entries: 2, voided: 1, active: { actor: 'admin.a' } })).not.toThrow();
+    const backwards = collected(entry({ amount: '71.25', recordedAt: '2026-12-09T10:30:00Z' }), voided({ recordedAt: '2026-12-09T10:05:00Z' }));
+    expect(() => expectPayment(backwards, '67.25', { entries: 2, voided: 1 }), 'newest first').toThrow();
+  });
+
+  it('refuses a malformed entry', () => {
+    for (const [what, bad] of [
+      ['an extra key', entry({ reason: 'x' })],
+      ['a zero amount', entry({ amount: '0.00' })],
+      ['an amount with one decimal', entry({ amount: '67.2' })],
+      ['a collection after its recording', entry({ collectedAt: '2026-12-09T10:06:00Z' })],
+      ['a non-UTC recording time', entry({ recordedAt: '2026-12-09T16:05:00+06:00' })],
+      ['a blank note', entry({ note: '  ' })],
+      ['an untrimmed note', entry({ note: ' x ' })],
+      ['a note over 500 characters', entry({ note: 'x'.repeat(501) })],
+      ['a void reason without a time', entry({ voidReason: 'mistake' })],
+      ['a voider without a void', entry({ voidedBy: 'admin.a' })],
+      ['a void time without a reason', entry({ voidedAt: '2026-12-09T10:20:00Z', voidedBy: 'admin.a' })],
+      ['an empty actor', entry({ actor: '' })],
+    ] as [string, unknown][]) {
+      expect(() => expectPayment(payment({ state: 'COLLECTED', collected: (bad as { amount: string }).amount, collections: [bad] }),
+        '67.25', { state: 'COLLECTED', collected: (bad as { amount: string }).amount, entries: 1 }), what).toThrow();
+    }
+    const gone = voided({ voidedBy: null });
+    expect(() => expectPayment(payment({ collections: [gone] }), '67.25', { entries: 1, voided: 1 }), 'a removed voider is allowed').not.toThrow();
+  });
+
+  it('reads money as whole minor units', () => {
+    expect(minorUnits('316.50')).toBe(31650n);
+    expect(minorUnits('0.05')).toBe(5n);
+    expect(() => minorUnits('316.5')).toThrow();
+  });
+
+  it('is what expectStaffOrderDetail hands the detail payment to', () => {
+    expect(() => expectStaffOrderDetail(detail(), stored)).not.toThrow();
+    const taken = detail({ payment: collected(entry()) });
+    expect(() => expectStaffOrderDetail(taken, stored), 'a recorded collection nobody expected').toThrow();
+    expect(() => expectStaffOrderDetail(taken, stored, { payment: { state: 'COLLECTED', collected: '67.25', entries: 1 } })).not.toThrow();
   });
 });

@@ -13,7 +13,7 @@ import { expectHistoryResponse, expectSame, historyUi, openOrdersFromAccount, or
 import { storedProfile } from './profileSupport';
 import { word } from './searchSupport';
 import {
-  acceptedSnapshot, captureNames, confirmInPage, expectStaffDetailResponse, expectStaleAnswer, findInQueue, newCaptures,
+  acceptedSnapshot, captureNames, confirmInPage, expectPayment, expectStaffDetailResponse, expectStaleAnswer, findInQueue, newCaptures,
   openStaffDetail, orderEventCounts, paymentCellText, queueHit, queueUi, signInFor, staffDetailUi,
   staffOrdersCopy, staffOrdersLink, statusEvents, storedOrderOf,
 } from './staffOrdersSupport';
@@ -114,10 +114,10 @@ test('E2E-34-30 the staff Order review demo runs end to end', { tag: ['@t34', '@
         await expect(detail.success).toBeVisible();
         await expect(detail.confirm, 'no Confirm control once confirmed').toHaveCount(0);
         await expect(detail.reviewPendingChip, 'the review stays pending').toBeVisible();
+        await expect(detail.paymentChip('NOT_COLLECTED'), 'COD not collected').toBeVisible();
         await detail.open(detail.payment);
-        await expect(detail.payment).toContainText(staffOrdersCopy.paymentState);
         expect(gDetail.review, 'review pending').toBe('PENDING');
-        expect(gDetail.payment, 'COD not collected').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+        expectPayment(gDetail.payment, gDetail.summary.total);
         expect(statusEvents(g), 'one audit row for G').toHaveLength(1);
         expect(orderEventCounts(g), 'a guest confirm writes no event').toEqual({ ORDER_PLACED: 1 });
         record(3, 'guest order confirmed with the review pending and cash on delivery uncollected');

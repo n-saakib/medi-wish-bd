@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,18 +45,26 @@ import static org.mockito.Mockito.when;
  * rows with one shared time before re-reading. Ticket 41 U-B3: retry, returned and the staff failed attempt lock first,
  * refuse with nothing written, and otherwise write the status, an assignment row only when a retry changes the
  * assignee, one status change and one outbox row at one time; none touches the dispatched snapshot, money or stock.
- * Ticket 38 U-B5: the support cancellation is allowed from Placed, Confirmed and Ready whatever the cutoff (never read),
- * refused from the other five statuses or at another version with nothing written, stores the reason as the note and
- * writes one {@code ORDER_CANCELLED} row at one time.
+ * Ticket 42 U-B3: the Cash to record filter is passed through; record and void follow the check order of C7 (lock,
+ * active collection in a later statement, stale, then the time bounds and the note rule against the one {@code now}
+ * stored as the record time), write nothing on refusal, and otherwise write one row or the void columns and the
+ * version bump only. Ticket 38 U-B5: the support cancellation is allowed from Placed, Confirmed and Ready whatever the
+ * cutoff (never read), refused from the other five statuses or at another version with nothing written, stores the
+ * reason as the note and writes one {@code ORDER_CANCELLED} row at one time.
  */
 class StaffOrderServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-08T05:10:02.000001789Z");
     private static final Instant STORED = Instant.parse("2026-12-08T05:10:02.000001Z");
+    /** Ticket 42: the pickup time of a Delivered Order and its payable total (the stubbed summary total). */
+    private static final Instant PICKUP = Instant.parse("2026-12-08T04:05:42.5Z");
+    private static final BigDecimal PAYABLE = new BigDecimal("67.25");
     private final UUID id = UUID.randomUUID();
     private final UUID actor = UUID.randomUUID();
     private final StaffOrderRepository orders = mock(StaffOrderRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final StaffOrderService service = new StaffOrderService(orders, users, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CodCollectionRepository collections = mock(CodCollectionRepository.class);
+    private final StaffOrderService service = new StaffOrderService(orders, collections, users,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @AfterEach
     void clearMdc() {
@@ -67,49 +76,59 @@ class StaffOrderServiceTest {
     void aQueuePageReadsTheCountThenThePage() {
         var item = StaffOrderViews.QueueItem.of(id, "MW-7K3Q-92XD", STORED, true, "PLACED", ReviewState.NOT_REQUIRED,
                 "COD", new BigDecimal("67.25"));
-        when(orders.count("PLACED", false, false)).thenReturn(23L);
-        when(orders.page("PLACED", false, false, 20L, 20)).thenReturn(List.of(item));
+        when(orders.count("PLACED", false, false, false)).thenReturn(23L);
+        when(orders.page("PLACED", false, false, false, 20L, 20)).thenReturn(List.of(item));
 
-        assertThat(service.queue("PLACED", false, false, 1))
+        assertThat(service.queue("PLACED", false, false, false, 1))
                 .isEqualTo(new StaffOrderViews.QueuePage(List.of(item), 1, 20, 23));
-        verify(orders).count("PLACED", false, false);
-        verify(orders).page("PLACED", false, false, 20L, 20);
+        verify(orders).count("PLACED", false, false, false);
+        verify(orders).page("PLACED", false, false, false, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B3
     @Test
     void theReviewQueuePassesTheReviewFilter() {
-        when(orders.count(null, true, false)).thenReturn(1L);
-        when(orders.page(null, true, false, 0L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, true, false, 0).totalItems()).isEqualTo(1);
-        verify(orders).count(null, true, false);
-        verify(orders).page(null, true, false, 0L, 20);
+        when(orders.count(null, true, false, false)).thenReturn(1L);
+        when(orders.page(null, true, false, false, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, true, false, false, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, true, false, false);
+        verify(orders).page(null, true, false, false, 0L, 20);
         verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 42 U-B3 (D14)
+    @Test
+    void theCashToRecordQueuePassesTheCollectionFilter() {
+        when(orders.count(null, false, true, false)).thenReturn(1L);
+        when(orders.page(null, false, true, false, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, true, false, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, false, true, false);
+        verify(orders).page(null, false, true, false, 0L, 20);
     }
 
     // Ticket 52 U1
     @Test
     void theFailedMessagesQueuePassesItsFilter() {
-        when(orders.count(null, false, true)).thenReturn(21L);
-        when(orders.page(null, false, true, 20L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, false, true, 1).totalItems()).isEqualTo(21);
-        verify(orders).count(null, false, true);
-        verify(orders).page(null, false, true, 20L, 20);
+        when(orders.count(null, false, false, true)).thenReturn(21L);
+        when(orders.page(null, false, false, true, 20L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, false, true, 1).totalItems()).isEqualTo(21);
+        verify(orders).count(null, false, false, true);
+        verify(orders).page(null, false, false, true, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B2
     @Test
     void aPagePastTheEndSkipsThePageQueryAndTheLastPageDoesNotOverflow() {
-        when(orders.count(null, false, false)).thenReturn(20L);
-        assertThat(service.queue(null, false, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
-        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyLong(), anyInt());
+        when(orders.count(null, false, false, false)).thenReturn(20L);
+        assertThat(service.queue(null, false, false, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
+        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyBoolean(), anyLong(), anyInt());
 
-        when(orders.count("CONFIRMED", false, false)).thenReturn(20_000_000_000L);
-        when(orders.page("CONFIRMED", false, false, 19_999_999_980L, 20)).thenReturn(List.of());
-        assertThat(service.queue("CONFIRMED", false, false, 999_999_999).page()).isEqualTo(999_999_999);
-        verify(orders).page("CONFIRMED", false, false, 19_999_999_980L, 20);
+        when(orders.count("CONFIRMED", false, false, false)).thenReturn(20_000_000_000L);
+        when(orders.page("CONFIRMED", false, false, false, 19_999_999_980L, 20)).thenReturn(List.of());
+        assertThat(service.queue("CONFIRMED", false, false, false, 999_999_999).page()).isEqualTo(999_999_999);
+        verify(orders).page("CONFIRMED", false, false, false, 19_999_999_980L, 20);
     }
 
     // U-B2
@@ -564,6 +583,149 @@ class StaffOrderServiceTest {
         assertThatThrownBy(() -> service.retry(id, 8, person, actor)).isInstanceOf(StaleUpdateException.class);
         assertThatThrownBy(() -> service.recordFailed(id, 7, "Note", actor)).isInstanceOf(StaleUpdateException.class);
         verifyNoMoreInteractions(users);
+    }
+
+    // Ticket 42 U-B3 (C7, D9, D17): record writes one row and the version bump at one instant, nothing else
+    @Test
+    void aRecordWritesOneCollectionRowAndTheVersionBumpThenRereads() {
+        MDC.put("requestId", "req-42");
+        lockForCollection("DELIVERED", 12, null);
+        stubDetail(13, "DELIVERED");
+        Instant at = PICKUP.plusSeconds(600);
+
+        var detail = service.recordCollection(id, 12, new BigDecimal("67.25"), at, null, actor);
+
+        assertThat(detail.status()).isEqualTo("DELIVERED");
+        InOrder order = inOrder(orders, collections);
+        order.verify(orders).lockForCollection(id);
+        order.verify(collections).active(id);
+        order.verify(orders).bumpVersion(id);
+        order.verify(collections).insert(any(UUID.class), eq(id), eq(new BigDecimal("67.25")), eq(at), isNull(),
+                eq(13L), eq(actor), eq(STORED), eq("req-42"));
+        order.verify(orders).header(id);
+        order.verify(collections).list(id);
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+        verify(orders, never()).markDelivered(any());
+        verify(collections, never()).voidActive(any(), anyLong(), any(), any(), any());
+        verifyNoMoreInteractions(users);
+    }
+
+    // Ticket 42 U-B3 (D3, D4, C7): stale or wrong state beats every time and note refusal; nothing is written
+    @Test
+    void aStaleRecordIsRefusedBeforeTheTimeAndNoteRulesAndWritesNothing() {
+        Instant future = NOW.plusSeconds(60);
+        Instant early = PICKUP.minusSeconds(120);
+        var differs = new BigDecimal("60.00");
+        lockForCollection("DELIVERED", 12, null);
+        for (long stale : new long[] {11, 13}) {
+            assertRecordRefused(stale, differs, future, StaleUpdateException.class);
+            assertRecordRefused(stale, differs, early, StaleUpdateException.class);
+        }
+        lockForCollection("DELIVERED", 12, new BigDecimal("67.25"));
+        assertRecordRefused(12, PAYABLE, PICKUP, StaleUpdateException.class);
+        for (String status : new String[] {"PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY",
+                "FAILED_DELIVERY", "RETURNED", "CANCELLED"}) {
+            Instant dispatched = status.equals("PLACED") || status.equals("CONFIRMED") ? null : PICKUP;
+            when(orders.lockForCollection(id)).thenReturn(Optional.of(
+                    new StaffOrderRepository.CollectionLock(status, 12, dispatched, PAYABLE)));
+            when(collections.active(id)).thenReturn(null);
+            assertRecordRefused(12, differs, future, StaleUpdateException.class);
+        }
+        verifyNothingWritten();
+    }
+
+    // Ticket 42 U-B3 (D6, D7, OD3, OD5): time bounds and the note rule after the lock, against the one now
+    @Test
+    void theTimeBoundsAndTheNoteRuleAreCheckedAfterTheLockAndWriteNothing() {
+        lockForCollection("DELIVERED", 12, null);
+        Instant floor = PICKUP.truncatedTo(ChronoUnit.MINUTES);
+        assertRecordRefused(12, PAYABLE, floor.minusNanos(1000), InvalidRequestException.class);
+        assertRecordRefused(12, PAYABLE, STORED.plusNanos(1000), InvalidRequestException.class);
+        for (String sent : new String[] {"67.24", "67.26", "672.50"}) {
+            assertRecordRefused(12, new BigDecimal(sent), PICKUP, InvalidRequestException.class);
+        }
+        verifyNothingWritten();
+
+        stubDetail(13, "DELIVERED");
+        service.recordCollection(id, 12, new BigDecimal("67.25"), floor, null, actor);
+        service.recordCollection(id, 12, new BigDecimal("67.250"), STORED, null, actor);
+        service.recordCollection(id, 12, new BigDecimal("60.00"), STORED, "Short by 7.25", actor);
+        verify(collections, times(3)).insert(any(UUID.class), eq(id), any(), any(), any(), eq(13L), eq(actor),
+                eq(STORED), isNull());
+    }
+
+    // Ticket 42 U-B3 (D8, OD6): void sets the void columns once with version + 1; refusals write nothing
+    @Test
+    void aVoidSetsTheVoidColumnsAndBumpsTheVersionOrIsStale() {
+        lockForCollection("DELIVERED", 13, null);
+        assertThatThrownBy(() -> service.voidCollection(id, 13, "Reason", actor))
+                .isInstanceOf(StaleUpdateException.class);
+        lockForCollection("DELIVERED", 13, new BigDecimal("67.25"));
+        for (long stale : new long[] {12, 14}) {
+            assertThatThrownBy(() -> service.voidCollection(id, stale, "Reason", actor))
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        verifyNothingWritten();
+
+        stubDetail(14, "DELIVERED");
+        service.voidCollection(id, 13, "Typed the wrong amount.", actor);
+        InOrder order = inOrder(orders, collections);
+        order.verify(orders).lockForCollection(id);
+        order.verify(collections).active(id);
+        order.verify(orders).bumpVersion(id);
+        order.verify(collections).voidActive(id, 14L, actor, STORED, "Typed the wrong amount.");
+        order.verify(orders).header(id);
+        verify(collections, never()).insert(any(), any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+    }
+
+    // Ticket 42 U-B3 (K5): after a void no collection is active, so a new record is accepted
+    @Test
+    void aRecordAfterAVoidIsAccepted() {
+        lockForCollection("DELIVERED", 14, null);
+        stubDetail(15, "DELIVERED");
+        service.recordCollection(id, 14, new BigDecimal("71.25"), PICKUP, "Customer gave 71.25", actor);
+        verify(collections).insert(any(UUID.class), eq(id), eq(new BigDecimal("71.25")), eq(PICKUP),
+                eq("Customer gave 71.25"), eq(15L), eq(actor), eq(STORED), isNull());
+    }
+
+    // Ticket 42 U-B3: an unknown Order is not found before the active collection is read
+    @Test
+    void anUnknownOrderIsNotFoundForBothCommands() {
+        when(orders.lockForCollection(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.recordCollection(id, 0, PAYABLE, PICKUP, null, actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.voidCollection(id, 0, "Reason", actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        verifyNoMoreInteractions(collections);
+        verify(orders, never()).bumpVersion(any());
+    }
+
+    // Ticket 42 D18: the collection lock's text form holds the status and version, never the payable total
+    @Test
+    void theCollectionLockTextFormHoldsNoAmount() {
+        var lock = new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP, PAYABLE);
+        assertThat(lock.toString()).isEqualTo("CollectionLock[status=DELIVERED, version=12]")
+                .doesNotContain("67.25", "67");
+    }
+
+    private void lockForCollection(String status, long version, BigDecimal active) {
+        when(orders.lockForCollection(id))
+                .thenReturn(Optional.of(new StaffOrderRepository.CollectionLock(status, version, PICKUP, PAYABLE)));
+        when(collections.active(id)).thenReturn(active);
+    }
+
+    private void assertRecordRefused(long version, BigDecimal amount, Instant at,
+                                     Class<? extends RuntimeException> refusal) {
+        assertThatThrownBy(() -> service.recordCollection(id, version, amount, at, null, actor)).isInstanceOf(refusal);
+    }
+
+    private void verifyNothingWritten() {
+        verify(orders, never()).bumpVersion(any());
+        verify(collections, never()).insert(any(), any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(collections, never()).voidActive(any(), anyLong(), any(), any(), any());
+        verify(orders, never()).header(any());
     }
 
     private void lockAssigned(String status, long version, UUID assignee) {

@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 34 IT-34-01..03 on real PostgreSQL with Orders placed over HTTP. Staff read every guest and account Order by
  * status in pages of 20 (C1) and a detail built from the stored snapshot (C2); a confirm moves {@code PLACED} to
  * {@code CONFIRMED} once, with one audit row and an {@code ORDER_CONFIRMED} outbox row only for an account with an
- * email (C4); refused confirms write nothing (C5, C7); snapshots, review and payment stay as placed (C8, C9);
+ * email (C4); refused confirms write nothing (C5, C7); snapshots, review and payment stay as placed (C8, C9; Ticket
+ * 42 widens payment, which stays not collected);
  * malformed input is bounded (C14); a closing owner's Order is still confirmed (4.5). Two concurrent confirms make one
  * transition and one email, also across a restart (C6, C12).
  */
@@ -123,7 +124,7 @@ class StaffOrderIT {
         assertThat(shown).containsEntry("id", id).containsEntry("trackingNumber", tracking).containsEntry("version", 0)
                 .containsEntry("orderType", "GUEST").containsEntry("status", "PLACED")
                 .containsEntry("review", "PENDING")
-                .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"))
+                .containsEntry("payment", notCollected(object(answer.get("summary")).get("total")))
                 .containsEntry("guestAccess", Map.of("credentialVersion", 1))
                 .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", answer.get("summary"))
                 .containsEntry("delivery", address)
@@ -144,7 +145,7 @@ class StaffOrderIT {
         });
         assertThat(confirmed).containsEntry("version", 1).containsEntry("status", "CONFIRMED")
                 .containsEntry("review", "PENDING").containsEntry("guestAccess", Map.of("credentialVersion", 1))
-                .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"))
+                .containsEntry("payment", notCollected(object(answer.get("summary")).get("total")))
                 .containsEntry("history", List.of(entry("PLACED", (String) answer.get("placedAt"), null),
                         entry("CONFIRMED", (String) audit.getFirst().get("at"), moderator.username())));
         var unchanged = new LinkedHashMap<>(confirmed);
@@ -431,6 +432,12 @@ class StaffOrderIT {
         return body;
     }
 
+    /** Ticket 42 C4: the {@code payment} of an Order with no recorded collection and the payable {@code total}. */
+    static Map<String, Object> notCollected(Object total) {
+        return Map.of("method", "COD", "state", "NOT_COLLECTED", "payable", total, "collected", "0.00",
+                "excess", "0.00", "collections", List.of());
+    }
+
     /** A {@code 200} detail: exactly the contract keys at every level. */
     static Map<String, Object> detail(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("detail status").isEqualTo(200);
@@ -454,7 +461,15 @@ class StaffOrderIT {
             assertThat(object(body.get("guestAccess")).get("credentialVersion")).isInstanceOf(Integer.class);
         } else assertThat(body.get("guestAccess")).isNull();
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
-        assertThat(object(body.get("payment")).keySet()).containsExactly("method", "state");
+        // Ticket 42 C4: payment carries the payable total, the derived figures and the collection history.
+        var payment = object(body.get("payment"));
+        assertThat(payment.keySet()).containsExactly("method", "state", "payable", "collected", "excess",
+                "collections");
+        assertThat(payment.get("payable")).isEqualTo(object(body.get("summary")).get("total"));
+        for (var entry : items(payment, "collections")) {
+            assertThat(entry.keySet()).containsExactly("amount", "collectedAt", "recordedAt", "actor", "note",
+                    "voidedAt", "voidedBy", "voidReason");
+        }
         for (var line : items(body, "lines")) {
             assertThat(line.keySet()).containsExactly("name", "genericName", "saleUnit", "quantity", "unitPrice",
                     "lineTotal", "requiresReview");

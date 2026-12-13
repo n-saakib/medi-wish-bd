@@ -122,6 +122,7 @@ Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}
 - Both are in `PROTECTED_ROUTES`; the POST is a Bearer command (in `BEARER_COMMAND_ROUTES`, no CSRF) and in the post-authorization body-limit list, so an anonymous oversized post is `401`, not `400`.
 - Any other method, a trailing slash, and every `…/resend`, `…/retry` or `…/replay` path stays deny-by-default.
 
+Ticket 42: the new `STAFF_ORDER_COLLECTION` matcher (`POST /api/staff/orders/{orderId}/collection` and `…/collection/void`) is protected, a Bearer command without CSRF, body-limited after authorization and `hasRole("MODERATOR")` (Moderator and Admin; a DeliveryPerson is `403`, AC4). Other methods and a trailing slash stay outside every matcher.
 Ticket 38:
 
 - `ADMIN_STORE_SETTINGS_READ` and `_COMMAND` match both settings paths (guest password email and `cancellation-cutoff`), so the cutoff is Admin only, Bearer, CSRF-exempt, with the body limit after authorization.

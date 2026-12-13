@@ -545,9 +545,18 @@ Changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`);
 - The follow-up `UPDATE` writes only the two columns, never the delivery state, attempts, schedule or `updated_at`. Additive only; rollback is a forward fix.
 - Occurrence stability assumes a non-decreasing application clock (D12): an event written with an earlier `created_at` than an existing same-type event would renumber the later ones; equal timestamps are ordered by `id` in both the read and the `UPDATE`, which an integration test pins.
 
+## Ticket 42 COD collections
+
+Changeset `042-cod-collections` (appended after Ticket 52's `052-notification-follow-up`, which follows `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `cod_collections`: Order FK, `amount NUMERIC(13,2) > 0`, `collected_at ≤ recorded_at`, optional non-blank `note`, `order_version > 0` (unique per Order), recorder and voider `ON DELETE SET NULL` (rows outlive account closure as transaction evidence), `request_id`, and the void columns `voided_at`, `voided_by_user_id`, `void_reason`, `void_order_version`, set together with a non-blank reason and a later version (`ck_cod_collections_void`).
+- Indexes: `uk_cod_collections_active (order_id) WHERE voided_at IS NULL` (at most one active collection; serves the detail, the C8 read and the Cash to record `NOT EXISTS`), `uk_cod_collections_version (order_id, order_version)` (the detail's order).
+- The note-when-the-amount-differs rule (OD5) is application-level: payable lives on `orders`. No change to `orders`, `outbox_events` or any earlier CHECK. Rollback is a forward fix.
+
+C8 read seam (for Tickets 35, 49 and 50): collected = the active row's `amount` or 0, read after the Order row lock `FOR UPDATE` (every collection writer holds it); refundable excess = `max(0, collected − orders.original_total)`; Paid = `DELIVERED` with an active collection; collections in a period count active rows by `collected_at` (Asia/Dhaka days), never voided ones.
 ## Ticket 38 cancellation cutoff
 
-Changeset `038-cancel-policy` (appended after `052-notification-follow-up`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+Changeset `038-cancel-policy` (appended last, after Ticket 42's `042-cod-collections`, which rewrites none of the checks 038 replaces); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
 
 - `store_settings.cancellation_cutoff VARCHAR(24) NOT NULL DEFAULT 'READY_FOR_DELIVERY'` with `ck_store_settings_cancellation_cutoff` (`CONFIRMED`, `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY`). The existing row takes the default.
 - `cancellation_cutoff_changes`: one audit row per actual change (`old_cutoff`, `new_cutoff`, `actor_user_id` FK to `users` `ON DELETE SET NULL`, `occurred_at`, `request_id`), with value checks and `old <> new`; `ix_cancellation_cutoff_changes_occurred (occurred_at DESC, id DESC)` serves the newest-20 read. Changing the cutoff writes no Order, status change or outbox row.

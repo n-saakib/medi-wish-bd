@@ -368,7 +368,7 @@ class GuestPasswordEmailIT {
     @DisplayName("C8 the changeset applies empty and as an upgrade, and its CHECKs hold; old placements replay")
     void theChangesetAppliesAndItsChecksHold() throws Exception {
         try (var db = TestDatabase.create()) {
-            migrate(db, true);
+            migrate(db, Upto.BEFORE_CHANGESET);
             assertThat(columns(db, TABLE)).as("no table before the changeset").isEmpty();
             UUID customer = seedCustomer(db, "upgrade." + PublicCatalogIT.token() + "@example.test");
             String guestTracking;
@@ -381,15 +381,15 @@ class GuestPasswordEmailIT {
             var before = new HashMap<String, List<String>>();
             for (String table : tables) before.put(table, rows(db, table));
 
-            migrate(db, false);
+            migrate(db, Upto.THROUGH_CHANGESET);
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
             assertThat(db.single("SELECT count(*) FROM orders WHERE guest_email IS NOT NULL", Long.class)).isZero();
-            // Ticket 32's own columns: later changesets (038's cancellation_cutoff) may add columns to the row.
-            assertThat(db.query("SELECT ROW(id, guest_password_email_enabled, updated_at, updated_by)::text "
-                    + "FROM store_settings", r -> r.getString(1))).containsExactly("(1,f,,)");
+            assertThat(db.query("SELECT r::text FROM store_settings r", r -> r.getString(1)))
+                    .containsExactly("(1,f,,)");
             assertThat(db.single("SELECT count(*) FROM " + TABLE, Long.class)).isZero();
+            migrate(db, Upto.ALL);
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
-            migrate(db, false);
+            migrate(db, Upto.ALL);
             assertThat(db.single("SELECT count(*) FROM databasechangelog", Long.class)).as("a rerun is a no-op")
                     .isEqualTo(applied);
 
@@ -555,28 +555,32 @@ class GuestPasswordEmailIT {
                 r -> r.getString(1), db.schema(), table);
     }
 
-    /**
-     * Every row as text, without the {@code guest_email} the changeset adds as null and Ticket 37's
-     * {@code contents_revision} (changeset 037 adds it as 1).
-     */
+    /** Every row as text, without the {@code guest_email} the changeset adds as null. */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision')::text FROM " + table + " r ORDER BY 1",
+        return db.query("SELECT (to_jsonb(r) - 'guest_email')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 
-    /** As {@code GuestPasswordRegenerationIT}: {@code beforeChangeset} stops just before 032 by its own id. */
-    private static void migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
+    /** How far {@link #migrate} applies the changelog, relative to 032 found by its own id. */
+    private enum Upto { BEFORE_CHANGESET, THROUGH_CHANGESET, ALL }
+
+    /**
+     * As {@code GuestPasswordRegenerationIT}, but the upgrade comparison stops right after 032, so later changesets
+     * that add their own {@code orders} columns (037, 040) do not change what 032 promises about existing rows.
+     */
+    private static void migrate(TestDatabase db, Upto upto) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
             var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
             target.setDefaultSchemaName(db.schema());
             target.setLiquibaseSchemaName(db.schema());
             try (var migrations = new Liquibase("db/changelog/db.changelog-master.yaml", resources, target)) {
-                if (beforeChangeset) {
-                    var changes = migrations.getDatabaseChangeLog().getChangeSets();
+                if (upto != Upto.ALL) {
+                    var changes = migrations.listUnrunChangeSets(new Contexts(), new LabelExpression());
                     int index = 0;
                     while (index < changes.size() && !changes.get(index).getId().equals(CHANGESET)) index++;
                     assertThat(index).isLessThan(changes.size());
-                    migrations.update(index, new Contexts(), new LabelExpression());
+                    int count = upto == Upto.BEFORE_CHANGESET ? index : index + 1;
+                    migrations.update(count, new Contexts(), new LabelExpression());
                 } else migrations.update(new Contexts(), new LabelExpression());
             }
         }

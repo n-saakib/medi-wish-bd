@@ -1,0 +1,141 @@
+{
+  "staffDetailDelivered": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a20",
+    "trackingNumber": "MW-3N7A-91KE",
+    "version": 12,
+    "orderType": "ACCOUNT",
+    "status": "DELIVERED",
+    "review": "NOT_REQUIRED",
+    "payment": {
+      "method": "COD",
+      "state": "NOT_COLLECTED",
+      "payable": "316.00",
+      "collected": "0.00",
+      "excess": "0.00",
+      "collections": []
+    },
+    "placedAt": "2026-12-09T04:42:10.123456Z",
+    "lines": [
+      {
+        "name": "Amoxil-D 500",
+        "genericName": "Amoxicillin",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2,
+        "unitPrice": "149.00",
+        "lineTotal": "298.00",
+        "requiresReview": false
+      }
+    ],
+    "summary": {
+      "items": "298.00",
+      "saving": "0.00",
+      "deliveryFee": "18.00",
+      "total": "316.00"
+    },
+    "delivery": {
+      "recipientName": "Selina Rahman",
+      "mobile": "01711111111",
+      "addressLine": "12 College Road",
+      "city": "Narayanganj"
+    },
+    "history": [
+      {
+        "status": "PLACED",
+        "at": "2026-12-09T04:42:10.123456Z",
+        "actor": null,
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "CONFIRMED",
+        "at": "2026-12-09T05:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "READY_FOR_DELIVERY",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T06:00:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "DELIVERED",
+        "at": "2026-12-10T08:15:30.000001Z",
+        "actor": "dp.rafiq",
+        "note": null,
+        "byCustomer": false
+      }
+    ],
+    "reviews": [],
+    "deliveryPerson": {
+      "username": "dp.rafiq",
+      "eligible": true
+    },
+    "assignments": [
+      {
+        "deliveryPerson": "dp.rafiq",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m"
+      }
+    ],
+    "guestAccess": null
+  },
+  "paymentNotCollected": {
+    "method": "COD",
+    "state": "NOT_COLLECTED",
+    "payable": "316.00",
+    "collected": "0.00",
+    "excess": "0.00",
+    "collections": []
+  },
+  "paymentCollectedAfterVoid": {
+    "method": "COD",
+    "state": "COLLECTED",
+    "payable": "316.00",
+    "collected": "320.00",
+    "excess": "4.00",
+    "collections": [
+      {
+        "amount": "3160.00",
+        "collectedAt": "2026-12-10T08:15:00Z",
+        "recordedAt": "2026-12-10T11:02:10.000001Z",
+        "actor": "moderator.m",
+        "note": "Customer paid in full.",
+        "voidedAt": "2026-12-10T11:05:00.000001Z",
+        "voidedBy": "admin.x",
+        "voidReason": "Typed 3160 instead of 316."
+      },
+      {
+        "amount": "320.00",
+        "collectedAt": "2026-12-10T08:15:00Z",
+        "recordedAt": "2026-12-10T11:06:00.000001Z",
+        "actor": "admin.x",
+        "note": "Customer gave Tk 320, no change returned.",
+        "voidedAt": null,
+        "voidedBy": null,
+        "voidReason": null
+      }
+    ]
+  },
+  "commandBodies": {
+    "record": {
+      "version": 12,
+      "amount": "316.00",
+      "collectedAt": "2026-12-10T08:15:00Z",
+      "note": null
+    },
+    "void": {
+      "version": 13,
+      "reason": "Typed 3160 instead of 316."
+    }
+  }
+}

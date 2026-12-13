@@ -13,7 +13,7 @@ import {
 import { moneyFingerprint, plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { expectSame } from './orderHistorySupport';
 import {
-  expectStaffDetailResponse, expectStaffError, expectStaleAnswer, findInQueue, orderEventCounts, orderVersion,
+  expectPayment, expectStaffDetailResponse, expectStaffError, expectStaleAnswer, findInQueue, orderEventCounts, orderVersion,
   staffOrdersApi, statusEvents, storedOrderOf,
 } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
@@ -127,7 +127,7 @@ test.describe('API-41-01 outcome shapes', () => {
             ['READY_FOR_DELIVERY', mod.user.username, null], ['OUT_FOR_DELIVERY', d1.user.username, null],
             ['FAILED_DELIVERY', d1.user.username, firstNote], ['OUT_FOR_DELIVERY', mod.user.username, null],
             ['FAILED_DELIVERY', d1.user.username, secondNote], ['RETURNED', adm.user.username, null]]);
-        expect(detail.payment, 'no payment state change').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+        expectPayment(detail.payment, detail.summary.total);
         expect(orderEventCounts(p2.trackingNumber).ORDER_RETURNED, 'one returned notice').toBe(1);
         expectSame(moneyFingerprint(p2.trackingNumber), money, 'the accepted money is unchanged');
         expectSame(catalogFingerprint(p2.trackingNumber), catalog, 'the catalog is unchanged');

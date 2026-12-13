@@ -25,4 +25,10 @@ Ticket 52:
 
 - `GET /api/staff/orders?messages=FAILED[&page=n]` lists the Orders with an open failed or uncertain customer message, in the unchanged `QueuePage` shape. The per-Order messages and the follow-up are in [`StaffCustomerMessagesController`](../notification/StaffCustomerMessagesController.java.md), which, with Ticket 41's three commands, brings the `/api/staff/orders` handler inventory to fourteen routes.
 
+Ticket 42 (OD1, OD6, OD9):
+
+- The queue passes the `collection=DUE` filter (Cash to record) to the service.
+- `POST /api/staff/orders/{orderId}/collection` (`{"version", "amount", "collectedAt", "note"}`) and `POST …/collection/void` (`{"version", "reason"}`), JSON only: parse the Order id first (malformed is the same `404`), then the body with `StaffOrderRequests.collection` or `voidCollection`, then call `recordCollection` or `voidCollection`; each answers `200` with the staff detail. A bad body is `400` before the service; refusals are `409 STALE_UPDATE`, the Ticket 34 `404`, or `400` for a time or note refused after the lock. The `/api/staff/orders` handler inventory is sixteen routes with Ticket 52's two, seventeen with Ticket 38's cancel.
+- With both tickets the queue passes `status`, `reviewPending`, `collectionDue`, `failedMessages` and `page`.
+
 Ticket 38: `POST /api/staff/orders/{orderId}/cancel` (`consumes` JSON): malformed id `404`, then the body (`400`), then `StaffOrderService.cancel`; `200` with the staff `OrderDetail`.

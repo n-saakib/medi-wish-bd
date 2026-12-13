@@ -34,4 +34,12 @@ Ticket 52:
 
 - `queue(status, reviewPending, failedMessages, page)` passes the failed-messages filter to the count and page in the same `REPEATABLE_READ` snapshot; past the end still skips the page query.
 
+Ticket 42 (C7):
+
+- The constructor takes `CodCollectionRepository`; `queue(status, reviewPending, collectionDue, failedMessages, page)` passes the Cash to record filter (Ticket 52's flag follows it).
+- `recordCollection(orderId, version, amount, collectedAt, note, actor)`: lock (`lockForCollection`, `404` when absent), read the active collection in a later statement, `CodCollectionRules.record` (`409` unless Delivered, at the version, with nothing active), take one `now` truncated to microseconds, then `timeAllowed` (pickup minute ≤ time ≤ now) and `noteAllowed` (note required when the amount differs from the payable total, OD5) → `400 INVALID_REQUEST`. Only then bump the version and insert one `cod_collections` row (version + 1, actor, `recorded_at = now`, request id). No status change, outbox row, stock or money table is touched.
+- `voidCollection(orderId, version, reason, actor)`: lock, active read, `voidable` (`409` unless at the version with an active collection), one `now`, version bump, then the void columns on the active row (`void_order_version = version + 1`).
+- `read` adds the collection list, so the detail costs six statements; the payment figures come from the summary total and the active entry.
+
+Covered by `StaffOrderServiceTest`, `CodCollectionRulesTest` and the `CodCollection*IT` classes.
 Ticket 38 `cancel(orderId, version, reason, actorId)` (plan D4, D10, D11): one `READ_COMMITTED` transaction. A null or blank reason throws the bounded `InvalidRequestException` (`400`) before any read (the controller already refuses it with `400`; the database allows a null note on `CANCELLED`). `lockForReview` (absent `404`), then `CancellationRules.support` refuses a wrong version or a status other than Placed, Confirmed or Ready with `409`; the cutoff is never read. Otherwise `markCancelled`, one status change with the actor and the reason as `note`, and one `ORDER_CANCELLED` outbox row at one instant; the assignee of a Ready Order stays (D15). Re-reads the staff detail. The reason is never logged.

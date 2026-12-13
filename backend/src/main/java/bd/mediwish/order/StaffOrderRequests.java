@@ -4,6 +4,10 @@ import bd.mediwish.auth.InvalidRequestException;
 import org.springframework.util.MultiValueMap;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -14,16 +18,24 @@ import java.util.regex.Pattern;
  * 37 adds the queue's {@code review} filter and the approve and reject bodies; Ticket 40 the {@code READY_FOR_DELIVERY}
  * filter and the ready and assignment body; Ticket 41 the {@code FAILED_DELIVERY} filter, the retry body (as ready), the
  * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note});
+ * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
  * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
-    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "messages", "page");
+    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "collection", "messages", "page");
     private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
             DispatchRules.FAILED);
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
     private static final Set<String> DISPATCH_KEYS = Set.of("version", "deliveryPersonId");
     private static final Set<String> FAILED_KEYS = Set.of("version", "note");
+    private static final Set<String> COLLECTION_KEYS = Set.of("version", "amount", "collectedAt", "note");
+    private static final Set<String> VOID_KEYS = Set.of("version", "reason");
+    /** Ticket 42 C2: canonical digits, at most 11 before and 2 after the point (the {@code NUMERIC(13,2)} column). */
+    private static final Pattern AMOUNT = Pattern.compile("(0|[1-9][0-9]{0,10})(\\.[0-9]{1,2})?");
+    /** Ticket 42 C2: UTC only, hours 00 to 23, minutes and seconds 00 to 59, at most 6 fraction digits. */
+    private static final Pattern INSTANT = Pattern.compile(
+            "[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?Z");
     private static final Pattern USER_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_REASON = 500;
@@ -33,10 +45,11 @@ final class StaffOrderRequests {
     private StaffOrderRequests() {}
 
     /**
-     * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue instead, and
-     * {@code failedMessages} (Ticket 52) the Orders with an open failed customer message.
+     * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue, (Ticket 42)
+     * {@code collectionDue} the Cash to record queue and {@code failedMessages} (Ticket 52) the Orders with an open
+     * failed customer message instead.
      */
-    record Queue(String status, boolean reviewPending, boolean failedMessages, int page) {}
+    record Queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages, int page) {}
 
     /** {@code reason} is staff-entered text sent to the customer; it never appears in the text form. */
     record Reject(long version, String reason) {
@@ -61,10 +74,30 @@ final class StaffOrderRequests {
     }
 
     /**
-     * Only {@code status} ({@code PLACED}, {@code CONFIRMED}, {@code READY_FOR_DELIVERY} or {@code FAILED_DELIVERY};
-     * absent means all) or {@code review} (only {@code PENDING}, the Review queue) or {@code messages} (only
-     * {@code FAILED}, Ticket 52), at most one of the three, and {@code page} (0-based, absent means 0). Any other key or
-     * value, a repeated or empty value, or a non-canonical number is 400.
+     * Ticket 42 record body; the amount, time and note never appear in the text form (D18).
+     * {@code note} is {@code null} or stripped; whether it may be {@code null} needs the payable total (OD5).
+     */
+    record Collection(long version, BigDecimal amount, Instant collectedAt, String note) {
+        @Override
+        public String toString() {
+            return "Collection[version=" + version + "]";
+        }
+    }
+
+    /** Ticket 42 void body; the reason never appears in the text form (D18). */
+    record VoidCollection(long version, String reason) {
+        @Override
+        public String toString() {
+            return "VoidCollection[version=" + version + "]";
+        }
+    }
+
+    /**
+     * Only one of {@code status} ({@code PLACED}, {@code CONFIRMED}, {@code READY_FOR_DELIVERY} or
+     * {@code FAILED_DELIVERY}; absent means all), {@code review} (only {@code PENDING}, the Review queue), (Ticket 42)
+     * {@code collection} (only {@code DUE}, the Cash to record queue) and (Ticket 52) {@code messages} (only
+     * {@code FAILED}), and {@code page} (0-based, absent means 0).
+     * Any other key or value, two filters, a repeated or empty value, or a non-canonical number is 400.
      */
     static Queue queue(MultiValueMap<String, String> query) {
         if (!QUEUE_KEYS.containsAll(query.keySet())) throw new InvalidRequestException();
@@ -72,12 +105,16 @@ final class StaffOrderRequests {
         if (status != null && !STATUSES.contains(status)) throw new InvalidRequestException();
         String review = single(query, "review");
         if (review != null && (!"PENDING".equals(review) || status != null)) throw new InvalidRequestException();
+        String collection = single(query, "collection");
+        if (collection != null && (!"DUE".equals(collection) || status != null || review != null))
+            throw new InvalidRequestException();
         String messages = single(query, "messages");
-        if (messages != null && (!"FAILED".equals(messages) || status != null || review != null))
+        if (messages != null && (!"FAILED".equals(messages) || status != null || review != null || collection != null))
             throw new InvalidRequestException();
         String page = single(query, "page");
         if (page != null && !PAGE.matcher(page).matches()) throw new InvalidRequestException();
-        return new Queue(status, review != null, messages != null, page == null ? 0 : Integer.parseInt(page));
+        return new Queue(status, review != null, collection != null, messages != null,
+                page == null ? 0 : Integer.parseInt(page));
     }
 
     /** As Ticket 33: a lower-case canonical UUID; anything else answers like an unknown Order. */
@@ -119,6 +156,29 @@ final class StaffOrderRequests {
         return new Failed(version(body.get("version")), note(body.get("note")));
     }
 
+    /**
+     * Ticket 42 C2: exactly {@code version} (as confirm), {@code amount} (a JSON string of canonical digits with at
+     * most 2 decimals, above zero, returned at scale 2), {@code collectedAt} (a UTC ISO-8601 string with seconds and at
+     * most 6 fraction digits naming a real instant) and {@code note} ({@code null} or free text under {@link #note}).
+     * Anything else is 400. The time bounds and the note rule need the locked Order and are checked by the service.
+     */
+    static Collection collection(JsonNode body) {
+        if (body == null || !body.isObject() || !COLLECTION_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        BigDecimal amount = amount(body.get("amount"));
+        Instant collectedAt = instant(body.get("collectedAt"));
+        JsonNode note = body.get("note");
+        return new Collection(version, amount, collectedAt, note.isNull() ? null : note(note));
+    }
+
+    /** Ticket 42 C3: exactly {@code version} (as confirm) and a required {@code reason} under {@link #note}. */
+    static VoidCollection voidCollection(JsonNode body) {
+        if (body == null || !body.isObject() || !VOID_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        return new VoidCollection(version(body.get("version")), note(body.get("reason")));
+    }
+
     /** Ticket 41 returned: exactly {@code {"version": n}}, as confirm (no note, OD2). */
     static long returnedVersion(JsonNode body) {
         return confirmVersion(body);
@@ -150,6 +210,22 @@ final class StaffOrderRequests {
         JsonNode person = body.get("deliveryPersonId");
         if (!person.isString() || !USER_ID.matcher(person.asString()).matches()) throw new InvalidRequestException();
         return new Dispatch(version, UUID.fromString(person.asString()));
+    }
+
+    private static BigDecimal amount(JsonNode value) {
+        if (!value.isString() || !AMOUNT.matcher(value.asString()).matches()) throw new InvalidRequestException();
+        BigDecimal amount = new BigDecimal(value.asString()).setScale(2, RoundingMode.UNNECESSARY);
+        if (amount.signum() <= 0) throw new InvalidRequestException();
+        return amount;
+    }
+
+    private static Instant instant(JsonNode value) {
+        if (!value.isString() || !INSTANT.matcher(value.asString()).matches()) throw new InvalidRequestException();
+        try {
+            return Instant.parse(value.asString());
+        } catch (DateTimeParseException e) {
+            throw new InvalidRequestException();
+        }
     }
 
     private static long version(JsonNode value) {

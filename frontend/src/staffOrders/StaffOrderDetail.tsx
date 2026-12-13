@@ -17,6 +17,7 @@ import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
 import { CancelOrderAction, type CancelOutcome } from './CancelOrderAction';
+import { PaymentDetails, RecordCollectionAction, type CollectionOutcome } from './CollectionSection';
 import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from './CustomerMessages';
 import { DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
@@ -24,9 +25,11 @@ import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
 
 /** What the last command left to say; a load or command failure is shown with **Try again** instead. */
 type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
-  | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough' | 'cancelled' | 'cancelWentThrough';
+  | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough' | 'collectionRecorded'
+  | 'collectionVoided' | 'cancelled' | 'cancelWentThrough';
 /** Notices told in the page's polite status region while focus moves to the heading. */
-type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'cancelled';
+type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded'
+  | 'collectionRecorded' | 'collectionVoided' | 'cancelled';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
@@ -59,6 +62,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const review = useTranslations('manualReview');
   const dispatch = useTranslations('dispatch');
   const outcomeCopy = useTranslations('outcome');
+  const collection = useTranslations('collection');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -119,6 +123,15 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
   /** After a delivery command has finished and its dialog closed (Ticket 40 and 41 §10.1). */
   function dispatched(outcome: DispatchOutcome) {
+    setFailure(outcome.failure ?? null);
+    setNotice(outcome.notice ?? null);
+    if (outcome.order) setResult(outcome.order);
+  }
+  /**
+   * After a collection command has finished and its dialog closed (Ticket 42 §8.1): a failure stays in the dialog, except
+   * a failed reload after a `409`, shown with **Try again**.
+   */
+  function collected(outcome: CollectionOutcome) {
     setFailure(outcome.failure ?? null);
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
@@ -223,6 +236,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         {cancellable && <CancelOrderAction order={order} username={username} onStart={dispatchStarted}
           onOutcome={cancelled} />}
       </div>}
+      {order.status === 'DELIVERED' && order.payment.state === 'NOT_COLLECTED' && !reloading
+        && <RecordCollectionAction order={order} username={username} onStart={dispatchStarted} onOutcome={collected} />}
     </div>
     {failureAlert}
     {notice === 'confirmed' && <Alert tone="success">{t('confirmed')}</Alert>}
@@ -234,6 +249,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     <div role="status" className={decided ? 'alert alert-success' : undefined}>
       {decided && <><Icon name="check" /><p>{decided === 'ready' || decided === 'changed' ? dispatch(decided)
         : decided === 'retried' || decided === 'returned' || decided === 'failedRecorded' ? outcomeCopy(decided)
+        : decided === 'collectionRecorded' ? collection('recorded') : decided === 'collectionVoided' ? collection('voided')
         : decided === 'cancelled' ? t('cancelOrder.cancelled') : review(decided)}</p></>}
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
@@ -244,9 +260,11 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
-    <OrderContent order={order} messages={<CustomerMessagesSection messages={messages} summary={messagesSummary} />}
-      dispatch={assignable && <DeliveryPersonCard order={order} username={username}
-      locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />} />
+    <OrderContent order={order} dispatch={assignable && <DeliveryPersonCard order={order} username={username}
+      locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />}
+      payment={<PaymentDetails order={order} username={username} locked={reloading} onStart={dispatchStarted}
+        onOutcome={collected} />}
+      messages={<CustomerMessagesSection messages={messages} summary={messagesSummary} />} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
       credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
@@ -277,7 +295,8 @@ function reviewable(order: Pick<Order, 'status' | 'review'>): boolean {
 
 function politeNotice(notice: Notice): notice is PoliteNotice {
   return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed'
-    || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded' || notice === 'cancelled';
+    || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded' || notice === 'collectionRecorded'
+    || notice === 'collectionVoided' || notice === 'cancelled';
 }
 
 function NotFound() {
@@ -291,10 +310,12 @@ function NotFound() {
 }
 
 /**
- * The Order's lines and totals, then the `dispatch` card (Ticket 40), then its delivery snapshot, payment, customer
- * `messages` (Ticket 52) and history behind closed disclosures (D17).
+ * The Order's lines and totals, then the `dispatch` card (Ticket 40), then its delivery snapshot, the `payment`
+ * disclosure (Ticket 42), customer `messages` (Ticket 52) and history behind closed disclosures (D17).
  */
-function OrderContent({ order, dispatch, messages }: { order: Order; dispatch: ReactNode; messages: ReactNode }) {
+function OrderContent({ order, dispatch, payment, messages }: {
+  order: Order; dispatch: ReactNode; payment: ReactNode; messages: ReactNode;
+}) {
   const t = useTranslations('staffOrders');
   const dispatchCopy = useTranslations('dispatch');
   const currency = useTranslations('storefront')('currency');
@@ -330,10 +351,7 @@ function OrderContent({ order, dispatch, messages }: { order: Order; dispatch: R
         <dt>{t('city')}</dt><dd>{delivery.city}</dd>
       </dl>
     </details>
-    <details className="card card-pad order-more">
-      <summary className="strong">{t('payment')}</summary>
-      <p className="mt-16 mb-0">{t('paymentState')}</p>
-    </details>
+    {payment}
     {messages}
     <details className="card card-pad order-more">
       <summary className="strong">{t('history')}</summary>
