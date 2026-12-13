@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { isUnknownOutcome } from '../lib/checkout';
@@ -20,6 +20,8 @@ type Props<T extends TrackedOrder> = {
   onOrder: (order: T | null) => void;
   /** Moves focus to the Order heading once the button that had it has gone. */
   focusHeading: () => void;
+  /** Renders the Order view with the two parts of the control: `action` for its header and `notices` below it. */
+  children: (slots: { action: ReactNode; notices: ReactNode }) => ReactNode;
 };
 
 /** `order` is undefined when nothing was read, and null when the Order can no longer be reached. */
@@ -27,11 +29,12 @@ type Outcome<T> = { order?: T | null; notice?: 'cancelled' | 'changed'; failure?
 
 /**
  * Ticket 38 §10.2: the cancel control of an Order view, shared by the account detail and the guest view. `SELF_SERVICE`
- * shows **Cancel order** and its confirmation dialog, `SUPPORT` one line pointing to support, `NONE` nothing. No
+ * shows **Cancel order** and its confirmation dialog, `SUPPORT` one line pointing to support, `NONE` nothing. `children`
+ * places the `action` (the button or the line, null for `NONE`) in the Order header and the `notices` below it. No
  * `version` is sent: the API checks the status and the current cutoff itself, so a stale page is refused (`409`). A
  * `409` or an uncertain failure reloads the Order and tells the truth: cancelled, or changed.
  */
-export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOrder, focusHeading }: Props<T>) {
+export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOrder, focusHeading, children }: Props<T>) {
   const t = useTranslations('orders');
   const errors = useTranslations('errors');
   const [open, setOpen] = useState(false);
@@ -39,11 +42,11 @@ export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOr
   const [notice, setNotice] = useState<'cancelled' | 'changed' | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const flight = useRef(false);
-  const action = useRef<HTMLButtonElement>(null);
+  const actionButton = useRef<HTMLButtonElement>(null);
 
   function keep() {
     setOpen(false);
-    action.current?.focus();
+    actionButton.current?.focus();
   }
 
   /** What a failed send leaves to say; the reload decides it for a `409` or a lost answer. */
@@ -83,16 +86,19 @@ export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOr
     }
   }
 
-  return <>
-    {option === 'SELF_SERVICE' && <button ref={action} type="button" className="btn btn-danger-outline btn-sm"
-      onClick={() => setOpen(true)}>{t('cancel.action')}</button>}
-    {option === 'SUPPORT' && <p className="small muted mb-0">{t('cancel.support')}</p>}
+  const action = option === 'SELF_SERVICE'
+    ? <button ref={actionButton} type="button" className="btn btn-danger-outline btn-sm" onClick={() => setOpen(true)}>{t('cancel.action')}</button>
+    : option === 'SUPPORT' ? <p className="small muted mb-0">{t('cancel.support')}</p> : null;
+  const notices = <>
     {/* Mounted with the Order, so the outcome is a text change in a live region screen readers already track. */}
     <div role="status" className={notice === 'cancelled' ? 'alert alert-success' : undefined}>
       {notice === 'cancelled' && <><Icon name="check" /><p>{t('cancel.cancelled')}</p></>}
     </div>
     {notice === 'changed' && <Alert tone="warn" urgent focusOnShow>{t('cancel.changed')}</Alert>}
     {failure && <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>}
+  </>;
+  return <>
+    {children({ action, notices })}
     {open && <CancelDialog busy={busy} onKeep={keep} onConfirm={() => void confirm()} />}
   </>;
 }
@@ -118,7 +124,11 @@ function CancelDialog({ busy, onKeep, onConfirm }: { busy: boolean; onKeep: () =
       if (busy) dialog.showModal(); else onKeep();
     }}>
     <div className="stack">
-      <h2 id={`${id}-title`}>{t('cancel.dialogTitle')}</h2>
+      <div className="row-between">
+        <h2 id={`${id}-title`} className="mb-0">{t('cancel.dialogTitle')}</h2>
+        <button type="button" className="icon-btn" aria-label={t('cancel.close')} disabled={busy} onClick={onKeep}>
+          <Icon name="x" /></button>
+      </div>
       <p id={`${id}-body`} className="mb-0">{t('cancel.dialogBody')}</p>
       <div className="profile-actions">
         <button ref={keepButton} type="button" className="btn btn-secondary" disabled={busy} onClick={onKeep}>

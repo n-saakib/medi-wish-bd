@@ -771,6 +771,7 @@
       "dialogTitle": "Cancel this order?",
       "dialogBody": "This can’t be undone.",
       "keep": "Keep order",
+      "close": "Close",
       "confirm": "Cancel order",
       "support": "To cancel now, contact Medi Wish support.",
       "cancelled": "Order cancelled.",

@@ -29,4 +29,4 @@ A rejected Order shows only the **Cancelled** chip (`chip-danger`, via `orderSta
 
 ## Ticket 38
 
-The account view shows the cancel control through [`CancelOrder`](CancelOrder.tsx.md): `OrderSnapshot` takes an optional `action` node (shown under the placed line) and `headingRef`, which lets the owner focus the Tracking Number heading once the Order is cancelled. `OrderView` sends `cancelOrder` (no version), reloads with `loadOrderDetail` after a `409` or lost answer, and replaces its Order (or shows Order not found on a `404`).
+The account view shows the cancel control through [`CancelOrder`](CancelOrder.tsx.md): `OrderSnapshot` takes an optional `action` node (the button or support line, shown right of the header beside the status chip; no wrapper when it is null), a `notices` node (shown below the header row) and `headingRef`, which lets the owner focus the Tracking Number heading once the Order is cancelled. `OrderView` sends `cancelOrder` (no version), reloads with `loadOrderDetail` after a `409` or lost answer, and replaces its Order (or shows Order not found on a `404`).

@@ -175,11 +175,13 @@ export function TrackedOrderView() {
   </div>;
   const found = (loaded: TrackedOrderResult) => (loaded.kind === 'found' ? loaded.order : null);
   return <div className="narrow stack">
-    <OrderSnapshot order={result.order} focusHeading headingRef={heading} action={<CancelOrder<TrackedOrder>
+    <CancelOrder<TrackedOrder>
       option={result.order.cancellation} focusHeading={() => heading.current?.focus()}
       send={async () => found(await cancelTrackedOrder(await csrfToken()))}
       reload={async () => found(await loadTrackedOrder())}
-      onOrder={(order) => setResult(order ? { kind: 'found', order } : { kind: 'noAccess' })} />} />
+      onOrder={(order) => setResult(order ? { kind: 'found', order } : { kind: 'noAccess' })}>
+      {(slots) => <OrderSnapshot order={result.order} focusHeading headingRef={heading} {...slots} />}
+    </CancelOrder>
     {endFailed && <Alert tone="danger" focusOnShow>{t('unavailable')}</Alert>}
     <div>
       <button type="button" className="btn btn-secondary" disabled={ending} onClick={() => void trackAnother()}>

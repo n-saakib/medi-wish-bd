@@ -126,7 +126,7 @@ export function StoreSettings() {
         </div>
         <div className="card-body stack-s">
           <p className="small muted mb-0">{t.rich('cutoff.help', { strong: (chunks) => <strong>{chunks}</strong> })}</p>
-          <fieldset className="stack-s settings-cutoff">
+          <fieldset className="grid-3 settings-cutoff">
             <legend className="sr-only">{t('cutoff.title')}</legend>
             {cancellationCutoffs.map((value) => (
               <label key={value} className={choice === value ? 'choice is-selected' : 'choice'}>

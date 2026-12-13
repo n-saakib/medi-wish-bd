@@ -10,4 +10,4 @@ Outcomes go to [`StaffOrderDetail`](StaffOrderDetail.tsx.md) as a `CancelOutcome
 
 ## Verification
 
-[`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F6).
+[`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F5).

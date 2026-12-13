@@ -75,6 +75,19 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual(buttonText ? [buttonText] : []);
     expect(view.textContent?.includes('To cancel now, contact Medi Wish support.')).toBe(supportText !== null);
     expect(view.textContent).not.toMatch(/refund/i);
+    // The control sits beside the status chip in the header; NONE leaves no wrapper at all.
+    const header = requiredElement(view, '.row-between');
+    expect(header.querySelectorAll(':scope > .row')).toHaveLength(option === 'NONE' ? 0 : 1);
+    expect(view.querySelector('.mt-8')).toBeNull();
+  });
+
+  it('keeps the outcome notice below the header row, not beside the button', async () => {
+    const { view } = await mount((path) => (path === cancelPath ? Response.json(cancelled) : Response.json({})));
+    await click(pageAction(view));
+    await click(named(dialog(view), 'Cancel order'));
+    const notice = requiredElement(view, '[role="status"]');
+    expect(requiredElement(view, '.row-between').contains(notice)).toBe(false);
+    expect(notice.textContent).toBe('Order cancelled.');
   });
 
   it('opens a confirmation with Keep order focused; Keep order and Escape send nothing and return focus to the button', async () => {
@@ -93,6 +106,23 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     expect(view.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(pageAction(view));
     expect(cancels(requests)).toHaveLength(0);
+  });
+
+  it('closes with the X button like Keep order, and ignores it while a cancel is in flight', async () => {
+    const held = deferred<Response>();
+    const { view, requests } = await mount((path) => (path === cancelPath ? held.promise : Response.json({})));
+    await click(pageAction(view));
+    const close = requiredElement<HTMLButtonElement>(dialog(view), 'button[aria-label="Close"]');
+    expect(close.disabled).toBe(false);
+    await click(close);
+    expect(view.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(pageAction(view));
+    await click(pageAction(view));
+    await click(named(dialog(view), 'Cancel order'));
+    expect(requiredElement<HTMLButtonElement>(dialog(view), 'button[aria-label="Close"]').disabled).toBe(true);
+    await act(async () => held.resolve(Response.json(cancelled)));
+    await settle();
+    expect(cancels(requests)).toHaveLength(1);
   });
 
   it('sends one empty-object POST while Cancel order is disabled, then shows the Cancelled Order and a polite notice', async () => {

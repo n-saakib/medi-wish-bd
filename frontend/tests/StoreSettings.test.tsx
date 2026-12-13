@@ -135,6 +135,7 @@ describe('StoreSettings cancellation cutoff (Ticket 38 U-F2)', () => {
       ['CONFIRMED', true], ['READY_FOR_DELIVERY', false], ['OUT_FOR_DELIVERY', false]]);
     expect(new Set(radios.map((input) => input.name)).size).toBe(1);
     expect(requiredElement(card, 'fieldset legend').textContent).toBe('Self-service cancellation cutoff');
+    expect(requiredElement(card, 'fieldset').className).toContain('grid-3');
     expect([...card.querySelectorAll('label .chip')].map((chip) => chip.textContent)).toEqual(['Default']);
     expect(radio(page, 'READY_FOR_DELIVERY').closest('label')!.textContent).toContain('Default');
     expect(card.textContent).toContain('Customers and authenticated guests can cancel online before the order reaches this status.');
