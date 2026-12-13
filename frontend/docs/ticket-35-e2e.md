@@ -53,6 +53,14 @@ The SQL-reader unit rows need `TEST_DB_HOST`/`TEST_DB_PORT` set (`psql` itself i
 
 Exactly **E2E-35-20** (Chrome and Edge), **N-35-01** (all cases) and **`npm run probe`**; nothing else after the merge.
 
+**Post-merge sanity, 2026-12-14, `dev` at `0ec53ac4`** (tree identical to the branch; jar current; test API on cluster 55433, ports 18115/3115 unshifted; harness roles and schemas dropped at teardown):
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx playwright test tests/browser/refundsSmoke.spec.ts` (E2E-35-20) | 2 passed (Chrome and Edge) |
+| `npx vitest run --project integration tests/refund.integration.test.ts` (N-35-01, inside the `startTestApi` harness) | 4 passed |
+| `npm run probe` | liveness up, readiness up |
+
 ## Deviations while writing the specs
 
 Recorded 2026-12-13:
