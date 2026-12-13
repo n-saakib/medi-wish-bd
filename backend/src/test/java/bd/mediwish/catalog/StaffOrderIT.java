@@ -431,10 +431,25 @@ class StaffOrderIT {
         return body;
     }
 
-    /** Ticket 42 C4: the {@code payment} of an Order with no recorded collection and the payable {@code total}. */
+    /**
+     * Ticket 42 C4 widened by Ticket 35 A7 (W21): the {@code payment} of an Order with no recorded collection and the
+     * payable {@code total}, viewed by staff who did not place it. A LinkedHashMap: 12 pairs and a null value.
+     */
     static Map<String, Object> notCollected(Object total) {
-        return Map.of("method", "COD", "state", "NOT_COLLECTED", "payable", total, "collected", "0.00",
-                "excess", "0.00", "collections", List.of());
+        var payment = new LinkedHashMap<String, Object>();
+        payment.put("method", "COD");
+        payment.put("state", "NOT_COLLECTED");
+        payment.put("payable", total);
+        payment.put("collected", "0.00");
+        payment.put("excess", "0.00");
+        payment.put("collections", List.of());
+        payment.put("refunded", "0.00");
+        payment.put("openRefund", "0.00");
+        payment.put("refundable", "0.00");
+        payment.put("minApproval", null);
+        payment.put("ownOrder", false);
+        payment.put("refunds", List.of());
+        return payment;
     }
 
     /** A {@code 200} detail: exactly the contract keys at every level. */
@@ -460,10 +475,11 @@ class StaffOrderIT {
             assertThat(object(body.get("guestAccess")).get("credentialVersion")).isInstanceOf(Integer.class);
         } else assertThat(body.get("guestAccess")).isNull();
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
-        // Ticket 42 C4: payment carries the payable total, the derived figures and the collection history.
+        // Ticket 42 C4: payment carries the payable total, the derived figures and the collection history;
+        // Ticket 35 A7 (W21) appends the refund figures, the review floor, ownOrder and the requests.
         var payment = object(body.get("payment"));
         assertThat(payment.keySet()).containsExactly("method", "state", "payable", "collected", "excess",
-                "collections");
+                "collections", "refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds");
         assertThat(payment.get("payable")).isEqualTo(object(body.get("summary")).get("total"));
         for (var entry : items(payment, "collections")) {
             assertThat(entry.keySet()).containsExactly("amount", "collectedAt", "recordedAt", "actor", "note",

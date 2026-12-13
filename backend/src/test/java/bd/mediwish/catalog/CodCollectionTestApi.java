@@ -35,8 +35,9 @@ final class CodCollectionTestApi {
     /** A short synthetic note and reason for accepted commands. */
     static final String NOTE = "Customer paid in full.";
     static final String REASON = "Typed the wrong amount.";
-    /** C4: the exact {@code payment} keys, in contract order. */
-    static final List<String> PAYMENT_KEYS = List.of("method", "state", "payable", "collected", "excess", "collections");
+    /** C4: the exact {@code payment} keys, in contract order, widened by Ticket 35 A7 (W21). */
+    static final List<String> PAYMENT_KEYS = List.of("method", "state", "payable", "collected", "excess", "collections",
+            "refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds");
     /** C4: the exact collection entry keys, in contract order. */
     static final List<String> ENTRY_KEYS = List.of("amount", "collectedAt", "recordedAt", "actor", "note", "voidedAt",
             "voidedBy", "voidReason");

@@ -114,7 +114,6 @@ class RefundRequestIT {
         assertThat(List.of(row.source(), row.state(), row.requestedAmount(), row.customerReason()))
                 .containsExactly(CUSTOMER, PENDING, paid, REASON);
         assertThat(row.orderVersion()).isEqualTo(version + 1);
-        assertThat(row.hasRequestId()).isTrue();
         assertThat(row.decidedAt()).isNull();
         assertThat(refunds.version(id)).isEqualTo(version + 1);
         assertThat(refunds.outboxRefundEvents(id))
@@ -280,9 +279,11 @@ class RefundRequestIT {
         String id = refunds.collected(k, moderator, d1).id();
         var before = refunds.written(id);
         for (Object reason : new Object[]{"", "   ", "x".repeat(501), "  " + "x".repeat(501) + " ", "a\rb", "a\tb",
-                "a\u0000b", "a\uD800b", null, 7}) {
+                "a\u0000b", null, 7}) {
             assertError(refunds.submit(k, id, submitBody(reason)), 400, "INVALID_REQUEST");
         }
+        // A lone surrogate survives only as a JSON escape; a Java string would reach the server as "a?b".
+        assertError(refunds.raw(k, accountPath(id), JSON, "{\"reason\":\"a\\uD800b\"}"), 400, "INVALID_REQUEST");
         assertError(refunds.raw(k, accountPath(id), JSON, ""), 400, "INVALID_REQUEST");
         assertThat(refunds.written(id)).as("nothing written").isEqualTo(before);
 

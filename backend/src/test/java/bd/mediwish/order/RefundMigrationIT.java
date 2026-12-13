@@ -150,8 +150,12 @@ class RefundMigrationIT {
             UUID person = user(db, "01700000001");
             String order = dispatched(db, person, "DELIVERED");
 
-            failure(() -> insert(db, order, Map.of("source", "'MANUAL'")), "23514", "ck_refund_requests_source");
-            failure(() -> insert(db, order, Map.of("state", "'OPEN'")), "23514", "ck_refund_requests_state");
+            var decided = Map.of("decided_at", "now()", "decided_order_version", "6");
+            // PostgreSQL reports the first failing CHECK by name, so each probe satisfies customer and decision.
+            failure(() -> insert(db, order, Map.of("source", "'MANUAL'", "customer_reason", "NULL")), "23514",
+                    "ck_refund_requests_source");
+            failure(() -> insert(db, order, merge(decided, Map.of("state", "'OPEN'"))), "23514",
+                    "ck_refund_requests_state");
             for (String amount : List.of("0", "0.00", "-0.01")) {
                 failure(() -> insert(db, order, Map.of("requested_amount", amount)), "23514",
                         "ck_refund_requests_requested");
@@ -167,7 +171,6 @@ class RefundMigrationIT {
                     Map.of("customer_reason", "'   '"))) {
                 failure(() -> insert(db, order, row), "23514", "ck_refund_requests_customer");
             }
-            var decided = Map.of("decided_at", "now()", "decided_order_version", "6");
             for (var row : List.<Map<String, String>>of(
                     Map.of("decided_at", "now()"),
                     Map.of("state", "'REJECTED'", "decision_reason", "'Reason'", "decided_at", "now()"),
@@ -179,7 +182,8 @@ class RefundMigrationIT {
                     merge(decided, Map.of("state", "'REJECTED'", "decision_reason", "'  '")),
                     merge(decided, Map.of("state", "'REJECTED'", "decision_reason", "'R'", "approved_amount", "1.00")),
                     merge(decided, Map.of("state", "'WITHDRAWN'")),
-                    merge(decided, Map.of("state", "'WITHDRAWN'", "decision_reason", "'R'")),
+                    merge(decided, Map.of("state", "'WITHDRAWN'", "decision_reason", "'R'",
+                            "source", "'COLLECTION_EXCESS'", "customer_reason", "NULL")),
                     Map.of("state", "'REJECTED'", "decision_reason", "'R'", "decided_at", "now()",
                             "decided_order_version", "5"),
                     Map.of("state", "'REJECTED'", "decision_reason", "'R'", "decided_at", "now()",

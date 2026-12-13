@@ -62,6 +62,12 @@ class CodCollectionTestApiTest {
     void thePaymentCheckRefusesEveryDeviationFromTheContract() {
         refused(notCollected(), payment -> payment.remove("excess"));
         refused(notCollected(), payment -> payment.put("extra", true));
+        refused(notCollected(), payment -> payment.remove("refunds"));
+        refused(notCollected(), payment -> {
+            // Ticket 42's six keys alone
+            List.of("refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds")
+                    .forEach(payment::remove);
+        });
         refused(notCollected(), payment -> payment.put("method", "ONLINE"));
         refused(notCollected(), payment -> payment.put("payable", "315.00"));
         refused(notCollected(), payment -> payment.put("collected", "10.00"));
@@ -118,6 +124,13 @@ class CodCollectionTestApiTest {
         payment.put("collected", "0.00");
         payment.put("excess", "0.00");
         payment.put("collections", new ArrayList<Map<String, Object>>());
+        // Ticket 35 A7 (W21): the refund keys follow; expectPayment checks only their presence and order.
+        payment.put("refunded", "0.00");
+        payment.put("openRefund", "0.00");
+        payment.put("refundable", "0.00");
+        payment.put("minApproval", null);
+        payment.put("ownOrder", false);
+        payment.put("refunds", new ArrayList<Map<String, Object>>());
         return payment;
     }
 

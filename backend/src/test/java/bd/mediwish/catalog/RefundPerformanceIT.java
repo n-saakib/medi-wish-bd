@@ -17,6 +17,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Callable;
 
 import static bd.mediwish.catalog.CodCollectionTestApi.NOTE;
@@ -113,13 +114,19 @@ class RefundPerformanceIT {
         String id = refunds.pendingRequest(null, moderator, d1).id();
         statements("warm-up", () -> checkout.staffDetail(moderator, id));
         long one = statements("detail, 1 request", () -> checkout.staffDetail(moderator, id));
-        // 49 earlier rejected requests by SQL; only the Order version order matters to the read.
+        // 49 earlier rejected requests by SQL with two 500-unit 3-byte reasons each (U+0995, as section 14 sizes);
+        // only the Order version order matters to the read.
         api.database().update("INSERT INTO refund_requests (id, order_id, source, state, requested_amount, "
                 + "customer_reason, requested_at, order_version, decision_reason, decided_at, decided_order_version) "
-                + "SELECT gen_random_uuid(), ?::uuid, 'CUSTOMER', 'REJECTED', 1.00, 'Synthetic reason', "
-                + "now() - g * interval '1 minute', g, 'Synthetic decision', now(), g + 1 FROM generate_series(1, 49) g",
-                id);
-        assertThat(RefundTestApi.refunds(refunds.staffDetail(moderator, id))).hasSize(50);
+                + "SELECT gen_random_uuid(), ?::uuid, 'CUSTOMER', 'REJECTED', 1.00, repeat(chr(2453), 500), "
+                + "now() - g * interval '1 minute', g, repeat(chr(2453), 500), now(), g + 1 "
+                + "FROM generate_series(1, 49) g", id);
+        var detail = checkout.staffDetail(moderator, id);
+        assertThat(RefundTestApi.refunds(RefundTestApi.staffDetail(detail))).hasSize(50);
+        int bytes = detail.body().getBytes(StandardCharsets.UTF_8).length;
+        System.out.printf("Ticket 35 IT-35-09 detail, 50 requests: %d bytes%n", bytes);
+        assertThat(bytes).as("the 50-request staff body is sized (49 x 3,000 reason bytes) and stays under the "
+                + "512 KiB frontend bound (W19)").isGreaterThan(49 * 3000).isLessThan(512 * 1024);
         long fifty = statements("detail, 50 requests", () -> checkout.staffDetail(moderator, id));
         assertThat(fifty).as("fifty requests cost as one").isEqualTo(one);
     }
@@ -155,12 +162,13 @@ class RefundPerformanceIT {
         long reject = rejectCount("reject, plain", rejectPlain);
         assertThat(rejectCount("reject, plain, 3 earlier", rejectPlain3)).isEqualTo(reject);
 
-        // Floor shape (C31): pending CUSTOMER, active excess, no excess request for it: one statement more each.
+        // Floor shape (C31): pending CUSTOMER, active excess, no excess request for it: excessOpenedForActive once
+        // each; a reject also inserts the deferred excess request (D14).
         String floor = floorShape(k, d1);
         assertThat(statements("staff detail, floor", () -> checkout.staffDetail(moderator, floor)))
                 .as("excessOpenedForActive once").isEqualTo(detail + 1);
         assertThat(approveCount("approve, floor", floor, "4.00")).isEqualTo(approve + 1);
-        assertThat(rejectCount("reject, floor", floorShape(k, d1))).isEqualTo(reject + 1);
+        assertThat(rejectCount("reject, floor", floorShape(k, d1))).isEqualTo(reject + 2);
 
         // ownOrder: the Order's own staff customer reads the plain detail at the same cost (Q13).
         var self = api.actor("MODERATOR");

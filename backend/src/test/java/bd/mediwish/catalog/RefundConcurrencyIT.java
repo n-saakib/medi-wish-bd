@@ -111,10 +111,11 @@ class RefundConcurrencyIT {
         var k = notifications.customer(false).actor();
         String id = refunds.collected(k, moderator, d1).id();
         long version = refunds.version(id);
+        var money = refunds.collectedMoney(id);
         var commands = new ArrayList<Callable<HttpResponse<String>>>();
         for (int i = 0; i < 8; i++) commands.add(() -> refunds.submit(k, id, REFUND_REASON));
         for (var answer : allBehindOrderLock(id, commands)) accountBody(answer);
-        assertOneRequest(id, version);
+        assertOneRequest(id, version, money);
     }
 
     // IT-35-02c: two guest sessions, four submits each
@@ -123,13 +124,14 @@ class RefundConcurrencyIT {
         var d1 = dispatch.deliveryPerson();
         var order = refunds.collected(null, moderator, d1);
         long version = refunds.version(order.id());
+        var money = refunds.collectedMoney(order.id());
         var cookies = List.of(refunds.guestCookie(order), refunds.guestCookie(order));
         var commands = new ArrayList<Callable<HttpResponse<String>>>();
         for (String cookie : cookies) {
             for (int i = 0; i < 4; i++) commands.add(() -> refunds.submitGuest(cookie, REFUND_REASON));
         }
         for (var answer : allBehindOrderLock(order.id(), commands)) trackedBody(answer);
-        assertOneRequest(order.id(), version);
+        assertOneRequest(order.id(), version, money);
     }
 
     // IT-35-02d: two reviewers
@@ -159,11 +161,13 @@ class RefundConcurrencyIT {
         var k = notifications.customer(false).actor();
         String id = refunds.collected(k, moderator, d1).id();
         long version = refunds.version(id);
+        var money = refunds.collectedMoney(id);
         var answers = allBehindOrderLock(id, List.of(
                 () -> refunds.submit(k, id, REFUND_REASON),
                 () -> collections.voidCollection(moderator, id, version, REASON)));
         accountBody(answers.get(0));
         assertError(answers.get(1), 409, "STALE_UPDATE");
+        assertThat(refunds.collectedMoney(id)).as("collected money unchanged before the void").isEqualTo(money);
         refunds.voided(moderator, id);
         assertThat(refunds.refundRows(id)).singleElement().satisfies(row -> assertThat(row.state()).isEqualTo(PENDING));
         assertThat(refunds.openRequests(id)).isOne();
@@ -191,6 +195,7 @@ class RefundConcurrencyIT {
         var k = notifications.customer(false).actor();
         String id = refunds.pendingRequest(k, moderator, d1).id();
         long version = refunds.version(id);
+        var money = refunds.collectedMoney(id);
         var answers = allBehindOrderLock(id, List.of(
                 () -> refunds.approve(admin, id, version, "0.01", DECISION),
                 () -> collections.voidCollection(moderator, id, version, REASON)));
@@ -200,6 +205,7 @@ class RefundConcurrencyIT {
         assertError(collections.voidCollection(moderator, id, refunds.version(id), REASON), 400, "INVALID_REQUEST");
         assertThat(refunds.written(id)).isEqualTo(before);
         assertThat(collections.activeRows(id)).as("the collection stays active").hasSize(1);
+        assertThat(refunds.collectedMoney(id)).isEqualTo(money);
     }
 
     // IT-35-02f2: the void commits first, the approval at the old version waits
@@ -220,12 +226,13 @@ class RefundConcurrencyIT {
         refunds.rejected(admin, id, REJECTION);
     }
 
-    /** One request of the collected amount, one version bump and one {@code REFUND_REQUESTED} row. */
-    private void assertOneRequest(String orderId, long version) throws Exception {
+    /** One request, one version bump, one {@code REFUND_REQUESTED} row and the collected money unchanged. */
+    private void assertOneRequest(String orderId, long version, List<String> money) throws Exception {
         assertThat(refunds.refundRows(orderId)).singleElement()
                 .satisfies(row -> assertThat(row.state()).isEqualTo(PENDING));
         assertThat(refunds.version(orderId)).as("one bump").isEqualTo(version + 1);
         assertThat(refunds.events(orderId, "REFUND_REQUESTED")).isOne();
+        assertThat(refunds.collectedMoney(orderId)).as("no collected money moved").isEqualTo(money);
     }
 
     /**

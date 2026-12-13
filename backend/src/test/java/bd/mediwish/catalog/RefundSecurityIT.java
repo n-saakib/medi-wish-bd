@@ -135,6 +135,7 @@ class RefundSecurityIT {
         var notFound = List.of(refunds.submit(l, collected.id(), REASON), refunds.submit(k, UUID.randomUUID(), REASON),
                 refunds.submit(k, guest.id(), REASON));
         for (var response : notFound) assertError(response, 404, "NOT_FOUND");
+        assertThat(notFound.stream().map(RefundSecurityIT::withoutRequestId).distinct()).as("one 404 body").hasSize(1);
 
         // Guest access: no cookie, an ended cookie, a cookie after regeneration (401); no CSRF pair (403).
         assertError(refunds.submitGuest(null, REASON), 401, "AUTHENTICATION_REQUIRED");
@@ -234,13 +235,16 @@ class RefundSecurityIT {
         var bodies = new ArrayList<Map<String, Object>>(List.of(without(approve, "version"),
                 with(approve, "version", -1), with(approve, "version", "1"), without(approve, "outcome"),
                 with(approve, "outcome", "approve"), with(approve, "outcome", "CANCEL"), without(approve, "amount"),
-                with(reject, "amount", "1.00"), with(approve, "extra", "x"), with(approve, "reason", "a\u0007b"),
-                with(approve, "reason", "a\uD800b")));
+                with(reject, "amount", "1.00"), with(approve, "extra", "x"), with(approve, "reason", "a\u0007b")));
         for (Object amount : new Object[]{"-1", "0.001", "1.234", "0316", " 1", "1e3", 1, "100000000000.00",
                 "0", "0.00"}) {
             bodies.add(with(approve, "amount", amount));
         }
-        for (var body : bodies) {
+        var allBodies = new ArrayList<Object>(bodies);
+        // A lone surrogate survives only as a JSON escape; a Java string would reach the server as "a?b".
+        allBodies.add("{\"version\":" + version
+                + ",\"outcome\":\"APPROVE\",\"amount\":\"1.00\",\"reason\":\"a\\uD800b\"}");
+        for (var body : allBodies) {
             var refused = refunds.review(moderator, id, body);
             assertError(refused, 400, "INVALID_REQUEST");
             assertOmits(refused, List.of(DECISION, REJECTION));
@@ -340,10 +344,13 @@ class RefundSecurityIT {
         var guest = refunds.deliveredOfTotal(LOG_TOTAL, null, moderator, d1);
         refunds.record(moderator, guest.id(), null, null);
         String cookie = refunds.guestCookie(guest);
+        var self = api.actor("MODERATOR");                                    // C32: a self-review on the fixture
+        var own = refunds.deliveredOfTotal(LOG_TOTAL, self, moderator, d1);
+        refunds.record(moderator, own.id(), null, null);
         var secrets = new ArrayList<>(List.of(customerReason, staffReason, account.tracking(), excess.tracking(),
-                guest.tracking(), logSecret(payable), logSecret(sent), logSecret(new BigDecimal(LOG_EXCESS)),
-                customer.mobile(), customer.email(), k.token(), moderator.token(), admin.token(), d1.session().token(),
-                guest.guestPassword(), cookie));
+                guest.tracking(), own.tracking(), own.id(), self.username(), self.token(), logSecret(payable),
+                logSecret(sent), logSecret(new BigDecimal(LOG_EXCESS)), customer.mobile(), customer.email(), k.token(),
+                moderator.token(), admin.token(), d1.session().token(), guest.guestPassword(), cookie));
 
         assertError(refunds.submit(k, account.id(), submitBody(customerReason + "\u0007")), 400, "INVALID_REQUEST");
         accountBody(refunds.submit(k, account.id(), customerReason));
@@ -359,6 +366,10 @@ class RefundSecurityIT {
         refunds.staffDetail(refunds.reject(admin, guest.id(), refunds.version(guest.id()), staffReason));
         refunds.staffDetail(refunds.approve(moderator, excess.id(), refunds.version(excess.id()), LOG_EXCESS,
                 staffReason));
+        accountBody(refunds.submit(self, own.id(), customerReason));
+        var selfReview = refunds.reject(self, own.id(), refunds.version(own.id()), staffReason);
+        assertError(selfReview, 403, "ACCESS_DENIED");
+        assertOmits(selfReview, List.of(own.id(), own.tracking(), self.username()));
         notifications.drain();
 
         assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");

@@ -229,11 +229,11 @@ class RefundRecoveryIT {
         failThenRetry(submitted, "outbox_events", "INSERT", () -> refunds.submit(k, submitted, REASON));
         String decided = refunds.pendingRequest(k, moderator, d1).id();
         failThenRetry(decided, "outbox_events", "INSERT",
-                () -> refunds.reject(moderator, decided, refunds.version(decided), REJECTION));
+                () -> refunds.approve(moderator, decided, refunds.version(decided), "0.01", DECISION));
         assertThat(refunds.outboxRefundEvents(submitted)).extracting(RefundTestApi.RefundEvent::type)
                 .containsExactly("REFUND_REQUESTED");
         assertThat(refunds.outboxRefundEvents(decided)).extracting(RefundTestApi.RefundEvent::type)
-                .containsExactly("REFUND_REQUESTED", "REFUND_REJECTED");
+                .containsExactly("REFUND_REQUESTED", "REFUND_APPROVED");
     }
 
     /** The command fails at commit with a trigger on {@code table}, writes nothing, then succeeds once. */
