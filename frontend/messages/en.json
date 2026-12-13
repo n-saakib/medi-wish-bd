@@ -958,6 +958,7 @@
       "REJECTED": "Rejected · {time} · {actor}",
       "revision": "Revision v{revision}: {changes} · {time} · {actor}",
       "reducedChange": "reduced {name} {change}",
+      "changeSeparator": "; ",
       "removedChange": "removed {name}",
       "agreement": "Agreement: {note}"
     },
