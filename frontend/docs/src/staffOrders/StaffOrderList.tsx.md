@@ -16,6 +16,10 @@ Source: [`src/staffOrders/StaffOrderList.tsx`](../../../src/staffOrders/StaffOrd
 
 No per-row "Open" button and no separate Placed column: the Tracking Number is the one link and the placed time sits under it. Payment shows "COD", as in the design's table.
 
+## Ticket 35
+
+The pill tabs are Placed, Review, Confirmed, Ready, Failed delivery, Cash to record, **Refunds**, Failed messages and All. Refunds reads `?refund=PENDING`, shows the caption "Orders with a refund request to review, longest-waiting request first" and, when empty, "No refund requests are waiting for a decision." (worded for Ticket 35 in the style of Cash to record; the wording lives in `staffOrders.caption.REFUNDS` and `staffOrders.empty.REFUNDS`).
+
 ## Verification
 
 [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F2); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).

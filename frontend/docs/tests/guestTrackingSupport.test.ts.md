@@ -10,3 +10,7 @@ Source: [`../../tests/guestTrackingSupport.test.ts`](../../tests/guestTrackingSu
 - The SQL helpers send the exact statements, refuse a non-Tracking Number or missing schema before any SQL and fail when no row answers; `browserStoreText` collects the stores.
 
 21 tests; run with `npx vitest run --project unit tests/guestTrackingSupport.test.ts`. Written test-first on 2026-12-08.
+
+## Ticket 35
+
+The tracked Order key list and the sample body gain `payment`.

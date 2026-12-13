@@ -23,6 +23,10 @@ The Ticket 30 guest tracking pages (plan §7.2–7.3, `agent-docs/ui-design/trac
 
 No "Forgot password?" link and no "or reset your password" in the limit copy (Ticket 31 on hold): the support line replaces them. The width is `.narrow-s` (560 px) instead of 440 px, and `mt-24` spacing replaces the `hr`. The tracked view has Ticket 33's exclusions (no Cancel, progress tracker, removed lines or hotline) and adds **Track another order**.
 
+## Ticket 35
+
+`TrackedOrderView` passes the same Paid row and a [`RefundPanel`](RefundPanel.tsx.md) to `OrderSnapshot`. Its module-level gateway submits with the CSRF token and rereads with `loadTrackedOrder`; a `401` from either ends on the no access view.
+
 ## Verification
 
 `tests/GuestTracking.test.tsx` (U-F3); browser specs `guestTracking*.spec.ts` ([ticket-30-e2e.md](../../ticket-30-e2e.md)).

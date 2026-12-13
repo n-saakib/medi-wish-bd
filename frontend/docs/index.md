@@ -1025,6 +1025,12 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
 | `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
+| `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
+| `src/staffOrders/RefundSection.tsx` | [Staff Refund section and review dialog](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9 |
+| `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
+| `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
+| `tests/fixtures/refundContract.json` | [Refund contract examples](tests/fixtures/refundContract.json.md) — A2 to A7 (W1) |
+| `tests/refundContract.test.ts` | [Refund contract units](tests/refundContract.test.ts.md) — A2 to A7 read and sent as written (W1) |
 
 
 ## Ticket 41 delivery outcomes acceptance tests

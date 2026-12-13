@@ -17,6 +17,10 @@ Source: [`src/staffOrders/StaffOrderDetail.tsx`](../../../src/staffOrders/StaffO
 
 The design's separate back link is the breadcrumb's Orders link. Stale and went-through notices use `role="alert"` through `Alert`'s `role` override.
 
+## Ticket 35
+
+The `payment` slot of `OrderContent` is now the Payment disclosure followed by [`RefundSection`](RefundSection.tsx.md). Review refund is primary only when the header and the Manual review card show none (status not Placed, Confirmed or Failed delivery, and no manual review). `refunded(outcome)` applies a finished review like `collected`; `refundApproved` and `refundRejected` are announced in the polite status region ("Refund approved.", "Refund request rejected.") and `refundWentThrough` is the success alert "Your decision went through." after a lost answer (A9).
+
 ## Verification
 
 [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F3); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).

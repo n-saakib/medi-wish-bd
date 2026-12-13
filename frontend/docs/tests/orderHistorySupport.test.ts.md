@@ -19,3 +19,7 @@ Ticket 37 (written test-first on 2026-12-09) brings the file to 20 tests: a "Can
 Ticket 40 (written test-first on 2026-12-09): the status list and chip texts are asserted for all five customer statuses.
 
 Ticket 41 (written test-first on 2026-12-10): the status list and chip texts are asserted for all eight customer statuses (22 tests).
+
+## Ticket 35
+
+The sample detail body gains `payment`.

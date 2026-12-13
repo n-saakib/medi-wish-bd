@@ -27,3 +27,7 @@ History `note` kept for Failed delivery and refused elsewhere or when missing; l
 ## Ticket 42
 
 U-F1 additions: the widened payment (not collected, collected, shortfall, excess, voided entries, deleted users), 22 refused payments (key sets, inconsistent state, collected or excess, payable, entry fields), the Cash to record request `?collection=DUE` and its Delivered-only rule, exact record and void bodies with no retry of a refusal, and the amount and note helpers (`collectionAmountMinor`, which refuses surrounding spaces, `collectionNoteProblem`, `moneyMinor`, `minorMoney`).
+
+## Ticket 35
+
+U-F1 for the refund client: the widened `payment` fixtures; a pending, approved, rejected and withdrawn entry accepted; about thirty refusals (extra or missing keys, two open requests, wrong `openRefund` or `refundable`, a missing or out-of-range `minApproval`, entry fields that disagree with the state or source, bad ids, reasons and deciders); a deleted decider; `refundAmountProblem`; the `?refund=PENDING` query for any status; the exact review bodies; no retry on a `409`; and a refused answer for another Order or with an unreadable `payment`.

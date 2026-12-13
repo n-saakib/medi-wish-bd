@@ -13,3 +13,7 @@ Ticket 30 U-F2: unit coverage of the [guest tracking client](../src/lib/guestTra
 - Input shape (plan D7): `normalizeTrackingNumber` trims, upper-cases and accepts only Crockford groups; `isGuestPasswordInput` accepts 12 symbols with or without hyphens in any case and refuses wrong lengths, excluded letters, spaces and non-ASCII.
 
 Run with `npx vitest run --project unit tests/guestTracking.test.ts`.
+
+## Ticket 35
+
+`requestTrackedRefund`: the exact `{"reason"}` body with credentials, the CSRF header and no Authorization; a `401` as `noAccess`; and the bounded errors for a `409`, `400`, `403`, a network failure and an unreadable, payment-less, inconsistent or oversized answer, none retried.

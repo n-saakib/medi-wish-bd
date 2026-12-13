@@ -1,0 +1,5 @@
+# `tests/RefundPanel.test.tsx`
+
+Source: [`tests/RefundPanel.test.tsx`](../../tests/RefundPanel.test.tsx)
+
+Ticket 35 U-F2 for [`RefundPanel`](../src/orders/RefundPanel.tsx.md), mounted through the account `OrderDetail` and the guest `TrackedOrderView`: visibility (nothing for an unpaid Order or when the server does not allow a request), the Paid row, one secondary **Request a refund**, one chip per request state with its reasons, the earlier rejection line, dialog validation and focus, Close and Escape, the stripped body, the polite "sent" status and chip focus, one request for a double press, a `200` carrying another request or reason (A9), `409` and `404` rereads, a `400` field error, kept dialogs after a network failure, a server error or an unreadable answer (with a second press sending again), the not found view, and the guest CSRF header and `401` end. Dialogs are jsdom stand-ins for `showModal` and `close`.

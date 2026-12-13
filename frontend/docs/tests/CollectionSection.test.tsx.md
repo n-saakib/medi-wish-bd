@@ -9,3 +9,7 @@ Ticket 42 U-F3 jsdom tests of [`CollectionSection`](../src/staffOrders/Collectio
 - `PaymentDetails`: not collected figures and chip, the active entry line and note, shortfall and excess rows, Earlier records lines, a deleted user shown as Staff, and `locked` hiding **Void collection**.
 
 After the merge with Ticket 52, `mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, as `DispatchSection.test.tsx` does.
+
+## Ticket 35
+
+`withCollections` carries the refund keys through `refundFields`, and a new test shows the muted "Void isn't available…" line instead of **Void collection** while a refund is approved or completed, and keeps the button for a pending request.

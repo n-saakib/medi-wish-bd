@@ -11,6 +11,10 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 - Loading: the back link, `h1` "Order details" and the `orders.loadingDetail` status ("Loading your order…", also shown while the session restores). Load failed: the back link, `h1` "Order details", a focused danger alert and **Try again**, which moves focus to the back link (the first node of the loading, failed and found views, so it stays mounted) and reads again.
 - Design deviations (plan 7.6): no Cancel, cutoff, refund, revision rows, "Originally …", hotline or thumbnails; "Total" for "Total to pay"; the mobile as stored.
 
+## Ticket 35
+
+`OrderSnapshot` shows a **Paid (cash on delivery)** row under Total when `payment.paid` is not null and takes a `refund` slot after the products card. `OrderView` fills it with [`RefundPanel`](RefundPanel.tsx.md), whose gateway calls `requestRefund` and rereads with `loadOrderDetail`; a success replaces the page's Order, and a `404` while rereading becomes the not found view. The data type is imported as `OrderDetailData` because the component carries the name `OrderDetail`.
+
 ## Verification
 
 [`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) (U-F3); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).

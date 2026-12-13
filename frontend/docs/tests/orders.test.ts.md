@@ -24,3 +24,7 @@ Ready for delivery and Out for delivery are accepted in the list, the detail and
 ## Ticket 41
 
 Ticket 41 U-F1: the three new statuses in the list, detail and tracking; the customer chip class of every status; `progressSteps` for every status (hidden for Cancelled and Returned, step 4 current for Failed, all done for Delivered).
+
+## Ticket 35
+
+The customer `payment` (A6): an unpaid Order, a paid one that may ask, every request state, both `paid: null` shapes, the earlier rejection reason, about twenty refusals applied to both the account detail and the tracked Order, the key orders, and `requestRefund` (exact body, the 64 KiB answer bound, no retry on a refusal, another Order's id refused).

@@ -23,3 +23,7 @@ The tab row is Placed, Review, Confirmed, Ready, Failed delivery, Failed message
 ## Ticket 42
 
 U-F4: the tab order ends `Failed delivery, Cash to record, Failed messages, All` (the Failed delivery test now checks the last four tabs); the Cash to record tab requests `?collection=DUE&page=0`, shows its caption and Delivered rows, shows the empty text, and refuses an item that is not Delivered.
+
+## Ticket 35
+
+The tab order gains **Refunds** after Cash to record (three earlier tab-order tests updated), and a Refunds block (U-F4) checks `?refund=PENDING`, the caption, any status in the list, the kept filter when paging and the empty text.

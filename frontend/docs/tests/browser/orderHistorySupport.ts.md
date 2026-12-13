@@ -18,3 +18,7 @@ Ticket 37 (written test-first on 2026-12-09): `customerOrderStatuses` is `PLACED
 Ticket 40 (written test-first on 2026-12-09): `customerOrderStatuses` is `PLACED`, `CONFIRMED`, `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY`, `CANCELLED`; `orderHistoryCopy.statusReady` ("Ready for delivery") and `statusOut` ("Out for delivery") are mapped by `customerStatusText`. The Customer projection's keys are unchanged (no delivery-person field).
 
 Ticket 41 (written test-first on 2026-12-10): `customerOrderStatuses` has eight entries (type `CustomerOrderStatus`) adding `DELIVERED`, `FAILED_DELIVERY` and `RETURNED`; `orderHistoryCopy.statusDelivered` ("Delivered"), `statusFailed` ("Delivery attempt failed") and `statusReturned` ("Returned") are mapped by `customerStatusText`. The Customer projection keys are unchanged (no note, assignee or collection).
+
+## Ticket 35
+
+`orderDetailKeys` gains `payment`, which `trackedOrderKeys` inherits.

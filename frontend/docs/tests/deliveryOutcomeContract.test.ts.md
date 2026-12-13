@@ -9,3 +9,7 @@ Ticket 41 C1 shape assertions over [`fixtures/deliveryOutcomeContract.json`](fix
 ## Ticket 42
 
 The staff detail example carries the widened payment (`payable` `316.00`, `collected` and `excess` `0.00`, no collections).
+
+## Ticket 35
+
+The expected staff `payment` carries the six refund keys (nothing completed, open or requested).

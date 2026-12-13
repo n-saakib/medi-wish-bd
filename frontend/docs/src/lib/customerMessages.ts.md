@@ -16,3 +16,7 @@ The staff client for one Order's customer messages (Ticket 52 plan 4.2). The ser
 Errors are the bounded `ApiError` of the shared client.
 
 Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test.ts.md).
+
+## Ticket 35
+
+`knownEvents` gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED`, so the follow-up list labels them and accepts them in the "mark followed up" body. `maxCustomerMessages` (397) is kept; its comment now says it bounds History-driven events only, because refund events are not History entries.

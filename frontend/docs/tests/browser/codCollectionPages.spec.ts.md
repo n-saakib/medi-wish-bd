@@ -16,3 +16,7 @@ Tags: `@t42`, `@t42-T5` and the cross tags of the cases.
 Row and total comparisons go through `expectSame` (booleans), so a failure prints no amount, note or reason.
 
 Written test-first on 2026-12-10; not yet run against a server.
+
+## Ticket 35
+
+The customer and guest steps now expect the Paid (cash on delivery) line (the Customer reads `paid`), still with no collection or excess figures.
