@@ -9,3 +9,5 @@ Ticket 37: `ORDER_REJECTED` formats `notification.ORDER_REJECTED.*` with the Tra
 Ticket 40: `ORDER_OUT_FOR_DELIVERY` takes the Tracking Number and the total as cash to collect, formatted as for `ORDER_PLACED`; a non-COD Order throws (no wording yet).
 
 Ticket 41 adds the texts of the three outcome notices (section 9): SMS, email subject and body carry the Tracking Number only, no amount, note, assignee or refund wording. A retry's `ORDER_OUT_FOR_DELIVERY` keeps Ticket 40's pickup text with the cash amount. Covered by `OrderMessagesTest`.
+
+Ticket 38: `ORDER_CANCELLED` renders only the Tracking Number, never a reason (plan D12; OQ1 owner-pending, default no).

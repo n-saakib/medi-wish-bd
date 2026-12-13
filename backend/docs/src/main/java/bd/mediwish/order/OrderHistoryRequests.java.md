@@ -8,3 +8,5 @@ Pure parsing of the two Ticket 33 inputs (contract 4.4):
 - `orderId(raw)`: a lower-case canonical UUID, the shape `UUID.toString` prints (as `AddressBookController` accepts). Anything else throws `OrderNotFoundException`: a malformed id names no Order, so it answers like an unknown one.
 
 Covered by `OrderHistoryRequestsTest` (U-B1, U-B2).
+
+Ticket 38: `cancel(body)` accepts only an empty JSON object; any key (including `version`) is `400` (plan D5).

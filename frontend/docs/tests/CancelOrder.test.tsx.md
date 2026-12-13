@@ -1,0 +1,7 @@
+# `tests/CancelOrder.test.tsx`
+
+Source: [source](<../../tests/CancelOrder.test.tsx>).
+
+## Purpose
+
+Ticket 38 mounted jsdom units (U-F4) of [`CancelOrder`](../src/orders/CancelOrder.tsx.md) through the account Order details and the guest tracked view: the button, support line or nothing per option; the dialog with **Keep order** focused and Keep and Escape sending nothing; one empty-object `POST` while the confirm button is disabled; the cancelled Order with one polite notice and the heading focused; a `409` or lost answer reloading once and telling cancelled, changed or the failure; other refusals; a `404`; and the guest CSRF header, credentials and `401` back to the track form.

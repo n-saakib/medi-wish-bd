@@ -24,3 +24,5 @@ Ticket 41 adds `POST /api/staff/orders/{orderId}/retry` (`{"version", "deliveryP
 Ticket 52:
 
 - `GET /api/staff/orders?messages=FAILED[&page=n]` lists the Orders with an open failed or uncertain customer message, in the unchanged `QueuePage` shape. The per-Order messages and the follow-up are in [`StaffCustomerMessagesController`](../notification/StaffCustomerMessagesController.java.md), which, with Ticket 41's three commands, brings the `/api/staff/orders` handler inventory to fourteen routes.
+
+Ticket 38: `POST /api/staff/orders/{orderId}/cancel` (`consumes` JSON): malformed id `404`, then the body (`400`), then `StaffOrderService.cancel`; `200` with the staff `OrderDetail`.

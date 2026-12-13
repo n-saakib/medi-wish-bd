@@ -13,3 +13,7 @@ Failed delivery header actions and chips; no outcome controls on Out, Delivered 
 ## Ticket 52
 
 `mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, so the request lists below are unchanged by the new section.
+
+## Ticket 38
+
+History fixtures carry `byCustomer`; the header and card button lists include **Cancel order**.

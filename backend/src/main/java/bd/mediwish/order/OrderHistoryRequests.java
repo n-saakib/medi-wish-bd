@@ -2,12 +2,16 @@ package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
 import org.springframework.util.MultiValueMap;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** Ticket 33 input parsing: the history's only query key {@code page} and the detail path's Order id. */
+/**
+ * Ticket 33 input parsing: the history's only query key {@code page} and the detail path's Order id; Ticket 38 the
+ * cancellation body.
+ */
 final class OrderHistoryRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
     private static final Pattern ORDER_ID =
@@ -24,6 +28,11 @@ final class OrderHistoryRequests {
         String raw = values.getFirst();
         if (raw == null || !PAGE.matcher(raw).matches()) throw new InvalidRequestException();
         return Integer.parseInt(raw);
+    }
+
+    /** Ticket 38 D5: the cancellation body is exactly {@code {}}; any key (a {@code version} too) or shape is 400. */
+    static void cancel(JsonNode body) {
+        if (body == null || !body.isObject() || !body.isEmpty()) throw new InvalidRequestException();
     }
 
     /** A lower-case canonical UUID; anything else names no Order and answers like an unknown one. */

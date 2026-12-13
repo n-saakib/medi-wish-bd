@@ -89,3 +89,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 52
 
 `.message-list` (the Customer messages rows: no bullets, 12 px between rows, the follow-up line under its row) and `.follow-up-alert .alert-body` (spacing between the alert sentence, its **Mark followed up** button and a save error).
+
+## Ticket 38
+
+`.choice-hint` makes the hint line of a radio option a block inside its `.choice-text` label (Store settings cutoff options).

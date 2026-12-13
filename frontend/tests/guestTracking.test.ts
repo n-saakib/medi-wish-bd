@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
+  cancelTrackedOrder, endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
 } from '../src/lib/guestTracking';
 import { apiErrorResponse, apiRoutes, orderDetailBody } from './fakeApi';
 
@@ -91,6 +91,39 @@ describe('guest tracking requests (U-F2)', () => {
       expect((globalThis.indexedDB as unknown as { open: () => void }).open).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('guest cancel request (Ticket 38 U-F3)', () => {
+  const cancelled = { ...tracked, status: 'CANCELLED', cancellation: 'NONE' };
+
+  it('posts an empty JSON object with the CSRF header and credentials, no Authorization, and reads the Cancelled order', async () => {
+    const { api, options: client } = options({ '/api/guest-orders/current/cancel': () => Response.json(cancelled) });
+    await expect(cancelTrackedOrder('csrf-token', client)).resolves.toEqual({ kind: 'found', order: cancelled });
+    const [request] = api.requests;
+    expect([request.method, request.credentials, request.headers.get('X-XSRF-TOKEN'), request.headers.get('Authorization'),
+      request.headers.get('Content-Type')]).toEqual(['POST', 'include', 'csrf-token', null, 'application/json']);
+    expect(await request.clone().text()).toBe('{}');
+  });
+
+  it('reads a 401 as noAccess, keeps a 409 and a server failure as bounded errors and refuses an invalid body', async () => {
+    const call = (answer: () => Response) => cancelTrackedOrder('csrf',
+      options({ '/api/guest-orders/current/cancel': answer }).options);
+    await expect(call(() => apiErrorResponse(401, 'AUTHENTICATION_REQUIRED'))).resolves.toEqual({ kind: 'noAccess' });
+    await expect(call(() => apiErrorResponse(409, 'STALE_UPDATE'))).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
+    await expect(call(() => apiErrorResponse(500, 'INTERNAL_ERROR'))).rejects.toMatchObject({ code: 'INTERNAL_ERROR', status: 500 });
+    for (const body of [{ ...cancelled, version: 3 }, { id, ...cancelled }, { ...cancelled, cancellation: 'MAYBE' }, { ...cancelled, cancellation: 'SELF_SERVICE' }]) {
+      await expect(call(() => Response.json(body))).rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
+    }
+  });
+
+  it('reads the current order with a cancellation option and no version', async () => {
+    expect(Object.keys(tracked)).toContain('cancellation');
+    expect(Object.keys(tracked)).not.toContain('version');
+    for (const body of [{ ...tracked, version: 0 }, { ...tracked, cancellation: undefined }]) {
+      await expect(loadTrackedOrder(options({ '/api/guest-orders/current': () => Response.json(body) }).options))
+        .rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
     }
   });
 });

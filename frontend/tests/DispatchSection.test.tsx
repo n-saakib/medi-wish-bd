@@ -29,9 +29,9 @@ const base = { ...staffOrderBody(9), guestAccess: null } as Body;
 const confirmedAt = '2026-12-06T10:00:00Z';
 const readyAt = '2026-12-06T10:30:00Z';
 const confirmed: Body = { ...base, version: 1, status: 'CONFIRMED',
-  history: [...base.history, { status: 'CONFIRMED', at: confirmedAt, actor: 'mod.one', note: null }] };
+  history: [...base.history, { status: 'CONFIRMED', at: confirmedAt, actor: 'mod.one', note: null, byCustomer: false }] };
 const readyBy = (actor: string, person = 'rider.one', eligible = true): Body => ({ ...confirmed, version: 2,
-  status: 'READY_FOR_DELIVERY', history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor, note: null }],
+  status: 'READY_FOR_DELIVERY', history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor, note: null, byCustomer: false }],
   deliveryPerson: { username: person, eligible }, assignments: [{ deliveryPerson: person, at: readyAt, actor }] });
 const changedBy = (actor: string): Body => {
   const ready = readyBy('mod.one', 'rider.one', false);
@@ -102,7 +102,7 @@ describe('Mark ready for delivery (Ticket 40 U-F3)', () => {
     const { view, requests } = await mount(server(confirmed, () => Response.json({})));
     expect(requiredElement(card(view)!, 'h2').textContent).toBe('Delivery person');
     expect(card(view)!.textContent).toContain('Not assigned');
-    expect(pageButtons(view)).toEqual(['Mark ready for delivery']);
+    expect(pageButtons(view)).toEqual(['Mark ready for delivery', 'Cancel order']);
     expect(button(view.querySelector('.page-head')!, 'Mark ready for delivery').className).toBe('btn btn-primary');
     // The card sits after the products and before the closed disclosures.
     expect(card(view)!.previousElementSibling?.getAttribute('aria-label')).toBe('Products');
@@ -161,7 +161,7 @@ describe('Mark ready for delivery (Ticket 40 U-F3)', () => {
     expect(requiredElement(view, '.page-head .chip').className).toBe('chip chip-brand');
     expect(requiredElement(view, '.page-head .chip').textContent).toBe('Ready for delivery');
     expect(card(view)!.textContent).toContain('rider.one');
-    expect(pageButtons(view)).toEqual(['Change delivery person']);
+    expect(pageButtons(view)).toEqual(['Cancel order', 'Change delivery person']);
     expect(history(view)).toEqual(['Placed · 6 Dec 2026, 3:15 pm', 'Confirmed · 6 Dec 2026, 4:00 pm · mod.one',
       `Ready for delivery · 6 Dec 2026, 4:30 pm · ${adminUser.username} (to rider.one)`]);
   });
@@ -244,7 +244,7 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
   it('shows only the username once Out for delivery, and a former user for a deleted assignee', async () => {
     const ready = readyBy('mod.one');
     const out: Body = { ...ready, version: 3, status: 'OUT_FOR_DELIVERY',
-      history: [...ready.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T11:00:00Z', actor: 'rider.one', note: null }],
+      history: [...ready.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T11:00:00Z', actor: 'rider.one', note: null, byCustomer: false }],
       assignments: [{ ...ready.assignments[0], deliveryPerson: null }] };
     const { view } = await mount(server(out, () => Response.json({})));
     expect(card(view)!.textContent).toBe('Delivery personrider.one');
@@ -262,7 +262,7 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
 const outAt = '2026-12-06T11:00:00Z';
 const failedAt = '2026-12-06T13:00:00Z';
 const retriedAt = '2026-12-06T14:00:00Z';
-const entryOf = (status: string, actor: string | null, at: string, note: string | null = null) => ({ status, at, actor, note });
+const entryOf = (status: string, actor: string | null, at: string, note: string | null = null) => ({ status, at, actor, note, byCustomer: false });
 const outOf = (eligible = true): Body => {
   const ready = readyBy('mod.one', 'rider.one', eligible);
   return { ...ready, version: 3, status: 'OUT_FOR_DELIVERY', history: [...ready.history, entryOf('OUT_FOR_DELIVERY', 'rider.one', outAt)] };

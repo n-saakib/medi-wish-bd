@@ -23,3 +23,7 @@ History `note` kept for Failed delivery and refused elsewhere or when missing; l
 ## Ticket 52
 
 `loadStaffOrderPage` reads `?messages=FAILED&page=` for `MESSAGES`, accepts a Failed messages page of Orders in any status and still refuses a count that disagrees with the items.
+
+## Ticket 38
+
+Adds the staff cancellation units (U-F5): `byCustomer` and the staff reason kept only on a `CANCELLED` entry, the refused shapes, and `cancelStaffOrder` (`{version, reason}`, never retried, another Order's answer refused). History fixtures carry `byCustomer: false`.

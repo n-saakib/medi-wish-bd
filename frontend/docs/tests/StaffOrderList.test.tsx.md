@@ -19,3 +19,7 @@ The tab row is Placed, Review, Confirmed, Ready, Failed delivery, All (before Ti
 ## Ticket 52
 
 The tab row is Placed, Review, Confirmed, Ready, Failed delivery, Failed messages, All; the Failed delivery test checks the last three tabs. A new test reads the Failed messages tab with `messages=FAILED`, checks its caption, rows and pager, and the empty text "No failed customer messages.". `mount` passes the query parameters to the answer.
+
+## Ticket 38
+
+Adds the check that a Cancelled Order with a pending review shows no Review pending chip (D16).

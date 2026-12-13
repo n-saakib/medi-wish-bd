@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * 37 adds the queue's {@code review} filter and the approve and reject bodies; Ticket 40 the {@code READY_FOR_DELIVERY}
  * filter and the ready and assignment body; Ticket 41 the {@code FAILED_DELIVERY} filter, the retry body (as ready), the
  * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note});
- * Ticket 52 the {@code messages=FAILED} filter.
+ * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
@@ -43,6 +43,14 @@ final class StaffOrderRequests {
         @Override
         public String toString() {
             return "Reject[version=" + version + "]";
+        }
+    }
+
+    /** Ticket 38: a support cancellation body; {@code reason} never appears in the text form (D10). */
+    record Cancel(long version, String reason) {
+        @Override
+        public String toString() {
+            return "Cancel[version=" + version + "]";
         }
     }
 
@@ -102,6 +110,12 @@ final class StaffOrderRequests {
         if (body == null || !body.isObject() || !REJECT_KEYS.equals(Set.copyOf(body.propertyNames())))
             throw new InvalidRequestException();
         return new Reject(version(body.get("version")), note(body.get("reason")));
+    }
+
+    /** Ticket 38 D10: exactly {@code version} (as confirm) and {@code reason} under the free-text rule ({@link #note}). */
+    static Cancel cancel(JsonNode body) {
+        var request = reject(body);
+        return new Cancel(request.version(), request.reason());
     }
 
     /**

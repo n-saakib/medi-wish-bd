@@ -8,3 +8,5 @@ Ticket 33 reads of the signed-in User's own Orders. Each method is one `readOnly
 - `detail(userId, orderId)`: reads the Order only when `userId` owns it; absent for any reason (foreign, guest, unknown) is `OrderNotFoundException` and no lines are read; otherwise the lines of that Order are added.
 
 The account state is not read: a `CLOSURE_REQUESTED` account reads exactly what an `ACTIVE` one does (OQ1); placement stays refused by Ticket 25. Covered by `OrderHistoryServiceTest` (U-B3) and the ITs.
+
+Ticket 38: `detail` fills `cancellation` from `StoreSettingsService.cancellationCutoff()`. `cancel(userId, orderId)` runs in one `READ_COMMITTED` transaction: `lockOwned` (absent or not owned: `404`), then [`CustomerCancellation`](CustomerCancellation.java.md) (cutoff `FOR SHARE`, rule, writes; refusal `409`), then re-reads the detail with the cutoff it already read.

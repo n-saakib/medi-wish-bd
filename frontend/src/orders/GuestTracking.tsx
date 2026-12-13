@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
-  endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
+  cancelTrackedOrder, endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
   type LookupOutcome, type TrackedOrderResult,
 } from '../lib/guestTracking';
+import type { TrackedOrder } from '../lib/orders';
 import { csrfToken } from '../lib/session';
 import { Alert } from '../shell/Alert';
+import { CancelOrder } from './CancelOrder';
 import { OrderSnapshot } from './OrderDetail';
 
 /** Whether the component is still mounted, so an answer that arrives after the user left does not navigate. */
@@ -171,8 +173,13 @@ export function TrackedOrderView() {
       <button type="button" className="btn btn-secondary" onClick={reload}>{t('retry')}</button>
     </div> : <p role="status" className="muted">{t('loading')}</p>}
   </div>;
+  const found = (loaded: TrackedOrderResult) => (loaded.kind === 'found' ? loaded.order : null);
   return <div className="narrow stack">
-    <OrderSnapshot order={result.order} focusHeading />
+    <OrderSnapshot order={result.order} focusHeading headingRef={heading} action={<CancelOrder<TrackedOrder>
+      option={result.order.cancellation} focusHeading={() => heading.current?.focus()}
+      send={async () => found(await cancelTrackedOrder(await csrfToken()))}
+      reload={async () => found(await loadTrackedOrder())}
+      onOrder={(order) => setResult(order ? { kind: 'found', order } : { kind: 'noAccess' })} />} />
     {endFailed && <Alert tone="danger" focusOnShow>{t('unavailable')}</Alert>}
     <div>
       <button type="button" className="btn btn-secondary" disabled={ending} onClick={() => void trackAnother()}>

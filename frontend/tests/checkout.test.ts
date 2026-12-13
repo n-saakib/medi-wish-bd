@@ -165,7 +165,8 @@ describe('projectPlacedOrder (U-F2)', () => {
     expect(account({}, true)).toBeUndefined();
     expect(account({ trackingNumber: 'MW-7K3Q-92X' })).toBeUndefined();
     expect(account({ trackingNumber: 'MW-7K3Q-92XO' })).toBeUndefined();
-    expect(account({ status: 'CANCELLED' })).toBeUndefined();
+    expect(account({ status: 'SHIPPED' })).toBeUndefined();
+    expect(account({ status: 'CANCELLED' })?.order.status).toBe('CANCELLED');
     expect(account({ paymentMethod: 'CARD' })).toBeUndefined();
     expect(account({ placedAt: 'yesterday' })).toBeUndefined();
     expect(account({ summary: { ...order.summary, total: '206.3' } })).toBeUndefined();

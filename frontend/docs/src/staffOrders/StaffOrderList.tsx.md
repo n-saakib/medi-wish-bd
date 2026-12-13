@@ -35,3 +35,7 @@ A **Failed delivery** tab (`FAILED_DELIVERY`) sits after **Ready** (before Ticke
 ## Ticket 52
 
 The tab row is Placed, Review, Confirmed, Ready, Failed delivery, **Failed messages**, All. Failed messages reads `?messages=FAILED&page=` (caption "Orders with a customer message to follow up, newest first"; empty "No failed customer messages."). Rows, pager, loading and failure with Try again are the other tabs'.
+
+## Ticket 38
+
+The Review cell shows no chip for a Cancelled Order whose review state is Pending (D16).

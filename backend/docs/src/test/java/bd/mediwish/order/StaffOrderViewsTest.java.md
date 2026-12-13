@@ -11,3 +11,5 @@ Ticket 37 (U-B4): `ReviewState` derived from decisions per revision; `reviews` o
 Ticket 40: the detail key list adds `deliveryPerson` and `assignments` before `guestAccess`; the header helper passes no assignee.
 
 Ticket 41 (U-B5): history key sets include `note`; `aFailedEntryCarriesItsNoteOnlyInTheJsonAndPaymentStaysUncollected`.
+
+Ticket 38 U-B7: history entries end with `byCustomer`; a customer `CANCELLED` entry is marked with a null actor and note, a staff one keeps its reason, and `toString` omits both.

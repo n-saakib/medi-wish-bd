@@ -370,7 +370,7 @@ class CancellationSecurityIT {
 
         assertError(cancels.staffCancel(moderator, staffOrder.id(), staffBody(review.version(staffOrder.id()),
                 reason + "\u0007")), 400, "INVALID_REQUEST");
-        assertError(cancels.staffCancel(moderator, staffOrder.id(), review.version(staffOrder.id()) - 1, reason),
+        assertError(cancels.staffCancel(moderator, staffOrder.id(), review.version(staffOrder.id()) + 1, reason),
                 409, "STALE_UPDATE");
         cancels.setCutoff(admin, CONFIRMED);
         assertError(cancels.cutoffWrite(admin, Map.of("cutoff", "DELIVERED")), 400, "INVALID_REQUEST");

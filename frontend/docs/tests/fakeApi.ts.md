@@ -40,3 +40,7 @@ Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.
 ## Ticket 41
 
 The staff detail's Placed History entry carries `note: null`; `deliveryOrderBody` carries `previousAttempt: null`.
+
+## Ticket 38
+
+`orderDetailBody` carries `cancellation`; `optionFor(status)` gives the option a status has under the default cutoff; the staff History entry carries `byCustomer`.

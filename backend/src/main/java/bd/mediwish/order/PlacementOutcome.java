@@ -11,9 +11,12 @@ import java.time.Instant;
  */
 record PlacementOutcome(OrderSummary order, boolean replayed, String guestPassword, boolean passwordEmail) {
 
-    /** What a placement answer shows of an Order; every amount at scale 2. */
-    record OrderSummary(String trackingNumber, Instant placedAt, BigDecimal items, BigDecimal saving,
-                        BigDecimal deliveryFee, BigDecimal total) {}
+    /**
+     * What a placement answer shows of an Order; every amount at scale 2. {@code status} and {@code paymentMethod} are
+     * the stored values (Ticket 38 D18), so a replay after a cancellation shows {@code CANCELLED}.
+     */
+    record OrderSummary(String trackingNumber, String status, String paymentMethod, Instant placedAt, BigDecimal items,
+                        BigDecimal saving, BigDecimal deliveryFee, BigDecimal total) {}
 
     PlacementOutcome {
         if (guestPassword != null && replayed) throw new IllegalArgumentException("A replay never holds a password");

@@ -60,7 +60,7 @@ class OrderHistoryControllerTest {
                 Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("206.25"));
         when(history.page(owner, 0)).thenReturn(new OrderHistoryViews.OrderPage(List.of(item), 0, 20, 1));
         when(history.page(owner, 2)).thenReturn(new OrderHistoryViews.OrderPage(List.of(), 2, 20, 1));
-        var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "PLACED", "COD",
+        var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "PLACED", "SELF_SERVICE", "COD",
                 "2026-12-06T09:15:30.123456Z", List.of(OrderHistoryViews.OrderLine.of("Napa Extra 500",
                 "Strip of 10 tablets", 2, new BigDecimal("27.00"), new BigDecimal("54.00"))),
                 OrderHistoryViews.Summary.of(new BigDecimal("54.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
@@ -75,7 +75,8 @@ class OrderHistoryControllerTest {
         assertThat(ok(perform(get("/api/user/me/orders").param("page", "2"))).toString())
                 .isEqualTo("{\"items\":[],\"page\":2,\"size\":20,\"totalItems\":1}");
         assertThat(ok(perform(get("/api/user/me/orders/" + ID))).toString()).isEqualTo("{\"id\":\"" + ID
-                + "\",\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\",\"paymentMethod\":\"COD\","
+                + "\",\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\",\"cancellation\":\"SELF_SERVICE\","
+                + "\"paymentMethod\":\"COD\","
                 + "\"placedAt\":\"2026-12-06T09:15:30.123456Z\",\"lines\":[{\"name\":\"Napa Extra 500\","
                 + "\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,\"unitPrice\":\"27.00\",\"lineTotal\":\"54.00\"}],"
                 + "\"summary\":{\"items\":\"54.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"71.25\"},"

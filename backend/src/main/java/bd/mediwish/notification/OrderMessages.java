@@ -47,7 +47,7 @@ class OrderMessages {
                 String total = order.total().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
                 yield new Object[] {order.trackingNumber(), total};
             }
-            case ORDER_CONFIRMED, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED ->
+            case ORDER_CONFIRMED, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED, ORDER_CANCELLED ->
                     new Object[] {order.trackingNumber()};
             case ORDER_REJECTED -> {
                 if (order.rejectionReason() == null) throw new IllegalStateException("Missing rejection reason");

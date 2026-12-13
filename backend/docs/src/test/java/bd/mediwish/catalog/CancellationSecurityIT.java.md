@@ -11,3 +11,5 @@ Ticket 38 IT-38-05 (tags `integration`, `security`; `OutputCaptureExtension`): t
 - Exact bodies and the reason rule `400`; oversized body on all four command routes (guest included) as an otherwise valid body padded with whitespace past 16 KiB, so `400` proves the size limit; `text/plain` `415` on all four; trailing slash and encoded path forms as Ticket 40/41; a 500-unit reason is accepted.
 - Markup in a reason is literal and staff-only; customer refusals are identical `409` bodies naming no cutoff.
 - The captured log has the status line but no reason, Tracking Number, guest password, contact, address, line name, cookie, token or Admin id.
+
+Ticket 38 implementation fix (2026-12-13): the log probe's stale staff cancel sends the current version + 1 (a negative version is a `400` under the existing staff version rule). Open: `demotedAdminsAndModeratorsLoseTheRoutesAtOnce` demotes an Admin through `checkout.admin()`, which is not the super Admin; the Ticket 13 role rule refuses that with `409`, so the test needs a super-Admin actor.

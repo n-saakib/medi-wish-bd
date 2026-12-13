@@ -33,3 +33,5 @@ Ticket 41 `retry`, `returned` and `recordFailed` lock the Order and check status
 Ticket 52:
 
 - `queue(status, reviewPending, failedMessages, page)` passes the failed-messages filter to the count and page in the same `REPEATABLE_READ` snapshot; past the end still skips the page query.
+
+Ticket 38 `cancel(orderId, version, reason, actorId)` (plan D4, D10, D11): one `READ_COMMITTED` transaction. A null or blank reason throws `IllegalArgumentException` before any read (the controller already refuses it with `400`; the database allows a null note on `CANCELLED`). `lockForReview` (absent `404`), then `CancellationRules.support` refuses a wrong version or a status other than Placed, Confirmed or Ready with `409`; the cutoff is never read. Otherwise `markCancelled`, one status change with the actor and the reason as `note`, and one `ORDER_CANCELLED` outbox row at one instant; the assignee of a Ready Order stays (D15). Re-reads the staff detail. The reason is never logged.

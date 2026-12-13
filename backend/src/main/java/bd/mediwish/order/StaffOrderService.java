@@ -29,7 +29,9 @@ import java.util.UUID;
  * attempt on an Out Order whose assignee is no longer eligible (the assignee read {@code FOR SHARE} after the lock).
  * Each writes the status, one status change, an assignment row only when a retry changes the assignee, and one outbox
  * row at one instant; none writes a collection, refund, payment or stock change (D16), and a retry never rewrites the
- * dispatched snapshot (D9).
+ * dispatched snapshot (D9). Ticket 38 adds the support cancellation (D4): from Placed, Confirmed or Ready for delivery
+ * at the expected version, with a required reason, one status change and one {@code ORDER_CANCELLED} intent; the
+ * cancellation cutoff is never read.
  */
 @Service
 class StaffOrderService {
@@ -206,6 +208,27 @@ class StaffOrderService {
         orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.FAILED, DispatchRules.RETURNED,
                 version + 1, actorId, now, MDC.get("requestId"), null);
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_RETURNED", now);
+        return read(orderId);
+    }
+
+    /**
+     * Ticket 38 D4, D10, D11: a support cancellation of a {@code PLACED}, {@code CONFIRMED} or {@code READY_FOR_DELIVERY}
+     * Order at the version the staff member saw, whatever the cutoff (never read): the status, one status change with
+     * the staff actor and the stripped {@code reason} as its note, and one {@code ORDER_CANCELLED} intent at one time.
+     * The database allows a {@code CANCELLED} row without a note, so the reason is required here. Every refusal is
+     * {@link StaleUpdateException} with nothing written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail cancel(UUID orderId, long version, String reason, UUID actorId) {
+        if (reason == null || reason.isBlank()) throw new IllegalArgumentException("A support cancellation has a reason");
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        if (CancellationRules.support(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK)
+            throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        orders.markCancelled(orderId);
+        orders.insertStatusChange(UUID.randomUUID(), orderId, locked.status(), "CANCELLED", version + 1, actorId, now,
+                MDC.get("requestId"), reason);
+        orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_CANCELLED", now);
         return read(orderId);
     }
 

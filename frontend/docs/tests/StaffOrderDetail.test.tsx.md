@@ -25,3 +25,7 @@ History entries carry `note: null`; the Failed delivery, Delivered and Returned 
 `mount` keeps the customer-messages reads out of `requests` (they are in `messageRequests`) and answers them with an Order without messages unless a test supplies its own answer, so the earlier request lists are unchanged. The disclosure list now includes **Customer messages**. A new block checks the alert with the delivery mobile, the section before History, the re-read on a version change and the failed read with **Try again** while the Order stays usable.
 
 **After Ticket 41 (2026-12-10).** Message fixtures carry `occurrence`; the expected alert is built from `messages/en.json`; a new case shows two failed Out-for-delivery SMS occurrences as the plural "2 customer messages…" alert.
+
+## Ticket 38
+
+Adds the Cancel order units (U-F6): the action only on Placed, Confirmed and Ready Orders, the dialog with its counter, Keep order and Escape sending nothing, the reason checks (empty, blank, 501 characters, control character) without a request, the single `{version, reason}` request with the stripped reason, the notices, reloads after a 409 or a lost answer, a 400 kept inside the dialog, and the History lines. Button expectations now include **Cancel order**.

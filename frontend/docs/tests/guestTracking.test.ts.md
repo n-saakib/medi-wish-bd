@@ -13,3 +13,7 @@ Ticket 30 U-F2: unit coverage of the [guest tracking client](../src/lib/guestTra
 - Input shape (plan D7): `normalizeTrackingNumber` trims, upper-cases and accepts only Crockford groups; `isGuestPasswordInput` accepts 12 symbols with or without hyphens in any case and refuses wrong lengths, excluded letters, spaces and non-ASCII.
 
 Run with `npx vitest run --project unit tests/guestTracking.test.ts`.
+
+## Ticket 38
+
+Adds the guest cancel units (U-F3): `POST /api/guest-orders/current/cancel` with `{}`, the CSRF header and credentials, 401 as noAccess, 409 and server failures kept, invalid bodies refused, and the tracked read refusing a `version` or a missing `cancellation`.

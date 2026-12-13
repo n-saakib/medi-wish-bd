@@ -10,12 +10,17 @@ import type { SessionClient } from './session';
  */
 export type OrderStatus = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'OUT_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'DELIVERED'
   | 'RETURNED' | 'CANCELLED';
+/**
+ * What the customer may do about cancelling an Order now (Ticket 38 D3): cancel it (`SELF_SERVICE`), contact support
+ * (`SUPPORT`, at or past the Admin's cutoff, or after dispatch) or nothing (`NONE`, a finished Order).
+ */
+export type CancellationOption = 'SELF_SERVICE' | 'SUPPORT' | 'NONE';
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
 export type OrderDetail = {
-  id: string; trackingNumber: string; status: OrderStatus; paymentMethod: 'COD'; placedAt: string;
-  lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress;
+  id: string; trackingNumber: string; status: OrderStatus; cancellation: CancellationOption; paymentMethod: 'COD';
+  placedAt: string; lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress;
 };
 /** A guest's tracked Order (Ticket 30 plan D11): Ticket 33's detail without the internal `id`. */
 export type TrackedOrder = Omit<OrderDetail, 'id'>;
@@ -44,6 +49,15 @@ export const isTrackingNumber = (value: unknown): value is string => typeof valu
 const orderStatuses: readonly unknown[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY',
   'DELIVERED', 'RETURNED', 'CANCELLED'];
 export const isOrderStatus = (value: unknown): value is OrderStatus => orderStatuses.includes(value);
+/**
+ * Whether `option` fits `status` (Ticket 38 D3): a finished Order offers `NONE`, only a pre-dispatch Order offers
+ * `SELF_SERVICE`, and every other Order offers `SUPPORT`.
+ */
+function cancellationFits(status: OrderStatus, option: CancellationOption): boolean {
+  if (status === 'DELIVERED' || status === 'RETURNED' || status === 'CANCELLED') return option === 'NONE';
+  if (status === 'PLACED' || status === 'CONFIRMED' || status === 'READY_FOR_DELIVERY') return option !== 'NONE';
+  return option === 'SUPPORT';
+}
 /**
  * The customer status chip class (Ticket 41 D20, OD7): success for Delivered, warn for a failed attempt, danger for a
  * Cancelled or Returned Order, info otherwise. The chip holds its text, so status is not shown by colour alone.
@@ -101,20 +115,21 @@ export function projectDelivery(value: unknown): CheckoutAddress | undefined {
   return { recipientName: value.recipientName, mobile: value.mobile, addressLine: value.addressLine, city: value.city };
 }
 
-const trackedOrderKeys = ['trackingNumber', 'status', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'];
+const trackedOrderKeys = ['trackingNumber', 'status', 'cancellation', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'];
 
-/** The checks shared by both detail views: a known status, `COD` only, 1–50 stored lines, then summary and delivery. */
+/** The checks shared by both detail views: a known status with a fitting cancellation option, `COD` only, 1–50 stored lines, then summary and delivery. */
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
-  if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status) || body.paymentMethod !== 'COD'
-    || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
+  if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status)
+    || (body.cancellation !== 'SELF_SERVICE' && body.cancellation !== 'SUPPORT' && body.cancellation !== 'NONE')
+    || !cancellationFits(body.status, body.cancellation) || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
     || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
   const lines = body.lines.map(projectLine);
   const summary = projectSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
   if (lines.some((line) => !line) || !summary || !delivery) return undefined;
   return {
-    trackingNumber: body.trackingNumber, status: body.status, paymentMethod: 'COD', placedAt: body.placedAt,
-    lines: lines as OrderLine[], summary, delivery,
+    trackingNumber: body.trackingNumber, status: body.status, cancellation: body.cancellation, paymentMethod: 'COD',
+    placedAt: body.placedAt, lines: lines as OrderLine[], summary, delivery,
   };
 }
 
@@ -153,6 +168,27 @@ export function loadOrderPage(session: Session, page: number): Promise<OrderPage
 export async function loadOrderDetail(session: Session, orderId: string): Promise<OrderDetailResult> {
   if (!isOrderId(orderId)) return { kind: 'notFound' };
   return session.authenticatedFetch(`${path}/${orderId}`, { method: 'GET' }, async (response) => {
+    if (response.status === 404) {
+      await boundedError(response);
+      return { kind: 'notFound' };
+    }
+    if (response.status !== 200) throw await boundedError(response);
+    const order = projectOrderDetail(await readJsonResponse(response, maxDetailBytes));
+    if (!order || order.id !== orderId) throw invalidResponse(response.status);
+    return { kind: 'found', order };
+  });
+}
+
+/**
+ * `POST /api/user/me/orders/{orderId}/cancel` with exactly `{}` (Ticket 38 D5: no version; the server re-checks the
+ * status and the current cutoff): the cancelled detail, or `notFound` for a malformed id or a `404`. A refused cancel is
+ * `409 STALE_UPDATE`, thrown with the bounded error. Never retried here: a lost answer may have committed.
+ */
+export async function cancelOrder(session: Session, orderId: string): Promise<OrderDetailResult> {
+  if (!isOrderId(orderId)) return { kind: 'notFound' };
+  return session.authenticatedFetch(`${path}/${orderId}/cancel`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  }, async (response) => {
     if (response.status === 404) {
       await boundedError(response);
       return { kind: 'notFound' };

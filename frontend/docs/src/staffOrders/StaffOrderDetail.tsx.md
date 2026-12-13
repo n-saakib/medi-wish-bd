@@ -58,3 +58,7 @@ Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.tes
 - The page's one primary action is unchanged; **Mark followed up** is secondary.
 
 Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/CustomerMessages.test.tsx`](../../tests/CustomerMessages.test.tsx.md).
+
+## Ticket 38
+
+Shows the secondary **Cancel order** ([`CancelOrderAction`](CancelOrderAction.tsx.md)) beside the primary action while the Order is Placed, Confirmed or Ready for delivery (hidden while a reload runs). Its outcomes add the polite notice `staffOrders.cancelOrder.cancelled` and the notice `staffOrders.cancelOrder.wentThrough`; the stale notice is reused. History shows `CANCELLED_BY_CUSTOMER` ("Cancelled by the customer · time") for a self-service entry and `CANCELLED_NOTE` (time, actor, reason) for a staff cancellation; a rejection's entry keeps `CANCELLED`. The Review pending chip is not shown on a Cancelled Order (D16).

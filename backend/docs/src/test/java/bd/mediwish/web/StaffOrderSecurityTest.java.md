@@ -7,3 +7,5 @@ Ticket 34 U-B6: the three staff Order routes through the production [`SecurityCo
 Ticket 45: `STAFF_GUEST_PASSWORD` is its own matcher (in `PROTECTED_ROUTES` and `BEARER_COMMAND_ROUTES`, not matching the queue, detail or confirm paths), and `GET`/`POST` shape variants of `…/guest-password` stay denied where they are not the one route.
 
 Ticket 37 (U-B7): the approve and reject matchers; the actor matrix over five routes; the body limit after authorization (anonymous oversized `401`); path shapes (`GET` `401`, trailing slash, `PUT` and `DELETE` `403`, `%2F`, `..` and `%00` `400`).
+
+Ticket 38 U-B8: the staff cancel sits in its own matcher, only Moderator and Admin pass without CSRF, and its body is limited after authorization.

@@ -8,3 +8,5 @@ Ticket 30 guest Order lookup and read.
 - `current(token)`: an invalid token is `AuthenticationRequiredException` (`401 AUTHENTICATION_REQUIRED`) without a read; otherwise one read-only `REPEATABLE_READ` transaction reads the guest Order at the token's exact version and its lines; no row (version changed, an account Order) is also `AuthenticationRequiredException`. The answer is `TrackedOrder` (the Order detail without its id).
 
 Nothing is logged. Covered by `GuestOrderServiceTest` (U-B4) and the ITs.
+
+Ticket 38: `current` fills `cancellation` from the current cutoff. `cancel(token)` verifies the grant (else `401`), then in one `READ_COMMITTED` write transaction locks the Order with `lockGuest` at the grant's credential version (else `401`), runs [`CustomerCancellation`](CustomerCancellation.java.md) (refusal `409`, nothing written) and answers the `TrackedOrder`. The limiter, the grant cookie and the password are untouched.

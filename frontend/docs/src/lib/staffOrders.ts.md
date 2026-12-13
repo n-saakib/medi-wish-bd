@@ -60,3 +60,7 @@ Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U
 - `StaffOrderFilter` gains `MESSAGES` (the **Failed messages** tab). `loadStaffOrderPage(…, 'MESSAGES', page)` reads `?messages=FAILED&page={page}`. The list item carries no message state, so `onTab` accepts every item of a `MESSAGES` page (as for `ALL`); the page and item-count checks still apply. The server decides which Orders have a message to follow up.
 
 Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).
+
+## Ticket 38
+
+History entries (`StaffOrderEvent`) gain `byCustomer` (exact keys `status, at, actor, note, byCustomer`): true only on a self-service `CANCELLED` entry, which then has no actor and no note. A `note` is now a valid string on a `FAILED_DELIVERY` entry (Ticket 41) and on a staff `CANCELLED` entry (the cancellation reason), null on every other entry (a Ticket 37 rejection's `CANCELLED` stays null). `cancelStaffOrder(session, orderId, version, reason)` is `POST /api/staff/orders/{orderId}/cancel` with exactly `{"version": n, "reason": "…"}` and answers the Cancelled detail (every refusal is `409 STALE_UPDATE`, a bad reason `400`); never retried here. Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).

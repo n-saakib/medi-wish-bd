@@ -36,10 +36,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Ticket 33 U-B5: the two history reads through the production filter chain, without PostgreSQL (contract 4.1, V3). */
+/**
+ * Ticket 33 U-B5: the two history reads through the production filter chain, without PostgreSQL (contract 4.1, V3).
+ * Ticket 38 U-B8: the owner's cancellation is a Bearer command of any role, CSRF-exempt and limited before authorization.
+ */
 class OrderHistorySecurityTest {
     private static final String ORDERS = "/api/user/me/orders";
     private static final String DETAIL = ORDERS + "/" + UUID.fromString("3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c");
+    private static final String CANCEL = DETAIL + "/cancel";
 
     // U-B5
     @Test
@@ -81,6 +85,44 @@ class OrderHistorySecurityTest {
                     if (refused) response.andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
                 }
             }
+        }
+    }
+
+    // Ticket 38 U-B8
+    @Test
+    void theCancellationIsAProtectedBearerCommandOfAnyRoleLimitedBeforeAuthorization() throws Exception {
+        var cancel = new MockHttpServletRequest("POST", CANCEL);
+        assertThat(SecurityConfiguration.USER_ORDER_CANCEL.matches(cancel)).isTrue();
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(cancel)).isTrue();
+        assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(cancel)).isTrue();
+        assertThat(SecurityConfiguration.USER_ORDER_READS.matches(cancel)).isFalse();
+        assertThat(SecurityConfiguration.STAFF_ORDER_CANCEL.matches(cancel)).isFalse();
+        for (String[] other : new String[][] {{"GET", CANCEL}, {"POST", CANCEL + "/"}, {"PUT", CANCEL},
+                {"POST", ORDERS + "/cancel"}}) {
+            assertThat(SecurityConfiguration.USER_ORDER_CANCEL.matches(new MockHttpServletRequest(other[0], other[1])))
+                    .as(other[0] + " " + other[1]).isFalse();
+        }
+        try (var context = context()) {
+            MockMvc mvc = mvc(context);
+            var users = context.getBean(CurrentUserAuthentication.class);
+            when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
+            for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
+                    "ADMIN"}) {
+                var call = request(HttpMethod.POST, CANCEL).contentType("application/json").content("{}");
+                if (actor.equals("INVALID")) call.header("Authorization", "Bearer invalid");
+                else if (!actor.equals("ANONYMOUS")) {
+                    when(users.authenticate("actor")).thenReturn(actor(actor));
+                    call.header("Authorization", "Bearer actor");
+                }
+                boolean refused = actor.equals("ANONYMOUS") || actor.equals("INVALID");
+                var response = mvc.perform(call).andExpect(status().is(refused ? 401 : 200))
+                        .andExpect(header().string("Cache-Control", "no-store"));
+                if (refused) response.andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+            }
+            // The body limit runs before authorization, as for account placement.
+            mvc.perform(request(HttpMethod.POST, CANCEL).contentType("application/json")
+                            .content("{}" + " ".repeat(16 * 1024)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         }
     }
 
@@ -139,7 +181,7 @@ class OrderHistorySecurityTest {
 
     @RestController
     static class ProbeController {
-        @RequestMapping({ORDERS, ORDERS + "/", ORDERS + "/{id}", ORDERS + "/{id}/x"})
+        @RequestMapping({ORDERS, ORDERS + "/", ORDERS + "/{id}", ORDERS + "/{id}/x", ORDERS + "/{id}/cancel"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

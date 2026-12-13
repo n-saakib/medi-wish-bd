@@ -13,3 +13,5 @@ Ticket 40: the detail JSON adds `"deliveryPerson":null,"assignments":[]`; the he
 Ticket 41 (U-B6): the detail JSON history carries `"note": null`; `retryReturnedAndFailedAnswerTheDetail`; `badOutcomeBodiesAreInvalidBeforeTheServiceAndRefusalsAreStaleOrNotFound`.
 
 Ticket 52: the queue stubs and verifications gain the `failedMessages` argument (`false`); no other change.
+
+Ticket 38: the staff detail contract string carries `byCustomer` on each history entry.

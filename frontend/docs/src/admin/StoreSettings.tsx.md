@@ -20,3 +20,7 @@ Only the guest-email card is built: the cancellation cutoff, Delivery fee and Ch
 ## Verification
 
 [`tests/StoreSettings.test.tsx`](../../tests/StoreSettings.test.tsx.md); browser specs `guestPasswordEmailPages.spec.ts` (E2E-32-04), `guestPasswordEmailA11y.spec.ts` and `guestPasswordEmailDemo.spec.ts`.
+
+## Ticket 38
+
+The page now has two independent cards, each with its own read, failure and **Try again**: the **Order cancellation** card first (the saved cutoff as a `Current: {label}` chip, a fieldset of three radios with the Default chip on Ready for delivery and a hint each, the line that cancellation after dispatch goes through support, **Save cutoff** enabled only while the choice differs from the saved value) then the guest email card. A closed `<details>` **Change history** (not a card) lists the newest 20 changes in a table (When, Old, New, Admin; a deleted Admin shows `staffOrders.formerStaff`) or "No changes yet.". A refused read of either setting leaves only the Admin-only alert. Verified in [`tests/StoreSettings.test.tsx`](../../tests/StoreSettings.test.tsx.md).

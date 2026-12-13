@@ -121,3 +121,10 @@ Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}
 - `STAFF_ORDER_CUSTOMER_MESSAGES` (GET `/api/staff/orders/{orderId}/customer-messages`) and `STAFF_ORDER_MESSAGE_FOLLOW_UP` (POST `…/customer-messages/follow-up`) are `hasRole("MODERATOR")` (Moderator and Admin); Customer and DeliveryPerson get `403`, anonymous `401`.
 - Both are in `PROTECTED_ROUTES`; the POST is a Bearer command (in `BEARER_COMMAND_ROUTES`, no CSRF) and in the post-authorization body-limit list, so an anonymous oversized post is `401`, not `400`.
 - Any other method, a trailing slash, and every `…/resend`, `…/retry` or `…/replay` path stays deny-by-default.
+
+Ticket 38:
+
+- `ADMIN_STORE_SETTINGS_READ` and `_COMMAND` match both settings paths (guest password email and `cancellation-cutoff`), so the cutoff is Admin only, Bearer, CSRF-exempt, with the body limit after authorization.
+- `USER_ORDER_CANCEL` (`POST /api/user/me/orders/{id}/cancel`): any signed-in role (Customer, Admin, Moderator, Delivery person; ownership is checked in the service), Bearer command, protected, body limit before authorization.
+- `GUEST_ORDER_CANCEL` (`POST /api/guest-orders/current/cancel`) joins `GUEST_ORDER_ROUTES` (public, CSRF required) and the pre-authorization body limit.
+- `STAFF_ORDER_CANCEL` (`POST /api/staff/orders/{id}/cancel`): Moderator and Admin, Bearer command, protected, body limit after authorization.

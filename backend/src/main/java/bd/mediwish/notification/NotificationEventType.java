@@ -21,5 +21,10 @@ enum NotificationEventType {
     /** Ticket 41: written by every failed attempt (either actor, one per attempt); the Tracking Number only, no note. */
     ORDER_DELIVERY_FAILED,
     /** Ticket 41: written by Returned; channels as {@code ORDER_PLACED}, the Tracking Number only, no refund wording. */
-    ORDER_RETURNED
+    ORDER_RETURNED,
+    /**
+     * Ticket 38: written by every customer, guest or staff support cancellation (not by a Ticket 37 rejection); channels
+     * as {@code ORDER_PLACED}, the Tracking Number only, never the staff reason.
+     */
+    ORDER_CANCELLED
 }

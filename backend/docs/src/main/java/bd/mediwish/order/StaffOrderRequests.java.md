@@ -22,3 +22,5 @@ Ticket 41: `FAILED_DELIVERY` is a queue filter; `failed(body)` returns `Failed(v
 Ticket 52:
 
 - `QUEUE_KEYS` adds `messages`; its only value is `FAILED`, and it is exclusive with `status` and `review` (a repeated or other value, or a combination, is `400`). `Queue` gains `failedMessages`.
+
+Ticket 38: `cancel(body)` reads exactly `{version, reason}`; the reason uses the existing `note` rule (1–500 UTF-16 units after `strip()`, no control character but line feed, no unpaired surrogate). `Cancel.toString` shows only the version.

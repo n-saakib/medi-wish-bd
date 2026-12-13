@@ -136,7 +136,6 @@ class CancellationMigrationIT {
             failure(db, () -> insertCutoffChange(db, "'CONFIRMED', 'CONFIRMED', now()", null), "23514",
                     "ck_cancellation_cutoff_changes_differ");
             String change = insertCutoffChange(db, "'READY_FOR_DELIVERY', 'CONFIRMED', now()", admin);
-            db.update("DELETE FROM user_roles WHERE user_id = '" + admin + "'");
             db.update("DELETE FROM users WHERE id = '" + admin + "'");
             assertThat(db.single("SELECT actor_user_id::text FROM cancellation_cutoff_changes WHERE id = " + change,
                     String.class)).as("ON DELETE SET NULL keeps the row").isNull();

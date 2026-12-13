@@ -26,3 +26,7 @@ A rejected Order shows only the **Cancelled** chip (`chip-danger`, via `orderSta
 ## Ticket 41
 
 `OrderSnapshot` renders [`OrderProgress`](OrderProgress.tsx.md) between the status row and the Products card, so the account detail and the guest tracked view show the five-step tracker (hidden for Cancelled and Returned). This supersedes "no progress tracker" above. The chip shows Delivered (success), "Delivery attempt failed" (warn) and Returned (danger) as status text only; no note, assignee or refund wording.
+
+## Ticket 38
+
+The account view shows the cancel control through [`CancelOrder`](CancelOrder.tsx.md): `OrderSnapshot` takes an optional `action` node (shown under the placed line) and `headingRef`, which lets the owner focus the Tracking Number heading once the Order is cancelled. `OrderView` sends `cancelOrder` (no version), reloads with `loadOrderDetail` after a `409` or lost answer, and replaces its Order (or shows Order not found on a `404`).

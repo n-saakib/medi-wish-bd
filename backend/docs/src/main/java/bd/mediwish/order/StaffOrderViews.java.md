@@ -21,3 +21,5 @@ Ticket 40:
 - `DeliveryPersonOption(id, username)` and `DeliveryPeople(items, totalItems)` are the picker answer.
 
 Ticket 41: `HistoryEntry(status, at, actor, note)`; the note is non-null exactly for `FAILED_DELIVERY` entries and is left out of `toString()` (D24). The detail's `deliveryPerson` is shown for the outcome statuses too; `payment.state` stays `NOT_COLLECTED` (Ticket 42 owns collection).
+
+Ticket 38 (plan 4.4, D17): `HistoryEntry` gains `byCustomer` after `note`; it is true only on a self-service `CANCELLED` entry (actor and note null). A staff support `CANCELLED` entry carries the reason in `note`. `toString` still omits the actor and the note.

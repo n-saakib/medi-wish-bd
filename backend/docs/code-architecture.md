@@ -542,3 +542,17 @@ Staff see each Order's customer messages and follow up failed or uncertain ones 
 - **Separation.** Following up changes no delivery state and does not clear Ticket 53's `NOTIFICATIONS_EXHAUSTED` alert.
 
 No new log statement, error code, message key or `ApiExceptionHandler` mapping.
+
+## Ticket 38 cancellation cutoff
+
+An Admin sets the store-wide cancellation cutoff; a customer or guest cancels an eligible Order themselves before it; Moderator and Admin cancel any pre-dispatch Order with a reason (support). Rejection (Ticket 37) is unchanged.
+
+- **Setting.** `settings` gains the public enum `Cutoff` and `GET`/`PUT /api/admin/settings/cancellation-cutoff` through the existing `StoreSettingsController` → `StoreSettingsService` → `StoreSettingsRepository`. The PUT locks the row, then takes `now`; a change writes the column and one audit row, the same value writes nothing. `settings` still imports nothing from `order`.
+- **Rule.** `order/CancellationRules` (pure, beside `DispatchRules`): self-service while Placed, Confirmed or Ready and before the cutoff; the customer view option `SELF_SERVICE`/`SUPPORT`/`NONE`, computed at read time so a cutoff change applies to every open Order without an Order write; staff support from the three pre-dispatch statuses at the expected version, never reading the cutoff.
+- **Customer commands.** `POST /api/user/me/orders/{id}/cancel` (`OrderHistoryController` → `OrderHistoryService`) and `POST /api/guest-orders/current/cancel` (`GuestOrderController` → `GuestOrderService`), body exactly `{}`. Each locks the Order with its owner- or grant-scoped lock, then `CustomerCancellation` reads the cutoff `FOR SHARE` (`Propagation.MANDATORY`; lock order Order → settings), re-checks the rule and writes the status, a `by_customer` status change and one `ORDER_CANCELLED` intent at one `now`. A refusal is `409 STALE_UPDATE` with nothing written and no reason, so the cutoff is never revealed; another account's or an unknown Order is `404`, an invalid guest grant `401`.
+- **Staff command.** `POST /api/staff/orders/{id}/cancel` with `{version, reason}` (`StaffOrderController` → `StaffOrderRequests.cancel` → `StaffOrderService.cancel`): the reason is stored as the status change's `note`, never logged; one `ORDER_CANCELLED` intent.
+- **Projections.** Account `OrderDetail` and guest `TrackedOrder` gain `cancellation` after `status`; the staff history entry gains `byCustomer`. No `version` reaches customers.
+- **Notice.** `ORDER_CANCELLED` uses the `ORDER_PLACED` channels and carries only the Tracking Number (the staff reason in the notice is owner-pending, default no).
+- **Replay (25-deferred).** A replayed placement answers the stored `status` and `paymentMethod`.
+
+No new log statement, error code or `ApiExceptionHandler` mapping.

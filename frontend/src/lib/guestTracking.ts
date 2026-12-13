@@ -58,6 +58,26 @@ export function loadTrackedOrder(options: ApiClientOptions = {}): Promise<Tracke
     });
 }
 
+/**
+ * `POST /api/guest-orders/current/cancel` with exactly `{}` (Ticket 38 D5) and the access cookie: the cancelled Order,
+ * or `noAccess` for a `401`. A refused cancel is `409 STALE_UPDATE`, thrown with the bounded error. Never retried here.
+ */
+export function cancelTrackedOrder(csrfToken: string, options: ApiClientOptions = {}): Promise<TrackedOrderResult> {
+  return apiRequest(options.fetch ?? fetch, endpoint('/api/guest-orders/current/cancel', options.baseUrl), {
+    method: 'POST', credentials: 'include',
+    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken }, body: '{}',
+  }, async (response) => {
+    if (response.status === 401) {
+      await boundedError(response);
+      return { kind: 'noAccess' };
+    }
+    if (response.status !== 200) throw await boundedError(response);
+    const order = projectTrackedOrder(await readJsonResponse(response, maxDetailBytes));
+    if (!order) throw invalidResponse(response.status);
+    return { kind: 'found', order };
+  });
+}
+
 /** `DELETE /api/guest-orders/current`: ends this browser's access; only a `204` counts. */
 export function endTrackedOrder(csrfToken: string, options: ApiClientOptions = {}): Promise<void> {
   return apiRequest(options.fetch ?? fetch, endpoint('/api/guest-orders/current', options.baseUrl), {
