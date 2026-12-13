@@ -61,3 +61,14 @@ Synthetic data seeded by a temporary harness spec (deleted afterwards) on a run-
 ### Merge of `dev` (`e95a0243`, Tickets 42 and 52) into `e511f497`, 2026-12-13 (uncommitted merge tree)
 
 `MEDI_WISH_TEST_PORT_SHIFT=20` (3115/18115 held by another worktree), `TEST_DB_PORT=55433`, the temporary `npx next build --webpack` web server (reverted), jar rebuilt from the merge tree. `npx playwright test --grep "@t38|@t42|@t34" --project chrome --project msedge`: 104 run, 90 passed, 13 skipped (demos and the API-only specs on msedge), 1 failed: E2E-42-15 on Chrome, a false positive where the amount 43.56 matched an API log timestamp `13:46:43.563Z`. With the log checked without `@timestamp` fields, E2E-42-15 passed 6 of 6 (`--repeat-each 3`, both browsers).
+
+### Post-merge sanity on `dev`, 2026-12-13, `aca36a11` (merge of Ticket 38)
+
+Main checkout, jar rebuilt (`.\mvnw.cmd -o -q -DskipTests package` in `backend\`, exit 0), cluster 55433 with `TEST_DB_HOST=127.0.0.1`, `PSQL` set, and `MEDI_WISH_TEST_PORT_SHIFT=40` (API 18155, site 3155) because 3115/18115 were held by another worktree. The stock `webServer.command` (`npm run build && npm run start`) worked with no config change. The harness created and dropped its own `mw_browser_*` role and schema per run.
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx playwright test tests/browser/cancellationSmoke.spec.ts --project=chrome --project=msedge` (E2E-38-20) | 2 passed (Chrome, Edge) |
+| N-38-01 under the `startTestApi` harness: `npx vitest run --project integration tests/cancellation.integration.test.ts -t N-38-01 && npm run probe` | 2 passed; probe `{"liveness":"up","readiness":"up"}` |
+
+Only the sanity set ran after the merge, as the plan requires. No failures, no reruns.
