@@ -90,3 +90,18 @@ Recorded 2026-12-13:
 Node, inside the `startTestApi` harness command of [`testApi.ts`](tests/browser/testApi.ts.md#running-the-other-live-checks): `npx vitest run --project integration` over N-35-01 (`refund`), N-42-01, N-52-01, N-41-01, N-40-01, N-37-01 and N-34-01 7 files, 16 passed (before and after the fixes); `npm run probe` `{"liveness":"up","readiness":"up"}`. `npm run lint` and `npm run typecheck` clean; `npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts` 2 files, 84 passed.
 
 Test defects found by the first run, fixed in `02934b56`: every `@t35` case failed on `Order detail keys` because `expectCustomerDetail`/`expectTrackedDetail` removed `payment` before the shared key checks that now list it (31 failed); E2E-35-11 navigated straight after an unwaited sign-in (steps 1 and 3) and regenerated G's password at the Order version instead of credential version 1 (step 4). No product defect found.
+
+### Focused runs after the Ticket 38 merge
+
+2026-12-13 to 2026-12-14, merge commit `aec68bbe` plus the fix `0c146db7` (the backend fix `4dde286a` does not touch the frontend). Jar rebuilt from the merged tree (SHA-256 `5C6626093751D8BAE982791CE503E3A4827D9A24DBE9FB6332B21E6F85A48FC8`); test API on cluster 55433, ports 18115/3115 unshifted; `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 PSQL=...psql.exe`; the harness's `mw_browser_*` roles and schemas were dropped at each teardown (none left). Run from `frontend`.
+
+| Command | Chrome | Edge |
+| --- | --- | --- |
+| `npx playwright test --grep "@t35\|@t38"` (first run, before the fix) | `@t35` 17 passed, 1 skipped; `@t38` 9 passed, 8 failed, 1 skipped | `@t35` 14 passed, 4 skipped; `@t38` 6 passed, 8 failed, 4 skipped |
+| `npx playwright test --grep "@t38"` (after the fix) | 17 passed, 1 skipped | 14 passed, 4 skipped |
+| `npx playwright test --grep "@t30\|@t33\|@t37\|@t40\|@t41\|@t42\|@t52"` | 104 passed, 7 skipped | 86 passed, 25 skipped |
+| `npx playwright test tests/browser/privacy.spec.ts tests/browser/staffRoles` | 60 passed | 60 passed |
+
+Skips are the demos (no `MEDI_WISH_DEMO_DIR`) and the Chrome-only API specs on Edge. Node, inside the `startTestApi` harness command: `npx vitest run --project integration` over N-35-01, N-38-01, N-34-01, N-37-01, N-40-01, N-41-01, N-42-01 and N-52-01 (8 files): 18 passed; `npm run probe` `{"liveness":"up","readiness":"up"}`. After the fix: `npm run lint` and `npm run typecheck` clean; `npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts tests/cancellationSupport.test.ts` 3 files, 94 passed.
+
+One test defect, fixed in `0c146db7`: eight Ticket 38 cases (E2E-38-03, 04, 05, 11, 12, 13, 20, 21, on both browsers) failed because `detailUi(page).chip` (narrowed to `.row-between:has(h1) > .chip` in Ticket 35's review round 3) cannot see the status chip once Ticket 38 wraps the chip and the cancel action in one `div.row`. The locator is now `.row-between:has(h1) .chip`; the refund block's chip still sits outside the header row, so the check stays strict. No product defect, no merge mistake and no flakiness found; every `@t35` case passed on the first run.
