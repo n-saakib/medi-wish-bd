@@ -26,5 +26,10 @@ enum NotificationEventType {
      * Ticket 38: written by every customer, guest or staff support cancellation (not by a Ticket 37 rejection); channels
      * as {@code ORDER_PLACED}, the Tracking Number only, never the staff reason.
      */
-    ORDER_CANCELLED
+    ORDER_CANCELLED,
+    /**
+     * Ticket 39: written by every accepted support-agreed revision (one per revision, so an Order may hold several);
+     * channels as {@code ORDER_PLACED}, the Tracking Number only, never the note or the changes.
+     */
+    ORDER_REVISED
 }

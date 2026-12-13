@@ -189,6 +189,48 @@ class StaffOrderViewsTest {
         assertThat(keys(payment)).doesNotContainAnyElementsOf(FORBIDDEN);
     }
 
+    // Ticket 39 U-B7 (D4, D13)
+    @Test
+    void aRevisionCarriesItsNoteAndChangesInKeyOrderAndItsTextFormHoldsNeither() {
+        var revision = StaffOrderViews.Revision.of(2, CONFIRMED, "moderator.m", "Secret agreement note",
+                List.of(new StaffOrderViews.Change(1, 3, 0), new StaffOrderViews.Change(2, 5, 4)));
+        JsonNode json = JSON.valueToTree(revision);
+        assertThat(json.propertyNames()).containsExactly("revision", "at", "actor", "note", "changes");
+        assertThat(json.get("at").asString()).isEqualTo("2026-12-08T05:10:02.000001Z");
+        assertThat(json.get("changes").get(0).propertyNames()).containsExactly("line", "from", "to");
+        assertThat(revision.toString()).doesNotContain("Secret", "moderator.m", "3");
+        var deleted = StaffOrderViews.Revision.of(3, CONFIRMED, null, "n", List.of());
+        assertThat(JSON.valueToTree(deleted).get("actor").isNull()).isTrue();
+
+        var detail = detailWithRevisions(List.of(revision));
+        assertThat(detail.revision()).isEqualTo(2);
+        assertThat(detail.revisions()).containsExactly(revision);
+        assertThat(detailWithRevisions(List.of()).revisions()).isEmpty();
+    }
+
+    // Ticket 39 U-B7 (D8): the review derives from the current lines, and the payable follows the current total
+    @Test
+    void theRevisedDetailKeepsTheOriginalFiguresBesideTheCurrentOnes() {
+        var removed = StaffOrderViews.OrderLine.of(1, "Napa Extra 500 mg", null, "Strip of 10 tablets", 0, 2,
+                new BigDecimal("25"), BigDecimal.ZERO, new BigDecimal("50"), false);
+        JsonNode line = JSON.valueToTree(removed);
+        assertThat(line.get("quantity").intValue()).isZero();
+        assertThat(line.get("originalQuantity").intValue()).isEqualTo(2);
+        assertThat(line.get("lineTotal").asString()).isEqualTo("0.00");
+        assertThat(line.get("originalLineTotal").asString()).isEqualTo("50.00");
+        assertThat(detail(List.of(removed, line(false)), List.of()).payment().payable()).isEqualTo("67.25");
+    }
+
+    private static StaffOrderViews.OrderDetail detailWithRevisions(List<StaffOrderViews.Revision> revisions) {
+        var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 1, true, "PLACED", "COD", PLACED,
+                OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
+                        new BigDecimal("67.25"), new BigDecimal("90.00")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 2,
+                null);
+        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), List.of(),
+                revisions);
+    }
+
     // U-B3
     @Test
     void theJsonHoldsExactlyTheContractKeysAndNoCustomerIdentity() {
@@ -202,9 +244,9 @@ class StaffOrderViewsTest {
         JsonNode detail = JSON.valueToTree(detail(List.of(line(true)),
                 List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null, null, false)),
                 List.of(StaffOrderViews.ReviewEntry.of("APPROVED", 1, DECIDED, null, null)), 1));
-        assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
-                "assignments", "guestAccess");
+        assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "revision",
+                "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "revisions",
+                "reviews", "deliveryPerson", "assignments", "guestAccess");
         assertThat(detail.get("review").asString()).isEqualTo("APPROVED");
         assertThat(detail.get("reviews").get(0).propertyNames()).containsExactly("decision", "contentsRevision", "at",
                 "actor", "reason");
@@ -212,9 +254,11 @@ class StaffOrderViewsTest {
         assertThat(detail.get("reviews").get(0).get("contentsRevision").intValue()).isEqualTo(1);
         assertThat(detail.get("payment").propertyNames()).containsExactly("method", "state", "payable", "collected",
                 "excess", "collections");
-        assertThat(detail.get("lines").get(0).propertyNames()).containsExactly("name", "genericName", "saleUnit",
-                "quantity", "unitPrice", "lineTotal", "requiresReview");
-        assertThat(detail.get("summary").propertyNames()).containsExactly("items", "saving", "deliveryFee", "total");
+        assertThat(detail.get("lines").get(0).propertyNames()).containsExactly("line", "name", "genericName",
+                "saleUnit", "quantity", "originalQuantity", "unitPrice", "lineTotal", "originalLineTotal",
+                "requiresReview");
+        assertThat(detail.get("summary").propertyNames()).containsExactly("items", "saving", "deliveryFee", "total",
+                "originalTotal");
         assertThat(detail.get("delivery").propertyNames())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         assertThat(detail.get("history").get(1).propertyNames()).containsExactly("status", "at", "actor", "note",
@@ -238,10 +282,10 @@ class StaffOrderViewsTest {
                                                       List<StaffOrderViews.ReviewEntry> reviews, int revision) {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 1, true, "PLACED", "COD", PLACED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
-                        new BigDecimal("67.25")),
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1,
-                revision, null);
-        return StaffOrderViews.detail(header, lines, changes, reviews, List.of(), List.of());
+                revision, 1, null);
+        return StaffOrderViews.detail(header, lines, changes, reviews, List.of(), List.of(), List.of());
     }
 
     private static StaffOrderViews.OrderDetail detail(String status) {
@@ -251,15 +295,16 @@ class StaffOrderViewsTest {
     private static StaffOrderViews.OrderDetail detail(String status, List<StaffOrderViews.CollectionEntry> collections) {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 9, false, status, "COD", PLACED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
-                        new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1,
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
                 new StaffOrderViews.DeliveryPerson("dp.rafiq", true));
-        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), collections);
+        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), collections,
+                List.of());
     }
 
     private static StaffOrderViews.OrderLine line(boolean requiresReview) {
-        return StaffOrderViews.OrderLine.of("Napa Extra 500 mg", "Paracetamol + Caffeine", "Strip of 10 tablets", 2,
-                new BigDecimal("25"), new BigDecimal("50"), requiresReview);
+        return StaffOrderViews.OrderLine.of(1, "Napa Extra 500 mg", "Paracetamol + Caffeine", "Strip of 10 tablets", 2,
+                2, new BigDecimal("25"), new BigDecimal("50"), new BigDecimal("50"), requiresReview);
     }
 
     private static Set<String> keys(JsonNode node) {

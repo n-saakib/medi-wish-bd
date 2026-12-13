@@ -11,3 +11,5 @@ Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 add
 Ticket 40 (IT-40-08): `rows()` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null; `indexCount` leaves out `ix_orders_delivery_person`, which changeset 040 (run after 044) adds to `orders`.
 
 Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`, and the index count leaves out `ix_outbox_events_order`.
+
+Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1).

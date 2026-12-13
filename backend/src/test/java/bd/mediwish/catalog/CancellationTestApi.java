@@ -245,9 +245,11 @@ final class CancellationTestApi {
             assertThat(body.get("cancellation")).isEqualTo(NONE);
         }
         for (var line : items(body, "lines")) {
-            assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");
+            assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "originalQuantity", "unitPrice",
+                    "lineTotal");
         }
-        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
+        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total",
+                "originalTotal");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         assertThat(DispatchTestApi.keys(body)).as("customer-forbidden keys")
@@ -265,9 +267,9 @@ final class CancellationTestApi {
         assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
-        assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
-                "assignments", "guestAccess");
+        assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "revision",
+                "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
+                "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
         for (var entry : items(body, "history")) {
             assertThat(entry.keySet()).containsExactlyElementsOf(HISTORY_KEYS);
             assertThat(entry.get("byCustomer")).isInstanceOf(Boolean.class);

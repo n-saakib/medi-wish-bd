@@ -48,3 +48,10 @@ Ticket 42:
 - `count`/`page`/`filter` take `collectionDue` after `reviewPending`: `COLLECTION_DUE_FILTER` is `status = 'DELIVERED'` with no active `cod_collections` row (`NOT EXISTS … voided_at IS NULL`), sorted oldest first like the review and Failed queues. With Ticket 52 the signatures are `(status, reviewPending, collectionDue, failedMessages, …)`; the failed-messages list stays newest first. The status parameter is bound only when no boolean filter is set.
 - `bumpVersion` is reused by record and void (version + 1, nothing else on the Order).
 Ticket 38: `INSERT_STATUS_CHANGE` writes `by_customer`; the nine-argument `insertStatusChange` stays as an overload that passes `FALSE`, so the existing callers do not change, and a ten-argument overload takes the flag (the customer cancel passes `TRUE` with a null actor; the actor is bound as `CAST(:actor AS uuid)` so a null binds). `HISTORY` selects `by_customer`.
+
+Ticket 39:
+
+- `PAGE`, `HEADER` and `LINES` read current figures through [`RevisionSql`](RevisionSql.java.md); `HEADER` also selects `original_total` and `revision_number`, `LINES` returns the line number, current and original quantity and totals.
+- New reads: `REVISIONS` and `REVISION_CHANGES` (`revisions(orderId)`, always two statements), `REVISION_INPUTS` (`revisionInputs`, the lines, the fee and `revision_number` after the lock) and `PAYABLE` (`payable`, the current payable after `lockForCollection`).
+- New writes: `insertRevision`, `insertRevisionLines` (one multi-row `INSERT`) and `markRevised(orderId, material)` (`revision_number + 1`, `contents_revision + 1` only when material, `version + 1`, one updated row asserted).
+- `CollectionLock` is now `(status, version, dispatchedAt)`; `LOCK_FOR_COLLECTION` no longer selects `original_total`. `RevisionInputs` text form is a count only.

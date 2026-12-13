@@ -8,6 +8,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -19,7 +21,8 @@ import java.util.regex.Pattern;
  * filter and the ready and assignment body; Ticket 41 the {@code FAILED_DELIVERY} filter, the retry body (as ready), the
  * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note});
  * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
- * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body.
+ * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body;
+ * Ticket 39 the support-agreed revision body.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
@@ -31,6 +34,8 @@ final class StaffOrderRequests {
     private static final Set<String> FAILED_KEYS = Set.of("version", "note");
     private static final Set<String> COLLECTION_KEYS = Set.of("version", "amount", "collectedAt", "note");
     private static final Set<String> VOID_KEYS = Set.of("version", "reason");
+    private static final Set<String> REVISE_KEYS = Set.of("version", "changes", "note");
+    private static final Set<String> CHANGE_KEYS = Set.of("line", "quantity");
     /** Ticket 42 C2: canonical digits, at most 11 before and 2 after the point (the {@code NUMERIC(13,2)} column). */
     private static final Pattern AMOUNT = Pattern.compile("(0|[1-9][0-9]{0,10})(\\.[0-9]{1,2})?");
     /** Ticket 42 C2: UTC only, hours 00 to 23, minutes and seconds 00 to 59, at most 6 fraction digits. */
@@ -39,6 +44,9 @@ final class StaffOrderRequests {
     private static final Pattern USER_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_REASON = 500;
+    /** Ticket 39 D2: an Order has at most 50 lines, and a new quantity is below the current one (at most 99). */
+    private static final int MAX_LINES = 50;
+    private static final int MAX_REVISED_QUANTITY = 98;
     /** The largest integer a JavaScript client holds exactly. */
     private static final long MAX_VERSION = (1L << 53) - 1;
 
@@ -81,6 +89,17 @@ final class StaffOrderRequests {
         @Override
         public String toString() {
             return "Collection[version=" + version + "]";
+        }
+    }
+
+    /**
+     * Ticket 39 D2: a revision body; the lines, quantities and the agreement note never appear in the text form.
+     * {@code note} is stripped.
+     */
+    record Revise(long version, List<RevisionRules.Change> changes, String note) {
+        @Override
+        public String toString() {
+            return "Revise[version=" + version + "]";
         }
     }
 
@@ -179,6 +198,30 @@ final class StaffOrderRequests {
         return new VoidCollection(version(body.get("version")), note(body.get("reason")));
     }
 
+    /**
+     * Ticket 39 D2: exactly {@code version} (as confirm), {@code changes} (1 to 50 objects, each exactly {@code line}, a
+     * JSON integer 1 to 50, and {@code quantity}, a JSON integer 0 to 98; no line twice) and {@code note} under
+     * {@link #note}. Anything else, an addition, replacement or price included, is 400. Whether a line exists on the
+     * Order and whether a quantity is lower need the locked Order and are checked by the service.
+     */
+    static Revise revise(JsonNode body) {
+        if (body == null || !body.isObject() || !REVISE_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        JsonNode array = body.get("changes");
+        if (!array.isArray() || array.isEmpty() || array.size() > MAX_LINES) throw new InvalidRequestException();
+        var changes = new ArrayList<RevisionRules.Change>(array.size());
+        var lines = new HashSet<Integer>();
+        for (JsonNode item : array) {
+            if (!item.isObject() || !CHANGE_KEYS.equals(Set.copyOf(item.propertyNames())))
+                throw new InvalidRequestException();
+            int line = integer(item.get("line"), 1, MAX_LINES);
+            if (!lines.add(line)) throw new InvalidRequestException();
+            changes.add(new RevisionRules.Change(line, integer(item.get("quantity"), 0, MAX_REVISED_QUANTITY)));
+        }
+        return new Revise(version, List.copyOf(changes), note(body.get("note")));
+    }
+
     /** Ticket 41 returned: exactly {@code {"version": n}}, as confirm (no note, OD2). */
     static long returnedVersion(JsonNode body) {
         return confirmVersion(body);
@@ -226,6 +269,12 @@ final class StaffOrderRequests {
         } catch (DateTimeParseException e) {
             throw new InvalidRequestException();
         }
+    }
+
+    private static int integer(JsonNode value, int min, int max) {
+        if (!value.isIntegralNumber() || !value.canConvertToInt() || value.intValue() < min || value.intValue() > max)
+            throw new InvalidRequestException();
+        return value.intValue();
     }
 
     private static long version(JsonNode value) {

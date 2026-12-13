@@ -129,3 +129,5 @@ Ticket 38:
 - `USER_ORDER_CANCEL` (`POST /api/user/me/orders/{id}/cancel`): any signed-in role (Customer, Admin, Moderator, Delivery person; ownership is checked in the service), Bearer command, protected, body limit before authorization.
 - `GUEST_ORDER_CANCEL` (`POST /api/guest-orders/current/cancel`) joins `GUEST_ORDER_ROUTES` (public, CSRF required) and the pre-authorization body limit.
 - `STAFF_ORDER_CANCEL` (`POST /api/staff/orders/{id}/cancel`): Moderator and Admin, Bearer command, protected, body limit after authorization.
+
+Ticket 39: `STAFF_ORDER_REVISE` (`POST /api/staff/orders/{orderId}/revise`) is added to `BEARER_COMMAND_ROUTES`, `PROTECTED_ROUTES`, the post-authorization request body limit and the Moderator and Admin matcher. Covered by `StaffOrderSecurityTest` and `OrderRevisionSecurityIT`.

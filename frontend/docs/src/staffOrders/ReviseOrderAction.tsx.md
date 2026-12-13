@@ -1,0 +1,13 @@
+# `src/staffOrders/ReviseOrderAction.tsx`
+
+Source: [source](<../../../src/staffOrders/ReviseOrderAction.tsx>).
+
+## Purpose
+
+Ticket 39 (plan section 10.1): the staff **Reduce or remove** header action and dialog (Admin and Moderator, Placed, Confirmed or Ready for delivery, fewer than 20 revisions). The dialog has one number input per line that still has units (labelled "New quantity for {product}", from 0 to the current quantity, default the current quantity) and the required agreement note (a `{count}/500` counter, checked as the server does through `noteProblem` and `javaStrip`; no `maxLength`, so an overflow shows as 501/500; the error shows after the field loses focus). A polite live region inside the dialog shows "New total {total} (was {was})" from the accepted unit prices and the fixed delivery fee, and "Flagged product changed: review needed again before dispatch." when a review-flagged line is lowered on an Order that has a review. Save is "Save revision v{n}" and stays disabled until at least one quantity is lowered, every quantity is valid, the note is valid and not every product is removed ("To remove every product, cancel the order instead."). Only lowered lines are sent, as `{version, changes: [{line, quantity}], note}` with the stripped note. Keep order, Close and Escape send nothing and return focus to the button; everything is disabled while a request is in flight.
+
+Outcomes go to [`StaffOrderDetail`](StaffOrderDetail.tsx.md) as a `ReviseOutcome`: `200` shows the revised detail with the polite "Order revised."; a `400` keeps the dialog open with "Check the quantities and note and try again."; a `409 STALE_UPDATE` or an uncertain failure reloads once, telling "Your revision went through." only when the newest revision entry is this user's with the same note and changes, the stale notice for any other change, and the failure for an unchanged Order after a lost answer; a `404` is not found; other refusals show the mapped error.
+
+## Verification
+
+[`tests/ReviseOrderAction.test.tsx`](../../tests/ReviseOrderAction.test.tsx.md) (U-F3).

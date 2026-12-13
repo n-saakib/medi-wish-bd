@@ -1,10 +1,10 @@
 {
   "events": ["ORDER_PLACED", "ORDER_CONFIRMED", "ORDER_REJECTED", "ORDER_OUT_FOR_DELIVERY", "ORDER_DELIVERED",
-    "ORDER_DELIVERY_FAILED", "ORDER_RETURNED", "ORDER_CANCELLED"],
+    "ORDER_DELIVERY_FAILED", "ORDER_RETURNED", "ORDER_CANCELLED", "ORDER_REVISED"],
   "channels": ["SMS", "EMAIL"],
   "bounds": {
     "historyEntries": 200,
-    "readItems": 397,
+    "readItems": 437,
     "readBytes": 262144,
     "maxOccurrence": 200,
     "followUpMessages": 200,

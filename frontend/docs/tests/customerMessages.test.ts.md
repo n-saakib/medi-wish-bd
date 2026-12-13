@@ -9,3 +9,8 @@ Unit tests of [`src/lib/customerMessages.ts`](../src/lib/customerMessages.ts.md)
 ## Ticket 38
 
 Knows eight event types, the new `ORDER_CANCELLED` label and its follow-up.
+
+
+## Ticket 39
+
+Knows nine event types and the `ORDER_REVISED` label; the item bound is 437 (397 plus 2 channels for 20 revisions).

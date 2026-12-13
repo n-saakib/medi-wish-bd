@@ -20,3 +20,8 @@ Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test
 ## Ticket 38
 
 `knownEvents` gains `ORDER_CANCELLED` (eight events), as the shared contract fixture does; the staff Order's Customer messages section labels it from `customerMessages.events.ORDER_CANCELLED` and follow-ups may name it.
+
+
+## Ticket 39
+
+`knownEvents` gains `ORDER_REVISED` (nine events) and `maxCustomerMessages` is 437: the 397 of Ticket 41 plus two channels for each of at most 20 revisions, as the shared contract fixture and the backend contract say.

@@ -398,6 +398,12 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .line-meta { min-width: 0; }
 .line-name { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); overflow-wrap: anywhere; }
 .line-item .meta { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 4px; margin: -16px -20px; overflow-x: auto; }
+.tabs button { min-height: 44px; min-width: 44px; padding: 12px 16px; font: inherit; font-weight: 500; font-size: .92rem; color: var(--muted); border: 0; background: none; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.tabs .is-active { color: var(--brand-700); border-bottom-color: var(--brand-600); font-weight: 600; }
+.revise-quantity { width: 5.5rem; text-align: right; }
+.line-item.is-removed { opacity: .6; }
+.line-item.is-removed .name { text-decoration: line-through; }
 .line-unavailable { margin: 4px 0 0; color: var(--warn); }
 .line-item .right { display: grid; gap: 6px; justify-items: end; text-align: right; }
 .line-actions { gap: 4px; }

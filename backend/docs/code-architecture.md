@@ -565,3 +565,15 @@ An Admin sets the store-wide cancellation cutoff; a customer or guest cancels an
 - **Replay (25-deferred).** A replayed placement answers the stored `status` and `paymentMethod`.
 
 No new log statement, error code or `ApiExceptionHandler` mapping.
+
+## Ticket 39 order revisions
+
+Moderator and Admin record that support agreed with the customer to remove a Product or lower a quantity; the Order stays in its status and the customer and guest views show the current figures beside the original.
+
+- **Command.** `POST /api/staff/orders/{id}/revise` with `{version, changes: [{line, quantity}], note}` (`StaffOrderController` -> `StaffOrderRequests.revise` -> `StaffOrderService.revise`). Only Placed, Confirmed and Ready Orders at the carried version; otherwise `409 STALE_UPDATE`. The twenty-first revision is `409`; an unknown or repeated line, a quantity that is not lower, and an empty result are `400` (all-zero is a cancellation, which uses Ticket 38).
+- **Rules.** `RevisionRules` (pure) computes the snapshot, the totals from the accepted line values only (no catalog or price read; the delivery fee is kept) and whether the change is material. `StaffOrderRepository` writes one `order_revisions` row, the line snapshot, the Order counters and one `ORDER_REVISED` outbox row at one instant.
+- **Readers.** `RevisionSql` supplies the shared joins; the staff queue and detail, the account history, the guest search and tracking, the delivery view (lines above zero, `cashToCollect`), the Ticket 42 payable and the notification `total` fact read the current figures. The placement answer is unchanged.
+- **Projections.** Staff: `revision`, `revisions` (with note and actor), line `line`/`originalQuantity`/`originalLineTotal`, summary `originalTotal`. Customer and guest: line `originalQuantity`, summary `originalTotal`; never the note, actor or revision list.
+- **Notice.** `ORDER_REVISED` uses the `ORDER_PLACED` channels and carries only the Tracking Number.
+
+No new log statement or error code; the note is never logged.

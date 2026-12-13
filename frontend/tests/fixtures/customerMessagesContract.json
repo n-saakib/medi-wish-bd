@@ -1,10 +1,10 @@
 {
   "events": [
     "ORDER_PLACED", "ORDER_CONFIRMED", "ORDER_REJECTED", "ORDER_OUT_FOR_DELIVERY", "ORDER_DELIVERED",
-    "ORDER_DELIVERY_FAILED", "ORDER_RETURNED", "ORDER_CANCELLED"
+    "ORDER_DELIVERY_FAILED", "ORDER_RETURNED", "ORDER_CANCELLED", "ORDER_REVISED"
   ],
   "bounds": {
-    "maxItems": 397, "maxResponseBytes": 262144, "maxOccurrence": 200, "maxFollowUpMessages": 200,
+    "maxItems": 437, "maxResponseBytes": 262144, "maxOccurrence": 200, "maxFollowUpMessages": 200,
     "maxFollowUpBodyBytes": 16384, "largestFollowUpBodyBytes": 14014, "maxHistoryEntries": 200
   },
   "read": {

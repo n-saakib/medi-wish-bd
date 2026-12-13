@@ -785,7 +785,8 @@ class OrderRevisionIT {
         var email = deliveries.getFirst().get(1);
         String smsText = MessageFormat.format(MESSAGES.getString("notification.ORDER_REVISED.sms"), tn);
         assertThat(ControlledNotificationProviders.calls(sms.dedupeKey())).singleElement().satisfies(call -> {
-            assertThat(call.recipient()).isEqualTo(withEmail.mobile());
+            assertThat(call.recipient()).isEqualTo(api.database().single(
+                    "SELECT mobile FROM orders WHERE id = ?::uuid", String.class, account.id()));
             assertThat(call.text()).isEqualTo(smsText);
         });
         assertThat(ControlledNotificationProviders.calls(email.dedupeKey())).singleElement().satisfies(call -> {
@@ -813,7 +814,7 @@ class OrderRevisionIT {
         String id = order.id();
         int pack = revisions.lineOf(id, p.pack());
         revisions.refusedNow(moderator, id, List.of(change(pack, 4)), 400, "INVALID_REQUEST");
-        long stale = review.version(id) - 1;
+        long stale = review.version(id) + 1;
         revisions.refused(moderator, id, OrderRevisionTestApi.body(stale, List.of(change(pack, 2)),
                 syntheticAgreementNote()), 409, "STALE_UPDATE");
         assertThat(revisions.revisionEvents(id)).isZero();

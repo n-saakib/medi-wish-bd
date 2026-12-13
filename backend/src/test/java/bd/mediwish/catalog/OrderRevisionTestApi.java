@@ -389,7 +389,7 @@ final class OrderRevisionTestApi {
 
     /** The {@code total} the account history list shows for the Order. */
     String historyTotal(CatalogTestApi.Actor customer, String orderId) throws Exception {
-        var page = json(checkout.history(customer, "?size=50"));
+        var page = json(checkout.history(customer, ""));
         return items(page, "items").stream().filter(item -> orderId.equals(item.get("id"))).findFirst()
                 .map(item -> (String) item.get("total")).orElseThrow();
     }

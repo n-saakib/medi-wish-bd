@@ -11,3 +11,5 @@ Ticket 37: a not-found detail costs `detailOne - 3` (the reviews read is skipped
 Ticket 40: a not-found detail costs `detailOne - 4`, since the assignments read is skipped too.
 
 Ticket 42 (W17): the detail reads the collection list too, so a missing Order costs `detailOne - 5` statements.
+
+Ticket 39: a missing Order skips seven reads (`detailOne - 7`): lines, history, reviews, assignments, collections and the two revision reads.

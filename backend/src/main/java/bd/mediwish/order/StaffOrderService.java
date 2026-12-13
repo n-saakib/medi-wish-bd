@@ -37,7 +37,10 @@ import java.util.UUID;
  * void columns and the version bump at one instant; neither changes the status nor writes a notice, refund or payment
  * attempt (D15, D16). Ticket 38 adds the support cancellation (D4): from Placed, Confirmed or Ready for delivery at the
  * expected version, with a required reason, one status change and one {@code ORDER_CANCELLED} intent; the cancellation
- * cutoff is never read.
+ * cutoff is never read. Ticket 39 adds the support-agreed revision (D3, D4): from the same statuses and version it
+ * lowers quantities from the accepted line values only, and writes one revision record with its full line snapshot, the
+ * revision number and version bump (and, for a flagged line, the contents revision) and one {@code ORDER_REVISED}
+ * intent; the status, {@code order_lines} and the accepted money columns are never written.
  */
 @Service
 class StaffOrderService {
@@ -244,6 +247,35 @@ class StaffOrderService {
     }
 
     /**
+     * Ticket 39 D3, D4: a support-agreed revision of a {@code PLACED}, {@code CONFIRMED} or {@code READY_FOR_DELIVERY}
+     * Order at the version the staff member saw. The lock, the state check and the cap come first (each is
+     * {@link StaleUpdateException}, so a well-formed replay is always stale); then {@link RevisionRules#apply} refuses an
+     * unknown line, a quantity that is not lower and an empty result ({@link InvalidRequestException}). One revision
+     * record with the full line snapshot, the counters and one {@code ORDER_REVISED} intent share one time and request
+     * id; a failure rolls everything back. Money is the accepted line values only (FR-PRICE-07); no catalog is read.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail revise(UUID orderId, StaffOrderRequests.Revise request, UUID actorId) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        if (CancellationRules.support(locked.status(), locked.version(), request.version())
+                != DispatchRules.Outcome.OK) throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        // Later statement (Ticket 37 D7): the inputs include every revision committed before the lock was granted.
+        var inputs = orders.revisionInputs(orderId);
+        if (RevisionRules.capReached(inputs.revisionNumber())) throw new StaleUpdateException();
+        var revised = RevisionRules.apply(inputs.lines(), request.changes(), inputs.fee());
+        int number = inputs.revisionNumber() + 1;
+        long version = request.version() + 1;
+        String requestId = MDC.get("requestId");
+        orders.insertRevision(UUID.randomUUID(), orderId, number, version, revised, request.note(), actorId, now,
+                requestId);
+        orders.insertRevisionLines(orderId, number, revised.lines());
+        orders.markRevised(orderId, revised.material());
+        orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_REVISED", now);
+        return read(orderId);
+    }
+
+    /**
      * Ticket 41 OD3: records a failed attempt with the stripped {@code note} on an {@code OUT_FOR_DELIVERY} Order whose
      * assignee is no longer eligible (read {@code FOR SHARE} after the Order lock): the status, one status change with
      * the staff actor and one {@code ORDER_DELIVERY_FAILED} intent. A version mismatch, another status and an eligible
@@ -279,8 +311,10 @@ class StaffOrderService {
         if (CodCollectionRules.record(locked.status(), locked.version(), version, hasActive)
                 != CodCollectionRules.Outcome.OK) throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        // Ticket 39: the payable follows the latest revision; read after the lock, in its own statement.
+        BigDecimal payable = orders.payable(orderId);
         if (CodCollectionRules.timeAllowed(collectedAt, locked.dispatchedAt(), now) != CodCollectionRules.Outcome.OK
-                || CodCollectionRules.noteAllowed(amount, locked.payable(), note) != CodCollectionRules.Outcome.OK)
+                || CodCollectionRules.noteAllowed(amount, payable, note) != CodCollectionRules.Outcome.OK)
             throw new InvalidRequestException();
         orders.bumpVersion(orderId);
         collections.insert(UUID.randomUUID(), orderId, amount, collectedAt, note, version + 1, actorId, now,
@@ -327,6 +361,6 @@ class StaffOrderService {
     private StaffOrderViews.OrderDetail read(UUID orderId) {
         var header = orders.header(orderId).orElseThrow(OrderNotFoundException::new);
         return StaffOrderViews.detail(header, orders.lines(orderId), orders.history(orderId), orders.reviews(orderId),
-                orders.assignments(orderId), collections.list(orderId));
+                orders.assignments(orderId), collections.list(orderId), orders.revisions(orderId));
     }
 }

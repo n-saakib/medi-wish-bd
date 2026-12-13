@@ -265,7 +265,7 @@ class CodCollectionMigrationIT {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
                 "users")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
         // Ticket 38's later 038-cancel-policy adds by_customer (FALSE on every existing row; CancellationMigrationIT).
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'by_customer')::text FROM order_status_changes r ORDER BY 1",

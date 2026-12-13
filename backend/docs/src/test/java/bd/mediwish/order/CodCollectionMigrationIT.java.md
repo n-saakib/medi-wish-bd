@@ -7,3 +7,5 @@ Ticket 42 IT-42-07 (tags `integration`, `migration`): the full changelog install
 Implementation note: `deletingTheActorAndTheVoiderKeepsTheRowWithTheirColumnsNull` deletes the users directly (`user_roles` cascades). The test-first version deleted `user_roles` first, and the `user_role_required` trigger refused that.
 
 Ticket 38 merge (2026-12-13): `038-cancel-policy` is appended after `042-cod-collections`, so the empty-schema check now requires 042 applied once and directly after `052-notification-follow-up` in `orderexecuted` order, not last; the upgrade snapshot reads `order_status_changes` without `by_customer`, which 038 adds as FALSE during the full update.
+
+Ticket 39: the row snapshot compares each row as JSON without `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration), so the upgrade check still proves every existing row is unchanged.

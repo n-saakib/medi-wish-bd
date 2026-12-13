@@ -7,6 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -19,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10). Ticket 41 U-B2: the
  * Failed filter, the returned body and the failed body with the reason rule applied to {@code note}. Ticket 42 U-B2: the
  * {@code collection} filter and the collection record and void bodies (C2, C3), whose text forms hold the version only.
- * Ticket 38 U-B2: the support cancellation body, a version and a reason under the same rule.
+ * Ticket 38 U-B2: the support cancellation body, a version and a reason under the same rule. Ticket 39 U-B4: the
+ * revise body, a version, one to fifty changes of a line and a lower quantity, and the agreement note under that rule.
  */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -283,6 +285,87 @@ class StaffOrderRequestsTest {
 
     private static StaffOrderRequests.Reject cancel(long version, String reason) {
         return StaffOrderRequests.cancel(JSON.createObjectNode().put("version", version).put("reason", reason));
+    }
+
+    // Ticket 39 U-B4 (D2)
+    @Test
+    void theReviseBodyIsExactlyVersionChangesAndANote() {
+        var body = StaffOrderRequests.revise(JSON.readTree(
+                "{\"version\":4,\"changes\":[{\"line\":1,\"quantity\":0},{\"line\":50,\"quantity\":98}],"
+                        + "\"note\":\"  Agreed by phone  \"}"));
+        assertThat(body.version()).isEqualTo(4);
+        assertThat(body.changes()).containsExactly(new RevisionRules.Change(1, 0), new RevisionRules.Change(50, 98));
+        assertThat(body.note()).isEqualTo("Agreed by phone");
+        assertThat(revise("{\"note\":\"n\",\"changes\":[{\"quantity\":2,\"line\":7}],\"version\":0}").changes())
+                .containsExactly(new RevisionRules.Change(7, 2));
+        assertThat(revise(reviseBody("[" + changeList(50) + "]", "\"" + "n".repeat(500) + "\"")).note()).hasSize(500);
+        assertThat(revise(reviseBody("[" + changeList(50) + "]", "\"n\"")).changes()).hasSize(50);
+    }
+
+    // Ticket 39 U-B4 (D2)
+    @Test
+    void theReviseBodyRefusesEveryBadShape() {
+        String change = "{\"line\":1,\"quantity\":0}";
+        String ok = "[" + change + "]";
+        for (String bad : new String[] {
+                "null", "[]", "{}", "{\"version\":0}", "{\"version\":0,\"changes\":" + ok + "}",
+                "{\"changes\":" + ok + ",\"note\":\"n\"}",
+                "{\"version\":0,\"changes\":" + ok + ",\"note\":\"n\",\"reason\":\"x\"}",
+                "{\"version\":0,\"changes\":" + ok + ",\"note\":\"n\",\"total\":\"1.00\"}",
+                "{\"version\":0,\"changes\":" + ok + ",\"note\":\"n\",\"deliveryFee\":\"0.00\"}",
+                "{\"version\":0,\"changes\":" + ok + ",\"note\":\"n\",\"lines\":[]}",
+                "{\"version\":0,\"changes\":" + ok + ",\"note\":\"n\",\"status\":\"CANCELLED\"}",
+                "{\"version\":-1,\"changes\":" + ok + ",\"note\":\"n\"}",
+                "{\"version\":\"1\",\"changes\":" + ok + ",\"note\":\"n\"}",
+                "{\"version\":1.5,\"changes\":" + ok + ",\"note\":\"n\"}",
+                reviseBody("[]", "\"n\""), reviseBody("[" + changeList(51) + "]", "\"n\""),
+                reviseBody("{}", "\"n\""), reviseBody("null", "\"n\""), reviseBody("\"x\"", "\"n\""),
+                reviseBody("[{\"line\":1}]", "\"n\""), reviseBody("[{\"quantity\":0}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":0,\"extra\":1}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":0,\"price\":\"1.00\"}]", "\"n\""),
+                reviseBody("[{\"line\":0,\"quantity\":0}]", "\"n\""),
+                reviseBody("[{\"line\":51,\"quantity\":0}]", "\"n\""),
+                reviseBody("[{\"line\":1.5,\"quantity\":0}]", "\"n\""),
+                reviseBody("[{\"line\":\"1\",\"quantity\":0}]", "\"n\""),
+                reviseBody("[{\"line\":null,\"quantity\":0}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":-1}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":99}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":2.5}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":\"2\"}]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":null}]", "\"n\""),
+                reviseBody("[" + change + "," + change + "]", "\"n\""),
+                reviseBody("[{\"line\":1,\"quantity\":0},{\"line\":1,\"quantity\":0}]", "\"n\""),
+                reviseBody(ok, "\"\""), reviseBody(ok, "\"   \""), reviseBody(ok, "null"), reviseBody(ok, "7"),
+                reviseBody(ok, "[\"n\"]"), reviseBody(ok, "\"" + "n".repeat(501) + "\""),
+                reviseBody(ok, "\"a\\tb\""), reviseBody(ok, "\"\\ud800 lone\"")}) {
+            assertThatThrownBy(() -> StaffOrderRequests.revise(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.revise(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // Ticket 39 U-B4 (D2): the text forms hold no note, line or quantity
+    @Test
+    void theReviseTextFormHoldsTheVersionOnly() {
+        var body = revise("{\"version\":4,\"changes\":[{\"line\":12,\"quantity\":3}],\"note\":\"Secret agreement\"}");
+        assertThat(body.toString()).isEqualTo("Revise[version=4]");
+        assertThat(body.changes().get(0).toString()).doesNotContain("12", "3");
+    }
+
+    private static StaffOrderRequests.Revise revise(String body) {
+        return StaffOrderRequests.revise(JSON.readTree(body));
+    }
+
+    private static String reviseBody(String changes, String note) {
+        return "{\"version\":0,\"changes\":" + changes + ",\"note\":" + note + "}";
+    }
+
+    private static String changeList(int count) {
+        var changes = new ArrayList<String>();
+        for (int line = 1; line <= count; line++) {
+            changes.add("{\"line\":" + line + ",\"quantity\":0}");
+        }
+        return String.join(",", changes);
     }
 
     // Ticket 42 U-B2 (C5)

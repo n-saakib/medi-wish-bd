@@ -19,13 +19,14 @@ final class CustomerMessageRequests {
     /**
      * The per-request cap (D14): one triple is at most 69 bytes
      * ({@code {"event":"ORDER_OUT_FOR_DELIVERY","channel":"EMAIL","occurrence":200}}), so 200 triples, their 199 commas
-     * and the 15-byte envelope are 14 014 bytes, inside the shared 16 KiB command body limit. The largest Order (397 items) takes two
-     * requests.
+     * and the 15-byte envelope are 14 014 bytes, inside the shared 16 KiB command body limit. The largest Order (437 items, Ticket 39: 20 revisions
+     * of two messages each on top of Ticket 41's 397) takes three requests (200 + 200 + 37).
      */
     static final int MAX_MESSAGES = 200;
     /**
      * Validation ceiling for {@code occurrence}: Ticket 41's 200 History entries (one per status change) allow at most
-     * 99 events of one repeated type, so 200 is safe; the read itself never clamps.
+     * 99 events of one repeated type, so 200 is safe (Ticket 39: at most 20 {@code ORDER_REVISED} events); the read
+     * itself never clamps.
      */
     static final int MAX_OCCURRENCE = 200;
 

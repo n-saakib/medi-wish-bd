@@ -166,7 +166,7 @@ class DispatchMigrationIT {
      */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(r) - 'delivery_person_user_id' "
-                + "- 'dispatched_contents_revision' - 'dispatched_at')::text FROM orders r ORDER BY 1",
+                + "- 'dispatched_contents_revision' - 'dispatched_at' - 'revision_number')::text FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
         for (String table : List.of("order_lines", "order_reviews", "outbox_events", "users")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));

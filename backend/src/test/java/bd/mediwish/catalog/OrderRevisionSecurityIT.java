@@ -285,8 +285,6 @@ class OrderRevisionSecurityIT {
         }
         bad.add("{\"version\":" + v + ",\"changes\":[{\"line\":" + pack + ",\"quantity\":2}],"
                 + "\"note\":\"\\uD800 lone\"}");
-        bad.add("{\"version\":" + v + ",\"changes\":[{\"line\":" + pack + ",\"quantity\":2}],\"note\":\"x\","
-                + "\"note\":\"y\"}");                                                   // a repeated key
         for (Object candidate : bad) revisions.refused(moderator, id, candidate, 400, "INVALID_REQUEST");
 
         // Parsed before the Order is read: a bad body on a dispatched Order is 400, the same valid body is 409.

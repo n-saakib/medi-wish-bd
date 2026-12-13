@@ -79,9 +79,10 @@ class GuestOrderControllerTest {
     @Test
     void theCurrentOrderNeedsExactlyOneAccessCookie() throws Exception {
         var tracked = new OrderHistoryViews.TrackedOrder("MW-7K3Q-92XD", "PLACED", "SELF_SERVICE", "COD",
-                "2026-12-08T09:41:12.123456Z", List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2,
+                "2026-12-08T09:41:12.123456Z", List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2, 3,
                 new BigDecimal("12.00"), new BigDecimal("24.00"))), OrderHistoryViews.Summary.of(
-                new BigDecimal("24.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("41.25")),
+                new BigDecimal("24.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("41.25"),
+                new BigDecimal("53.25")),
                 new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "Dhaka"));
         when(service.current("one.token.value")).thenReturn(tracked);
 
@@ -99,9 +100,9 @@ class GuestOrderControllerTest {
         assertThat(found.getContentAsString()).isEqualTo("{\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\","
                 + "\"cancellation\":\"SELF_SERVICE\",\"paymentMethod\":\"COD\","
                 + "\"placedAt\":\"2026-12-08T09:41:12.123456Z\",\"lines\":[{\"name\":"
-                + "\"Napa 500 mg\",\"saleUnit\":\"Strip of 10\",\"quantity\":2,\"unitPrice\":\"12.00\",\"lineTotal\":"
-                + "\"24.00\"}],\"summary\":{\"items\":\"24.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\","
-                + "\"total\":\"41.25\"},\"delivery\":{\"recipientName\":\"Test Guest\",\"mobile\":\"01711111111\","
+                + "\"Napa 500 mg\",\"saleUnit\":\"Strip of 10\",\"quantity\":2,\"originalQuantity\":3,\"unitPrice\":\"12.00\","
+                + "\"lineTotal\":\"24.00\"}],\"summary\":{\"items\":\"24.00\",\"saving\":\"0.00\","
+                + "\"deliveryFee\":\"17.25\",\"total\":\"41.25\",\"originalTotal\":\"53.25\"},\"delivery\":{\"recipientName\":\"Test Guest\",\"mobile\":\"01711111111\","
                 + "\"addressLine\":\"House 1, Road 2\",\"city\":\"Dhaka\"}}");
     }
 

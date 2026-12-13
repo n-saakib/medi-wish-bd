@@ -7,3 +7,7 @@ Ticket 30 IT-1 over real HTTP and PostgreSQL: each Tracking Number and password 
 Ticket 37 (cross-30-37): a rejected guest Order tracks as `CANCELLED`, with no review data or reason.
 
 Ticket 38: the `tracked` key list gains `cancellation` after `status` (the guest's cancellation option; no `version`).
+
+Ticket 39: the exact line keys gain `originalQuantity` and the summary keys `originalTotal`.
+
+Ticket 39: the stored-lines comparison adds `originalQuantity` (equal to `quantity` for an unrevised Order) and the tracked summary is compared with the placement answer plus `originalTotal`.

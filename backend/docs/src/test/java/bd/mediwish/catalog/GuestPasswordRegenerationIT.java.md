@@ -28,3 +28,7 @@ The C9 upgrade case expects changeset `040-dispatch` (after 054) to add `order_a
 Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`.
 
 Ticket 42 (W17): the exact new-table list gains `cod_collections`.
+
+Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1). The set of tables new after the upgrade adds `order_revision_lines` and `order_revisions`.
+
+Ticket 39: the upgrade check also expects Ticket 38's `cancellation_cutoff_changes` table in the list of new tables (it was missing from the list), next to `order_revisions` and `order_revision_lines`.

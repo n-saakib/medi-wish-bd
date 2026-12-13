@@ -7,7 +7,7 @@ import static bd.mediwish.notification.NotificationChannel.SMS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 26 U-N7, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40, Ticket 41 U-B8 and Ticket 38 U-B6: channels per event;
+ * Ticket 26 U-N7, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40, Ticket 41 U-B8, Ticket 38 U-B6 and Ticket 39 U-B9: channels per event;
  * no preference is consulted.
  */
 class ChannelRuleTest {
@@ -47,6 +47,13 @@ class ChannelRuleTest {
         assertThat(ChannelRule.channels(NotificationEventType.ORDER_CANCELLED, true)).containsExactly(SMS, EMAIL);
     }
 
+    // Ticket 39 U-B9 (A5)
+    @Test
+    void aRevisionNoticeUsesTheOrderPlacedChannels() {
+        assertThat(ChannelRule.channels(NotificationEventType.ORDER_REVISED, false)).containsExactly(SMS);
+        assertThat(ChannelRule.channels(NotificationEventType.ORDER_REVISED, true)).containsExactly(SMS, EMAIL);
+    }
+
     // Ticket 41 U-B8 (OD1)
     @Test
     void theDeliveryOutcomeNoticesUseTheOrderPlacedChannels() {
@@ -77,6 +84,7 @@ class ChannelRuleTest {
                 case ORDER_OUT_FOR_DELIVERY -> new boolean[] {false, true}; // every pickup and retry
                 case ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED -> new boolean[] {false, true}; // Ticket 41
                 case ORDER_CANCELLED -> new boolean[] {false, true}; // Ticket 38: every cancellation, guest or account
+                case ORDER_REVISED -> new boolean[] {false, true};   // Ticket 39: every revision, guest or account
             };
             for (boolean ownerHasEmail : written) {
                 assertThat(ChannelRule.channels(type, ownerHasEmail)).as(type + " " + ownerHasEmail).isNotEmpty();

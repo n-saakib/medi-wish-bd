@@ -28,3 +28,8 @@ Ticket 41 U-F1: the three new statuses in the list, detail and tracking; the cus
 ## Ticket 38
 
 Adds the customer cancellation units (U-F3): the `cancellation` options each status accepts, a missing, unknown or version-carrying shape refused, and `cancelOrder` (empty-object `POST`, no version, 404 and malformed id as not found, 409 kept, another Order's answer refused). Fixtures carry `cancellation` through `optionFor`.
+
+
+## Ticket 39
+
+Revised contents: a reduced and a removed line with `originalQuantity`, `summary.originalTotal`, and the refused shapes (a missing or too-high quantity, a removed line with a total, an `originalTotal` below the total, a sixth summary key).

@@ -3,6 +3,7 @@ package bd.mediwish.order;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRole;
+import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.web.StaleUpdateException;
 import bd.mediwish.web.WebTestFixtures;
 import org.junit.jupiter.api.AfterEach;
@@ -83,17 +84,19 @@ class StaffOrderControllerTest {
         assertThat(ok(perform(get("/api/staff/orders").param("page", "3"))).toString())
                 .isEqualTo("{\"items\":[],\"page\":3,\"size\":20,\"totalItems\":1}");
         assertThat(ok(perform(get(DETAIL))).toString()).isEqualTo("{\"id\":\"" + ID + "\","
-                + "\"trackingNumber\":\"MW-7K3Q-92XD\",\"version\":0,\"orderType\":\"GUEST\",\"status\":\"PLACED\","
-                + "\"review\":\"PENDING\",\"payment\":{\"method\":\"COD\",\"state\":\"NOT_COLLECTED\","
+                + "\"trackingNumber\":\"MW-7K3Q-92XD\",\"version\":0,\"revision\":1,\"orderType\":\"GUEST\","
+                + "\"status\":\"PLACED\",\"review\":\"PENDING\",\"payment\":{\"method\":\"COD\",\"state\":\"NOT_COLLECTED\","
                 + "\"payable\":\"67.25\",\"collected\":\"0.00\",\"excess\":\"0.00\",\"collections\":[]},"
-                + "\"placedAt\":\"2026-12-08T04:42:10.123456Z\",\"lines\":[{\"name\":\"Napa Extra 500 mg\","
+                + "\"placedAt\":\"2026-12-08T04:42:10.123456Z\",\"lines\":[{\"line\":1,\"name\":\"Napa Extra 500 mg\","
                 + "\"genericName\":\"Paracetamol + Caffeine\",\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,"
-                + "\"unitPrice\":\"25.00\",\"lineTotal\":\"50.00\",\"requiresReview\":true}],"
-                + "\"summary\":{\"items\":\"50.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"67.25\"},"
+                + "\"originalQuantity\":2,\"unitPrice\":\"25.00\",\"lineTotal\":\"50.00\","
+                + "\"originalLineTotal\":\"50.00\",\"requiresReview\":true}],"
+                + "\"summary\":{\"items\":\"50.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\","
+                + "\"total\":\"67.25\",\"originalTotal\":\"67.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01711111111\","
                 + "\"addressLine\":\"House 4, Road 2\",\"city\":\"Dhaka\"},"
                 + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null,"
-                + "\"note\":null,\"byCustomer\":false}],\"reviews\":[],"
+                + "\"note\":null,\"byCustomer\":false}],\"revisions\":[],\"reviews\":[],"
                 + "\"deliveryPerson\":null,\"assignments\":[],"
                 + "\"guestAccess\":{\"credentialVersion\":1}}");
         var confirmed = ok(perform(post(CONFIRM).contentType("application/json").content("{\"version\":0}")));
@@ -272,6 +275,53 @@ class StaffOrderControllerTest {
                 .content("{\"version\":9,\"deliveryPersonId\":\"" + ID + "\"}")), 404, "NOT_FOUND");
     }
 
+    // Ticket 39 U-B8 (D1, D2)
+    @Test
+    void theReviseCommandAnswersTheDetailAndPassesTheParsedBodyAndTheActor() throws Exception {
+        var request = new StaffOrderRequests.Revise(4, List.of(new RevisionRules.Change(1, 0),
+                new RevisionRules.Change(2, 1)), "Agreed by phone");
+        when(orders.revise(ID, request, actor)).thenReturn(detail("PLACED", 5));
+        var response = perform(post(DETAIL + "/revise").contentType("application/json")
+                .content("{\"version\":4,\"changes\":[{\"line\":1,\"quantity\":0},{\"line\":2,\"quantity\":1}],"
+                        + "\"note\":\"  Agreed by phone \"}"));
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(json(response, 200).get("version").asLong()).isEqualTo(5);
+        verify(orders).revise(ID, request, actor);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 39 U-B8 (D2, D3): bad bodies stop before the service; refusals are 409 and 404 without echoing the note
+    @Test
+    void badReviseBodiesAreInvalidBeforeTheServiceAndRefusalsAreStaleOrNotFound() throws Exception {
+        for (String bad : new String[] {"{}", "{\"version\":0}", "{\"version\":0,\"changes\":[],\"note\":\"n\"}",
+                "{\"version\":0,\"changes\":[{\"line\":1,\"quantity\":0}],\"note\":\" \"}",
+                "{\"version\":0,\"changes\":[{\"line\":1,\"quantity\":99}],\"note\":\"n\"}",
+                "{\"version\":0,\"changes\":[{\"line\":1,\"quantity\":0}],\"note\":\"n\",\"total\":\"1\"}",
+                "[]", "null"}) {
+            envelope(perform(post(DETAIL + "/revise").contentType("application/json").content(bad)), 400,
+                    "INVALID_REQUEST");
+        }
+        envelope(perform(post(DETAIL + "/revise").contentType("text/plain").content("{}")), 415, "INVALID_REQUEST");
+        verifyNoInteractions(orders);
+
+        String body = "{\"version\":4,\"changes\":[{\"line\":1,\"quantity\":0}],\"note\":\"Secret agreement\"}";
+        var request = new StaffOrderRequests.Revise(4, List.of(new RevisionRules.Change(1, 0)), "Secret agreement");
+        when(orders.revise(ID, request, actor)).thenThrow(new StaleUpdateException());
+        JsonNode stale = envelope(perform(post(DETAIL + "/revise").contentType("application/json").content(body)), 409,
+                "STALE_UPDATE");
+        assertThat(stale.toString()).doesNotContain("Secret agreement");
+        org.mockito.Mockito.doThrow(new OrderNotFoundException()).when(orders).revise(ID, request, actor);
+        JsonNode missing = envelope(perform(post(DETAIL + "/revise").contentType("application/json").content(body)),
+                404, "NOT_FOUND");
+        assertThat(withoutRequestId(missing)).doesNotContain("Secret agreement");
+        org.mockito.Mockito.doThrow(new InvalidRequestException()).when(orders).revise(ID, request, actor);
+        envelope(perform(post(DETAIL + "/revise").contentType("application/json").content(body)), 400,
+                "INVALID_REQUEST");
+        envelope(perform(post("/api/staff/orders/NOT-A-UUID/revise").contentType("application/json").content(body)),
+                404, "NOT_FOUND");
+    }
+
     // Ticket 42 U-B5
     @Test
     void theCashToRecordQueueAndTheCollectionCommandsAnswerTheDetail() throws Exception {
@@ -359,11 +409,13 @@ class StaffOrderControllerTest {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", version, true, status, "COD",
                 Instant.parse("2026-12-08T04:42:10.123456Z"),
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
-                        new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, null);
-        return StaffOrderViews.detail(header, List.of(StaffOrderViews.OrderLine.of("Napa Extra 500 mg",
-                "Paracetamol + Caffeine", "Strip of 10 tablets", 2, new BigDecimal("25.00"), new BigDecimal("50.00"),
-                true)), List.of(), reviews, List.of(), collections);
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
+                null);
+        return StaffOrderViews.detail(header, List.of(StaffOrderViews.OrderLine.of(1, "Napa Extra 500 mg",
+                "Paracetamol + Caffeine", "Strip of 10 tablets", 2, 2, new BigDecimal("25.00"),
+                new BigDecimal("50.00"), new BigDecimal("50.00"), true)), List.of(), reviews, List.of(), collections,
+                List.of());
     }
 
     private MockHttpServletResponse perform(RequestBuilder request) throws Exception {

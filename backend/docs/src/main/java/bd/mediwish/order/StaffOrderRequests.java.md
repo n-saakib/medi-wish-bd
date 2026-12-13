@@ -30,3 +30,5 @@ Ticket 42 (C2, C3, C5):
 - `voidCollection(body)`: exactly `version` and `reason` (required, the shared free-text rule) → `VoidCollection(version, reason)`.
 - Both records' `toString()` hold the version only (D18).
 Ticket 38: `cancel(body)` is the reject rule and returns a `Reject` (no separate record): exactly `{version, reason}`, the reason under the existing `note` rule (1–500 UTF-16 units after `strip()`, no control character but line feed, no unpaired surrogate); `Reject.toString` shows only the version. Staff cancel therefore reuses the rejection body rule (`cancel(body)` = `reject(body)`): a change to the rejection reason rule changes cancellation too.
+
+Ticket 39: `revise(JsonNode)` accepts exactly `version`, `changes` (1 to 50 objects with exactly `line` 1 to 50, no repeats, and `quantity` 0 to 98, JSON integers) and `note` under the existing `note` rule (1 to 500 units after strip, no control character but a line feed, no unpaired surrogate); anything else is `400`. `Revise.toString` is `Revise[version=n]`. Covered by `StaffOrderRequestsTest`.

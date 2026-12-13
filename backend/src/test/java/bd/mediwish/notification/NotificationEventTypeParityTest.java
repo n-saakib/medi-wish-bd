@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 52 U1 (new 2026-12-10 after Ticket 41): the event types the follow-up accepts ({@link NotificationEventType},
  * which mirrors {@code ck_outbox_events_type}) and the channels equal the contract fixture's lists, so a later event
- * type must extend the enum, the client labels and the fixture together (Ticket 38 added {@code ORDER_CANCELLED}).
+ * type must extend the enum, the client labels and the fixture together (Ticket 38 added {@code ORDER_CANCELLED}, Ticket 39 {@code ORDER_REVISED}).
  */
 class NotificationEventTypeParityTest {
     @Test
@@ -21,7 +21,7 @@ class NotificationEventTypeParityTest {
         var channels = new ArrayList<String>();
         contract.get("channels").forEach(channel -> channels.add(channel.asString()));
 
-        assertThat(events).hasSize(8)
+        assertThat(events).hasSize(9)
                 .containsExactlyElementsOf(Arrays.stream(NotificationEventType.values()).map(Enum::name).toList());
         assertThat(channels)
                 .containsExactlyElementsOf(Arrays.stream(NotificationChannel.values()).map(Enum::name).toList());

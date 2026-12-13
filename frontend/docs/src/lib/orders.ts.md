@@ -35,3 +35,8 @@ The Ticket 33 Order history API boundary (plan §4, D14): the signed-in account'
 ## Ticket 38
 
 `OrderDetail` and `TrackedOrder` gain `cancellation` (`SELF_SERVICE` | `SUPPORT` | `NONE`, type `CancellationOption`; D3), placed after `status`, and never a `version` (D5). The projection requires the key and refuses an option that cannot fit the status (finished Orders `NONE`; Placed, Confirmed and Ready `SELF_SERVICE` or `SUPPORT`; the rest `SUPPORT`). `cancelOrder(session, orderId)` is `POST /api/user/me/orders/{orderId}/cancel` with the body `{}` and answers `OrderDetailResult`: `404` (or a malformed id, without a request) is `notFound`, the `200` detail must be this Order's, other refusals (a `409 STALE_UPDATE` included) keep only code and status. Never retried here. Verified in [`tests/orders.test.ts`](../../tests/orders.test.ts.md). `OrderStatus` and `isOrderStatus` now live in [`orderStatus.ts`](orderStatus.ts.md) and are re-exported here unchanged, so [`checkout.ts`](checkout.ts.md) no longer imports this module (no import cycle).
+
+
+## Ticket 39
+
+`OrderLine` gains `originalQuantity` and `OrderDetail.summary` is a `RevisedSummary` (`OrderSummary` plus `originalTotal`, `total` is never above `originalTotal`). The order-view projections (`projectOrderDetail`, `projectTrackedOrder`) read exactly five summary keys and exact line keys; a line has `quantity` from 0 to `originalQuantity` (1 to 99) and a removed line's `lineTotal` is `0.00` (`revisedQuantityFits`). The placement summary in `checkout.ts` stays the four money keys and ignores any other. `moneyMinor` moved here from `staffOrders.ts` (which re-exports it) so both modules share it.

@@ -72,3 +72,8 @@ Verified by [`tests/staffOrders.test.ts`](../../../tests/staffOrders.test.ts) (T
 ## Ticket 38
 
 History entries (`StaffOrderEvent`) gain `byCustomer` (exact keys `status, at, actor, note, byCustomer`): true only on a self-service `CANCELLED` entry, which then has no actor and no note. A `note` is now a valid string on a `FAILED_DELIVERY` entry (Ticket 41) and on a staff `CANCELLED` entry (the cancellation reason), null on every other entry (a Ticket 37 rejection's `CANCELLED` stays null). `cancelStaffOrder(session, orderId, version, reason)` is `POST /api/staff/orders/{orderId}/cancel` with exactly `{"version": n, "reason": "…"}` and answers the Cancelled detail (every refusal is `409 STALE_UPDATE`, a bad reason `400`); never retried here. Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).
+
+
+## Ticket 39
+
+`StaffOrderDetail` gains `revision` (1 to 21) and `revisions` (exactly `revision - 1` entries `{revision, at, actor, note, changes[{line, from, to}]}` numbered from 2); each line gains `line` (unique, 1 to 50), `originalQuantity` and `originalLineTotal`; `summary` is a `RevisedSummary`; `payment.payable` still equals `summary.total`. `staffOrderTimeline` merges revisions into History (`kind: 'revision'`, after the other entries of the same time) and `maxRevisions` is 20. `reviseStaffOrder(session, orderId, version, changes, note)` is `POST /api/staff/orders/{orderId}/revise` with exactly `{"version": n, "changes": [{"line": n, "quantity": n}], "note": "…"}` and answers the revised detail; never retried here. `reviewAgrees` keeps its rule because a revision of a flagged line returns the review to Pending on the server (D9). Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).

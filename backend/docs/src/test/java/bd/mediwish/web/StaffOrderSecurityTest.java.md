@@ -10,3 +10,5 @@ Ticket 37 (U-B7): the approve and reject matchers; the actor matrix over five ro
 
 Ticket 42 U-B6: `POST …/collection` and `…/collection/void` sit in `STAFF_ORDER_COLLECTION` (protected, Bearer, outside the dispatch and delivery-outcome matchers); the actor matrix (anonymous and invalid `401`, Customer and DeliveryPerson `403`, Moderator and Admin `200`) without CSRF; an oversized body is `403` for a DeliveryPerson and `400` only after authorization; other methods, trailing slashes and encoded or traversal paths are refused. The probe controller maps both routes.
 Ticket 38 U-B8: the staff cancel sits in its own matcher, only Moderator and Admin pass without CSRF, and its body is limited after authorization.
+
+Ticket 39 (U-B8): the revise route sits in its own matcher and in the protected and Bearer-command sets; other methods and path shapes do not match; the actor matrix (401, 401, 403, 403, 200, 200) and the body bound after authorization apply to it as to the other staff commands.

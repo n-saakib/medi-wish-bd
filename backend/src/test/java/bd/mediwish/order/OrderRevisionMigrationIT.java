@@ -98,7 +98,7 @@ class OrderRevisionMigrationIT {
             insertLine(db, flagged, true);
             db.update("INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, reason, "
                     + "actor_user_id, occurred_at, request_id) VALUES ('" + UUID.randomUUID() + "', " + flagged
-                    + ", 'APPROVED', 1, 0, NULL, '" + staff + "', now(), 'synthetic-request')");
+                    + ", 'APPROVED', 1, 1, NULL, '" + staff + "', now(), 'synthetic-request')");
             String rejected = insertOrder(db, null, "PLACED");
             insertLine(db, rejected, true);
             db.update("UPDATE orders SET status = 'CANCELLED', version = 1 WHERE id = " + rejected);

@@ -1278,3 +1278,56 @@ databaseChangeLog:
               ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED',
                 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
                 'ORDER_RETURNED', 'ORDER_CANCELLED'));
+  - changeSet:
+      id: 039-order-revisions
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE orders ADD COLUMN revision_number INTEGER NOT NULL DEFAULT 1;
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_revision_number CHECK (revision_number BETWEEN 1 AND 21);
+              CREATE TABLE order_revisions (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                revision_number INTEGER NOT NULL,
+                order_version BIGINT NOT NULL,
+                items_total NUMERIC(13,2) NOT NULL,
+                saving_total NUMERIC(13,2) NOT NULL,
+                delivery_fee NUMERIC(9,2) NOT NULL,
+                total NUMERIC(13,2) NOT NULL,
+                note VARCHAR(500) NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                occurred_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                CONSTRAINT uk_order_revisions_number UNIQUE (order_id, revision_number),
+                CONSTRAINT uk_order_revisions_version UNIQUE (order_id, order_version),
+                CONSTRAINT ck_order_revisions_number CHECK (revision_number BETWEEN 2 AND 21),
+                CONSTRAINT ck_order_revisions_version CHECK (order_version > 0),
+                CONSTRAINT ck_order_revisions_money CHECK (items_total > 0 AND saving_total >= 0 AND delivery_fee >= 0),
+                CONSTRAINT ck_order_revisions_total CHECK (total = items_total + delivery_fee),
+                CONSTRAINT ck_order_revisions_note CHECK (btrim(note) <> '')
+              );
+              CREATE TABLE order_revision_lines (
+                order_id UUID NOT NULL,
+                revision_number INTEGER NOT NULL,
+                line_number SMALLINT NOT NULL,
+                previous_quantity INTEGER NOT NULL,
+                quantity INTEGER NOT NULL,
+                line_total NUMERIC(11,2) NOT NULL,
+                CONSTRAINT pk_order_revision_lines PRIMARY KEY (order_id, revision_number, line_number),
+                CONSTRAINT fk_order_revision_lines_revision FOREIGN KEY (order_id, revision_number)
+                  REFERENCES order_revisions (order_id, revision_number),
+                CONSTRAINT fk_order_revision_lines_line FOREIGN KEY (order_id, line_number)
+                  REFERENCES order_lines (order_id, line_number),
+                CONSTRAINT ck_order_revision_lines_quantity
+                  CHECK (quantity >= 0 AND quantity <= previous_quantity AND previous_quantity <= 99),
+                CONSTRAINT ck_order_revision_lines_total CHECK (line_total >= 0 AND (quantity > 0 OR line_total = 0))
+              );
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED',
+                'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
+                'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED'));
+              DROP INDEX uk_outbox_events_order;
+              CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events (order_id, event_type)
+                WHERE event_type NOT IN ('ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERY_FAILED', 'ORDER_REVISED');

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
@@ -10,7 +10,7 @@ import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
 import {
-  confirmStaffOrder, loadStaffOrderDetail, reviewChipClass, staffOrderTimeline, statusChipClass,
+  confirmStaffOrder, loadStaffOrderDetail, maxRevisions, reviewChipClass, staffOrderTimeline, statusChipClass,
   type StaffOrderDetail as Order, type StaffOrderDetailResult,
 } from '../lib/staffOrders';
 import { Alert } from '../shell/Alert';
@@ -22,20 +22,22 @@ import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from './C
 import { DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
+import { ReviseOrderAction, type ReviseOutcome } from './ReviseOrderAction';
 
 /** What the last command left to say; a load or command failure is shown with **Try again** instead. */
 type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
   | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough' | 'collectionRecorded'
-  | 'collectionVoided' | 'cancelled' | 'cancelWentThrough';
+  | 'collectionVoided' | 'cancelled' | 'cancelWentThrough' | 'revised' | 'reviseWentThrough';
 /** Notices told in the page's polite status region while focus moves to the heading. */
 type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded'
-  | 'collectionRecorded' | 'collectionVoided' | 'cancelled';
+  | 'collectionRecorded' | 'collectionVoided' | 'cancelled' | 'revised';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
  * ready for delivery** while it is Confirmed and the **Delivery person** card once it can be or has been assigned
  * (Ticket 40 §10.1), and the **Manual review** card while its review is pending (Ticket 37 D18). Ticket 38 adds the
- * secondary **Cancel order** beside the primary action while the Order is Placed, Confirmed or Ready. Ticket 52 adds the
+ * secondary **Cancel order** beside the primary action while the Order is Placed, Confirmed or Ready, and Ticket 39 the
+ * secondary **Reduce or remove** before it (hidden once the Order holds 20 revisions). Ticket 52 adds the
  * follow-up alert for undelivered customer messages and the collapsed **Customer messages** section. The view is keyed
  * by session and Order id, so an answer for an earlier session or Order is never shown.
  */
@@ -142,6 +144,12 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
   }
+  /** After a revision has finished and its dialog closed (Ticket 39 §10.1). */
+  function revised(outcome: ReviseOutcome) {
+    setFailure(outcome.failure ?? null);
+    setNotice(outcome.notice ?? null);
+    if (outcome.order) setResult(outcome.order);
+  }
   function closeDialog() {
     if (!pendingRef.current) dialog.current?.close();
   }
@@ -233,6 +241,8 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
           onStart={dispatchStarted} onOutcome={dispatched} />}
         {order.status === 'FAILED_DELIVERY' && !reloading && <FailedDeliveryActions order={order} username={username}
           onStart={dispatchStarted} onOutcome={dispatched} />}
+        {cancellable && order.revision <= maxRevisions && <ReviseOrderAction order={order} username={username}
+          onStart={dispatchStarted} onOutcome={revised} />}
         {cancellable && <CancelOrderAction order={order} username={username} onStart={dispatchStarted}
           onOutcome={cancelled} />}
       </div>}
@@ -250,15 +260,16 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       {decided && <><Icon name="check" /><p>{decided === 'ready' || decided === 'changed' ? dispatch(decided)
         : decided === 'retried' || decided === 'returned' || decided === 'failedRecorded' ? outcomeCopy(decided)
         : decided === 'collectionRecorded' ? collection('recorded') : decided === 'collectionVoided' ? collection('voided')
-        : decided === 'cancelled' ? t('cancelOrder.cancelled') : review(decided)}</p></>}
+        : decided === 'cancelled' ? t('cancelOrder.cancelled') : decided === 'revised' ? t('revise.revised') : review(decided)}</p></>}
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
     {notice === 'dispatchWentThrough' && <Alert tone="success" urgent focusOnShow>{dispatch('wentThrough')}</Alert>}
     {notice === 'cancelWentThrough' && <Alert tone="success" urgent focusOnShow>{t('cancelOrder.wentThrough')}</Alert>}
+    {notice === 'reviseWentThrough' && <Alert tone="success" urgent focusOnShow>{t('revise.wentThrough')}</Alert>}
     <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
       onNotFound={() => setResult({ kind: 'notFound' })} />
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
-    {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
+    {reviewable(order) && !reloading && <ManualReviewSection order={order} revision={order.revision} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
     <OrderContent order={order} dispatch={assignable && <DeliveryPersonCard order={order} username={username}
       locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />}
@@ -296,7 +307,7 @@ function reviewable(order: Pick<Order, 'status' | 'review'>): boolean {
 function politeNotice(notice: Notice): notice is PoliteNotice {
   return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed'
     || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded' || notice === 'collectionRecorded'
-    || notice === 'collectionVoided' || notice === 'cancelled';
+    || notice === 'collectionVoided' || notice === 'cancelled' || notice === 'revised';
 }
 
 function NotFound() {
@@ -309,6 +320,78 @@ function NotFound() {
   </>;
 }
 
+type ContentsTab = 'current' | 'original';
+const contentsTabs: ContentsTab[] = ['current', 'original'];
+
+/**
+ * The Contents card: the lines and totals. Once the Order has been revised (Ticket 39 §10.1) its header holds the
+ * **Current (vN)** and **Original** tabs, a removed line is struck with a **Removed** chip and a lowered line says
+ * "{original} → {now}", and the totals read Original order value, Delivery fee (fixed) and Current total. An Order never
+ * revised shows its lines and totals as placed.
+ */
+function ContentsCard({ order }: { order: Order }) {
+  const t = useTranslations('staffOrders');
+  const currency = useTranslations('storefront')('currency');
+  const taka = (amount: string) => formatTaka(amount, currency);
+  const id = useId();
+  const [tab, setTab] = useState<ContentsTab>('current');
+  const tabButtons = useRef<Record<ContentsTab, HTMLButtonElement | null>>({ current: null, original: null });
+  const { summary } = order;
+  const revised = order.revision > 1;
+
+  /** Arrow keys and Home/End move focus and selection between the tabs. */
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>) {
+    const shift = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? contentsTabs.length - 1
+      : shift === 0 ? null : (contentsTabs.indexOf(tab) + shift + contentsTabs.length) % contentsTabs.length;
+    if (next === null) return;
+    event.preventDefault();
+    setTab(contentsTabs[next]);
+    tabButtons.current[contentsTabs[next]]?.focus();
+  }
+
+  return <section className="card" aria-label={t('productsLabel')}>
+    {revised && <div className="card-head">
+      <div role="tablist" aria-label={t('productsLabel')} className="tabs">
+        {contentsTabs.map((name) => <button key={name} ref={(element) => { tabButtons.current[name] = element; }} type="button"
+          role="tab" id={`${id}-${name}-tab`} aria-selected={tab === name} aria-controls={`${id}-panel`}
+          tabIndex={tab === name ? 0 : -1} className={tab === name ? 'is-active' : undefined}
+          onClick={() => setTab(name)} onKeyDown={moveTab}>
+          {name === 'current' ? t('contents.current', { revision: order.revision }) : t('contents.original')}</button>)}
+      </div>
+    </div>}
+    <div className="card-body" {...(revised ? { role: 'tabpanel', id: `${id}-panel`, 'aria-labelledby': `${id}-${tab}-tab`, tabIndex: 0 } : {})}>
+      {order.lines.map((line) => {
+        const original = revised && tab === 'original';
+        const removed = !original && line.quantity === 0;
+        const quantity = original ? line.originalQuantity : line.quantity;
+        return <div key={line.line} className={removed ? 'line-item no-thumb is-removed' : 'line-item no-thumb'}>
+          <div>
+            <strong className="name">{line.name}</strong>
+            {removed && <> <span className="chip chip-warn">{t('contents.removed')}</span></>}
+            {line.requiresReview && <> <span className="chip chip-warn">{t('requiresReview')}</span></>}
+            {line.genericName && <div className="meta">{line.genericName}</div>}
+            {quantity > 0 && <div className="meta">{t('lineMeta', { saleUnit: line.saleUnit, quantity, unitPrice: taka(line.unitPrice) })}</div>}
+            {!original && line.quantity !== line.originalQuantity
+              && <div className="meta">{t('contents.change', { from: line.originalQuantity, to: line.quantity })}</div>}
+          </div>
+          <div className="right"><strong>{taka(original ? line.originalLineTotal : line.lineTotal)}</strong></div>
+        </div>;
+      })}
+    </div>
+    {revised ? <div className="card-foot totals">
+      <div><span>{t('contents.originalValue')}</span><span>{taka(summary.originalTotal)}</span></div>
+      <div><span>{t('contents.deliveryFeeFixed')}</span><span>{taka(summary.deliveryFee)}</span></div>
+      <div className="grand"><span>{t('contents.currentTotal')}</span><span>{taka(summary.total)}</span></div>
+    </div> : <div className="card-foot totals">
+      <div><span>{t('items')}</span><span>{taka(summary.items)}</span></div>
+      {summary.saving !== '0.00' && <div className="save"><span>{t('saving')}</span><span>{taka(summary.saving)}</span></div>}
+      <div><span>{t('delivery')}</span><span>{taka(summary.deliveryFee)}</span></div>
+      <div className="grand"><span>{t('total')}</span><span>{taka(summary.total)}</span></div>
+    </div>}
+  </section>;
+}
+
 /**
  * The Order's lines and totals, then the `dispatch` card (Ticket 40), then its delivery snapshot, the `payment`
  * disclosure (Ticket 42), customer `messages` (Ticket 52) and history behind closed disclosures (D17).
@@ -318,29 +401,15 @@ function OrderContent({ order, dispatch, payment, messages }: {
 }) {
   const t = useTranslations('staffOrders');
   const dispatchCopy = useTranslations('dispatch');
-  const currency = useTranslations('storefront')('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
-  const { delivery, summary } = order;
+  const { delivery } = order;
+  /** A revision's changes as its History line words them: "reduced {name} {from} → {to}" or "removed {name}", by `; `. */
+  const revisionChanges = (revision: Order['revisions'][number]) => revision.changes.map((change) => {
+    const name = order.lines.find((line) => line.line === change.line)?.name ?? '';
+    return change.to === 0 ? t('historyEntry.removedChange', { name })
+      : t('historyEntry.reducedChange', { name, change: t('contents.change', { from: change.from, to: change.to }) });
+  }).join('; ');
   return <>
-    <section className="card" aria-label={t('productsLabel')}>
-      <div className="card-body">
-        {order.lines.map((line, index) => <div key={index} className="line-item no-thumb">
-          <div>
-            <strong>{line.name}</strong>
-            {line.requiresReview && <> <span className="chip chip-warn">{t('requiresReview')}</span></>}
-            {line.genericName && <div className="meta">{line.genericName}</div>}
-            <div className="meta">{t('lineMeta', { saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: taka(line.unitPrice) })}</div>
-          </div>
-          <div className="right"><strong>{taka(line.lineTotal)}</strong></div>
-        </div>)}
-      </div>
-      <div className="card-foot totals">
-        <div><span>{t('items')}</span><span>{taka(summary.items)}</span></div>
-        {summary.saving !== '0.00' && <div className="save"><span>{t('saving')}</span><span>{taka(summary.saving)}</span></div>}
-        <div><span>{t('delivery')}</span><span>{taka(summary.deliveryFee)}</span></div>
-        <div className="grand"><span>{t('total')}</span><span>{taka(summary.total)}</span></div>
-      </div>
-    </section>
+    <ContentsCard order={order} />
     {dispatch}
     <details className="card card-pad order-more">
       <summary className="strong">{t('deliveryDetails')}</summary>
@@ -364,7 +433,9 @@ function OrderContent({ order, dispatch, payment, messages }: {
           const cancelKey = line.kind === 'status' && line.entry.status === 'CANCELLED'
             ? line.entry.byCustomer ? 'CANCELLED_BY_CUSTOMER' : line.entry.note !== null ? 'CANCELLED_NOTE' : null : null;
           return <li key={index}>
-            <time dateTime={line.entry.at}>{line.kind === 'assignment'
+            <time dateTime={line.entry.at}>{line.kind === 'revision'
+              ? t('historyEntry.revision', { revision: line.entry.revision, changes: revisionChanges(line.entry), time, actor })
+              : line.kind === 'assignment'
               ? dispatchCopy('changedEntry', { deliveryPerson: line.entry.deliveryPerson ?? formerUser, time, actor })
               : t(`historyEntry.${cancelKey ?? (line.kind === 'status' ? line.entry.status : line.entry.decision)}`, {
                 time, actor, deliveryPerson: line.kind === 'status' ? line.deliveryPerson ?? formerUser : '',
@@ -372,6 +443,7 @@ function OrderContent({ order, dispatch, payment, messages }: {
               })}</time>
             {line.kind === 'review' && line.entry.reason !== null
               && <p className="review-reason mb-0">{line.entry.reason}</p>}
+            {line.kind === 'revision' && <p className="review-reason mb-0">{t('historyEntry.agreement', { note: line.entry.note })}</p>}
           </li>;
         })}
       </ol>

@@ -107,3 +107,8 @@ Ticket 37 adds `orders.status.CANCELLED` and `staffGuestOrders.status.CANCELLED`
 ## Ticket 38
 
 New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close`, `confirm`, `support`, `cancelled`, `changed`; `support` is the single owner-pending support line with no phone number or email); `staffOrders.cancelOrder` (`action`, `dialogTitle`, `dialogBody`, `reasonLabel`, `counter`, `keep`, `confirm`, `cancelled`, `wentThrough`, `invalidReason`, `reasonInvalid.required|tooLong|control`); `staffOrders.historyEntry.CANCELLED_BY_CUSTOMER` and `CANCELLED_NOTE`; `customerMessages.events.ORDER_CANCELLED`; `storeSettings.cutoff` (`title`, `current`, `help`, `option.*`, `optionHint.*`, `default`, `hint`, `save`, `saved`, `history`, `colWhen`, `colOld`, `colNew`, `colAdmin`, `noChanges`).
+
+
+## Ticket 39
+
+`staffOrders.revise` (the Reduce or remove dialog, notices and errors), `staffOrders.contents` (tabs, Removed chip, totals labels, `{from} → {to}`), `staffOrders.historyEntry.revision`, `agreement`, `reducedChange` and `removedChange`, `manualReview.approveContents`, `orders.totalToPay`, `orders.originally`, `orders.lines.removed` and `reduced`, and `customerMessages.events.ORDER_REVISED`.

@@ -32,3 +32,5 @@ Ticket 42 (OD1, OD6, OD9):
 - With both tickets the queue passes `status`, `reviewPending`, `collectionDue`, `failedMessages` and `page`.
 
 Ticket 38: `POST /api/staff/orders/{orderId}/cancel` (`consumes` JSON): malformed id `404`, then the body (`400`), then `StaffOrderService.cancel`; `200` with the staff `OrderDetail`.
+
+Ticket 39: `POST /api/staff/orders/{orderId}/revise` (JSON only, `415` otherwise) parses the body with `StaffOrderRequests.revise`, passes the authenticated actor and answers the revised staff detail with `no-store`. Covered by `StaffOrderControllerTest` and `OrderRevisionIT`.

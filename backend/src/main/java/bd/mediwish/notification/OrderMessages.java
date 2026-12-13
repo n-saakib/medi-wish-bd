@@ -13,8 +13,9 @@ import java.util.Locale;
  * Number and the total as the placement answer shows it ({@code 29.25}); {@code ORDER_CONFIRMED} (email only) takes the
  * Tracking Number; {@code ORDER_REJECTED} (Ticket 37) takes the Tracking Number and the rejection reason verbatim;
  * {@code ORDER_OUT_FOR_DELIVERY} (Ticket 40, also a Ticket 41 retry) takes the Tracking Number and the total as cash to
- * collect; Ticket 41's {@code ORDER_DELIVERED}, {@code ORDER_DELIVERY_FAILED} and {@code ORDER_RETURNED} take the
- * Tracking Number only (no amount, no failure note).
+ * collect (Ticket 39: the revised payable, see {@code NotificationRepository}); Ticket 41's {@code ORDER_DELIVERED}, {@code ORDER_DELIVERY_FAILED} and {@code ORDER_RETURNED} take the
+ * Tracking Number only (no amount, no failure note), as do Ticket 38's {@code ORDER_CANCELLED} and Ticket 39's
+ * {@code ORDER_REVISED} (no note, no changes).
  * Nothing rendered is stored. A missing key or an unexpected fact (such as a rejection without a reason) throws, which
  * the worker records as {@code LOCAL_FAILURE}.
  */
@@ -47,8 +48,8 @@ class OrderMessages {
                 String total = order.total().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
                 yield new Object[] {order.trackingNumber(), total};
             }
-            case ORDER_CONFIRMED, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED, ORDER_CANCELLED ->
-                    new Object[] {order.trackingNumber()};
+            case ORDER_CONFIRMED, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED, ORDER_CANCELLED,
+                 ORDER_REVISED -> new Object[] {order.trackingNumber()};
             case ORDER_REJECTED -> {
                 if (order.rejectionReason() == null) throw new IllegalStateException("Missing rejection reason");
                 yield new Object[] {order.trackingNumber(), order.rejectionReason()};

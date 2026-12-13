@@ -19,3 +19,8 @@ History entries of the fixtures carry `note: null` (the staff detail contract), 
 ## Ticket 38
 
 History fixtures carry `byCustomer: false`.
+
+
+## Ticket 39
+
+A revised pending Order's card reads **Approve contents v2**; an unrevised one reads **Approve**.

@@ -18,6 +18,8 @@ export type ReviewOutcome = { order?: StaffOrderDetailResult; notice?: ReviewNot
 
 type Props = {
   order: Pick<StaffOrderDetail, 'id' | 'version'>;
+  /** Ticket 39 D20: the visible revision; above 1 the Approve button reads "Approve contents v{revision}". */
+  revision: number;
   /** The signed-in username: a lost answer whose reload shows this user's decision went through. */
   username: string;
   /** Whether **Approve** is the page's primary action: only when **Confirm order** is not shown (Ticket 37 D18). */
@@ -36,7 +38,7 @@ function uncertain(reason: unknown): boolean {
  * the Order is Placed or Confirmed. **Approve** and **Reject order** each open a dialog; the command's outcome goes to
  * the parent, which shows the returned or reloaded detail.
  */
-export function ManualReviewSection({ order, username, primary, onOutcome }: Props) {
+export function ManualReviewSection({ order, revision, username, primary, onOutcome }: Props) {
   const t = useTranslations('manualReview');
   const { authenticatedFetch } = useSession();
   const [open, setOpen] = useState<ReviewDecision | null>(null);
@@ -82,7 +84,7 @@ export function ManualReviewSection({ order, username, primary, onOutcome }: Pro
       <p className="mb-0">{t('text')}</p>
       <div className="row">
         <button ref={approveButton} type="button" className={primary ? 'btn btn-primary' : 'btn btn-secondary'}
-          onClick={() => setOpen('APPROVED')}>{t('approve')}</button>
+          onClick={() => setOpen('APPROVED')}>{revision > 1 ? t('approveContents', { revision }) : t('approve')}</button>
         <button ref={rejectButton} type="button" className="btn btn-danger-outline"
           onClick={() => setOpen('REJECTED')}>{t('reject')}</button>
       </div>

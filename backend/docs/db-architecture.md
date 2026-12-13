@@ -563,3 +563,14 @@ Changeset `038-cancel-policy` (appended last, after Ticket 42's `042-cod-collect
 - `order_status_changes.by_customer BOOLEAN NOT NULL DEFAULT FALSE` with `ck_order_status_changes_by_customer`: true only on a `CANCELLED` change with no actor. `ck_order_status_changes_note` now admits a note on `CANCELLED` as well as `FAILED_DELIVERY` (still required on `FAILED_DELIVERY`, never blank) and forbids one on a customer change. That the staff support cancellation always has a reason is an application rule: the check still allows a null note on `CANCELLED`, as a Ticket 37 rejection writes.
 - `ck_outbox_events_type` admits `ORDER_CANCELLED`, which the existing `uk_outbox_events_order` keeps to one per Order.
 - No status or transition check changes: `041` already allows Placed, Confirmed and Ready → Cancelled. Locks: the customer cancel takes the Order row `FOR UPDATE`, then the settings row `FOR SHARE`; the setting PUT takes only the settings row `FOR UPDATE`, so the order never inverts. Existing rows keep `by_customer = FALSE`. Rollback is a forward fix.
+
+## Ticket 39 order revisions
+
+Changeset `039-order-revisions` (appended last) records support-agreed Product removals and quantity reductions as an append-only ledger; the stored placement (`order_lines`, `orders` money columns, `original_total`) is never rewritten.
+
+- `orders.revision_number INTEGER NOT NULL DEFAULT 1` (`ck_orders_revision_number`, 1 to 21): 1 is as placed, so an Order holds at most 20 revisions. A material revision (a change to a placement-snapshot `require_validation` line) also raises `orders.contents_revision`, so earlier approvals no longer count and review is pending again.
+- `order_revisions`: UUID primary key; Order FK; `revision_number` 2 to 21 (`uk_order_revisions_number`); `order_version` (`uk_order_revisions_version`), the Order version the revision produced; `items_total`, `saving_total`, `delivery_fee`, `total` (checks `total = items_total + delivery_fee`); `note` 1 to 500 characters; nullable `actor_user_id` (`SET NULL`), `occurred_at`, `request_id`.
+- `order_revision_lines`: primary key `(order_id, revision_number, line_number)`; the full snapshot of the revision with `previous_quantity`, `quantity` (0 to 99) and `line_total` (`quantity x unit_price`); foreign keys to its revision and to the stored line.
+- The current figures of an Order are the `order_revisions` row whose number equals `orders.revision_number` and its `order_revision_lines`, read through `COALESCE` against the stored columns; a never-revised Order has neither.
+- `ck_outbox_events_type` admits `ORDER_REVISED`; `uk_outbox_events_order` is recreated as a partial index excluding `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED` and `ORDER_REVISED`, so every revision may write its own notice.
+- Lock order: the revision takes the Order row `FOR UPDATE` first, then reads the inputs in a later statement; the delivery lock and the collection lock take the same row.

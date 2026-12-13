@@ -10,3 +10,5 @@ Ticket 52 input parsing for [`StaffCustomerMessagesController`](StaffCustomerMes
 - The constants carry their derivation (plan 4.2, D14): one triple is at most 69 bytes, so 200 triples with their 199 commas and the envelope are 14 014 bytes (the plan's 14 015 counted a trailing comma), inside the shared 16 KiB command body limit, and the largest Order (397 items) takes two requests; Ticket 41's 200 History entries allow at most 99 events of one type, so 200 is a safe `occurrence` ceiling.
 
 Unit test: [`CustomerMessageRequestsTest`](../../../../../test/java/bd/mediwish/notification/CustomerMessageRequestsTest.java.md).
+
+Ticket 39: the `MAX_MESSAGES` comment now counts three follow-up requests (200 + 200 + 37) for the 437-item read bound (397 plus 20 revisions of two messages each). No code change.

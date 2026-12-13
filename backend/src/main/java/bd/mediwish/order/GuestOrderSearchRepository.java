@@ -19,10 +19,13 @@ import java.util.UUID;
 @Repository
 class GuestOrderSearchRepository {
     private static final String COUNT = "SELECT count(*) FROM orders o WHERE o.customer_user_id IS NULL%s";
-    /** {@code %s} is the optional mobile and Tracking Number conditions. */
+    /**
+     * {@code %1$s} is the current payable total and {@code %2$s} its join (Ticket 39), {@code %3$s} the optional mobile
+     * and Tracking Number conditions.
+     */
     private static final String PAGE = """
-            SELECT o.id, o.tracking_number, o.placed_at, o.recipient_name, o.mobile, o.status, o.original_total
-            FROM orders o WHERE o.customer_user_id IS NULL%s
+            SELECT o.id, o.tracking_number, o.placed_at, o.recipient_name, o.mobile, o.status, %1$s
+            FROM orders o %2$s WHERE o.customer_user_id IS NULL%3$s
             ORDER BY o.placed_at DESC, o.id DESC LIMIT :limit OFFSET :offset
             """;
     private static final String MOBILE = " AND o.mobile = :mobile";
@@ -42,7 +45,7 @@ class GuestOrderSearchRepository {
 
     /** One page, newest first; {@code offset} is a {@code long} so the last valid page cannot overflow. */
     List<GuestOrderSearchViews.Item> page(String mobile, String tracking, long offset, int limit) {
-        Query query = filtered(PAGE.formatted(conditions(mobile, tracking)), mobile, tracking)
+        Query query = filtered(PAGE.formatted(RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN, conditions(mobile, tracking)), mobile, tracking)
                 .setParameter("limit", limit).setParameter("offset", offset);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> GuestOrderSearchViews.Item.of((UUID) row[0],

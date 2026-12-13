@@ -16,3 +16,7 @@ The static `page` and `detail` assertions (exact keys at every level, Tracking N
 Ticket 37 (cross-33-37): a staff rejection reads back `CANCELLED` in the owner's detail and history, with no review data or reason.
 
 Ticket 38: the `detail` key list gains `cancellation` after `status` (the customer's cancellation option; no `version`); list items are unchanged.
+
+Ticket 39: the exact line keys gain `originalQuantity` and the summary keys `originalTotal`.
+
+Ticket 39: the detail summary is compared with the placement answer plus `originalTotal` (equal to `total` for an unrevised Order).

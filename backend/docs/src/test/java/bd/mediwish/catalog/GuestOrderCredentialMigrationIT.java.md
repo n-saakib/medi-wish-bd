@@ -9,3 +9,5 @@ Ticket 32: `orderColumns` also subtracts `guest_email`, which changeset 032 adds
 Ticket 37 (V4): the `orders` snapshot also drops `contents_revision`, which changeset 037 adds as 1.
 
 Ticket 40 (IT-40-08): the `orders` snapshot also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.
+
+Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1).

@@ -47,12 +47,12 @@ describe('contract constants', () => {
     }
   });
 
-  it('knows the eight event types and the Ticket 41 bounds, as the shared contract fixture does', () => {
+  it('knows the nine event types and the Ticket 41 bounds, as the shared contract fixture does', () => {
     const contract = JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures/customerMessagesContract.json'), 'utf8')) as {
       events: string[]; bounds: Record<string, number>;
     };
     expect([...messageEvents]).toEqual(['ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY',
-      'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED']);
+      'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED']);
     expect([...messageEvents].sort()).toEqual([...contract.events].sort());
     expect([maxMessageItems, maxOccurrence, maxFollowUpMessages])
       .toEqual([contract.bounds.maxItems, contract.bounds.maxOccurrence, contract.bounds.maxFollowUpMessages]);
@@ -109,12 +109,13 @@ describe('expectMessageStatus', () => {
   });
 
   // About 4 000 Playwright assertions per call: slow under a parallel unit run, hence its own timeout.
-  it('accepts the 397 items of the largest Order and rejects 398', { timeout: 60_000 }, () => {
+  it('accepts the 437 items of the largest Order and rejects 438', { timeout: 60_000 }, () => {
     const many = (length: number) => Array.from({ length }, (_, index) => item({
-      event: index % 2 === 0 ? 'ORDER_OUT_FOR_DELIVERY' : 'ORDER_DELIVERY_FAILED', channel: 'SMS', occurrence: Math.floor(index / 2) + 1,
+      event: index % 2 === 0 ? 'ORDER_OUT_FOR_DELIVERY' : 'ORDER_DELIVERY_FAILED', channel: index % 4 < 2 ? 'SMS' : 'EMAIL',
+      occurrence: Math.floor(index / 4) + 1,
     }));
-    expect(expectMessageStatus(body(many(397))).items, 'Order L\'s 397 items').toHaveLength(397);
-    expect(() => expectMessageStatus(body(many(398))), 'more than 397').toThrow();
+    expect(expectMessageStatus(body(many(437))).items, 'Order L\'s 437 items').toHaveLength(437);
+    expect(() => expectMessageStatus(body(many(438))), 'more than 437').toThrow();
   });
 
   it('requires an occurrence from 1 to 200 and a unique (event, channel, occurrence)', () => {
@@ -338,7 +339,7 @@ describe('copy', () => {
     expect([customerMessagesCopy.loading, customerMessagesCopy.loadFailed, customerMessagesCopy.saveFailed])
       .toEqual(['Loading customer messages…', 'Couldn’t load customer messages.', 'Couldn’t save. Try again.']);
     expect(Object.values(eventLabels)).toEqual(['Order placed', 'Order confirmed', 'Order rejected', 'Out for delivery', 'Delivered',
-      'Delivery failed', 'Returned', 'Order cancelled']);
+      'Delivery failed', 'Returned', 'Order cancelled', 'Order revised']);
     expect(Object.values(reasonLabels)).toEqual(['No email on file', 'Refused by the provider — check the contact details',
       'Couldn’t be sent after retries', 'Couldn’t be sent']);
   });

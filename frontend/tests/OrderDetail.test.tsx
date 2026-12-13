@@ -222,3 +222,26 @@ describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
     expect(view.textContent).not.toMatch(/refund/i);
   });
 });
+
+describe('Revised Order details (Ticket 39 U-F3)', () => {
+  const second = { ...order.lines[0], name: 'Second Product', quantity: 1, originalQuantity: 1, lineTotal: '27.00' };
+  const revised = { ...order,
+    lines: [{ ...order.lines[0], quantity: 1, originalQuantity: 3, lineTotal: '27.00' }, { ...second, quantity: 0, lineTotal: '0.00' }],
+    summary: { ...order.summary, items: '27.00', total: '44.25', originalTotal: '98.25' } };
+
+  it('marks a reduced and a removed line, and shows Total to pay and Originally only once the total changed', async () => {
+    const { view } = await mount(order.id, () => Response.json(revised));
+    const lines = [...view.querySelectorAll('.line-item')];
+    expect(lines.map((line) => line.classList.contains('is-removed'))).toEqual([false, true]);
+    expect(lines[0].textContent).toContain('Reduced from 3 with your agreement');
+    expect(requiredElement(lines[1], '.meta').textContent).toBe('Removed with your agreement');
+    expect(requiredElement(view, '.totals').textContent).toBe('Delivery৳17.25Total to pay৳44.25Originally ৳98.25');
+    expect(view.textContent).not.toContain('Refund');
+  });
+
+  it('keeps Total and no Originally line for an Order that was never revised', async () => {
+    const { view } = await mount(order.id, () => Response.json(order));
+    expect(requiredElement(view, '.totals').textContent).toBe('Delivery৳17.25Total৳71.25');
+    expect(view.querySelector('.is-removed')).toBeNull();
+  });
+});

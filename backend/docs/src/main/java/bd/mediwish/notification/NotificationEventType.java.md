@@ -11,3 +11,5 @@ Ticket 40: adds `ORDER_OUT_FOR_DELIVERY`, written by every pickup.
 Ticket 41 adds `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED` (OD1, D14). A retry repeats Ticket 40's `ORDER_OUT_FOR_DELIVERY`; `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED` may occur more than once per Order (partial `uk_outbox_events_order`).
 
 Ticket 38 adds `ORDER_CANCELLED`, written by the customer and staff cancellations (not by a Ticket 37 rejection, which keeps `ORDER_REJECTED`).
+
+Ticket 39: adds `ORDER_REVISED`, mirroring the widened `ck_outbox_events_type`; one value is written per accepted revision, so an Order may hold up to 20. Covered by `NotificationEventTypeParityTest` and `CustomerMessageRequestsTest` (nine types).

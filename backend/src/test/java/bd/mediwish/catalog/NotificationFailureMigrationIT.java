@@ -83,7 +83,13 @@ class NotificationFailureMigrationIT {
             assertThat(db.single("SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c JOIN pg_namespace n "
                     + "ON n.oid = c.connamespace WHERE n.nspname = ? AND c.conname = 'ck_notification_deliveries_follow_up'",
                     String.class, db.schema())).contains("followed_up_by IS NULL").contains("followed_up_at IS NOT NULL");
-            assertThat(indexes(db)).as("no new index").isEqualTo(indexesAt041);
+            // Ticket 39's changeset 039 recreates uk_outbox_events_order to also leave ORDER_REVISED out; nothing else changes.
+            var indexesNow = indexes(db);
+            assertThat(indexesNow).as("the Ticket 39 outbox index").anySatisfy(index -> assertThat(index)
+                    .startsWith("CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events").contains("ORDER_REVISED"));
+            assertThat(indexesNow.stream().filter(index -> !index.contains("uk_outbox_events_order")).toList())
+                    .as("no new index")
+                    .isEqualTo(indexesAt041.stream().filter(index -> !index.contains("uk_outbox_events_order")).toList());
 
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             seedDeliveries(db);
@@ -251,12 +257,12 @@ class NotificationFailureMigrationIT {
                 row -> row.getString(1).replace(db.schema() + ".", ""), db.schema());
     }
 
-    /** Delivery rows without the two new columns, then the Order-side rows. */
+    /** Delivery rows without the two new columns, then the Order-side rows (Ticket 39's orders.revision_number aside). */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(d) - 'followed_up_at' - 'followed_up_by')::text "
                 + "FROM notification_deliveries d ORDER BY 1", row -> row.getString(1)));
         for (String table : List.of("orders", "order_lines", "outbox_events", "users")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM " + table + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
         }
         return rows;
     }

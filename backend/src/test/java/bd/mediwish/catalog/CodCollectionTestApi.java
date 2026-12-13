@@ -41,9 +41,9 @@ final class CodCollectionTestApi {
     static final List<String> ENTRY_KEYS = List.of("amount", "collectedAt", "recordedAt", "actor", "note", "voidedAt",
             "voidedBy", "voidReason");
     /** The staff detail keys; Ticket 42 changes only the shape of {@code payment}. */
-    private static final List<String> DETAIL_KEYS = List.of("id", "trackingNumber", "version", "orderType", "status",
-            "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
-            "assignments", "guestAccess");
+    private static final List<String> DETAIL_KEYS = List.of("id", "trackingNumber", "version", "revision",
+            "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
+            "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
     private static final Pattern MONEY = Pattern.compile("[0-9]+\\.[0-9]{2}");
     /** Words no customer, guest, delivery or queue projection may carry after a collection (D13, OD8). */
     static final List<String> COLLECTION_WORDS = List.of("collections", "collected", "excess", "payable", "voided",

@@ -26,3 +26,5 @@ Ticket 42 (W17): the uncollected payment is asserted as the full widened object 
 Ticket 38 (D17): history entries are keyed exactly `status`, `at`, `actor`, `note`, `byCustomer`; these tests make no staff cancellation, so `note` is still set only on `FAILED_DELIVERY` here.
 
 Ticket 38 implementation fixes (2026-12-13): the expected `PLACED` entry carries `byCustomer: false`, and the shared detail check accepts a note on a `CANCELLED` entry (a staff cancellation's reason), since `ManualReviewTestApi.detail` reads cancelled Orders through it.
+
+Ticket 39: the exact detail keys gain `revision` and `revisions`, the line keys `line`, `originalQuantity` and `originalLineTotal`, the summary `originalTotal`; the placement answer's four-key summary is compared with `originalTotal` added (equal to `total` for an unrevised Order), and the stored lines are compared with current equal to original.

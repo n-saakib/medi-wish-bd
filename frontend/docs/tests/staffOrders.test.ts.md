@@ -32,3 +32,8 @@ U-F1 additions: the widened payment (not collected, collected, shortfall, excess
 Adds the staff cancellation units (U-F5): `byCustomer` and the staff reason kept only on a `CANCELLED` entry, the refused shapes, and `cancelStaffOrder` (`{version, reason}`, never retried, another Order's answer refused). History fixtures carry `byCustomer: false`.
 
 After the merge of Tickets 38 and 42, the Ticket 42 block's `entryAt` history entries also carry `byCustomer: false`.
+
+
+## Ticket 39
+
+Revisions (U-F1): `reviseStaffOrder` sends only `{version, changes, note}`; revision 1 reads with no entries; reduced and removed lines read; refused shapes (counts that disagree, quantities above the original, duplicate line numbers, bad entries, a payable that is not the total); the timeline merges revisions. The 50-line size test numbers its lines.

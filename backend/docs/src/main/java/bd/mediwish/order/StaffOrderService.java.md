@@ -43,3 +43,11 @@ Ticket 42 (C7):
 
 Covered by `StaffOrderServiceTest`, `CodCollectionRulesTest` and the `CodCollection*IT` classes.
 Ticket 38 `cancel(orderId, version, reason, actorId)` (plan D4, D10, D11): one `READ_COMMITTED` transaction. A null or blank reason throws the bounded `InvalidRequestException` (`400`) before any read (the controller already refuses it with `400`; the database allows a null note on `CANCELLED`). `lockForReview` (absent `404`), then `CancellationRules.support` refuses a wrong version or a status other than Placed, Confirmed or Ready with `409`; the cutoff is never read. Otherwise `markCancelled`, one status change with the actor and the reason as `note`, and one `ORDER_CANCELLED` outbox row at one instant; the assignee of a Ready Order stays (D15). Re-reads the staff detail. The reason is never logged.
+
+Ticket 39:
+
+- `revise(orderId, request, actorId)`: one `READ_COMMITTED` transaction. `lockForReview` (absent `404`), `CancellationRules.support` (a wrong version or a status outside Placed, Confirmed and Ready is `409`), one `now`, `revisionInputs` in a later statement, the cap (`revision_number >= 21` is `409`), then `RevisionRules.apply` (unknown line, quantity not lower, repeated line and an all-zero result are `400`). Only then `insertRevision`, `insertRevisionLines`, `markRevised(material)` and one `ORDER_REVISED` outbox row at one instant with the request id. No status change; the stored `order_lines` and the Order's money columns are never written. Re-reads the detail.
+- `recordCollection` reads the payable with `orders.payable(orderId)` right after the stale check (the lock no longer carries it) and passes it to `CodCollectionRules.noteAllowed`.
+- `read` adds `orders.revisions(orderId)`; the detail costs eight statements (a missing Order skips seven).
+
+Covered by `StaffOrderServiceTest`, `OrderRevisionIT` and `OrderRevisionConcurrencyIT`.

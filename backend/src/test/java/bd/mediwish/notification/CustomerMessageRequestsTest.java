@@ -45,7 +45,7 @@ class CustomerMessageRequestsTest {
                 expected.add(key(event, channel, 1));
             }
         }
-        assertThat(NotificationEventType.values()).hasSize(8); // Ticket 38 added ORDER_CANCELLED
+        assertThat(NotificationEventType.values()).hasSize(9); // Ticket 38 added ORDER_CANCELLED, Ticket 39 ORDER_REVISED
         assertThat(parse("{\"messages\":[" + String.join(",", all) + "]}")).containsExactlyElementsOf(expected);
     }
 
@@ -146,8 +146,10 @@ class CustomerMessageRequestsTest {
         int items = ChannelRule.channels(NotificationEventType.ORDER_PLACED, true).size()
                 + ChannelRule.channels(NotificationEventType.ORDER_CONFIRMED, true).size()
                 + (retries + 1) * ChannelRule.channels(NotificationEventType.ORDER_OUT_FOR_DELIVERY, true).size()
-                + retries * ChannelRule.channels(NotificationEventType.ORDER_DELIVERY_FAILED, true).size();
-        assertThat(items).isEqualTo(397).isEqualTo(bounds.get("readItems").asInt());
+                + retries * ChannelRule.channels(NotificationEventType.ORDER_DELIVERY_FAILED, true).size()
+                // Ticket 39: up to 20 revisions, each with its own ORDER_REVISED notice, outside the History bound.
+                + 20 * ChannelRule.channels(NotificationEventType.ORDER_REVISED, true).size();
+        assertThat(items).isEqualTo(437).isEqualTo(bounds.get("readItems").asInt());
         assertThat(retries + 1).as("the largest occurrence").isLessThanOrEqualTo(CustomerMessageRequests.MAX_OCCURRENCE);
         assertThat(bounds.get("readBytes").asInt()).isEqualTo(256 * 1024);
     }

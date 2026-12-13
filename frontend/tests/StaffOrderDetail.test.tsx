@@ -105,7 +105,7 @@ describe('Staff Order details (U-F3)', () => {
     expect(disclosures[1].textContent).toContain('Order total৳71.25Collected৳0.00');
     expect(disclosures[2].textContent).toContain('No customer messages yet.');
     expect(requiredElement(disclosures[3], 'li').textContent).toBe('Placed · 6 Dec 2026, 3:15 pm');
-    expect(buttons(view)).toEqual(['Confirm order', 'Cancel order', 'Approve', 'Reject order', 'Regenerate password', 'Cancel', 'Confirm order']);
+    expect(buttons(view)).toEqual(['Confirm order', 'Reduce or remove', 'Cancel order', 'Approve', 'Reject order', 'Regenerate password', 'Cancel', 'Confirm order']);
     expect(dialog(view).open).toBe(false);
   });
 
@@ -117,7 +117,7 @@ describe('Staff Order details (U-F3)', () => {
     expect([...view.querySelectorAll('details li')].map((entry) => entry.textContent)).toEqual([
       'Placed · 6 Dec 2026, 3:15 pm', 'Confirmed · 6 Dec 2026, 4:00 pm · owner.admin', 'Confirmed · 6 Dec 2026, 4:00 pm · Staff']);
     // Ticket 40: the header's one primary action is now Mark ready for delivery; its dialog mounts only when opened.
-    expect(buttons(view)).toEqual(['Mark ready for delivery', 'Cancel order']);
+    expect(buttons(view)).toEqual(['Mark ready for delivery', 'Reduce or remove', 'Cancel order']);
     expect(view.querySelector('dialog')).toBeNull();
   });
 
@@ -134,7 +134,7 @@ describe('Staff Order details (U-F3)', () => {
     expect(confirms(requests)).toEqual([{ path: `${detailPath}/confirm`, method: 'POST', body: '{"version":0}' }]);
     expect(requiredElement(view, '[role="status"]').textContent).toBe('Order confirmed.');
     expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
-    expect(buttons(view)).toEqual(['Mark ready for delivery', 'Cancel order']);
+    expect(buttons(view)).toEqual(['Mark ready for delivery', 'Reduce or remove', 'Cancel order']);
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
   });
 
@@ -160,10 +160,10 @@ describe('Staff Order details (U-F3)', () => {
   });
 
   it.each([
-    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', ['Mark ready for delivery', 'Cancel order']],
+    ['went through when this user confirmed', () => confirmedBy(adminUser.username), 'Your confirmation went through.', ['Mark ready for delivery', 'Reduce or remove', 'Cancel order']],
     ['changed when another user confirmed', () => confirmedBy('mod.one'), 'This order changed after you opened it. The latest version is shown.',
-      ['Mark ready for delivery', 'Cancel order']],
-    ['failed when it is still Placed', () => order, 'The request could not be completed.', ['Confirm order', 'Cancel order', 'Try again', 'Cancel', 'Confirm order']],
+      ['Mark ready for delivery', 'Reduce or remove', 'Cancel order']],
+    ['failed when it is still Placed', () => order, 'The request could not be completed.', ['Confirm order', 'Reduce or remove', 'Cancel order', 'Try again', 'Cancel', 'Confirm order']],
   ])('reloads once after a lost answer and says it %s', async (_, reloaded, copy, controls) => {
     let reads = 0;
     const { view, requests } = await mount(order.id, server(
@@ -361,7 +361,7 @@ describe('Customer messages on the Order details (Ticket 52)', () => {
         mobile: order.delivery.mobile }));
     expect([...view.querySelectorAll('summary')].map((summary) => summary.textContent))
       .toEqual(['Delivery details', 'Payment COD · not collected', 'Customer messages', 'History']);
-    expect(buttons(view)).toEqual(['Confirm order', 'Cancel order', 'Mark followed up', 'Cancel', 'Confirm order']);
+    expect(buttons(view)).toEqual(['Confirm order', 'Reduce or remove', 'Cancel order', 'Mark followed up', 'Cancel', 'Confirm order']);
   });
 
   it('counts repeated Out-for-delivery failures of one channel as separate open messages', async () => {
@@ -382,7 +382,7 @@ describe('Customer messages on the Order details (Ticket 52)', () => {
   it('keeps the Order usable and offers Try again when the messages cannot be read', async () => {
     const { view, requests, messageRequests } = await mount(order.id, detail, () => apiErrorResponse(500, 'INTERNAL_ERROR'));
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
-    expect(buttons(view)).toEqual(['Confirm order', 'Cancel order', 'Try again', 'Cancel', 'Confirm order']);
+    expect(buttons(view)).toEqual(['Confirm order', 'Reduce or remove', 'Cancel order', 'Try again', 'Cancel', 'Confirm order']);
     expect(view.querySelector('.alert')).toBeNull();
     expect(view.textContent).toContain('Couldn’t load customer messages.');
     await click(button(view, 'Try again'));
