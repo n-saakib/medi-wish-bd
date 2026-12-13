@@ -5,7 +5,7 @@ import type { StoredOrder } from './browser/checkoutSupport';
 import {
   customerOrderStatuses, customerStatusText, detailDeliveryKeys, detailLineKeys, detailResponseWhere, detailSummaryKeys, expectHistoryPage,
   expectOrderDetail, expectSameNotFound, forbiddenOrderKeys, historyApi, historyItemKeys, historyPageKeys, historyPageSize,
-  historyResponseWhere, holdsAny, isDetailRequest, isHistoryRequest, orderDetailKeys, orderHistoryCopy,
+  cancellationOptionsFor, historyResponseWhere, holdsAny, isDetailRequest, isHistoryRequest, orderDetailKeys, orderHistoryCopy,
   orderHistoryRoutes, orderSnapshot, rawAccountPlacement,
 } from './browser/orderHistorySupport';
 import type { ProfileApi } from './browser/profileSupport';
@@ -40,8 +40,12 @@ const stored: StoredOrder = {
   }],
   outbox: 1,
 };
+/** The Ticket 38 option a status admits under the default cutoff (§5), so a fixture of any status stays valid. */
+const defaultOption = (status: unknown) => ({ PLACED: 'SELF_SERVICE', CONFIRMED: 'SELF_SERVICE', READY_FOR_DELIVERY: 'SUPPORT',
+  OUT_FOR_DELIVERY: 'SUPPORT', FAILED_DELIVERY: 'SUPPORT' } as Record<string, string>)[String(status)] ?? 'NONE';
 const detail = (overrides: Record<string, unknown> = {}) => ({
-  id: idA, trackingNumber: 'MW-7K3Q-92XD', status: 'PLACED', paymentMethod: 'COD', placedAt: '2026-12-06T09:15:30.123Z',
+  id: idA, trackingNumber: 'MW-7K3Q-92XD', status: 'PLACED', cancellation: defaultOption(overrides.status ?? 'PLACED'),
+  paymentMethod: 'COD', placedAt: '2026-12-06T09:15:30.123Z',
   lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
   summary: { items: '189.00', saving: '6.00', deliveryFee: '17.25', total: '206.25' },
   delivery: { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'Synthetic House 1, Road 12', city: 'Dhaka' },
@@ -289,5 +293,36 @@ describe('request matchers and waiters', () => {
     expect(holdsAny('/account/orders/x', ['x', 'y'])).toBe(true);
     expect(holdsAny('/account/orders', ['MW-7K3Q-92XD'])).toBe(false);
     expect(holdsAny('anything', [])).toBe(false);
+  });
+});
+
+describe('Ticket 38: cancellation in the Customer projection', () => {
+  it('adds cancellation, not version, to the detail keys', () => {
+    expect(orderDetailKeys).toContain('cancellation');
+    expect(orderDetailKeys).not.toContain('version');
+  });
+
+  it('admits only the options of the status under some cutoff and the exact option when asked', () => {
+    expect(customerOrderStatuses.map((status) => cancellationOptionsFor(status))).toEqual([['SELF_SERVICE'],
+      ['SELF_SERVICE', 'SUPPORT'], ['SELF_SERVICE', 'SUPPORT'], ['SUPPORT'], ['SUPPORT'], ['NONE'], ['NONE'], ['NONE']]);
+    expect(expectOrderDetail(detail(), stored, { ...placed, cancellation: 'SELF_SERVICE' }).cancellation).toBe('SELF_SERVICE');
+    const confirmed = { ...stored, status: 'CONFIRMED' };
+    expect(expectOrderDetail(detail({ status: 'CONFIRMED', cancellation: 'SUPPORT' }), confirmed, placed).cancellation)
+      .toBe('SUPPORT');
+    const cases: [string, unknown, StoredOrder][] = [
+      ['support on a Placed Order', detail({ cancellation: 'SUPPORT' }), stored],
+      ['none on a Placed Order', detail({ cancellation: 'NONE' }), stored],
+      ['self-service on a Cancelled Order', detail({ status: 'CANCELLED', cancellation: 'SELF_SERVICE' }),
+        { ...stored, status: 'CANCELLED' }],
+      ['self-service on an Out Order', detail({ status: 'OUT_FOR_DELIVERY', cancellation: 'SELF_SERVICE' }),
+        { ...stored, status: 'OUT_FOR_DELIVERY' }],
+      ['an unknown option', detail({ cancellation: 'ALLOWED' }), stored],
+      ['a missing cancellation', (() => { const rest: Record<string, unknown> = detail(); delete rest.cancellation; return rest; })(), stored],
+      ['a version key', detail({ version: 1 }), stored],
+    ];
+    for (const [what, body, order] of cases) {
+      expect(() => expectOrderDetail(body, order, placed), what).toThrow();
+    }
+    expect(() => expectOrderDetail(detail(), stored, { ...placed, cancellation: 'SUPPORT' }), 'another exact option').toThrow();
   });
 });

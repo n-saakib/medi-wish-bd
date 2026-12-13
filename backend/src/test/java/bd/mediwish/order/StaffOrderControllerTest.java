@@ -97,7 +97,7 @@ class StaffOrderControllerTest {
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01711111111\","
                 + "\"addressLine\":\"House 4, Road 2\",\"city\":\"Dhaka\"},"
                 + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null,"
-                + "\"note\":null}],\"reviews\":[],"
+                + "\"note\":null,\"byCustomer\":false}],\"reviews\":[],"
                 + "\"deliveryPerson\":null,\"assignments\":[],"
                 + "\"guestAccess\":{\"credentialVersion\":1}}");
         var confirmed = ok(perform(post(CONFIRM).contentType("application/json").content("{\"version\":0}")));

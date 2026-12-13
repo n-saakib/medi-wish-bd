@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  isOrderId, loadOrderDetail, loadOrderPage, orderStatusChipClass, progressSteps, projectOrderDetail, projectOrderPage,
+  cancelOrder, isOrderId, loadOrderDetail, loadOrderPage, orderStatusChipClass, progressSteps, projectOrderDetail, projectOrderPage,
   projectTrackedOrder, requestRefund, type OrderStatus,
 } from '../src/lib/orders';
-import { apiErrorResponse, apiRoutes, orderDetailBody, orderRoutes } from './fakeApi';
+import { apiErrorResponse, apiRoutes, orderDetailBody, optionFor, orderRoutes } from './fakeApi';
 
 type Routes = Parameters<typeof apiRoutes>[0];
 
@@ -27,8 +27,8 @@ const without = (value: Record<string, unknown>, key: string) => Object.fromEntr
 describe('Ticket 40 statuses', () => {
   it.each(['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'])('accepts a %s Order in the list, the detail and tracking', (status) => {
     expect(projectOrderPage(page([{ ...listItem, status }]))?.items[0].status).toBe(status);
-    expect(projectOrderDetail({ ...detail, status })?.status).toBe(status);
-    expect(projectTrackedOrder(without({ ...detail, status }, 'id'))?.status).toBe(status);
+    expect(projectOrderDetail({ ...detail, status, cancellation: optionFor(status) })?.status).toBe(status);
+    expect(projectTrackedOrder(without({ ...detail, status, cancellation: optionFor(status) }, 'id'))?.status).toBe(status);
   });
 });
 
@@ -108,8 +108,8 @@ describe('Order history requests (U-F1)', () => {
 describe('Ticket 41 statuses (U-F1)', () => {
   it.each(['FAILED_DELIVERY', 'DELIVERED', 'RETURNED'])('accepts a %s Order in the list, the detail and tracking', (status) => {
     expect(projectOrderPage(page([{ ...listItem, status }]))?.items[0].status).toBe(status);
-    expect(projectOrderDetail({ ...detail, status })?.status).toBe(status);
-    expect(projectTrackedOrder(without({ ...detail, status }, 'id'))?.status).toBe(status);
+    expect(projectOrderDetail({ ...detail, status, cancellation: optionFor(status) })?.status).toBe(status);
+    expect(projectTrackedOrder(without({ ...detail, status, cancellation: optionFor(status) }, 'id'))?.status).toBe(status);
   });
 
   it.each([
@@ -142,12 +142,12 @@ describe('Order history projections (U-F1)', () => {
 
   it('accepts a Cancelled Order in the list and the details (Ticket 37 U-F4)', () => {
     expect(projectOrderPage(page([{ ...listItem, status: 'CANCELLED' }]))?.items[0].status).toBe('CANCELLED');
-    expect(projectOrderDetail({ ...detail, status: 'CANCELLED' })?.status).toBe('CANCELLED');
+    expect(projectOrderDetail({ ...detail, status: 'CANCELLED', cancellation: optionFor('CANCELLED') })?.status).toBe('CANCELLED');
   });
 
   it('accepts a Confirmed Order in the list and the details (Ticket 34, U-F4)', () => {
     expect(projectOrderPage(page([{ ...listItem, status: 'CONFIRMED' }]))?.items[0].status).toBe('CONFIRMED');
-    expect(projectOrderDetail({ ...detail, status: 'CONFIRMED' })?.status).toBe('CONFIRMED');
+    expect(projectOrderDetail({ ...detail, status: 'CONFIRMED', cancellation: optionFor('CONFIRMED') })?.status).toBe('CONFIRMED');
   });
 
   it('accepts an empty history', () => {
@@ -192,6 +192,54 @@ describe('Order history projections (U-F1)', () => {
   });
 });
 
+describe('customer cancellation (Ticket 38 U-F3)', () => {
+  const cancelled = { ...detail, status: 'CANCELLED', cancellation: 'NONE' };
+
+  it.each([
+    ['PLACED', ['SELF_SERVICE', 'SUPPORT']], ['CONFIRMED', ['SELF_SERVICE', 'SUPPORT']],
+    ['READY_FOR_DELIVERY', ['SELF_SERVICE', 'SUPPORT']], ['OUT_FOR_DELIVERY', ['SUPPORT']],
+    ['FAILED_DELIVERY', ['SUPPORT']], ['DELIVERED', ['NONE']], ['RETURNED', ['NONE']], ['CANCELLED', ['NONE']],
+  ])('accepts only the options that fit a %s Order', (status, fitting) => {
+    for (const cancellation of ['SELF_SERVICE', 'SUPPORT', 'NONE']) {
+      expect(projectOrderDetail({ ...detail, status, cancellation }) !== undefined, `${status} ${cancellation}`)
+        .toBe(fitting.includes(cancellation));
+    }
+  });
+
+  it('refuses a missing, unknown or version-carrying shape', () => {
+    expect(projectOrderDetail(without(detail, 'cancellation'))).toBeUndefined();
+    expect(projectOrderDetail({ ...detail, cancellation: 'CANCEL' })).toBeUndefined();
+    expect(projectOrderDetail({ ...detail, version: 1 })).toBeUndefined();
+    expect(projectTrackedOrder(without({ ...detail, version: 1 }, 'id'))).toBeUndefined();
+  });
+
+  it('posts an empty JSON object to the Order id path, without a version, and reads the Cancelled detail', async () => {
+    const client = session({ [`/api/user/me/orders/${detail.id}/cancel`]: () => Response.json(cancelled) });
+    await expect(cancelOrder(client, detail.id)).resolves.toEqual({ kind: 'found', order: cancelled });
+    const [request] = client.api.requests;
+    expect([request.method, new URL(request.url).pathname, request.headers.get('Content-Type')])
+      .toEqual(['POST', `/api/user/me/orders/${detail.id}/cancel`, 'application/json']);
+    expect(await request.clone().text()).toBe('{}');
+  });
+
+  it('answers notFound for a 404 and without a request for a malformed id; keeps a 409 as a bounded error', async () => {
+    const missing = session({ [`/api/user/me/orders/${detail.id}/cancel`]: () => apiErrorResponse(404, 'NOT_FOUND') });
+    await expect(cancelOrder(missing, detail.id)).resolves.toEqual({ kind: 'notFound' });
+    const none = session({});
+    await expect(cancelOrder(none, 'not-a-uuid')).resolves.toEqual({ kind: 'notFound' });
+    expect(none.api.requests).toHaveLength(0);
+    const stale = session({ [`/api/user/me/orders/${detail.id}/cancel`]: () => apiErrorResponse(409, 'STALE_UPDATE') });
+    await expect(cancelOrder(stale, detail.id)).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
+  });
+
+  it('refuses an answer for another Order or an unfitting option', async () => {
+    const other = session({ [`/api/user/me/orders/${detail.id}/cancel`]: () => Response.json({ ...cancelled, id: orderDetailBody(2).id }) });
+    await expect(cancelOrder(other, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    const odd = session({ [`/api/user/me/orders/${detail.id}/cancel`]: () => Response.json({ ...cancelled, cancellation: 'SELF_SERVICE' }) });
+    await expect(cancelOrder(odd, detail.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});
+
 describe('tracked Order projection (Ticket 30 U-F1)', () => {
   const { id, ...tracked } = detail;
 
@@ -203,11 +251,11 @@ describe('tracked Order projection (Ticket 30 U-F1)', () => {
   });
 
   it('accepts a Cancelled tracked Order (Ticket 37 U-F4)', () => {
-    expect(projectTrackedOrder({ ...tracked, status: 'CANCELLED' })?.status).toBe('CANCELLED');
+    expect(projectTrackedOrder({ ...tracked, status: 'CANCELLED', cancellation: optionFor('CANCELLED') })?.status).toBe('CANCELLED');
   });
 
   it('accepts a Confirmed tracked Order (Ticket 34 @cross-30-34)', () => {
-    expect(projectTrackedOrder({ ...tracked, status: 'CONFIRMED' })?.status).toBe('CONFIRMED');
+    expect(projectTrackedOrder({ ...tracked, status: 'CONFIRMED', cancellation: optionFor('CONFIRMED') })?.status).toBe('CONFIRMED');
   });
 
   it.each([

@@ -20,6 +20,8 @@ Ticket 40 (written test-first on 2026-12-09): the status list and chip texts are
 
 Ticket 41 (written test-first on 2026-12-10): the status list and chip texts are asserted for all eight customer statuses (22 tests).
 
+Ticket 38 (written test-first on 2026-12-13): fixtures carry `cancellation`; a new block checks `cancellationOptionsFor` and that `expectOrderDetail` refuses an option the status does not admit or a different expected option.
+
 ## Ticket 35
 
 The sample detail body gains `payment`.

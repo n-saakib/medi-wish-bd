@@ -10,7 +10,7 @@ import {
 } from './checkoutSupport';
 import {
   customerStatusText, detailUi, expectOrderDetail, orderDetailKeys, orderHistoryCopy, type CustomerOrderStatus,
-  type OrderDetail,
+  type CancellationOption, type OrderDetail,
 } from './orderHistorySupport';
 import { expectError } from './profileSupport';
 import { copyText, escaped } from './searchSupport';
@@ -105,11 +105,12 @@ export type TrackedOrder = Omit<OrderDetail, 'id'>;
  * D11 keys (no `id`), then the line, summary and delivery checks of Ticket 33's `expectOrderDetail`, so the snapshot
  * comparison is not duplicated. `placedAt` comes from the placement answer. Pure.
  */
-export function expectTrackedOrder(body: unknown, stored: StoredOrder, options: { placedAt: string }): TrackedOrder {
+export function expectTrackedOrder(body: unknown, stored: StoredOrder,
+  options: { placedAt: string; cancellation?: CancellationOption }): TrackedOrder {
   expect(isObject(body), 'the tracked Order is a JSON object').toBe(true);
   expect('id' in (body as object), 'the tracked Order carries no id').toBe(false);
   expect(Object.keys(body as object).sort(), 'tracked Order keys').toEqual(trackedOrderKeys);
-  expectOrderDetail({ ...(body as object), id: absentId }, stored, { id: absentId, placedAt: options.placedAt });
+  expectOrderDetail({ ...(body as object), id: absentId }, stored, { ...options, id: absentId });
   return body as TrackedOrder;
 }
 

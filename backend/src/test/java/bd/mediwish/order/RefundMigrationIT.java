@@ -25,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 35 IT-35-08 (AC6, C25; implementation plan section 6): changeset {@code 035-refund-requests} installs after
- * {@code 042-cod-collections} on an empty schema with a no-op rerun; as an upgrade over synthetic Ticket 42 collections
+ * {@code 038-cancel-policy} (itself after {@code 042-cod-collections}) on an empty schema with a no-op rerun, keeping
+ * Ticket 38's {@code ORDER_CANCELLED} type; as an upgrade over synthetic Ticket 42 collections
  * it backfills exactly one pending {@code COLLECTION_EXCESS} request per active collection above the payable total,
  * carrying the collection's Order version, record time and request id, and changes no earlier row (Q11, Q18; the
  * outbox rows gain a NULL {@code refund_request_id}); every CHECK, index and foreign key of the new table and the
@@ -36,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("IT-35-08 refund request migration")
 class RefundMigrationIT {
     private static final String CHANGESET = "035-refund-requests";
-    private static final String PREVIOUS = "042-cod-collections";
+    private static final String PREVIOUS = "038-cancel-policy";
     private static final String VERIFIER = "'$argon2id$v=19$m=19456,t=2,p=1$synthetic$synthetic'";
     private static final Pattern MONEY_TABLE = Pattern.compile(".*(refund|collection|payment).*");
 
@@ -46,7 +47,7 @@ class RefundMigrationIT {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
             assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 2",
-                    r -> r.getString(1))).as("035 is applied last, directly after 042")
+                    r -> r.getString(1))).as("035 is applied last, directly after 038")
                     .containsExactly(CHANGESET, PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM refund_requests", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
@@ -66,7 +67,7 @@ class RefundMigrationIT {
         }
     }
 
-    // IT-35-08: upgrade from 042-cod-collections with the excess backfill
+    // IT-35-08: upgrade from 038-cancel-policy (after 042-cod-collections) with the excess backfill
     @Test
     void upgradeBackfillsOnePendingExcessRequestPerActiveExcessCollection() throws Exception {
         try (var db = TestDatabase.create()) {
@@ -276,6 +277,9 @@ class RefundMigrationIT {
 
             insertOutbox(db, order, "'ORDER_CONFIRMED'");
             failure(() -> insertOutbox(db, order, "'ORDER_CONFIRMED'"), "23505", "uk_outbox_events_order");
+            // Ticket 38's ORDER_CANCELLED stays a valid type, once per Order.
+            insertOutbox(db, order, "'ORDER_CANCELLED'");
+            failure(() -> insertOutbox(db, order, "'ORDER_CANCELLED'"), "23505", "uk_outbox_events_order");
             insertOutbox(db, order, "'ORDER_OUT_FOR_DELIVERY'");
             insertOutbox(db, order, "'ORDER_OUT_FOR_DELIVERY'");
             assertThat(db.single("SELECT count(*) FROM outbox_events WHERE order_id = " + order

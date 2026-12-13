@@ -20,7 +20,8 @@ import java.util.UUID;
  * Ticket 40 adds the {@code READY_FOR_DELIVERY} filter, the ready and assignment commands and the delivery-people read;
  * Ticket 41 the {@code FAILED_DELIVERY} filter and the retry, returned and failed-attempt commands (D4, OD3, OD4);
  * Ticket 42 the Cash to record filter and the COD collection record and void commands (OD1, OD6, OD9).
- * Ticket 52 the failed customer messages filter. Ticket 35 the Refunds filter and the refund review command (A3, A5).
+ * Ticket 52 the failed customer messages filter; Ticket 38 the support cancellation command (D4). Ticket 35 the
+ * Refunds filter and the refund review command (A3, A5).
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -66,6 +67,14 @@ class StaffOrderController {
         UUID id = StaffOrderRequests.orderId(orderId);
         var request = StaffOrderRequests.reject(body);
         return orders.reject(id, request.version(), request.reason(), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/cancel", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail cancel(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                       @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        var request = StaffOrderRequests.cancel(body);
+        return orders.cancel(id, request.version(), request.reason(), actorId);
     }
 
     @GetMapping("/api/staff/delivery-people")

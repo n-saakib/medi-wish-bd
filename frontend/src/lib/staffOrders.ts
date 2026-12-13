@@ -32,9 +32,13 @@ export type StaffOrderLine = {
 };
 /**
  * One status change; `actor` is the staff or delivery username, or null for the placement and a deleted actor. `note`
- * (Ticket 41 D11) is the failed-attempt note, exactly on a `FAILED_DELIVERY` entry, else null.
+ * (Ticket 41 D11) is the failed-attempt note, exactly on a `FAILED_DELIVERY` entry; Ticket 38 adds the staff support
+ * cancellation's reason on a `CANCELLED` entry (a rejection's stays null). `byCustomer` (Ticket 38 D17) is true only on
+ * a self-service `CANCELLED` entry, which then has no actor and no note.
  */
-export type StaffOrderEvent = { status: OrderStatus; at: string; actor: string | null; note: string | null };
+export type StaffOrderEvent = {
+  status: OrderStatus; at: string; actor: string | null; note: string | null; byCustomer: boolean;
+};
 /** One recorded review decision (Ticket 37 §4.3); `reason` only on a rejection, `actor` null for a deleted actor. */
 export type StaffOrderReview = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
@@ -282,15 +286,17 @@ function projectDeliveryPerson(value: unknown, status: OrderStatus, assignments:
 }
 
 /**
- * A History entry (Ticket 41 D11): exact keys, a known status, an instant, a bounded actor and a `note` that is a
- * string the shared note check accepts exactly on a `FAILED_DELIVERY` entry and null otherwise.
+ * A History entry (Ticket 41 D11, Ticket 38 §4.4): exact keys, a known status, an instant, a bounded actor, a boolean
+ * `byCustomer` (only on a `CANCELLED` entry with no actor and no note) and a `note` that is a string the shared note
+ * check accepts exactly on a `FAILED_DELIVERY` entry, a string or null on a `CANCELLED` entry, and null otherwise.
  */
 function projectEvent(entry: unknown): StaffOrderEvent | undefined {
-  if (!keys(entry, ['status', 'at', 'actor', 'note']) || !isOrderStatus(entry.status) || !isInstant(entry.at)
-    || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
-  if (entry.status === 'FAILED_DELIVERY' ? typeof entry.note !== 'string' || noteProblem(entry.note) !== null
-    : entry.note !== null) return undefined;
-  return { status: entry.status, at: entry.at, actor: entry.actor, note: entry.note as string | null };
+  if (!keys(entry, ['status', 'at', 'actor', 'note', 'byCustomer']) || !isOrderStatus(entry.status) || !isInstant(entry.at)
+    || (entry.actor !== null && !boundedText(entry.actor, 50)) || typeof entry.byCustomer !== 'boolean') return undefined;
+  if (entry.byCustomer && (entry.status !== 'CANCELLED' || entry.actor !== null || entry.note !== null)) return undefined;
+  const noted = entry.status === 'FAILED_DELIVERY' || (entry.status === 'CANCELLED' && entry.note !== null);
+  if (noted ? typeof entry.note !== 'string' || noteProblem(entry.note) !== null : entry.note !== null) return undefined;
+  return { status: entry.status, at: entry.at, actor: entry.actor, note: entry.note as string | null, byCustomer: entry.byCustomer };
 }
 
 /** Whole minor units (paisa) of a 2-decimal money string; BigInt, so no money passes through floating point. */
@@ -709,6 +715,18 @@ export function recordCollection(session: Session, orderId: string, version: num
 export function voidCollection(session: Session, orderId: string, version: number, reason: string)
   : Promise<StaffOrderDetail> {
   return session.authenticatedFetch(`${path}/${orderId}/collection/void`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, reason }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/cancel` with exactly `{"version": n, "reason": "…"}` (Ticket 38 D4, D10): the
+ * Cancelled detail, or the bounded error (every refusal is `409 STALE_UPDATE`; a bad reason is `400`). `reason` is the
+ * caller's stripped reason that `noteProblem` accepted; the server checks it again. Never retried here.
+ */
+export function cancelStaffOrder(session: Session, orderId: string, version: number, reason: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/cancel`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, reason }),
   }, (response) => readDetail(response, orderId));
 }

@@ -13,3 +13,5 @@ Places one COD Order per placement identity `(scope, placementId)`; the scope is
 `placedAt` is the injected Clock truncated to microseconds, so the answer equals the stored value. Nothing here logs.
 
 Ticket 32: the guest insert stores `request.email()` in `orders.guest_email`, and inside the same write the answer's `passwordEmail` is set when an email was given and [`StoreSettingsService`](../settings/StoreSettingsService.java.md) reports the option on (the settings read is skipped without an email). Account placements never read the option.
+
+Ticket 38 (D18): a new placement builds its `OrderSummary` with `PLACED` and `COD`; a replay uses the stored values from `OrderRepository`.

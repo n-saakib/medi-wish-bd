@@ -23,3 +23,7 @@ The form sends the values as typed; the API applies the same normalization, so t
 ## Verification
 
 `tests/guestTracking.test.ts` (U-F2) and the Node integration test [`tests/guestTracking.integration.test.ts`](../../tests/guestTracking.integration.test.ts.md).
+
+## Ticket 38
+
+`cancelTrackedOrder(csrfToken, options)` is `POST /api/guest-orders/current/cancel` with the body `{}`, the `X-XSRF-TOKEN` header and the guest cookie (`credentials: 'include'`, no Authorization): `401` is `{ kind: 'noAccess' }`, a `200` is the tracked Order (with `cancellation`, no `version`) read through the same projection as `loadTrackedOrder`, other refusals keep only code and status. Verified in [`tests/guestTracking.test.ts`](../../tests/guestTracking.test.ts.md).

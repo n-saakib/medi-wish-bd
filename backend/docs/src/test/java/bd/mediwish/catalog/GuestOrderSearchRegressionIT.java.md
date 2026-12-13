@@ -6,4 +6,6 @@ Ticket 44 R1 (C11), tagged `integration`, `regression`, `security`: no anonymous
 
 Ticket 32 extends the exact `guest-orders` route inventory with `POST /api/checkout/guest-orders/password-email`, the guest's own send, not a staff route.
 
+Ticket 38 extends the exact `guest-orders` route inventory with `POST /api/guest-orders/current/cancel`, the guest's own cancel, not a staff route.
+
 Ticket 35 (W21): the guest-orders route inventory gains `POST /api/guest-orders/current/refund-request`, the guest's own refund request (not a staff route).

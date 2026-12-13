@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /**
  * Strict parsing of a guest Order lookup body (Ticket 30 D7, D8): exactly {@code trackingNumber} and {@code password},
  * both text. Every failure is {@link InvalidRequestException} ({@code 400}) without echo; a placement key is not an
- * accepted input (R1).
+ * accepted input (R1). Ticket 38 adds the cancellation body, exactly {@code {}} (D5).
  */
 final class GuestOrderRequests {
     private static final Set<String> KEYS = Set.of("trackingNumber", "password");
@@ -34,6 +34,11 @@ final class GuestOrderRequests {
             throw new InvalidRequestException();
         }
         return pair(node);
+    }
+
+    /** Ticket 38 D5: the guest cancellation body is exactly {@code {}}; any key or other shape is 400. */
+    static void cancel(byte[] body, ObjectMapper json) {
+        OrderHistoryRequests.cancel(read(body, json));
     }
 
     /** The normalized {@code trackingNumber} and {@code password} of an object whose keys the caller has checked. */

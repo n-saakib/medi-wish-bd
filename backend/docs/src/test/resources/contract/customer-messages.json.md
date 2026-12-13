@@ -10,4 +10,6 @@ Ticket 52 contract fixture (amended 2026-12-10 after Ticket 41), read from the t
 
 Used by [`NotificationEventTypeParityTest`](../../java/bd/mediwish/notification/NotificationEventTypeParityTest.java.md) and [`CustomerMessageRequestsTest`](../../java/bd/mediwish/notification/CustomerMessageRequestsTest.java.md). The frontend keeps its own copy under `frontend/tests/fixtures/`.
 
-Ticket 35: the event list gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED`.
+Ticket 38: `events` ends with `ORDER_CANCELLED`.
+
+Ticket 35: the event list gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED` after `ORDER_CANCELLED` (eleven events).

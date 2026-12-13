@@ -32,7 +32,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const order = orderDetailBody(7);
+/** A Delivered Order: only a finished Order can be paid, so it offers no cancel (Ticket 38 `NONE`). */
+const order = { ...orderDetailBody(7), status: 'DELIVERED', cancellation: 'NONE' };
 const requestedAt = '2026-12-14T04:10:00Z';
 type Refund = { state: string; amount: string | null; reason: string | null; decisionReason: string | null; requestedAt: string;
   earlierRejectionReason: string | null };
@@ -180,7 +181,7 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     const chip = requiredElement(section(view) as HTMLElement, '.chip');
     expect(chip.textContent).toBe('Refund requested');
     expect(document.activeElement).toBe(chip);
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund request sent.');
+    expect(requiredElement(section(view) as HTMLElement, '[role="status"]').textContent).toBe('Refund request sent.');
     expect(pageButtons(view)).not.toContain('Request a refund');
     expect(view.querySelector('[role="alert"]')).toBeNull();
   });
@@ -267,7 +268,7 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     await click(button(dialog, 'Submit'));
     expect(requests.filter((request) => request.method === 'POST')).toHaveLength(2);
     expect(dialogOf(view)).toBeNull();
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund request sent.');
+    expect(requiredElement(section(view) as HTMLElement, '[role="status"]').textContent).toBe('Refund request sent.');
   });
 
   it('shows the not found page when the reread after a 409 finds no Order', async () => {
@@ -292,8 +293,8 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
 });
 
 describe('Refund request panel (Ticket 35 U-F2, guest)', () => {
-  const tracked = Object.fromEntries(Object.entries(orderDetailBody(4)).filter(([key]) => key !== 'id')) as
-    Omit<ReturnType<typeof orderDetailBody>, 'id'>;
+  const tracked = Object.fromEntries(Object.entries({ ...orderDetailBody(4), status: 'DELIVERED', cancellation: 'NONE' })
+    .filter(([key]) => key !== 'id')) as Omit<ReturnType<typeof orderDetailBody>, 'id'>;
   const guest = (payment: unknown) => ({ ...tracked, payment });
   const guestMay = guest({ paid: '71.25', canRequestRefund: true, refund: null });
   const guestAsked = guest({ paid: '71.25', canRequestRefund: false, refund: refund() });
@@ -312,7 +313,7 @@ describe('Refund request panel (Ticket 35 U-F2, guest)', () => {
     expect(post?.headers.get('X-XSRF-TOKEN')).toBe('csrf');
     await expect(post?.text()).resolves.toBe('{"reason":"Box arrived damaged"}');
     expect(requiredElement(section(view) as HTMLElement, '.chip').textContent).toBe('Refund requested');
-    expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund request sent.');
+    expect(requiredElement(section(view) as HTMLElement, '[role="status"]').textContent).toBe('Refund request sent.');
   });
 
   it('ends on the no access view when the cookie is gone (401)', async () => {

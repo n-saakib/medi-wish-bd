@@ -43,11 +43,14 @@ class CodCollectionMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            // Ticket 35's 035-refund-requests follows 042; 042 is applied once, directly after 052.
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 3",
-                    r -> r.getString(1))).as("042 directly after 052, then 035")
-                    .containsExactly("035-refund-requests", CHANGESET, PREVIOUS);
-            assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
+            // Ticket 38's 038-cancel-policy and then Ticket 35's 035-refund-requests are appended after 042; 042 still
+            // runs once, directly after 052.
+            var changesets = db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted", r -> r.getString(1));
+            assertThat(changesets).containsOnlyOnce(CHANGESET);
+            assertThat(changesets.get(changesets.indexOf(CHANGESET) - 1)).as("042 is applied directly after 052")
+                    .isEqualTo(PREVIOUS);
+            assertThat(changesets.subList(changesets.size() - 2, changesets.size())).as("038, then 035")
+                    .containsExactly("038-cancel-policy", "035-refund-requests");
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -269,10 +272,13 @@ class CodCollectionMigrationIT {
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
-                "users", "order_status_changes")) {
+                "users")) {
             rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM " + table + " r ORDER BY 1",
                     r -> table + "|" + r.getString(1)));
         }
+        // Ticket 38's later 038-cancel-policy adds by_customer (FALSE on every existing row; CancellationMigrationIT).
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
+                r -> "order_status_changes|" + r.getString(1)));
         return rows;
     }
 

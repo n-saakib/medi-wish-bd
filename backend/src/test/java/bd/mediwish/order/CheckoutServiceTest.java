@@ -59,7 +59,7 @@ class CheckoutServiceTest {
     private static final Instant STORED = Instant.parse("2026-12-06T09:15:30.123456Z");
     private static final String BINDING = "b".repeat(64);
     private static final PlacementOutcome.OrderSummary STORED_ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
-            STORED, new BigDecimal("60.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("77.25"));
+            "PLACED", "COD", STORED, new BigDecimal("60.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("77.25"));
 
     private final OrderRepository orders = mock(OrderRepository.class);
     private final UserRepository users = mock(UserRepository.class);
@@ -203,7 +203,7 @@ class CheckoutServiceTest {
         when(orders.findPlacementByGuest(BINDING, placementId))
                 .thenReturn(Optional.empty(), Optional.of(new OrderRepository.Placement(
                         PlacementFingerprint.of(Mode.GUEST, other),
-                        new PlacementOutcome.OrderSummary("MW-AAAA-BBBB", STORED, BigDecimal.ONE, BigDecimal.ZERO,
+                        new PlacementOutcome.OrderSummary("MW-AAAA-BBBB", "PLACED", "COD", STORED, BigDecimal.ONE, BigDecimal.ZERO,
                                 BigDecimal.ZERO, BigDecimal.ONE))));
         var canonical = ArgumentCaptor.forClass(String.class);
         assertThatThrownBy(() -> checkout.placeForGuest(BINDING, manual))
@@ -259,7 +259,7 @@ class CheckoutServiceTest {
         assertThat(row.placedAt()).isEqualTo(STORED);
         assertThat(row.fingerprint()).isEqualTo(PlacementFingerprint.of(Mode.ACCOUNT, manual));
         assertThat(outcome).isEqualTo(PlacementOutcome.created(new PlacementOutcome.OrderSummary(
-                outcome.order().trackingNumber(), STORED, new BigDecimal("60.00"), new BigDecimal("0.00"),
+                outcome.order().trackingNumber(), "PLACED", "COD", STORED, new BigDecimal("60.00"), new BigDecimal("0.00"),
                 new BigDecimal("17.25"), new BigDecimal("77.25"))));
         verifyNoInteractions(passwords);
     }

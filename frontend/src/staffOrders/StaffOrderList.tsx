@@ -100,7 +100,8 @@ function Queue() {
             </td>
             <td>{t(`type.${order.orderType}`)}</td>
             <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span></td>
-            <td><span className={reviewChipClass(order.review)}>{t(`review.${order.review}`)}</span></td>
+            <td>{!(order.review === 'PENDING' && order.status === 'CANCELLED') && <span className={reviewChipClass(order.review)}>
+              {t(`review.${order.review}`)}</span>}</td>
             <td>{t('cod')}</td>
             <td className="num strong">{formatTaka(order.total, currency)}</td>
           </tr>)}</tbody>

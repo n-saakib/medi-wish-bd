@@ -34,7 +34,7 @@ class CustomerMessageRequestsTest {
     }
 
     @Test
-    void oneTripleAndEverySevenEventTypeAreAccepted() {
+    void oneTripleAndEveryEventTypeAreAccepted() {
         assertThat(parse("{\"messages\":[" + triple("ORDER_CONFIRMED", "EMAIL", "1") + "]}"))
                 .containsExactly(key(NotificationEventType.ORDER_CONFIRMED, NotificationChannel.EMAIL, 1));
         var all = new ArrayList<String>();
@@ -45,7 +45,7 @@ class CustomerMessageRequestsTest {
                 expected.add(key(event, channel, 1));
             }
         }
-        assertThat(NotificationEventType.values()).hasSize(10);
+        assertThat(NotificationEventType.values()).hasSize(11); // Ticket 38 ORDER_CANCELLED, Ticket 35 REFUND_*
         assertThat(parse("{\"messages\":[" + String.join(",", all) + "]}")).containsExactlyElementsOf(expected);
     }
 

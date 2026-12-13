@@ -20,8 +20,9 @@ import java.util.List;
 
 /**
  * Ticket 30 guest Order tracking routes (contract 4.1): the lookup sets the {@code MW_GUEST_ORDER} access cookie, the
- * current-Order read uses only that cookie, and ending access clears it; Ticket 35 adds the refund request on the
- * current Order. No route takes an Order id or reads a Bearer token.
+ * current-Order read uses only that cookie, and ending access clears it. No route takes an Order id or reads a Bearer
+ * token. Ticket 38 adds the cancellation of the current Order (body exactly {@code {}}, parsed before the cookie is
+ * checked, as the lookup's); Ticket 35 adds the refund request on the current Order.
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -50,6 +51,12 @@ class GuestOrderController {
     @GetMapping("/api/guest-orders/current")
     OrderHistoryViews.TrackedOrder current(HttpServletRequest request) {
         return guestOrders.current(token(request));
+    }
+
+    @PostMapping(value = "/api/guest-orders/current/cancel", consumes = MediaType.APPLICATION_JSON_VALUE)
+    OrderHistoryViews.TrackedOrder cancel(HttpServletRequest request, @RequestBody(required = false) byte[] body) {
+        GuestOrderRequests.cancel(body, json);
+        return guestOrders.cancel(token(request));
     }
 
     /**

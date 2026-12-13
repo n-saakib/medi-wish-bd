@@ -14,3 +14,4 @@ Tags: `@t34`, `@t34-T5` plus the cross tags above. Written test-first on 2026-12
 Ticket 40 (2026-12-09): E2E-34-05's later-ticket control check also leaves out **Mark ready for delivery** and **Change delivery person** (owned by E2E-40-01 and E2E-40-04).
 
 Ticket 42 (2026-12-10, e2e plan section 12): E2E-34-05 checks the detail's `payment` with `expectPayment` (the widened C4 object, nothing collected) instead of the two-key `toEqual`, and the Payment summary's chip "COD · not collected" (`paymentChip`) instead of the old "Cash on Delivery · not collected" text; it is red until the backend serves the widened `payment` and the chip.
+Ticket 38 (2026-12-13): it also leaves out the staff support **Cancel order** (owned by E2E-38-04).

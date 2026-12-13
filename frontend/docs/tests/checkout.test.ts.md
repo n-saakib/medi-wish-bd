@@ -11,3 +11,7 @@ Unit coverage of the [checkout API boundary](../src/lib/checkout.ts.md) with `ap
 - U-F3 `checkoutTotal` exact in paisa (`0.10 + 0.20`, `0.05 + 0.05`, large sums) and refuses non-money strings.
 
 - Ticket 32: a guest body with `email` is sent as given and the placed result carries `passwordEmail`; `projectPlacedOrder` requires a boolean `passwordEmail` exactly beside the guest password; `loadGuestCheckoutOptions` is anonymous and refuses non-boolean answers; `sendGuestPasswordEmail` posts exactly the three keys with CSRF and cookies (an extra key is dropped) and keeps only code and status of a refusal; `projectPasswordEmailResult` refuses extra keys, unknown outcomes, a non-boolean `replayed` and another command id.
+
+## Ticket 38
+
+A placed Order of another known status (Cancelled) now projects; an unknown status is still refused (D18).

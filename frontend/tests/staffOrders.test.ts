@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  approveStaffOrder, arrangeRetry, changeDeliveryPerson, confirmStaffOrder, loadDeliveryPeople, recordFailedAttempt,
+  approveStaffOrder, arrangeRetry, cancelStaffOrder, changeDeliveryPerson, confirmStaffOrder, loadDeliveryPeople, recordFailedAttempt,
   recordReturn, markReadyForDelivery,
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
@@ -27,7 +27,7 @@ function session(routes: Routes) {
 const detail = { ...staffOrderBody(1), guestAccess: null as { credentialVersion: number } | null };
 const item = staffOrderItem(detail);
 const confirmed = { ...detail, version: 1, status: 'CONFIRMED',
-  history: [...detail.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'owner.admin', note: null }] };
+  history: [...detail.history, { status: 'CONFIRMED', at: '2026-12-06T10:00:00Z', actor: 'owner.admin', note: null, byCustomer: false }] };
 const page = (items: unknown[], extra: Record<string, unknown> = {}) => ({ items, page: 0, size: 20, totalItems: items.length, ...extra });
 const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
 const detailPath = `/api/staff/orders/${detail.id}`;
@@ -260,7 +260,7 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
   const approval = { decision: 'APPROVED', contentsRevision: 1, at: '2026-12-06T10:00:00.123456Z', actor: 'mod.one', reason: null };
   const rejection = { decision: 'REJECTED', contentsRevision: 1, at: '2026-12-06T11:00:00.000001Z', actor: null,
     reason: 'Synthetic: stock could not be confirmed' };
-  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: 'mod.one', note: null };
+  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: 'mod.one', note: null, byCustomer: false };
   const rejected = { ...detail, version: 1, status: 'CANCELLED', review: 'REJECTED',
     history: [...detail.history, cancelled], reviews: [rejection] };
 
@@ -352,7 +352,7 @@ describe('Manual review client (Ticket 37 U-F1)', () => {
 
   it('merges History by time to the microsecond, a decision before a status change at the same time', () => {
     const order = projectStaffOrderDetail({ ...rejected, history: [
-      detail.history[0], { status: 'CONFIRMED', at: '2026-12-06T10:00:00.123457Z', actor: 'mod.one', note: null }, cancelled,
+      detail.history[0], { status: 'CONFIRMED', at: '2026-12-06T10:00:00.123457Z', actor: 'mod.one', note: null, byCustomer: false }, cancelled,
     ], reviews: [approval, rejection] }) as StaffOrderDetail;
     expect(staffOrderTimeline(order).map((line) => line.kind === 'review' ? line.entry.decision
       : line.kind === 'status' ? line.entry.status : 'ASSIGNMENT'))
@@ -365,7 +365,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
   const otherId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c02';
   const readyAt = '2026-12-06T11:00:00.000001Z';
   const ready = { ...confirmed, version: 2, status: 'READY_FOR_DELIVERY',
-    history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'owner.admin', note: null }],
+    history: [...confirmed.history, { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'owner.admin', note: null, byCustomer: false }],
     deliveryPerson: { username: 'rider.one', eligible: true },
     assignments: [{ deliveryPerson: 'rider.one', at: readyAt, actor: 'owner.admin' }] };
   const people = { items: [{ id: personId, username: 'rider.one' }, { id: otherId, username: 'rider.two' }], totalItems: 2 };
@@ -427,7 +427,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
       assignments: [...ready.assignments, { deliveryPerson: 'rider.two', at: '2026-12-06T11:05:00Z', actor: null }] };
     expect(projectStaffOrderDetail(changed)).toEqual(changed);
     const out = { ...changed, version: 4, status: 'OUT_FOR_DELIVERY',
-      history: [...changed.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T12:00:00Z', actor: 'rider.two', note: null }] };
+      history: [...changed.history, { status: 'OUT_FOR_DELIVERY', at: '2026-12-06T12:00:00Z', actor: 'rider.two', note: null, byCustomer: false }] };
     expect(projectStaffOrderDetail(out)).toEqual(out);
   });
 
@@ -466,7 +466,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
 describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
   const personId = '0b9e9c58-6f3c-4c35-9a52-6e5f6a3d1c01';
   const at = '2026-12-06T11:00:00.000001Z';
-  const entry = (status: string, actor: string | null = 'rider.one', note: string | null = null) => ({ status, at, actor, note });
+  const entry = (status: string, actor: string | null = 'rider.one', note: string | null = null) => ({ status, at, actor, note, byCustomer: false });
   const dispatched = { ...confirmed, version: 3, status: 'OUT_FOR_DELIVERY',
     history: [...confirmed.history, entry('READY_FOR_DELIVERY', 'owner.admin'), entry('OUT_FOR_DELIVERY')],
     deliveryPerson: { username: 'rider.one', eligible: true },
@@ -555,9 +555,53 @@ describe('Delivery outcomes client (Ticket 41 U-F4)', () => {
   });
 });
 
+describe('Staff cancellation client (Ticket 38 U-F5)', () => {
+  const at = '2026-12-06T12:00:00.000001Z';
+  const cancelledBy = (note: string | null, actor: string | null, byCustomer: boolean) => ({ ...confirmed, version: 2, status: 'CANCELLED',
+    history: [...confirmed.history, { status: 'CANCELLED', at, actor, note, byCustomer }] });
+
+  it('keeps byCustomer and the staff reason on a CANCELLED entry only', () => {
+    const customer = projectStaffOrderDetail(cancelledBy(null, null, true)) as StaffOrderDetail;
+    expect(customer.history.map((line) => line.byCustomer)).toEqual([false, false, true]);
+    const staff = projectStaffOrderDetail(cancelledBy('Out of stock\nSorry', 'mod.one', false)) as StaffOrderDetail;
+    expect(staff.history.at(-1)).toEqual({ status: 'CANCELLED', at, actor: 'mod.one', note: 'Out of stock\nSorry', byCustomer: false });
+    expect(projectStaffOrderDetail(cancelledBy(null, 'mod.one', false))).toBeDefined();
+  });
+
+  it.each([
+    ['a customer cancellation with an actor', cancelledBy(null, 'k.one', true)],
+    ['a customer cancellation with a note', cancelledBy('why', null, true)],
+    ['a staff reason that is blank', cancelledBy('  ', 'mod.one', false)],
+    ['a staff reason of 501 characters', cancelledBy('x'.repeat(501), 'mod.one', false)],
+    ['a staff reason with a tab', cancelledBy('a\tb', 'mod.one', false)],
+    ['a byCustomer on a Confirmed entry', { ...confirmed, history: [{ ...confirmed.history[0] }, { ...confirmed.history[1], byCustomer: true }] }],
+    ['a string byCustomer', cancelledBy(null, null, 'true' as unknown as boolean)],
+    ['no byCustomer key', { ...confirmed, history: [{ status: 'PLACED', at: confirmed.history[0].at, actor: null, note: null }] }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+
+  it('posts exactly { version, reason }, reads the Cancelled detail and never retries a refusal', async () => {
+    const answer = cancelledBy('Out of stock', 'owner.admin', false);
+    const client = session({ [`${detailPath}/cancel`]: () => Response.json(answer) });
+    await expect(cancelStaffOrder(client, detail.id, 1, 'Out of stock')).resolves.toEqual(answer);
+    const [request] = client.api.requests;
+    expect([request.method, new URL(request.url).pathname, request.headers.get('Content-Type'), await request.clone().text()])
+      .toEqual(['POST', `${detailPath}/cancel`, 'application/json', '{"version":1,"reason":"Out of stock"}']);
+    const stale = session({ [`${detailPath}/cancel`]: () => apiErrorResponse(409, 'STALE_UPDATE') });
+    await expect(cancelStaffOrder(stale, detail.id, 1, 'x')).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
+    expect(stale.api.requests).toHaveLength(1);
+    const invalid = session({ [`${detailPath}/cancel`]: () => apiErrorResponse(400, 'VALIDATION_FAILED') });
+    await expect(cancelStaffOrder(invalid, detail.id, 1, 'x')).rejects.toMatchObject({ status: 400 });
+    const other = session({ [`${detailPath}/cancel`]: () => Response.json({ ...answer, id: staffOrderBody(2).id }) });
+    await expect(cancelStaffOrder(other, detail.id, 1, 'x')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});
+
 describe('Cash collection client (Ticket 42 U-F1)', () => {
   const at = '2026-12-10T08:00:00Z';
-  const entryAt = (status: string, actor: string | null) => ({ status, at, actor, note: null as string | null });
+  const entryAt = (status: string, actor: string | null) => ({ status, at, actor, note: null as string | null,
+    byCustomer: false });
   const out = { ...confirmed, version: 5, status: 'OUT_FOR_DELIVERY',
     history: [...confirmed.history, entryAt('READY_FOR_DELIVERY', 'owner.admin'), entryAt('OUT_FOR_DELIVERY', 'rider.one')],
     deliveryPerson: { username: 'rider.one', eligible: true },
@@ -703,7 +747,7 @@ describe('Cash amounts and notes (Ticket 42 U-F1)', () => {
 
 describe('Refund client (Ticket 35 U-F1)', () => {
   const at = '2026-12-10T08:00:00Z';
-  const entryAt = (status: string, actor: string | null) => ({ status, at, actor, note: null as string | null });
+  const entryAt = (status: string, actor: string | null) => ({ status, at, actor, note: null as string | null, byCustomer: false });
   const delivered = { ...confirmed, version: 6, status: 'DELIVERED',
     history: [...confirmed.history, entryAt('READY_FOR_DELIVERY', 'owner.admin'), entryAt('OUT_FOR_DELIVERY', 'rider.one'),
       entryAt('DELIVERED', 'rider.one')],

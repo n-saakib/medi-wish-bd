@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
-  endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
+  cancelTrackedOrder, endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
   requestTrackedRefund, type LookupOutcome, type TrackedOrderResult,
 } from '../lib/guestTracking';
 import type { TrackedOrder } from '../lib/orders';
 import { csrfToken } from '../lib/session';
 import { Alert } from '../shell/Alert';
+import { CancelOrder } from './CancelOrder';
 import { OrderSnapshot } from './OrderDetail';
 import { RefundPanel, type RefundGateway } from './RefundPanel';
 
@@ -179,10 +180,17 @@ export function TrackedOrderView() {
       <button type="button" className="btn btn-secondary" onClick={reload}>{t('retry')}</button>
     </div> : <p role="status" className="muted">{t('loading')}</p>}
   </div>;
+  const found = (loaded: TrackedOrderResult) => (loaded.kind === 'found' ? loaded.order : null);
   return <div className="narrow stack">
-    <OrderSnapshot order={result.order} focusHeading refund={<RefundPanel payment={result.order.payment}
-      gateway={refundGateway} onOrder={(order) => setResult({ kind: 'found', order })}
-      onGone={() => setResult({ kind: 'noAccess' })} />} />
+    <CancelOrder<TrackedOrder>
+      option={result.order.cancellation} focusHeading={() => heading.current?.focus()}
+      send={async () => found(await cancelTrackedOrder(await csrfToken()))}
+      reload={async () => found(await loadTrackedOrder())}
+      onOrder={(order) => setResult(order ? { kind: 'found', order } : { kind: 'noAccess' })}>
+      {(slots) => <OrderSnapshot order={result.order} focusHeading headingRef={heading} {...slots} refund={<RefundPanel
+        payment={result.order.payment} gateway={refundGateway} onOrder={(order) => setResult({ kind: 'found', order })}
+        onGone={() => setResult({ kind: 'noAccess' })} />} />}
+    </CancelOrder>
     {endFailed && <Alert tone="danger" focusOnShow>{t('unavailable')}</Alert>}
     <div>
       <button type="button" className="btn btn-secondary" disabled={ending} onClick={() => void trackAnother()}>

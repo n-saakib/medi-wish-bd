@@ -19,6 +19,8 @@ Ticket 40 (written test-first on 2026-12-09): `customerOrderStatuses` is `PLACED
 
 Ticket 41 (written test-first on 2026-12-10): `customerOrderStatuses` has eight entries (type `CustomerOrderStatus`) adding `DELIVERED`, `FAILED_DELIVERY` and `RETURNED`; `orderHistoryCopy.statusDelivered` ("Delivered"), `statusFailed` ("Delivery attempt failed") and `statusReturned` ("Returned") are mapped by `customerStatusText`. The Customer projection keys are unchanged (no note, assignee or collection).
 
+Ticket 38 (written test-first on 2026-12-13): `orderDetailKeys` adds `cancellation`; `cancellationOptions` (`SELF_SERVICE`, `SUPPORT`, `NONE`) and `cancellationOptionsFor(status)` give the options a status admits; `expectOrderDetail` and `expectDetailResponse` check that the option fits the status and, when `options.cancellation` is given, equals it. The projection still has no `version`.
+
 ## Ticket 35
 
 `orderDetailKeys` gains `payment`, which `trackedOrderKeys` inherits.

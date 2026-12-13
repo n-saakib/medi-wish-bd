@@ -176,7 +176,7 @@ class DispatchMigrationIT {
                     r -> table + "|" + r.getString(1)));
         }
         // Ticket 41's note column (null on upgrade) is left out, as the dispatch columns are.
-        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note')::text FROM order_status_changes r ORDER BY 1",
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note' - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
                 r -> "order_status_changes|" + r.getString(1)));
         if (db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
                 + "AND table_name = 'order_assignments'", Long.class, db.schema()) > 0) {

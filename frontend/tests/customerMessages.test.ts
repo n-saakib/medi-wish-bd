@@ -144,10 +144,12 @@ describe('Customer messages helpers', () => {
     const delivered = message({ event: 'ORDER_DELIVERED' });
     const failed = message({ event: 'ORDER_DELIVERY_FAILED', channel: 'EMAIL', occurrence: 3 });
     const returned = message({ event: 'ORDER_RETURNED', status: 'UNCERTAIN', reason: null });
-    expect(followUpMessages([delivered, failed, returned, message({ event: 'ORDER_REFUNDED' })])).toEqual([
+    const cancelled = message({ event: 'ORDER_CANCELLED', channel: 'EMAIL' });
+    expect(followUpMessages([delivered, failed, returned, cancelled, message({ event: 'ORDER_REFUNDED' })])).toEqual([
       { event: 'ORDER_DELIVERED', channel: 'SMS', occurrence: 1 },
       { event: 'ORDER_DELIVERY_FAILED', channel: 'EMAIL', occurrence: 3 },
       { event: 'ORDER_RETURNED', channel: 'SMS', occurrence: 1 },
+      { event: 'ORDER_CANCELLED', channel: 'EMAIL', occurrence: 1 },
     ]);
     expect(followUpMessages([message({ event: 'ORDER_REFUNDED' })])).toEqual([]);
   });
@@ -168,7 +170,7 @@ describe('Customer messages helpers', () => {
     expect(bytes).toBeLessThanOrEqual(contract.bounds.maxFollowUpBodyBytes);
   });
 
-  it('knows exactly the ten event types of the contract, each with its own English label', () => {
+  it('knows exactly the eleven event types of the contract, each with its own English label', () => {
     expect([...knownEvents]).toEqual(contract.events);
     const labels: Record<string, string> = messages.customerMessages.events;
     expect(knownEvents.map(eventLabelKey)).toEqual([...knownEvents]);
@@ -177,6 +179,7 @@ describe('Customer messages helpers', () => {
     const history = messages.staffOrders.historyEntry;
     expect([labels.ORDER_DELIVERED, labels.ORDER_DELIVERY_FAILED, labels.ORDER_RETURNED])
       .toEqual([history.DELIVERED, history.FAILED_DELIVERY, history.RETURNED].map((entry) => entry.split(' · ')[0]));
+    expect(labels.ORDER_CANCELLED).toBe('Order cancelled');
   });
 
   it('labels the three Ticket 35 refund events by what the customer reads', () => {

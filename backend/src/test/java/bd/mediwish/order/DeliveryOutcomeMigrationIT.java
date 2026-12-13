@@ -40,7 +40,8 @@ class DeliveryOutcomeMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            // Later changesets (052-notification-follow-up, then 042-cod-collections) follow; 041 must be applied once.
+            // Later changesets (052-notification-follow-up, 042-cod-collections, then 038-cancel-policy) follow; 041
+            // must be applied once.
             assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
             assertThat(db.query("SELECT indexname FROM pg_indexes WHERE schemaname = ? AND tablename = "
                     + "'outbox_events' ORDER BY 1", r -> r.getString(1), db.schema()))
@@ -199,7 +200,7 @@ class DeliveryOutcomeMigrationIT {
             rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM " + table + " r ORDER BY 1",
                     r -> table + "|" + r.getString(1)));
         }
-        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note')::text FROM order_status_changes r ORDER BY 1",
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note' - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
                 r -> "order_status_changes|" + r.getString(1)));
         return rows;
     }

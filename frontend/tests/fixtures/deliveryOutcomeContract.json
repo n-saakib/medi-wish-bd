@@ -40,12 +40,12 @@
     "summary": { "items": "298.00", "saving": "0.00", "deliveryFee": "18.00", "total": "316.00" },
     "delivery": { "recipientName": "Selina Rahman", "mobile": "01711111111", "addressLine": "12 College Road", "city": "Narayanganj" },
     "history": [
-      { "status": "PLACED", "at": "2026-12-09T04:42:10.123456Z", "actor": null, "note": null },
-      { "status": "CONFIRMED", "at": "2026-12-09T05:00:00.000001Z", "actor": "moderator.m", "note": null },
-      { "status": "READY_FOR_DELIVERY", "at": "2026-12-10T05:30:00.000001Z", "actor": "moderator.m", "note": null },
-      { "status": "OUT_FOR_DELIVERY", "at": "2026-12-10T06:00:00.000001Z", "actor": "dp.rafiq", "note": null },
-      { "status": "FAILED_DELIVERY", "at": "2026-12-10T08:15:00.000001Z", "actor": "dp.rafiq", "note": "Nobody home, phone off." },
-      { "status": "OUT_FOR_DELIVERY", "at": "2026-12-10T09:00:00.000001Z", "actor": "moderator.m", "note": null }
+      { "status": "PLACED", "at": "2026-12-09T04:42:10.123456Z", "actor": null, "note": null, "byCustomer": false },
+      { "status": "CONFIRMED", "at": "2026-12-09T05:00:00.000001Z", "actor": "moderator.m", "note": null, "byCustomer": false },
+      { "status": "READY_FOR_DELIVERY", "at": "2026-12-10T05:30:00.000001Z", "actor": "moderator.m", "note": null, "byCustomer": false },
+      { "status": "OUT_FOR_DELIVERY", "at": "2026-12-10T06:00:00.000001Z", "actor": "dp.rafiq", "note": null, "byCustomer": false },
+      { "status": "FAILED_DELIVERY", "at": "2026-12-10T08:15:00.000001Z", "actor": "dp.rafiq", "note": "Nobody home, phone off.", "byCustomer": false },
+      { "status": "OUT_FOR_DELIVERY", "at": "2026-12-10T09:00:00.000001Z", "actor": "moderator.m", "note": null, "byCustomer": false }
     ],
     "reviews": [],
     "deliveryPerson": { "username": "dp.rafiq", "eligible": true },

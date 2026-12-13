@@ -23,5 +23,8 @@ Ticket 40: the detail key set includes `deliveryPerson` (null, or exactly `{user
 Ticket 41: each history entry has exactly `status`, `at`, `actor`, `note`; `note` is non-null exactly for `FAILED_DELIVERY`.
 
 Ticket 42 (W17): the uncollected payment is asserted as the full widened object (`notCollected(total)`: `payable` equals the summary total, `collected` and `excess` `"0.00"`, no entries); the detail key checks cover the six payment keys and each collection entry's eight keys.
+Ticket 38 (D17): history entries are keyed exactly `status`, `at`, `actor`, `note`, `byCustomer`; these tests make no staff cancellation, so `note` is still set only on `FAILED_DELIVERY` here.
+
+Ticket 38 implementation fixes (2026-12-13): the expected `PLACED` entry carries `byCustomer: false`, and the shared detail check accepts a note on a `CANCELLED` entry (a staff cancellation's reason), since `ManualReviewTestApi.detail` reads cancelled Orders through it.
 
 Ticket 35 (W21, test-first): the detail key check and `notCollected(total)` cover the twelve A7 payment keys (`refunded`, `openRefund` and `refundable` `"0.00"`, `minApproval` null, `ownOrder` false, `refunds` empty for staff who did not place the Order); `notCollected` is a `LinkedHashMap`. Until the Ticket 35 implementation lands, this IT and every IT that reuses `StaffOrderIT.detail` fail at that check.

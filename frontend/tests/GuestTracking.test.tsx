@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrackedOrderView, TrackOrder } from '../src/orders/GuestTracking';
-import { apiErrorResponse, apiRoutes, deferred, orderDetailBody } from './fakeApi';
+import { apiErrorResponse, apiRoutes, deferred, optionFor, orderDetailBody } from './fakeApi';
 import { renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -55,6 +55,8 @@ async function submit(view: HTMLElement, values: [string, string] = [trackingNum
 }
 
 const clockPath = 'path[d="M12 7v5l3 2"]';
+const trackAnother = (view: HTMLElement) => [...view.querySelectorAll('button')]
+  .find((candidate) => candidate.textContent === 'Track another order') as HTMLButtonElement;
 const alerts = (view: HTMLElement) => [...view.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
 
 describe('/track form (U-F3)', () => {
@@ -151,12 +153,12 @@ describe('/track/order view (U-F3)', () => {
     const heading = requiredElement(view, 'h1');
     expect(heading.textContent).toBe(tracked.trackingNumber);
     expect(document.activeElement).toBe(heading);
-    expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Track another order']);
+    expect([...view.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Cancel order', 'Track another order']);
     expect(view.querySelectorAll('a')).toHaveLength(0);
   });
 
   it('shows a rejected Order only as Cancelled, with no reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
-    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'CANCELLED' }) });
+    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'CANCELLED', cancellation: optionFor('CANCELLED') }) });
     const view = await renderWithSession(createElement(TrackedOrderView));
     await settle();
     expect(requiredElement(view, '.chip').textContent).toBe('Cancelled');
@@ -168,7 +170,7 @@ describe('/track/order view (U-F3)', () => {
     ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Delivery attempt failed'],
     ['DELIVERED', ['done', 'done', 'done', 'done', 'done'], 'Delivered'],
   ])('shows the progress tracker for a tracked %s Order (Ticket 41 U-F2)', async (status, expected, text) => {
-    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status }) });
+    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status, cancellation: optionFor(status) }) });
     const view = await renderWithSession(createElement(TrackedOrderView));
     await settle();
     expect(requiredElement(view, 'section[aria-label="Progress"]')).not.toBeNull();
@@ -178,7 +180,7 @@ describe('/track/order view (U-F3)', () => {
   });
 
   it('shows a Returned tracked Order with no tracker (Ticket 41 OD7)', async () => {
-    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'RETURNED' }) });
+    serve({ '/api/guest-orders/current': () => Response.json({ ...tracked, status: 'RETURNED', cancellation: optionFor('RETURNED') }) });
     const view = await renderWithSession(createElement(TrackedOrderView));
     await settle();
     expect(requiredElement(view, '.chip').textContent).toBe('Returned');
@@ -231,11 +233,11 @@ describe('/track/order view (U-F3)', () => {
     const ended = deferred<Response>();
     serve({ '/api/guest-orders/current': (request) => (request.method === 'DELETE' ? ended.promise : Response.json(tracked)) });
     const view = await renderWithSession(createElement(TrackedOrderView));
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
+    await act(async () => trackAnother(view).click());
     expect(sent('DELETE')).toHaveLength(1);
     expect(sent('DELETE')[0].headers.get('X-XSRF-TOKEN')).toBe('csrf');
     expect(router.push).not.toHaveBeenCalled();
-    const button = requiredElement<HTMLButtonElement>(view, 'button');
+    const button = trackAnother(view);
     expect(button.disabled).toBe(true);
     await act(async () => button.click());
     expect(sent('DELETE')).toHaveLength(1);
@@ -248,7 +250,7 @@ describe('/track/order view (U-F3)', () => {
     const ended = deferred<Response>();
     serve({ '/api/guest-orders/current': (request) => (request.method === 'DELETE' ? ended.promise : Response.json(tracked)) });
     const view = await renderWithSession(createElement(TrackedOrderView));
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
+    await act(async () => trackAnother(view).click());
     await unmountAll();
     ended.resolve(new Response(null, { status: 204 }));
     await settle();
@@ -261,12 +263,12 @@ describe('/track/order view (U-F3)', () => {
         : Response.json(tracked)),
     });
     const view = await renderWithSession(createElement(TrackedOrderView));
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
+    await act(async () => trackAnother(view).click());
     await settle();
     expect(router.push).not.toHaveBeenCalled();
     expect(requiredElement(view, 'h1').textContent).toBe(tracked.trackingNumber);
     expect(alerts(view)).toEqual(['We couldn’t reach Medi Wish. Try again.']);
     expect(document.activeElement).toBe(view.querySelector('.alert'));
-    expect(requiredElement<HTMLButtonElement>(view, 'button').disabled).toBe(false);
+    expect(trackAnother(view).disabled).toBe(false);
   });
 });

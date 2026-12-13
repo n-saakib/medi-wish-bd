@@ -11,6 +11,8 @@ Source: [`../../tests/guestTrackingSupport.test.ts`](../../tests/guestTrackingSu
 
 21 tests; run with `npx vitest run --project unit tests/guestTrackingSupport.test.ts`. Written test-first on 2026-12-08.
 
+Ticket 38 (written test-first on 2026-12-13): the tracked fixture carries `cancellation`, the key list includes it, and a new case checks the expected option.
+
 ## Ticket 35
 
 The tracked Order key list and the sample body gain `payment`.

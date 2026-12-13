@@ -64,11 +64,13 @@ final class RefundTestApi {
             "collections", "refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds");
     static final List<String> REFUND_ENTRY_KEYS = List.of("id", "source", "state", "requestedAmount", "customerReason",
             "requestedAt", "approvedAmount", "decisionReason", "decidedBy", "decidedAt");
-    /** The account detail (Ticket 33) and tracked Order (Ticket 30) keys with {@code payment} after {@code delivery}. */
-    static final List<String> ACCOUNT_DETAIL_KEYS = List.of("id", "trackingNumber", "status", "paymentMethod",
-            "placedAt", "lines", "summary", "delivery", "payment");
-    static final List<String> TRACKED_KEYS = List.of("trackingNumber", "status", "paymentMethod", "placedAt", "lines",
-            "summary", "delivery", "payment");
+    /**
+     * The account detail (Ticket 33) and tracked Order (Ticket 30) keys, with Ticket 38's {@code cancellation} after
+     * {@code status} and {@code payment} after {@code delivery}.
+     */
+    static final List<String> ACCOUNT_DETAIL_KEYS = List.of("id", "trackingNumber", "status", "cancellation",
+            "paymentMethod", "placedAt", "lines", "summary", "delivery", "payment");
+    static final List<String> TRACKED_KEYS = ACCOUNT_DETAIL_KEYS.subList(1, ACCOUNT_DETAIL_KEYS.size());
     private static final List<String> STAFF_DETAIL_KEYS = List.of("id", "trackingNumber", "version", "orderType",
             "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews",
             "deliveryPerson", "assignments", "guestAccess");
@@ -329,7 +331,7 @@ final class RefundTestApi {
         return order.guest() ? tracked(guestCookie(order)) : account(order.customer(), order.id());
     }
 
-    /** A {@code 200} account detail: Ticket 33's keys plus {@code payment}, exact. */
+    /** A {@code 200} account detail: Ticket 33's keys plus {@code cancellation} and {@code payment}, exact. */
     static Map<String, Object> accountBody(HttpResponse<String> response) {
         var body = answered(response);
         assertThat(body.keySet()).containsExactlyElementsOf(ACCOUNT_DETAIL_KEYS);
@@ -337,7 +339,7 @@ final class RefundTestApi {
         return body;
     }
 
-    /** A {@code 200} tracked Order: Ticket 30's keys plus {@code payment}, exact. */
+    /** A {@code 200} tracked Order: Ticket 30's keys plus {@code cancellation} and {@code payment}, exact. */
     static Map<String, Object> trackedBody(HttpResponse<String> response) {
         var body = answered(response);
         assertThat(body.keySet()).containsExactlyElementsOf(TRACKED_KEYS);

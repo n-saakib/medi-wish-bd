@@ -1,8 +1,11 @@
 package bd.mediwish.order;
 
 import bd.mediwish.auth.AuthenticationRequiredException;
+import bd.mediwish.settings.Cutoff;
+import bd.mediwish.settings.StoreSettingsService;
 import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -42,10 +45,16 @@ class RefundServiceTest {
     private final CodCollectionRepository collections = mock(CodCollectionRepository.class);
     private final StaffOrderRepository staffOrders = mock(StaffOrderRepository.class);
     private final OrderHistoryRepository orders = mock(OrderHistoryRepository.class);
+    private final StoreSettingsService settings = mock(StoreSettingsService.class);
     private final RefundService service = new RefundService(refunds, collections, staffOrders, orders,
-            new CustomerPayments(collections, refunds), Clock.fixed(NOW, ZoneOffset.UTC));
+            new CustomerPayments(collections, refunds), settings, Clock.fixed(NOW, ZoneOffset.UTC));
     private final UUID user = UUID.randomUUID();
     private final UUID order = UUID.randomUUID();
+
+    @BeforeEach
+    void stubCutoff() {
+        when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
+    }
 
     @AfterEach
     void clearMdc() {
@@ -127,6 +136,8 @@ class RefundServiceTest {
         sequence.verify(orders).find(user, order);
         assertThat(detail.lines()).hasSize(1);
         assertThat(detail.payment().paid()).isEqualTo("1040.00");
+        // Ticket 38: the answer carries the cancellation option; a Delivered Order offers none.
+        assertThat(detail.cancellation()).isEqualTo("NONE");
     }
 
     // U-B5: the guest answer is the tracked Order read at the grant's credential version
@@ -142,6 +153,7 @@ class RefundServiceTest {
         verify(refunds).insertCustomer(any(), eq(order), eq(new BigDecimal("41.25")), eq("Wrong strip"), eq(MICROS),
                 eq(8L), eq(null));
         assertThat(tracked.trackingNumber()).isEqualTo("MW-7K3Q-92XD");
+        assertThat(tracked.cancellation()).isEqualTo("NONE");
         assertThat(tracked.toString()).doesNotContain(order.toString());
     }
 
@@ -151,7 +163,7 @@ class RefundServiceTest {
     }
 
     private OrderHistoryViews.OrderDetail detail() {
-        return new OrderHistoryViews.OrderDetail(order, "MW-7K3Q-92XD", "DELIVERED", "COD",
+        return new OrderHistoryViews.OrderDetail(order, "MW-7K3Q-92XD", "DELIVERED", null, "COD",
                 "2026-12-08T09:41:12.123456Z", List.of(), new OrderHistoryViews.Summary("24.00", "0.00", "17.25",
                 "41.25"), new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1", "Dhaka"),
                 OrderHistoryViews.CustomerPayment.NONE);

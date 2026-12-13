@@ -9,4 +9,8 @@ Ticket 33 reads of the signed-in User's own Orders. Each method is one `readOnly
 
 The account state is not read: a `CLOSURE_REQUESTED` account reads exactly what an `ACTIVE` one does (OQ1); placement stays refused by Ticket 25. Covered by `OrderHistoryServiceTest` (U-B3) and the ITs.
 
+Ticket 38: `detail` fills `cancellation` from `StoreSettingsService.cancellationCutoff()`. `cancel(userId, orderId)` runs in one `READ_COMMITTED` transaction: `lockOwned` (absent or not owned: `404`), then [`CustomerCancellation`](CustomerCancellation.java.md) (cutoff `FOR SHARE`, rule, writes; refusal `409`), then re-reads the detail with the cutoff it already read.
+
 Ticket 35: the constructor takes `CustomerPayments`; `detail` attaches the customer `payment` after the lines (two more statements; a missing Order skips them).
+
+Merge with Ticket 38 (2026-12-13): the constructor takes Ticket 38's settings and cancellation and Ticket 35's `CustomerPayments`; `complete` adds the lines, the `cancellation` option and then the `payment`, for `detail` and `cancel` alike.

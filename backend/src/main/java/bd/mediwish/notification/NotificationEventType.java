@@ -23,6 +23,11 @@ enum NotificationEventType {
     /** Ticket 41: written by Returned; channels as {@code ORDER_PLACED}, the Tracking Number only, no refund wording. */
     ORDER_RETURNED,
     /**
+     * Ticket 38: written by every customer, guest or staff support cancellation (not by a Ticket 37 rejection); channels
+     * as {@code ORDER_PLACED}, the Tracking Number only, never the staff reason.
+     */
+    ORDER_CANCELLED,
+    /**
      * Ticket 35: written by a customer's refund request only (an excess request writes none, OD18), keyed to the
      * request; channels as {@code ORDER_PLACED}, the Tracking Number only.
      */

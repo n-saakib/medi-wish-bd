@@ -3,7 +3,7 @@ import { act, createElement, Fragment, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '../src/auth/SessionProvider';
 import { OrderDetail } from '../src/orders/OrderDetail';
-import { apiErrorResponse, deferred, orderDetailBody, restoredCustomer } from './fakeApi';
+import { apiErrorResponse, deferred, optionFor, orderDetailBody, restoredCustomer } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const params = vi.hoisted(() => ({ orderId: '' }));
@@ -48,7 +48,7 @@ async function mount(orderId: string, answer: (path: string) => Response | Promi
 const buttons = (view: HTMLElement) => [...view.querySelectorAll('button:not([id^="test-"])')].map((button) => button.textContent);
 
 describe('Order details (U-F3)', () => {
-  it('shows the stored Order with the delivery snapshot behind a closed disclosure and no action', async () => {
+  it('shows the stored Order with the delivery snapshot behind a closed disclosure and only the Cancel order action', async () => {
     const { view, paths } = await mount(order.id, () => Response.json(order));
     expect(paths).toEqual([`/api/user/me/orders/${order.id}`]);
     const back = requiredElement<HTMLAnchorElement>(view, 'a.orders-link');
@@ -71,7 +71,7 @@ describe('Order details (U-F3)', () => {
     expect(more.textContent).toContain('House 12, Road 5, Dhaka');
     expect(requiredElement(more, 'time').getAttribute('datetime')).toBe(order.placedAt);
     expect(requiredElement(more, 'li').textContent).toBe('Placed6 Dec 2026, 3:15 pm');
-    expect(buttons(view)).toEqual([]);
+    expect(buttons(view)).toEqual(['Cancel order']);
   });
 
   it.each([
@@ -151,14 +151,14 @@ describe('Order details (U-F3)', () => {
   });
 });
 
-it('shows a Confirmed Order as Confirmed with no action (Ticket 34, U-F4)', async () => {
-  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED' }));
+it('shows a Confirmed Order as Confirmed with only the Cancel order action (Ticket 34, U-F4)', async () => {
+  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED', cancellation: optionFor('CONFIRMED') }));
   expect(requiredElement(view, '.chip').textContent).toBe('Confirmed');
-  expect(buttons(view)).toEqual([]);
+  expect(buttons(view)).toEqual(['Cancel order']);
 });
 
 it('shows a rejected Order only as Cancelled with no action, reason or approval wording (Ticket 37 U-F4, OQ4)', async () => {
-  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CANCELLED' }));
+  const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CANCELLED', cancellation: optionFor('CANCELLED') }));
   const chip = requiredElement(view, '.chip');
   expect([chip.textContent, chip.className]).toEqual(['Cancelled', 'chip chip-danger']);
   expect(buttons(view)).toEqual([]);
@@ -177,13 +177,13 @@ describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
     ['FAILED_DELIVERY', ['done', 'done', 'done', 'current', 'todo'], 'Delivery attempt failed'],
     ['DELIVERED', ['done', 'done', 'done', 'done', 'done'], 'Delivered'],
   ])('shows a %s Order with the tracker states %j and the status text', async (status, expected, text) => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status }));
+    const { view } = await mount(order.id, () => Response.json({ ...order, status, cancellation: optionFor(status) }));
     expect(states(view)).toEqual(expected);
     expect(requiredElement(view, '.chip').textContent).toBe(text);
   });
 
   it('names the tracker "Progress", lists the five labelled steps and marks only the current one aria-current', async () => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED' }));
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'CONFIRMED', cancellation: optionFor('CONFIRMED') }));
     const section = requiredElement(view, 'section[aria-label="Progress"]');
     // An explicit list role, as WebKit drops it from a list styled without markers.
     expect(requiredElement(section, 'ol.progress').getAttribute('role')).toBe('list');
@@ -198,25 +198,25 @@ describe('Progress tracker (Ticket 41 U-F2, D21, OD7)', () => {
   });
 
   it('tells each step\'s state in text, so colour is not the only signal', async () => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'OUT_FOR_DELIVERY' }));
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'OUT_FOR_DELIVERY', cancellation: optionFor('OUT_FOR_DELIVERY') }));
     const words = [...view.querySelectorAll('ol.progress > li')].map((step) => step.querySelector('.sr-only')?.textContent ?? null);
     expect(words).toEqual(['done', 'done', 'done', 'current', null]);
   });
 
   it('marks no step current once Delivered', async () => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'DELIVERED' }));
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'DELIVERED', cancellation: optionFor('DELIVERED') }));
     expect(view.querySelectorAll('[aria-current="step"]')).toHaveLength(0);
     expect([...view.querySelectorAll('.sr-only')].map((word) => word.textContent)).toEqual(Array(5).fill('done'));
   });
 
   it.each(['CANCELLED', 'RETURNED'])('shows no tracker for a %s Order', async (status) => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status }));
+    const { view } = await mount(order.id, () => Response.json({ ...order, status, cancellation: optionFor(status) }));
     expect(view.querySelector('ol.progress')).toBeNull();
     expect(view.querySelector('[aria-label="Progress"]')).toBeNull();
   });
 
   it('shows a Returned Order as a danger chip with no refund wording', async () => {
-    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'RETURNED' }));
+    const { view } = await mount(order.id, () => Response.json({ ...order, status: 'RETURNED', cancellation: optionFor('RETURNED') }));
     const chip = requiredElement(view, '.chip');
     expect([chip.textContent, chip.className]).toEqual(['Returned', 'chip chip-danger']);
     expect(view.textContent).not.toMatch(/refund/i);

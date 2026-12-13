@@ -83,6 +83,16 @@ describe('Ticket 25 checkout helpers', () => {
       { status: 201, guest: false })).toThrow();
   });
 
+  it('expects PLACED on a new Order and the stored status on a replay (Ticket 38 D18)', () => {
+    const confirmed = { ...placedOrder, status: 'CONFIRMED' };
+    expect(expectPlacementBody({ order: confirmed, replayed: true }, { status: 200, guest: false, orderStatus: 'CONFIRMED' })
+      .order.status).toBe('CONFIRMED');
+    expect(() => expectPlacementBody({ order: confirmed, replayed: true }, { status: 200, guest: false }), 'PLACED by default')
+      .toThrow();
+    expect(() => expectPlacementBody({ order: confirmed, replayed: false }, { status: 201, guest: false, orderStatus: 'CONFIRMED' }),
+      'a new Order is always PLACED').toThrow();
+  });
+
   it('requires the Ticket 32 boolean passwordEmail beside the password, and only there', () => {
     const guest = { order: placedOrder, replayed: false, guestPassword: 'H4F7-PQ2M-X9QZ' };
     expect(expectPlacementBody({ ...guest, passwordEmail: true }, { status: 201, guest: true, passwordEmail: true }).passwordEmail)

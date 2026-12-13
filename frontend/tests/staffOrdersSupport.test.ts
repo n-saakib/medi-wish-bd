@@ -55,8 +55,8 @@ const example = {
   delivery: { recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka' },
   guestAccess: { credentialVersion: 1 },
   history: [
-    { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null, note: null },
-    { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m', note: null },
+    { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null, note: null, byCustomer: false },
+    { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m', note: null, byCustomer: false },
   ],
   reviews: [] as unknown[],
   deliveryPerson: null as unknown,
@@ -364,7 +364,7 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
   const rejection = {
     decision: 'REJECTED', contentsRevision: 1, at: '2026-12-08T05:20:00Z', actor: 'admin.a', reason: 'Out of stock locally.',
   };
-  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: rejection.actor, note: null };
+  const cancelled = { status: 'CANCELLED', at: rejection.at, actor: rejection.actor, note: null, byCustomer: false };
   const cancelledStored: StoredOrder = { ...stored, status: 'CANCELLED' };
   const plainStored: StoredOrder = { ...placedStored, lines: [{ ...stored.lines[0], requireValidation: false }] };
   const plainLine = { ...example.lines[0], requiresReview: false };
@@ -449,8 +449,8 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
 describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
   const confirmed = example.history[1];
   const readyAt = '2026-12-08T06:00:00.000001Z';
-  const readyEntry = { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'moderator.m', note: null };
-  const outEntry = { status: 'OUT_FOR_DELIVERY', at: '2026-12-08T07:00:00Z', actor: 'dp.one', note: null };
+  const readyEntry = { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'moderator.m', note: null, byCustomer: false };
+  const outEntry = { status: 'OUT_FOR_DELIVERY', at: '2026-12-08T07:00:00Z', actor: 'dp.one', note: null, byCustomer: false };
   const first = { deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' };
   const second = { deliveryPerson: 'dp.two', at: '2026-12-08T06:30:00Z', actor: 'admin.a' };
   const plainStored = (status: string): StoredOrder => ({ ...stored, status,
@@ -467,7 +467,7 @@ describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
     const out = ready({ status: 'OUT_FOR_DELIVERY', version: 3, history: [example.history[0], confirmed, readyEntry, outEntry] });
     expect(expectStaffOrderDetail(out, plainStored('OUT_FOR_DELIVERY')).status).toBe('OUT_FOR_DELIVERY');
     const cancelledReady = ready({ status: 'CANCELLED', version: 3, deliveryPerson: { username: 'dp.one', eligible: true },
-      history: [example.history[0], confirmed, readyEntry, { status: 'CANCELLED', at: '2026-12-08T06:40:00Z', actor: 'admin.a', note: null }] });
+      history: [example.history[0], confirmed, readyEntry, { status: 'CANCELLED', at: '2026-12-08T06:40:00Z', actor: 'admin.a', note: 'Customer called.', byCustomer: false }] });
     expect(() => expectStaffOrderDetail(cancelledReady, plainStored('CANCELLED'))).not.toThrow();
   });
 
@@ -506,7 +506,7 @@ describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
     }
     expect(() => expectStaffOrderDetail(ready({ status: 'OUT_FOR_DELIVERY', version: 3,
       history: [example.history[0], confirmed, readyEntry, outEntry, { status: 'CANCELLED', at: '2026-12-08T08:00:00Z',
-        actor: 'admin.a', note: null }] }), plainStored('OUT_FOR_DELIVERY')), 'a cancellation after pickup').toThrow();
+        actor: 'admin.a', note: 'Customer called.', byCustomer: false }] }), plainStored('OUT_FOR_DELIVERY')), 'a cancellation after pickup').toThrow();
   });
 });
 
@@ -514,7 +514,7 @@ describe('Ticket 41: delivery outcomes in the staff projection', () => {
   const confirmed = example.history[1];
   const readyAt = '2026-12-08T06:00:00.000001Z';
   const retryAt = '2026-12-08T09:00:00Z';
-  const entry = (status: string, at: string, actor: string, note: string | null = null) => ({ status, at, actor, note });
+  const entry = (status: string, at: string, actor: string, note: string | null = null) => ({ status, at, actor, note, byCustomer: false });
   const readyEntry = entry('READY_FOR_DELIVERY', readyAt, 'moderator.m');
   const outEntry = entry('OUT_FOR_DELIVERY', '2026-12-08T07:00:00Z', 'dp.one');
   const failedEntry = entry('FAILED_DELIVERY', '2026-12-08T08:00:00Z', 'dp.one', 'Nobody answered the door.');
@@ -550,7 +550,7 @@ describe('Ticket 41: delivery outcomes in the staff projection', () => {
       ['a blank note', outcome('FAILED_DELIVERY', [...base, { ...failedEntry, note: '  ' }], 4), 'FAILED_DELIVERY'],
       ['a 501-character note', outcome('FAILED_DELIVERY', [...base, { ...failedEntry, note: 'a'.repeat(501) }], 4), 'FAILED_DELIVERY'],
       ['a note on a Delivered entry', outcome('DELIVERED', [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one', 'x')], 4), 'DELIVERED'],
-      ['a missing note key', outcome('DELIVERED', [...base, { status: 'DELIVERED', at: '2026-12-08T08:00:00Z', actor: 'dp.one' }], 4), 'DELIVERED'],
+      ['a missing note key', outcome('DELIVERED', [...base, { status: 'DELIVERED', at: '2026-12-08T08:00:00Z', actor: 'dp.one', byCustomer: false }], 4), 'DELIVERED'],
       ['Delivered then Failed', outcome('FAILED_DELIVERY', [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one'),
         { ...failedEntry, at: '2026-12-08T08:30:00Z' }], 5), 'FAILED_DELIVERY'],
       ['Returned then Out', outcome('OUT_FOR_DELIVERY', [...base, failedEntry, entry('RETURNED', '2026-12-08T09:00:00Z', 'admin.a'),
@@ -580,7 +580,39 @@ describe('Ticket 41: delivery outcomes in the staff projection', () => {
     expect(staffOrdersCopy.empty.FAILED_DELIVERY).toBe('No failed deliveries.');
     expect([staffOrdersCopy.status.DELIVERED, staffOrdersCopy.status.FAILED_DELIVERY, staffOrdersCopy.status.RETURNED])
       .toEqual(['Delivered', 'Failed delivery', 'Returned']);
-    expect(historyEntryKeys).toEqual(['actor', 'at', 'note', 'status']);
+    expect(historyEntryKeys).toEqual(['actor', 'at', 'byCustomer', 'note', 'status']);
+  });
+});
+
+describe('Ticket 38: cancellations in the staff history', () => {
+  const plainLine = { ...example.lines[0], requiresReview: false };
+  const plainStored: StoredOrder = { ...stored, status: 'CANCELLED', lines: [{ ...stored.lines[0], requireValidation: false }] };
+  const at = '2026-12-08T06:40:00Z';
+  const cancelledConfirmed = (entry: Record<string, unknown>) => detail({ status: 'CANCELLED', review: 'NOT_REQUIRED',
+    version: 2, lines: [plainLine], history: [...example.history, { status: 'CANCELLED', at, ...entry }] });
+
+  it('accepts a customer cancellation without actor or note and a staff cancellation with its reason', () => {
+    expect(expectStaffOrderDetail(cancelledConfirmed({ actor: null, note: null, byCustomer: true }), plainStored)
+      .history.at(-1)?.byCustomer).toBe(true);
+    expect(expectStaffOrderDetail(cancelledConfirmed({ actor: 'moderator.m', note: 'Customer called.', byCustomer: false }),
+      plainStored).history.at(-1)?.note).toBe('Customer called.');
+  });
+
+  it('refuses a customer entry with an actor or note, a staff cancellation without a reason and byCustomer off CANCELLED', () => {
+    const cases: [string, unknown][] = [
+      ['a customer entry with an actor', cancelledConfirmed({ actor: 'k.one', note: null, byCustomer: true })],
+      ['a customer entry with a note', cancelledConfirmed({ actor: null, note: 'x', byCustomer: true })],
+      ['a staff cancellation without a reason', cancelledConfirmed({ actor: 'moderator.m', note: null, byCustomer: false })],
+      ['a blank reason', cancelledConfirmed({ actor: 'moderator.m', note: '  ', byCustomer: false })],
+      ['a string byCustomer', cancelledConfirmed({ actor: null, note: null, byCustomer: 'true' })],
+      ['a missing byCustomer', cancelledConfirmed({ actor: null, note: null })],
+    ];
+    for (const [what, body] of cases) {
+      expect(() => expectStaffOrderDetail(body, plainStored), what).toThrow();
+    }
+    expect(() => expectStaffOrderDetail(detail(), stored), 'the positive control').not.toThrow();
+    expect(() => expectStaffOrderDetail(detail({ history: [example.history[0], { ...example.history[1], byCustomer: true }] }),
+      stored), 'byCustomer on a Confirmed entry').toThrow();
   });
 });
 

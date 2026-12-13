@@ -108,7 +108,7 @@ class StaffOrderRepository {
             FROM order_lines WHERE order_id = :id ORDER BY line_number
             """;
     private static final String HISTORY = """
-            SELECT c.to_status, c.occurred_at, u.username, c.note FROM order_status_changes c
+            SELECT c.to_status, c.occurred_at, u.username, c.note, c.by_customer FROM order_status_changes c
             LEFT JOIN users u ON u.id = c.actor_user_id
             WHERE c.order_id = :id ORDER BY c.order_version
             """;
@@ -181,9 +181,9 @@ class StaffOrderRepository {
             """;
     private static final String INSERT_STATUS_CHANGE = """
             INSERT INTO order_status_changes (id, order_id, from_status, to_status, order_version, actor_user_id,
-                occurred_at, request_id, note)
-            VALUES (:id, :orderId, :fromStatus, :toStatus, :version, :actor, :occurredAt, CAST(:requestId AS varchar),
-                CAST(:note AS varchar))
+                occurred_at, request_id, note, by_customer)
+            VALUES (:id, :orderId, :fromStatus, :toStatus, :version, CAST(:actor AS uuid), :occurredAt,
+                CAST(:requestId AS varchar), CAST(:note AS varchar), :byCustomer)
             """;
     private static final String INSERT_REVIEW = """
             INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, reason, actor_user_id,
@@ -312,12 +312,13 @@ class StaffOrderRepository {
     /**
      * The stored status changes by Order version (unique per Order and assigned under the row lock, so a clock step
      * back cannot reorder a repeated Failed/Out pair), with the actor's username ({@code null} once the actor is deleted) and the
-     * Ticket 41 failure note ({@code null} except for {@code FAILED_DELIVERY}).
+     * Ticket 41 failure note ({@code null} except for {@code FAILED_DELIVERY} and, Ticket 38, a staff support
+     * {@code CANCELLED}), and whether the customer cancelled ({@code by_customer}, Ticket 38).
      */
     List<StaffOrderViews.HistoryEntry> history(UUID orderId) {
         List<?> rows = entities.createNativeQuery(HISTORY).setParameter("id", orderId).getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.HistoryEntry.of((String) row[0],
-                instant(row[1]), (String) row[2], (String) row[3])).toList();
+                instant(row[1]), (String) row[2], (String) row[3], (Boolean) row[4])).toList();
     }
 
     /** The recorded review decisions oldest first, with the actor's username ({@code null} once deleted). */
@@ -400,7 +401,7 @@ class StaffOrderRepository {
         update(MARK_CONFIRMED, orderId);
     }
 
-    /** Ticket 37 rejection: the whole Order is cancelled. */
+    /** Ticket 37 rejection and Ticket 38 cancellation: the whole Order is cancelled. */
     void markCancelled(UUID orderId) {
         update(MARK_CANCELLED, orderId);
     }
@@ -470,6 +471,15 @@ class StaffOrderRepository {
      */
     void insertStatusChange(UUID id, UUID orderId, String from, String to, long version, UUID actor,
                             Instant occurredAt, String requestId, String note) {
+        insertStatusChange(id, orderId, from, to, version, actor, occurredAt, requestId, note, false);
+    }
+
+    /**
+     * Ticket 38: as above, with {@code byCustomer} true only for a self-service {@code CANCELLED} row, whose actor and
+     * note are then {@code null}; a staff support {@code CANCELLED} row holds the stripped reason in {@code note}.
+     */
+    void insertStatusChange(UUID id, UUID orderId, String from, String to, long version, UUID actor,
+                            Instant occurredAt, String requestId, String note, boolean byCustomer) {
         entities.createNativeQuery(INSERT_STATUS_CHANGE)
                 .setParameter("id", id)
                 .setParameter("orderId", orderId)
@@ -480,6 +490,7 @@ class StaffOrderRepository {
                 .setParameter("occurredAt", occurredAt)
                 .setParameter("requestId", requestId)
                 .setParameter("note", note)
+                .setParameter("byCustomer", byCustomer)
                 .executeUpdate();
     }
 

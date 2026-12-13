@@ -29,7 +29,7 @@ afterEach(unmountAll);
 type Body = Omit<ReturnType<typeof staffOrderBody>, 'status'> & { guestAccess: null; status: string };
 type Fields = ReturnType<typeof refundFields>;
 const base = { ...staffOrderBody(9), guestAccess: null } as Body;
-const event = (status: string, at: string, actor: string | null) => ({ status, at, actor, note: null as string | null });
+const event = (status: string, at: string, actor: string | null) => ({ status, at, actor, note: null as string | null, byCustomer: false });
 const collection: StaffCollectionBody = { amount: '75.25', collectedAt: '2026-12-09T09:12:00Z', recordedAt: '2026-12-09T10:00:00Z',
   actor: 'mod.one', note: 'No change.', voidedAt: null, voidedBy: null, voidReason: null };
 const requestedAt = '2026-12-10T10:00:00Z';

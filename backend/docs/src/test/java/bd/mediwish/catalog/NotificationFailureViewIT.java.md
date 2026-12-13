@@ -10,4 +10,6 @@ Ticket 52 IT-52-01 (tags `integration`, `contract`; AC1, AC3; C1 to C8, C16): on
 - **Ticket 41 types (q).** `ORDER_DELIVERED`, `ORDER_RETURNED` and a retried `ORDER_DELIVERY_FAILED` read `FAILED`/`UNCERTAIN` with their reasons and list the Order; a guest Order has SMS only.
 - **Paging (m).** A nested class on its own application and schema (the list is global, so absolute counts are asserted only there): 20 per page by `placed_at` desc then id desc.
 
-Ticket 35 (W21): the restored `ck_outbox_events_type` lists the latest ten event types, built from [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md).
+Ticket 38: the `ck_outbox_events_type` list that row k restores includes `ORDER_CANCELLED` (changeset 038), so later tests on the shared schema keep the production rule.
+
+Ticket 35 (W21): the restored `ck_outbox_events_type` lists the latest eleven event types, built from [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md).

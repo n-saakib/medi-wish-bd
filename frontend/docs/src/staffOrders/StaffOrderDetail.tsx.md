@@ -69,3 +69,8 @@ Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.tes
 - `Notice` and `PoliteNotice` gain `collectionRecorded` ("Cash collection recorded.") and `collectionVoided` ("Collection voided."): told in the polite status region while focus moves to the heading. `collected(outcome)` stores a finished collection command's order, notice and failure: a failure stays in the dialog, except a failed reload after a `409`, which shows the page alert with **Try again**. A `dispatchWentThrough` or `stale` outcome shows the existing alerts.
 
 See [`CollectionSection`](CollectionSection.tsx.md). Verified by [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) and [`tests/CollectionSection.test.tsx`](../../tests/CollectionSection.test.tsx.md).
+## Ticket 38
+
+Shows the secondary **Cancel order** ([`CancelOrderAction`](CancelOrderAction.tsx.md)) beside the primary action while the Order is Placed, Confirmed or Ready for delivery (hidden while a reload runs). Its outcomes add the polite notice `staffOrders.cancelOrder.cancelled` and the notice `staffOrders.cancelOrder.wentThrough`; the stale notice is reused. History shows `CANCELLED_BY_CUSTOMER` ("Cancelled by the customer · time") for a self-service entry and `CANCELLED_NOTE` (time, actor, reason) for a staff cancellation; a rejection's entry keeps `CANCELLED`. The Review pending chip is not shown on a Cancelled Order (D16).
+
+Merge with Ticket 38 (2026-12-13): the notices cover both the cancel (`cancelled`, `cancelWentThrough`) and the refund decisions; the header's **Cancel order** stays secondary, and **Review refund** is primary only on a Delivered or Returned Order with no other primary action, so the page keeps one primary action.

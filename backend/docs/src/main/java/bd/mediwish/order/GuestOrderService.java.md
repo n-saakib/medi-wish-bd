@@ -9,4 +9,8 @@ Ticket 30 guest Order lookup and read.
 
 Nothing is logged. Covered by `GuestOrderServiceTest` (U-B4) and the ITs.
 
+Ticket 38: `current` fills `cancellation` from the current cutoff. `cancel(token)` verifies the grant (else `401`), then in one `READ_COMMITTED` write transaction locks the Order with `lockGuest` at the grant's credential version (else `401`), runs [`CustomerCancellation`](CustomerCancellation.java.md) (refusal `409`, nothing written) and answers the `TrackedOrder`. The limiter, the grant cookie and the password are untouched.
+
 Ticket 35: the constructor takes `CustomerPayments`; `current` attaches the customer `payment` (the active collection and the latest visible refund request: two statements, read only for a granted Order).
+
+Merge with Ticket 38 (2026-12-13): the constructor takes both `CustomerPayments` and Ticket 38's settings and cancellation; `complete` adds the lines, the `cancellation` option and then the `payment`, for `current` and `cancel` alike.

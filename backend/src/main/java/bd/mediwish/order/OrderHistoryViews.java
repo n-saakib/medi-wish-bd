@@ -9,8 +9,10 @@ import java.util.UUID;
 /**
  * Ticket 33 Customer projection of an Order (and Ticket 30's guest view of the same projection), built only from the snapshot columns written at placement. Records keep
  * the JSON key order of contract 4.2 and 4.3; money is a 2-decimal string and {@code placedAt} is
- * {@link Instant#toString()}. Ticket 35 adds the customer {@code payment} (A6), read from {@code cod_collections} and
- * {@code refund_requests} by {@link CustomerPayments}.
+ * {@link Instant#toString()}. Ticket 38 adds {@code cancellation} ({@code SELF_SERVICE}, {@code SUPPORT} or
+ * {@code NONE}, D3), computed from the current cutoff by the service; no version, reason, actor or cutoff is shown.
+ * Ticket 35 adds the customer {@code payment} (A6), read from {@code cod_collections} and {@code refund_requests} by
+ * {@link CustomerPayments}.
  */
 final class OrderHistoryViews {
     private static final String REQUESTED = "REQUESTED";
@@ -27,28 +29,38 @@ final class OrderHistoryViews {
     }
 
     /**
-     * Ticket 35 adds {@code payment} (A6) after {@code delivery}; the repository reads it as
-     * {@link CustomerPayment#NONE} and {@link CustomerPayments} sets it.
+     * Ticket 38 adds {@code cancellation} after {@code status}; Ticket 35 adds {@code payment} (A6) after
+     * {@code delivery}. The repository reads them as {@code null} and {@link CustomerPayment#NONE}; the services set
+     * both before any answer.
      */
-    record OrderDetail(UUID id, String trackingNumber, String status, String paymentMethod, String placedAt,
-                       List<OrderLine> lines, Summary summary, Delivery delivery, CustomerPayment payment) {
+    record OrderDetail(UUID id, String trackingNumber, String status, String cancellation, String paymentMethod,
+                       String placedAt, List<OrderLine> lines, Summary summary, Delivery delivery,
+                       CustomerPayment payment) {
         OrderDetail withLines(List<OrderLine> lines) {
-            return new OrderDetail(id, trackingNumber, status, paymentMethod, placedAt, List.copyOf(lines), summary,
+            return new OrderDetail(id, trackingNumber, status, cancellation, paymentMethod, placedAt,
+                    List.copyOf(lines), summary, delivery, payment);
+        }
+
+        /** Ticket 38: the customer's cancellation option for this Order's status under the current cutoff. */
+        OrderDetail withCancellation(CancellationRules.Option option) {
+            return new OrderDetail(id, trackingNumber, status, option.name(), paymentMethod, placedAt, lines, summary,
                     delivery, payment);
         }
 
         OrderDetail withPayment(CustomerPayment payment) {
-            return new OrderDetail(id, trackingNumber, status, paymentMethod, placedAt, lines, summary, delivery,
-                    payment);
+            return new OrderDetail(id, trackingNumber, status, cancellation, paymentMethod, placedAt, lines, summary,
+                    delivery, payment);
         }
     }
 
     /** Ticket 30: the guest view of one Order, the same as {@link OrderDetail} without the internal {@code id}. */
-    record TrackedOrder(String trackingNumber, String status, String paymentMethod, String placedAt,
-                        List<OrderLine> lines, Summary summary, Delivery delivery, CustomerPayment payment) {
+    record TrackedOrder(String trackingNumber, String status, String cancellation, String paymentMethod,
+                        String placedAt, List<OrderLine> lines, Summary summary, Delivery delivery,
+                        CustomerPayment payment) {
         static TrackedOrder of(OrderDetail detail) {
-            return new TrackedOrder(detail.trackingNumber(), detail.status(), detail.paymentMethod(), detail.placedAt(),
-                    detail.lines(), detail.summary(), detail.delivery(), detail.payment());
+            return new TrackedOrder(detail.trackingNumber(), detail.status(), detail.cancellation(),
+                    detail.paymentMethod(), detail.placedAt(), detail.lines(), detail.summary(), detail.delivery(),
+                    detail.payment());
         }
     }
 
@@ -121,6 +133,9 @@ final class OrderHistoryViews {
     }
 
     record Delivery(String recipientName, String mobile, String addressLine, String city) {}
+
+    /** Ticket 38: the locked Order's status and version, for a customer or guest cancellation. */
+    record Locked(String status, long version) {}
 
     static String money(BigDecimal value) {
         return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();

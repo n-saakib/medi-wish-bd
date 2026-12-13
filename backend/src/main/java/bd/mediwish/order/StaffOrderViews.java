@@ -160,12 +160,14 @@ final class StaffOrderViews {
 
     /**
      * {@code actor} is the staff (or, Ticket 40/41, the delivery person's) username, or {@code null} for the placement and
-     * for a deleted actor; {@code note} (Ticket 41 D11) is the failure note of a {@code FAILED_DELIVERY} entry, else
-     * {@code null}. The text form leaves the note out (D24).
+     * for a deleted actor; {@code note} (Ticket 41 D11) is the failure note of a {@code FAILED_DELIVERY} entry or
+     * (Ticket 38 D17) the reason of a staff support {@code CANCELLED} entry, else {@code null}. {@code byCustomer}
+     * (Ticket 38) is true only on a self-service {@code CANCELLED} entry, whose actor and note are then {@code null}. The
+     * text form leaves the note out (D24).
      */
-    record HistoryEntry(String status, String at, String actor, String note) {
-        static HistoryEntry of(String status, Instant at, String actor, String note) {
-            return new HistoryEntry(status, at.toString(), actor, note);
+    record HistoryEntry(String status, String at, String actor, String note, boolean byCustomer) {
+        static HistoryEntry of(String status, Instant at, String actor, String note, boolean byCustomer) {
+            return new HistoryEntry(status, at.toString(), actor, note, byCustomer);
         }
 
         @Override
@@ -217,7 +219,7 @@ final class StaffOrderViews {
                               List<CollectionEntry> collections, List<RefundEntry> refunds,
                               BooleanSupplier excessOpened, UUID viewerId) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
-        history.add(HistoryEntry.of("PLACED", header.placedAt(), null, null));
+        history.add(HistoryEntry.of("PLACED", header.placedAt(), null, null, false));
         history.addAll(changes);
         var review = ReviewState.of(lines.stream().anyMatch(OrderLine::requiresReview),
                 reviews.stream().anyMatch(entry -> ReviewState.REJECTED.name().equals(entry.decision())),

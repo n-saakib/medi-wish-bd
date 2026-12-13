@@ -22,3 +22,7 @@ U-F4: a Confirmed Order shows the "Confirmed" chip and still no action.
 ## Ticket 41
 
 Ticket 41 U-F2: the tracker per status (states, status text, `ol.progress` with `role="list"`, five labelled steps, one `aria-current`, hidden words, none once Delivered, none for Cancelled and Returned, above the Products card) and the Returned danger chip.
+
+## Ticket 38
+
+Fixtures carry `cancellation` through `optionFor`; the Placed and Confirmed Orders expect the **Cancel order** action.

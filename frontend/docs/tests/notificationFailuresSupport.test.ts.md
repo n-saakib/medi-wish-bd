@@ -6,6 +6,10 @@ Unit checks of the contract helpers: item and body shape, the status and reason 
 
 Also: `expectMessageResponse` tolerates only a cleared `XSRF-TOKEN` cookie (any other cookie fails). Added 2026-12-10.
 
+## Ticket 38
+
+The event inventory and labels now include `ORDER_CANCELLED` (eight events, as the shared contract fixture).
+
 ## Ticket 35
 
-The event list and labels have ten entries (the three refund events at the end).
+The event list and labels have eleven entries (`ORDER_CANCELLED`, then the three refund events at the end).

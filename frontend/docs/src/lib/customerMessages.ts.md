@@ -17,6 +17,10 @@ Errors are the bounded `ApiError` of the shared client.
 
 Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test.ts.md).
 
+## Ticket 38
+
+`knownEvents` gains `ORDER_CANCELLED` (eight events), as the shared contract fixture does; the staff Order's Customer messages section labels it from `customerMessages.events.ORDER_CANCELLED` and follow-ups may name it.
+
 ## Ticket 35
 
 `knownEvents` gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED`, so the follow-up list labels them and accepts them in the "mark followed up" body. `maxCustomerMessages` (397) is kept; its comment now says it bounds History-driven events only, because refund events are not History entries.

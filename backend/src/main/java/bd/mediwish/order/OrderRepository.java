@@ -21,7 +21,8 @@ import java.util.UUID;
 @Repository
 class OrderRepository {
     private static final String PLACEMENT = """
-            SELECT request_fingerprint, tracking_number, placed_at, items_total, saving_total, delivery_fee, original_total
+            SELECT request_fingerprint, tracking_number, status, payment_method, placed_at, items_total, saving_total,
+                delivery_fee, original_total
             FROM orders WHERE %s AND placement_id = :placementId
             """;
     private static final String INSERT_ORDER = """
@@ -148,7 +149,8 @@ class OrderRepository {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new Placement((String) row[0], new PlacementOutcome.OrderSummary((String) row[1],
-                instant(row[2]), (BigDecimal) row[3], (BigDecimal) row[4], (BigDecimal) row[5], (BigDecimal) row[6])));
+                (String) row[2], (String) row[3], instant(row[4]), (BigDecimal) row[5], (BigDecimal) row[6],
+                (BigDecimal) row[7], (BigDecimal) row[8])));
     }
 
     private static Instant instant(Object value) {

@@ -48,3 +48,6 @@ The staff detail's Placed History entry carries `note: null`; `deliveryOrderBody
 ## Ticket 42
 
 `staffOrderBody` returns the widened `payment` (`payable` = `summary.total`, `collected` and `excess` `0.00`, empty `collections`); the exported `StaffCollectionBody` type describes one collection entry for tests.
+## Ticket 38
+
+`orderDetailBody` carries `cancellation`; `optionFor(status)` gives the option a status has under the default cutoff; the staff History entry carries `byCustomer`.

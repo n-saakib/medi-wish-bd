@@ -17,4 +17,6 @@ Guest Orders have `customer_user_id IS NULL` (`ck_orders_actor`), so no owner pr
 
 `find` and `guestDetail` share the snapshot column list (`DETAIL_COLUMNS`) and one row mapping. `guestCredential(trackingNumber)` reads `id, guest_password_verifier, guest_credential_version` `WHERE tracking_number = :trackingNumber AND customer_user_id IS NULL` (an account Order never matches; `uk_orders_tracking` serves it). `guestDetail(id, version)` reads the snapshot `WHERE id = :id AND customer_user_id IS NULL AND guest_credential_version = :version`, so a changed version reads nothing. `lines(orderId)` is reused unchanged.
 
+Ticket 38: `lockOwned(orderId, userId)` and `lockGuest(orderId, credentialVersion)` lock the Order `FOR UPDATE` with the same owner or grant predicates as the reads and return its status and version, or empty (the caller answers `404` or `401`, so nothing reveals another Order).
+
 Ticket 35: `detail` builds the view with `CustomerPayment.NONE`; the service attaches the real payment.

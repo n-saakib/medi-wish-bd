@@ -6,4 +6,6 @@ Ticket 42 IT-42-07 (tags `integration`, `migration`): the full changelog install
 
 Implementation note: `deletingTheActorAndTheVoiderKeepsTheRowWithTheirColumnsNull` deletes the users directly (`user_roles` cascades). The test-first version deleted `user_roles` first, and the `user_role_required` trigger refused that.
 
-Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). On an empty install the last three changesets are `035-refund-requests`, then 042 and its predecessor, each applied once (035 now runs after 042).
+Ticket 38 merge (2026-12-13): `038-cancel-policy` is appended after `042-cod-collections`, so the empty-schema check now requires 042 applied once and directly after `052-notification-follow-up` in `orderexecuted` order, not last; the upgrade snapshot reads `order_status_changes` without `by_customer`, which 038 adds as FALSE during the full update.
+
+Ticket 35 (W21): the upgrade snapshot reads each `outbox_events` row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). After the 2026-12-13 merge the empty install also requires the last two executed changesets to be exactly `038-cancel-policy`, then `035-refund-requests`.

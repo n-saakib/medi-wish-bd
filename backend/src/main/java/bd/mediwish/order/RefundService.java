@@ -1,6 +1,7 @@
 package bd.mediwish.order;
 
 import bd.mediwish.auth.AuthenticationRequiredException;
+import bd.mediwish.settings.StoreSettingsService;
 import bd.mediwish.web.StaleUpdateException;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,8 @@ import java.util.UUID;
  * statements and writes everything or nothing: a {@code CUSTOMER} request of C − R, the version bump (D4) and one
  * {@code REFUND_REQUESTED} intent at one instant. A submit while a request is open answers it and writes nothing
  * (D13); nothing refundable is {@link StaleUpdateException}. The answer is read inside the same transaction, under the
- * lock. The account state is not consulted (D18).
+ * lock. The account state is not consulted (D18). The answer carries Ticket 38's {@code cancellation} under the current
+ * cutoff, as every customer view does.
  */
 @Service
 class RefundService {
@@ -29,16 +31,18 @@ class RefundService {
     private final StaffOrderRepository staffOrders;
     private final OrderHistoryRepository orders;
     private final CustomerPayments payments;
+    private final StoreSettingsService settings;
     private final Clock clock;
 
     RefundService(RefundRequestRepository refunds, CodCollectionRepository collections,
                   StaffOrderRepository staffOrders, OrderHistoryRepository orders, CustomerPayments payments,
-                  Clock clock) {
+                  StoreSettingsService settings, Clock clock) {
         this.refunds = refunds;
         this.collections = collections;
         this.staffOrders = staffOrders;
         this.orders = orders;
         this.payments = payments;
+        this.settings = settings;
         this.clock = clock;
     }
 
@@ -48,7 +52,7 @@ class RefundService {
         long version = refunds.lockAccount(orderId, userId).orElseThrow(OrderNotFoundException::new);
         submit(orderId, version, reason);
         var order = orders.find(userId, orderId).orElseThrow(OrderNotFoundException::new);
-        return payments.attach(order.withLines(orders.lines(orderId)));
+        return complete(order);
     }
 
     /**
@@ -62,7 +66,13 @@ class RefundService {
         submit(grant.orderId(), version, reason);
         var order = orders.guestDetail(grant.orderId(), grant.version())
                 .orElseThrow(AuthenticationRequiredException::new);
-        return OrderHistoryViews.TrackedOrder.of(payments.attach(order.withLines(orders.lines(grant.orderId()))));
+        return OrderHistoryViews.TrackedOrder.of(complete(order));
+    }
+
+    /** The lines, the customer {@code payment} and (Ticket 38) the cancellation option under the current cutoff. */
+    private OrderHistoryViews.OrderDetail complete(OrderHistoryViews.OrderDetail order) {
+        return payments.attach(order.withLines(orders.lines(order.id()))
+                .withCancellation(CancellationRules.option(order.status(), settings.cancellationCutoff())));
     }
 
     private void submit(UUID orderId, long version, String reason) {

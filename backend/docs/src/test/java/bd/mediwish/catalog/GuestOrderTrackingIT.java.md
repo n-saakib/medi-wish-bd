@@ -6,4 +6,6 @@ Ticket 30 IT-1 over real HTTP and PostgreSQL: each Tracking Number and password 
 
 Ticket 37 (cross-30-37): a rejected guest Order tracks as `CANCELLED`, with no review data or reason.
 
+Ticket 38: the `tracked` key list gains `cancellation` after `status` (the guest's cancellation option; no `version`).
+
 Ticket 35 (W21): `tracked` expects `payment` after `delivery`, checked by `OrderHistoryIT.customerPayment`.

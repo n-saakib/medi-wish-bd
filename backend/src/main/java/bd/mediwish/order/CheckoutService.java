@@ -152,8 +152,8 @@ class CheckoutService {
                 orders.insertOutbox(UUID.randomUUID(), order.id(), order.placedAt());
                 afterInsert.run();
                 var priced = order.priced();
-                var summary = new PlacementOutcome.OrderSummary(trackingNumber, order.placedAt(), priced.items(),
-                        priced.saving(), priced.deliveryFee(), priced.total());
+                var summary = new PlacementOutcome.OrderSummary(trackingNumber, "PLACED", "COD", order.placedAt(),
+                        priced.items(), priced.saving(), priced.deliveryFee(), priced.total());
                 return guestPassword == null ? PlacementOutcome.created(summary)
                         : PlacementOutcome.createdForGuest(summary, guestPassword, passwordEmail.getAsBoolean());
             }

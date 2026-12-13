@@ -20,6 +20,8 @@ Ticket 41 widens the route inventory with `POST …/{orderId}/retry`, `…/retur
 
 Ticket 52 adds `GET …/{orderId}/customer-messages` and `POST …/{orderId}/customer-messages/follow-up`; there is no resend route.
 
-Ticket 42 (W17) adds `POST /api/staff/orders/{orderId}/collection` and `…/collection/void`; there is no collection edit and no delivery-person collection route. With all three, the inventory (V3) is exactly sixteen under `/api/staff/orders` (`theStaffOrderRoutesAreExactlyTheSixteenKnownOnes`): Ticket 40's nine, Ticket 41's three, Ticket 52's two and Ticket 42's two.
+Ticket 42 (W17) adds `POST /api/staff/orders/{orderId}/collection` and `…/collection/void`; there is no collection edit and no delivery-person collection route. With all three, the inventory (V3) is sixteen under `/api/staff/orders`: Ticket 40's nine, Ticket 41's three, Ticket 52's two and Ticket 42's two.
 
-Ticket 35 (W21): the `/api/staff/orders` inventory gains `POST …/{orderId}/refund/review` and is exactly seventeen routes (`theStaffOrderRoutesAreExactlyTheSeventeenKnownOnes`); the customer and guest Order routes are exactly the known reads plus `POST /api/user/me/orders/{orderId}/refund-request` and `POST /api/guest-orders/current/refund-request`.
+Ticket 38 widens the route inventory to exactly seventeen (`theStaffOrderRoutesAreExactlyTheSeventeenKnownOnes`) with `POST …/{orderId}/cancel`, the staff support cancellation.
+
+Ticket 35 (W21): the `/api/staff/orders` inventory gains `POST â€¦/{orderId}/refund/review`; with Ticket 38's cancel it is exactly eighteen routes (`theStaffOrderRoutesAreExactlyTheEighteenKnownOnes`, renamed in the 2026-12-13 merge). The customer and guest Order routes are exactly the known reads plus Ticket 38's `POST /api/user/me/orders/{orderId}/cancel` and `POST /api/guest-orders/current/cancel`, then `POST /api/user/me/orders/{orderId}/refund-request` and `POST /api/guest-orders/current/refund-request`.
