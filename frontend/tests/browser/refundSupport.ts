@@ -98,6 +98,9 @@ export const refundCopy = {
   voidUnavailable: 'Void isn\'t available while a refund is approved against this cash.',
   ownOrderLine: 'Another staff member must decide refunds on your own order.',
   wentThrough: 'Your decision went through.',
+  requestSent: 'Refund request sent.',
+  refundApproved: 'Refund approved.',
+  refundRejected: 'Refund request rejected.',
   stale: staffOrdersCopy.stale,
   /** The warn alert a customer sees when the answer carries another request, or the Order changed (`errors.STALE_UPDATE`). */
   customerStale: errorMessages.STALE_UPDATE,

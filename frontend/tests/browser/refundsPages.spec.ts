@@ -85,7 +85,7 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
           });
           requestedAt = view.refund!.requestedAt;
           await expect(ui.dialog).toBeHidden();
-          await expect(ui.status.first(), 'the result is announced in a polite status').toBeVisible();
+          await expect(ui.status.filter({ hasText: refundCopy.requestSent }), 'the result is announced in a polite status').toBeVisible();
           await expect(ui.chipRequested).toBeVisible();
           await expect(kPage.page.locator(':focus'), 'focus moves to the chip').toContainText(refundCopy.chipRequested);
           await expect(ui.yourReason(reason)).toBeVisible();

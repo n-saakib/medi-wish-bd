@@ -1023,6 +1023,7 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/refundsRegression.spec.ts` | [tests/browser/refundsRegression.spec.ts](tests/browser/refundsRegression.spec.ts.md) — E2E-35-10-15 |
 | `tests/browser/refundsSmoke.spec.ts` | [tests/browser/refundsSmoke.spec.ts](tests/browser/refundsSmoke.spec.ts.md) — E2E-35-20 smoke |
 | `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
 | `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
 | `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |

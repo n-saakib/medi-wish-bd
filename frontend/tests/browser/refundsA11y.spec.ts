@@ -13,7 +13,7 @@ import {
   showRefundRow, staffRefundUi, submitResponseWhere, syntheticDecisionReason, syntheticRefundReason, trackWithRefund,
 } from './refundSupport';
 import {
-  expectStaffDetailResponse, orderVersion, queueUi, staffDetailResponseWhere, staffOrderRoutes, storedOrderOf,
+  expectStaffDetailResponse, orderVersion, queueUi, staffDetailResponseWhere, staffOrderRoutes, staffOrdersCopy, storedOrderOf,
 } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
 import { frontendUrl } from './testApi';
@@ -88,8 +88,8 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
       const openFromTab = async (trackingNumber: string, orderId: string): Promise<void> => {
         await queue.load(() => settledGoto(m.page, staffOrderRoutes.queuePage));
         const labels = (await m.page.getByRole('main').getByRole('button').allInnerTexts()).map((text) => text.trim());
-        const planned = [...queueTabOrder.slice(0, 6), refundCopy.tab, ...queueTabOrder.slice(6)];
-        expect(planned.filter((name) => labels.includes(name)), 'Refunds follows Cash to record').toEqual(planned);
+        const planned: string[] = [...queueTabOrder.slice(0, 6), refundCopy.tab, staffOrdersCopy.tabs.MESSAGES, ...queueTabOrder.slice(6)];
+        expect(labels.filter((name) => planned.includes(name)), 'Refunds follows Cash to record, in page order').toEqual(planned);
         await tabTo(m.page, queue.tab('REFUNDS'), 120);
         expect(await outlineColour(queue.tab('REFUNDS')), 'amber focus ring on Refunds').toBe(accent);
         await queue.load(() => m.page.keyboard.press('Enter'));
@@ -149,7 +149,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           const answered = submitResponseWhere(kPage.page);
           await kPage.page.keyboard.press('Enter');
           expect((await answered).status(), 'the keyboard submit').toBe(200);
-          await expect(ui.status.first(), 'announced in a polite region').toBeVisible();
+          await expect(ui.status.filter({ hasText: refundCopy.requestSent }), 'announced in a polite region').toBeVisible();
           await expect(ui.chipRequested, 'state is text').toHaveText(refundCopy.chipRequested);
           await expectNoOverflow(kPage.page, 'the account detail, Refund requested');
         });
@@ -216,7 +216,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           const answered = reviewResponseWhere(m.page);
           await m.page.keyboard.press('Enter');
           expect((await answered).status(), 'the keyboard approval').toBe(200);
-          await expect(refund.status.first(), 'announced in a polite region').toBeVisible();
+          await expect(refund.status.filter({ hasText: refundCopy.refundApproved }), 'announced in a polite region').toBeVisible();
           await expect(refund.refundChip(refundCopy.chipApprovedStaff), 'state is text').toBeVisible();
           await expectNoOverflow(m.page, 'the staff detail after a decision');
         });
@@ -245,7 +245,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           const answered = reviewResponseWhere(m.page);
           await m.page.keyboard.press('Enter');
           expect((await answered).status(), 'the keyboard rejection').toBe(200);
-          await expect(refund.status.first(), 'announced in a polite region').toBeVisible();
+          await expect(refund.status.filter({ hasText: refundCopy.refundRejected }), 'announced in a polite region').toBeVisible();
           await expect(refund.refundChip(refundCopy.chipRejectedStaff)).toBeVisible();
           await openCustomerOrder(kPage.page, r1, {
             paid: payable, canRequestRefund: true,
@@ -280,7 +280,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
             payment: { entries: 1, voided: 1, refund: refundCheck({ refunds: [{ ...pendingCustomer(made.payable, made.reason),
               state: 'REJECTED', decisionReason: cap0Reason, decidedBy: m.user.username }] }) },
           });
-          await expect(refund.status.first(), 'announced in a polite region').toBeVisible();
+          await expect(refund.status.filter({ hasText: refundCopy.refundRejected }), 'announced in a polite region').toBeVisible();
         });
 
         await test.step('a request with a floor (Q23): the hint adds the excess; the primary is disabled at 3.99 and enabled at 4.00', async () => {

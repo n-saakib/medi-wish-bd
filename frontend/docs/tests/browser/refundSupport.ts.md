@@ -12,3 +12,5 @@ Shared helpers of the Ticket 35 refund-request specs ([`ticket-35-e2e.md`](../..
 - **Requests and pages:** `isRefundSubmitRequest`, `isRefundReviewRequest`, `submitResponseWhere`, `reviewResponseWhere`, `countRefundCommands(page)`; `openCustomerOrder`, `reloadGuestOrder` and `trackWithRefund` (settled loads that check the customer `payment`); `showRefundRow`, `absentFromRefunds` and `excessOver`; `refundRequestUi(page)` (chips, the Paid row, the request dialog) and `staffRefundUi(page)` extending `collectionUi` (**Review refund**, the Refund section, the review dialog with the Decision group, amount, reason, hints and primary).
 
 Assertion messages name the step or key, never an amount, reason or Tracking Number. Unit checks: [`tests/refundSupport.test.ts`](../refundSupport.test.ts.md). Written test-first on 2026-12-13; not yet run against a server.
+
+Code review round 4: `refundCopy` adds the polite notices `requestSent`, `refundApproved` and `refundRejected`.

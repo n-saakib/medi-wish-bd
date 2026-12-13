@@ -1135,7 +1135,7 @@ export function staffDetailUi(page: Page) {
     statusChip: (status: StaffOrderStatus) => chip(staffOrdersCopy.status[status]),
     reviewPendingChip: chip(staffOrdersCopy.review.PENDING),
     /** A review chip (Ticket 37 §7.2); `NOT_REQUIRED` has none on the detail, so it is not offered here. */
-    reviewChip: (review: Exclude<ReviewState, 'NOT_REQUIRED'>) => chip(staffOrdersCopy.review[review]),
+    reviewChip: (review: Exclude<ReviewState, 'NOT_REQUIRED'>) => main.locator('.row:has(> h1) > .chip').filter({ hasText: exactly(staffOrdersCopy.review[review]) }),
     guestChip: chip(staffOrdersCopy.type.GUEST),
     meta: main.getByText(/^Placed .+ · Cash on Delivery$/),
     /** The page's **Confirm order** button (never the dialog's). */
