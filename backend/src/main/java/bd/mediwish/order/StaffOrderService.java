@@ -34,8 +34,13 @@ import java.util.UUID;
  * row at one instant; none writes a collection, refund, payment or stock change (D16), and a retry never rewrites the
  * dispatched snapshot (D9). Ticket 42 adds recording a Delivered Order's actual COD collection and voiding it (OD1,
  * OD6): both lock the Order row, read the active collection in a later statement and write one collection row or its
- * void columns and the version bump at one instant; neither changes the status nor writes a notice, refund or payment
- * attempt (D15, D16).
+ * void columns and the version bump at one instant; neither changes the status nor writes a notice or payment
+ * attempt (D15, D16). Ticket 35 adds refund review and the refund side of record and void (implementation plan A4,
+ * section 5.1): under the same Order row lock, a record whose collection exceeds the total opens a pending
+ * {@code COLLECTION_EXCESS} request when none is open (D14), a void refuses an approved obligation and withdraws a
+ * pending excess request, and a review approves or rejects the Order's one pending request with the version bump and
+ * one {@code REFUND_*} intent at one instant (a rejection may then open the deferred excess request, OD21). A staff
+ * member may not review a request on their own Order (OD13). No money is sent and the collection never changes.
  */
 @Service
 class StaffOrderService {
@@ -47,13 +52,15 @@ class StaffOrderService {
 
     private final StaffOrderRepository orders;
     private final CodCollectionRepository collections;
+    private final RefundRequestRepository refunds;
     private final UserRepository users;
     private final Clock clock;
 
-    StaffOrderService(StaffOrderRepository orders, CodCollectionRepository collections, UserRepository users,
-                      Clock clock) {
+    StaffOrderService(StaffOrderRepository orders, CodCollectionRepository collections,
+                      RefundRequestRepository refunds, UserRepository users, Clock clock) {
         this.orders = orders;
         this.collections = collections;
+        this.refunds = refunds;
         this.users = users;
         this.clock = clock;
     }
@@ -61,22 +68,22 @@ class StaffOrderService {
     /**
      * One page of the Review queue when {@code reviewPending}, of Ticket 42's Cash to record when
      * {@code collectionDue}, of the Orders with an open failed customer message when {@code failedMessages}
-     * (Ticket 52), else of {@code status} ({@code null}: all); past the end is empty with the real total and no page
-     * query.
+     * (Ticket 52), of the Orders with a pending refund request when {@code refundPending} (Ticket 35), else of
+     * {@code status} ({@code null}: all); past the end is empty with the real total and no page query.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     StaffOrderViews.QueuePage queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
-                                    int page) {
-        long total = orders.count(status, reviewPending, collectionDue, failedMessages);
+                                    boolean refundPending, int page) {
+        long total = orders.count(status, reviewPending, collectionDue, failedMessages, refundPending);
         long offset = (long) page * PAGE_SIZE;
         var items = offset >= total ? List.<StaffOrderViews.QueueItem>of()
-                : orders.page(status, reviewPending, collectionDue, failedMessages, offset, PAGE_SIZE);
+                : orders.page(status, reviewPending, collectionDue, failedMessages, refundPending, offset, PAGE_SIZE);
         return new StaffOrderViews.QueuePage(items, page, PAGE_SIZE, total);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    StaffOrderViews.OrderDetail detail(UUID orderId) {
-        return read(orderId);
+    StaffOrderViews.OrderDetail detail(UUID orderId, UUID actorId) {
+        return read(orderId, actorId);
     }
 
     /**
@@ -93,7 +100,7 @@ class StaffOrderService {
                 MDC.get("requestId"), null);
         // Guest and no-email Orders get no confirmation notice, so no row that would fan out to nothing is written.
         if (locked.customerHasEmail()) orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_CONFIRMED", now);
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -108,7 +115,7 @@ class StaffOrderService {
         orders.bumpVersion(orderId);
         orders.insertReview(UUID.randomUUID(), orderId, ReviewState.APPROVED, locked.contentsRevision(), version + 1,
                 null, actorId, now, MDC.get("requestId"));
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -128,7 +135,7 @@ class StaffOrderService {
                 requestId, null);
         // As ORDER_PLACED, the SMS channel always exists, so the notice row is written for every Order.
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_REJECTED", now);
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /** Ticket 40 D17: the eligible delivery people for the staff picker. */
@@ -154,7 +161,7 @@ class StaffOrderService {
         orders.insertAssignment(UUID.randomUUID(), orderId, deliveryPersonId, version + 1, actorId, now, requestId);
         orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.CONFIRMED, DispatchRules.READY,
                 version + 1, actorId, now, requestId, null);
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -172,7 +179,7 @@ class StaffOrderService {
         orders.reassign(orderId, deliveryPersonId);
         orders.insertAssignment(UUID.randomUUID(), orderId, deliveryPersonId, version + 1, actorId, now,
                 MDC.get("requestId"));
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -199,7 +206,7 @@ class StaffOrderService {
                 actorId, now, requestId, null);
         // The pickup notice again (D14, D15): the partial uk_outbox_events_order admits one row per attempt.
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_OUT_FOR_DELIVERY", now);
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -217,7 +224,7 @@ class StaffOrderService {
         orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.FAILED, DispatchRules.RETURNED,
                 version + 1, actorId, now, MDC.get("requestId"), null);
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_RETURNED", now);
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -237,7 +244,7 @@ class StaffOrderService {
         orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.OUT, DispatchRules.FAILED, version + 1,
                 actorId, now, MDC.get("requestId"), note);
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_DELIVERY_FAILED", now);
-        return read(orderId);
+        return read(orderId, actorId);
     }
 
     /**
@@ -246,7 +253,8 @@ class StaffOrderService {
      * bump at one instant; nothing else changes. A version mismatch, another status and an active collection are
      * {@link StaleUpdateException}; then a time before the pickup minute or after now, and (OD5) an amount differing
      * from the payable total without a note, are {@link InvalidRequestException}. Every refusal writes
-     * nothing.
+     * nothing. Ticket 35 D14: an amount above the total opens a pending {@code COLLECTION_EXCESS} request of the excess
+     * at the collection's version, without an intent, unless a request is open (OD12, OD18).
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail recordCollection(UUID orderId, long version, BigDecimal amount, Instant collectedAt,
@@ -262,13 +270,19 @@ class StaffOrderService {
         orders.bumpVersion(orderId);
         collections.insert(UUID.randomUUID(), orderId, amount, collectedAt, note, version + 1, actorId, now,
                 MDC.get("requestId"));
-        return read(orderId);
+        BigDecimal excess = CodCollectionRules.figures(locked.payable(), amount).excess();
+        if (excess.signum() > 0 && refunds.open(orderId).isEmpty())
+            refunds.insertExcess(UUID.randomUUID(), orderId, excess, now, version + 1, MDC.get("requestId"));
+        return read(orderId, actorId);
     }
 
     /**
      * Ticket 42 OD6: voids the Order's active collection with the staff member's reason at the version they saw: the
      * void columns, once, and the version bump at one instant; the amount, time and note stay as recorded. A version
-     * mismatch and no active collection are {@link StaleUpdateException} with nothing written.
+     * mismatch and no active collection are {@link StaleUpdateException} with nothing written. Ticket 35 (section
+     * 5.1): then an approved refund obligation is {@link InvalidRequestException} with nothing written; otherwise a
+     * pending {@code COLLECTION_EXCESS} request is withdrawn by the voider at the void's version (no intent) and a
+     * pending {@code CUSTOMER} request stays pending (OD17).
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail voidCollection(UUID orderId, long version, String reason, UUID actorId) {
@@ -276,10 +290,56 @@ class StaffOrderService {
         boolean hasActive = collections.active(orderId) != null;
         if (CodCollectionRules.voidable(locked.version(), version, hasActive) != CodCollectionRules.Outcome.OK)
             throw new StaleUpdateException();
+        var open = refunds.open(orderId);
+        BigDecimal approvedOpen = open.filter(request -> RefundRules.APPROVED.equals(request.state()))
+                .map(RefundRequestRepository.OpenRequest::approvedAmount).orElse(RefundRules.NO_COMPLETED_REFUNDS);
+        if (!RefundRules.voidAllowed(approvedOpen, RefundRules.NO_COMPLETED_REFUNDS))
+            throw new InvalidRequestException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.bumpVersion(orderId);
+        if (open.filter(request -> request.pending() && RefundRules.EXCESS.equals(request.source())).isPresent())
+            refunds.withdrawPending(orderId, actorId, now, version + 1);
         collections.voidActive(orderId, version + 1, actorId, now, reason);
-        return read(orderId);
+        return read(orderId, actorId);
+    }
+
+    /**
+     * Ticket 35 A4: approves or rejects the Order's one pending refund request at the version the staff member saw.
+     * Under the Order row lock: the actor's own Order is {@link OwnOrderRefundReviewException} (OD13); a version
+     * mismatch or no pending request is {@link StaleUpdateException}; an approval outside the D19 floor (OD23) and the
+     * cap C - R is {@link InvalidRequestException}; every refusal writes nothing. A decision writes the decision
+     * columns, the version bump and one {@code REFUND_APPROVED} or {@code REFUND_REJECTED} intent at one instant; a
+     * rejection then opens the deferred excess request (D14, OD21) when the active collection has an excess and none
+     * was opened for it. The excess check reads one more statement only when it can matter.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail reviewRefund(UUID orderId, StaffOrderRequests.Review review, UUID actorId) {
+        var locked = orders.lockForRefundReview(orderId).orElseThrow(OrderNotFoundException::new);
+        if (actorId.equals(locked.customerUserId())) throw new OwnOrderRefundReviewException();
+        if (locked.lock().version() != review.version()) throw new StaleUpdateException();
+        var pending = refunds.open(orderId).filter(RefundRequestRepository.OpenRequest::pending)
+                .orElseThrow(StaleUpdateException::new);
+        BigDecimal active = collections.active(orderId);
+        BigDecimal excess = CodCollectionRules.figures(locked.lock().payable(), active).excess();
+        long next = review.version() + 1;
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (review.outcome() == StaffOrderRequests.Outcome.APPROVE) {
+            boolean opened = RefundRules.CUSTOMER.equals(pending.source()) && excess.signum() > 0
+                    && refunds.excessOpenedForActive(orderId);
+            BigDecimal floor = RefundRules.floor(pending.source(), excess, opened);
+            BigDecimal cap = RefundRules.outstanding(active, RefundRules.NO_COMPLETED_REFUNDS);
+            if (!RefundRules.approvable(review.amount(), floor, cap)) throw new InvalidRequestException();
+            refunds.approve(pending.id(), review.amount(), review.reason(), actorId, now, next);
+            orders.bumpVersion(orderId);
+            refunds.insertOutbox(UUID.randomUUID(), orderId, pending.id(), "REFUND_APPROVED", now);
+        } else {
+            refunds.reject(pending.id(), review.reason(), actorId, now, next);
+            orders.bumpVersion(orderId);
+            refunds.insertOutbox(UUID.randomUUID(), orderId, pending.id(), "REFUND_REJECTED", now);
+            if (excess.signum() > 0 && !refunds.excessOpenedForActive(orderId))
+                refunds.insertExcess(UUID.randomUUID(), orderId, excess, now, next, MDC.get("requestId"));
+        }
+        return read(orderId, actorId);
     }
 
     /** D7: read after the Order lock, the target's {@code users} row shared, then its role; unknown is ineligible. */
@@ -301,9 +361,14 @@ class StaffOrderService {
         return locked;
     }
 
-    private StaffOrderViews.OrderDetail read(UUID orderId) {
+    /**
+     * The staff detail as {@code actorId} sees it (A7 {@code ownOrder}); the D14 excess check runs only for a pending
+     * {@code CUSTOMER} request with an active excess.
+     */
+    private StaffOrderViews.OrderDetail read(UUID orderId, UUID actorId) {
         var header = orders.header(orderId).orElseThrow(OrderNotFoundException::new);
         return StaffOrderViews.detail(header, orders.lines(orderId), orders.history(orderId), orders.reviews(orderId),
-                orders.assignments(orderId), collections.list(orderId));
+                orders.assignments(orderId), collections.list(orderId), refunds.list(orderId),
+                () -> refunds.excessOpenedForActive(orderId), actorId);
     }
 }

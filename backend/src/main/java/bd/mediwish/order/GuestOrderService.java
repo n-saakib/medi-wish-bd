@@ -19,6 +19,7 @@ import java.util.UUID;
 @Service
 class GuestOrderService {
     private final OrderHistoryRepository orders;
+    private final CustomerPayments payments;
     private final GuestOrderAccess access;
     private final GuestLookupLimiter limiter;
     private final PasswordEncoder passwords;
@@ -27,9 +28,10 @@ class GuestOrderService {
     /** Verified when no guest Order matches, so known and unknown Tracking Numbers cost the same Argon2 work (D6). */
     private final String dummyVerifier;
 
-    GuestOrderService(OrderHistoryRepository orders, GuestOrderAccess access, GuestLookupLimiter limiter,
-                      PasswordEncoder passwords, PlatformTransactionManager transactions) {
+    GuestOrderService(OrderHistoryRepository orders, CustomerPayments payments, GuestOrderAccess access,
+                      GuestLookupLimiter limiter, PasswordEncoder passwords, PlatformTransactionManager transactions) {
         this.orders = orders;
+        this.payments = payments;
         this.access = access;
         this.limiter = limiter;
         this.passwords = passwords;
@@ -56,11 +58,14 @@ class GuestOrderService {
         return access.issue(credential.id(), credential.version());
     }
 
-    /** The Order the token grants, while it is a guest Order at the token's version; else {@code 401}. */
+    /**
+     * The Order the token grants, while it is a guest Order at the token's version, with (Ticket 35) its customer
+     * {@code payment}; else {@code 401}.
+     */
     OrderHistoryViews.TrackedOrder current(String token) {
         var grant = access.verify(token).orElseThrow(AuthenticationRequiredException::new);
         var detail = detailRead.execute(status -> orders.guestDetail(grant.orderId(), grant.version())
-                .map(order -> order.withLines(orders.lines(order.id()))));
+                .map(order -> payments.attach(order.withLines(orders.lines(order.id())))));
         return OrderHistoryViews.TrackedOrder.of(detail.orElseThrow(AuthenticationRequiredException::new));
     }
 }

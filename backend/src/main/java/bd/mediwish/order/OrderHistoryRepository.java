@@ -101,7 +101,8 @@ class OrderHistoryRepository {
                 (String) row[3], instant(row[4]).toString(), List.of(),
                 OrderHistoryViews.Summary.of((BigDecimal) row[9], (BigDecimal) row[10], (BigDecimal) row[11],
                         (BigDecimal) row[12]),
-                new OrderHistoryViews.Delivery((String) row[5], (String) row[6], (String) row[7], (String) row[8])));
+                new OrderHistoryViews.Delivery((String) row[5], (String) row[6], (String) row[7], (String) row[8]),
+                OrderHistoryViews.CustomerPayment.NONE));
     }
 
     private static Instant instant(Object value) {

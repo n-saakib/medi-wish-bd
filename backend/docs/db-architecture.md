@@ -554,3 +554,14 @@ Changeset `042-cod-collections` (appended after Ticket 52's `052-notification-fo
 - The note-when-the-amount-differs rule (OD5) is application-level: payable lives on `orders`. No change to `orders`, `outbox_events` or any earlier CHECK. Rollback is a forward fix.
 
 C8 read seam (for Tickets 35, 49 and 50): collected = the active row's `amount` or 0, read after the Order row lock `FOR UPDATE` (every collection writer holds it); refundable excess = `max(0, collected − orders.original_total)`; Paid = `DELIVERED` with an active collection; collections in a period count active rows by `collected_at` (Asia/Dhaka days), never voided ones.
+
+## Ticket 35 refund requests
+
+Changeset `035-refund-requests` (appended after `042-cod-collections`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `refund_requests`: one row per request, `source` `CUSTOMER` or `COLLECTION_EXCESS`, `state` `PENDING_REVIEW`, `APPROVED`, `REJECTED` or `WITHDRAWN`, the requested amount and customer reason, the Order version it was opened at, and the decision columns (approved amount, reason, decider `ON DELETE SET NULL`, time and later version), tied together by `ck_refund_requests_customer` and `ck_refund_requests_decision`. Rows are never deleted.
+- Indexes: `uk_refund_requests_open (order_id) WHERE state IN ('PENDING_REVIEW','APPROVED')` (one open request per Order, the backstop for concurrent submits), `ix_refund_requests_order (order_id, order_version)` (detail order), `ix_refund_requests_pending (requested_at, order_id) WHERE state = 'PENDING_REVIEW'` (Refunds tab).
+- `outbox_events` gains `refund_request_id` (nullable FK), set exactly for the three `REFUND_*` types (`ck_outbox_events_refund`); `ck_outbox_events_type` lists ten types; `uk_outbox_events_order` excludes the refund types and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of each type per request.
+- Backfill: one pending excess request for each active collection above its Order's original total. Rollback is a forward fix.
+
+Every writer holds the Order row lock `FOR UPDATE` and bumps `orders.version`; refund rows are read in later statements (`READ_COMMITTED`). Completed refunds (R) are 0 until Ticket 36.

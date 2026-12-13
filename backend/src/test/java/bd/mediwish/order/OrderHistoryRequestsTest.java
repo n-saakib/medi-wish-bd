@@ -2,6 +2,7 @@ package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -11,7 +12,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 33 U-B1 and U-B2: the history's {@code page} key and the detail path's Order id (contract 4.4). */
+/**
+ * Ticket 33 U-B1 and U-B2: the history's {@code page} key and the detail path's Order id (contract 4.4). Ticket 35 U-B2:
+ * the refund request body (A2, T37-REASON).
+ */
 class OrderHistoryRequestsTest {
 
     // U-B1
@@ -61,5 +65,24 @@ class OrderHistoryRequestsTest {
         var query = new LinkedMultiValueMap<String, String>();
         query.put(key, Arrays.asList(values));
         return query;
+    }
+
+    // Ticket 35 U-B2 (A2, T37-REASON)
+    @Test
+    void theRefundBodyIsExactlyOneStrippedReason() {
+        var json = JsonMapper.builder().build();
+        assertThat(OrderHistoryRequests.refundReason(json.readTree("{\"reason\":\"  Wrong strip\\n \"}")))
+                .isEqualTo("Wrong strip");
+        assertThat(OrderHistoryRequests.refundReason(json.readTree("{\"reason\":\"a\\nb\"}"))).isEqualTo("a\nb");
+        assertThat(OrderHistoryRequests.refundReason(json.readTree("{\"reason\":\"" + "n".repeat(500) + "\"}")))
+                .hasSize(500);
+        for (String bad : new String[] {"{}", "[]", "null", "\"x\"", "{\"reason\":null}", "{\"reason\":7}",
+                "{\"reason\":\"\"}", "{\"reason\":\" \\n \"}", "{\"reason\":\"" + "n".repeat(501) + "\"}",
+                "{\"reason\":\"a\\rb\"}", "{\"reason\":\"a\\u0000b\"}", "{\"reason\":\"a\\ud800b\"}",
+                "{\"reason\":\"x\",\"amount\":\"1.00\"}", "{\"Reason\":\"x\"}"}) {
+            assertThatThrownBy(() -> OrderHistoryRequests.refundReason(json.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> OrderHistoryRequests.refundReason(null)).isInstanceOf(InvalidRequestException.class);
     }
 }

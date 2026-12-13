@@ -21,7 +21,7 @@ class NotificationEventTypeParityTest {
         var channels = new ArrayList<String>();
         contract.get("channels").forEach(channel -> channels.add(channel.asString()));
 
-        assertThat(events).hasSize(7)
+        assertThat(events).hasSize(10)
                 .containsExactlyElementsOf(Arrays.stream(NotificationEventType.values()).map(Enum::name).toList());
         assertThat(channels)
                 .containsExactlyElementsOf(Arrays.stream(NotificationChannel.values()).map(Enum::name).toList());

@@ -8,3 +8,5 @@ Ticket 30 guest Order lookup and read.
 - `current(token)`: an invalid token is `AuthenticationRequiredException` (`401 AUTHENTICATION_REQUIRED`) without a read; otherwise one read-only `REPEATABLE_READ` transaction reads the guest Order at the token's exact version and its lines; no row (version changed, an account Order) is also `AuthenticationRequiredException`. The answer is `TrackedOrder` (the Order detail without its id).
 
 Nothing is logged. Covered by `GuestOrderServiceTest` (U-B4) and the ITs.
+
+Ticket 35: the constructor takes `CustomerPayments`; `current` attaches the customer `payment` (the active collection and the latest visible refund request: two statements, read only for a granted Order).

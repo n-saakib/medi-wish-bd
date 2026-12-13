@@ -16,9 +16,11 @@ class OrderHistoryService {
     static final int PAGE_SIZE = 20;
 
     private final OrderHistoryRepository orders;
+    private final CustomerPayments payments;
 
-    OrderHistoryService(OrderHistoryRepository orders) {
+    OrderHistoryService(OrderHistoryRepository orders, CustomerPayments payments) {
         this.orders = orders;
+        this.payments = payments;
     }
 
     /** One page, newest first; a page past the end is empty with the real total and skips the page query. */
@@ -30,10 +32,13 @@ class OrderHistoryService {
         return new OrderHistoryViews.OrderPage(items, page, PAGE_SIZE, total);
     }
 
-    /** The owned Order with its lines; absent (any reason) is {@link OrderNotFoundException}. */
+    /**
+     * The owned Order with its lines and (Ticket 35) its customer {@code payment}; absent (any reason) is
+     * {@link OrderNotFoundException} and reads nothing more.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     OrderHistoryViews.OrderDetail detail(UUID userId, UUID orderId) {
         var order = orders.find(userId, orderId).orElseThrow(OrderNotFoundException::new);
-        return order.withLines(orders.lines(order.id()));
+        return payments.attach(order.withLines(orders.lines(order.id())));
     }
 }

@@ -123,3 +123,5 @@ Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}
 - Any other method, a trailing slash, and every `…/resend`, `…/retry` or `…/replay` path stays deny-by-default.
 
 Ticket 42: the new `STAFF_ORDER_COLLECTION` matcher (`POST /api/staff/orders/{orderId}/collection` and `…/collection/void`) is protected, a Bearer command without CSRF, body-limited after authorization and `hasRole("MODERATOR")` (Moderator and Admin; a DeliveryPerson is `403`, AC4). Other methods and a trailing slash stay outside every matcher.
+
+Ticket 35: `USER_ORDER_REFUND` (POST `/api/user/me/orders/{orderId}/refund-request`, any signed-in role) and `STAFF_ORDER_REFUND` (POST `/api/staff/orders/{orderId}/refund/review`, `hasRole("MODERATOR")`) are protected Bearer commands without CSRF; the account route is body-limited before authorization and the staff route after it. `GUEST_ORDER_REFUND` (POST `/api/guest-orders/current/refund-request`) joins `GUEST_ORDER_ROUTES`: public, CSRF required, body-limited before authorization, never reads a Bearer token. Other methods and a trailing slash stay deny-by-default.

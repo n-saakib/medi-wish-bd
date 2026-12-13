@@ -19,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10). Ticket 41 U-B2: the
  * Failed filter, the returned body and the failed body with the reason rule applied to {@code note}. Ticket 42 U-B2: the
  * {@code collection} filter and the collection record and void bodies (C2, C3), whose text forms hold the version only.
+ * Ticket 35 U-B2: the {@code refund} filter (A5) and the refund review body (A3), whose text form holds no amount or
+ * reason.
  */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -26,11 +28,11 @@ class StaffOrderRequestsTest {
     // U-B1
     @Test
     void theQueueTakesOnlyAKnownStatusAndACanonicalPage() {
-        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, 0));
+        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "PLACED")))
-                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, false, false, false, 0));
         assertThat(StaffOrderRequests.queue(query("status", "CONFIRMED", "page", "3")))
-                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, false, false, 3));
+                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, false, false, false, 3));
         assertThat(StaffOrderRequests.queue(query("page", "999999999")).page()).isEqualTo(999_999_999);
 
         for (String[] bad : new String[][] {{"status", "placed"}, {"status", ""}, {"status", "ALL"},
@@ -51,9 +53,9 @@ class StaffOrderRequestsTest {
     @Test
     void theReviewKeyTakesOnlyPendingAndNeverWithAStatus() {
         assertThat(StaffOrderRequests.queue(query("review", "PENDING")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, false, 0));
         assertThat(StaffOrderRequests.queue(query("review", "PENDING", "page", "2")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, 2));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, false, 2));
 
         for (String[] bad : new String[][] {{"review", "APPROVED"}, {"review", "REJECTED"}, {"review", "NOT_REQUIRED"},
                 {"review", "pending"}, {"review", ""}, {"review", "PENDING", "status", "PLACED"},
@@ -70,9 +72,9 @@ class StaffOrderRequestsTest {
     @Test
     void theMessagesKeyTakesOnlyFailedAndNeverWithAStatusOrReview() {
         assertThat(StaffOrderRequests.queue(query("messages", "FAILED")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, false, 0));
         assertThat(StaffOrderRequests.queue(query("messages", "FAILED", "page", "2")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, 2));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, false, 2));
         for (String[] bad : new String[][] {{"messages", "SENT"}, {"messages", "failed"}, {"messages", ""},
                 {"messages", "FAILED", "status", "PLACED"}, {"messages", "FAILED", "review", "PENDING"},
                 {"review", "PENDING", "messages", "FAILED"},
@@ -175,7 +177,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheReadyFilter() {
         assertThat(StaffOrderRequests.queue(query("status", "READY_FOR_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, false, false, false, 0));
         for (String bad : new String[] {"ready_for_delivery", "OUT_FOR_DELIVERY"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
@@ -209,7 +211,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheFailedFilterButNoOtherOutcomeStatus() {
         assertThat(StaffOrderRequests.queue(query("status", "FAILED_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, false, false, false, 0));
         for (String bad : new String[] {"failed_delivery", "DELIVERED", "RETURNED"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
@@ -262,9 +264,9 @@ class StaffOrderRequestsTest {
     @Test
     void theCollectionKeyTakesOnlyDueAndNeverWithAnotherFilter() {
         assertThat(StaffOrderRequests.queue(query("collection", "DUE")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, false, 0));
         assertThat(StaffOrderRequests.queue(query("collection", "DUE", "page", "4")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, 4));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, false, 4));
         for (String[] bad : new String[][] {{"collection", "due"}, {"collection", ""}, {"collection", "PAID"},
                 {"collection", "COLLECTED"}, {"collection", "NOT_COLLECTED"}, {"collection", "DUE", "status", "PLACED"},
                 {"status", "FAILED_DELIVERY", "collection", "DUE"}, {"collection", "DUE", "review", "PENDING"},
@@ -370,6 +372,65 @@ class StaffOrderRequestsTest {
                     .isInstanceOf(InvalidRequestException.class);
         }
         assertThat(parsed.toString()).isEqualTo("VoidCollection[version=8]").doesNotContain("Typed");
+    }
+
+    // Ticket 35 U-B2 (A5)
+    @Test
+    void theRefundKeyTakesOnlyPendingAndNeverWithAnotherFilter() {
+        assertThat(StaffOrderRequests.queue(query("refund", "PENDING")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, true, 0));
+        assertThat(StaffOrderRequests.queue(query("refund", "PENDING", "page", "3")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, true, 3));
+        for (String[] bad : new String[][] {{"refund", "pending"}, {"refund", "APPROVED"}, {"refund", ""},
+                {"refund", "PENDING", "status", "DELIVERED"}, {"status", "DELIVERED", "refund", "PENDING"},
+                {"refund", "PENDING", "review", "PENDING"}, {"refund", "PENDING", "collection", "DUE"},
+                {"refund", "PENDING", "messages", "FAILED"}, {"messages", "FAILED", "refund", "PENDING"},
+                {"refund", "PENDING", "page", "-1"}, {"refunds", "PENDING"}}) {
+            assertThatThrownBy(() -> StaffOrderRequests.queue(query(bad))).as(Arrays.toString(bad))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        var repeated = new LinkedMultiValueMap<String, String>();
+        repeated.put("refund", List.of("PENDING", "PENDING"));
+        assertThatThrownBy(() -> StaffOrderRequests.queue(repeated)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    // Ticket 35 U-B2 (A3, OD4)
+    @Test
+    void theRefundReviewBodyIsExactPerOutcomeWithARequiredStrippedReason() {
+        var approve = StaffOrderRequests.refundReview(JSON.readTree(
+                "{\"version\":12,\"outcome\":\"APPROVE\",\"amount\":\"1040\",\"reason\":\"  Cash counted.\\n\"}"));
+        assertThat(approve).isEqualTo(new StaffOrderRequests.Review(12, StaffOrderRequests.Outcome.APPROVE,
+                new BigDecimal("1040.00"), "Cash counted."));
+        assertThat(approve.amount().scale()).isEqualTo(2);
+        var reject = StaffOrderRequests.refundReview(JSON.readTree(
+                "{\"reason\":\"Not eligible\",\"outcome\":\"REJECT\",\"version\":0}"));
+        assertThat(reject).isEqualTo(new StaffOrderRequests.Review(0, StaffOrderRequests.Outcome.REJECT, null,
+                "Not eligible"));
+        for (String bad : new String[] {"{}", "[]", "null", "\"x\"",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"amount\":\"1.00\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"approve\",\"amount\":\"1.00\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"WITHDRAW\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":null,\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":1,\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"REJECT\"}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"reason\":\"  \"}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"reason\":null}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"reason\":\"" + "r".repeat(501) + "\"}",
+                "{\"version\":-1,\"outcome\":\"REJECT\",\"reason\":\"x\"}",
+                "{\"version\":\"1\",\"outcome\":\"REJECT\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"amount\":\"0\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"amount\":\"0.00\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"amount\":\"1.001\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"amount\":\"01\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"amount\":1,\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"APPROVE\",\"amount\":\"-1\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"reason\":\"x\",\"requestId\":\"r\"}"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.refundReview(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThat(approve.toString()).isEqualTo("Review[version=12, outcome=APPROVE]")
+                .doesNotContain("1040", "Cash");
     }
 
     private static StaffOrderRequests.Collection collection(String body) {

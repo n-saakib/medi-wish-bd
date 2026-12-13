@@ -47,3 +47,9 @@ Ticket 42:
 - `lockForCollection(orderId)`: `SELECT status, version, dispatched_at, original_total … FOR UPDATE` → `CollectionLock(status, version, dispatchedAt, payable)`; the active collection is read in a later statement (`CodCollectionRepository.active`). `CollectionLock.toString()` shows only status and version, never the payable total (D18).
 - `count`/`page`/`filter` take `collectionDue` after `reviewPending`: `COLLECTION_DUE_FILTER` is `status = 'DELIVERED'` with no active `cod_collections` row (`NOT EXISTS … voided_at IS NULL`), sorted oldest first like the review and Failed queues. With Ticket 52 the signatures are `(status, reviewPending, collectionDue, failedMessages, …)`; the failed-messages list stays newest first. The status parameter is bound only when no boolean filter is set.
 - `bumpVersion` is reused by record and void (version + 1, nothing else on the Order).
+
+Ticket 35:
+
+- `HEADER` also selects `o.customer_user_id` (`Header.customerUserId`, never serialized; the text form shows only status and version).
+- `count` and `page` take `refundPending`: `REFUND_PENDING_FILTER` joins the Order's `PENDING_REVIEW` request, and the page is ordered by `rq.requested_at, o.id` (D17). `PAGE`'s second placeholder is now the whole order clause.
+- `lockForRefundReview(orderId)`: `FOR UPDATE OF o` with the collection lock fields and the customer id (`RefundReviewLock`, text form without amount or customer).

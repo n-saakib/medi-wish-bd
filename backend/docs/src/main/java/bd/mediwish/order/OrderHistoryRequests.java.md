@@ -8,3 +8,5 @@ Pure parsing of the two Ticket 33 inputs (contract 4.4):
 - `orderId(raw)`: a lower-case canonical UUID, the shape `UUID.toString` prints (as `AddressBookController` accepts). Anything else throws `OrderNotFoundException`: a malformed id names no Order, so it answers like an unknown one.
 
 Covered by `OrderHistoryRequestsTest` (U-B1, U-B2).
+
+Ticket 35: `refundReason(body)`: exactly the key `reason`, parsed by `StaffOrderRequests.note` (a stripped JSON string of 1 to 500 characters; line feed allowed; other control characters and lone surrogates refused). Anything else is `400 INVALID_REQUEST`.

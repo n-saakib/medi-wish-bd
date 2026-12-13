@@ -48,7 +48,11 @@ import static org.mockito.Mockito.when;
  * Ticket 42 U-B3: the Cash to record filter is passed through; record and void follow the check order of C7 (lock,
  * active collection in a later statement, stale, then the time bounds and the note rule against the one {@code now}
  * stored as the record time), write nothing on refusal, and otherwise write one row or the void columns and the
- * version bump only.
+ * version bump only. Ticket 35 U-B3: the Refunds filter is passed through; a record above the total opens a pending
+ * excess request unless one is open; a void refuses an approved obligation and withdraws only a pending excess request;
+ * a refund review locks, refuses the own Order (OD13), a stale version and no pending request, then the D19 bounds
+ * (floor OD23, cap), each with nothing written, and otherwise writes one decision, one bump and one intent at one
+ * instant (a rejection may then open the deferred excess request, OD21).
  */
 class StaffOrderServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-08T05:10:02.000001789Z");
@@ -61,7 +65,8 @@ class StaffOrderServiceTest {
     private final StaffOrderRepository orders = mock(StaffOrderRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final CodCollectionRepository collections = mock(CodCollectionRepository.class);
-    private final StaffOrderService service = new StaffOrderService(orders, collections, users,
+    private final RefundRequestRepository refunds = mock(RefundRequestRepository.class);
+    private final StaffOrderService service = new StaffOrderService(orders, collections, refunds, users,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @AfterEach
@@ -74,73 +79,73 @@ class StaffOrderServiceTest {
     void aQueuePageReadsTheCountThenThePage() {
         var item = StaffOrderViews.QueueItem.of(id, "MW-7K3Q-92XD", STORED, true, "PLACED", ReviewState.NOT_REQUIRED,
                 "COD", new BigDecimal("67.25"));
-        when(orders.count("PLACED", false, false, false)).thenReturn(23L);
-        when(orders.page("PLACED", false, false, false, 20L, 20)).thenReturn(List.of(item));
+        when(orders.count("PLACED", false, false, false, false)).thenReturn(23L);
+        when(orders.page("PLACED", false, false, false, false, 20L, 20)).thenReturn(List.of(item));
 
-        assertThat(service.queue("PLACED", false, false, false, 1))
+        assertThat(service.queue("PLACED", false, false, false, false, 1))
                 .isEqualTo(new StaffOrderViews.QueuePage(List.of(item), 1, 20, 23));
-        verify(orders).count("PLACED", false, false, false);
-        verify(orders).page("PLACED", false, false, false, 20L, 20);
+        verify(orders).count("PLACED", false, false, false, false);
+        verify(orders).page("PLACED", false, false, false, false, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B3
     @Test
     void theReviewQueuePassesTheReviewFilter() {
-        when(orders.count(null, true, false, false)).thenReturn(1L);
-        when(orders.page(null, true, false, false, 0L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, true, false, false, 0).totalItems()).isEqualTo(1);
-        verify(orders).count(null, true, false, false);
-        verify(orders).page(null, true, false, false, 0L, 20);
+        when(orders.count(null, true, false, false, false)).thenReturn(1L);
+        when(orders.page(null, true, false, false, false, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, true, false, false, false, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, true, false, false, false);
+        verify(orders).page(null, true, false, false, false, 0L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // Ticket 42 U-B3 (D14)
     @Test
     void theCashToRecordQueuePassesTheCollectionFilter() {
-        when(orders.count(null, false, true, false)).thenReturn(1L);
-        when(orders.page(null, false, true, false, 0L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, false, true, false, 0).totalItems()).isEqualTo(1);
-        verify(orders).count(null, false, true, false);
-        verify(orders).page(null, false, true, false, 0L, 20);
+        when(orders.count(null, false, true, false, false)).thenReturn(1L);
+        when(orders.page(null, false, true, false, false, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, true, false, false, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, false, true, false, false);
+        verify(orders).page(null, false, true, false, false, 0L, 20);
     }
 
     // Ticket 52 U1
     @Test
     void theFailedMessagesQueuePassesItsFilter() {
-        when(orders.count(null, false, false, true)).thenReturn(21L);
-        when(orders.page(null, false, false, true, 20L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, false, false, true, 1).totalItems()).isEqualTo(21);
-        verify(orders).count(null, false, false, true);
-        verify(orders).page(null, false, false, true, 20L, 20);
+        when(orders.count(null, false, false, true, false)).thenReturn(21L);
+        when(orders.page(null, false, false, true, false, 20L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, false, true, false, 1).totalItems()).isEqualTo(21);
+        verify(orders).count(null, false, false, true, false);
+        verify(orders).page(null, false, false, true, false, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B2
     @Test
     void aPagePastTheEndSkipsThePageQueryAndTheLastPageDoesNotOverflow() {
-        when(orders.count(null, false, false, false)).thenReturn(20L);
-        assertThat(service.queue(null, false, false, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
-        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyBoolean(), anyLong(), anyInt());
+        when(orders.count(null, false, false, false, false)).thenReturn(20L);
+        assertThat(service.queue(null, false, false, false, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
+        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyLong(), anyInt());
 
-        when(orders.count("CONFIRMED", false, false, false)).thenReturn(20_000_000_000L);
-        when(orders.page("CONFIRMED", false, false, false, 19_999_999_980L, 20)).thenReturn(List.of());
-        assertThat(service.queue("CONFIRMED", false, false, false, 999_999_999).page()).isEqualTo(999_999_999);
-        verify(orders).page("CONFIRMED", false, false, false, 19_999_999_980L, 20);
+        when(orders.count("CONFIRMED", false, false, false, false)).thenReturn(20_000_000_000L);
+        when(orders.page("CONFIRMED", false, false, false, false, 19_999_999_980L, 20)).thenReturn(List.of());
+        assertThat(service.queue("CONFIRMED", false, false, false, false, 999_999_999).page()).isEqualTo(999_999_999);
+        verify(orders).page("CONFIRMED", false, false, false, false, 19_999_999_980L, 20);
     }
 
     // U-B2
     @Test
     void theDetailIsTheHeaderWithItsLinesAndHistory() {
         stubDetail(0, "PLACED");
-        var detail = service.detail(id);
+        var detail = service.detail(id, actor);
         assertThat(detail.id()).isEqualTo(id);
         assertThat(detail.lines()).hasSize(1);
         assertThat(detail.history()).extracting(StaffOrderViews.HistoryEntry::status).containsExactly("PLACED");
 
         UUID absent = UUID.randomUUID();
         when(orders.header(absent)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.detail(absent)).isInstanceOf(OrderNotFoundException.class);
+        assertThatThrownBy(() -> service.detail(absent, actor)).isInstanceOf(OrderNotFoundException.class);
         verify(orders, never()).lines(absent);
     }
 
@@ -594,7 +599,7 @@ class StaffOrderServiceTest {
         var detail = service.recordCollection(id, 12, new BigDecimal("67.25"), at, null, actor);
 
         assertThat(detail.status()).isEqualTo("DELIVERED");
-        InOrder order = inOrder(orders, collections);
+        InOrder order = inOrder(orders, collections, refunds);
         order.verify(orders).lockForCollection(id);
         order.verify(collections).active(id);
         order.verify(orders).bumpVersion(id);
@@ -602,6 +607,10 @@ class StaffOrderServiceTest {
                 eq(13L), eq(actor), eq(STORED), eq("req-42"));
         order.verify(orders).header(id);
         order.verify(collections).list(id);
+        order.verify(refunds).list(id);
+        // Ticket 35: no excess, so the open request is not read and no request opens.
+        verify(refunds, never()).open(any());
+        verifyNoRefundWritten();
         verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
         verify(orders, never()).insertOutbox(any(), any(), any(), any());
         verify(orders, never()).markDelivered(any());
@@ -708,6 +717,208 @@ class StaffOrderServiceTest {
                 .doesNotContain("67.25", "67");
     }
 
+    // Ticket 35 U-B3 (A5)
+    @Test
+    void theRefundsQueuePassesItsFilter() {
+        when(orders.count(null, false, false, false, true)).thenReturn(21L);
+        when(orders.page(null, false, false, false, true, 20L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, false, false, true, 1).totalItems()).isEqualTo(21);
+        verify(orders).count(null, false, false, false, true);
+        verify(orders).page(null, false, false, false, true, 20L, 20);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 35 U-B3 (D14, OD11, OD12, OD18): the excess request opens with the collection, without an intent
+    @Test
+    void aRecordAboveTheTotalOpensAnExcessRequestUnlessOneIsOpen() {
+        MDC.put("requestId", "req-35");
+        lockForCollection("DELIVERED", 12, null);
+        stubDetail(13, "DELIVERED");
+        service.recordCollection(id, 12, new BigDecimal("316.00"), PICKUP, "Paid extra", actor);
+        InOrder order = inOrder(orders, collections, refunds);
+        order.verify(orders).bumpVersion(id);
+        order.verify(collections).insert(any(UUID.class), eq(id), eq(new BigDecimal("316.00")), eq(PICKUP), eq("Paid extra"),
+                eq(13L), eq(actor), eq(STORED), eq("req-35"));
+        order.verify(refunds).open(id);
+        order.verify(refunds).insertExcess(any(UUID.class), eq(id), eq(new BigDecimal("248.75")), eq(STORED), eq(13L),
+                eq("req-35"));
+        order.verify(orders).header(id);
+        verify(refunds, never()).insertOutbox(any(), any(), any(), any(), any());
+
+        clearInvocations(refunds);
+        when(refunds.open(id)).thenReturn(Optional.of(pending(RefundRules.CUSTOMER, "1040.00")));
+        service.recordCollection(id, 12, new BigDecimal("316.00"), PICKUP, "Paid extra", actor);
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+    }
+
+    // Ticket 35 U-B3 (section 5.1, OD16, OD17): void refuses an approved obligation, withdraws only an excess request
+    @Test
+    void aVoidRefusesAnApprovedObligationAndWithdrawsOnlyAPendingExcessRequest() {
+        lockForCollection("DELIVERED", 13, new BigDecimal("316.00"));
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(UUID.randomUUID(),
+                RefundRules.CUSTOMER, RefundRules.APPROVED, new BigDecimal("316.00"), new BigDecimal("200.00"))));
+        assertThatThrownBy(() -> service.voidCollection(id, 13, "Reason", actor))
+                .isInstanceOf(InvalidRequestException.class);
+        verifyNothingWritten();
+
+        stubDetail(14, "DELIVERED");
+        when(refunds.open(id)).thenReturn(Optional.of(pending(RefundRules.EXCESS, "248.75")));
+        service.voidCollection(id, 13, "Typed the wrong amount.", actor);
+        InOrder order = inOrder(orders, collections, refunds);
+        order.verify(refunds).open(id);
+        order.verify(orders).bumpVersion(id);
+        order.verify(refunds).withdrawPending(id, actor, STORED, 14L);
+        order.verify(collections).voidActive(id, 14L, actor, STORED, "Typed the wrong amount.");
+        verify(refunds, never()).insertOutbox(any(), any(), any(), any(), any());
+
+        clearInvocations(refunds, collections);
+        when(refunds.open(id)).thenReturn(Optional.of(pending(RefundRules.CUSTOMER, "1040.00")));
+        service.voidCollection(id, 13, "Typed the wrong amount.", actor);
+        verify(collections).voidActive(id, 14L, actor, STORED, "Typed the wrong amount.");
+        verify(refunds, never()).withdrawPending(any(), any(), any(), anyLong());
+    }
+
+    // Ticket 35 U-B3 (A4, D7, OD13): every refusal writes nothing, in the A4 order
+    @Test
+    void aRefundReviewRefusesTheOwnOrderAStaleVersionNoPendingRequestAndTheBounds() {
+        when(orders.lockForRefundReview(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.reviewRefund(id, reject(4), actor)).isInstanceOf(OrderNotFoundException.class);
+
+        // The own Order is refused before the version is compared, even at a stale version.
+        lockForRefundReview(4, actor);
+        assertThatThrownBy(() -> service.reviewRefund(id, reject(3), actor))
+                .isInstanceOf(OwnOrderRefundReviewException.class);
+        assertThatThrownBy(() -> service.reviewRefund(id, approve(4, "1.00"), actor))
+                .isInstanceOf(OwnOrderRefundReviewException.class);
+        verify(refunds, never()).open(any());
+
+        lockForRefundReview(4, UUID.randomUUID());
+        for (long stale : new long[] {3, 5}) {
+            assertThatThrownBy(() -> service.reviewRefund(id, reject(stale), actor))
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        when(refunds.open(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.reviewRefund(id, reject(4), actor)).isInstanceOf(StaleUpdateException.class);
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(UUID.randomUUID(),
+                RefundRules.CUSTOMER, RefundRules.APPROVED, new BigDecimal("316.00"), new BigDecimal("200.00"))));
+        assertThatThrownBy(() -> service.reviewRefund(id, reject(4), actor)).isInstanceOf(StaleUpdateException.class);
+
+        // Cap C - R = 316.00; a customer request with no excess request opened has the excess 248.75 as its floor.
+        when(refunds.open(id)).thenReturn(Optional.of(pending(RefundRules.CUSTOMER, "316.00")));
+        when(collections.active(id)).thenReturn(new BigDecimal("316.00"));
+        for (String amount : new String[] {"0.01", "248.74", "316.01"}) {
+            assertThatThrownBy(() -> service.reviewRefund(id, approve(4, amount), actor)).as(amount)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        when(refunds.excessOpenedForActive(id)).thenReturn(true);
+        assertThatThrownBy(() -> service.reviewRefund(id, approve(4, "316.01"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+        // No active collection leaves a cap of 0: only a rejection.
+        when(collections.active(id)).thenReturn(null);
+        assertThatThrownBy(() -> service.reviewRefund(id, approve(4, "0.01"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+        verifyNothingWritten();
+    }
+
+    // Ticket 35 U-B3 (5.1, D4, D19, OD23): an approval writes one decision, one bump and one intent at one instant
+    @Test
+    void anApprovalWritesTheDecisionTheBumpAndOneIntentAtOneInstant() {
+        UUID requestId = UUID.randomUUID();
+        lockForRefundReview(4, null);
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(requestId,
+                RefundRules.CUSTOMER, RefundRules.PENDING, new BigDecimal("316.00"), null)));
+        when(collections.active(id)).thenReturn(new BigDecimal("316.00"));
+        stubDetail(5, "DELIVERED");
+
+        service.reviewRefund(id, approve(4, "248.75"), actor);
+        InOrder order = inOrder(orders, collections, refunds);
+        order.verify(orders).lockForRefundReview(id);
+        order.verify(refunds).open(id);
+        order.verify(collections).active(id);
+        order.verify(refunds).excessOpenedForActive(id);
+        order.verify(refunds).approve(requestId, new BigDecimal("248.75"), "Reason", actor, STORED, 5L);
+        order.verify(orders).bumpVersion(id);
+        order.verify(refunds).insertOutbox(any(UUID.class), eq(id), eq(requestId), eq("REFUND_APPROVED"), eq(STORED));
+        order.verify(orders).header(id);
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+
+        // An excess request needs no excess check for its floor (0.01) and an approval opens nothing more (OD21).
+        clearInvocations(refunds);
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(requestId,
+                RefundRules.EXCESS, RefundRules.PENDING, new BigDecimal("248.75"), null)));
+        service.reviewRefund(id, approve(4, "0.01"), actor);
+        verify(refunds).approve(requestId, new BigDecimal("0.01"), "Reason", actor, STORED, 5L);
+        verify(refunds, never()).excessOpenedForActive(any());
+    }
+
+    // Ticket 35 U-B3 (D14, OD21): a rejection writes its intent, then may open the deferred excess request
+    @Test
+    void aRejectionWritesItsIntentThenOpensTheDeferredExcessRequestOnlyWhenNoneWasOpened() {
+        MDC.put("requestId", "req-35");
+        UUID requestId = UUID.randomUUID();
+        lockForRefundReview(4, null);
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(requestId,
+                RefundRules.CUSTOMER, RefundRules.PENDING, new BigDecimal("1040.00"), null)));
+        when(collections.active(id)).thenReturn(new BigDecimal("100.00"));
+        stubDetail(5, "DELIVERED");
+
+        service.reviewRefund(id, reject(4), actor);
+        InOrder order = inOrder(orders, refunds);
+        order.verify(refunds).reject(requestId, "Reason", actor, STORED, 5L);
+        order.verify(orders).bumpVersion(id);
+        order.verify(refunds).insertOutbox(any(UUID.class), eq(id), eq(requestId), eq("REFUND_REJECTED"), eq(STORED));
+        order.verify(refunds).excessOpenedForActive(id);
+        order.verify(refunds).insertExcess(any(UUID.class), eq(id), eq(new BigDecimal("32.75")), eq(STORED), eq(5L),
+                eq("req-35"));
+        order.verify(orders).header(id);
+        verify(refunds, times(1)).insertOutbox(any(), any(), any(), any(), any());
+
+        clearInvocations(refunds);
+        when(refunds.excessOpenedForActive(id)).thenReturn(true);
+        service.reviewRefund(id, reject(4), actor);
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+
+        // No excess: the check is not even asked.
+        clearInvocations(refunds);
+        when(collections.active(id)).thenReturn(PAYABLE);
+        service.reviewRefund(id, reject(4), actor);
+        verify(refunds).reject(requestId, "Reason", actor, STORED, 5L);
+        verify(refunds, never()).excessOpenedForActive(any());
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+    }
+
+    // Ticket 35 D18: the review lock's text form holds neither the amount nor the customer's id
+    @Test
+    void theRefundReviewLockTextFormHoldsNoAmountOrCustomer() {
+        UUID customer = UUID.randomUUID();
+        var lock = new StaffOrderRepository.RefundReviewLock(
+                new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP, PAYABLE), customer);
+        assertThat(lock.toString()).isEqualTo("RefundReviewLock[CollectionLock[status=DELIVERED, version=12]]")
+                .doesNotContain("67.25", customer.toString());
+        assertThat(pending(RefundRules.CUSTOMER, "1040.00").toString())
+                .isEqualTo("OpenRequest[source=CUSTOMER, state=PENDING_REVIEW]");
+        assertThat(approve(4, "1040.00").toString()).doesNotContain("1040", "Reason");
+    }
+
+    private void lockForRefundReview(long version, UUID customer) {
+        when(orders.lockForRefundReview(id)).thenReturn(Optional.of(new StaffOrderRepository.RefundReviewLock(
+                new StaffOrderRepository.CollectionLock("DELIVERED", version, PICKUP, PAYABLE), customer)));
+    }
+
+    private static RefundRequestRepository.OpenRequest pending(String source, String requested) {
+        return new RefundRequestRepository.OpenRequest(UUID.randomUUID(), source, RefundRules.PENDING,
+                new BigDecimal(requested), null);
+    }
+
+    private static StaffOrderRequests.Review approve(long version, String amount) {
+        return new StaffOrderRequests.Review(version, StaffOrderRequests.Outcome.APPROVE, new BigDecimal(amount),
+                "Reason");
+    }
+
+    private static StaffOrderRequests.Review reject(long version) {
+        return new StaffOrderRequests.Review(version, StaffOrderRequests.Outcome.REJECT, null, "Reason");
+    }
+
     private void lockForCollection(String status, long version, BigDecimal active) {
         when(orders.lockForCollection(id))
                 .thenReturn(Optional.of(new StaffOrderRepository.CollectionLock(status, version, PICKUP, PAYABLE)));
@@ -723,7 +934,18 @@ class StaffOrderServiceTest {
         verify(orders, never()).bumpVersion(any());
         verify(collections, never()).insert(any(), any(), any(), any(), any(), anyLong(), any(), any(), any());
         verify(collections, never()).voidActive(any(), anyLong(), any(), any(), any());
+        verifyNoRefundWritten();
         verify(orders, never()).header(any());
+    }
+
+    /** Ticket 35: no refund request row, decision, withdrawal or refund intent. */
+    private void verifyNoRefundWritten() {
+        verify(refunds, never()).insertCustomer(any(), any(), any(), any(), any(), anyLong(), any());
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+        verify(refunds, never()).approve(any(), any(), any(), any(), any(), anyLong());
+        verify(refunds, never()).reject(any(), any(), any(), any(), anyLong());
+        verify(refunds, never()).withdrawPending(any(), any(), any(), anyLong());
+        verify(refunds, never()).insertOutbox(any(), any(), any(), any(), any());
     }
 
     private void lockAssigned(String status, long version, UUID assignee) {
@@ -760,7 +982,7 @@ class StaffOrderServiceTest {
         var header = new StaffOrderViews.Header(id, "MW-7K3Q-92XD", version, true, status, "COD", STORED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, null);
+                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, null, null);
         when(orders.header(id)).thenReturn(Optional.of(header));
         when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of("Napa", null, "Strip", 2,
                 new BigDecimal("25.00"), new BigDecimal("50.00"), false)));

@@ -19,11 +19,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-/** Ticket 33 U-B3: the service passes only the principal's id, pages by a {@code long} offset and guards the count. */
+/**
+ * Ticket 33 U-B3: the service passes only the principal's id, pages by a {@code long} offset and guards the count.
+ * Ticket 35 U-B4: a found Order gains its customer {@code payment} from two reads; an absent one reads nothing more.
+ */
 class OrderHistoryServiceTest {
     private final UUID owner = UUID.randomUUID();
     private final OrderHistoryRepository orders = mock(OrderHistoryRepository.class);
-    private final OrderHistoryService service = new OrderHistoryService(orders);
+    private final CodCollectionRepository collections = mock(CodCollectionRepository.class);
+    private final RefundRequestRepository refunds = mock(RefundRequestRepository.class);
+    private final OrderHistoryService service = new OrderHistoryService(orders,
+            new CustomerPayments(collections, refunds));
 
     // U-B3
     @Test
@@ -67,7 +73,7 @@ class OrderHistoryServiceTest {
 
         assertThatThrownBy(() -> service.detail(owner, id)).isInstanceOf(OrderNotFoundException.class);
         verify(orders).find(owner, id);
-        verifyNoMoreInteractions(orders);
+        verifyNoMoreInteractions(orders, collections, refunds);
     }
 
     // U-B3
@@ -76,14 +82,19 @@ class OrderHistoryServiceTest {
         UUID id = UUID.randomUUID();
         var order = new OrderHistoryViews.OrderDetail(id, "MW-7K3Q-92XD", "PLACED", "COD", "2026-12-06T09:15:30Z",
                 List.of(), new OrderHistoryViews.Summary("54.00", "0.00", "17.25", "71.25"),
-                new OrderHistoryViews.Delivery("Recipient", "01712345678", "House 12", "Dhaka"));
+                new OrderHistoryViews.Delivery("Recipient", "01712345678", "House 12", "Dhaka"),
+                OrderHistoryViews.CustomerPayment.NONE);
         var line = OrderHistoryViews.OrderLine.of("Napa", "Strip", 2, new BigDecimal("27.00"), new BigDecimal("54.00"));
         when(orders.find(owner, id)).thenReturn(Optional.of(order));
         when(orders.lines(id)).thenReturn(List.of(line));
+        when(collections.active(id)).thenReturn(new BigDecimal("71.25"));
 
-        assertThat(service.detail(owner, id)).isEqualTo(order.withLines(List.of(line)));
+        assertThat(service.detail(owner, id)).isEqualTo(order.withLines(List.of(line))
+                .withPayment(new OrderHistoryViews.CustomerPayment("71.25", true, null)));
         verify(orders).find(owner, id);
         verify(orders).lines(id);
-        verifyNoMoreInteractions(orders);
+        verify(collections).active(id);
+        verify(refunds).latestVisible(id);
+        verifyNoMoreInteractions(orders, collections, refunds);
     }
 }

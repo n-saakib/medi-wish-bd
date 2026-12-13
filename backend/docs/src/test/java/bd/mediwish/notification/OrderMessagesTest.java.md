@@ -9,3 +9,5 @@ Ticket 37 (U-B5): the rejection SMS, subject and body verbatim (apostrophes, bra
 Ticket 40: the out-for-delivery SMS, subject and body texts exactly, GSM-7 and within 160 characters for the largest total, a non-COD Order refused; the exhaustive key check covers the type's three keys.
 
 Ticket 41: `theOutcomeNoticesCarryOnlyTheTrackingNumber` pins the exact SMS, subject and body of the three outcome notices (no amount, `Tk` or refund wording) and that the email card renders (U-B8).
+
+Ticket 35 U-B8: the refund request carries only the Tracking Number; the approval carries the plain approved amount (`1040.00`, `200` → `200.00`) and a missing amount throws; the rejection reason is verbatim in the body and absent from the subject; the record has seven components.

@@ -9,3 +9,5 @@ Ticket 37 (U-B5): `ORDER_REJECTED` follows the `ORDER_PLACED` channels. 4 tests 
 Ticket 40: `ORDER_OUT_FOR_DELIVERY` has the `ORDER_PLACED` channels, and the exhaustive switch covers it for guest and account Orders.
 
 Ticket 41: `theDeliveryOutcomeNoticesUseTheOrderPlacedChannels` (U-B8).
+
+Ticket 35 U-B8: the exhaustive switch covers the `REFUND_*` types; `theRefundNoticesUseTheOrderPlacedChannels`.

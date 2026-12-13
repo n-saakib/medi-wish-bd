@@ -45,7 +45,7 @@ class CustomerMessageRequestsTest {
                 expected.add(key(event, channel, 1));
             }
         }
-        assertThat(NotificationEventType.values()).hasSize(7);
+        assertThat(NotificationEventType.values()).hasSize(10);
         assertThat(parse("{\"messages\":[" + String.join(",", all) + "]}")).containsExactlyElementsOf(expected);
     }
 

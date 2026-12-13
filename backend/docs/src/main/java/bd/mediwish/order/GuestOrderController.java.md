@@ -9,3 +9,5 @@ Ticket 30 routes, all `no-store`:
 - `DELETE /api/guest-orders/current` (CSRF): always `204` with the cleared cookie; no token is needed.
 
 Covered by `GuestOrderControllerTest` (U-B6).
+
+Ticket 35: `POST /api/guest-orders/current/refund-request` (CSRF, the `MW_GUEST_ORDER` cookie). The cookie is verified first (`401 AUTHENTICATION_REQUIRED` for none, two or a bad token, even with a bad body), then the body is read with the 16 KiB reader and `OrderHistoryRequests.refundReason` (`400`), then `RefundService.submitGuest` with the grant. Answers `200` with the tracked Order, `no-store`, no cookie change. The constructor takes `RefundService`.

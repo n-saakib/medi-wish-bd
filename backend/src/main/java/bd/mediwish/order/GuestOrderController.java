@@ -20,20 +20,23 @@ import java.util.List;
 
 /**
  * Ticket 30 guest Order tracking routes (contract 4.1): the lookup sets the {@code MW_GUEST_ORDER} access cookie, the
- * current-Order read uses only that cookie, and ending access clears it. No route takes an Order id or reads a Bearer
- * token.
+ * current-Order read uses only that cookie, and ending access clears it; Ticket 35 adds the refund request on the
+ * current Order. No route takes an Order id or reads a Bearer token.
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class GuestOrderController {
     private final GuestOrderService guestOrders;
     private final GuestOrderAccess access;
+    private final RefundService refunds;
     private final ObjectMapper json;
 
     /** {@code json} is the application's mapper, as in {@code CheckoutController}. */
-    GuestOrderController(GuestOrderService guestOrders, GuestOrderAccess access, ObjectMapper json) {
+    GuestOrderController(GuestOrderService guestOrders, GuestOrderAccess access, RefundService refunds,
+                         ObjectMapper json) {
         this.guestOrders = guestOrders;
         this.access = access;
+        this.refunds = refunds;
         this.json = json;
     }
 
@@ -47,6 +50,17 @@ class GuestOrderController {
     @GetMapping("/api/guest-orders/current")
     OrderHistoryViews.TrackedOrder current(HttpServletRequest request) {
         return guestOrders.current(token(request));
+    }
+
+    /**
+     * Ticket 35 (A1, A4): a refund request on the granted guest Order, answered with the tracked Order. The cookie and
+     * its grant ({@code 401}) are checked before the body ({@code 400}); CSRF is checked earlier by the framework.
+     */
+    @PostMapping(value = "/api/guest-orders/current/refund-request", consumes = MediaType.APPLICATION_JSON_VALUE)
+    OrderHistoryViews.TrackedOrder requestRefund(HttpServletRequest request,
+                                                 @RequestBody(required = false) byte[] body) {
+        var grant = access.verify(token(request)).orElseThrow(AuthenticationRequiredException::new);
+        return refunds.submitGuest(grant, OrderHistoryRequests.refundReason(GuestOrderRequests.read(body, json)));
     }
 
     @DeleteMapping("/api/guest-orders/current")

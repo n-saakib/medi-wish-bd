@@ -554,3 +554,15 @@ Moderator and Admin record the cash actually collected for a Delivered COD Order
 - **Privacy (D18).** Amounts, notes and reasons stay out of logs, `toString()` and error bodies.
 
 No new log statement, error code or `ApiExceptionHandler` mapping.
+
+## Ticket 35 refund requests
+
+Customers and guests ask for their collected cash back; Moderator and Admin approve (an amount) or reject (a reason). Nothing pays money: an approval records an obligation that Ticket 36 completes. `RefundRules` holds the pure section 5 arithmetic, `RefundRequestRepository` the `refund_requests` SQL, `RefundService` the customer submits and `StaffOrderService.reviewRefund` the review; `CustomerPayments` adds the customer `payment` to the account and guest reads.
+
+- **Routes.** `POST /api/user/me/orders/{orderId}/refund-request` (any signed-in role, Bearer) and `POST /api/guest-orders/current/refund-request` (guest cookie plus CSRF), body `{"reason"}`; `POST /api/staff/orders/{orderId}/refund/review` (Moderator and Admin), body `{"version", "outcome", "amount"?, "reason"}`; the staff queue gains `refund=PENDING` (oldest request first), exclusive with every other filter.
+- **Submit.** Order lock (account `404`, guest `401`) → open request (answered as is, nothing written) → active collection (none: `409`) → one `CUSTOMER` request of C − R, the version bump and one `REFUND_REQUESTED` intent at one instant. The answer is the account detail or tracked Order read under the same lock.
+- **Review (A4).** Lock (`404`) → the actor's own Order (`403 ACCESS_DENIED`, wrong-role body, OD13) → version (`409`) → a pending request (`409`) → bounds `floor ≤ amount ≤ C − R` (`400`; the floor is the excess for a customer request while no excess request was opened for the active collection, OD23). Each decision writes the request, the bump and one intent; a rejection then opens the deferred excess request when the active collection has an unclaimed excess (OD21).
+- **Collections.** A record above the payable total opens a pending `COLLECTION_EXCESS` request (no intent) unless a request is open; a void is refused (`400`) while an approved obligation is open, withdraws a pending excess request and leaves a pending customer request pending.
+- **Views.** Staff `payment` gains `refunded`, `openRefund`, `refundable`, `minApproval`, `ownOrder` and `refunds`; the customer detail and tracked Order gain `payment {paid, canRequestRefund, refund}`.
+- **Notices.** `REFUND_REQUESTED`, `REFUND_APPROVED` (plain amount) and `REFUND_REJECTED` (reason) use the Order-placed channels; subjects hold only the Tracking Number.
+- **Privacy.** Reasons, amounts and customer ids stay out of logs, `toString()` and error bodies. One new `ApiExceptionHandler` mapping (`OwnOrderRefundReviewException` → `ACCESS_DENIED`); no new log statement or error code.

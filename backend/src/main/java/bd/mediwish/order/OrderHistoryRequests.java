@@ -2,12 +2,17 @@ package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
 import org.springframework.util.MultiValueMap;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** Ticket 33 input parsing: the history's only query key {@code page} and the detail path's Order id. */
+/**
+ * Ticket 33 input parsing: the history's only query key {@code page} and the detail path's Order id; Ticket 35 the refund
+ * submit body (A2), shared by the account and guest routes.
+ */
 final class OrderHistoryRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
     private static final Pattern ORDER_ID =
@@ -24,6 +29,16 @@ final class OrderHistoryRequests {
         String raw = values.getFirst();
         if (raw == null || !PAGE.matcher(raw).matches()) throw new InvalidRequestException();
         return Integer.parseInt(raw);
+    }
+
+    /**
+     * Ticket 35 A2: exactly {@code {"reason": text}}, the text under the T37-REASON rule ({@link StaffOrderRequests#note})
+     * and returned stripped. Any other shape is 400; the customer sends no amount (OD1).
+     */
+    static String refundReason(JsonNode body) {
+        if (body == null || !body.isObject() || !Set.of("reason").equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        return StaffOrderRequests.note(body.get("reason"));
     }
 
     /** A lower-case canonical UUID; anything else names no Order and answers like an unknown one. */

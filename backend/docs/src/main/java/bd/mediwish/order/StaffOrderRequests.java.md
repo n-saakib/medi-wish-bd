@@ -29,3 +29,5 @@ Ticket 42 (C2, C3, C5):
 - `collection(body)`: exactly `version`, `amount`, `collectedAt`, `note`. `amount` is a JSON string `(0|[1-9][0-9]{0,10})(\.[0-9]{1,2})?`, positive, returned at scale 2; `collectedAt` a JSON string `YYYY-MM-DDTHH:MM:SS[.ffffff]Z` that `Instant.parse` accepts (no offset, no leap second, real dates); `note` is `null` or the shared free-text rule. An amount that differs from the payable total still parses: the OD5 note rule needs the payable total and runs in the service after the lock. Returns `Collection(version, amount, collectedAt, note)`.
 - `voidCollection(body)`: exactly `version` and `reason` (required, the shared free-text rule) → `VoidCollection(version, reason)`.
 - Both records' `toString()` hold the version only (D18).
+
+Ticket 35: the queue key `refund` accepts only `PENDING` and never with another filter (`Queue.refundPending`). `refundReview(body)`: `APPROVE` takes exactly `version`, `outcome`, `amount` and `reason`; `REJECT` takes exactly `version`, `outcome` and `reason`; `amount` uses the collection amount rules; `reason` uses `note`. `Review`'s text form holds only the version and outcome.
