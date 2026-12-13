@@ -1,6 +1,6 @@
 # Ticket 35 E2E and higher-level tests
 
-Submit and review refund obligations without sending money. Worktree `worktrees\ticket-35-refund-requests`, branch `ticket-35-refund-requests`. **Status: the frontend browser and Node tests were written test-first on 2026-12-13; they fail until the feature exists and have not been run against a server.**
+Submit and review refund obligations without sending money. Worktree `worktrees\ticket-35-refund-requests`, branch `ticket-35-refund-requests`. **Status: written test-first on 2026-12-13 and run green against the server the same day (see Verification).**
 
 **Authority.** The case content, ids, tags and commands are owned by the ticket's `35-e2e-test-plan.md`; the behavior contract (routes, payloads, error codes, copy) by `35-implementation-plan.md` (both in `.scratch/launch-reconciliation/ticket-drafts/35 - Submit and review refund obligations without sending money/`). On any conflict the implementation plan wins and this page is updated. Backend ITs live under `backend/` and are documented there.
 
@@ -78,3 +78,15 @@ Recorded 2026-12-13:
 **API specs added, 2026-12-13, after `cab36d46`.** `refundsApi.spec.ts` was written test-first and not run against a server. From `frontend`: `npm run lint` clean, `npm run typecheck` clean, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` 121 files, 3333 passed.
 
 **Review round 1 fixes, 2026-12-13, after `a3d172ed`.** The shared staff `payment` widening, N-35-01's excess note and same-entry check, and the E2E-35-01, 11, 13e, 14, 21 and 30 corrections; still not run against a server (no Playwright run). From `frontend`: `npm run lint` clean, `npm run typecheck` clean, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` 121 files, 3334 passed.
+
+**Focused browser and Node runs, 2026-12-13, `02934b56`** (branch at `adc05faa` plus the fix commit; jar rebuilt from `da464b32`; test API on cluster 55433, ports 18115/3115 unshifted; `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 PSQL=...psql.exe`; the harness's `mw_browser_*` roles and schemas dropped at teardown, none left).
+
+| Command (from `frontend`) | Chrome | Edge |
+| --- | --- | --- |
+| `npx playwright test --grep "@t35"` | 17 passed, 1 skipped (demo) | 14 passed, 4 skipped (demo; API specs Chrome-only) |
+| `npx playwright test --grep "@t30\|@t33\|@t37\|@t40\|@t41\|@t42\|@t52"` | 104 passed, 7 skipped | 86 passed, 25 skipped |
+| `npx playwright test tests/browser/privacy.spec.ts tests/browser/staffRoles` | 60 passed | 60 passed |
+
+Node, inside the `startTestApi` harness command of [`testApi.ts`](tests/browser/testApi.ts.md#running-the-other-live-checks): `npx vitest run --project integration` over N-35-01 (`refund`), N-42-01, N-52-01, N-41-01, N-40-01, N-37-01 and N-34-01 7 files, 16 passed (before and after the fixes); `npm run probe` `{"liveness":"up","readiness":"up"}`. `npm run lint` and `npm run typecheck` clean; `npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts` 2 files, 84 passed.
+
+Test defects found by the first run, fixed in `02934b56`: every `@t35` case failed on `Order detail keys` because `expectCustomerDetail`/`expectTrackedDetail` removed `payment` before the shared key checks that now list it (31 failed); E2E-35-11 navigated straight after an unwaited sign-in (steps 1 and 3) and regenerated G's password at the Order version instead of credential version 1 (step 4). No product defect found.
