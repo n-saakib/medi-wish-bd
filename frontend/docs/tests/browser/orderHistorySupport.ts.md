@@ -25,4 +25,4 @@ Ticket 38 (written test-first on 2026-12-13): `orderDetailKeys` adds `cancellati
 
 `orderDetailKeys` gains `payment`, which `trackedOrderKeys` inherits.
 
-`detailUi(page).chip` is the Order's status chip beside the h1 (`.row-between:has(h1) > .chip`), so the refund block's chip never makes the strict status check match two chips; the check stays strict, so a missing or duplicated status chip still fails.
+`detailUi(page).chip` is the Order's status chip beside the h1 (`.row-between:has(h1) .chip`, which also finds it inside Ticket 38's chip-and-action row), so the refund block's chip never makes the strict status check match two chips; the check stays strict, so a missing or duplicated status chip still fails.

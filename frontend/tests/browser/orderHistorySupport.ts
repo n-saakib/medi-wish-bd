@@ -429,8 +429,11 @@ export function detailUi(page: Page) {
     heading: main.getByRole('heading', { level: 1 }),
     trackingHeading: (trackingNumber: string) => main.getByRole('heading', { level: 1, name: trackingNumber, exact: true }),
     dateLine: main.getByText(/ · Cash on Delivery$/),
-    /** The Order's status chip beside the h1 (Ticket 35's refund chip sits below the products and is not matched). */
-    chip: main.locator('.row-between:has(h1) > .chip'),
+    /**
+     * The Order's status chip beside the h1, direct or inside Ticket 38's action row (Ticket 35's refund chip sits below
+     * the products and is not matched).
+     */
+    chip: main.locator('.row-between:has(h1) .chip'),
     lines: main.locator('.line-item'),
     line: (name: string) => main.locator('.line-item').filter({ hasText: name }),
     totals: main.locator('.totals'),
