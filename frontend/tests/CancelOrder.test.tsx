@@ -237,6 +237,17 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
     expect(statuses(view).filter(Boolean)).toEqual(['Order cancelled.']);
   });
 
+  it('puts the SELF_SERVICE button in the header row and the outcome notice below it', async () => {
+    serve({ '/api/guest-orders/current': () => Response.json(guest), '/api/guest-orders/current/cancel': () => Response.json(guestCancelled) });
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    expect(requiredElement(view, '.row-between > .row').contains(pageAction(view))).toBe(true);
+    await click(pageAction(view));
+    await click(named(dialog(view), 'Cancel order'));
+    const notice = requiredElement(view, '[role="status"]');
+    expect(notice.textContent).toBe('Order cancelled.');
+    expect(requiredElement(view, '.row-between').contains(notice)).toBe(false);
+  });
+
   it('returns to the track form when the cancel answers 401', async () => {
     serve({ '/api/guest-orders/current': () => Response.json(guest), '/api/guest-orders/current/cancel': () => apiErrorResponse(401, 'AUTHENTICATION_REQUIRED') });
     const view = await renderWithSession(createElement(TrackedOrderView));

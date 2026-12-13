@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expectFieldError } from './accountRecoverySupport';
 import { expect, tabTo } from './catalogSupport';
 import { expectTargets, horizontalOverflow } from './cartSupport';
+import { cutoffUi } from './cancellationSupport';
 import { checkoutUi, fillRecipient, placementResponseWhere, syntheticRecipient } from './checkoutSupport';
 import {
   fulfillSendOutcome, guestEmailCopy, guestEmailRoutes, guestEmailSettingsUi, isPasswordEmailRequest, openGuestCheckout,
@@ -109,7 +110,14 @@ for (const width of [375, 1280] as const) {
               await expect(settings.checkbox).toBeChecked();
               await expect(settings.save).toBeEnabled();
               await expectTargets([settings.save]);
-              if (width === 1280) await expect(settings.save, 'Save is in the first view').toBeInViewport();
+              if (width === 1280) {
+                // Ticket 38 puts the cutoff card and its Change history first (implementation plan §10.1), which moves
+                // this card below the 800 px first view: Save cutoff is the first view's primary action, and this
+                // card's checkbox and Save still fit in one view.
+                await expect(cutoffUi(staff).save, 'the first card\'s Save is in the first view').toBeInViewport();
+                await settings.save.scrollIntoViewIfNeeded();
+                await expect(settings.checkbox, 'the checkbox and Save fit in one view').toBeInViewport();
+              }
               await tabTo(staff, settings.save);
               expect(await hasFocusRing(settings.save), 'Save shows the focus ring').toBe(true);
               await staff.keyboard.press('Enter');

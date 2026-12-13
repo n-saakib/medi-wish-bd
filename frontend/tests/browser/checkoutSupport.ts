@@ -11,6 +11,7 @@ import { assertAwayFromDhakaMidnight, discountApi, discountDraft } from './disco
 import { ProfileApi, syntheticFullName, syntheticMobile } from './profileSupport';
 import { copyText, escaped, word } from './searchSupport';
 import { taka } from './storefrontSupport';
+import type { CustomerOrderStatus } from './orderHistorySupport';
 import type { Customer } from './support';
 import { apiUrl, checkedTarget, illustrativeDeliveryFee, psql } from './testApi';
 
@@ -140,7 +141,8 @@ export type PlacementBody = {
 export type OrderSummary = { items: string; saving: string; deliveryFee: string; total: string };
 export type PlacedOrder = {
   trackingNumber: string;
-  status: 'PLACED';
+  /** `PLACED` on a new Order; a replay answers the stored status (Ticket 38 D18). */
+  status: CustomerOrderStatus;
   paymentMethod: 'COD';
   placedAt: string;
   summary: OrderSummary;
@@ -151,8 +153,11 @@ const placementAnswerKeys = ['order', 'replayed'];
 const placedOrderKeys = ['paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber'];
 const orderSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
 
-/** What a placement check expects: the status, the route, and on a guest `201` optionally the Ticket 32 flag's value. */
-export type PlacementExpectation = { status: 200 | 201; guest: boolean; passwordEmail?: boolean };
+/**
+ * What a placement check expects: the status, the route, on a guest `201` optionally the Ticket 32 flag's value, and the
+ * Order status (default `PLACED`; a `200` replay answers the stored status, Ticket 38 D18).
+ */
+export type PlacementExpectation = { status: 200 | 201; guest: boolean; passwordEmail?: boolean; orderStatus?: CustomerOrderStatus };
 
 /**
  * Asserts a success body of plan §4.3 and returns it typed: `201` new (`replayed: false`) or `200` replay
@@ -175,7 +180,7 @@ export function expectPlacementBody(body: unknown, options: PlacementExpectation
   const order = answer.order;
   expect(Object.keys(order).sort(), 'order keys').toEqual(placedOrderKeys);
   expect(trackingNumberPattern.test(order.trackingNumber), 'trackingNumber format').toBe(true);
-  expect(order.status).toBe('PLACED');
+  expect(order.status, 'the Order status').toBe(options.status === 201 ? 'PLACED' : options.orderStatus ?? 'PLACED');
   expect(order.paymentMethod).toBe('COD');
   expect(Number.isNaN(Date.parse(order.placedAt)), 'placedAt is an instant').toBe(false);
   expect(Object.keys(order.summary).sort(), 'summary keys').toEqual(orderSummaryKeys);
@@ -209,7 +214,9 @@ export async function expectPlacementResponse(response: AnyResponse,
   for (const [index, value] of (options.absent ?? []).entries()) {
     expect(text.includes(value), `request value ${index} is not in the response`).toBe(false);
   }
-  return expectPlacementBody(JSON.parse(text), { status: options.status, guest: options.guest, passwordEmail: options.passwordEmail });
+  return expectPlacementBody(JSON.parse(text), {
+    status: options.status, guest: options.guest, passwordEmail: options.passwordEmail, orderStatus: options.orderStatus,
+  });
 }
 
 /**

@@ -47,7 +47,10 @@ async function expectNoOverflow(page: Page, what: string): Promise<void> {
   expect(await horizontalOverflow(page), `${what} has no horizontal overflow`).toBe(0);
 }
 
-/** Keyboard cancel on an open customer or guest view: Escape first (nothing sent), then Enter on the dialog's confirm. */
+/**
+ * Keyboard cancel on an open customer or guest view: the X button and then Escape each close the dialog (nothing sent,
+ * focus back on **Cancel order**), then Enter on the dialog's confirm.
+ */
 async function keyboardCancel(page: Page, ui: CancelUi, accent: string, sentCount: () => number): Promise<void> {
   await tabTo(page, ui.action);
   expect(await outlineColour(ui.action), 'amber focus ring on Cancel order').toBe(accent);
@@ -56,9 +59,17 @@ async function keyboardCancel(page: Page, ui: CancelUi, accent: string, sentCoun
   await expect(ui.dialogHeading).toBeVisible();
   await expect(ui.dialog, 'the dialog is labelled by its title').toHaveAccessibleName(/\S/);
   await expect(ui.keep, 'Keep order has the initial focus').toBeFocused();
-  await expectTargets([ui.keep, ui.confirm]);
+  await expectTargets([ui.keep, ui.close, ui.confirm]);
   await expectNoOverflow(page, 'the cancel dialog');
   await expectFocusTrapped(page, ui.dialog);
+  await tabTo(page, ui.close, 10);
+  await page.keyboard.press('Enter');
+  await expect(ui.dialog).toBeHidden();
+  await expect(ui.action, 'the X button returns focus to Cancel order').toBeFocused();
+  expect(sentCount(), 'the X button sends nothing').toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(ui.dialogHeading).toBeVisible();
+  await expect(ui.keep, 'Keep order has the initial focus again').toBeFocused();
   await page.keyboard.press('Escape');
   await expect(ui.dialog).toBeHidden();
   await expect(ui.action, 'focus returns to Cancel order').toBeFocused();
@@ -86,7 +97,8 @@ test.describe('E2E-38-21 keyboard, labels and layouts', () => {
       const s = await readyOrder(mod.session, await plainOrder(api, k, products), d1);
       const g = await guestReviewOrder(playwright, 'plain', products);
       await page.setViewportSize({ width: 375, height: 812 });
-      const accent = await accentColour(page);
+      // Read from the site's stylesheet once a page has loaded; a blank page has no `--accent`.
+      let accent = '';
       const customerCalls = recordPage(page);
       const guest = await browser.newContext({ baseURL: frontendUrl, viewport: { width: 375, height: 812 } });
       const m = await staffContext(browser, 'moderator');
@@ -94,6 +106,8 @@ test.describe('E2E-38-21 keyboard, labels and layouts', () => {
       try {
         await test.step('375 px: the support state of a Ready Order has no overflow', async () => {
           await signInWithCart(page, k);
+          accent = await accentColour(page);
+          expect(accent, 'the accent colour is read from the site').not.toBe('rgb(0, 0, 0)');
           await openCustomerOrder(page, ready, 'SUPPORT');
           await expect(cancelUi(page).support).toBeVisible();
           await expectNoOverflow(page, 'Order details with the support line');

@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { isUnknownOutcome } from '../lib/checkout';
@@ -43,10 +43,19 @@ export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOr
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const flight = useRef(false);
   const actionButton = useRef<HTMLButtonElement>(null);
+  /** Where focus goes once the dialog has closed: while a modal is open the rest of the page is inert and cannot take it. */
+  const focusAfterClose = useRef<'action' | 'heading' | null>(null);
 
   function keep() {
+    focusAfterClose.current = 'action';
     setOpen(false);
-    actionButton.current?.focus();
+  }
+
+  function dialogClosed() {
+    const target = focusAfterClose.current;
+    focusAfterClose.current = null;
+    if (target === 'action') actionButton.current?.focus();
+    else if (target === 'heading') focusHeading();
   }
 
   /** What a failed send leaves to say; the reload decides it for a `409` or a lost answer. */
@@ -76,14 +85,12 @@ export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOr
       outcome = await recover(reason);
     }
     flight.current = false;
+    focusAfterClose.current = outcome.order && outcome.notice === 'cancelled' ? 'heading' : null;
     setBusy(false);
     setOpen(false);
     if (outcome.order !== undefined) onOrder(outcome.order);
     setFailure(outcome.failure ?? null);
-    if (outcome.order && outcome.notice) {
-      setNotice(outcome.notice);
-      if (outcome.notice === 'cancelled') focusHeading();
-    }
+    if (outcome.order && outcome.notice) setNotice(outcome.notice);
   }
 
   const action = option === 'SELF_SERVICE'
@@ -99,21 +106,30 @@ export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOr
   </>;
   return <>
     {children({ action, notices })}
-    {open && <CancelDialog busy={busy} onKeep={keep} onConfirm={() => void confirm()} />}
+    {open && <CancelDialog busy={busy} onKeep={keep} onConfirm={() => void confirm()} onClosed={dialogClosed} />}
   </>;
 }
 
-/** The confirmation: **Keep order** has the initial focus, and Escape keeps the Order unless a cancel is in flight. */
-function CancelDialog({ busy, onKeep, onConfirm }: { busy: boolean; onKeep: () => void; onConfirm: () => void }) {
+/**
+ * The confirmation: **Keep order** has the initial focus, and Escape keeps the Order unless a cancel is in flight.
+ * `onClosed` runs after the modal has closed on unmount, so the page can take focus again.
+ */
+function CancelDialog({ busy, onKeep, onConfirm, onClosed }: {
+  busy: boolean; onKeep: () => void; onConfirm: () => void; onClosed: () => void;
+}) {
   const t = useTranslations('orders');
   const id = useId();
   const element = useRef<HTMLDialogElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
+  const closed = useEffectEvent(onClosed);
   useEffect(() => {
     const dialog = element.current;
     if (dialog && !dialog.open) dialog.showModal();
     keepButton.current?.focus();
-    return () => { if (dialog?.open) dialog.close(); };
+    return () => {
+      if (dialog?.open) dialog.close();
+      closed();
+    };
   }, []);
   return <dialog ref={element} className="discount-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`}
     onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); if (!busy) onKeep(); }}

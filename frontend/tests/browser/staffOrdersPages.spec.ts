@@ -477,7 +477,8 @@ test.describe('E2E-34-05 status, review and payment stay separate', () => {
       // controls stay absent.
       const laterControls = detail.main
         .getByRole('button', { name: /dispatch|ready|deliver|assign|cancel|revis|collect/i })
-        .filter({ hasNotText: /^\s*(Mark ready for delivery|Change delivery person)\s*$/ })
+        // Delivered since: Ticket 40's dispatch controls and Ticket 38's support Cancel order.
+        .filter({ hasNotText: /^\s*(Mark ready for delivery|Change delivery person|Cancel order)\s*$/ })
         .or(detail.main.getByRole('link', { name: /dispatch|ready|deliver|assign|cancel|revis|approve|collect/i }));
       try {
         await test.step('queue rows: A1 reads Review pending beside Placed; G1 reads Not needed', async () => {

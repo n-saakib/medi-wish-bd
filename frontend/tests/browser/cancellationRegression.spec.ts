@@ -16,7 +16,7 @@ import {
   confirmOrder, deliveryPerson, deliveryUi, openDispatchDetail, pickUpInPage, readyOrder, settledGoto, userContext,
 } from './dispatchSupport';
 import { regenerateFresh } from './guestPasswordSupport';
-import { expectAccessNotice, guestTrackingRoutes, trackOrder } from './guestTrackingSupport';
+import { credentialVersion, expectAccessNotice, guestTrackingRoutes, trackOrder } from './guestTrackingSupport';
 import { guestReviewOrder, plainOrder, seedReviewProducts, type FixtureOrder } from './manualReviewSupport';
 import { detailUi, expectSame, holdsAny } from './orderHistorySupport';
 import { encodedForms, ProfileApi } from './profileSupport';
@@ -386,7 +386,7 @@ test.describe('E2E-38-15 guest access ends before a cancel', () => {
           await trackOrder(page, g1.trackingNumber, g1.password);
           await expectCancelState(page, 'SELF_SERVICE');
         });
-        const { password } = await regenerateFresh(mod.session, g1.orderId, orderVersion(g1.trackingNumber));
+        const { password } = await regenerateFresh(mod.session, g1.orderId, credentialVersion(g1.trackingNumber));
         const version = orderVersion(g1.trackingNumber);
         const events = statusEvents(g1.trackingNumber);
 

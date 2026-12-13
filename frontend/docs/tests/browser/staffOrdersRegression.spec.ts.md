@@ -10,7 +10,7 @@ Ticket 34 T6 regression, security and recovery specs against the real jar, Postg
 - **E2E-34-13** (`@recovery`, `@cross-26-34`): a double click sends one confirm; a lost answer reloads and shows "Your confirmation went through."; detail reads are counted by answer, leaving out a `401` the session client refreshes and resends; a failed send offers **Try again**, which confirms once.
 - **E2E-34-14** (`@security`): Tracking Numbers, recipients, contacts and passwords stay out of URLs, titles, storage, console and the API log slice (positive control: the sign-out's correlated status line); the staff pages are `no-store`.
 - **E2E-34-15** (`@outage`, `@recovery`): failed queue and detail loads offer **Try again**; reloads show new and confirmed Orders; after the Admin confirms A, the queue is walked back to the page A was shown on and A is gone from it.
-- **E2E-34-16** (`@recovery`, `@cross-25-34`): a lost placement answer, a staff confirmation, then the placement replay answers `200` with the same Order and it stays Confirmed with no new event.
+- **E2E-34-16** (`@recovery`, `@cross-25-34`): a lost placement answer, a staff confirmation, then the placement replay answers `200` with the same Order and its stored status `CONFIRMED` (Ticket 38 D18) and it stays Confirmed with no new event.
 - **E2E-34-22** (`@regression`, `@cross-30-34`): a guest Order confirmed by a Moderator is tracked at `/track`; the answer and the chip show Confirmed and no staff username appears.
 
 Tags: `@t34`, `@t34-T6` plus the tags above. Written test-first on 2026-12-08: each test fails at its first positive control.

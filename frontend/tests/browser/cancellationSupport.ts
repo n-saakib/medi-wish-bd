@@ -99,7 +99,7 @@ export const cancellationCopyKeys = {
     'cutoff.colWhen', 'cutoff.colOld', 'cutoff.colNew', 'cutoff.colAdmin', 'cutoff.noChanges',
   ],
   orders: [
-    'cancel.action', 'cancel.dialogTitle', 'cancel.dialogBody', 'cancel.keep', 'cancel.confirm', 'cancel.support',
+    'cancel.action', 'cancel.dialogTitle', 'cancel.dialogBody', 'cancel.keep', 'cancel.close', 'cancel.confirm', 'cancel.support',
     'cancel.cancelled', 'cancel.changed',
   ],
   staffOrders: [
@@ -166,6 +166,8 @@ export const cancelCopy = {
   get dialogTitle() { return ordersText()('cancel.dialogTitle'); },
   get dialogBody() { return ordersText()('cancel.dialogBody'); },
   get keep() { return ordersText()('cancel.keep'); },
+  /** The dialog's X button name (`orders.cancel.close`). */
+  get close() { return ordersText()('cancel.close'); },
   get confirm() { return ordersText()('cancel.confirm'); },
   get support() { return ordersText()('cancel.support'); },
   get cancelled() { return ordersText()('cancel.cancelled'); },
@@ -482,6 +484,8 @@ export function cancelUi(page: Page) {
     dialogHeading: dialog.getByRole('heading', { name: cancelCopy.dialogTitle, exact: true }),
     dialogBody: dialog.getByText(exactly(cancelCopy.dialogBody)),
     keep: dialog.getByRole('button', { name: cancelCopy.keep, exact: true }),
+    /** The X button: closes like **Keep order**. */
+    close: dialog.getByRole('button', { name: cancelCopy.close, exact: true }),
     confirm: dialog.getByRole('button', { name: cancelCopy.confirm, exact: true }),
     /** The owner-pending support line: matched by its `en.json` text, never by a phone number. */
     support: main.getByText(exactly(cancelCopy.support)),
@@ -579,7 +583,8 @@ export function cutoffUi(page: Page) {
     radio,
     radios: card.getByRole('radio'),
     /** The Default chip inside the option label of `value` (the radio sits in its label, as the design). */
-    defaultChipOf: (value: Cutoff) => card.locator('label').filter({ has: radio(value) })
+    defaultChipOf: (value: Cutoff) => card.locator('label')
+      .filter({ has: page.getByRole('radio', { name: startsWith(cutoffCopy.option(value)) }) })
       .locator('.chip').filter({ hasText: exactly(cutoffCopy.defaultChip) }),
     defaultChips: card.locator('.chip').filter({ hasText: exactly(cutoffCopy.defaultChip) }),
     hint: card.getByText(exactly(cutoffCopy.hint)),
@@ -689,7 +694,7 @@ export async function reloadGuestView(page: Page): Promise<Response> {
 }
 
 /**
- * A guest's own request context holding the `MW_GUEST_ORDER` grant of `order` (a `200` lookup with its password) and
+ * A guest's own request context holding the `MW_GUEST_ORDER` grant of `order` (a `204` lookup with its password) and
  * the CSRF cookie. The caller disposes it.
  */
 export async function guestSession(playwright: { request: APIRequest }, order: { trackingNumber: string; password: string }):
@@ -697,7 +702,7 @@ export async function guestSession(playwright: { request: APIRequest }, order: {
   const http = await playwright.request.newContext({ baseURL: apiUrl });
   try {
     const looked = await trackingApi(http).lookup({ trackingNumber: order.trackingNumber, password: order.password });
-    expect(looked.status(), 'the guest lookup').toBe(200);
+    expect(looked.status(), 'the guest lookup').toBe(204);
     return http;
   } catch (error) {
     await http.dispose();

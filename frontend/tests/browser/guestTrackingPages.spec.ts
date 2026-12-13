@@ -5,6 +5,7 @@ import {
   checkoutUi, expectPlacementResponse, fillRecipient, openCheckoutByLink, placeGuestOrderThroughApi, placementResponseWhere,
   ready, secretForms, seedDiscountedProduct, storedOrders, syntheticRecipient,
 } from './checkoutSupport';
+import { cancelUi } from './cancellationSupport';
 import { expectTracker } from './deliveryOutcomeSupport';
 import { allDiscounts, discountApi } from './discountSupport';
 import {
@@ -201,10 +202,12 @@ test.describe('E2E-30-02 accepted snapshot', () => {
         await expect(ui.placedTime).toHaveAttribute('datetime', g.placedAt);
       });
 
-      await test.step('the view offers only Track another order and the read-only Ticket 41 tracker: no Cancel, refund, payment or saving row', async () => {
-        await expect(ui.main.getByRole('button'), 'one button on the view').toHaveCount(1);
+      await test.step('the view offers only Track another order, Ticket 38\'s Cancel order and the read-only Ticket 41 tracker: no refund, payment or saving row', async () => {
+        // A Placed Order under the default cutoff is SELF_SERVICE (Ticket 38), so Cancel order joins Track another order.
+        await expect(ui.main.getByRole('button'), 'two buttons on the view').toHaveCount(2);
         await expect(ui.trackAnother).toBeVisible();
-        await expect(ui.main).not.toContainText(/cancel|refund|payment|originally ৳/i);
+        await expect(cancelUi(page).action).toBeVisible();
+        await expect(ui.main).not.toContainText(/refund|payment|originally ৳/i);
         await expectTracker(page, stored.status as CustomerOrderStatus);
         await expect(ui.myOrders, 'no My orders link on the tracked view').toHaveCount(0);
         expectSame(orderSnapshot([g.trackingNumber])[0].lines, stored.lines, 'the stored lines are unchanged');

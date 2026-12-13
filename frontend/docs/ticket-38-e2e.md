@@ -32,3 +32,17 @@ The cutoff is global: every test that changes it runs inside `withCutoff`, which
 ## Verification
 
 Written test-first on 2026-12-13. `npx tsc --noEmit` and `npx eslint tests --max-warnings 0` are clean. The edited support unit tests pass (with `TEST_DB_HOST`/`TEST_DB_PORT`); `cancellationSupport.test.ts` fails its copy-key case until the implementation adds the `en.json` keys. No Playwright or Node integration run yet: the specs fail at their first positive control until the feature lands.
+
+### Run 2026-12-13 (revision `86ec44fb` plus the uncommitted fixes below; jar built 12:54 at that revision)
+
+Native Windows, Node 24.21.0, `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55433`, ports 18115/3115 (no shift). The Playwright web server used a `npx next build --webpack` build (Turbopack panics on the worktree's `node_modules` symlink) with a temporary `npm run start`-only `webServer.command`, reverted afterwards.
+
+- `npx vitest run --project unit`: 119 files, 3234 tests pass. `npx tsc --noEmit` and `npm run lint` clean.
+- N-38-01 under `startTestApi` (`vitest --project integration tests/cancellation.integration.test.ts -t N-38-01 && npm run probe`): 2 pass; probe `{"liveness":"up","readiness":"up"}`.
+- `npx playwright test --grep "@t38|@t30|@t32|@t33|@t34|@t37|@t40|@t41|@t52|@cross-\d+-38|@cross-38-\d+"` (chrome and msedge, 298 tests): 251 passed, 37 skipped (Chrome-only API specs on Edge, demos without `MEDI_WISH_DEMO_DIR`), 10 failed (5 cases × 2 browsers, fixed below); the fixed cases then passed on both browsers (12 passed). E2E-32-02 passed on Chrome in this run (the known dev failure did not reproduce).
+
+Fixes:
+
+- **Product, `src/orders/CancelOrder.tsx`:** Close (X), **Keep order** and Escape focused **Cancel order** while the modal was still open, so the inert page dropped the focus (E2E-38-21 on both browsers). Focus now moves after the dialog unmounts and closes (button, or the heading after a cancel).
+- **Ticket 38 specs:** E2E-38-21 read the accent colour on a blank page (now after sign-in) and gained the X-button keyboard step; `cancelUi.close`; `guestSession` expects the lookup's `204`; `cutoffUi.defaultChipOf` used a page-rooted `has` locator; E2E-38-15 regenerated with the Order version instead of the guest credential version.
+- **Cross-story specs changed by accepted Ticket 38 behaviour:** E2E-33-03 and E2E-30-02 now expect **Cancel order** on a Placed Order; E2E-34-05 leaves the staff **Cancel order** out of its later-ticket controls; E2E-34-16 expects the replay's stored `CONFIRMED` status (D18; `expectPlacementBody` gained `orderStatus`); E2E-32-21 at 1280 px: the cutoff card now comes first (§10.1), so the guest card's **Save** sits below the 800 px first view, and the check is that **Save cutoff** is in the first view and the guest checkbox and **Save** fit in one view (owner to confirm).

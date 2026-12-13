@@ -12,3 +12,5 @@ Ticket 34 T5 page specs against the real jar, PostgreSQL and the built Next serv
 Tags: `@t34`, `@t34-T5` plus the cross tags above. Written test-first on 2026-12-08: each test fails at its first positive control (`/staff` has no **Orders** link; the routes answer `404`).
 
 Ticket 40 (2026-12-09): E2E-34-05's later-ticket control check also leaves out **Mark ready for delivery** and **Change delivery person** (owned by E2E-40-01 and E2E-40-04).
+
+Ticket 38 (2026-12-13): it also leaves out the staff support **Cancel order** (owned by E2E-38-04).

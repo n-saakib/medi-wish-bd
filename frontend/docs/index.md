@@ -665,6 +665,7 @@ E2E test plan for the optional immediate guest password email (Admin option on `
 | --- | --- |
 | `docs/ticket-32-e2e.md` | [ticket-32-e2e.md](ticket-32-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/guestPasswordEmailPages.spec.ts` | [tests/browser/guestPasswordEmailPages.spec.ts](tests/browser/guestPasswordEmailPages.spec.ts.md) — E2E-32-01, 02, 04, 05 |
+| `tests/browser/guestPasswordEmailA11y.spec.ts` | [tests/browser/guestPasswordEmailA11y.spec.ts](tests/browser/guestPasswordEmailA11y.spec.ts.md) — E2E-32-21 keyboard, labels and layouts |
 
 ## Ticket 34 staff Order review acceptance tests
 
