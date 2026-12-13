@@ -310,22 +310,20 @@ export function expectCustomerPayment(payment: unknown, expected: CustomerPaymen
   return view;
 }
 
-/** `expectOrderDetail` for an account detail whose `payment` (A6) is checked by `expectCustomerPayment`. */
+/** `expectOrderDetail` (whose keys include `payment`) for an account detail; `payment` (A6) is checked by `expectCustomerPayment`. */
 export function expectCustomerDetail(body: unknown, stored: ReturnType<typeof storedOrderOf>,
   options: { id: string; placedAt: string }, payment: CustomerPaymentExpectation): CustomerPayment {
   expect(isObject(body), 'the detail is a JSON object').toBe(true);
-  const { payment: actual, ...rest } = body as Record<string, unknown>;
-  expectOrderDetail(rest, stored, options);
-  return expectCustomerPayment(actual, payment);
+  expectOrderDetail(body, stored, options);
+  return expectCustomerPayment((body as Record<string, unknown>).payment, payment);
 }
 
 /** `expectTrackedOrder` for a guest `current` body whose `payment` is checked by `expectCustomerPayment`. */
 export function expectTrackedDetail(body: unknown, stored: ReturnType<typeof storedOrderOf>,
   options: { placedAt: string }, payment: CustomerPaymentExpectation): CustomerPayment {
   expect(isObject(body), 'the tracked Order is a JSON object').toBe(true);
-  const { payment: actual, ...rest } = body as Record<string, unknown>;
-  expectTrackedOrder(rest, stored, options);
-  return expectCustomerPayment(actual, payment);
+  expectTrackedOrder(body, stored, options);
+  return expectCustomerPayment((body as Record<string, unknown>).payment, payment);
 }
 
 /** A `200` customer answer: `no-store`, a correlated `X-Request-ID` and no cookie; returns the parsed body. */

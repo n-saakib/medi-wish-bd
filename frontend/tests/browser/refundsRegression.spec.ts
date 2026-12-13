@@ -198,7 +198,7 @@ test.describe('E2E-35-11 wrong owners, wrong roles and revoked credentials', () 
       }));
       const before = untouched(a.trackingNumber);
       const m2Id = (await findUser(owner.session, m2.user.username)).id;
-      const lPage = await userContext(browser, l, null);
+      const lPage = await userContext(browser, l);
       try {
         await test.step('(1) L opens A: the same not-found view as a random id; L\'s submit answers the same 404 and creates nothing', async () => {
           const missing = detailResponseWhere(lPage.page);
@@ -251,6 +251,7 @@ test.describe('E2E-35-11 wrong owners, wrong roles and revoked credentials', () 
               visitor.page.on('request', (request) => {
                 if (new URL(request.url()).pathname.startsWith(staffOrderRoutes.queue)) staffCalls.push(request.method());
               });
+              await expect(visitor.page, `${who} is signed in`).not.toHaveURL(/\/sign-in/);
               await visitor.page.goto(staffOrderRoutes.queuePage);
               await expect(visitor.page, `${who} is sent to the account page`).toHaveURL('/account');
               expect(staffCalls, `no staff request for ${who}`).toEqual([]);
@@ -274,7 +275,7 @@ test.describe('E2E-35-11 wrong owners, wrong roles and revoked credentials', () 
             await trackWithRefund(page, g, { paid: gCollected.amount, canRequestRefund: true });
             await ui.open();
             await ui.type(syntheticRefundReason());
-            await regenerateFresh(m2.session, g.orderId, orderVersion(g.trackingNumber));
+            await regenerateFresh(m2.session, g.orderId, 1);
             const statuses: number[] = [];
             page.on('response', (response) => {
               if (isRefundSubmitRequest(new URL(response.url()), response.request().method())) statuses.push(response.status());
