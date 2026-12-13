@@ -17,9 +17,7 @@ import { grantRole, testSchemaVariable } from './browser/testApi';
 // the money are unchanged and `orders.version` grew by exactly 2; a collected guest Order is requested through tracking and
 // the same submit without the CSRF header is the 403; recording excess cash opens an excess request and a void withdraws it.
 // Failures name the step and never print amounts, reasons, Tracking Numbers or passwords.
-// Written test-first on 2026-12-13: until the refund routes exist, the anonymous POST is refused by CSRF with 403 before any
-// route, so the 401 (the positive control) fails, and the harness cases fail at the first submit (404).
-// Plain fetch, not a client module: `src/lib` has no refund client.
+// Plain fetch, so the test pins the wire shapes independently of the `src/lib` refund clients.
 
 const ordersPath = '/api/staff/orders';
 const confirmPath = (id: string) => `${ordersPath}/${id}/confirm`;
