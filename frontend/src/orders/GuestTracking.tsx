@@ -6,11 +6,19 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
-  type LookupOutcome, type TrackedOrderResult,
+  requestTrackedRefund, type LookupOutcome, type TrackedOrderResult,
 } from '../lib/guestTracking';
+import type { TrackedOrder } from '../lib/orders';
 import { csrfToken } from '../lib/session';
 import { Alert } from '../shell/Alert';
 import { OrderSnapshot } from './OrderDetail';
+import { RefundPanel, type RefundGateway } from './RefundPanel';
+
+/** The tracked Order's refund calls: the submit carries the CSRF token, and both end on a lost access cookie (`401`). */
+const refundGateway: RefundGateway<TrackedOrder> = {
+  submit: async (reason) => requestTrackedRefund(await csrfToken(), reason),
+  reload: () => loadTrackedOrder(),
+};
 
 /** Whether the component is still mounted, so an answer that arrives after the user left does not navigate. */
 function useMounted() {
@@ -172,7 +180,9 @@ export function TrackedOrderView() {
     </div> : <p role="status" className="muted">{t('loading')}</p>}
   </div>;
   return <div className="narrow stack">
-    <OrderSnapshot order={result.order} focusHeading />
+    <OrderSnapshot order={result.order} focusHeading refund={<RefundPanel payment={result.order.payment}
+      gateway={refundGateway} onOrder={(order) => setResult({ kind: 'found', order })}
+      onGone={() => setResult({ kind: 'noAccess' })} />} />
     {endFailed && <Alert tone="danger" focusOnShow>{t('unavailable')}</Alert>}
     <div>
       <button type="button" className="btn btn-secondary" disabled={ending} onClick={() => void trackAnother()}>

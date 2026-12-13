@@ -2,16 +2,20 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
-import { loadOrderDetail, orderStatusChipClass, type OrderDetailResult, type TrackedOrder } from '../lib/orders';
+import {
+  loadOrderDetail, orderStatusChipClass, requestRefund, type OrderDetail as OrderDetailData, type OrderDetailResult,
+  type TrackedOrder,
+} from '../lib/orders';
 import { Alert } from '../shell/Alert';
 import { OrderProgress } from './OrderProgress';
+import { RefundPanel, type RefundGateway } from './RefundPanel';
 
 /**
  * `/account/orders/{orderId}`: one of the account's Orders from its stored snapshot. The view is keyed by session and
@@ -46,6 +50,10 @@ function OrderView({ orderId }: { orderId: string }) {
 
   // The back link is the first node of the loading, failed and found views, so it stays mounted between them and
   // **Try again** can move focus to it before its own button unmounts.
+  const gateway: RefundGateway<OrderDetailData> = {
+    submit: async (reason) => ({ kind: 'found', order: await requestRefund({ authenticatedFetch }, orderId, reason) }),
+    reload: () => loadOrderDetail({ authenticatedFetch }, orderId),
+  };
   const back = <Link ref={backLink} className="orders-link" href="/account/orders">{t('backToOrders')}</Link>;
   function retry() {
     backLink.current?.focus();
@@ -61,7 +69,8 @@ function OrderView({ orderId }: { orderId: string }) {
     </div> : <p role="status" className="muted">{t('loadingDetail')}</p>}
   </>;
   if (result.kind === 'notFound') return <NotFound>{back}</NotFound>;
-  return <>{back}<OrderSnapshot order={result.order} /></>;
+  return <>{back}<OrderSnapshot order={result.order} refund={<RefundPanel payment={result.order.payment} gateway={gateway}
+    onOrder={(order) => setResult({ kind: 'found', order })} onGone={() => setResult({ kind: 'notFound' })} />} /></>;
 }
 
 function NotFound({ children }: { children: React.ReactNode }) {
@@ -78,9 +87,11 @@ function NotFound({ children }: { children: React.ReactNode }) {
 /**
  * One Order's stored snapshot: the Tracking Number heading, status, the progress tracker (Ticket 41), lines, totals and, behind a disclosure, delivery and
  * history. Shared by the account details and the guest tracked view (Ticket 30 D16); `focusHeading` focuses the h1 on
- * arrival.
+ * arrival. Ticket 35 adds the Paid row under Total (only once cash is recorded) and the `refund` block below the products.
  */
-export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedOrder; focusHeading?: boolean }) {
+export function OrderSnapshot({ order, focusHeading = false, refund }: {
+  order: TrackedOrder; focusHeading?: boolean; refund?: ReactNode;
+}) {
   const t = useTranslations('orders');
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (focusHeading) heading.current?.focus(); }, [focusHeading]);
@@ -110,8 +121,10 @@ export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedO
       <div className="card-foot totals">
         <div><span>{t('delivery')}</span><span>{taka(order.summary.deliveryFee)}</span></div>
         <div className="grand"><span>{t('total')}</span><span>{taka(order.summary.total)}</span></div>
+        {order.payment.paid !== null && <div><span>{t('paid')}</span><span>{taka(order.payment.paid)}</span></div>}
       </div>
     </section>
+    {refund}
     <details className="card card-pad order-more">
       <summary className="strong">{t('deliveryAndHistory')}</summary>
       <p className="small mt-16">
