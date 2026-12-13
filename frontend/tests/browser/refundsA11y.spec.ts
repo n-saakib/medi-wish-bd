@@ -13,7 +13,7 @@ import {
   showRefundRow, staffRefundUi, submitResponseWhere, syntheticDecisionReason, syntheticRefundReason, trackWithRefund,
 } from './refundSupport';
 import {
-  expectStaffDetailResponse, orderVersion, queueUi, staffDetailResponseWhere, staffOrderRoutes, staffOrdersCopy, storedOrderOf,
+  expectStaffDetailResponse, orderVersion, queueUi, staffDetailResponseWhere, staffOrderRoutes, storedOrderOf,
 } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
 import { frontendUrl } from './testApi';
@@ -93,7 +93,10 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
         await tabTo(m.page, queue.tab('REFUNDS'), 120);
         expect(await outlineColour(queue.tab('REFUNDS')), 'amber focus ring on Refunds').toBe(accent);
         await queue.load(() => m.page.keyboard.press('Enter'));
-        await expect(queue.caption).toHaveText(staffOrdersCopy.caption.REFUNDS);
+        // The caption is worded by the implementer (impl plan 8.3 gives none): present and not blank.
+        await expect(queue.caption).toHaveText(/\S/);
+        await expectTargets([queue.tab('REFUNDS')]);
+        await expectNoOverflow(m.page, 'the Refunds tab');
         const hit = await findRefund(mSession, trackingNumber);
         expect(hit, 'the Order is under Refunds (API)').not.toBeNull();
         for (let page = 0; page < hit!.pageIndex; page += 1) {
@@ -154,8 +157,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
         await test.step('375 px keyboard: M reaches Refunds, the row and Review refund; the dialog is labelled and traps focus', async () => {
           await openFromTab(r0.trackingNumber, r0.orderId);
           await expect(refund.reviewButton).toBeVisible();
-          await expectNoOverflow(m.page, 'the Refunds tab and the staff detail');
-          await expectTargets([queue.tab('REFUNDS')]);
+          await expectNoOverflow(m.page, 'the staff detail');
           await tabTo(m.page, refund.reviewButton, 160);
           expect(await outlineColour(refund.reviewButton), 'amber focus ring on Review refund').toBe(accent);
           await expectTargets([refund.reviewButton]);
@@ -172,7 +174,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           await tabTo(m.page, refund.approveRadio, 12);
           await m.page.keyboard.press('Space');
           await expect(refund.approveRadio).toBeChecked();
-          await expect(refund.primary).toHaveText(/^Approve$/);
+          await expect(refund.primary).toHaveText(/^Approve\b/);
           await expect(refund.amount, 'the amount shows for Approve').toBeVisible();
           await expect(refund.amount, 'a customer request has no prefilled amount').toHaveValue('');
           await expect(refund.primary, 'Approve is disabled until an amount is typed').toBeDisabled();
@@ -184,7 +186,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           await expect(refund.amount, 'a rejection has no amount').toHaveCount(0);
           await m.page.keyboard.press('ArrowUp');
           await expect(refund.approveRadio, 'ArrowUp moves it back').toBeChecked();
-          await expect(refund.primary).toHaveText(/^Approve$/);
+          await expect(refund.primary).toHaveText(/^Approve\b/);
         });
 
         await test.step('375 px keyboard: an empty reason is an alert; Escape returns focus to Review refund and sends nothing', async () => {
@@ -266,10 +268,19 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           await expect(refund.hint(refundCopy.upTo('0.00'))).toBeVisible();
           await expect(refund.dialog.getByText(/Rejecting opens a separate request/), 'no floor, no excess request').toHaveCount(0);
           await refund.rejectRadio.check();
-          await refund.reason.fill(syntheticDecisionReason());
+          const cap0Reason = syntheticDecisionReason();
+          await refund.reason.fill(cap0Reason);
           await expect(refund.primary).toBeEnabled();
-          await refund.closeButton.click();
-          await expect(refund.dialog).toBeHidden();
+          const rejected = reviewResponseWhere(m.page);
+          await refund.primary.click();
+          const answer = await rejected;
+          expect(answer.status(), 'Reject still works at cap 0').toBe(200);
+          await expectStaffDetailResponse(answer, storedOrderOf(cap0.trackingNumber), {
+            id: cap0.orderId, version: orderVersion(cap0.trackingNumber),
+            payment: { entries: 1, voided: 1, refund: refundCheck({ refunds: [{ ...pendingCustomer(made.payable, made.reason),
+              state: 'REJECTED', decisionReason: cap0Reason, decidedBy: m.user.username }] }) },
+          });
+          await expect(refund.status.first(), 'announced in a polite region').toBeVisible();
         });
 
         await test.step('a request with a floor (Q23): the hint adds the excess; the primary is disabled at 3.99 and enabled at 4.00', async () => {
@@ -292,7 +303,7 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           await expectNoOverflow(m.page, 'the review dialog with the floor hint');
           await refund.closeButton.click();
           await expect(refund.dialog).toBeHidden();
-          expect(mCommands.sent('review'), 'only the two keyboard decisions were sent').toBe(2);
+          expect(mCommands.sent('review'), 'only the two keyboard decisions and the cap-0 rejection were sent').toBe(3);
         });
 
         await test.step('the guest tracking page has no overflow at 375 and 1280 px', async () => {
@@ -330,7 +341,8 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           await openCustomerOrder(kPage.page, wide, { paid: wide.amount, canRequestRefund: true });
           await ui.open();
           await expectNoOverflow(kPage.page, 'the request dialog at 1280 px');
-          await ui.submit(syntheticRefundReason());
+          const wideReason = syntheticRefundReason();
+          await ui.submit(wideReason);
           await expect(ui.chipRequested).toBeVisible();
           await expectNoOverflow(kPage.page, 'the account detail at 1280 px');
           await queue.load(() => settledGoto(m.page, staffOrderRoutes.queuePage));
@@ -339,8 +351,12 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
           await expectNoOverflow(m.page, 'the Refunds tab at 1280 px');
           const opened = staffDetailResponseWhere(m.page);
           await queue.rowLink(wide.trackingNumber).click();
-          await expectStaffDetailResponse(await opened, storedOrderOf(wide.trackingNumber),
-            { id: wide.orderId, version: orderVersion(wide.trackingNumber) });
+          await expectStaffDetailResponse(await opened, storedOrderOf(wide.trackingNumber), {
+            id: wide.orderId, version: orderVersion(wide.trackingNumber),
+            payment: { state: 'COLLECTED', collected: wide.amount, entries: 1, refund: refundCheck({
+              openRefund: wide.amount, refundable: '0.00', refunds: [pendingCustomer(wide.amount, wideReason)],
+            }) },
+          });
           await expectNoOverflow(m.page, 'the staff detail at 1280 px');
           await refund.openReview();
           await expectNoOverflow(m.page, 'the review dialog at 1280 px');

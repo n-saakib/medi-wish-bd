@@ -182,16 +182,16 @@ export const staffDetailKeys = [
 export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'requiresReview', 'saleUnit', 'unitPrice'];
 export const staffSummaryKeys = detailSummaryKeys;
 export const staffDeliveryKeys = detailDeliveryKeys;
-/** Ticket 42 (C4): the detail's `payment`; the key order is checked by `expectPayment`, these are sorted. */
-export const paymentKeys = ['collected', 'collections', 'excess', 'method', 'payable', 'state'];
-/** Ticket 42 (C4): the key order of `payment`, and of one `collections` entry (oldest first). */
-export const paymentKeyOrder = ['method', 'state', 'payable', 'collected', 'excess', 'collections'];
 /**
- * Ticket 35 (implementation plan A7): the keys that follow `collections` in the staff `payment` once refunds exist, in
- * order. `expectPayment` requires them only when the expectation carries `refund`, so Tickets 42 and earlier keep their
- * exact-key checks until the Ticket 35 flip (docs/ticket-35-e2e.md).
+ * Ticket 35 (implementation plan A7): the keys that follow `collections` in the staff `payment`, in order. Every staff
+ * `payment` carries them (E2E plan section 12, first bullet; section 13 step 1), so earlier tickets' staff-detail checks
+ * stay red until the feature lands (docs/ticket-35-e2e.md).
  */
 export const refundPaymentKeyOrder = ['refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds'];
+/** Tickets 42 and 35: the key order of `payment`, and of one `collections` entry (oldest first). */
+export const paymentKeyOrder = ['method', 'state', 'payable', 'collected', 'excess', 'collections', ...refundPaymentKeyOrder];
+/** The detail's `payment` keys; the order is checked by `expectPayment`, these are sorted. */
+export const paymentKeys = [...paymentKeyOrder].sort();
 export const collectionEntryKeyOrder = [
   'amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason',
 ];
@@ -241,7 +241,7 @@ export type CollectionEntry = {
 };
 export type StaffPayment = {
   method: 'COD'; state: PaymentState; payable: string; collected: string; excess: string; collections: CollectionEntry[];
-  /** Ticket 35 (A7): present once the API carries refunds; checked by `PaymentExpectation.refund`. */
+  /** Ticket 35 (A7): always present; checked by `PaymentExpectation.refund` or its no-request default. */
   refunded?: string; openRefund?: string; refundable?: string; minApproval?: string | null; ownOrder?: boolean;
   refunds?: unknown[];
 };
@@ -650,8 +650,11 @@ export type PaymentExpectation = {
   /** The active entry (the last one) when given: amount, actor, note and `collectedAt`. */
   active?: { amount?: string; actor?: string; note?: string | null; collectedAt?: string };
   /**
-   * Ticket 35: when given, the payment must also carry the A7 refund keys in order after `collections`, and this check
-   * (`refundSupport.refundCheck`) runs on it. Absent, the Ticket 42 shape (no refund keys) is required.
+   * Ticket 35: the check of the A7 refund keys (`refundSupport.refundCheck`). Absent, the no-customer-request values of
+   * the E2E plan's section 12 hold, derived from this expectation (never from the body): `refunded` `0.00`, `ownOrder`
+   * `false`; with an expected excess one pending `COLLECTION_EXCESS` request for it (`openRefund` the excess,
+   * `refundable` the payable, `minApproval` `"0.01"`, Q11), else `openRefund` `0.00`, `refundable` the collected
+   * amount, `minApproval` `null` and no entries. A spec with a customer request, a withdrawn or decided entry passes it.
    */
   refund?: (payment: StaffPayment) => void;
 };
@@ -669,9 +672,9 @@ function isStoredText(value: unknown): value is string {
 
 /**
  * Asserts the staff detail's `payment` of Ticket 42's plan C4 and returns it typed: exact keys in the order
- * `method, state, payable, collected, excess, collections`; `COD`; money strings; `payable` equal to
- * `summaryTotal` (the Order's `summary.total`); with `expected.refund` the Ticket 35 keys follow `collections` and are
- * checked by that callback; `collections` oldest first, each entry with exact keys in order,
+ * `method, state, payable, collected, excess, collections` then the A7 refund keys; `COD`; money strings; `payable` equal to
+ * `summaryTotal` (the Order's `summary.total`); the Ticket 35 keys follow `collections` and are checked by
+ * `expected.refund` or the no-request default; `collections` oldest first, each entry with exact keys in order,
  * a positive amount, UTC instants with `collectedAt` not after `recordedAt`, a note that is `null` or 1-500 characters,
  * and void fields that are all `null` or `voidedAt` and `voidReason` both set (`voidedBy` may be `null` for a removed
  * User); at most one active (not voided) entry, and it is the newest (a record needs the earlier one voided);
@@ -680,10 +683,8 @@ function isStoredText(value: unknown): value is string {
  * the field, never a value.
  */
 export function expectPayment(payment: unknown, summaryTotal: string, expected: PaymentExpectation = {}): StaffPayment {
-  const withRefund = expected.refund !== undefined;
-  expectKeys(payment, withRefund ? [...paymentKeys, ...refundPaymentKeyOrder].sort() : paymentKeys, 'payment');
-  expect(Object.keys(payment as object), 'payment key order')
-    .toEqual(withRefund ? [...paymentKeyOrder, ...refundPaymentKeyOrder] : paymentKeyOrder);
+  expectKeys(payment, paymentKeys, 'payment');
+  expect(Object.keys(payment as object), 'payment key order').toEqual(paymentKeyOrder);
   const view = payment as StaffPayment;
   expect(view.method, 'method is COD').toBe('COD');
   expect(['NOT_COLLECTED', 'COLLECTED'].includes(view.state), 'state is known').toBe(true);
@@ -743,8 +744,30 @@ export function expectPayment(payment: unknown, summaryTotal: string, expected: 
       expect(Date.parse(entry.collectedAt) === Date.parse(expected.active.collectedAt), 'the active collectedAt').toBe(true);
     }
   }
-  expected.refund?.(view);
+  (expected.refund ?? noRequestRefund(expected))(view);
   return view;
+}
+
+/** The default `PaymentExpectation.refund`: the no-customer-request values (see `PaymentExpectation.refund`). */
+function noRequestRefund(expected: PaymentExpectation): (payment: StaffPayment) => void {
+  const collected = expected.collected ?? '0.00';
+  const excess = expected.excess ?? '0.00';
+  const pendingExcess = minorUnits(excess) > 0n;
+  return (view) => {
+    expect(view.refunded === '0.00', 'the expected refunded amount').toBe(true);
+    expect(view.openRefund === (pendingExcess ? excess : '0.00'), 'the expected openRefund').toBe(true);
+    expect(view.refundable === (pendingExcess ? view.payable : collected), 'the expected refundable').toBe(true);
+    expect(view.minApproval === (pendingExcess ? '0.01' : null), 'the expected minApproval').toBe(true);
+    expect(view.ownOrder, 'the expected ownOrder').toBe(false);
+    expect(Array.isArray(view.refunds), 'refunds is an array').toBe(true);
+    const refunds = view.refunds as { source?: unknown; state?: unknown; requestedAmount?: unknown }[];
+    expect(refunds.length, 'the expected number of refund entries').toBe(pendingExcess ? 1 : 0);
+    if (pendingExcess) {
+      const [entry] = refunds;
+      expect(entry.source === 'COLLECTION_EXCESS' && entry.state === 'PENDING_REVIEW' && entry.requestedAmount === excess,
+        'one pending excess request for the excess').toBe(true);
+    }
+  };
 }
 
 /** A `200` detail (or confirm, approve or reject) response that passes `expectStaffOrderDetail`. */

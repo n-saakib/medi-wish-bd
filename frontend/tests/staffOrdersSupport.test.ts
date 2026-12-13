@@ -42,7 +42,10 @@ const queue = (items: unknown[], overrides: Record<string, unknown> = {}) => ({
 /** The plan §4.3 example detail, verbatim. */
 const example = {
   id: idA, trackingNumber: tracking, version: 1, orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING',
-  payment: { method: 'COD', state: 'NOT_COLLECTED', payable: '67.25', collected: '0.00', excess: '0.00', collections: [] as unknown[] },
+  payment: {
+    method: 'COD', state: 'NOT_COLLECTED', payable: '67.25', collected: '0.00', excess: '0.00', collections: [] as unknown[],
+    refunded: '0.00', openRefund: '0.00', refundable: '0.00', minApproval: null as string | null, ownOrder: false, refunds: [] as unknown[],
+  },
   placedAt: '2026-12-08T04:42:10.123456Z',
   lines: [{
     name: 'Napa Extra 500 mg', genericName: 'Paracetamol + Caffeine', saleUnit: 'Strip of 10 tablets', quantity: 2,
@@ -843,13 +846,27 @@ describe('expectPayment (Ticket 42, C4)', () => {
   const voided = (overrides: Record<string, unknown> = {}) => entry({
     voidedAt: '2026-12-09T10:20:00Z', voidedBy: 'admin.a', voidReason: 'Entered by mistake', ...overrides,
   });
-  const payment = (overrides: Record<string, unknown> = {}) => ({ ...structuredClone(example.payment), ...overrides });
+  const excessRequest = (amount: string) => ({
+    id: idB, source: 'COLLECTION_EXCESS', state: 'PENDING_REVIEW', requestedAmount: amount, customerReason: null,
+    requestedAt: '2026-12-09T10:30:00Z', approvedAmount: null, decisionReason: null, decidedBy: null, decidedAt: null,
+  });
+  /** `body` with the Ticket 35 refund keys its own figures imply when nobody asked a refund (expectPayment's default). */
+  const noRequest = (body: Record<string, unknown>) => {
+    const excess = body.excess !== '0.00';
+    return {
+      ...body, refunded: '0.00', openRefund: excess ? body.excess : '0.00', refundable: excess ? body.payable : body.collected,
+      minApproval: excess ? '0.01' : null, ownOrder: false, refunds: excess ? [excessRequest(body.excess as string)] : [],
+    };
+  };
+  const payment = (overrides: Record<string, unknown> = {}) =>
+    ({ ...noRequest({ ...structuredClone(example.payment), ...overrides }), ...overrides });
   const collected = (...entries: unknown[]) => payment({
     state: 'COLLECTED', collected: (entries.at(-1) as { amount: string }).amount, collections: entries,
   });
 
   it('pins the key order of the payment and of an entry, and keeps the lists sorted', () => {
-    expect(paymentKeyOrder).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections']);
+    expect(paymentKeyOrder).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections',
+      'refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
     expect(collectionEntryKeyOrder).toEqual(['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason']);
     expect(paymentKeys).toEqual([...paymentKeyOrder].sort());
     expect(collectionEntryKeys).toEqual([...collectionEntryKeyOrder].sort());
@@ -859,7 +876,7 @@ describe('expectPayment (Ticket 42, C4)', () => {
     expect(expectPayment(payment(), '67.25').state).toBe('NOT_COLLECTED');
     for (const [what, body] of [
       ['a missing collections', (() => { const rest: Record<string, unknown> = payment(); delete rest.collections; return rest; })()],
-      ['an extra key', { ...payment(), refunds: [] }],
+      ['an extra key', { ...payment(), refundState: 'NONE' }],
       ['another key order', { state: 'NOT_COLLECTED', method: 'COD', payable: '67.25', collected: '0.00', excess: '0.00', collections: [] }],
       ['a payable that is not the total', payment({ payable: '67.20' })],
       ['a payable without cents', payment({ payable: '67.2' })],
@@ -872,22 +889,40 @@ describe('expectPayment (Ticket 42, C4)', () => {
     }
   });
 
-  it('requires the Ticket 35 refund keys, in order, only when the expectation carries the refund check', () => {
-    const withRefund = (overrides: Record<string, unknown> = {}) => payment({
-      refunded: '0.00', openRefund: '0.00', refundable: '0.00', minApproval: null, ownOrder: false, refunds: [], ...overrides,
-    });
+  it('requires the Ticket 35 refund keys in order, and runs the given refund check instead of the no-request default', () => {
     expect(refundPaymentKeyOrder).toEqual(['refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
     const seen: string[] = [];
     const check = (view: { ownOrder?: boolean }) => { seen.push(String(view.ownOrder)); };
-    expect(expectPayment(withRefund(), '67.25', { refund: check }).state).toBe('NOT_COLLECTED');
-    expect(seen, 'the refund check ran once on the payment').toEqual(['false']);
-    expect(() => expectPayment(withRefund(), '67.25'), 'refund keys without the refund check are an extra key').toThrow();
-    expect(() => expectPayment(payment(), '67.25', { refund: check }), 'the refund check needs the refund keys').toThrow();
-    const rest: Record<string, unknown> = withRefund();
+    expect(expectPayment(payment({ ownOrder: true }), '67.25', { refund: check }).state).toBe('NOT_COLLECTED');
+    expect(seen, 'the refund check ran once on the payment').toEqual(['true']);
+    const front: Record<string, unknown> = payment();
+    for (const key of refundPaymentKeyOrder) delete front[key];
+    expect(() => expectPayment(front, '67.25'), 'the Ticket 42 shape lacks the refund keys').toThrow();
+    const rest: Record<string, unknown> = payment();
     delete rest.ownOrder;
     expect(() => expectPayment(rest, '67.25', { refund: check }), 'a missing refund key').toThrow();
-    const { refunds, ...front } = withRefund() as Record<string, unknown>;
-    expect(() => expectPayment({ refunds, ...front }, '67.25', { refund: check }), 'refund keys in another order').toThrow();
+    const { refunds, ...others } = payment() as Record<string, unknown>;
+    expect(() => expectPayment({ refunds, ...others }, '67.25', { refund: check }), 'refund keys in another order').toThrow();
+  });
+
+  it('defaults the refund keys to no customer request, with a pending excess request for an expected excess', () => {
+    expect(() => expectPayment(payment(), '67.25')).not.toThrow();
+    for (const [what, body] of [
+      ['a completed refund', payment({ refunded: '1.00' })],
+      ['an open refund', payment({ openRefund: '1.00' })],
+      ['a refundable amount without cash', payment({ refundable: '67.25' })],
+      ['a floor without a request', payment({ minApproval: '0.01' })],
+      ['the staff member\'s own Order', payment({ ownOrder: true })],
+      ['a request nobody expected', payment({ refunds: [excessRequest('1.00')] })],
+    ] as [string, unknown][]) {
+      expect(() => expectPayment(body, '67.25'), what).toThrow();
+    }
+    const over = noRequest({ ...collected(entry({ amount: '71.25', note: 'Customer rounded up' })), excess: '4.00' });
+    const expected = { state: 'COLLECTED' as const, collected: '71.25', excess: '4.00', entries: 1 };
+    expect(expectPayment(over, '67.25', expected).refundable, 'the payable stays refundable').toBe('67.25');
+    expect(() => expectPayment({ ...over, refunds: [] }, '67.25', expected), 'the excess request is missing').toThrow();
+    expect(() => expectPayment({ ...over, refunds: [{ ...excessRequest('4.00'), state: 'WITHDRAWN' }] }, '67.25', expected),
+      'a withdrawn excess request is not the default').toThrow();
   });
 
   it('accepts one active entry as collected, with the amount as collected and no excess at the total', () => {
@@ -912,12 +947,12 @@ describe('expectPayment (Ticket 42, C4)', () => {
 
   it('derives the excess as max(0, collected - payable) and states the shortfall as no excess', () => {
     const over = collected(entry({ amount: '71.25', note: 'Customer rounded up' }));
-    expect(expectPayment({ ...over, excess: '4.00' }, '67.25', { state: 'COLLECTED', collected: '71.25', excess: '4.00', entries: 1 }).excess)
+    expect(expectPayment(noRequest({ ...over, excess: '4.00' }), '67.25', { state: 'COLLECTED', collected: '71.25', excess: '4.00', entries: 1 }).excess)
       .toBe('4.00');
     expect(() => expectPayment(over, '67.25', { state: 'COLLECTED', collected: '71.25', entries: 1 }), 'excess left at 0.00').toThrow();
     const short = collected(entry({ amount: '51.25', note: 'Customer short' }));
     expect(() => expectPayment(short, '67.25', { state: 'COLLECTED', collected: '51.25', entries: 1 })).not.toThrow();
-    expect(() => expectPayment({ ...short, excess: '16.00' }, '67.25', { state: 'COLLECTED', collected: '51.25', excess: '16.00', entries: 1 }),
+    expect(() => expectPayment(noRequest({ ...short, excess: '16.00' }), '67.25', { state: 'COLLECTED', collected: '51.25', excess: '16.00', entries: 1 }),
       'a shortfall has no excess').toThrow();
   });
 
@@ -926,7 +961,7 @@ describe('expectPayment (Ticket 42, C4)', () => {
     for (const expected of [{ collected: '99.99' }, { collected: '71.25', excess: '8.88' }]) {
       let message = '';
       try {
-        expectPayment({ ...over, excess: '4.00' }, '67.25', { state: 'COLLECTED', entries: 1, ...expected });
+        expectPayment(noRequest({ ...over, excess: '4.00' }), '67.25', { state: 'COLLECTED', entries: 1, ...expected });
       } catch (error) {
         message = String(error);
       }
@@ -951,7 +986,7 @@ describe('expectPayment (Ticket 42, C4)', () => {
     expect(expectPayment(none, '67.25', { entries: 1, voided: 1 }).collections).toHaveLength(1);
     expect(() => expectPayment(none, '67.25'), 'the voided entry counts as an entry').toThrow();
     const again = collected(voided(), entry({ amount: '71.25', recordedAt: '2026-12-09T10:30:00Z', actor: 'admin.a', note: 'Excess' }));
-    expect(() => expectPayment({ ...again, excess: '4.00' }, '67.25',
+    expect(() => expectPayment(noRequest({ ...again, excess: '4.00' }), '67.25',
       { state: 'COLLECTED', collected: '71.25', excess: '4.00', entries: 2, voided: 1, active: { actor: 'admin.a' } })).not.toThrow();
     const backwards = collected(entry({ amount: '71.25', recordedAt: '2026-12-09T10:30:00Z' }), voided({ recordedAt: '2026-12-09T10:05:00Z' }));
     expect(() => expectPayment(backwards, '67.25', { entries: 2, voided: 1 }), 'newest first').toThrow();

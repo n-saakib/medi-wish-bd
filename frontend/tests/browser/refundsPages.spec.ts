@@ -15,7 +15,7 @@ import { expectSame, holdsAny } from './orderHistorySupport';
 import {
   absentFromRefunds, accountSender, collectedMoney, countRefundCommands, expectAccountRefundAnswer,
   expectGuestRefundAnswer, findRefund, guestRefundApi, guestSender, openCustomerOrder, outlivedRequest, pendingCustomer,
-  pendingExcess, refundApi, refundCheck, refundCopy, refundEventCounts, refundReasonLimit, refundRequestUi, refundRows,
+  pendingExcess, refundApi, refundCheck, refundRoutes, refundCopy, refundEventCounts, refundReasonLimit, refundRequestUi, refundRows,
   refundableOrder, reloadGuestOrder, reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody,
   submitResponseWhere, syntheticDecisionReason, syntheticRefundReason, trackWithRefund, uncollectedPaymentExpectation,
 } from './refundSupport';
@@ -64,6 +64,7 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
       const kPage = await userContext(browser, k, null);
       const ui = refundRequestUi(kPage.page);
       const kRecorded = recordPage(kPage.page);
+      const mRecorded = recordPage(m.page);
       const requests = countRefundCommands(kPage.page);
       let requestedAt = '';
       try {
@@ -84,6 +85,7 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
           });
           requestedAt = view.refund!.requestedAt;
           await expect(ui.dialog).toBeHidden();
+          await expect(ui.status.first(), 'the result is announced in a polite status').toBeVisible();
           await expect(ui.chipRequested).toBeVisible();
           await expect(kPage.page.locator(':focus'), 'focus moves to the chip').toContainText(refundCopy.chipRequested);
           await expect(ui.yourReason(reason)).toBeVisible();
@@ -167,6 +169,7 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
           await expect(refund.main).toContainText(m.user.username);
           await expect(refund.main).toContainText(staffReason);
           await expect(refund.reviewButton, 'decided: nothing left to review').toHaveCount(0);
+          await collectionUi(m.page).openPayment();
           await expect(refund.voidButton, 'an approval blocks Void').toHaveCount(0);
           await expect(refund.voidLine).toBeVisible();
           await expect(refund.chip('COLLECTED')).toBeVisible();
@@ -190,6 +193,9 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
           await kRecorded.settled();
           expect(holdsAny(kRecorded.calls.map((call) => call.text).join('\n'), [staffReason, m.user.username]),
             'no answer K read holds the staff reason or reviewer').toBe(false);
+          await mRecorded.settled();
+          expect(mRecorded.calls.filter((call) => call.method === 'POST' && call.path === refundRoutes.review(a.orderId))
+            .map((call) => call.status), 'M sent one review, answered 200').toEqual([200]);
           expectSame(refundRows(a.trackingNumber).map((row) => [row.state, row.source, row.approvedAmount, row.decidedBy]),
             [['APPROVED', 'CUSTOMER', partial, m.user.username]], 'one approved request by M');
           expectSame(collectedMoney(a.trackingNumber), before.money, 'approval is not a refund: collected money is unchanged');

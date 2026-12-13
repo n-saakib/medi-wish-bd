@@ -154,6 +154,12 @@ describe('payment expectations', () => {
         amount: '320.00', collectedAt: '2026-12-10T10:00:00Z', recordedAt: '2026-12-10T10:05:00Z', actor: 'moderator.m',
         note: 'Rounded up', voidedAt: null, voidedBy: null, voidReason: null,
       }],
+      refunded: '0.00', openRefund: '4.00', refundable: '316.00', minApproval: '0.01', ownOrder: false,
+      refunds: [{
+        id: '3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10', source: 'COLLECTION_EXCESS', state: 'PENDING_REVIEW', requestedAmount: '4.00',
+        customerReason: null, requestedAt: '2026-12-10T10:05:00Z', approvedAmount: null, decisionReason: null, decidedBy: null,
+        decidedAt: null,
+      }],
     };
     expect(() => expectPayment(payment, '316.00', collectedExpectation('316.00', '320.00', { actor: 'moderator.m', note: 'Rounded up' }))).not.toThrow();
     expect(() => expectPayment(payment, '316.00', collectedExpectation('316.00', '320.00', { actor: 'admin.a' }))).toThrow();

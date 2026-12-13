@@ -13,22 +13,22 @@ Submit and review refund obligations without sending money. Worktree `worktrees\
 | API-35-03 | `refundsApi.spec.ts` | `@t35-T5 @security` | the refusal matrix: uncollected, other owner, bad bodies and bounds, stale, wrong roles, self-review, void after approval |
 | E2E-35-01 | [`refundsPages.spec.ts`](tests/browser/refundsPages.spec.ts.md) | `@t35-T5 @cross-26-35 @cross-33-35 @cross-34-35 @cross-42-35` | a Customer asks; M approves part of it from the Refunds tab; both see it after a reload; money and version as planned; no "Refunded" |
 | E2E-35-02 | `refundsPages.spec.ts` | `@t35-T5 @cross-08-35 @cross-30-35` | a guest asks through tracking; an Admin rejects with a reason; the guest asks again |
-| E2E-35-03 | `refundsPages.spec.ts` (two tests) | `@t35-T5` | nothing to refund shows no controls; an empty or long reason sends nothing; the API answers `409` |
-| E2E-35-04 | `refundsPages.spec.ts` | `@t35-T5 @regression` | recording excess opens a pending excess request |
-| E2E-35-05 | `refundsPages.spec.ts` | `@t35-T5` | voiding a mistaken excess withdraws its request |
-| E2E-35-16 | `refundsPages.spec.ts` | `@t35-T5` | the earlier-rejection line |
+| E2E-35-03 | `refundsPages.spec.ts` | `@t35-T5 @cross-30-35 @cross-34-35 @cross-41-35` | nothing to refund shows no controls; an empty or long reason sends nothing; the API answers `409` |
+| E2E-35-04 | `refundsPages.spec.ts` | `@t35-T5 @regression @cross-42-35` | recording excess opens a pending excess request |
+| E2E-35-05 | `refundsPages.spec.ts` | `@t35-T5 @cross-42-35` | voiding a mistaken excess withdraws its request |
+| E2E-35-16 | `refundsPages.spec.ts` | `@t35-T5 @cross-30-35 @cross-42-35` | the earlier-rejection line |
 | E2E-35-10 | [`refundsRegression.spec.ts`](tests/browser/refundsRegression.spec.ts.md) | `@t35-T6 @regression @cross-25-35` | two tabs and repeats give one request; nothing moves collected money |
-| E2E-35-11 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-03-35 @cross-08-35` | wrong owners and roles, a regenerated guest password and a demoted Moderator decide nothing |
+| E2E-35-11 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-03-35 @cross-08-35 @cross-45-35` | wrong owners and roles, a regenerated guest password and a demoted Moderator decide nothing |
 | E2E-35-12 | `refundsRegression.spec.ts` | `@t35-T6 @concurrency` | the stale second staff page cannot decide again |
 | E2E-35-13 | `refundsRegression.spec.ts` | `@t35-T6 @recovery` | double submit, lost answers and a stale page |
 | E2E-35-14 | `refundsRegression.spec.ts` | `@t35-T6 @security` | reasons and amounts stay out of URLs, titles, storage, console and logs |
-| E2E-35-15 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-08-35` | no self-review (`403`, the muted line) |
+| E2E-35-15 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-08-35 @cross-34-35` | no self-review (`403`, the muted line) |
 | E2E-35-20 | [`refundsSmoke.spec.ts`](tests/browser/refundsSmoke.spec.ts.md) | `@t35-T7 @smoke` | smoke (Sanity) |
 | E2E-35-21 | [`refundsA11y.spec.ts`](tests/browser/refundsA11y.spec.ts.md) | `@t35-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px |
 | E2E-35-30 | [`refundsDemo.spec.ts`](tests/browser/refundsDemo.spec.ts.md) | `@t35-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-35-01 | [`refund.integration.test.ts`](tests/refund.integration.test.ts.md) | Vitest `integration` | anonymous `401`, the Customer `404` and `403`; under the harness the account request and approval, the guest request with its CSRF refusal, and the excess request and its withdrawal |
 
-Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked by [`refundSupport.test.ts`](tests/refundSupport.test.ts.md). Edited for Ticket 35: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Refunds tab, `?refund=PENDING`, the refund keys of `expectPayment`), [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md) (an optional `refund` check) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
+Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked by [`refundSupport.test.ts`](tests/refundSupport.test.ts.md). Edited for Ticket 35: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Refunds tab, `?refund=PENDING`, the refund keys on every staff `payment` with a no-request default), [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md) (an optional `refund` check) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
 
 ## Isolation rules
 
@@ -58,9 +58,9 @@ Exactly **E2E-35-20** (Chrome and Edge), **N-35-01** (all cases) and **`npm run 
 Recorded 2026-12-13:
 
 - **Red-expected cases.** Everything fails until the feature exists; N-35-01's Bearer-less POST gets the CSRF `403` until the routes are exempted.
-- **Proposed Refunds copy.** The implementation plan fixes the tab label, not its caption or empty text; `staffOrdersCopy.caption.REFUNDS` ("Orders with a refund request to review, longest-waiting request first") and `staffOrdersCopy.empty.REFUNDS` ("No refund requests are waiting for a decision.") are test-first proposals to confirm in T3.
+- **Proposed Refunds copy.** The implementation plan fixes the tab label, not its caption or empty text; `staffOrdersCopy.caption.REFUNDS` ("Orders with a refund request to review, longest-waiting request first") and `staffOrdersCopy.empty.REFUNDS` ("No refund requests are waiting for a decision.") are test-first proposals to confirm in T3. No spec pins them: E2E-35-21 asserts only a non-blank caption, and the unit test only that the empty text exists.
 - **API specs.** API-35-01 to 03 (`refundsApi.spec.ts`) were added later the same day, also test-first and not run against a server. The self-review row uses the Moderator who placed the Order for S and a second Moderator for the positive control.
-- **Shared helpers stay additive.** `expectPayment` requires the refund keys only when an expectation carries `refund`; flipping the Ticket 42 default (the keys on every staff `payment`) and the Ticket 34, 37, 41 and 42 expectations is T3 work (plan section 12).
+- **Shared 42 builders widened first** (plan section 12, first bullet; section 13 step 1; review round 1). `paymentKeys`/`paymentKeyOrder` carry the six A7 keys and `expectPayment` requires them on every staff `payment`, with a no-customer-request default (see [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md)). **Expected red:** every earlier ticket's browser spec that reads a staff detail (`@t34`, `@t37`, `@t40`, `@t41`, `@t42`, `@t52` and the other staff-detail suites of section 12) fails on the missing keys until the feature lands; that is the test-first state, not a regression. After T3, the Ticket 42 void steps that follow an excess record need an explicit `refund` expectation (the withdrawn entry is not the default), as section 12's "Excess records in 42 suites" bullet lists.
 - **Unverified UI assumptions.** Where the refund section sits, the polite status wording, whether the chip takes focus and the shape of a withdrawn entry are assumptions from the implementation plan; the T3 implementer may adjust the locators in `refundSupport.ts`.
 - **Helpers beyond the plan.** `outlivedRequest`, `openCustomerOrder`, `reloadGuestOrder`, `trackWithRefund`, `showRefundRow`, `absentFromRefunds` and `excessOver`; `outlivedRequest`, `trackWithRefund` and the page helpers have no unit tests.
 
@@ -75,3 +75,5 @@ Recorded 2026-12-13:
 | `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` | 121 files, 3333 passed |
 
 **API specs added, 2026-12-13, after `cab36d46`.** `refundsApi.spec.ts` was written test-first and not run against a server. From `frontend`: `npm run lint` clean, `npm run typecheck` clean, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` 121 files, 3333 passed.
+
+**Review round 1 fixes, 2026-12-13, after `a3d172ed`.** The shared staff `payment` widening, N-35-01's excess note and same-entry check, and the E2E-35-01, 11, 13e, 14, 21 and 30 corrections; still not run against a server (no Playwright run). From `frontend`: `npm run lint` clean, `npm run typecheck` clean, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` 121 files, 3334 passed.

@@ -14,7 +14,7 @@ import { guestTrackingRoutes } from './guestTrackingSupport';
 import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { expectSame, holdsAny } from './orderHistorySupport';
 import {
-  absentFromRefunds, accountSender, collectedMoney, expectGuestRefundAnswer, findRefund, openCustomerOrder, pendingCustomer,
+  absentFromRefunds, accountSender, collectedMoney, expectGuestRefundAnswer, moneyDifference, findRefund, openCustomerOrder, pendingCustomer,
   pendingExcess, refundApi, refundCheck, refundEventCounts, refundRequestUi, refundRows, refundableOrder, reloadGuestOrder,
   reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody, syntheticDecisionReason, syntheticRefundReason,
   trackWithRefund,
@@ -84,7 +84,7 @@ test('E2E-35-30 the refund request demo runs end to end', { tag: ['@t35', '@t35-
       // 1-5: a delivered and collected Order; K asks; M finds it under Refunds and approves part of it; K reloads.
       const a = await refundableOrder(mSession, await plainOrder(api, k, products), d1);
       const payable = a.amount;
-      const partial = moneySum(payable, '0.00').replace(/^(\d+)\.\d\d$/, (_, whole: string) => `${Number(whole) - 5}.00`);
+      const partial = moneyDifference(payable, '5.00');
       const reason = 'Synthetic: box arrived damaged';
       const staffReason = syntheticDecisionReason();
       const before = collectedMoney(a.trackingNumber);
@@ -171,6 +171,7 @@ test('E2E-35-30 the refund request demo runs end to end', { tag: ['@t35', '@t35-
         refund: refundCheck({ openRefund: partial, refundable: '5.00', refunds: [{ source: 'CUSTOMER', state: 'APPROVED',
           requestedAmount: payable, approvedAmount: partial, decidedBy: m.user.username }] }),
       }));
+      await collection.openPayment();
       await expect(collection.voidButton).toHaveCount(0);
       await expect(mine.voidLine).toBeVisible();
       await expectError(await collectionApi(mSession).void(a.orderId,

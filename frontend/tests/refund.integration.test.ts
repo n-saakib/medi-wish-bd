@@ -196,11 +196,14 @@ async function deliver(moderator: SyntheticUser, d1: SyntheticUser, orderId: str
   return { version: delivered.body.version as number, at: minuteOf(entry.at) };
 }
 
-/** The Moderator records `amount` at the Delivered minute; answers the recorded detail. */
+/**
+ * The Moderator records `amount` at the Delivered minute; answers the recorded detail. An amount other than the total
+ * needs a `note` (Ticket 42 OD5).
+ */
 async function record(moderator: SyntheticUser, orderId: string, delivered: { version: number; at: string },
-  amount: string): Promise<Answer> {
+  amount: string, note: string | null = null): Promise<Answer> {
   const answer = await send(collectionPath(orderId), await accessToken(moderator),
-    { method: 'POST', json: { version: delivered.version, amount, collectedAt: delivered.at, note: null } });
+    { method: 'POST', json: { version: delivered.version, amount, collectedAt: delivered.at, note } });
   expect(answer.status, 'the collection is recorded').toBe(200);
   return answer;
 }
@@ -266,7 +269,8 @@ it.skipIf(!process.env[testSchemaVariable])(
 
     const after = await staffDetail(moderator, orderId);
     expect(after.payment.state === 'COLLECTED' && after.payment.collected === payable, 'approval is not a refund: still collected').toBe(true);
-    expect(after.payment.collections.length, 'the same single collection entry').toBe(1);
+    expect(after.payment.collections.length, 'a single collection entry').toBe(1);
+    expect(after.payment.collections, 'the same collection entry').toEqual(before.payment.collections);
     expect(after.version, 'orders.version grew by exactly 2 (submit, approve)').toBe(before.version + 2);
   }, 300_000);
 
@@ -324,7 +328,7 @@ it.skipIf(!process.env[testSchemaVariable])(
     const delivered = await deliver(moderator, d1, orderId);
     const total = (BigInt(payable.replace('.', '')) + BigInt(excessCash.replace('.', '')));
     const amount = `${total / 100n}.${(total % 100n).toString().padStart(2, '0')}`;
-    await record(moderator, orderId, delivered, amount);
+    await record(moderator, orderId, delivered, amount, 'Synthetic: excess cash counted');
 
     const opened = await staffDetail(moderator, orderId);
     const entry = opened.payment.refunds?.[0];

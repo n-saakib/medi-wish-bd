@@ -12,4 +12,4 @@ Shared helpers of the Ticket 42 cash-collection specs ([`ticket-42-e2e.md`](../.
 
 Assertion messages name the step or key, never an amount, note, reason or Tracking Number. Unit checks: [`tests/codCollectionSupport.test.ts`](../codCollectionSupport.test.ts.md). Written test-first on 2026-12-10; not yet run against a server.
 
-Ticket 35 (written test-first on 2026-12-13): `collectedExpectation` and `collectedOrder` take an optional `refund` check that is passed on to `expectPayment`; defaults are unchanged.
+Ticket 35 (written test-first on 2026-12-13): `collectedExpectation` and `collectedOrder` take an optional `refund` check that is passed on to `expectPayment` in place of its no-customer-request default.

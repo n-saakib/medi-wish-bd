@@ -6,7 +6,9 @@ import { ApiSession, apiStaff, apiSuperAdmin, changeRole, expectError, findUser,
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
 import { syntheticRecipient } from './checkoutSupport';
-import { collectionApi, moneySum, openCollectionDetail, syntheticVoidReason, voidBody } from './codCollectionSupport';
+import {
+  collectionApi, expectCollectionAnswer, moneySum, openCollectionDetail, syntheticVoidReason, voidBody,
+} from './codCollectionSupport';
 import { answeredWhere, deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { expectAccessNotice, guestTrackingRoutes } from './guestTrackingSupport';
 import { regenerateFresh } from './guestPasswordSupport';
@@ -14,7 +16,7 @@ import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReview
 import { detailResponseWhere, expectSame, holdsAny } from './orderHistorySupport';
 import { encodedForms } from './profileSupport';
 import {
-  accountSender, collectedMoney, countRefundCommands, expectAccountRefundAnswer, findRefund,
+  accountSender, collectedMoney, collectedPaymentExpectation, countRefundCommands, expectAccountRefundAnswer, findRefund,
   isRefundReviewRequest, isRefundSubmitRequest, logExcess, logSecretAmount, openCustomerOrder, pendingCustomer,
   refundApi, refundCheck, refundCopy, refundEventCounts, refundRequestUi, refundRoutes, refundRows, refundableOrder,
   reloadGuestOrder, reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody, submitResponseWhere,
@@ -242,19 +244,19 @@ test.describe('E2E-35-11 wrong owners, wrong roles and revoked credentials', () 
         });
 
         await test.step('(3) K and D1 are sent away from /staff/orders and the API answers 403', async () => {
-          const kPage = await userContext(browser, k, null);
-          try {
-            await kPage.page.goto(staffOrderRoutes.queuePage);
-            await expect(kPage.page, 'the Customer is sent to the account page').toHaveURL('/account');
-          } finally {
-            await kPage.context.close();
-          }
-          const dPage = await userContext(browser, d1.user, null);
-          try {
-            await dPage.page.goto(staffOrderRoutes.queuePage);
-            await expect(dPage.page, 'the DeliveryPerson is sent to the account page').toHaveURL('/account');
-          } finally {
-            await dPage.context.close();
+          for (const [user, who] of [[k, 'the Customer'], [d1.user, 'the DeliveryPerson']] as const) {
+            const visitor = await userContext(browser, user, null);
+            try {
+              const staffCalls: string[] = [];
+              visitor.page.on('request', (request) => {
+                if (new URL(request.url()).pathname.startsWith(staffOrderRoutes.queue)) staffCalls.push(request.method());
+              });
+              await visitor.page.goto(staffOrderRoutes.queuePage);
+              await expect(visitor.page, `${who} is sent to the account page`).toHaveURL('/account');
+              expect(staffCalls, `no staff request for ${who}`).toEqual([]);
+            } finally {
+              await visitor.context.close();
+            }
           }
           for (const session of [kSession, d1.session]) {
             await expectStaffError(await refundApi(session).review(a.orderId, JSON.parse(body(orderVersion(a.trackingNumber)))),
@@ -494,9 +496,9 @@ test.describe('E2E-35-13 double submit, lost answers and a stale page', () => {
           await openCustomerOrder(kPage.page, b5, { paid: b5.amount, canRequestRefund: true });
           await ui.open();
           await ui.type(syntheticRefundReason());
-          await expect.poll(async () => (await collectionApi(mSession).void(b5.orderId, voidBody({
+          await expectCollectionAnswer(await collectionApi(mSession).void(b5.orderId, voidBody({
             version: orderVersion(b5.trackingNumber), reason: syntheticVoidReason(),
-          }))).status(), 'M voids the collection').toBe(200);
+          })), b5, { entries: 1, voided: 1, refund: refundCheck({ refundable: '0.00' }) });
           const answered = submitResponseWhere(kPage.page);
           const reread = detailResponseWhere(kPage.page);
           await ui.submitButton.click();
@@ -547,6 +549,8 @@ test.describe('E2E-35-14 reasons and money stay private', () => {
       const guestRecorded = recordPage(gPage);
       const caching = recordOrderCaching([m.context, kPage.context, guest]);
       const staffWatch = watchForInjection(m.page);
+      const customerWatch = watchForInjection(kPage.page);
+      const guestWatch = watchForInjection(gPage);
       const refund = staffRefundUi(m.page);
       const ui = refundRequestUi(kPage.page);
       const guestUi = refundRequestUi(gPage);
@@ -570,6 +574,8 @@ test.describe('E2E-35-14 reasons and money stay private', () => {
           await expect(guestUi.yourReason(guestReason)).toBeVisible();
           titles.push(await gPage.title());
           stored.push(await storedText(gPage));
+          await customerWatch.assertInert();
+          await guestWatch.assertInert();
         });
 
         await test.step('M approves A and rejects G with markup reasons; the staff detail shows them as text', async () => {
@@ -607,8 +613,10 @@ test.describe('E2E-35-14 reasons and money stay private', () => {
             paid: withExcess, canRequestRefund: false, refund: { state: 'REQUESTED', reason: null },
           });
           await expect(ui.chipRequested).toBeVisible();
-          await openCollectionDetail(m.page, e, undefined);
+          await openCollectionDetail(m.page, e, collectedPaymentExpectation(payableA, withExcess));
           await staffWatch.assertInert();
+          await customerWatch.assertInert();
+          await guestWatch.assertInert();
         });
 
         const values = [a.trackingNumber, g.trackingNumber, e.trackingNumber, ra.recipientName, ra.mobile, ra.addressLine,
