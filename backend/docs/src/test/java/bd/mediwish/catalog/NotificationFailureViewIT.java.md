@@ -9,3 +9,5 @@ Ticket 52 IT-52-01 (tags `integration`, `contract`; AC1, AC3; C1 to C8, C16): on
 - **Repeated events (p, amended 2026-12-10 after Ticket 41).** Order R (a failed attempt and a retry): a queued `ORDER_OUT_FOR_DELIVERY` occurrence 2 reads as one channel-less item before the pass; after it nine items carry occurrences, the refused #2 is listed; a further failed attempt adds `ORDER_DELIVERY_FAILED` #2 without renumbering; equal `updatedAt` sorts by event time; an email removed and restored between attempts leaves `EMAIL` occurrences 1 and 3 beside `SMS` 1, 2, 3 (events are counted, not deliveries).
 - **Ticket 41 types (q).** `ORDER_DELIVERED`, `ORDER_RETURNED` and a retried `ORDER_DELIVERY_FAILED` read `FAILED`/`UNCERTAIN` with their reasons and list the Order; a guest Order has SMS only.
 - **Paging (m).** A nested class on its own application and schema (the list is global, so absolute counts are asserted only there): 20 per page by `placed_at` desc then id desc.
+
+Ticket 35 (W21): the restored `ck_outbox_events_type` lists the latest ten event types, built from [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md).

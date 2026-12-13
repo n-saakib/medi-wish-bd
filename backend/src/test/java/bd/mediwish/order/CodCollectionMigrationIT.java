@@ -43,11 +43,11 @@ class CodCollectionMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
-                    .isEqualTo(CHANGESET);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 2",
-                    r -> r.getString(1))).as("042 is applied last, directly after 052")
-                    .containsExactly(CHANGESET, PREVIOUS);
+            // Ticket 35's 035-refund-requests follows 042; 042 is applied once, directly after 052.
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 3",
+                    r -> r.getString(1))).as("042 directly after 052, then 035")
+                    .containsExactly("035-refund-requests", CHANGESET, PREVIOUS);
+            assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -100,6 +100,8 @@ class CodCollectionMigrationIT {
             migrate(db, false);
             assertThat(snapshot(db)).as("rows unchanged").isEqualTo(before);
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).as("no backfill").isZero();
+            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
+                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
             assertThat(db.single("SELECT count(*) FROM orders WHERE status = 'DELIVERED'", Long.class)).isOne();
         }
     }
@@ -260,12 +262,16 @@ class CodCollectionMigrationIT {
         }
     }
 
-    /** Every row of the Order tables and the new table. */
+    /**
+     * Every row of the Order tables, {@code outbox_events} without Ticket 35's {@code refund_request_id} (changeset
+     * 035 adds it as null).
+     */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
                 "users", "order_status_changes")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM " + table + " r ORDER BY 1",
+                    r -> table + "|" + r.getString(1)));
         }
         return rows;
     }

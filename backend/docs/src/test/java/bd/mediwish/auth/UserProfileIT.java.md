@@ -13,3 +13,5 @@ Real owner-only profile API journeys on a guarded PostgreSQL schema exercise nor
 - A direct `ProfileService` read uses at most two prepared statements; only numeric counts are printed.
 
 Captured logs must omit tracked profile values and credentials. The class owns its restarting application and schema.
+
+Ticket 35 (W21): the `/api/user/me` route inventory gains `POST /api/user/me/orders/{orderId}/refund-request`.

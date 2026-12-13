@@ -89,10 +89,10 @@ class StaffOrderPerformanceIT {
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
         String unknown = UUID.randomUUID().toString();
         long missing = statements("detail not found", () -> checkout.staffDetail(moderator, unknown));
-        // Ticket 37 adds the reviews read, Ticket 40 the assignments read and Ticket 42 the collections read, which a
-        // missing Order skips too.
-        assertThat(missing).as("not found skips the lines, history, reviews, assignments and collections queries")
-                .isEqualTo(detailOne - 5);
+        // Ticket 37 adds the reviews read, Ticket 40 the assignments read, Ticket 42 the collections read and Ticket
+        // 35 the refund requests read, which a missing Order skips too.
+        assertThat(missing).as("not found skips the lines, history, reviews, assignments, collections and refunds "
+                + "queries").isEqualTo(detailOne - 6);
 
         long account = statements("confirm, account with email",
                 () -> checkout.staffConfirm(moderator, large, Map.of("version", 0)));

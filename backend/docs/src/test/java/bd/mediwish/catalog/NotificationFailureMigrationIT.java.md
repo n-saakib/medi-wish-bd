@@ -8,3 +8,5 @@ Ticket 52 IT-52-08 (tags `integration`, `migration`; AC6; C16) for changeset `05
 - the check refuses a who without a when; a when alone and both together are allowed;
 - an upgrade from `041-delivery-outcomes` keeps every delivery row with both new columns null; an Order seeded at `041` with two `ORDER_OUT_FOR_DELIVERY` and one `ORDER_DELIVERY_FAILED` event reads occurrences 1, 2 and 1 on the upgraded application and is listed;
 - deleting the user who followed up keeps the time, shows `by` as null and keeps the Order delisted.
+
+Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). The "no new index" check compares the indexes outside the `uk_outbox_events_` pair, then pins the latest definitions: `uk_outbox_events_order` on `(order_id, event_type)` excluding the five per-step and refund types, and `uk_outbox_events_refund` on `(refund_request_id, event_type)` where `refund_request_id IS NOT NULL`.

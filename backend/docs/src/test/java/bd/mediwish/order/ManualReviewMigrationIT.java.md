@@ -13,3 +13,5 @@ Forward-fix only: the changeset is additive; the rollback is recorded on the cha
 Ticket 40 (IT-40-08): `snapshot` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.
 
 Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`.
+
+Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).

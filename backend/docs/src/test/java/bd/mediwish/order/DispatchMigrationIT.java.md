@@ -11,3 +11,5 @@ Ticket 40 IT-40-08 (tags `integration`, `migration`; K19, AC6) for changeset `04
 `snapshot` compares every row without the three new `orders` columns, plus `order_assignments` once it exists. Synthetic data only.
 
 Ticket 41: after `041-delivery-outcomes` a duplicate `ORDER_OUT_FOR_DELIVERY` is allowed and `ORDER_DELIVERED` is a type, so the once-per-Order probe uses a duplicate `ORDER_PLACED` and the type probe `ORDER_SHIPPED`; the snapshot reads `order_status_changes` without `note`.
+
+Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).

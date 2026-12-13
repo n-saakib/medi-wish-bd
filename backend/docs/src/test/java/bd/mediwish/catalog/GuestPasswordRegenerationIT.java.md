@@ -28,3 +28,5 @@ The C9 upgrade case expects changeset `040-dispatch` (after 054) to add `order_a
 Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`.
 
 Ticket 42 (W17): the exact new-table list gains `cod_collections`.
+
+Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). The list of tables added since the stopping point gains `refund_requests`.

@@ -120,9 +120,10 @@ class CodCollectionPerformanceIT {
         String unknown = UUID.randomUUID().toString();
         long missing = statements("detail not found", () -> checkout.staffDetail(moderator, unknown));
         // Exact, not a range: StaffOrderPerformanceIT pins detailOne - 4 through Ticket 41, and plan K18/W17 move that
-        // pin to detailOne - 5 because Ticket 42 adds exactly one collections read, which a missing Order skips too.
-        assertThat(missing).as("not found skips the lines, history, reviews, assignments and collections reads")
-                .isEqualTo(uncollected - 5);
+        // pin to detailOne - 5 because Ticket 42 adds exactly one collections read, which a missing Order skips too;
+        // Ticket 35 adds exactly one refund requests read (W21), so detailOne - 6.
+        assertThat(missing).as("not found skips the lines, history, reviews, assignments, collections and refunds "
+                + "reads").isEqualTo(uncollected - 6);
     }
 
     /** Statements prepared while one request is answered {@code 200}; prints the count and time. */

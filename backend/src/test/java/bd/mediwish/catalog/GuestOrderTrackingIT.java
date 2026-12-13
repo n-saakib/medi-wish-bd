@@ -260,14 +260,16 @@ class GuestOrderTrackingIT {
         assertThat(response.statusCode()).as("tracked status").isEqualTo(200);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
+        // Ticket 35 A6 (W21): payment follows delivery.
         assertThat(body.keySet()).containsExactly("trackingNumber", "status", "paymentMethod", "placedAt", "lines",
-                "summary", "delivery");
+                "summary", "delivery", "payment");
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
         for (var line : items(body, "lines"))
             assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");
         assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
+        OrderHistoryIT.customerPayment(body.get("payment"));
         return body;
     }
 

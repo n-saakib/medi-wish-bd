@@ -364,10 +364,15 @@ final class CodCollectionTestApi {
                 row -> "cod_collections|" + row.getString(1), orderId);
     }
 
-    /** Everything a Ticket 37, 40, 41 or 42 command may write for this Order, as text: equal means nothing written. */
+    /**
+     * Everything a Ticket 37, 40, 41, 42 or 35 command may write for this Order, as text: equal means nothing written.
+     * Ticket 35: the Order's {@code refund_requests} rows (a record above the total opens one, a void withdraws it).
+     */
     List<String> written(String orderId) throws SQLException {
         var rows = new ArrayList<>(outcomes.written(orderId));
         rows.addAll(collectionText(orderId));
+        rows.addAll(api.database().query("SELECT r::text FROM refund_requests r WHERE order_id = ?::uuid "
+                + "ORDER BY r::text", row -> "refund_requests|" + row.getString(1), orderId));
         return rows;
     }
 
