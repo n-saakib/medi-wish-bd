@@ -10,11 +10,13 @@ import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
 import {
-  cancelOrder, loadOrderDetail, orderStatusChipClass, type OrderDetail as Order, type OrderDetailResult, type TrackedOrder,
+  cancelOrder, loadOrderDetail, orderStatusChipClass, requestRefund, type OrderDetail as OrderDetailData,
+  type OrderDetailResult, type TrackedOrder,
 } from '../lib/orders';
 import { Alert } from '../shell/Alert';
 import { CancelOrder } from './CancelOrder';
 import { OrderProgress } from './OrderProgress';
+import { RefundPanel, type RefundGateway } from './RefundPanel';
 
 /**
  * `/account/orders/{orderId}`: one of the account's Orders from its stored snapshot. The view is keyed by session and
@@ -50,6 +52,10 @@ function OrderView({ orderId }: { orderId: string }) {
 
   // The back link is the first node of the loading, failed and found views, so it stays mounted between them and
   // **Try again** can move focus to it before its own button unmounts.
+  const gateway: RefundGateway<OrderDetailData> = {
+    submit: async (reason) => ({ kind: 'found', order: await requestRefund({ authenticatedFetch }, orderId, reason) }),
+    reload: () => loadOrderDetail({ authenticatedFetch }, orderId),
+  };
   const back = <Link ref={backLink} className="orders-link" href="/account/orders">{t('backToOrders')}</Link>;
   function retry() {
     backLink.current?.focus();
@@ -66,12 +72,14 @@ function OrderView({ orderId }: { orderId: string }) {
   </>;
   if (result.kind === 'notFound') return <NotFound>{back}</NotFound>;
   const found = (loaded: OrderDetailResult) => (loaded.kind === 'found' ? loaded.order : null);
-  return <>{back}<CancelOrder<Order>
+  const show = (order: OrderDetailData) => setResult({ kind: 'found', order });
+  return <>{back}<CancelOrder<OrderDetailData>
     option={result.order.cancellation} focusHeading={() => heading.current?.focus()}
     send={async () => found(await cancelOrder({ authenticatedFetch }, orderId))}
     reload={async () => found(await loadOrderDetail({ authenticatedFetch }, orderId))}
     onOrder={(order) => setResult(order ? { kind: 'found', order } : { kind: 'notFound' })}>
-    {(slots) => <OrderSnapshot order={result.order} headingRef={heading} {...slots} />}
+    {(slots) => <OrderSnapshot order={result.order} headingRef={heading} {...slots} refund={<RefundPanel
+      payment={result.order.payment} gateway={gateway} onOrder={show} onGone={() => setResult({ kind: 'notFound' })} />} />}
   </CancelOrder></>;
 }
 
@@ -91,11 +99,12 @@ function NotFound({ children }: { children: ReactNode }) {
  * history. Shared by the account details and the guest tracked view (Ticket 30 D16); `focusHeading` focuses the h1 on
  * arrival. `action` (Ticket 38) is the cancel button or support line, right of the header beside the status chip (none
  * when null), and `notices` shows its outcome below the header; its owner passes `headingRef` to focus the h1 once the
- * Order is cancelled.
+ * Order is cancelled. Ticket 35 adds the Paid row under Total (only once cash is recorded) and the `refund` block below
+ * the products.
  */
-export function OrderSnapshot({ order, focusHeading = false, action, notices, headingRef }: {
+export function OrderSnapshot({ order, focusHeading = false, action, notices, headingRef, refund }: {
   order: TrackedOrder; focusHeading?: boolean; action?: ReactNode; notices?: ReactNode;
-  headingRef?: RefObject<HTMLHeadingElement | null>;
+  headingRef?: RefObject<HTMLHeadingElement | null>; refund?: ReactNode;
 }) {
   const t = useTranslations('orders');
   const ownHeading = useRef<HTMLHeadingElement>(null);
@@ -129,8 +138,10 @@ export function OrderSnapshot({ order, focusHeading = false, action, notices, he
       <div className="card-foot totals">
         <div><span>{t('delivery')}</span><span>{taka(order.summary.deliveryFee)}</span></div>
         <div className="grand"><span>{t('total')}</span><span>{taka(order.summary.total)}</span></div>
+        {order.payment.paid !== null && <div><span>{t('paid')}</span><span>{taka(order.payment.paid)}</span></div>}
       </div>
     </section>
+    {refund}
     <details className="card card-pad order-more">
       <summary className="strong">{t('deliveryAndHistory')}</summary>
       <p className="small mt-16">

@@ -12,7 +12,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 33 U-B4: the projection's exact JSON keys and order (contract 4.2 and 4.3), money and instant text. Ticket 38
- * U-B7: {@code cancellation} follows {@code status} in the account detail and the guest view.
+ * U-B7: {@code cancellation} follows {@code status} in the account detail and the guest view. Ticket 35 U-B4: the
+ * customer {@code payment} after {@code delivery} (A6), the state mapping, the fields shown per state, the request
+ * button rule and text forms without an amount or reason.
  */
 class OrderHistoryViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -38,7 +40,8 @@ class OrderHistoryViewsTest {
                 "2026-12-06T09:15:30.123456Z", List.of(),
                 OrderHistoryViews.Summary.of(new BigDecimal("189"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("206.25")),
-                new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka"))
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka"),
+                OrderHistoryViews.CustomerPayment.NONE)
                 .withLines(List.of(OrderHistoryViews.OrderLine.of("Napa Extra 500", "Strip of 10 tablets", 2,
                         new BigDecimal("27.00"), new BigDecimal("54.00"))))
                 .withCancellation(CancellationRules.Option.SELF_SERVICE);
@@ -49,7 +52,53 @@ class OrderHistoryViewsTest {
                 + "\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,\"unitPrice\":\"27.00\",\"lineTotal\":\"54.00\"}],"
                 + "\"summary\":{\"items\":\"189.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"206.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01712345678\","
-                + "\"addressLine\":\"House 12, Road 5\",\"city\":\"Dhaka\"}}");
+                + "\"addressLine\":\"House 12, Road 5\",\"city\":\"Dhaka\"},"
+                + "\"payment\":{\"paid\":null,\"canRequestRefund\":false,\"refund\":null}}");
+        var paid = detail.withPayment(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"),
+                OrderHistoryViews.CustomerRefund.of("PENDING_REVIEW", null, "Wrong strip", null,
+                        Instant.parse("2026-12-06T10:00:00Z"), null)));
+        assertThat(JSON.writeValueAsString(paid.payment())).isEqualTo("{\"paid\":\"316.00\","
+                + "\"canRequestRefund\":false,\"refund\":{\"state\":\"REQUESTED\",\"amount\":null,"
+                + "\"reason\":\"Wrong strip\",\"decisionReason\":null,\"requestedAt\":\"2026-12-06T10:00:00Z\","
+                + "\"earlierRejectionReason\":null}}");
+        assertThat(JSON.writeValueAsString(OrderHistoryViews.TrackedOrder.of(paid)))
+                .startsWith("{\"trackingNumber\":").contains(",\"delivery\":{").endsWith("\"earlierRejectionReason\":null}}}")
+                .doesNotContain("3f2a9c1e");
+    }
+
+    // Ticket 35 U-B4 (A6, OD8, OD15, OD22)
+    @Test
+    void theCustomerPaymentShowsOnlyWhatEachStateAllows() {
+        Instant at = Instant.parse("2026-12-06T10:00:00Z");
+        var none = OrderHistoryViews.CustomerPayment.of(null, null);
+        assertThat(none).isEqualTo(new OrderHistoryViews.CustomerPayment(null, false, null));
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("67.25"), null))
+                .isEqualTo(new OrderHistoryViews.CustomerPayment("67.25", true, null));
+
+        var approved = OrderHistoryViews.CustomerRefund.of("APPROVED", new BigDecimal("200"), "Wrong strip",
+                "Cash counted", at, "ignored");
+        assertThat(approved).isEqualTo(new OrderHistoryViews.CustomerRefund("APPROVED", "200.00", "Wrong strip", null,
+                "2026-12-06T10:00:00Z", null));
+        var rejected = OrderHistoryViews.CustomerRefund.of("REJECTED", null, "Wrong strip", "Not eligible", at,
+                "ignored");
+        assertThat(rejected).isEqualTo(new OrderHistoryViews.CustomerRefund("REJECTED", null, "Wrong strip",
+                "Not eligible", "2026-12-06T10:00:00Z", null));
+        var excess = OrderHistoryViews.CustomerRefund.of("PENDING_REVIEW", null, null, null, at, "Not eligible");
+        assertThat(excess).isEqualTo(new OrderHistoryViews.CustomerRefund("REQUESTED", null, null, null,
+                "2026-12-06T10:00:00Z", "Not eligible"));
+
+        // Open (requested or approved) hides the button; a rejection shows it again while C - R > 0.
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), excess).canRequestRefund()).isFalse();
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), approved).canRequestRefund()).isFalse();
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), rejected).canRequestRefund()).isTrue();
+        // A request that outlived a void: no paid line and no button.
+        assertThat(OrderHistoryViews.CustomerPayment.of(null, rejected))
+                .isEqualTo(new OrderHistoryViews.CustomerPayment(null, false, rejected));
+        assertThat(OrderHistoryViews.CustomerPayment.of(null, excess).paid()).isNull();
+
+        assertThat(approved.toString()).isEqualTo("CustomerRefund[state=APPROVED]").doesNotContain("200", "Wrong");
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), rejected).toString())
+                .isEqualTo("CustomerPayment[canRequestRefund=true]").doesNotContain("316", "Not eligible");
     }
 
     // Ticket 38 U-B7
@@ -59,11 +108,11 @@ class OrderHistoryViewsTest {
             var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "CONFIRMED", null, "COD",
                     "2026-12-06T09:15:30.123456Z", List.of(),
                     OrderHistoryViews.Summary.of(BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE),
-                    new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka"))
-                    .withCancellation(option);
+                    new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka"),
+                    OrderHistoryViews.CustomerPayment.NONE).withCancellation(option);
             var tracked = JSON.valueToTree(OrderHistoryViews.TrackedOrder.of(detail));
             assertThat(tracked.propertyNames()).containsExactly("trackingNumber", "status", "cancellation",
-                    "paymentMethod", "placedAt", "lines", "summary", "delivery");
+                    "paymentMethod", "placedAt", "lines", "summary", "delivery", "payment");
             assertThat(tracked.get("cancellation").asString()).isEqualTo(option.name());
             assertThat(detail.withLines(List.of()).cancellation()).isEqualTo(option.name());
         }

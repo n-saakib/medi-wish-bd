@@ -32,16 +32,20 @@ import static org.mockito.Mockito.when;
  * Ticket 33 U-B3: the service passes only the principal's id, pages by a {@code long} offset and guards the count.
  * Ticket 38 U-B4: the detail's {@code cancellation} follows the cutoff (the list reads none), and the owner's
  * cancellation locks the owned Order, then reads the cutoff, refuses as stale with nothing written and writes one
- * customer cancellation at one time.
+ * customer cancellation at one time. Ticket 35 U-B4: a found Order gains its customer {@code payment} from two reads; an
+ * absent one reads nothing more.
  */
 class OrderHistoryServiceTest {
     private final UUID owner = UUID.randomUUID();
     private final OrderHistoryRepository orders = mock(OrderHistoryRepository.class);
+    private final CodCollectionRepository collections = mock(CodCollectionRepository.class);
+    private final RefundRequestRepository refunds = mock(RefundRequestRepository.class);
     private static final Instant NOW = Instant.parse("2026-12-13T08:00:00.123456789Z");
     private final StoreSettingsService settings = mock(StoreSettingsService.class);
     private final StaffOrderRepository writes = mock(StaffOrderRepository.class);
     private final OrderHistoryService service = new OrderHistoryService(orders, settings,
-            new CustomerCancellation(writes, settings, Clock.fixed(NOW, ZoneOffset.UTC)));
+            new CustomerCancellation(writes, settings, Clock.fixed(NOW, ZoneOffset.UTC)),
+            new CustomerPayments(collections, refunds));
 
     // U-B3
     @Test
@@ -86,7 +90,7 @@ class OrderHistoryServiceTest {
 
         assertThatThrownBy(() -> service.detail(owner, id)).isInstanceOf(OrderNotFoundException.class);
         verify(orders).find(owner, id);
-        verifyNoMoreInteractions(orders);
+        verifyNoMoreInteractions(orders, collections, refunds);
     }
 
     // U-B3
@@ -98,12 +102,16 @@ class OrderHistoryServiceTest {
         when(orders.find(owner, id)).thenReturn(Optional.of(order));
         when(orders.lines(id)).thenReturn(List.of(line));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
+        when(collections.active(id)).thenReturn(new BigDecimal("71.25"));
 
         assertThat(service.detail(owner, id)).isEqualTo(order.withLines(List.of(line))
-                .withCancellation(CancellationRules.Option.SELF_SERVICE));
+                .withCancellation(CancellationRules.Option.SELF_SERVICE)
+                .withPayment(new OrderHistoryViews.CustomerPayment("71.25", true, null)));
         verify(orders).find(owner, id);
         verify(orders).lines(id);
-        verifyNoMoreInteractions(orders);
+        verify(collections).active(id);
+        verify(refunds).latestVisible(id);
+        verifyNoMoreInteractions(orders, collections, refunds);
     }
 
     // Ticket 38 U-B4
@@ -167,6 +175,7 @@ class OrderHistoryServiceTest {
     private static OrderHistoryViews.OrderDetail order(UUID id, String status) {
         return new OrderHistoryViews.OrderDetail(id, "MW-7K3Q-92XD", status, null, "COD", "2026-12-06T09:15:30Z",
                 List.of(), new OrderHistoryViews.Summary("54.00", "0.00", "17.25", "71.25"),
-                new OrderHistoryViews.Delivery("Recipient", "01712345678", "House 12", "Dhaka"));
+                new OrderHistoryViews.Delivery("Recipient", "01712345678", "House 12", "Dhaka"),
+                OrderHistoryViews.CustomerPayment.NONE);
     }
 }

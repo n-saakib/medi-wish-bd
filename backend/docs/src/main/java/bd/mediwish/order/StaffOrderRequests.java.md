@@ -30,3 +30,5 @@ Ticket 42 (C2, C3, C5):
 - `voidCollection(body)`: exactly `version` and `reason` (required, the shared free-text rule) → `VoidCollection(version, reason)`.
 - Both records' `toString()` hold the version only (D18).
 Ticket 38: `cancel(body)` is the reject rule and returns a `Reject` (no separate record): exactly `{version, reason}`, the reason under the existing `note` rule (1–500 UTF-16 units after `strip()`, no control character but line feed, no unpaired surrogate); `Reject.toString` shows only the version. Staff cancel therefore reuses the rejection body rule (`cancel(body)` = `reject(body)`): a change to the rejection reason rule changes cancellation too.
+
+Ticket 35: the queue key `refund` accepts only `PENDING` and never with another filter (`Queue.refundPending`). `refundReview(body)`: `APPROVE` takes exactly `version`, `outcome`, `amount` and `reason`; `REJECT` takes exactly `version`, `outcome` and `reason`; `amount` uses the collection amount rules; `reason` uses `note`. `Review`'s text form holds only the version and outcome.

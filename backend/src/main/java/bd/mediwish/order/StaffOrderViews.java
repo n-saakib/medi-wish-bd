@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 import static bd.mediwish.order.OrderHistoryViews.money;
 
@@ -12,12 +13,14 @@ import static bd.mediwish.order.OrderHistoryViews.money;
  * Ticket 34 staff projection of an Order, the same for Admin and Moderator, built only from {@code orders},
  * {@code order_lines}, {@code order_status_changes}, Ticket 37's {@code order_reviews}, Ticket 40's
  * {@code order_assignments} and Ticket 42's {@code cod_collections} (with the actors' and delivery people's usernames).
- * It never holds the customer's user id, username, email or saved addresses, nor a delivery person's id, mobile or
- * profile (D18): the Order type is derived from whether a customer exists. Review and payment are derived: review is
+ * The detail never holds the customer's user id (only the unserialized {@link Header} does, for Ticket 35's
+ * {@code ownOrder}), username, email or saved addresses, nor a delivery person's id, mobile or profile (D18): the Order
+ * type is derived from whether a customer exists. Review and payment are derived: review is
  * {@link ReviewState} from the line snapshot and the recorded decisions (a flagged line alone is {@code PENDING}, never
  * {@code APPROVED}); payment (Ticket 42 C4) is Cash on Delivery with figures derived by
- * {@link CodCollectionRules#figures} from the payable total and the one active collection. Records keep the JSON key
- * order of contract 4.2 and 4.3 (Ticket 42: C4).
+ * {@link CodCollectionRules#figures} from the payable total and the one active collection; Ticket 35 adds the refund
+ * requests ({@code refund_requests}, the decider's username) and the refund figures. Records keep the JSON key order of
+ * contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7).
  */
 final class StaffOrderViews {
     private StaffOrderViews() {}
@@ -66,21 +69,63 @@ final class StaffOrderViews {
     /**
      * Payment progress is separate from fulfillment (Ticket 42 C4, D12): {@code payable} is the Order total
      * ({@code original_total}, D11), {@code state}, {@code collected} and {@code excess} follow the one active entry of
-     * {@code collections} (oldest first, voided ones kept as evidence). The text form holds no amount (D18).
+     * {@code collections} (oldest first, voided ones kept as evidence). Ticket 35 (A7) adds {@code refunded},
+     * {@code openRefund} and {@code refundable} ({@link RefundRules#balance}), {@code minApproval} (the D19 floor of the
+     * pending request, {@code null} without one), {@code ownOrder} (the viewer is the Order's customer, OD13) and every
+     * refund request oldest first. The text form holds no amount (D18).
      */
     record Payment(String method, String state, String payable, String collected, String excess,
-                   List<CollectionEntry> collections) {
-        static Payment of(String method, BigDecimal payable, List<CollectionEntry> collections) {
+                   List<CollectionEntry> collections, String refunded, String openRefund, String refundable,
+                   String minApproval, boolean ownOrder, List<RefundEntry> refunds) {
+        /**
+         * {@code excessOpened} (D14) is asked only when the pending request is {@code CUSTOMER} and the active
+         * collection has an excess, so other shapes read nothing more (A7).
+         */
+        static Payment of(String method, BigDecimal payable, List<CollectionEntry> collections,
+                          List<RefundEntry> refunds, BooleanSupplier excessOpened, boolean ownOrder) {
             BigDecimal active = collections.stream().filter(entry -> entry.voidedAt() == null)
                     .map(entry -> new BigDecimal(entry.amount())).findFirst().orElse(null);
             var figures = CodCollectionRules.figures(payable, active);
+            var open = refunds.stream().filter(entry -> RefundRules.PENDING.equals(entry.state())
+                    || RefundRules.APPROVED.equals(entry.state())).findFirst().orElse(null);
+            var balance = open == null ? RefundRules.balance(active, RefundRules.NO_COMPLETED_REFUNDS, null, null)
+                    : RefundRules.balance(active, RefundRules.NO_COMPLETED_REFUNDS, open.state(),
+                    new BigDecimal(RefundRules.PENDING.equals(open.state()) ? open.requestedAmount()
+                            : open.approvedAmount()));
+            String minApproval = null;
+            if (open != null && RefundRules.PENDING.equals(open.state()))
+                minApproval = money(RefundRules.floor(open.source(), figures.excess(), excessOpened));
             return new Payment(method, figures.state(), money(payable), money(figures.collected()),
-                    money(figures.excess()), List.copyOf(collections));
+                    money(figures.excess()), List.copyOf(collections), money(balance.refunded()),
+                    money(balance.openRefund()), money(balance.refundable()), minApproval, ownOrder,
+                    List.copyOf(refunds));
         }
 
         @Override
         public String toString() {
             return "Payment[method=" + method + ", state=" + state + "]";
+        }
+    }
+
+    /**
+     * Ticket 35 (A7): one refund request, oldest first by Order version (D20); {@code decidedBy} is the decider's (or,
+     * for {@code WITHDRAWN}, the voider's) username, {@code null} while pending or once that User is deleted. The text
+     * form holds no amount or reason (D16).
+     */
+    record RefundEntry(UUID id, String source, String state, String requestedAmount, String customerReason,
+                       String requestedAt, String approvedAmount, String decisionReason, String decidedBy,
+                       String decidedAt) {
+        static RefundEntry of(UUID id, String source, String state, BigDecimal requestedAmount, String customerReason,
+                              Instant requestedAt, BigDecimal approvedAmount, String decisionReason, String decidedBy,
+                              Instant decidedAt) {
+            return new RefundEntry(id, source, state, money(requestedAmount), customerReason, requestedAt.toString(),
+                    approvedAmount == null ? null : money(approvedAmount), decisionReason, decidedBy,
+                    decidedAt == null ? null : decidedAt.toString());
+        }
+
+        @Override
+        public String toString() {
+            return "RefundEntry[source=" + source + ", state=" + state + "]";
         }
     }
 
@@ -149,21 +194,30 @@ final class StaffOrderViews {
 
     /**
      * The stored Order columns the detail shows, before its lines, status changes, reviews and assignments are added;
-     * {@code deliveryPerson} is {@code null} until the Order is ready.
+     * {@code deliveryPerson} is {@code null} until the Order is ready. Ticket 35: {@code customerUserId} ({@code null}
+     * for a guest Order) only decides A7 {@code ownOrder}; it is never serialized and the text form leaves it out.
      */
     record Header(UUID id, String trackingNumber, long version, boolean guest, String status, String paymentMethod,
                   Instant placedAt, OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
-                  int guestCredentialVersion, int contentsRevision, DeliveryPerson deliveryPerson) {}
+                  int guestCredentialVersion, int contentsRevision, DeliveryPerson deliveryPerson,
+                  UUID customerUserId) {
+        @Override
+        public String toString() {
+            return "Header[status=" + status + ", version=" + version + "]";
+        }
+    }
 
     /**
      * The detail: review derived from the lines and the recorded decisions for the header's contents revision, history
      * as the placement followed by the stored status changes in order, the decisions, assignments and (Ticket 42)
-     * collections oldest first, the payment figures from the header's total and the active collection, and
-     * {@code guestAccess} only for a guest Order ({@code null} for an account Order).
+     * collections oldest first, the payment figures from the header's total and the active collection (Ticket 35: with
+     * the refund requests, {@link Payment#of}'s {@code excessOpened} and whether {@code viewerId} is the Order's
+     * customer), and {@code guestAccess} only for a guest Order ({@code null} for an account Order).
      */
     static OrderDetail detail(Header header, List<OrderLine> lines, List<HistoryEntry> changes,
                               List<ReviewEntry> reviews, List<AssignmentEntry> assignments,
-                              List<CollectionEntry> collections) {
+                              List<CollectionEntry> collections, List<RefundEntry> refunds,
+                              BooleanSupplier excessOpened, UUID viewerId) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
         history.add(HistoryEntry.of("PLACED", header.placedAt(), null, null, false));
         history.addAll(changes);
@@ -173,7 +227,8 @@ final class StaffOrderViews {
                         && entry.contentsRevision() == header.contentsRevision()));
         return new OrderDetail(header.id(), header.trackingNumber(), header.version(), typeOf(header.guest()),
                 header.status(), review.name(),
-                Payment.of(header.paymentMethod(), new BigDecimal(header.summary().total()), collections),
+                Payment.of(header.paymentMethod(), new BigDecimal(header.summary().total()), collections, refunds,
+                        excessOpened, header.customerUserId() != null && header.customerUserId().equals(viewerId)),
                 header.placedAt().toString(),
                 List.copyOf(lines), header.summary(), header.delivery(), List.copyOf(history), List.copyOf(reviews),
                 header.deliveryPerson(), List.copyOf(assignments),

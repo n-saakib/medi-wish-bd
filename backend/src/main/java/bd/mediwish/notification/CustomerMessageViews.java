@@ -12,8 +12,9 @@ final class CustomerMessageViews {
     private CustomerMessageViews() {}
 
     /**
-     * The read and follow-up answer; {@code totalItems} is always {@code items.size()} (not paged; at most 397 within
-     * Ticket 41's 200 History entries, plan 4.2).
+     * The read and follow-up answer; {@code totalItems} is always {@code items.size()} (not paged). The 397 bound of
+     * plan 4.2 covers History-driven events within Ticket 41's 200 History entries only: Ticket 35 refund events are
+     * not History entries, so an Order with them can exceed it (Ticket 35 A10).
      */
     record CustomerMessages(List<CustomerMessage> items, int totalItems) {
         static CustomerMessages of(List<CustomerMessage> items) {

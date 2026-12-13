@@ -10,3 +10,5 @@ Ticket 37 IT-37-04 (R1; tags `integration`, `regression`; C12, C6). The snapshot
 - **Rejection keeps money (C6).** The money fingerprint (Order row without status/version/revision, lines, money-table counts) is unchanged; no refund, collection or payment table exists in release 1; payment stays `COD`/`NOT_COLLECTED`.
 
 Ticket 42 (W17): the money tables are exactly `cod_collections` and the payment is the full uncollected object.
+
+Ticket 35 (W21): the money tables are exactly `cod_collections` and `refund_requests`; release 1 still has no payment table.

@@ -57,16 +57,22 @@ final class CancellationTestApi {
     static final String SUPPORT = "SUPPORT";
     static final String NONE = "NONE";
     static final String REASON = "Customer called; duplicate order.";
-    /** Section 4.3: the account {@code OrderDetail} keys in contract order; the guest view drops {@code id}. */
+    /**
+     * Section 4.3: the account {@code OrderDetail} keys in contract order, with Ticket 35's {@code payment} last; the
+     * guest view drops {@code id}.
+     */
     static final List<String> ACCOUNT_KEYS = List.of("id", "trackingNumber", "status", "cancellation",
-            "paymentMethod", "placedAt", "lines", "summary", "delivery");
+            "paymentMethod", "placedAt", "lines", "summary", "delivery", "payment");
     static final List<String> TRACKED_KEYS = ACCOUNT_KEYS.subList(1, ACCOUNT_KEYS.size());
     /** Section 4.4: a staff history entry. */
     static final List<String> HISTORY_KEYS = List.of("status", "at", "actor", "note", "byCustomer");
     /** Section 4.2. */
     static final List<String> SETTING_KEYS = List.of("cutoff", "changes");
     static final List<String> CHANGE_KEYS = List.of("at", "oldCutoff", "newCutoff", "actor");
-    /** Keys a customer or guest answer never carries at any depth (D5, D9, K20). */
+    /**
+     * Keys a customer or guest answer never carries at any depth (D5, D9, K20). Holds only for Orders without a
+     * refund request: Ticket 35 adds the customer's own {@code payment.refund.reason}.
+     */
     static final List<String> CUSTOMER_FORBIDDEN_KEYS = List.of("version", "reason", "note", "actor", "cutoff",
             "byCustomer", "history", "reviews", "deliveryPerson", "assignments");
 
@@ -243,6 +249,11 @@ final class CancellationTestApi {
         assertThat(body.get("cancellation")).isIn(SELF_SERVICE, SUPPORT, NONE);
         if (List.of(DELIVERED, RETURNED, CANCELLED).contains(body.get("status"))) {
             assertThat(body.get("cancellation")).isEqualTo(NONE);
+        }
+        if (CANCELLED.equals(body.get("status"))) {
+            // Ticket 35: nothing is collected before dispatch, so a cancelled Order is unpaid with no refund request.
+            assertThat(object(body.get("payment"))).containsEntry("paid", null)
+                    .containsEntry("canRequestRefund", false).containsEntry("refund", null);
         }
         for (var line : items(body, "lines")) {
             assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");

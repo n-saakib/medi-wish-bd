@@ -16,3 +16,5 @@ The static `page` and `detail` assertions (exact keys at every level, Tracking N
 Ticket 37 (cross-33-37): a staff rejection reads back `CANCELLED` in the owner's detail and history, with no review data or reason.
 
 Ticket 38: the `detail` key list gains `cancellation` after `status` (the customer's cancellation option; no `version`); list items are unchanged.
+
+Ticket 35 (W21): `detail` expects `payment` after `delivery`, and the shared `customerPayment` checks its shape: exactly `paid` (null or scale-2), `canRequestRefund` (boolean, false while nothing is paid or a request is open) and `refund` (null or exactly the six A6 keys).

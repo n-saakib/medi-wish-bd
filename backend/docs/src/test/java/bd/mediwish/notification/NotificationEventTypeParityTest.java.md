@@ -5,3 +5,5 @@ Source: [`src/test/java/bd/mediwish/notification/NotificationEventTypeParityTest
 Ticket 52 U1 parity check (amended 2026-12-10 after Ticket 41): the `NotificationEventType` and `NotificationChannel` constant names equal the contract fixture's `events` (seven, in order) and `channels` ([`customer-messages.json`](../../../../resources/contract/customer-messages.json.md)), so a new event type cannot reach the follow-up parser without the contract and its labels. 1 test.
 
 Ticket 38: eight event types, with `ORDER_CANCELLED` last, in the enum and the fixture.
+
+Ticket 35: eleven types (`ORDER_CANCELLED`, then the three refund types), matching the contract fixture.

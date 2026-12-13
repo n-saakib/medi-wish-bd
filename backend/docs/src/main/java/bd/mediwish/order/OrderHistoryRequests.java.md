@@ -10,3 +10,5 @@ Pure parsing of the two Ticket 33 inputs (contract 4.4):
 Covered by `OrderHistoryRequestsTest` (U-B1, U-B2).
 
 Ticket 38: `cancel(body)` accepts only an empty JSON object; any key (including `version`) is `400` (plan D5).
+
+Ticket 35: `refundReason(body)`: exactly the key `reason`, parsed by `StaffOrderRequests.note` (a stripped JSON string of 1 to 500 characters; line feed allowed; other control characters and lone surrogates refused). Anything else is `400 INVALID_REQUEST`.

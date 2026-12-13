@@ -11,3 +11,5 @@ Ticket 52 IT-52-01 (tags `integration`, `contract`; AC1, AC3; C1 to C8, C16): on
 - **Paging (m).** A nested class on its own application and schema (the list is global, so absolute counts are asserted only there): 20 per page by `placed_at` desc then id desc.
 
 Ticket 38: the `ck_outbox_events_type` list that row k restores includes `ORDER_CANCELLED` (changeset 038), so later tests on the shared schema keep the production rule.
+
+Ticket 35 (W21): the restored `ck_outbox_events_type` lists the latest eleven event types, built from [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md).

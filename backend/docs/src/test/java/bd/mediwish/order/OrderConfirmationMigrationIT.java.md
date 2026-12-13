@@ -13,3 +13,5 @@ Ticket 32: `snapshot` also subtracts `orders.guest_email`, which changeset 032 a
 Ticket 37 (V4): the snapshot also drops `contents_revision`, which changeset 037 adds as 1.
 
 Ticket 40 (IT-40-08): the snapshot also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.
+
+Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).

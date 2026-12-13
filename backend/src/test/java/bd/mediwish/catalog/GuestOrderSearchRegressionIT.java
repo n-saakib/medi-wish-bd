@@ -92,6 +92,8 @@ class GuestOrderSearchRegressionIT {
                 // Ticket 32: the guest's own send of a just-shown password, not a staff route.
                 "POST /api/checkout/guest-orders/password-email",
                 // Ticket 38: the guest's own cancel, not a staff route.
-                "POST /api/guest-orders/current/cancel");
+                "POST /api/guest-orders/current/cancel",
+                // Ticket 35: the guest's own refund request on the tracked Order, not a staff route.
+                "POST /api/guest-orders/current/refund-request");
     }
 }

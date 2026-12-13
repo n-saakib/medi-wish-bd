@@ -132,13 +132,18 @@ class CodCollectionRecoveryIT {
     void aFailureAtCommitRollsTheWholeCommandBack() throws Exception {
         var d1 = dispatch.deliveryPerson();
         BigDecimal extra = new BigDecimal("4.00");
-        for (String table : List.of("cod_collections", "orders")) {
+        // Ticket 35: a record above the total also inserts its excess request, so that insert fails the command too.
+        for (String table : List.of("cod_collections", "orders", "refund_requests")) {
             String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
             var at = collections.deliveredMinute(id);
             failThenRetry(id, table, table.equals("orders") ? "UPDATE" : "INSERT",
                     () -> collections.recordCollection(moderator, id, review.version(id),
                             collections.payable(id).add(extra), at, NOTE));
             assertThat(collections.activeRows(id)).hasSize(1);
+            assertThat(api.database().query("SELECT source || ' ' || state || ' ' || requested_amount::text FROM "
+                    + "refund_requests WHERE order_id = ?::uuid", row -> row.getString(1), id))
+                    .as("%s: the retried record opened one excess request", table)
+                    .containsExactly("COLLECTION_EXCESS PENDING_REVIEW 4.00");
         }
         for (String table : List.of("cod_collections", "orders")) {
             String id = collections.collectedOrder(PLAIN, null, moderator, d1).id();

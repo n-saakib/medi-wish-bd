@@ -9,3 +9,7 @@ Also: `expectMessageResponse` tolerates only a cleared `XSRF-TOKEN` cookie (any 
 ## Ticket 38
 
 The event inventory and labels now include `ORDER_CANCELLED` (eight events, as the shared contract fixture).
+
+## Ticket 35
+
+The event list and labels have eleven entries (`ORDER_CANCELLED`, then the three refund events at the end).

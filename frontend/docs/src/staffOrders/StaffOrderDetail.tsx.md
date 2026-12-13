@@ -17,6 +17,10 @@ Source: [`src/staffOrders/StaffOrderDetail.tsx`](../../../src/staffOrders/StaffO
 
 The design's separate back link is the breadcrumb's Orders link. Stale and went-through notices use `role="alert"` through `Alert`'s `role` override.
 
+## Ticket 35
+
+The `payment` slot of `OrderContent` is now the Payment disclosure followed by [`RefundSection`](RefundSection.tsx.md). Review refund is primary only when the header and the Manual review card show none (status not Placed, Confirmed or Failed delivery, not a Delivered Order showing **Record cash collected**, and no manual review). `refunded(outcome)` applies a finished review like `collected`; `refundApproved` and `refundRejected` are announced in the polite status region ("Refund approved.", "Refund request rejected.") and `refundWentThrough` is the success alert "Your decision went through." after a lost answer (A9).
+
 ## Verification
 
 [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F3); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).
@@ -68,3 +72,5 @@ See [`CollectionSection`](CollectionSection.tsx.md). Verified by [`tests/StaffOr
 ## Ticket 38
 
 Shows the secondary **Cancel order** ([`CancelOrderAction`](CancelOrderAction.tsx.md)) beside the primary action while the Order is Placed, Confirmed or Ready for delivery (hidden while a reload runs). Its outcomes add the polite notice `staffOrders.cancelOrder.cancelled` and the notice `staffOrders.cancelOrder.wentThrough`; the stale notice is reused. History shows `CANCELLED_BY_CUSTOMER` ("Cancelled by the customer · time") for a self-service entry and `CANCELLED_NOTE` (time, actor, reason) for a staff cancellation; a rejection's entry keeps `CANCELLED`. The Review pending chip is not shown on a Cancelled Order (D16).
+
+Merge with Ticket 38 (2026-12-13): the notices cover both the cancel (`cancelled`, `cancelWentThrough`) and the refund decisions; the header's **Cancel order** stays secondary, and **Review refund** is primary only on a Delivered or Returned Order with no other primary action, so the page keeps one primary action.

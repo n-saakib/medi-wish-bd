@@ -22,14 +22,15 @@ import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from './C
 import { DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
+import { RefundSection, type RefundOutcome } from './RefundSection';
 
 /** What the last command left to say; a load or command failure is shown with **Try again** instead. */
 type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
   | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough' | 'collectionRecorded'
-  | 'collectionVoided' | 'cancelled' | 'cancelWentThrough';
+  | 'collectionVoided' | 'cancelled' | 'cancelWentThrough' | 'refundApproved' | 'refundRejected' | 'refundWentThrough';
 /** Notices told in the page's polite status region while focus moves to the heading. */
 type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded'
-  | 'collectionRecorded' | 'collectionVoided' | 'cancelled';
+  | 'collectionRecorded' | 'collectionVoided' | 'cancelled' | 'refundApproved' | 'refundRejected';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
@@ -63,6 +64,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const dispatch = useTranslations('dispatch');
   const outcomeCopy = useTranslations('outcome');
   const collection = useTranslations('collection');
+  const refundCopy = useTranslations('staffOrders.refund');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -138,6 +140,12 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
   /** After a cancel has finished and its dialog closed (Ticket 38 §10.3). */
   function cancelled(outcome: CancelOutcome) {
+    setFailure(outcome.failure ?? null);
+    setNotice(outcome.notice ?? null);
+    if (outcome.order) setResult(outcome.order);
+  }
+  /** After a refund decision has finished and its dialog closed (Ticket 35 A9): the same rule as a collection command. */
+  function refunded(outcome: RefundOutcome) {
     setFailure(outcome.failure ?? null);
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
@@ -250,11 +258,14 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       {decided && <><Icon name="check" /><p>{decided === 'ready' || decided === 'changed' ? dispatch(decided)
         : decided === 'retried' || decided === 'returned' || decided === 'failedRecorded' ? outcomeCopy(decided)
         : decided === 'collectionRecorded' ? collection('recorded') : decided === 'collectionVoided' ? collection('voided')
-        : decided === 'cancelled' ? t('cancelOrder.cancelled') : review(decided)}</p></>}
+        : decided === 'cancelled' ? t('cancelOrder.cancelled')
+        : decided === 'refundApproved' ? refundCopy('approved') : decided === 'refundRejected' ? refundCopy('rejected')
+        : review(decided)}</p></>}
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
     {notice === 'dispatchWentThrough' && <Alert tone="success" urgent focusOnShow>{dispatch('wentThrough')}</Alert>}
     {notice === 'cancelWentThrough' && <Alert tone="success" urgent focusOnShow>{t('cancelOrder.wentThrough')}</Alert>}
+    {notice === 'refundWentThrough' && <Alert tone="success" urgent focusOnShow>{refundCopy('wentThrough')}</Alert>}
     <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
       onNotFound={() => setResult({ kind: 'notFound' })} />
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
@@ -262,8 +273,14 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
     <OrderContent order={order} dispatch={assignable && <DeliveryPersonCard order={order} username={username}
       locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />}
-      payment={<PaymentDetails order={order} username={username} locked={reloading} onStart={dispatchStarted}
-        onOutcome={collected} />}
+      payment={<>
+        <PaymentDetails order={order} username={username} locked={reloading} onStart={dispatchStarted} onOutcome={collected} />
+        {/* Review refund is primary only when the header (Record cash collected included) and the Manual review card show no
+            primary action. */}
+        <RefundSection order={order} username={username} locked={reloading} onStart={dispatchStarted} onOutcome={refunded}
+          primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED' && order.status !== 'FAILED_DELIVERY'
+            && !(order.status === 'DELIVERED' && order.payment.state === 'NOT_COLLECTED') && !reviewable(order)} />
+      </>}
       messages={<CustomerMessagesSection messages={messages} summary={messagesSummary} />} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
       credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
@@ -296,7 +313,7 @@ function reviewable(order: Pick<Order, 'status' | 'review'>): boolean {
 function politeNotice(notice: Notice): notice is PoliteNotice {
   return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed'
     || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded' || notice === 'collectionRecorded'
-    || notice === 'collectionVoided' || notice === 'cancelled';
+    || notice === 'collectionVoided' || notice === 'cancelled' || notice === 'refundApproved' || notice === 'refundRejected';
 }
 
 function NotFound() {

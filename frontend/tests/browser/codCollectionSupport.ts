@@ -237,12 +237,15 @@ export type CollectionApi = ReturnType<typeof collectionApi>;
 /** The `payment` expectation after one active entry: collected `amount`, excess over `payable`, the entry counts. */
 export function collectedExpectation(payable: string, amount: string, options: {
   entries?: number; voided?: number; actor?: string; note?: string | null; collectedAt?: string;
+  /** Ticket 35: also expect the refund keys of the staff `payment` (`refundSupport.refundCheck`). */
+  refund?: PaymentExpectation['refund'];
 } = {}): PaymentExpectation {
   const over = minorUnits(amount) - minorUnits(payable);
   return {
     state: 'COLLECTED', collected: amount, excess: moneyOf(over > 0n ? over : 0n),
     entries: options.entries ?? 1, voided: options.voided ?? 0,
     active: { amount, actor: options.actor, note: options.note, collectedAt: options.collectedAt },
+    ...(options.refund ? { refund: options.refund } : {}),
   };
 }
 
@@ -256,8 +259,11 @@ export type CollectedOrder = OutcomeOrder & { amount: string; collectedAt: strin
  * the active entry by `staff` and the version `orderVersion` holds.
  */
 export async function collectedOrder(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor,
-  options: { amount?: string; collectedAt?: string; note?: string | null; approve?: boolean; actor?: string } = {}):
-  Promise<CollectedOrder> {
+  options: {
+    amount?: string; collectedAt?: string; note?: string | null; approve?: boolean; actor?: string;
+    /** Ticket 35: the refund keys the record's answer must carry (`refundSupport.refundCheck`). */
+    refund?: PaymentExpectation['refund'];
+  } = {}): Promise<CollectedOrder> {
   const delivered = await deliveredOrder(staff, order, assignee, { approve: options.approve });
   const api = staffOrdersApi(staff);
   const stored = storedOrderOf(order.trackingNumber);
@@ -273,7 +279,7 @@ export async function collectedOrder(staff: ApiSession, order: FixtureOrder, ass
     recordBody({ version: opened.version, amount, collectedAt, note }));
   const detail = await expectStaffDetailResponse(answer, stored, {
     id: order.orderId, version: orderVersion(order.trackingNumber), ...(options.approve ? { review: 'APPROVED' as const } : {}),
-    payment: collectedExpectation(payable, amount, { actor: options.actor, note }),
+    payment: collectedExpectation(payable, amount, { actor: options.actor, note, refund: options.refund }),
   });
   expect(detail.status, 'positive control: the Order stays Delivered').toBe('DELIVERED');
   return { ...delivered, version: detail.version, amount, collectedAt, note };

@@ -9,3 +9,5 @@ Ticket 37 (V6): `settle()` counts unfanned `ORDER_REJECTED` events as open work 
 Ticket 40 (IT-40-09): `settle()` counts unfanned `ORDER_OUT_FOR_DELIVERY` events as open work too.
 
 Ticket 41: the open-work event-type list adds the three outcome types.
+
+Ticket 35 (W21): `settle()` waits on every event type through [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md) instead of a hard-coded list.

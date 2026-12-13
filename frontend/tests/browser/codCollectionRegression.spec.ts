@@ -20,6 +20,7 @@ import {
   expectStaffDetailResponse, orderVersion, staffDetailResponseWhere, storedOrderOf,
 } from './staffOrdersSupport';
 import { completeLogLines, hasStatusLog, injection, watchForInjection } from './storefrontSupport';
+import { refundCheck, refundRequestUi } from './refundSupport';
 import { registerThroughApi } from './support';
 import { apiLogPath, frontendUrl } from './testApi';
 
@@ -285,7 +286,11 @@ test.describe('E2E-42-15 money data stays private', () => {
           await collection.openVoid();
           const voided = await collection.void(reason);
           expect(voided.headers()['cache-control'], 'the void answer is no-store').toBe('no-store');
-          await expectCollectionAnswer(voided, a, { entries: 1, voided: 1 });
+          // Ticket 35 (D14, A7): the void withdraws the pending excess request the record opened.
+          await expectCollectionAnswer(voided, a, { entries: 1, voided: 1, refund: refundCheck({
+            refundable: '0.00',
+            refunds: [{ source: 'COLLECTION_EXCESS', state: 'WITHDRAWN', requestedAmount: '7.31', decidedBy: m.user.username }],
+          }) });
           await collection.openPayment();
           await collection.open(collection.earlier);
           await expect(collection.earlier).toContainText(reason);
@@ -300,20 +305,24 @@ test.describe('E2E-42-15 money data stays private', () => {
           await staffWatch.assertInert();
         });
 
-        await test.step('the Customer and the guest see the Delivered state but never the amount, note or reason', async () => {
+        await test.step('the Customer and the guest see the Delivered state and the Paid line but never the note or reason', async () => {
           await expectCustomerOrder(kPage.page, a, 'DELIVERED', [note, reason, amountA, m.user.username]);
           const gPage = await guest.newPage();
           const guestRecorded = recordPage(gPage);
           await settledGoto(gPage, guestTrackingRoutes.formPage);
           await trackOrder(gPage, g.trackingNumber, gPlaced.password);
-          await expectGuestView(gPage, 'DELIVERED', [note, amountG, m.user.username, rg.recipientName]);
+          await expectGuestView(gPage, 'DELIVERED', [note, m.user.username, rg.recipientName]);
+          const gRefund = refundRequestUi(gPage);
+          await expect(gRefund.chipRequested, 'the excess opened a refund request the guest sees').toBeVisible();
+          await expect(gRefund.anyYourReason, 'an excess request has no customer reason').toHaveCount(0);
+          await expect(gPage.getByRole('main'), 'the Paid line shows the active collection').toContainText(`৳${Number(amountG).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
           await customerRecorded.settled();
           await guestRecorded.settled();
           const read = [...customerRecorded.calls, ...guestRecorded.calls].map((call) => call.text).join('\n');
           expect(guestRecorded.calls.some((call) => call.path === guestTrackingRoutes.current && call.status === 200),
             'positive control: the guest read its Order').toBe(true);
-          expect(holdsAny(read, [...encodedForms(note), ...encodedForms(reason), amountA, amountG, '"collections"', '"excess"']),
-            'no answer a customer or guest read holds the money data').toBe(false);
+          expect(holdsAny(read, [...encodedForms(note), ...encodedForms(reason), amountA, '"collections"', '"excess"']),
+            'no answer a customer or guest read holds the note, reason, voided amount or collection keys').toBe(false);
         });
 
         const values = [a.trackingNumber, g.trackingNumber, ra.recipientName, ra.mobile, ra.addressLine, rg.recipientName,

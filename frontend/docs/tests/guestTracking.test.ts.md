@@ -17,3 +17,7 @@ Run with `npx vitest run --project unit tests/guestTracking.test.ts`.
 ## Ticket 38
 
 Adds the guest cancel units (U-F3): `POST /api/guest-orders/current/cancel` with `{}`, the CSRF header and credentials, 401 as noAccess, 409 and server failures kept, invalid bodies refused, and the tracked read refusing a `version` or a missing `cancellation`.
+
+## Ticket 35
+
+`requestTrackedRefund`: the exact `{"reason"}` body with credentials, the CSRF header and no Authorization; a valid answer over 16 KiB accepted (the 64 KiB bound); a `401` as `noAccess`; and the bounded errors for a `409`, `400`, `403`, a network failure and an unreadable, payment-less, inconsistent or oversized (valid but padded past 64 KiB) answer, none retried.

@@ -22,12 +22,14 @@ class OrderHistoryService {
     private final OrderHistoryRepository orders;
     private final StoreSettingsService settings;
     private final CustomerCancellation cancellation;
+    private final CustomerPayments payments;
 
     OrderHistoryService(OrderHistoryRepository orders, StoreSettingsService settings,
-                        CustomerCancellation cancellation) {
+                        CustomerCancellation cancellation, CustomerPayments payments) {
         this.orders = orders;
         this.settings = settings;
         this.cancellation = cancellation;
+        this.payments = payments;
     }
 
     /** One page, newest first; a page past the end is empty with the real total and skips the page query. */
@@ -39,7 +41,10 @@ class OrderHistoryService {
         return new OrderHistoryViews.OrderPage(items, page, PAGE_SIZE, total);
     }
 
-    /** The owned Order with its lines; absent (any reason) is {@link OrderNotFoundException}. */
+    /**
+     * The owned Order with its lines and (Ticket 35) its customer {@code payment}; absent (any reason) is
+     * {@link OrderNotFoundException} and reads nothing more.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     OrderHistoryViews.OrderDetail detail(UUID userId, UUID orderId) {
         var order = orders.find(userId, orderId).orElseThrow(OrderNotFoundException::new);
@@ -58,8 +63,9 @@ class OrderHistoryService {
         return complete(orders.find(userId, orderId).orElseThrow(OrderNotFoundException::new), cutoff);
     }
 
+    /** The lines, the cancellation option (Ticket 38) and the customer {@code payment} (Ticket 35). */
     private OrderHistoryViews.OrderDetail complete(OrderHistoryViews.OrderDetail order, Cutoff cutoff) {
-        return order.withLines(orders.lines(order.id()))
-                .withCancellation(CancellationRules.option(order.status(), cutoff));
+        return payments.attach(order.withLines(orders.lines(order.id()))
+                .withCancellation(CancellationRules.option(order.status(), cutoff)));
     }
 }

@@ -41,6 +41,7 @@ const tracked = (overrides: Record<string, unknown> = {}) => ({
   lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
   summary: { items: '54.00', saving: '6.00', deliveryFee: '17.25', total: '71.25' },
   delivery: { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'Synthetic House 1, Road 12', city: 'Dhaka' },
+  payment: { paid: null, canRequestRefund: false, refund: null },
   ...overrides,
 });
 
@@ -75,8 +76,8 @@ describe('contract', () => {
   });
 
   it('keeps the tracked keys sorted, without id and without any forbidden key', () => {
-    expect(trackedOrderKeys).toEqual(['cancellation', 'delivery', 'lines', 'paymentMethod', 'placedAt', 'status', 'summary',
-      'trackingNumber']);
+    expect(trackedOrderKeys).toEqual(['cancellation', 'delivery', 'lines', 'payment', 'paymentMethod', 'placedAt', 'status',
+      'summary', 'trackingNumber']);
     expect(trackedOrderKeys).not.toContain('id');
     expect(trackedOrderKeys.filter((key) => forbiddenOrderKeys.includes(key))).toEqual([]);
     expect(guestTokenClaimKeys).toEqual([...guestTokenClaimKeys].sort());

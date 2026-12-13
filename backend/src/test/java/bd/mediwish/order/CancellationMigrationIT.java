@@ -190,13 +190,18 @@ class CancellationMigrationIT {
         }
     }
 
-    /** Every row of the Order and settings tables; {@code order_status_changes} without {@code by_customer}. */
+    /**
+     * Every row of the Order and settings tables; {@code order_status_changes} without {@code by_customer} and
+     * {@code outbox_events} without {@code refund_request_id} (Ticket 35's later changeset 035 adds it as null).
+     */
     private static List<String> snapshot(TestDatabase db, boolean withNewObjects) throws SQLException {
         var rows = new ArrayList<String>();
-        for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
-                "users", "user_roles")) {
+        for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "users",
+                "user_roles")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM outbox_events r ORDER BY 1",
+                r -> "outbox_events|" + r.getString(1)));
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
                 r -> "order_status_changes|" + r.getString(1)));
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'cancellation_cutoff')::text FROM store_settings r ORDER BY 1",

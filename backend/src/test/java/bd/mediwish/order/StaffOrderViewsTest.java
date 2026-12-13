@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * the current contents revision, {@code reviews} in order with their nulls, and the widened key set. Ticket 41 U-B5:
  * history entries gain {@code note} (text form without it) and payment stays uncollected after every outcome. Ticket 42
  * U-B4: the widened payment (state, payable, collected, excess from the active entry only) and the collection entries
- * in key order with their nulls, whose text forms hold no amount, note, reason or username.
+ * in key order with their nulls, whose text forms hold no amount, note, reason or username. Ticket 35 U-B4: the refund
+ * figures, {@code minApproval} (the excess check asked only when it can matter), {@code ownOrder} and the refund
+ * entries in key order (A7), whose text forms hold no amount or reason.
  */
 class StaffOrderViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -29,7 +31,7 @@ class StaffOrderViewsTest {
     private static final Instant CONFIRMED = Instant.parse("2026-12-08T05:10:02.000001Z");
     private static final Instant DECIDED = Instant.parse("2026-12-08T06:01:00.000001Z");
     private static final StaffOrderViews.Payment UNCOLLECTED = new StaffOrderViews.Payment("COD", "NOT_COLLECTED",
-            "67.25", "0.00", "0.00", List.of());
+            "67.25", "0.00", "0.00", List.of(), "0.00", "0.00", "0.00", null, false, List.of());
     private static final Set<String> FORBIDDEN = Set.of("customerUserId", "userId", "username", "email",
             "savedAddresses", "guestBindingHash", "guestPasswordVerifier", "placementId", "requestFingerprint",
             "pricedOn", "itemId", "discountId", "discountKind", "discountValue", "mrp", "sellingPrice");
@@ -157,10 +159,10 @@ class StaffOrderViewsTest {
 
         var onlyVoided = detail("DELIVERED", List.of(voided)).payment();
         assertThat(onlyVoided).isEqualTo(new StaffOrderViews.Payment("COD", "NOT_COLLECTED", "67.25", "0.00", "0.00",
-                List.of(voided)));
+                List.of(voided), "0.00", "0.00", "0.00", null, false, List.of()));
         var collected = detail("DELIVERED", List.of(voided, active)).payment();
         assertThat(collected).isEqualTo(new StaffOrderViews.Payment("COD", "COLLECTED", "67.25", "70.50", "3.25",
-                List.of(voided, active)));
+                List.of(voided, active), "0.00", "0.00", "70.50", null, false, List.of()));
         var exact = StaffOrderViews.CollectionEntry.of(new BigDecimal("67.25"), DECIDED, DECIDED, "admin.a", null,
                 null, null, null);
         assertThat(detail("DELIVERED", List.of(exact)).payment().excess()).isEqualTo("0.00");
@@ -173,7 +175,7 @@ class StaffOrderViewsTest {
 
         JsonNode payment = JSON.valueToTree(collected);
         assertThat(payment.propertyNames()).containsExactly("method", "state", "payable", "collected", "excess",
-                "collections");
+                "collections", "refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds");
         for (JsonNode entry : payment.get("collections")) {
             assertThat(entry.propertyNames()).containsExactly("amount", "collectedAt", "recordedAt", "actor", "note",
                     "voidedAt", "voidedBy", "voidReason");
@@ -187,6 +189,68 @@ class StaffOrderViewsTest {
             assertThat(entry.toString()).doesNotContain("3160", "70.50", "Customer", "Typed", "moderator.m");
         }
         assertThat(keys(payment)).doesNotContainAnyElementsOf(FORBIDDEN);
+    }
+
+    // Ticket 35 U-B4 (A7, 5.2, D19, OD23)
+    @Test
+    void theRefundFiguresTheFloorAndOwnOrderFollowTheOpenRequest() {
+        var c316 = StaffOrderViews.CollectionEntry.of(new BigDecimal("316"), DECIDED, DECIDED, "admin.a", null, null,
+                null, null);
+        var asked = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.BooleanSupplier notOpened = () -> {
+            asked.incrementAndGet();
+            return false;
+        };
+        UUID customer = UUID.randomUUID();
+
+        // A pending customer request for more than C: O = min(requested, C - R), floor = the excess 248.75.
+        var pendingCustomer = refund(RefundRules.CUSTOMER, RefundRules.PENDING, "1040.00", null);
+        var payment = detail("DELIVERED", List.of(c316), List.of(pendingCustomer), notOpened, customer, customer)
+                .payment();
+        assertThat(payment).extracting(StaffOrderViews.Payment::refunded, StaffOrderViews.Payment::openRefund,
+                StaffOrderViews.Payment::refundable, StaffOrderViews.Payment::minApproval,
+                StaffOrderViews.Payment::ownOrder).containsExactly("0.00", "316.00", "0.00", "248.75", true);
+        assertThat(asked).hasValue(1);
+        assertThat(detail("DELIVERED", List.of(c316), List.of(pendingCustomer), () -> true, customer, null).payment())
+                .extracting(StaffOrderViews.Payment::minApproval, StaffOrderViews.Payment::ownOrder)
+                .containsExactly("0.01", false);
+
+        // An excess request: floor 0.01 and no excess check.
+        var pendingExcess = refund(RefundRules.EXCESS, RefundRules.PENDING, "248.75", null);
+        assertThat(detail("DELIVERED", List.of(c316), List.of(pendingExcess), notOpened, null, customer).payment())
+                .extracting(StaffOrderViews.Payment::openRefund, StaffOrderViews.Payment::refundable,
+                        StaffOrderViews.Payment::minApproval, StaffOrderViews.Payment::ownOrder)
+                .containsExactly("248.75", "67.25", "0.01", false);
+        // A customer request with no excess, and one left without a collection (cap 0): no check either.
+        assertThat(detail("DELIVERED", List.of(), List.of(pendingCustomer), notOpened, null, null).payment())
+                .extracting(StaffOrderViews.Payment::openRefund, StaffOrderViews.Payment::refundable,
+                        StaffOrderViews.Payment::minApproval).containsExactly("0.00", "0.00", "0.01");
+        assertThat(asked).hasValue(1);
+
+        // An approved obligation counts its approved amount; decided requests count nothing; no floor without pending.
+        var approved = refund(RefundRules.CUSTOMER, RefundRules.APPROVED, "316.00", "200.00");
+        var rejected = refund(RefundRules.EXCESS, "REJECTED", "248.75", null);
+        var withdrawn = refund(RefundRules.EXCESS, "WITHDRAWN", "3.25", null);
+        var history = detail("DELIVERED", List.of(c316), List.of(withdrawn, rejected, approved), notOpened, null, null)
+                .payment();
+        assertThat(history).extracting(StaffOrderViews.Payment::openRefund, StaffOrderViews.Payment::refundable,
+                StaffOrderViews.Payment::minApproval).containsExactly("200.00", "116.00", null);
+        assertThat(history.refunds()).containsExactly(withdrawn, rejected, approved);
+        assertThat(asked).hasValue(1);
+
+        JsonNode entry = JSON.valueToTree(approved);
+        assertThat(entry.propertyNames()).containsExactly("id", "source", "state", "requestedAmount",
+                "customerReason", "requestedAt", "approvedAmount", "decisionReason", "decidedBy", "decidedAt");
+        assertThat(entry.get("approvedAmount").asString()).isEqualTo("200.00");
+        JsonNode open = JSON.valueToTree(pendingExcess);
+        for (String name : new String[] {"customerReason", "approvedAmount", "decisionReason", "decidedBy",
+                "decidedAt"}) {
+            assertThat(open.get(name).isNull()).as(name).isTrue();
+        }
+        assertThat(approved.toString()).isEqualTo("RefundEntry[source=CUSTOMER, state=APPROVED]")
+                .doesNotContain("200", "316", "Wrong", "Decided", "moderator.m");
+        assertThat(history.toString()).doesNotContain("200", "316");
+        assertThat(keys(JSON.valueToTree(history))).doesNotContainAnyElementsOf(FORBIDDEN);
     }
 
     // U-B3
@@ -211,7 +275,7 @@ class StaffOrderViewsTest {
         assertThat(detail.get("reviews").get(0).get("reason").isNull()).isTrue();
         assertThat(detail.get("reviews").get(0).get("contentsRevision").intValue()).isEqualTo(1);
         assertThat(detail.get("payment").propertyNames()).containsExactly("method", "state", "payable", "collected",
-                "excess", "collections");
+                "excess", "collections", "refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds");
         assertThat(detail.get("lines").get(0).propertyNames()).containsExactly("name", "genericName", "saleUnit",
                 "quantity", "unitPrice", "lineTotal", "requiresReview");
         assertThat(detail.get("summary").propertyNames()).containsExactly("items", "saving", "deliveryFee", "total");
@@ -240,8 +304,9 @@ class StaffOrderViewsTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1,
-                revision, null);
-        return StaffOrderViews.detail(header, lines, changes, reviews, List.of(), List.of());
+                revision, null, null);
+        return StaffOrderViews.detail(header, lines, changes, reviews, List.of(), List.of(), List.of(), () -> false,
+                null);
     }
 
     private static StaffOrderViews.OrderDetail detail(String status) {
@@ -249,12 +314,28 @@ class StaffOrderViewsTest {
     }
 
     private static StaffOrderViews.OrderDetail detail(String status, List<StaffOrderViews.CollectionEntry> collections) {
+        return detail(status, collections, List.of(), () -> false, null, null);
+    }
+
+    private static StaffOrderViews.OrderDetail detail(String status, List<StaffOrderViews.CollectionEntry> collections,
+                                                      List<StaffOrderViews.RefundEntry> refunds,
+                                                      java.util.function.BooleanSupplier excessOpened, UUID customer,
+                                                      UUID viewer) {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 9, false, status, "COD", PLACED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1,
-                new StaffOrderViews.DeliveryPerson("dp.rafiq", true));
-        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), collections);
+                new StaffOrderViews.DeliveryPerson("dp.rafiq", true), customer);
+        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), collections,
+                refunds, excessOpened, viewer);
+    }
+
+    private static StaffOrderViews.RefundEntry refund(String source, String state, String requested, String approved) {
+        boolean decided = !RefundRules.PENDING.equals(state);
+        return StaffOrderViews.RefundEntry.of(UUID.randomUUID(), source, state, new BigDecimal(requested),
+                RefundRules.CUSTOMER.equals(source) ? "Wrong strip" : null, DECIDED, approved == null ? null
+                        : new BigDecimal(approved), decided && !"WITHDRAWN".equals(state) ? "Decided" : null,
+                decided ? "moderator.m" : null, decided ? DECIDED.plusSeconds(60) : null);
     }
 
     private static StaffOrderViews.OrderLine line(boolean requiresReview) {

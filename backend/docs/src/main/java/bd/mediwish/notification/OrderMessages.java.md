@@ -11,3 +11,5 @@ Ticket 40: `ORDER_OUT_FOR_DELIVERY` takes the Tracking Number and the total as c
 Ticket 41 adds the texts of the three outcome notices (section 9): SMS, email subject and body carry the Tracking Number only, no amount, note, assignee or refund wording. A retry's `ORDER_OUT_FOR_DELIVERY` keeps Ticket 40's pickup text with the cash amount. Covered by `OrderMessagesTest`.
 
 Ticket 38: `ORDER_CANCELLED` renders only the Tracking Number, never a reason (plan D12; OQ1 owner-pending, default no).
+
+Ticket 35: `REFUND_REQUESTED` takes the Tracking Number only; `REFUND_APPROVED` also takes the approved amount as a plain scale-2 string (`1040.00`, no grouping), and a missing amount fails like a missing reason; `REFUND_REJECTED` shares the `ORDER_REJECTED` reason check and passes the reason verbatim into the body. Subjects take only the Tracking Number (`{0}`).

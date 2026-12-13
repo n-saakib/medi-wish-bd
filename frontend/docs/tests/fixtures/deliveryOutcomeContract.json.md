@@ -10,3 +10,7 @@ The plan section 4 examples of Ticket 41 as one JSON file (C1): a delivery item 
 ## Ticket 38
 
 The staff detail History entries carry `byCustomer: false`.
+
+## Ticket 35
+
+The staff `payment` carries the six A7 refund keys.

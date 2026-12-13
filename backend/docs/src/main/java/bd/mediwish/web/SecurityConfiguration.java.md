@@ -129,3 +129,5 @@ Ticket 38:
 - `USER_ORDER_CANCEL` (`POST /api/user/me/orders/{id}/cancel`): any signed-in role (Customer, Admin, Moderator, Delivery person; ownership is checked in the service), Bearer command, protected, body limit before authorization.
 - `GUEST_ORDER_CANCEL` (`POST /api/guest-orders/current/cancel`) joins `GUEST_ORDER_ROUTES` (public, CSRF required) and the pre-authorization body limit.
 - `STAFF_ORDER_CANCEL` (`POST /api/staff/orders/{id}/cancel`): Moderator and Admin, Bearer command, protected, body limit after authorization.
+
+Ticket 35: `USER_ORDER_REFUND` (POST `/api/user/me/orders/{orderId}/refund-request`, any signed-in role) and `STAFF_ORDER_REFUND` (POST `/api/staff/orders/{orderId}/refund/review`, `hasRole("MODERATOR")`) are protected Bearer commands without CSRF; the account route is body-limited before authorization and the staff route after it. `GUEST_ORDER_REFUND` (POST `/api/guest-orders/current/refund-request`) joins `GUEST_ORDER_ROUTES`: public, CSRF required, body-limited before authorization, never reads a Bearer token. Other methods and a trailing slash stay deny-by-default.

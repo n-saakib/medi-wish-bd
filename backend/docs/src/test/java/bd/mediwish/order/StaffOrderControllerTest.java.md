@@ -16,3 +16,5 @@ Ticket 52: the queue stubs and verifications gain the `failedMessages` argument 
 
 Ticket 42 U-B5: queue stubs gain `collectionDue`; the detail JSON carries the widened `payment`; the `collection=DUE` queue, record and void answer the detail; bad queries and bodies are `400` before the service without echoing amounts, notes or reasons; `text/plain` is `415`; refusals are `409` and `404` envelopes.
 Ticket 38: the staff detail contract string carries `byCustomer` on each history entry.
+
+Ticket 35 U-B6: the payment JSON has the twelve keys; the Refunds queue and the review answer the detail; review refusals are bounded and the own-Order `403` equals the wrong-role body apart from the request id.

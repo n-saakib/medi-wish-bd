@@ -298,15 +298,39 @@ class OrderHistoryIT {
         assertThat(response.statusCode()).as("detail status").isEqualTo(200);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
-        // Ticket 38 adds the cancellation option after the status.
+        // Ticket 38 adds the cancellation option after the status; Ticket 35 A6 (W21): payment follows delivery.
         assertThat(body.keySet()).containsExactly("id", "trackingNumber", "status", "cancellation", "paymentMethod",
-                "placedAt", "lines", "summary", "delivery");
+                "placedAt", "lines", "summary", "delivery", "payment");
         for (var line : items(body, "lines"))
             assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");
         assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
+        customerPayment(body.get("payment"));
         return body;
+    }
+
+    /**
+     * Ticket 35 A6 (W21): the customer {@code payment} shape shared by the account detail and the tracked Order:
+     * exactly {@code paid} (null or a scale-2 amount), {@code canRequestRefund} (a boolean, false while nothing is paid
+     * or a request is open) and {@code refund} (null or exactly the six A6 keys, never an id, actor or source).
+     */
+    static void customerPayment(Object value) {
+        var payment = object(value);
+        assertThat(payment.keySet()).containsExactly("paid", "canRequestRefund", "refund");
+        Object paid = payment.get("paid");
+        if (paid != null) assertThat(paid).isInstanceOf(String.class).asString().matches("\\d+\\.\\d{2}");
+        assertThat(payment.get("canRequestRefund")).isInstanceOf(Boolean.class);
+        if (paid == null) assertThat(payment.get("canRequestRefund")).as("nothing paid").isEqualTo(false);
+        if (payment.get("refund") != null) {
+            var refund = object(payment.get("refund"));
+            assertThat(refund.keySet()).containsExactly("state", "amount", "reason", "decisionReason", "requestedAt",
+                    "earlierRejectionReason");
+            assertThat(refund.get("state")).isIn("REQUESTED", "APPROVED", "REJECTED");
+            if (!"REJECTED".equals(refund.get("state"))) {
+                assertThat(payment.get("canRequestRefund")).as("a request is open").isEqualTo(false);
+            }
+        }
     }
 
     static List<String> trackingNumbers(Map<String, Object> page) {

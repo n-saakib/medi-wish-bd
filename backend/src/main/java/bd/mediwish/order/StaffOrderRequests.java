@@ -20,10 +20,12 @@ import java.util.regex.Pattern;
  * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note});
  * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
  * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body.
+ * Ticket 35 the {@code refund=PENDING} filter and the refund review body (A3, A5).
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
-    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "collection", "messages", "page");
+    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "collection", "messages", "refund",
+            "page");
     private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
             DispatchRules.FAILED);
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
@@ -31,6 +33,8 @@ final class StaffOrderRequests {
     private static final Set<String> FAILED_KEYS = Set.of("version", "note");
     private static final Set<String> COLLECTION_KEYS = Set.of("version", "amount", "collectedAt", "note");
     private static final Set<String> VOID_KEYS = Set.of("version", "reason");
+    private static final Set<String> APPROVE_REFUND_KEYS = Set.of("version", "outcome", "amount", "reason");
+    private static final Set<String> REJECT_REFUND_KEYS = Set.of("version", "outcome", "reason");
     /** Ticket 42 C2: canonical digits, at most 11 before and 2 after the point (the {@code NUMERIC(13,2)} column). */
     private static final Pattern AMOUNT = Pattern.compile("(0|[1-9][0-9]{0,10})(\\.[0-9]{1,2})?");
     /** Ticket 42 C2: UTC only, hours 00 to 23, minutes and seconds 00 to 59, at most 6 fraction digits. */
@@ -46,10 +50,25 @@ final class StaffOrderRequests {
 
     /**
      * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue, (Ticket 42)
-     * {@code collectionDue} the Cash to record queue and {@code failedMessages} (Ticket 52) the Orders with an open
-     * failed customer message instead.
+     * {@code collectionDue} the Cash to record queue, {@code failedMessages} (Ticket 52) the Orders with an open
+     * failed customer message and {@code refundPending} (Ticket 35) the Orders with a pending refund request instead.
      */
-    record Queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages, int page) {}
+    record Queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
+                 boolean refundPending, int page) {}
+
+    /** Ticket 35 review outcomes (A3). */
+    enum Outcome { APPROVE, REJECT }
+
+    /**
+     * Ticket 35 review body (A3): {@code amount} (scale 2) only for {@code APPROVE}, else {@code null}. The amount and
+     * reason never appear in the text form (D16).
+     */
+    record Review(long version, Outcome outcome, BigDecimal amount, String reason) {
+        @Override
+        public String toString() {
+            return "Review[version=" + version + ", outcome=" + outcome + "]";
+        }
+    }
 
     /** {@code reason} is staff-entered text sent to the customer; it never appears in the text form. */
     record Reject(long version, String reason) {
@@ -95,8 +114,8 @@ final class StaffOrderRequests {
     /**
      * Only one of {@code status} ({@code PLACED}, {@code CONFIRMED}, {@code READY_FOR_DELIVERY} or
      * {@code FAILED_DELIVERY}; absent means all), {@code review} (only {@code PENDING}, the Review queue), (Ticket 42)
-     * {@code collection} (only {@code DUE}, the Cash to record queue) and (Ticket 52) {@code messages} (only
-     * {@code FAILED}), and {@code page} (0-based, absent means 0).
+     * {@code collection} (only {@code DUE}, the Cash to record queue), (Ticket 52) {@code messages} (only
+     * {@code FAILED}) and (Ticket 35) {@code refund} (only {@code PENDING}), and {@code page} (0-based, absent means 0).
      * Any other key or value, two filters, a repeated or empty value, or a non-canonical number is 400.
      */
     static Queue queue(MultiValueMap<String, String> query) {
@@ -111,9 +130,12 @@ final class StaffOrderRequests {
         String messages = single(query, "messages");
         if (messages != null && (!"FAILED".equals(messages) || status != null || review != null || collection != null))
             throw new InvalidRequestException();
+        String refund = single(query, "refund");
+        if (refund != null && (!"PENDING".equals(refund) || status != null || review != null || collection != null
+                || messages != null)) throw new InvalidRequestException();
         String page = single(query, "page");
         if (page != null && !PAGE.matcher(page).matches()) throw new InvalidRequestException();
-        return new Queue(status, review != null, collection != null, messages != null,
+        return new Queue(status, review != null, collection != null, messages != null, refund != null,
                 page == null ? 0 : Integer.parseInt(page));
     }
 
@@ -179,15 +201,39 @@ final class StaffOrderRequests {
         return new VoidCollection(version(body.get("version")), note(body.get("reason")));
     }
 
+    /**
+     * Ticket 35 A3: exactly {@code version} (as confirm), {@code outcome} ({@code "APPROVE"} or {@code "REJECT"}),
+     * {@code amount} (as the Ticket 42 record amount: canonical digits, above zero, scale 2) present exactly for
+     * {@code APPROVE}, and a required {@code reason} under {@link #note}. Anything else is 400; the floor and cap need
+     * the locked Order and are checked by the service.
+     */
+    static Review refundReview(JsonNode body) {
+        if (body == null || !body.isObject()) throw new InvalidRequestException();
+        Set<String> keys = Set.copyOf(body.propertyNames());
+        if (!APPROVE_REFUND_KEYS.equals(keys) && !REJECT_REFUND_KEYS.equals(keys)) throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        JsonNode outcome = body.get("outcome");
+        if (!outcome.isString()) throw new InvalidRequestException();
+        Outcome decided = switch (outcome.asString()) {
+            case "APPROVE" -> Outcome.APPROVE;
+            case "REJECT" -> Outcome.REJECT;
+            default -> throw new InvalidRequestException();
+        };
+        if ((decided == Outcome.APPROVE) != keys.contains("amount")) throw new InvalidRequestException();
+        BigDecimal amount = decided == Outcome.APPROVE ? amount(body.get("amount")) : null;
+        return new Review(version, decided, amount, note(body.get("reason")));
+    }
+
     /** Ticket 41 returned: exactly {@code {"version": n}}, as confirm (no note, OD2). */
     static long returnedVersion(JsonNode body) {
         return confirmVersion(body);
     }
 
     /**
-     * Staff-entered free text (Ticket 37 reason, Ticket 41 failure note): a JSON string of 1 to 500 UTF-16 code units
-     * after {@link String#strip()} (so whitespace-only is refused), with no control character but a line feed and no
-     * unpaired surrogate (the database would store it as {@code ?}); returned stripped. Anything else is 400.
+     * Free text (Ticket 37 reason, Ticket 41 failure note; Ticket 35 refund reasons, the customer's included): a JSON
+     * string of 1 to 500 UTF-16 code units after {@link String#strip()} (so whitespace-only is refused), with no
+     * control character but a line feed and no unpaired surrogate (the database would store it as {@code ?}); returned
+     * stripped. Anything else is 400.
      */
     static String note(JsonNode value) {
         if (!value.isString()) throw new InvalidRequestException();

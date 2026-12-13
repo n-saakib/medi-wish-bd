@@ -28,3 +28,9 @@ Ticket 42 (C4, D12, D18):
 - `CollectionEntry(amount, collectedAt, recordedAt, actor, note, voidedAt, voidedBy, voidReason)`, oldest first, voided entries kept; usernames are `null` once a User is deleted. `toString()` holds the collection time and whether it is voided, never the amount, note, reason or usernames.
 - `detail(...)` takes the collection list as its sixth argument.
 Ticket 38 (plan 4.4, D17): `HistoryEntry` gains `byCustomer` after `note`; it is true only on a self-service `CANCELLED` entry (actor and note null). A staff support `CANCELLED` entry carries the reason in `note`. `toString` still omits the actor and the note.
+
+Ticket 35 (A7):
+
+- `Payment` gains `refunded`, `openRefund`, `refundable` (section 5.2, scale-2 strings), `minApproval` (the approval floor while a request is pending, else null), `ownOrder` and `refunds` (twelve keys in that order). `Payment.of` passes the excess-opened supplier to `RefundRules.floor`, which calls it only for a pending `CUSTOMER` request with an excess.
+- `RefundEntry`: one request, oldest first; the decider's username; text form without amounts or reasons.
+- `Header` gains `customerUserId` (not serialized); `detail` takes the refund list, the supplier and the viewer.

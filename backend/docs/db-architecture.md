@@ -563,3 +563,14 @@ Changeset `038-cancel-policy` (appended last, after Ticket 42's `042-cod-collect
 - `order_status_changes.by_customer BOOLEAN NOT NULL DEFAULT FALSE` with `ck_order_status_changes_by_customer`: true only on a `CANCELLED` change with no actor. `ck_order_status_changes_note` now admits a note on `CANCELLED` as well as `FAILED_DELIVERY` (still required on `FAILED_DELIVERY`, never blank) and forbids one on a customer change. That the staff support cancellation always has a reason is an application rule: the check still allows a null note on `CANCELLED`, as a Ticket 37 rejection writes.
 - `ck_outbox_events_type` admits `ORDER_CANCELLED`, which the existing `uk_outbox_events_order` keeps to one per Order.
 - No status or transition check changes: `041` already allows Placed, Confirmed and Ready → Cancelled. Locks: the customer cancel takes the Order row `FOR UPDATE`, then the settings row `FOR SHARE`; the setting PUT takes only the settings row `FOR UPDATE`, so the order never inverts. Existing rows keep `by_customer = FALSE`. Rollback is a forward fix.
+
+## Ticket 35 refund requests
+
+Changeset `035-refund-requests` (appended last, after Ticket 38's `038-cancel-policy`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `refund_requests`: one row per request, `source` `CUSTOMER` or `COLLECTION_EXCESS`, `state` `PENDING_REVIEW`, `APPROVED`, `REJECTED` or `WITHDRAWN`, the requested amount and customer reason, the Order version it was opened at, and the decision columns (approved amount, reason, decider `ON DELETE SET NULL`, time and later version), tied together by `ck_refund_requests_customer` and `ck_refund_requests_decision`. Rows are never deleted.
+- Indexes: `uk_refund_requests_open (order_id) WHERE state IN ('PENDING_REVIEW','APPROVED')` (one open request per Order, the backstop for concurrent submits), `ix_refund_requests_order (order_id, order_version)` (detail order), `ix_refund_requests_pending (requested_at, order_id) WHERE state = 'PENDING_REVIEW'` (Refunds tab).
+- `outbox_events` gains `refund_request_id` (nullable FK), set exactly for the three `REFUND_*` types (`ck_outbox_events_refund`); `ck_outbox_events_type` lists eleven types (038's `ORDER_CANCELLED` kept); `uk_outbox_events_order` excludes the refund types (so `ORDER_CANCELLED` stays one per Order) and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of each type per request.
+- Backfill: one pending excess request for each active collection above its Order's original total. Rollback is a forward fix.
+
+Every writer holds the Order row lock `FOR UPDATE` and bumps `orders.version`; refund rows are read in later statements (`READ_COMMITTED`). Completed refunds (R) are 0 until Ticket 36.

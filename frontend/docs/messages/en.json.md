@@ -26,6 +26,10 @@ Only English is configured.
 
 **Ticket 32 strings.** `checkout` adds the guest field `email` ("Email (optional)") and `emailHint`, and the Order placed send states `emailAction` ("Email it to me"), `emailSent`, `emailFailed`, `emailUnknown` and `emailUnavailable` (no string interpolates the password or an address). `staffHome.storeSettings` names the Admin link. The new `storeSettings` namespace holds `pageTitle`, `title`, `loading`, `loadFailed`, `retry`, `accessDenied` ("Only Admins can change store settings."), the `guestPasswordEmail` card `title`, `label` and `help`, `save` and `saved`.
 
+## Ticket 35
+
+New `orders.paid` ("Paid (cash on delivery)") and `orders.refund.*` (the customer block: chip texts, "Your reason", "Our reason", the earlier rejection line, the dialog and its field errors); `staffOrders.tabs.REFUNDS`, `staffOrders.caption.REFUNDS`, `staffOrders.empty.REFUNDS` and `staffOrders.refund.*` (the section, the Decision dialog, hints including `rejectOnly` for a cap of 0, and notices); `collection.voidUnavailable`; and `customerMessages.events.REFUND_REQUESTED|APPROVED|REJECTED` ("Refund requested", "Refund approved", "Refund not approved"). The Refunds tab wording is: caption "Orders with a refund request to review, longest-waiting request first"; empty text "No refund requests are waiting for a decision."
+
 ## Verification
 
 Mounted tests assert catalog labels and bounded alerts. The production build resolves metadata and component keys. Ticket 11 browser checks assert the accepted copy and profile accessibility.

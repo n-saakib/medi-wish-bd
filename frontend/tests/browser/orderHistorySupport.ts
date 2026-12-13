@@ -78,9 +78,9 @@ export const orderHistoryCopy = {
 
 export const historyPageKeys = ['items', 'page', 'size', 'totalItems'];
 export const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNumber'];
-/** Ticket 38 (§4.3) adds `cancellation`; customer projections carry no `version` (D5). */
+/** Ticket 38 (§4.3) adds `cancellation` and Ticket 35 `payment`; customer projections carry no `version` (D5). */
 export const orderDetailKeys = [
-  'cancellation', 'delivery', 'id', 'lines', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber',
+  'cancellation', 'delivery', 'id', 'lines', 'payment', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber',
 ];
 export const detailLineKeys = ['lineTotal', 'name', 'quantity', 'saleUnit', 'unitPrice'];
 export const detailSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
@@ -429,7 +429,11 @@ export function detailUi(page: Page) {
     heading: main.getByRole('heading', { level: 1 }),
     trackingHeading: (trackingNumber: string) => main.getByRole('heading', { level: 1, name: trackingNumber, exact: true }),
     dateLine: main.getByText(/ · Cash on Delivery$/),
-    chip: main.locator('.chip'),
+    /**
+     * The Order's status chip beside the h1, direct or inside Ticket 38's action row (Ticket 35's refund chip sits below
+     * the products and is not matched).
+     */
+    chip: main.locator('.row-between:has(h1) .chip'),
     lines: main.locator('.line-item'),
     line: (name: string) => main.locator('.line-item').filter({ hasText: name }),
     totals: main.locator('.totals'),
