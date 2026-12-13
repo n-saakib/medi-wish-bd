@@ -69,9 +69,9 @@ class StaffOrderControllerTest {
     void theQueueTheDetailAndTheConfirmAnswerTheContract() throws Exception {
         var item = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", Instant.parse("2026-12-08T04:42:10.123456Z"), true,
                 "PLACED", ReviewState.PENDING, "COD", new BigDecimal("67.25"));
-        when(orders.queue("PLACED", false, false, 0))
+        when(orders.queue("PLACED", false, false, false, 0))
                 .thenReturn(new StaffOrderViews.QueuePage(List.of(item), 0, 20, 1));
-        when(orders.queue(null, false, false, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
+        when(orders.queue(null, false, false, false, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
         when(orders.detail(ID)).thenReturn(detail("PLACED", 0));
         when(orders.confirm(ID, 0, actor)).thenReturn(detail("CONFIRMED", 1));
 
@@ -105,7 +105,7 @@ class StaffOrderControllerTest {
     // U-B6
     @Test
     void theReviewQueueApproveAndRejectAnswerTheContract() throws Exception {
-        when(orders.queue(null, true, false, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
+        when(orders.queue(null, true, false, false, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
         when(orders.approve(ID, 0, actor)).thenReturn(detail("PLACED", 1, List.of(
                 StaffOrderViews.ReviewEntry.of("APPROVED", 1, Instant.parse("2026-12-08T05:00:00Z"), "moderator.m",
                         null))));
@@ -124,7 +124,7 @@ class StaffOrderControllerTest {
         assertThat(rejected.get("status").asString()).isEqualTo("CANCELLED");
         assertThat(rejected.get("review").asString()).isEqualTo("REJECTED");
         assertThat(rejected.get("reviews").get(0).get("reason").asString()).isEqualTo("Synthetic: needs a check");
-        verify(orders).queue(null, true, false, 1);
+        verify(orders).queue(null, true, false, false, 1);
         verify(orders).approve(ID, 0, actor);
         verify(orders).reject(ID, 1, "Synthetic: needs a check", actor);
         verifyNoMoreInteractions(orders);
@@ -278,7 +278,7 @@ class StaffOrderControllerTest {
         var collected = StaffOrderViews.CollectionEntry.of(new BigDecimal("316.00"),
                 Instant.parse("2026-12-08T05:00:00Z"), Instant.parse("2026-12-08T05:01:00.5Z"), "moderator.m",
                 null, null, null, null);
-        when(orders.queue(null, false, true, 2)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 2, 20, 41));
+        when(orders.queue(null, false, true, false, 2)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 2, 20, 41));
         when(orders.recordCollection(ID, 12, new BigDecimal("316.00"), Instant.parse("2026-12-08T05:00:00Z"), null,
                 actor)).thenReturn(detail("DELIVERED", 13, List.of(), List.of(collected)));
         when(orders.voidCollection(ID, 13, "Typed the wrong amount.", actor))
@@ -298,7 +298,7 @@ class StaffOrderControllerTest {
         var voided = ok(perform(post(DETAIL + "/collection/void").contentType("application/json")
                 .content("{\"version\":13,\"reason\":\"  Typed the wrong amount. \"}")));
         assertThat(voided.get("payment").get("state").asString()).isEqualTo("NOT_COLLECTED");
-        verify(orders).queue(null, false, true, 2);
+        verify(orders).queue(null, false, true, false, 2);
         verify(orders).recordCollection(ID, 12, new BigDecimal("316.00"), Instant.parse("2026-12-08T05:00:00Z"), null,
                 actor);
         verify(orders).voidCollection(ID, 13, "Typed the wrong amount.", actor);

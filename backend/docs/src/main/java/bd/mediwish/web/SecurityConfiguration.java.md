@@ -116,4 +116,10 @@ Ticket 40:
 
 Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}/retry`, `…/returned` and `…/failed` (Moderator and Admin); the new `DELIVERY_ORDER_OUTCOMES` matcher (`POST /api/delivery/orders/{orderId}/delivered` and `…/failed`) is protected, Bearer-only JSON, body-limited and open to DeliveryPerson, Moderator and Admin as the pickup route (the service answers `404` to non-assignees).
 
+## Ticket 52 customer messages
+
+- `STAFF_ORDER_CUSTOMER_MESSAGES` (GET `/api/staff/orders/{orderId}/customer-messages`) and `STAFF_ORDER_MESSAGE_FOLLOW_UP` (POST `…/customer-messages/follow-up`) are `hasRole("MODERATOR")` (Moderator and Admin); Customer and DeliveryPerson get `403`, anonymous `401`.
+- Both are in `PROTECTED_ROUTES`; the POST is a Bearer command (in `BEARER_COMMAND_ROUTES`, no CSRF) and in the post-authorization body-limit list, so an anonymous oversized post is `401`, not `400`.
+- Any other method, a trailing slash, and every `…/resend`, `…/retry` or `…/replay` path stays deny-by-default.
+
 Ticket 42: the new `STAFF_ORDER_COLLECTION` matcher (`POST /api/staff/orders/{orderId}/collection` and `…/collection/void`) is protected, a Bearer command without CSRF, body-limited after authorization and `hasRole("MODERATOR")` (Moderator and Admin; a DeliveryPerson is `403`, AC4). Other methods and a trailing slash stay outside every matcher.

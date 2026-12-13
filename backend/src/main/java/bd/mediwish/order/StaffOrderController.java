@@ -20,6 +20,7 @@ import java.util.UUID;
  * Ticket 40 adds the {@code READY_FOR_DELIVERY} filter, the ready and assignment commands and the delivery-people read;
  * Ticket 41 the {@code FAILED_DELIVERY} filter and the retry, returned and failed-attempt commands (D4, OD3, OD4);
  * Ticket 42 the Cash to record filter and the COD collection record and void commands (OD1, OD6, OD9).
+ * Ticket 52 the failed customer messages filter.
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -34,7 +35,8 @@ class StaffOrderController {
     @GetMapping("/api/staff/orders")
     StaffOrderViews.QueuePage queue(@RequestParam MultiValueMap<String, String> query) {
         var request = StaffOrderRequests.queue(query);
-        return orders.queue(request.status(), request.reviewPending(), request.collectionDue(), request.page());
+        return orders.queue(request.status(), request.reviewPending(), request.collectionDue(), request.failedMessages(),
+                request.page());
     }
 
     @GetMapping("/api/staff/orders/{orderId}")

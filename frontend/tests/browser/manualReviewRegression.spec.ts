@@ -11,6 +11,7 @@ import {
   rejectResponseWhere, reviewApi, reviewRoutes, reviewRows, reviewUi, seedReviewProducts, setContentsRevision,
   syntheticReason, type FixtureOrder, type ReviewProducts,
 } from './manualReviewSupport';
+import { customerMessagesPath } from './notificationFailuresSupport';
 import { awaitDeliveryState, parseCapturedMessage } from './notificationStatus';
 import { holdsAny } from './orderHistorySupport';
 import { encodedForms, urlScanText } from './profileSupport';
@@ -336,7 +337,7 @@ test.describe('E2E-37-14 private data stays out of URLs, titles, storage, consol
           for (const id of ids) {
             if (!url.includes(id)) continue;
             expect([staffOrderRoutes.detailPage(id), staffOrderRoutes.detail(id), staffOrderRoutes.confirm(id),
-              reviewRoutes.approve(id), reviewRoutes.reject(id)], 'an id is only the {orderId} segment').toContain(parsed.pathname);
+              reviewRoutes.approve(id), reviewRoutes.reject(id), customerMessagesPath(id)], 'an id is only the {orderId} segment').toContain(parsed.pathname);
             expect(parsed.search.includes(id), 'an id is never in a query').toBe(false);
           }
         }

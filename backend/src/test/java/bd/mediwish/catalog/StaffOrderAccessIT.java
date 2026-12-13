@@ -33,11 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
  * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
- * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly fourteen routes:
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly sixteen routes:
  * Ticket 26's status read, Ticket 34's three, Ticket 45's guest-password command, Ticket 37's approve and reject, Ticket
- * 40's ready and assignment, Ticket 41's retry, returned and failed and Ticket 42's collection record and void, plus
- * Ticket 40's delivery-people read and two delivery routes and Ticket 41's two delivery outcomes (V3); reads and
- * confirms leave no Order data in the log (4.6).
+ * 40's ready and assignment, Ticket 41's retry, returned and failed, Ticket 52's customer-message read and follow-up
+ * and Ticket 42's collection record and void, plus Ticket 40's delivery-people read and two delivery routes and Ticket
+ * 41's two delivery outcomes (V3); reads and confirms leave no Order data in the log (4.6).
  */
 @Tag("integration")
 @Tag("regression")
@@ -162,10 +162,11 @@ class StaffOrderAccessIT {
     // IT-34-04: V3 route inventory, Ticket 37 (two review commands, no line-level, upload or customer review route),
     // Ticket 40 (ready, assignment, the delivery-people read and the two delivery routes; no unassign, no
     // back-to-Confirmed and no staff pickup route), Ticket 41 (retry, returned, staff failed and the assignee's
-    // delivered and failed; no staff delivered and no assignee retry or return), Ticket 42 (collection record and void;
-    // no collection edit and no delivery-person collection route)
+    // delivered and failed; no staff delivered and no assignee retry or return), Ticket 52 (the customer-message read
+    // and its follow-up; no resend), Ticket 42 (collection record and void; no collection edit and no delivery-person
+    // collection route)
     @Test
-    void theStaffOrderRoutesAreExactlyTheFourteenKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheSixteenKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -179,6 +180,8 @@ class StaffOrderAccessIT {
                 "POST " + STAFF_ORDERS + "/{orderId}/reject", "POST " + STAFF_ORDERS + "/{orderId}/ready",
                 "POST " + STAFF_ORDERS + "/{orderId}/assignment", "POST " + STAFF_ORDERS + "/{orderId}/retry",
                 "POST " + STAFF_ORDERS + "/{orderId}/returned", "POST " + STAFF_ORDERS + "/{orderId}/failed",
+                "GET " + STAFF_ORDERS + "/{orderId}/customer-messages",
+                "POST " + STAFF_ORDERS + "/{orderId}/customer-messages/follow-up",
                 "POST " + STAFF_ORDERS + "/{orderId}/collection", "POST " + STAFF_ORDERS + "/{orderId}/collection/void");
         Set<String> dispatch = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)

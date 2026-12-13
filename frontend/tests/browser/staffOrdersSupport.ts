@@ -56,11 +56,12 @@ export const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 
 export type QueueStatusFilter = typeof queueStatusFilters[number];
 /**
  * The queue tabs (Ticket 37 V5, Ticket 40 10.2): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval
- * queue), Ticket 42's `CASH_TO_RECORD` (`?collection=DUE`: Delivered Orders with no active collection, oldest first)
- * or `ALL` (no key). Split from `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
+ * queue), Ticket 42's `CASH_TO_RECORD` (`?collection=DUE`: Delivered Orders with no active collection, oldest first),
+ * Ticket 52's `MESSAGES` (`?messages=FAILED`, Orders with a failed customer message) or `ALL` (no key). Split from
+ * `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
  */
 export const queueFilters = [
-  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'ALL',
+  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'MESSAGES', 'ALL',
 ] as const;
 export type QueueFilter = typeof queueFilters[number];
 /** The derived Manual Order Review states (Ticket 37 D2, D13). */
@@ -86,12 +87,12 @@ export const staffOrdersCopy = {
   ordersLink: 'Orders',
   title: 'Orders',
   /**
-   * In page order (Ticket 37 §7.4: Review between Placed and Confirmed; Ticket 41 10.2: Failed delivery before All;
-   * Ticket 42 §8.1: Cash to record between Failed delivery and All).
+   * In page order (Ticket 37 §7.4: Review between Placed and Confirmed; Ticket 41 10.2: Failed delivery after Ready;
+   * Ticket 42 §8.1: Cash to record after Failed delivery; Ticket 52: Failed messages just before All).
    */
   tabs: {
     PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready',
-    FAILED_DELIVERY: 'Failed delivery', CASH_TO_RECORD: 'Cash to record', ALL: 'All',
+    FAILED_DELIVERY: 'Failed delivery', CASH_TO_RECORD: 'Cash to record', MESSAGES: 'Failed messages', ALL: 'All',
   },
   /**
    * `staffOrders.caption.REVIEW` (Ticket 37 §7.1) and Ticket 40's `staffOrders.caption.READY_FOR_DELIVERY` (newest
@@ -103,6 +104,8 @@ export const staffOrdersCopy = {
     FAILED_DELIVERY: 'Orders whose delivery failed, oldest order first',
     /** Ticket 42 §8.1: oldest first, like Placed and Review. */
     CASH_TO_RECORD: 'Delivered orders with no cash collection recorded, oldest order first',
+    /** Ticket 52 (plan 7.1): the Failed messages tab. */
+    MESSAGES: 'Orders with a customer message to follow up, newest first',
   },
   columns: ['Order', 'Type', 'Status', 'Review', 'Payment', 'Total'],
   status: {
@@ -119,7 +122,8 @@ export const staffOrdersCopy = {
   empty: {
     PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', REVIEW: 'No orders waiting for review.',
     READY_FOR_DELIVERY: 'No orders ready for delivery.', FAILED_DELIVERY: 'No failed deliveries.',
-    CASH_TO_RECORD: 'No delivered orders are waiting for a cash record.', ALL: 'No orders yet.',
+    CASH_TO_RECORD: 'No delivered orders are waiting for a cash record.', MESSAGES: 'No failed customer messages.',
+    ALL: 'No orders yet.',
   },
   retry: 'Try again',
   meta: (time: string) => `Placed ${time} · Cash on Delivery`,
@@ -274,10 +278,11 @@ export function expectInstant(value: unknown, what: string): void {
  * a lower-case UUID, a Tracking Number, known enums, `COD`, a UTC instant and a money total; for a status tab every
  * item has that status, and for the Review tab (Ticket 37 D12, Ticket 40 D6) every item is `PLACED`, `CONFIRMED` or
  * `READY_FOR_DELIVERY` with review `PENDING`. Sort (D10): Placed and Review `placedAt` ascending with ids ascending on
- * equal `placedAt` strings; Confirmed, Ready (Ticket 40 10.2) and All descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or
- * 6 fraction digits), ids only on equal strings; Failed delivery (Ticket 41 D18) sorts like Placed. Ticket 42's Cash to
- * record tab lists only `DELIVERED` Orders, oldest `placedAt` first like Placed (no item carries a payment state; the
- * API's `NOT EXISTS` is checked by the specs, which read the detail). No internal key. Pure.
+ * equal `placedAt` strings; Confirmed, Ready (Ticket 40 10.2), Failed messages (Ticket 52, any status) and All
+ * descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or 6 fraction
+ * digits), ids only on equal strings; Failed delivery (Ticket 41 D18) sorts like Placed. Ticket 42's Cash to record
+ * tab lists only `DELIVERED` Orders, oldest `placedAt` first like Placed (no item carries a payment state; the API's
+ * `NOT EXISTS` is checked by the specs, which read the detail). No internal key. Pure.
  */
 export function expectQueuePage(body: unknown, options: { page: number; status: QueueFilter }): QueuePage {
   expectKeys(body, queuePageKeys, 'queue page');
@@ -304,7 +309,8 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
       expect(item.review, `item ${index} waits for review`).toBe('PENDING');
     } else if (options.status === 'CASH_TO_RECORD') {
       expect(item.status, `item ${index} is Delivered`).toBe('DELIVERED');
-    } else if (options.status !== 'ALL') {
+    } else if (options.status !== 'ALL' && options.status !== 'MESSAGES') {
+      // The Failed messages tab lists any Order status (Ticket 52): the filter is the messages, not the status.
       expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
     }
     expect(item.paymentMethod, `item ${index} paymentMethod`).toBe('COD');
@@ -721,38 +727,43 @@ const pagePattern = /^(0|[1-9][0-9]{0,8})$/;
 /**
  * Asserts a queue request's query (`URL.search`) uses only plan §4.2's keys, each at most once: `status` (`PLACED`,
  * `CONFIRMED` or Ticket 40's `READY_FOR_DELIVERY`), or Ticket 37's `review` (`PENDING` only, never with `status`, D12),
- * or Ticket 42's `collection` (`DUE` only, never with `status` or `review`), and `page`. Returns the tab and
- * page it asks for (`REVIEW` for `review=PENDING`, `CASH_TO_RECORD` for `collection=DUE`, `ALL` for none of the
- * keys, page 0 when absent). Pure.
+ * or Ticket 42's `collection` (`DUE` only), or Ticket 52's `messages` (`FAILED` only), each never with another filter,
+ * and `page`. Returns the tab and page it asks for (`REVIEW` for `review=PENDING`, `CASH_TO_RECORD` for
+ * `collection=DUE`, `MESSAGES` for `messages=FAILED`, `ALL` for none of the keys, page 0 when absent). Pure.
  */
 export function expectQueueQuery(search: string): { status: QueueFilter; page: number } {
   const params = new URLSearchParams(search);
   const keys = [...params.keys()];
-  expect(keys.every((key) => key === 'status' || key === 'review' || key === 'collection' || key === 'page'),
-    'only the status, review, collection and page keys').toBe(true);
+  expect(keys.every((key) => key === 'status' || key === 'review' || key === 'collection' || key === 'messages'
+    || key === 'page'), 'only the status, review, collection, messages and page keys').toBe(true);
   expect(new Set(keys).size, 'no repeated key').toBe(keys.length);
   const status = params.get('status');
   const review = params.get('review');
   const collection = params.get('collection');
+  const messages = params.get('messages');
   const page = params.get('page');
   expect(status !== null && review !== null, 'never status and review together').toBe(false);
   expect(collection !== null && (status !== null || review !== null), 'never collection with status or review').toBe(false);
+  expect(messages !== null && (status !== null || review !== null || collection !== null),
+    'never messages with status, review or collection').toBe(false);
   if (collection !== null) expect(collection, 'the only collection filter').toBe('DUE');
+  if (messages !== null) expect(messages, 'the only messages filter').toBe('FAILED');
   if (status !== null) expect(queueStatusFilters.includes(status as QueueStatusFilter), 'a known status').toBe(true);
   if (review !== null) expect(review, 'the only review filter').toBe('PENDING');
   if (page !== null) expect(pagePattern.test(page), 'a page number').toBe(true);
   const filter: QueueFilter = review !== null ? 'REVIEW' : collection !== null ? 'CASH_TO_RECORD'
-    : (status ?? 'ALL') as QueueFilter;
+    : messages !== null ? 'MESSAGES' : (status ?? 'ALL') as QueueFilter;
   return { status: filter, page: page === null ? 0 : Number(page) };
 }
 
 /**
  * The queue query for a tab and page: `?status=PLACED&page=0`, `?review=PENDING&page=0` for Review,
- * `?collection=DUE&page=0` for Cash to record, `?page=0` for All.
+ * `?collection=DUE&page=0` for Cash to record, `?messages=FAILED&page=0` for Failed messages, `?page=0` for All.
  */
 export function queueQuery(status: QueueFilter, page = 0): string {
   if (status === 'ALL') return `?page=${page}`;
   if (status === 'CASH_TO_RECORD') return `?collection=DUE&page=${page}`;
+  if (status === 'MESSAGES') return `?messages=FAILED&page=${page}`;
   return status === 'REVIEW' ? `?review=PENDING&page=${page}` : `?status=${status}&page=${page}`;
 }
 

@@ -12,7 +12,7 @@ One signed-in User with their own cookie jar (the `MW_REFRESH` cookie) and the l
 
 - `ApiSession.signIn(user)` signs in through `POST /api/auth/login` (expects `200`) and records the token. Staff sign in with the password alone, so the session has its role's access at once.
 - `refresh()` reads `GET /api/auth/csrf` and posts `/api/auth/refresh` with `X-XSRF-TOKEN`, as the browser does. A `200` replaces the token; the response is returned for the caller to check.
-- `call(method, path, { data, headers, token })` sends one request with `Authorization: Bearer`. It refreshes first when the token is within 4 seconds of the test API's 10-second lifetime, unless `token` is given: a specific token is sent as it is, and `null` sends no `Authorization` header.
+- `call(method, path, { data, headers, token })` sends one `GET`, `PUT`, `POST`, `PATCH`, `DELETE` or `OPTIONS` request with `Authorization: Bearer` (Ticket 52 added `PATCH` and `DELETE` to probe refused write methods). It refreshes first when the token is within 4 seconds of the test API's 10-second lifetime, unless `token` is given: a specific token is sent as it is, and `null` sends no `Authorization` header.
 - `tokenAgeMs()` and `dispose()`.
 
 ## Actors and role-API wrappers

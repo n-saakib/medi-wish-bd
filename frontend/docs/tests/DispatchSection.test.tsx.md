@@ -10,6 +10,10 @@ Ticket 40 U-F3 component tests of [`DispatchSection`](../src/staffOrders/Dispatc
 
 Failed delivery header actions and chips; no outcome controls on Out, Delivered or Returned; the retry dialog (preselected eligible assignee, all eligible people, one `{version, deliveryPersonId}` request, notice, History lines); the ineligible warning with no preselect; Back and Escape focus return; the return dialog with no field (one `{version}` request, notice); the 409 and lost-answer matrix for retry and return; the ineligible Out assignee's warning and **Record failed attempt** (hint, the dialog described by the hint before and during an error, inline required error with `aria-describedby` and no request, stripped note sent, `400` keeps the dialog, lost answers).
 
+## Ticket 52
+
+`mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, so the request lists below are unchanged by the new section.
+
 ## Ticket 42
 
 A Delivered Order now offers one page button, **Record cash collected**; Returned and Out for delivery Orders still offer none.

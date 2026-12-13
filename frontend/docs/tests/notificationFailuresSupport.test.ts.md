@@ -1,0 +1,7 @@
+# `tests/notificationFailuresSupport.test.ts`
+
+Source: [`../../tests/notificationFailuresSupport.test.ts`](../../tests/notificationFailuresSupport.test.ts)
+
+Unit checks of the contract helpers: item and body shape, the status and reason mapping, open triples, ordering and drift cases, row text, copy, forbidden-text scan (SMS recipients excluded by default), microsecond instant normalising and request matchers. Amended after Ticket 41 (2026-12-10): the seven event types and bounds match the shared contract fixture; `occurrence` 1–200 and unique triples, 397 items accepted and 398 refused; `openTriples` sends the first 200 open known-type items in server order; `itemOf` needs the occurrence of a repeated event; `rowStart` never lets "Delivered" match "Not delivered"; `expectFollowUpRequest` checks the order, the item keys and 16 KiB (the largest 200-triple body fits); every copy table equals `messages/en.json` (the former "fails until T3" check now passes). The 397/398-item case has its own 60 s timeout, as it makes about 4 000 Playwright assertions and ran past the default 5 s in a full parallel unit run. 32 tests.
+
+Also: `expectMessageResponse` tolerates only a cleared `XSRF-TOKEN` cookie (any other cookie fails). Added 2026-12-10.

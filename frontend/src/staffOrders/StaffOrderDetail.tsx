@@ -17,6 +17,7 @@ import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
 import { PaymentDetails, RecordCollectionAction, type CollectionOutcome } from './CollectionSection';
+import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from './CustomerMessages';
 import { DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
@@ -32,8 +33,9 @@ type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
  * ready for delivery** while it is Confirmed and the **Delivery person** card once it can be or has been assigned
- * (Ticket 40 §10.1), and the **Manual review** card while its review is pending (Ticket 37 D18). The view is keyed by session and Order id, so an
- * answer for an earlier session or Order is never shown.
+ * (Ticket 40 §10.1), and the **Manual review** card while its review is pending (Ticket 37 D18). Ticket 52 adds the
+ * follow-up alert for undelivered customer messages and the collapsed **Customer messages** section. The view is keyed
+ * by session and Order id, so an answer for an earlier session or Order is never shown.
  */
 export function StaffOrderDetail() {
   const session = useSession();
@@ -74,6 +76,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const messagesSummary = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -181,6 +184,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   }
 
   const order = result?.kind === 'found' ? result.order : null;
+  const messages = useCustomerMessages(orderId, order?.version ?? null);
   const decided = notice && politeNotice(notice) ? notice : null;
   const assignable = order && (order.status === 'CONFIRMED' || order.deliveryPerson !== null);
   const breadcrumb = <nav className="breadcrumb storefront-breadcrumb" aria-label={t('breadcrumb')}>
@@ -235,13 +239,16 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
     {notice === 'dispatchWentThrough' && <Alert tone="success" urgent focusOnShow>{dispatch('wentThrough')}</Alert>}
+    <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
+      onNotFound={() => setResult({ kind: 'notFound' })} />
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
     <OrderContent order={order} dispatch={assignable && <DeliveryPersonCard order={order} username={username}
       locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />}
       payment={<PaymentDetails order={order} username={username} locked={reloading} onStart={dispatchStarted}
-        onOutcome={collected} />} />
+        onOutcome={collected} />}
+      messages={<CustomerMessagesSection messages={messages} summary={messagesSummary} />} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}
       credentialVersion={order.guestAccess.credentialVersion} onClosed={guestPasswordClosed} />}
     {order.status === 'PLACED' && <dialog ref={dialog} className="discount-dialog" aria-labelledby="confirm-order-title"
@@ -288,9 +295,11 @@ function NotFound() {
 
 /**
  * The Order's lines and totals, then the `dispatch` card (Ticket 40), then its delivery snapshot, the `payment`
- * disclosure (Ticket 42) and history behind closed disclosures (D17).
+ * disclosure (Ticket 42), customer `messages` (Ticket 52) and history behind closed disclosures (D17).
  */
-function OrderContent({ order, dispatch, payment }: { order: Order; dispatch: ReactNode; payment: ReactNode }) {
+function OrderContent({ order, dispatch, payment, messages }: {
+  order: Order; dispatch: ReactNode; payment: ReactNode; messages: ReactNode;
+}) {
   const t = useTranslations('staffOrders');
   const dispatchCopy = useTranslations('dispatch');
   const currency = useTranslations('storefront')('currency');
@@ -327,6 +336,7 @@ function OrderContent({ order, dispatch, payment }: { order: Order; dispatch: Re
       </dl>
     </details>
     {payment}
+    {messages}
     <details className="card card-pad order-more">
       <summary className="strong">{t('history')}</summary>
       <ol className="timeline small mt-16">

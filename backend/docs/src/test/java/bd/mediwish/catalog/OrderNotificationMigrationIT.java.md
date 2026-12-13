@@ -16,3 +16,5 @@ Ticket 32: `rows` also subtracts `guest_email`, which changeset 032 adds as null
 Ticket 37 (V4): `rows()` also drops `contents_revision`, which changeset 037 adds as 1.
 
 Ticket 40 (IT-40-08): `rows()` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.
+
+Ticket 52: `052-notification-follow-up` adds a second foreign key on `notification_deliveries` (`followed_up_by` to `users`), so the `NO ACTION` check selects the key that references `outbox_events`.

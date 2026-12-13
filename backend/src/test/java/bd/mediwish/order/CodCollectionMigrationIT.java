@@ -24,18 +24,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 42 IT-42-07 (AC6): changeset {@code 042-cod-collections} on an empty schema with a no-op rerun; as an upgrade
- * from {@code 041-delivery-outcomes} over Orders in every earlier status with status, assignment and outbox rows,
- * every row unchanged and the new table empty (no backfill of existing Delivered Orders); the new table's columns,
- * types and lengths, and every constraint, index and foreign key probed by name: the positive amount, the positive
- * Order version, the non-blank note, the collection time not after the record time, the void columns set together and
- * ordered after the record, one row per Order and version, one active row per Order, the Order foreign key without
- * cascade and the two user foreign keys that null on delete.
+ * from {@code 052-notification-follow-up} (appended after Ticket 41's {@code 041-delivery-outcomes}) over Orders in
+ * every earlier status with status, assignment and outbox rows, every row unchanged and the new table empty (no
+ * backfill of existing Delivered Orders); the new table's columns, types and lengths, and every constraint, index and
+ * foreign key probed by name: the positive amount, the positive Order version, the non-blank note, the collection time
+ * not after the record time, the void columns set together and ordered after the record, one row per Order and version,
+ * one active row per Order, the Order foreign key without cascade and the two user foreign keys that null on delete.
  */
 @Tag("integration") @Tag("migration")
 @DisplayName("IT-42-07 COD collection migration")
 class CodCollectionMigrationIT {
     private static final String CHANGESET = "042-cod-collections";
-    private static final String PREVIOUS = "041-delivery-outcomes";
+    private static final String PREVIOUS = "052-notification-follow-up";
     private static final String VERIFIER = "'$argon2id$v=19$m=19456,t=2,p=1$synthetic$synthetic'";
 
     // IT-42-07: empty schema, rerun
@@ -46,7 +46,8 @@ class CodCollectionMigrationIT {
             assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
                     .isEqualTo(CHANGESET);
             assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 2",
-                    r -> r.getString(1))).as("042 is applied last, directly after 041").containsExactly(CHANGESET, PREVIOUS);
+                    r -> r.getString(1))).as("042 is applied last, directly after 052")
+                    .containsExactly(CHANGESET, PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -60,7 +61,7 @@ class CodCollectionMigrationIT {
         }
     }
 
-    // IT-42-07: upgrade from 041-delivery-outcomes
+    // IT-42-07: upgrade from 052-notification-follow-up
     @Test
     void upgradeFromDeliveryOutcomesKeepsEveryRowAndBackfillsNothing() throws Exception {
         try (var db = TestDatabase.create()) {

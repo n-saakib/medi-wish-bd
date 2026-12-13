@@ -19,10 +19,11 @@ import java.util.regex.Pattern;
  * filter and the ready and assignment body; Ticket 41 the {@code FAILED_DELIVERY} filter, the retry body (as ready), the
  * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note});
  * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
+ * Ticket 52 the {@code messages=FAILED} filter.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
-    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "collection", "page");
+    private static final Set<String> QUEUE_KEYS = Set.of("status", "review", "collection", "messages", "page");
     private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
             DispatchRules.FAILED);
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
@@ -44,10 +45,11 @@ final class StaffOrderRequests {
     private StaffOrderRequests() {}
 
     /**
-     * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue and (Ticket 42)
-     * {@code collectionDue} the Cash to record queue instead.
+     * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue, (Ticket 42)
+     * {@code collectionDue} the Cash to record queue and {@code failedMessages} (Ticket 52) the Orders with an open
+     * failed customer message instead.
      */
-    record Queue(String status, boolean reviewPending, boolean collectionDue, int page) {}
+    record Queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages, int page) {}
 
     /** {@code reason} is staff-entered text sent to the customer; it never appears in the text form. */
     record Reject(long version, String reason) {
@@ -92,8 +94,9 @@ final class StaffOrderRequests {
 
     /**
      * Only one of {@code status} ({@code PLACED}, {@code CONFIRMED}, {@code READY_FOR_DELIVERY} or
-     * {@code FAILED_DELIVERY}; absent means all), {@code review} (only {@code PENDING}, the Review queue) and (Ticket
-     * 42) {@code collection} (only {@code DUE}, the Cash to record queue), and {@code page} (0-based, absent means 0).
+     * {@code FAILED_DELIVERY}; absent means all), {@code review} (only {@code PENDING}, the Review queue), (Ticket 42)
+     * {@code collection} (only {@code DUE}, the Cash to record queue) and (Ticket 52) {@code messages} (only
+     * {@code FAILED}), and {@code page} (0-based, absent means 0).
      * Any other key or value, two filters, a repeated or empty value, or a non-canonical number is 400.
      */
     static Queue queue(MultiValueMap<String, String> query) {
@@ -105,9 +108,13 @@ final class StaffOrderRequests {
         String collection = single(query, "collection");
         if (collection != null && (!"DUE".equals(collection) || status != null || review != null))
             throw new InvalidRequestException();
+        String messages = single(query, "messages");
+        if (messages != null && (!"FAILED".equals(messages) || status != null || review != null || collection != null))
+            throw new InvalidRequestException();
         String page = single(query, "page");
         if (page != null && !PAGE.matcher(page).matches()) throw new InvalidRequestException();
-        return new Queue(status, review != null, collection != null, page == null ? 0 : Integer.parseInt(page));
+        return new Queue(status, review != null, collection != null, messages != null,
+                page == null ? 0 : Integer.parseInt(page));
     }
 
     /** As Ticket 33: a lower-case canonical UUID; anything else answers like an unknown Order. */

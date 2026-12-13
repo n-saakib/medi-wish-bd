@@ -532,6 +532,17 @@ The assignee records Delivered or a failed attempt with a required note; Moderat
 
 No new log statement, error code or `ApiExceptionHandler` mapping.
 
+## Ticket 52 failed customer messages
+
+Staff see each Order's customer messages and follow up failed or uncertain ones by phone; there is no resend (OQ1). In `notification`: `StaffCustomerMessagesController` → `CustomerMessageRequests` → `CustomerMessageService` → `NotificationRepository`, with the pure `CustomerMessageViews` classification. In `order`: the staff queue gains `messages=FAILED` (`StaffOrderRequests` → `StaffOrderService` → `StaffOrderRepository`). `web` adds two matchers.
+
+- **Read.** `GET /api/staff/orders/{orderId}/customer-messages` (Admin and Moderator): one item per delivery, or a `PENDING` item for a queued event, with its `occurrence` (the event's number within its type for the Order, since Ticket 41 repeats `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`), staff `status`, bounded `reason`, `attempts`, `updatedAt` and `followedUp {by, at}`; at most 397 items within Ticket 41's 200 History entries. No contact, text, key, raw code or id.
+- **Follow-up.** `POST …/customer-messages/follow-up` with 1–200 `(event, channel, occurrence)` triples the staff member saw (inside the shared 16 KiB body limit); one `UPDATE` per triple records who and when on exactly that still-open delivery, then answers the refreshed read. Idempotent; unlisted failures stay open (D12).
+- **Failed list.** `GET /api/staff/orders?messages=FAILED`: Orders with an open failure, newest first, in the unchanged queue shape.
+- **Separation.** Following up changes no delivery state and does not clear Ticket 53's `NOTIFICATIONS_EXHAUSTED` alert.
+
+No new log statement, error code, message key or `ApiExceptionHandler` mapping.
+
 ## Ticket 42 COD collections
 
 Moderator and Admin record the cash actually collected for a Delivered COD Order, separately from the delivery outcome, and void a wrong entry with a reason. Same staff Order classes; `CodCollectionRules` holds the pure rules and `CodCollectionRepository` the `cod_collections` SQL.

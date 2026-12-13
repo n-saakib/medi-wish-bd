@@ -536,9 +536,18 @@ Changeset `041-delivery-outcomes` (after `040-dispatch`); column-level detail: [
 - `ck_outbox_events_type` admits the three outcome types. The `uk_outbox_events_order` constraint becomes a partial unique index on `(order_id, event_type)` excluding `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`, which repeat with retries; `ix_outbox_events_order (order_id)` keeps per-Order reads indexed.
 - Existing rows are unchanged (`note` null). Rollback is a forward fix.
 
+## Ticket 52 notification follow-up
+
+Changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `notification_deliveries` gains nullable `followed_up_at` and `followed_up_by` (FK to `users`, `ON DELETE SET NULL`) and `ck_notification_deliveries_follow_up` (a who implies a when). `followed_up_at` alone marks a `FAILED` or `UNKNOWN` delivery as followed up; the columns are the audit record of "Mark followed up".
+- No new index: the per-Order read (which numbers each type's events by `created_at, id` as `occurrence`) and the failed-list `EXISTS` probe use `ix_outbox_events_order` (the partial `uk_outbox_events_order` cannot serve a bare `order_id` probe since `041-delivery-outcomes`) and `uk_notification_deliveries_event_channel`; the follow-up `UPDATE` picks the `occurrence`-th event of a type through the same index. Final performance at volume is Ticket 59's.
+- The follow-up `UPDATE` writes only the two columns, never the delivery state, attempts, schedule or `updated_at`. Additive only; rollback is a forward fix.
+- Occurrence stability assumes a non-decreasing application clock (D12): an event written with an earlier `created_at` than an existing same-type event would renumber the later ones; equal timestamps are ordered by `id` in both the read and the `UPDATE`, which an integration test pins.
+
 ## Ticket 42 COD collections
 
-Changeset `042-cod-collections` (after `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+Changeset `042-cod-collections` (appended after Ticket 52's `052-notification-follow-up`, which follows `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
 
 - New table `cod_collections`: Order FK, `amount NUMERIC(13,2) > 0`, `collected_at ≤ recorded_at`, optional non-blank `note`, `order_version > 0` (unique per Order), recorder and voider `ON DELETE SET NULL` (rows outlive account closure as transaction evidence), `request_id`, and the void columns `voided_at`, `voided_by_user_id`, `void_reason`, `void_order_version`, set together with a non-blank reason and a later version (`ck_cod_collections_void`).
 - Indexes: `uk_cod_collections_active (order_id) WHERE voided_at IS NULL` (at most one active collection; serves the detail, the C8 read and the Cash to record `NOT EXISTS`), `uk_cod_collections_version (order_id, order_version)` (the detail's order).

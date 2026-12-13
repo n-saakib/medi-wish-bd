@@ -67,6 +67,8 @@ async function mount(answer: Answer) {
   const source = createSessionSource({
     restoreSession: vi.fn().mockResolvedValue(restoredStaff),
     authenticatedFetch: async (path, init, read) => {
+      // Ticket 52's customer-messages read is not under test here: an Order without messages, kept out of `requests`.
+      if (path.endsWith('/customer-messages')) return read(Response.json({ items: [], totalItems: 0 }));
       requests.push({ path, method: init.method ?? 'GET', ...(init.body ? { body: String(init.body) } : {}) });
       return read(await answer(path, init));
     },
