@@ -193,7 +193,9 @@ describe('Refund section (Ticket 35 U-F4)', () => {
     expect(requiredElement(earlier, 'summary').textContent).toBe('Earlier requests (2)');
     expect([...earlier.querySelectorAll('li')].map((item) => item.firstChild?.textContent)).toEqual([
       `Withdrawn · Excess · ৳4.00 · ${formatDateTime(requestedAt)}`, `Rejected · Customer · ৳75.25 · ${formatDateTime(requestedAt)}`]);
-    expect(earlier.textContent).toContain('Seal intact.');
+    const time = formatDateTime(decidedAt);
+    expect([...earlier.querySelectorAll('li')].map((item) => [...item.querySelectorAll('p')].map((line) => line.textContent)))
+      .toEqual([[`Withdrawn by admin.a · ${time}`], ['Box arrived damaged', `Rejected by mod.one · ${time}`, 'Seal intact.']]);
     expect(section(view).querySelectorAll('.chip')).toHaveLength(1);
     expect(pageButtons(view)).not.toContain('Review refund');
   });

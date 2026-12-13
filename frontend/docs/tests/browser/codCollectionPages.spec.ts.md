@@ -20,3 +20,5 @@ Written test-first on 2026-12-10; not yet run against a server.
 ## Ticket 35
 
 The customer and guest steps now expect the Paid (cash on delivery) line (the Customer reads `paid`), still with no collection or excess figures.
+
+The ten-times void, the re-record at the total and its reload pass an explicit `refund` expectation: the withdrawn excess entry decided by A (D14, A7).

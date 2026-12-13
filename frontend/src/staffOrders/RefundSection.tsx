@@ -131,7 +131,7 @@ export function RefundSection({ order, username, locked, primary, onStart, onOut
           {t('earlierItem', { state: t(`state.${entry.state}`), source: t(`sourceShort.${entry.source}`),
             amount: taka(entry.approvedAmount ?? entry.requestedAmount), time: formatDateTime(entry.requestedAt) })}
           {entry.customerReason !== null && <p className="review-reason mb-0">{entry.customerReason}</p>}
-          {entry.decisionReason !== null && <p className="review-reason mb-0">{entry.decisionReason}</p>}
+          <Decision entry={entry} taka={taka} actor={actor} />
         </li>)}
       </ul>
     </details>}

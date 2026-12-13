@@ -18,6 +18,7 @@ import {
   expectStaffError, expectStaleAnswer, findInQueue, orderEventCounts, orderVersion, queueUi, staffOrderRoutes,
   staffOrdersCopy, storedOrderOf,
 } from './staffOrdersSupport';
+import { pendingExcess, refundCheck, type RefundEntryExpectation } from './refundSupport';
 import { completeLogLines } from './storefrontSupport';
 import { registerThroughApi } from './support';
 import { apiLogPath, apiUrl, frontendUrl } from './testApi';
@@ -156,14 +157,22 @@ test('E2E-42-30 the cash collection demo runs end to end', { tag: ['@t42', '@t42
         { entries: 2, voided: 1, actor: m.user.username, note: 'Synthetic: paid in full' }));
       await theirs.openPayment();
       await theirs.openVoid();
-      await expectCollectionAnswer(await theirs.void('Synthetic: typed ten times the amount'), g, { entries: 2, voided: 2 });
+      // Ticket 35 (D14, A7): X's void withdraws the mistake's excess request; the record below opens a new one for 4.00.
+      const withdrawn: RefundEntryExpectation = {
+        source: 'COLLECTION_EXCESS', state: 'WITHDRAWN', requestedAmount: moneyDifference(mistaken, payableG), decidedBy: x.user.username,
+      };
+      await expectCollectionAnswer(await theirs.void('Synthetic: typed ten times the amount'), g,
+        { entries: 2, voided: 2, refund: refundCheck({ refundable: '0.00', refunds: [withdrawn] }) });
       await expect(theirs.voidedNotice).toBeVisible();
       expect(await findInQueue(mSession, g.trackingNumber, 'CASH_TO_RECORD'), 'G is back under Cash to record').not.toBeNull();
       const right = moneySum(payableG, '4.00');
       await theirs.openRecord(g.trackingNumber);
       await theirs.fillRecord({ amount: right, receivedAt: undefined });
       await expectCollectionAnswer(await theirs.record({ note: 'Synthetic: no change returned' }), g,
-        collectedExpectation(payableG, right, { entries: 3, voided: 2, actor: x.user.username, note: 'Synthetic: no change returned' }));
+        collectedExpectation(payableG, right, {
+          entries: 3, voided: 2, actor: x.user.username, note: 'Synthetic: no change returned',
+          refund: refundCheck({ openRefund: '4.00', refundable: payableG, refunds: [withdrawn, pendingExcess('4.00')] }),
+        }));
       await theirs.openPayment();
       await theirs.expectRow(collectionCopy.more, '4.00');
       record(6, 'mistake-voided-and-recorded-again-with-excess');

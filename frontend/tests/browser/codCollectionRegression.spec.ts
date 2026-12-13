@@ -20,6 +20,7 @@ import {
   expectStaffDetailResponse, orderVersion, staffDetailResponseWhere, storedOrderOf,
 } from './staffOrdersSupport';
 import { completeLogLines, hasStatusLog, injection, watchForInjection } from './storefrontSupport';
+import { refundCheck } from './refundSupport';
 import { registerThroughApi } from './support';
 import { apiLogPath, frontendUrl } from './testApi';
 
@@ -285,7 +286,11 @@ test.describe('E2E-42-15 money data stays private', () => {
           await collection.openVoid();
           const voided = await collection.void(reason);
           expect(voided.headers()['cache-control'], 'the void answer is no-store').toBe('no-store');
-          await expectCollectionAnswer(voided, a, { entries: 1, voided: 1 });
+          // Ticket 35 (D14, A7): the void withdraws the pending excess request the record opened.
+          await expectCollectionAnswer(voided, a, { entries: 1, voided: 1, refund: refundCheck({
+            refundable: '0.00',
+            refunds: [{ source: 'COLLECTION_EXCESS', state: 'WITHDRAWN', requestedAmount: '7.31', decidedBy: m.user.username }],
+          }) });
           await collection.openPayment();
           await collection.open(collection.earlier);
           await expect(collection.earlier).toContainText(reason);
