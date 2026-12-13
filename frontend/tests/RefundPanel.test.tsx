@@ -260,6 +260,7 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     await click(button(dialog, 'Submit'));
     expect(dialogOf(view)).toBe(dialog);
     expect(alerts(dialog)).toHaveLength(1);
+    expect(dialog.querySelectorAll('.alert.alert-danger'), 'a danger alert (plan 8.1)').toHaveLength(1);
     expect(reasonField(dialog).value).toBe('Box arrived damaged');
     expect(button(dialog, 'Submit').disabled).toBe(false);
     expect(view.textContent).not.toContain('Refund request sent.');

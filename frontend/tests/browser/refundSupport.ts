@@ -86,6 +86,7 @@ export const refundCopy = {
   approve: 'Approve',
   reject: 'Reject',
   upTo: (cap: string) => `Up to ${taka(cap)}`,
+  rejectOnly: 'No collected cash is left to refund, so this request can only be rejected.',
   atLeast: (floor: string) => `At least ${taka(floor)}, the excess cash`,
   includesExcess: (excess: string) => `Includes ${taka(excess)} excess cash`,
   rejectOpensExcess: (excess: string) => `Rejecting opens a separate request for the ${taka(excess)} excess cash.`,

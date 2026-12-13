@@ -263,9 +263,9 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
             refund: refundCheck({ openRefund: '0.00', refundable: '0.00', minApproval: '0.01', refunds: [pendingCustomer(made.payable, made.reason)] }),
           });
           await refund.openReview();
-          await refund.approveRadio.check();
-          await expect(refund.primary, 'Approve is disabled at cap 0').toBeDisabled();
-          await expect(refund.hint(refundCopy.upTo('0.00'))).toBeVisible();
+          await expect(refund.approveRadio, 'Approve is disabled at cap 0').toBeDisabled();
+          await expect(refund.hint(refundCopy.rejectOnly)).toBeVisible();
+          await expect(refund.amount, 'no Amount without Approve').toHaveCount(0);
           await expect(refund.dialog.getByText(/Rejecting opens a separate request/), 'no floor, no excess request').toHaveCount(0);
           await refund.rejectRadio.check();
           const cap0Reason = syntheticDecisionReason();

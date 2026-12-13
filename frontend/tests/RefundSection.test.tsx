@@ -143,12 +143,23 @@ describe('Refund section (Ticket 35 U-F4)', () => {
     expect(pageButtons(view)).not.toContain('Review refund');
   });
 
-  it('shows a request that outlived a void, with no collection', async () => {
+  it('shows a request that outlived a void, with no collection, beside the one primary Record cash collected', async () => {
     const outlived = orderWith([request()], { openRefund: '0.00', refundable: '0.00', minApproval: '0.01' });
     const detail = { ...outlived, payment: { ...outlived.payment, state: 'NOT_COLLECTED', collected: '0.00', excess: '0.00',
       collections: [{ ...collection, voidedAt: '2026-12-10T12:00:00Z', voidedBy: 'admin.a', voidReason: 'Mistake.' }] } } as Body;
     const { view } = await mount(server(detail, none));
     expect(requiredElement(section(view), '.chip').textContent).toBe('To review');
+    expect(button(view, 'Review refund').className).toBe('btn btn-secondary');
+    expect([...view.querySelectorAll('.btn-primary')].filter((candidate) => !candidate.closest('dialog'))
+      .map((candidate) => candidate.textContent)).toEqual(['Record cash collected']);
+    const dialog = await openReview(view);
+    const [approve, reject] = [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect([approve.disabled, reject.disabled]).toEqual([true, false]);
+    const hint = 'No collected cash is left to refund, so this request can only be rejected.';
+    expect(hints(dialog)).toEqual([hint]);
+    expect(dialog.querySelector(`#${CSS.escape(approve.getAttribute('aria-describedby') ?? '')}`)?.textContent).toBe(hint);
+    await choose(dialog, 'Reject');
+    expect(primary(dialog).textContent).toBe('Reject request');
   });
 
   it('shows the pending customer request with one primary Review refund', async () => {

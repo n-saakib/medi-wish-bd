@@ -189,7 +189,7 @@ function RequestDialog<T extends TrackedOrder>({ gateway, returnFocus, onClose, 
         {problem && <p id={errorId} role="alert" className="field-error mb-0">
           {problem === 'badRequest' ? t('badRequest') : invalid(problem)}</p>}
       </div>
-      {failure && <p role="alert" className="field-error mb-0">{failure}</p>}
+      {failure && <Alert tone="danger">{failure}</Alert>}
       <div className="profile-actions">
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{t('close')}</button>
         <button type="submit" className="btn btn-primary" disabled={busy}>{t('submit')}</button>

@@ -141,7 +141,7 @@ function projectRefund(value: unknown): CustomerRefund | undefined {
 
 /**
  * The customer `payment` (Ticket 35 A6): exact keys and the consistency rules in minor units. `canRequestRefund` needs a
- * paid amount and no open request; an approved amount is at most `paid`; `paid` may be null beside a `REQUESTED` or
+ * paid amount and no open request; an approved amount is above zero and at most `paid`; `paid` may be null beside a `REQUESTED` or
  * `REJECTED` request that outlived a void. Otherwise undefined.
  */
 function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
@@ -151,7 +151,8 @@ function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
   if (refund === undefined) return undefined;
   const paid = value.paid as string | null;
   if (value.canRequestRefund && (paid === null || (refund !== null && refund.state !== 'REJECTED'))) return undefined;
-  if (refund?.state === 'APPROVED' && (paid === null || minorUnits(refund.amount as string) > minorUnits(paid))) return undefined;
+  if (refund?.state === 'APPROVED' && (paid === null || minorUnits(refund.amount as string) === 0n
+    || minorUnits(refund.amount as string) > minorUnits(paid))) return undefined;
   return { paid, canRequestRefund: value.canRequestRefund, refund };
 }
 

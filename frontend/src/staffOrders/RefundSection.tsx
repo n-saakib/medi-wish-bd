@@ -187,6 +187,8 @@ function ReviewDialog({ order, pending, username, returnFocus, onStart, onClose 
   const collected = moneyMinor(payment.collected);
   const refunded = moneyMinor(payment.refunded);
   const cap = minorMoney(collected > refunded ? collected - refunded : 0n);
+  // Nothing left to refund (a request that outlived a void, say): only Reject is possible (D19, C20).
+  const noCap = collected <= refunded;
   const floor = payment.minApproval ?? '0.01';
   const hasFloor = moneyMinor(floor) > 1n;
   const [choice, setChoice] = useState<Choice>(null);
@@ -265,9 +267,11 @@ function ReviewDialog({ order, pending, username, returnFocus, onStart, onClose 
         <legend className="profile-label">{t('decision')}</legend>
         {(['APPROVE', 'REJECT'] as const).map((value) => <label key={value} className={`choice${choice === value ? ' is-selected' : ''}`}>
           <input type="radio" name={`${id}-decision`} value={value} checked={choice === value}
+            disabled={value === 'APPROVE' && noCap} aria-describedby={value === 'APPROVE' && noCap ? `${id}-nocap` : undefined}
             onChange={() => { setChoice(value); setProblems({}); }} />
           <span>{t(value === 'APPROVE' ? 'approve' : 'reject')}</span>
         </label>)}
+        {noCap && <p id={`${id}-nocap`} className="hint mb-0">{t('rejectOnly')}</p>}
       </fieldset>
       {choice === 'APPROVE' && <div className="field">
         <label htmlFor={`${id}-amount`}>{t('amountLabel')}</label>

@@ -6,7 +6,7 @@ Ticket 42 E2E-42-01 to 06 ([`ticket-42-e2e.md`](../../ticket-42-e2e.md)). Helper
 
 Tags: `@t42`, `@t42-T5` and the cross tags of the cases.
 
-- **E2E-42-01** (`@regression`). K orders, D1 delivers in the browser (no row, no money moved), M finds the Order under Cash to record, records the prefilled amount, the Payment and entry line read as planned, it persists after a reload, K sees nothing about payment, fingerprints unchanged.
+- **E2E-42-01** (`@regression`). K orders, D1 delivers in the browser (no row, no money moved), M finds the Order under Cash to record, records the prefilled amount, the Payment and entry line read as planned, it persists after a reload, K sees the Paid line and no money keys, fingerprints unchanged.
 - **E2E-42-02.** An Admin records a 16.00 shortfall at the pickup minute and a 4.00 excess on retried guest Orders; hints, the required note label, the Less and More rows, and G's entry line with the pickup minute persist after reloading both; guest tracking shows none of it.
 - **E2E-42-03** (`@regression`). Out, Returned and Delivered Orders read not collected; only Delivered offers the action and is under Cash to record; a record on Returned is `409`.
 - **E2E-42-04.** Empty, zero, early, future and unexplained entries show inline alerts (the note labelled "Note (required)" during its error), send nothing and keep the dialog open; the API refuses a three-decimal amount and a shortfall without a note; after a reload the chip still reads not collected and **Record cash collected** is offered; positive control: a whitespace note at the total is sent as `null`.

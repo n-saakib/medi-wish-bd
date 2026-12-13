@@ -197,6 +197,7 @@ test.describe('E2E-42-01 the Moderator records the cash of a delivered Order', (
       try {
         await test.step('K sees Delivered and the Paid line but no money keys, and the database holds one active row by M', async () => {
           await expectCustomerOrder(kPage.page, p, 'DELIVERED', [d1.user.username]);
+          await expect(kPage.page.getByRole('main'), 'K sees the Paid line').toContainText('Paid (cash on delivery)');
           await kRecorded.settled();
           const text = kRecorded.calls.map((call) => call.text).join('\n');
           expect(holdsAny(text, ['"collections"', '"payable"', '"excess"', '"collected"']), 'no payment data in an answer K read')

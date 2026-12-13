@@ -264,6 +264,7 @@ describe('Customer payment and refund request (Ticket 35 U-F1)', () => {
     ['an approved request without an amount', () => withPayment(payment({ refund: refund({ state: 'APPROVED' }) }))],
     ['an amount on a requested one', () => withPayment(payment({ refund: refund({ amount: '200.00' }) }))],
     ['an approved amount above paid', () => withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '1040.01' }) }))],
+    ['an approved amount of zero', () => withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '0.00' }) }))],
     ['an approved request while unpaid', () => withPayment(payment({ paid: null, refund: refund({ state: 'APPROVED', amount: '1.00' }) }))],
     ['a rejection without a decision reason', () => withPayment(payment({ refund: refund({ state: 'REJECTED' }) }))],
     ['a decision reason on a requested one', () => withPayment(payment({ refund: refund({ decisionReason: 'No.' }) }))],
@@ -307,8 +308,21 @@ describe('Customer payment and refund request (Ticket 35 U-F1)', () => {
     await expect(requestRefund(other, detail.id, 'x')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
     const bad = route(() => Response.json(withPayment(payment({ paid: 'x' }))));
     await expect(requestRefund(bad, detail.id, 'x')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-    const large = route(() => new Response(JSON.stringify({ ...withPayment(payment()), padding: 'x'.repeat(70 * 1024) }),
+    const large = route(() => new Response(`${JSON.stringify(fiftyLines(withPayment(payment())))}${' '.repeat(64 * 1024)}`,
       { status: 200, headers: { 'Content-Type': 'application/json' } }));
     await expect(requestRefund(large, detail.id, 'x')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
+
+  it('accepts a valid answer over 16 KiB (the 64 KiB bound, not the default)', async () => {
+    const answer = fiftyLines(withPayment(payment()));
+    expect(JSON.stringify(answer).length).toBeGreaterThan(16 * 1024);
+    const client = session({ [`/api/user/me/orders/${detail.id}/refund-request`]: () => Response.json(answer) });
+    await expect(requestRefund(client, detail.id, 'x')).resolves.toEqual(answer);
+  });
 });
+
+/** `body` with 50 long lines: a valid answer over the 16 KiB default read bound and under 64 KiB. */
+function fiftyLines<T extends object>(body: T): T {
+  const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
+  return { ...body, lines: Array.from({ length: 50 }, () => line) };
+}

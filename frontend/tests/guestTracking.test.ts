@@ -130,6 +130,13 @@ describe('guest refund request (Ticket 35 U-F1)', () => {
     await expect(request.text()).resolves.toBe('{"reason":"Box arrived damaged"}');
   });
 
+  it('accepts a valid answer over 16 KiB (the 64 KiB bound, not the default)', async () => {
+    const large = fiftyLines(answer);
+    expect(JSON.stringify(large).length).toBeGreaterThan(16 * 1024);
+    const { options: client } = options({ '/api/guest-orders/current/refund-request': () => Response.json(large) });
+    await expect(requestTrackedRefund('csrf', 'x', client)).resolves.toEqual({ kind: 'found', order: large });
+  });
+
   it('reads a 401 as noAccess, and sends nothing again', async () => {
     const { api, options: client } = options({ '/api/guest-orders/current/refund-request': () => apiErrorResponse(401, 'AUTHENTICATION_REQUIRED') });
     await expect(requestTrackedRefund('csrf', 'x', client)).resolves.toEqual({ kind: 'noAccess' });
@@ -144,7 +151,7 @@ describe('guest refund request (Ticket 35 U-F1)', () => {
     ['an answer with another shape', () => Response.json({ ...answer, payment: { ...paid, extra: 1 } }), { code: 'INVALID_RESPONSE', status: 200 }],
     ['an answer without a payment', () => Response.json(tracked_without_payment()), { code: 'INVALID_RESPONSE', status: 200 }],
     ['an inconsistent payment', () => Response.json({ ...answer, payment: { ...paid, canRequestRefund: true } }), { code: 'INVALID_RESPONSE', status: 200 }],
-    ['an answer over 64 KiB', () => new Response(JSON.stringify({ ...answer, padding: 'x'.repeat(70 * 1024) }),
+    ['an answer over 64 KiB', () => new Response(`${JSON.stringify(fiftyLines(answer))}${' '.repeat(64 * 1024)}`,
       { status: 200, headers: { 'Content-Type': 'application/json' } }), { code: 'INVALID_RESPONSE', status: 200 }],
   ])('throws the bounded error for %s and never retries', async (_, route, error) => {
     const { api, options: client } = options({ '/api/guest-orders/current/refund-request': route });
@@ -155,4 +162,10 @@ describe('guest refund request (Ticket 35 U-F1)', () => {
 
 function tracked_without_payment() {
   return Object.fromEntries(Object.entries(tracked).filter(([key]) => key !== 'payment'));
+}
+
+/** `body` with 50 long lines: a valid answer over the 16 KiB default read bound and under 64 KiB. */
+function fiftyLines<T extends object>(body: T): T {
+  const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
+  return { ...body, lines: Array.from({ length: 50 }, () => line) };
 }

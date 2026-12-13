@@ -28,7 +28,7 @@ Only English is configured.
 
 ## Ticket 35
 
-New `orders.paid` ("Paid (cash on delivery)") and `orders.refund.*` (the customer block: chip texts, "Your reason", "Our reason", the earlier rejection line, the dialog and its field errors); `staffOrders.tabs.REFUNDS`, `staffOrders.caption.REFUNDS`, `staffOrders.empty.REFUNDS` and `staffOrders.refund.*` (the section, the Decision dialog, hints and notices); `collection.voidUnavailable`; and `customerMessages.events.REFUND_REQUESTED|APPROVED|REJECTED` ("Refund requested", "Refund approved", "Refund not approved"). The Refunds tab wording is: caption "Orders with a refund request to review, longest-waiting request first"; empty text "No refund requests are waiting for a decision."
+New `orders.paid` ("Paid (cash on delivery)") and `orders.refund.*` (the customer block: chip texts, "Your reason", "Our reason", the earlier rejection line, the dialog and its field errors); `staffOrders.tabs.REFUNDS`, `staffOrders.caption.REFUNDS`, `staffOrders.empty.REFUNDS` and `staffOrders.refund.*` (the section, the Decision dialog, hints including `rejectOnly` for a cap of 0, and notices); `collection.voidUnavailable`; and `customerMessages.events.REFUND_REQUESTED|APPROVED|REJECTED` ("Refund requested", "Refund approved", "Refund not approved"). The Refunds tab wording is: caption "Orders with a refund request to review, longest-waiting request first"; empty text "No refund requests are waiting for a decision."
 
 ## Verification
 

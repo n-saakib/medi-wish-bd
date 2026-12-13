@@ -1001,6 +1001,7 @@
       "reject": "Reject",
       "amountLabel": "Amount (৳)",
       "upTo": "Up to {amount}",
+      "rejectOnly": "No collected cash is left to refund, so this request can only be rejected.",
       "atLeast": "At least {amount}, the excess cash",
       "includesExcess": "Includes {amount} excess cash",
       "amountInvalid": "Enter an amount such as 316 or 316.50.",

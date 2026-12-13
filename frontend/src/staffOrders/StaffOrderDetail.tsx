@@ -258,10 +258,11 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />}
       payment={<>
         <PaymentDetails order={order} username={username} locked={reloading} onStart={dispatchStarted} onOutcome={collected} />
-        {/* Review refund is primary only when the header and the Manual review card show no primary action. */}
+        {/* Review refund is primary only when the header (Record cash collected included) and the Manual review card show no
+            primary action. */}
         <RefundSection order={order} username={username} locked={reloading} onStart={dispatchStarted} onOutcome={refunded}
           primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED' && order.status !== 'FAILED_DELIVERY'
-            && !reviewable(order)} />
+            && !(order.status === 'DELIVERED' && order.payment.state === 'NOT_COLLECTED') && !reviewable(order)} />
       </>}
       messages={<CustomerMessagesSection messages={messages} summary={messagesSummary} />} />
     {order.guestAccess && <GuestPasswordSection orderId={order.id} trackingNumber={order.trackingNumber}

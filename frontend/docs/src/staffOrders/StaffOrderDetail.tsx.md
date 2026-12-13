@@ -19,7 +19,7 @@ The design's separate back link is the breadcrumb's Orders link. Stale and went-
 
 ## Ticket 35
 
-The `payment` slot of `OrderContent` is now the Payment disclosure followed by [`RefundSection`](RefundSection.tsx.md). Review refund is primary only when the header and the Manual review card show none (status not Placed, Confirmed or Failed delivery, and no manual review). `refunded(outcome)` applies a finished review like `collected`; `refundApproved` and `refundRejected` are announced in the polite status region ("Refund approved.", "Refund request rejected.") and `refundWentThrough` is the success alert "Your decision went through." after a lost answer (A9).
+The `payment` slot of `OrderContent` is now the Payment disclosure followed by [`RefundSection`](RefundSection.tsx.md). Review refund is primary only when the header and the Manual review card show none (status not Placed, Confirmed or Failed delivery, not a Delivered Order showing **Record cash collected**, and no manual review). `refunded(outcome)` applies a finished review like `collected`; `refundApproved` and `refundRejected` are announced in the polite status region ("Refund approved.", "Refund request rejected.") and `refundWentThrough` is the success alert "Your decision went through." after a lost answer (A9).
 
 ## Verification
 
