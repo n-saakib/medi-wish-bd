@@ -9,7 +9,7 @@ import type { StoredOrder } from './browser/checkoutSupport';
 import { forbiddenOrderKeys } from './browser/orderHistorySupport';
 import {
   acceptedSnapshot, assignmentEntryKeys, captureNames, deliveryPersonKeys, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
-  expectStaffJson, expectStaleAnswer, expectPayment, minorUnits, paymentKeyOrder, collectionEntryKeyOrder,
+  expectStaffJson, expectStaleAnswer, expectPayment, minorUnits, paymentKeyOrder, refundPaymentKeyOrder, collectionEntryKeyOrder,
   collectionEntryKeys,
   expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
   isStaffDetailRequest, leadingText, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
@@ -136,14 +136,15 @@ describe('contract', () => {
 
   it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
     expect(queueFilters).toEqual([
-      'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'MESSAGES', 'ALL',
+      'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'MESSAGES', 'ALL',
     ]);
     expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY']);
     expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
     expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
     expect(Object.keys(staffOrdersCopy.tabs)).toEqual([
-      'PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'MESSAGES', 'ALL',
+      'PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'REFUNDS', 'MESSAGES', 'ALL',
     ]);
+    expect(staffOrdersCopy.tabs.REFUNDS, 'Ticket 35: the Refunds tab follows Cash to record').toBe('Refunds');
     expect(staffOrdersCopy.tabs.CASH_TO_RECORD).toBe('Cash to record');
     expect(staffOrdersCopy.caption.CASH_TO_RECORD)
       .toBe('Delivered orders with no cash collection recorded, oldest order first');
@@ -174,6 +175,8 @@ describe('contract', () => {
     expect(queueQuery('READY_FOR_DELIVERY')).toBe('?status=READY_FOR_DELIVERY&page=0');
     expect(queueQuery('CASH_TO_RECORD')).toBe('?collection=DUE&page=0');
     expect(queueQuery('CASH_TO_RECORD', 2)).toBe('?collection=DUE&page=2');
+    expect(queueQuery('REFUNDS')).toBe('?refund=PENDING&page=0');
+    expect(queueQuery('REFUNDS', 2)).toBe('?refund=PENDING&page=2');
     expect(queueQuery('MESSAGES')).toBe('?messages=FAILED&page=0');
     expect(queueQuery('MESSAGES', 2)).toBe('?messages=FAILED&page=2');
   });
@@ -624,6 +627,14 @@ describe('answers and queries', () => {
       '?review=PENDING&review=PENDING']) {
       expect(() => expectQueueQuery(bad), bad).toThrow();
     }
+    // Ticket 35: refund=PENDING alone, once.
+    expect(expectQueueQuery('?refund=PENDING&page=2')).toEqual({ status: 'REFUNDS', page: 2 });
+    expect(expectQueueQuery('?refund=PENDING')).toEqual({ status: 'REFUNDS', page: 0 });
+    for (const bad of ['?refund=DECIDED', '?refund=pending', '?refund=', '?refund=PENDING&status=PLACED',
+      '?refund=PENDING&review=PENDING', '?refund=PENDING&collection=DUE', '?refund=PENDING&messages=FAILED',
+      '?refund=PENDING&refund=PENDING']) {
+      expect(() => expectQueueQuery(bad), bad).toThrow();
+    }
     // Ticket 52: messages=FAILED alone, once.
     expect(expectQueueQuery('?messages=FAILED&page=1')).toEqual({ status: 'MESSAGES', page: 1 });
     expect(expectQueueQuery('?messages=FAILED')).toEqual({ status: 'MESSAGES', page: 0 });
@@ -859,6 +870,24 @@ describe('expectPayment (Ticket 42, C4)', () => {
     ] as [string, unknown][]) {
       expect(() => expectPayment(body, '67.25'), what).toThrow();
     }
+  });
+
+  it('requires the Ticket 35 refund keys, in order, only when the expectation carries the refund check', () => {
+    const withRefund = (overrides: Record<string, unknown> = {}) => payment({
+      refunded: '0.00', openRefund: '0.00', refundable: '0.00', minApproval: null, ownOrder: false, refunds: [], ...overrides,
+    });
+    expect(refundPaymentKeyOrder).toEqual(['refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
+    const seen: string[] = [];
+    const check = (view: { ownOrder?: boolean }) => { seen.push(String(view.ownOrder)); };
+    expect(expectPayment(withRefund(), '67.25', { refund: check }).state).toBe('NOT_COLLECTED');
+    expect(seen, 'the refund check ran once on the payment').toEqual(['false']);
+    expect(() => expectPayment(withRefund(), '67.25'), 'refund keys without the refund check are an extra key').toThrow();
+    expect(() => expectPayment(payment(), '67.25', { refund: check }), 'the refund check needs the refund keys').toThrow();
+    const rest: Record<string, unknown> = withRefund();
+    delete rest.ownOrder;
+    expect(() => expectPayment(rest, '67.25', { refund: check }), 'a missing refund key').toThrow();
+    const { refunds, ...front } = withRefund() as Record<string, unknown>;
+    expect(() => expectPayment({ refunds, ...front }, '67.25', { refund: check }), 'refund keys in another order').toThrow();
   });
 
   it('accepts one active entry as collected, with the amount as collected and no excess at the total', () => {

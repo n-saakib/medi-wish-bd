@@ -1,0 +1,71 @@
+# Ticket 35 E2E and higher-level tests
+
+Submit and review refund obligations without sending money. Worktree `worktrees\ticket-35-refund-requests`, branch `ticket-35-refund-requests`. **Status: the frontend browser and Node tests were written test-first on 2026-12-13; they fail until the feature exists and have not been run against a server.**
+
+**Authority.** The case content, ids, tags and commands are owned by the ticket's `35-e2e-test-plan.md`; the behavior contract (routes, payloads, error codes, copy) by `35-implementation-plan.md` (both in `.scratch/launch-reconciliation/ticket-drafts/35 - Submit and review refund obligations without sending money/`). On any conflict the implementation plan wins and this page is updated. Backend ITs live under `backend/` and are documented there.
+
+## Cases and specs
+
+| Case | Spec | Tags (all also `@t35`) | Proves |
+| --- | --- | --- | --- |
+| E2E-35-01 | [`refundsPages.spec.ts`](tests/browser/refundsPages.spec.ts.md) | `@t35-T5 @cross-26-35 @cross-33-35 @cross-34-35 @cross-42-35` | a Customer asks; M approves part of it from the Refunds tab; both see it after a reload; money and version as planned; no "Refunded" |
+| E2E-35-02 | `refundsPages.spec.ts` | `@t35-T5 @cross-08-35 @cross-30-35` | a guest asks through tracking; an Admin rejects with a reason; the guest asks again |
+| E2E-35-03 | `refundsPages.spec.ts` (two tests) | `@t35-T5` | nothing to refund shows no controls; an empty or long reason sends nothing; the API answers `409` |
+| E2E-35-04 | `refundsPages.spec.ts` | `@t35-T5 @regression` | recording excess opens a pending excess request |
+| E2E-35-05 | `refundsPages.spec.ts` | `@t35-T5` | voiding a mistaken excess withdraws its request |
+| E2E-35-16 | `refundsPages.spec.ts` | `@t35-T5` | the earlier-rejection line |
+| E2E-35-10 | [`refundsRegression.spec.ts`](tests/browser/refundsRegression.spec.ts.md) | `@t35-T6 @regression @cross-25-35` | two tabs and repeats give one request; nothing moves collected money |
+| E2E-35-11 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-03-35 @cross-08-35` | wrong owners and roles, a regenerated guest password and a demoted Moderator decide nothing |
+| E2E-35-12 | `refundsRegression.spec.ts` | `@t35-T6 @concurrency` | the stale second staff page cannot decide again |
+| E2E-35-13 | `refundsRegression.spec.ts` | `@t35-T6 @recovery` | double submit, lost answers and a stale page |
+| E2E-35-14 | `refundsRegression.spec.ts` | `@t35-T6 @security` | reasons and amounts stay out of URLs, titles, storage, console and logs |
+| E2E-35-15 | `refundsRegression.spec.ts` | `@t35-T6 @security @cross-08-35` | no self-review (`403`, the muted line) |
+| E2E-35-20 | [`refundsSmoke.spec.ts`](tests/browser/refundsSmoke.spec.ts.md) | `@t35-T7 @smoke` | smoke (Sanity) |
+| E2E-35-21 | [`refundsA11y.spec.ts`](tests/browser/refundsA11y.spec.ts.md) | `@t35-T7 @a11y @compat` | keyboard, labels, announcements, 44 px targets, 375/1280 px |
+| E2E-35-30 | [`refundsDemo.spec.ts`](tests/browser/refundsDemo.spec.ts.md) | `@t35-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
+| N-35-01 | [`refund.integration.test.ts`](tests/refund.integration.test.ts.md) | Vitest `integration` | anonymous `401`, the Customer `404` and `403`; under the harness the account request and approval, the guest request with its CSRF refusal, and the excess request and its withdrawal |
+
+Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked by [`refundSupport.test.ts`](tests/refundSupport.test.ts.md). Edited for Ticket 35: [`staffOrdersSupport.ts`](tests/browser/staffOrdersSupport.ts.md) (the Refunds tab, `?refund=PENDING`, the refund keys of `expectPayment`), [`codCollectionSupport.ts`](tests/browser/codCollectionSupport.ts.md) (an optional `refund` check) and [`staffOrdersSupport.test.ts`](tests/staffOrdersSupport.test.ts.md).
+
+## Isolation rules
+
+- Every DeliveryPerson is fresh (`deliveryPerson`) and staff queues are global, so Orders are found by Tracking Number; the Refunds tab is paged and global, so `findRefund` reports the page and `showRefundRow` selects it. Every refusal has a positive control and is sent at the current version with one cause.
+- No bare `page.reload()` or `page.goto()`: `settledGoto`, `openCustomerOrder`, `reloadGuestOrder`, `openCollectionDetail` and `queueUi` wait for the network first.
+- No Tracking Number, id, password, mobile, address, name, amount or reason in a title, assertion message or demo line. Amounts and reasons are compared as booleans; reasons are `Synthetic: ... <6 hex>`. E2E-35-14 uses amounts with at least three integer digits so a log match cannot be a coincidence.
+- E2E-35-11 demotes a fresh Moderator, never the shared one.
+
+## Running (focused, from `frontend`)
+
+```powershell
+npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts
+npx playwright test --project=chrome --grep "@t35-T5"
+npx playwright test --grep "@t35"
+npx playwright test --grep "@t42|@t41|@t34"
+```
+
+The SQL-reader unit rows need `TEST_DB_HOST`/`TEST_DB_PORT` set (`psql` itself is mocked). N-35-01 runs under the harness command in [`browser/testApi.ts`](tests/browser/testApi.ts.md#running-the-other-live-checks). Demo: set `MEDI_WISH_DEMO_DIR` to an absolute path outside the repository.
+
+## Sanity (post-merge into `dev`)
+
+Exactly **E2E-35-20** (Chrome and Edge), **N-35-01** (all cases) and **`npm run probe`**; nothing else after the merge.
+
+## Deviations while writing the specs
+
+Recorded 2026-12-13:
+
+- **Red-expected cases.** Everything fails until the feature exists; N-35-01's Bearer-less POST gets the CSRF `403` until the routes are exempted.
+- **Proposed Refunds copy.** The implementation plan fixes the tab label, not its caption or empty text; `staffOrdersCopy.caption.REFUNDS` ("Orders with a refund request to review, longest-waiting request first") and `staffOrdersCopy.empty.REFUNDS` ("No refund requests are waiting for a decision.") are test-first proposals to confirm in T3.
+- **API specs not written.** API-35-01 to 03 (`refundsApi.spec.ts`) are outside this batch; the backend ITs and N-35-01 cover the contract meanwhile.
+- **Shared helpers stay additive.** `expectPayment` requires the refund keys only when an expectation carries `refund`; flipping the Ticket 42 default (the keys on every staff `payment`) and the Ticket 34, 37, 41 and 42 expectations is T3 work (plan section 12).
+- **Unverified UI assumptions.** Where the refund section sits, the polite status wording, whether the chip takes focus and the shape of a withdrawn entry are assumptions from the implementation plan; the T3 implementer may adjust the locators in `refundSupport.ts`.
+- **Helpers beyond the plan.** `outlivedRequest`, `openCustomerOrder`, `reloadGuestOrder`, `trackWithRefund`, `showRefundRow`, `absentFromRefunds` and `excessOver`; `outlivedRequest`, `trackWithRefund` and the page helpers have no unit tests.
+
+## Verification
+
+**Test-first authoring check, 2026-12-13, `6bfbe8aa` plus uncommitted test files.** No browser spec and no N-35-01 has run against a server (they must fail until the feature exists).
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npm run typecheck` | clean |
+| `npm run lint` | clean (max-warnings 0) |
+| `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` | 121 files, 3333 passed |

@@ -1009,6 +1009,23 @@ E2E test plan for staff recording the actual cash collected on a Delivered COD O
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 42: Cash to record tab, `collection=DUE`, `expectPayment` |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 42 unit rows |
 
+## Ticket 35 refund request acceptance tests
+
+E2E test plan for a Customer or guest asking for a refund on a collected Order and staff approving or rejecting it without sending money (`POST /api/user/me/orders/{id}/refund-request`, `POST /api/guest-orders/current/refund-request`, `POST /api/staff/orders/{id}/refund/review`, the Refunds tab `?refund=PENDING`, the widened customer and staff `payment`). Cases E2E-35-01-05, 10-16, 20, 21 and 30 and N-35-01, cross-story tags and the sanity subset: [ticket-35-e2e.md](ticket-35-e2e.md). Written test-first on 2026-12-13; `staffOrdersSupport.ts`, `codCollectionSupport.ts` and the `staffOrdersSupport` unit test changed with it.
+
+| File | Purpose |
+| --- | --- |
+| `docs/ticket-35-e2e.md` | [ticket-35-e2e.md](ticket-35-e2e.md) — cases, isolation rules, commands, deviations and verification record |
+| `tests/refundSupport.test.ts` | [tests/refundSupport.test.ts](tests/refundSupport.test.ts.md) — unit checks of the refund contract, bodies, matchers, API clients, expectations and SQL readers |
+| `tests/browser/refundSupport.ts` | [tests/browser/refundSupport.ts](tests/browser/refundSupport.ts.md) — refund contract, checks, API clients, fixtures, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/refundsPages.spec.ts` | [tests/browser/refundsPages.spec.ts](tests/browser/refundsPages.spec.ts.md) — E2E-35-01-05, 16 |
+| `tests/browser/refundsRegression.spec.ts` | [tests/browser/refundsRegression.spec.ts](tests/browser/refundsRegression.spec.ts.md) — E2E-35-10-15 |
+| `tests/browser/refundsSmoke.spec.ts` | [tests/browser/refundsSmoke.spec.ts](tests/browser/refundsSmoke.spec.ts.md) — E2E-35-20 smoke |
+| `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
+| `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
+| `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
+
+
 ## Ticket 41 delivery outcomes acceptance tests
 
 E2E test plan for the assignee recording Delivered or a failed attempt with a note, staff arranging a retry or recording the return, and the customer progress tracker (`/delivery`, `POST /api/delivery/orders/{id}/delivered` and `/failed`, `POST /api/staff/orders/{id}/retry`, `/returned` and `/failed`, the Failed delivery tab). Cases E2E-41-01–06, 11, 13–15, 20, 21 and 30, API-41-01–03, N-41-01, cross-story tags and the sanity subset: [ticket-41-e2e.md](ticket-41-e2e.md). Written test-first on 2026-12-10; `dispatchSupport.ts`, `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and the Ticket 40 specs changed with them (the new **To deliver** default tab).
