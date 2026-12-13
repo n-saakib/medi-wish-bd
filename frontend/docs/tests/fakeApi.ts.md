@@ -47,3 +47,5 @@ The staff detail's Placed History entry carries `note: null`; `deliveryOrderBody
 ## Ticket 38
 
 `orderDetailBody` carries `cancellation`; `optionFor(status)` gives the option a status has under the default cutoff; the staff History entry carries `byCustomer`.
+
+Ticket 39 (written test-first on 2026-12-13): the staff and customer Order fixtures carry the revision fields (`revision`, `revisions`, `line`, `originalQuantity`, `originalLineTotal`, `originalTotal`). Production unit tests that use them are red until the Ticket 39 implementation lands (plan C20).

@@ -1157,6 +1157,26 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
+## Ticket 39 revision acceptance tests
+
+E2E test plan for support-agreed Product removals and quantity reductions (`POST /api/staff/orders/{id}/revise`, the Reduce or remove dialog, Current and Original contents, revision History, customer and guest revised views). Cases API-39-01-03, E2E-39-01-07, 11-15, 20, 21 and 30, and N-39-01: [ticket-39-e2e.md](ticket-39-e2e.md). Written test-first on 2026-12-13; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts`, `fakeApi.ts`, the two contract fixtures and their unit tests changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-39-e2e.md` | [ticket-39-e2e.md](ticket-39-e2e.md) - cases, assumptions, expected red and verification |
+| `tests/browser/revisionSupport.ts` | [tests/browser/revisionSupport.ts](tests/browser/revisionSupport.ts.md) - contract, copy keys, fixtures, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/revisionSupport.test.ts` | [tests/revisionSupport.test.ts](tests/revisionSupport.test.ts.md) - helper units (U-T1) |
+| `tests/browser/revisionApi.spec.ts` | [tests/browser/revisionApi.spec.ts](tests/browser/revisionApi.spec.ts.md) - API-39-01-03, Chrome only |
+| `tests/browser/revisionPages.spec.ts` | [tests/browser/revisionPages.spec.ts](tests/browser/revisionPages.spec.ts.md) - E2E-39-01-07 |
+| `tests/browser/revisionRegression.spec.ts` | [tests/browser/revisionRegression.spec.ts](tests/browser/revisionRegression.spec.ts.md) - E2E-39-11-15 |
+| `tests/browser/revisionSmoke.spec.ts` | [tests/browser/revisionSmoke.spec.ts](tests/browser/revisionSmoke.spec.ts.md) - E2E-39-20 smoke |
+| `tests/browser/revisionA11y.spec.ts` | [tests/browser/revisionA11y.spec.ts](tests/browser/revisionA11y.spec.ts.md) - E2E-39-21 accessibility and layout |
+| `tests/browser/revisionDemo.spec.ts` | [tests/browser/revisionDemo.spec.ts](tests/browser/revisionDemo.spec.ts.md) - E2E-39-30 opt-in demonstration |
+| `tests/revision.integration.test.ts` | [tests/revision.integration.test.ts](tests/revision.integration.test.ts.md) - N-39-01 anonymous `401`, Customer `403`, Moderator `200` |
+| `tests/browser/staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts` | [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [dispatchSupport](tests/browser/dispatchSupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [cancellationSupport](tests/browser/cancellationSupport.ts.md) - revision keys and `quantities` options |
+| `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - revision fields |
+| `tests/staffOrdersSupport.test.ts`, `orderHistorySupport.test.ts`, `dispatchSupport.test.ts`, `guestTrackingSupport.test.ts` | [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md), [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [dispatchSupport](tests/dispatchSupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md) - Ticket 39 cases |
+
 ## Ticket 38 cancellation implementation
 
 Customer, guest and staff cancellation and the Admin cutoff card (frontend side of plan sections 4 and 10).

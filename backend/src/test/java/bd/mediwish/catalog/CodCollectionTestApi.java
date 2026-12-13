@@ -300,10 +300,14 @@ final class CodCollectionTestApi {
         return api.database().single("SELECT status FROM orders WHERE id = ?::uuid", String.class, orderId);
     }
 
-    /** The Order's payable total (D11: {@code original_total}). */
+    /**
+     * The Order's current payable total (D11 as revised by Ticket 39): the latest revision's total, else
+     * {@code original_total}.
+     */
     BigDecimal payable(String orderId) throws SQLException {
-        return new BigDecimal(api.database().single("SELECT original_total::text FROM orders WHERE id = ?::uuid",
-                String.class, orderId));
+        return new BigDecimal(api.database().single("SELECT COALESCE(rev.total, o.original_total)::text FROM orders o "
+                + "LEFT JOIN order_revisions rev ON rev.order_id = o.id AND rev.revision_number = o.revision_number "
+                + "WHERE o.id = ?::uuid", String.class, orderId));
     }
 
     /** The time the Order became Delivered, from its one status row. */

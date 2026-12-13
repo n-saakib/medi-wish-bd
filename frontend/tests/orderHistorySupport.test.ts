@@ -6,7 +6,7 @@ import {
   customerOrderStatuses, customerStatusText, detailDeliveryKeys, detailLineKeys, detailResponseWhere, detailSummaryKeys, expectHistoryPage,
   expectOrderDetail, expectSameNotFound, forbiddenOrderKeys, historyApi, historyItemKeys, historyPageKeys, historyPageSize,
   cancellationOptionsFor, historyResponseWhere, holdsAny, isDetailRequest, isHistoryRequest, orderDetailKeys, orderHistoryCopy,
-  orderHistoryRoutes, orderSnapshot, rawAccountPlacement,
+  orderHistoryRoutes, orderSnapshot, rawAccountPlacement, revisedFigures,
 } from './browser/orderHistorySupport';
 import type { ProfileApi } from './browser/profileSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
@@ -46,8 +46,8 @@ const defaultOption = (status: unknown) => ({ PLACED: 'SELF_SERVICE', CONFIRMED:
 const detail = (overrides: Record<string, unknown> = {}) => ({
   id: idA, trackingNumber: 'MW-7K3Q-92XD', status: 'PLACED', cancellation: defaultOption(overrides.status ?? 'PLACED'),
   paymentMethod: 'COD', placedAt: '2026-12-06T09:15:30.123Z',
-  lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
-  summary: { items: '189.00', saving: '6.00', deliveryFee: '17.25', total: '206.25' },
+  lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, originalQuantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
+  summary: { items: '189.00', saving: '6.00', deliveryFee: '17.25', total: '206.25', originalTotal: '206.25' },
   delivery: { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'Synthetic House 1, Road 12', city: 'Dhaka' },
   ...overrides,
 });
@@ -191,6 +191,23 @@ describe('expectOrderDetail', () => {
     expect(() => expectOrderDetail(detail({ delivery: { ...detail().delivery, city: 'Khulna' } }), stored, placed)).toThrow();
     expect(() => expectOrderDetail({ ...detail(), actions: [] }, stored, placed)).toThrow();
     expect(() => expectOrderDetail(detail({ lines: [{ ...detail().lines[0], mrp: '45.00' }] }), stored, placed)).toThrow();
+  });
+
+  it('Ticket 39: accepts the revised line and summary against the accepted snapshot, and refuses the old figures', () => {
+    // One line of 2 at 27.00 (saving 3.00) lowered to 1: line 27.00, items 27.00, saving 3.00, total 44.25.
+    const revised = detail({
+      lines: [{ ...detail().lines[0], quantity: 1, lineTotal: '27.00' }],
+      summary: { items: '27.00', saving: '3.00', deliveryFee: '17.25', total: '44.25', originalTotal: '206.25' },
+    });
+    expect(expectOrderDetail(revised, stored, { ...placed, quantities: [1] }).summary.total).toBe('44.25');
+    expect(() => expectOrderDetail(revised, stored, placed), 'no revision was expected').toThrow();
+    expect(() => expectOrderDetail(detail(), stored, { ...placed, quantities: [1] }), 'a revision was expected').toThrow();
+    expect(() => expectOrderDetail(detail({ lines: [{ ...detail().lines[0], originalQuantity: 1 }] }), stored, placed)).toThrow();
+  });
+
+  it('Ticket 39: revisedFigures keeps the placed figures and takes a removed line to 0.00', () => {
+    expect(revisedFigures(stored, [2]).total).toBe('206.25');
+    expect(revisedFigures(stored, [0])).toMatchObject({ lineTotals: ['0.00'], items: '0.00', saving: '0.00', total: '17.25' });
   });
 });
 

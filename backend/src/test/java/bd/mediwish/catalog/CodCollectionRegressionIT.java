@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("integration")
 @Tag("regression")
 @DisplayName("IT-42-04 collections are never implied and never duplicated (@cross-25-42, @cross-26-42, "
-        + "@cross-37-42, @cross-41-42)")
+        + "@cross-37-42, @cross-41-42, @cross-39-42)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CodCollectionRegressionIT {
     private static final Pattern IMPLIED = Pattern.compile(".*(REFUND|COLLECT|PAY|OBLIGATION).*");
@@ -44,6 +44,7 @@ class CodCollectionRegressionIT {
     private DispatchTestApi dispatch;
     private DeliveryOutcomeTestApi outcomes;
     private CodCollectionTestApi collections;
+    private OrderRevisionTestApi revisions;
     private CatalogTestApi.Actor moderator;
     private CatalogTestApi.Actor admin;
 
@@ -56,6 +57,7 @@ class CodCollectionRegressionIT {
         dispatch = new DispatchTestApi(review);
         outcomes = new DeliveryOutcomeTestApi(dispatch);
         collections = new CodCollectionTestApi(outcomes);
+        revisions = new OrderRevisionTestApi(new CancellationTestApi(outcomes));
         moderator = api.actor("MODERATOR");
         admin = checkout.admin();
     }
@@ -184,6 +186,37 @@ class CodCollectionRegressionIT {
                 .as("no refund, obligation or payment-attempt table")
                 .noneMatch(name -> name.contains("refund") || name.contains("obligation")
                         || name.contains("payment_attempt"));
+    }
+
+    // IT-39-04h: the collection uses the revised payable (@cross-39-42; AC3 adapted to COD)
+    @Test
+    void collectionUsesRevisedPayable() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var products = revisions.revisionProducts();
+        var order = revisions.threePackOrder(products, api.actor("CUSTOMER"));
+        String id = order.id();
+        revisions.revised(moderator, id, OrderRevisionTestApi.to(revisions.lineOf(id, products.pack()), 2));
+        revisions.ready(moderator, order, d1, false);
+        dispatch.pickedUp(d1, id);
+        assertThat(outcomes.delivered(d1.session(), id, review.version(id)).statusCode()).isEqualTo(200);
+        BigDecimal revised = revisions.payable(id);
+        BigDecimal original = api.database().single("SELECT original_total FROM orders WHERE id = ?::uuid",
+                BigDecimal.class, id);
+        assertThat(revised).isLessThan(original);
+        assertThat(expectPayment(revisions.staffView(moderator, id))).containsEntry("state", NOT_COLLECTED)
+                .containsEntry("payable", OrderRevisionTestApi.text(revised));
+
+        long version = review.version(id);
+        var at = collections.deliveredMinute(id);
+        var rows = collections.collectionRows(id);
+        assertError(collections.recordCollection(moderator, id, version, original, at, null), 400, "INVALID_REQUEST");
+        assertThat(collections.collectionRows(id)).as("the old total needs a note and is refused").isEqualTo(rows);
+        var recorded = OrderRevisionTestApi.staffDetail(collections.recordCollection(moderator, id, version, revised,
+                at, null));
+        assertThat(expectPayment(recorded)).containsEntry("state", "COLLECTED")
+                .containsEntry("collected", OrderRevisionTestApi.text(revised)).containsEntry("excess", "0.00")
+                .containsEntry("payable", OrderRevisionTestApi.text(revised));
+        assertThat(collections.activeRows(id)).hasSize(1);
     }
 
     // IT-42-04: f The money tables of release 1

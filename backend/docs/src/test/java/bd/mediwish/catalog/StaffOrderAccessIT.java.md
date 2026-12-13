@@ -23,3 +23,5 @@ Ticket 52 adds `GET …/{orderId}/customer-messages` and `POST …/{orderId}/cus
 Ticket 42 (W17) adds `POST /api/staff/orders/{orderId}/collection` and `…/collection/void`; there is no collection edit and no delivery-person collection route. With all three, the inventory (V3) is sixteen under `/api/staff/orders`: Ticket 40's nine, Ticket 41's three, Ticket 52's two and Ticket 42's two.
 
 Ticket 38 widens the route inventory to exactly seventeen (`theStaffOrderRoutesAreExactlyTheSeventeenKnownOnes`) with `POST …/{orderId}/cancel`, the staff support cancellation.
+
+Ticket 39 (tests first): the route inventory is now eighteen, adding `POST /api/staff/orders/{orderId}/revise` (Moderator and Admin; no customer or guest revision route, `@cross-34-39`); the test is `theStaffOrderRoutesAreExactlyTheEighteenKnownOnes`.

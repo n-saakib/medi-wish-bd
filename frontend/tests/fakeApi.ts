@@ -282,8 +282,9 @@ export function orderDetailBody(index: number) {
     cancellation: 'SELF_SERVICE',
     paymentMethod: 'COD',
     placedAt: '2026-12-06T09:15:30.123456Z',
-    lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
-    summary: { items: '54.00', saving: '0.00', deliveryFee: '17.25', total: '71.25' },
+    lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2, originalQuantity: 2, unitPrice: '27.00',
+      lineTotal: '54.00' }],
+    summary: { items: '54.00', saving: '0.00', deliveryFee: '17.25', total: '71.25', originalTotal: '71.25' },
     delivery: { recipientName: 'Rahim Uddin', mobile: '01712345678', addressLine: 'House 12, Road 5', city: 'Dhaka' },
   };
 }
@@ -306,19 +307,21 @@ export function orderRoutes(orders: ReturnType<typeof orderDetailBody>[]): Recor
 }
 
 /**
- * A synthetic staff Order detail of the Ticket 34 contract (plan §4.3) with Ticket 40's unassigned `deliveryPerson` and
+ * A synthetic staff Order detail of the Ticket 34 contract (plan §4.3), widened by Ticket 39 (`revision` 1, no `revisions`, the line's `line`, `originalQuantity` and `originalLineTotal`, `summary.originalTotal`), with Ticket 40's unassigned `deliveryPerson` and
  * empty `assignments`, and Ticket 42's payment (C4: not collected, `payable` the total, no collections): a Placed account
  * Order at `version` 0 whose one line needs no review; `index` makes the id and Tracking Number unique.
  */
 export function staffOrderBody(index: number) {
   const { id, trackingNumber, placedAt, summary, delivery } = orderDetailBody(index);
   return {
-    id, trackingNumber, version: 0, orderType: 'ACCOUNT', status: 'PLACED', review: 'NOT_REQUIRED',
+    id, trackingNumber, version: 0, revision: 1, orderType: 'ACCOUNT', status: 'PLACED', review: 'NOT_REQUIRED',
     payment: { method: 'COD', state: 'NOT_COLLECTED' as 'NOT_COLLECTED' | 'COLLECTED', payable: summary.total,
       collected: '0.00', excess: '0.00', collections: [] as StaffCollectionBody[] }, placedAt,
-    lines: [{ name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
-      unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
+    lines: [{ line: 1, name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
+      originalQuantity: 2, unitPrice: '27.00', lineTotal: '54.00', originalLineTotal: '54.00', requiresReview: false }],
     summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null, note: null as string | null, byCustomer: false }],
+    revisions: [] as { revision: number; at: string; actor: string | null; note: string;
+      changes: { line: number; from: number; to: number }[] }[],
     reviews: [] as { decision: string; contentsRevision: number; at: string; actor: string | null; reason: string | null }[],
     deliveryPerson: null as { username: string; eligible: boolean } | null,
     assignments: [] as { deliveryPerson: string | null; at: string; actor: string | null }[],

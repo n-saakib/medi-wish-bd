@@ -3,6 +3,7 @@
     "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a20",
     "trackingNumber": "MW-3N7A-91KE",
     "version": 12,
+    "revision": 1,
     "orderType": "ACCOUNT",
     "status": "DELIVERED",
     "review": "NOT_REQUIRED",
@@ -17,12 +18,15 @@
     "placedAt": "2026-12-09T04:42:10.123456Z",
     "lines": [
       {
+        "line": 1,
         "name": "Amoxil-D 500",
         "genericName": "Amoxicillin",
         "saleUnit": "Strip of 10 capsules",
         "quantity": 2,
+        "originalQuantity": 2,
         "unitPrice": "149.00",
         "lineTotal": "298.00",
+        "originalLineTotal": "298.00",
         "requiresReview": false
       }
     ],
@@ -30,7 +34,8 @@
       "items": "298.00",
       "saving": "0.00",
       "deliveryFee": "18.00",
-      "total": "316.00"
+      "total": "316.00",
+      "originalTotal": "316.00"
     },
     "delivery": {
       "recipientName": "Selina Rahman",
@@ -75,6 +80,7 @@
         "byCustomer": false
       }
     ],
+    "revisions": [],
     "reviews": [],
     "deliveryPerson": {
       "username": "dp.rafiq",

@@ -106,7 +106,7 @@ export type TrackedOrder = Omit<OrderDetail, 'id'>;
  * comparison is not duplicated. `placedAt` comes from the placement answer. Pure.
  */
 export function expectTrackedOrder(body: unknown, stored: StoredOrder,
-  options: { placedAt: string; cancellation?: CancellationOption }): TrackedOrder {
+  options: { placedAt: string; cancellation?: CancellationOption; quantities?: number[] }): TrackedOrder {
   expect(isObject(body), 'the tracked Order is a JSON object').toBe(true);
   expect('id' in (body as object), 'the tracked Order carries no id').toBe(false);
   expect(Object.keys(body as object).sort(), 'tracked Order keys').toEqual(trackedOrderKeys);

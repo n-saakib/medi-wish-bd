@@ -11,3 +11,5 @@ Ticket 37 shared IT helper (e2e plan section 5), over `CheckoutApi`:
 Synthetic data only; callers never log a reason.
 
 Ticket 40: `moneyFingerprint` also drops the three dispatch columns (`delivery_person_user_id`, `dispatched_contents_revision`, `dispatched_at`), so ready, reassignment and pickup leave the money fingerprint unchanged; `DispatchTestApi` builds on this helper.
+
+Ticket 39 (tests first): `moneyFingerprint` excludes `orders.revision_number` along with the other mutable columns, so the accepted fingerprint stays identical across revisions.

@@ -16,3 +16,5 @@ Assertion messages name the step or key, never the value; comparisons of passwor
 Ticket 37 (written test-first on 2026-12-09): `expectTrackedView` checks the status chip with `customerStatusText(stored.status)` instead of a fixed "Placed", so a rejected guest Order is shown as "Cancelled".
 
 Ticket 38 (written test-first on 2026-12-13): the tracked view inherits `cancellation` through `orderDetailKeys`; `expectTrackedOrder(body, stored, {placedAt, cancellation?})` passes the expected option on.
+
+Ticket 39 (written test-first on 2026-12-13): `expectTrackedOrder` accepts `quantities` for a revised guest Order.

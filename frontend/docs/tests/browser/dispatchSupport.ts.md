@@ -13,3 +13,5 @@ Shared helpers of the Ticket 40 dispatch specs ([`ticket-40-e2e.md`](../../ticke
 Unit checks: [`tests/dispatchSupport.test.ts`](../dispatchSupport.test.ts.md). Written test-first on 2026-12-09.
 
 Ticket 41 (written test-first on 2026-12-10): `deliveryItemStatuses` and `DeliveryItemStatus` (Delivered and Failed delivery answers); `deliveryCopy.tabs.OUT_FOR_DELIVERY` ("To deliver") and `empty.OUT_FOR_DELIVERY` ("Nothing to deliver."); `dispatchCopy.wentThrough`; `deliveryItemKeys` includes `previousAttempt` with `previousAttemptKeys` (`null` or `{at, note}`); `expectDeliveryItem(body, expected, statuses)` checks it and takes the status set; `answeredWhere` is exported; `countDispatchCommands` accepts extra request kinds; `deliveryUi.settle(response)` checks an answered list read against the page (query, pressed tab and cards) and `load` uses it.
+
+Ticket 39 (written test-first on 2026-12-13): `DeliveryExpectation.revised` makes `expectDeliveryItem` compute cash and lines from the revision; `openDispatchDetail`'s `expected` is `{ review?; revised?: {revisions; quantities} }`.

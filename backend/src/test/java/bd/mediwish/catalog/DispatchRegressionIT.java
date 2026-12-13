@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 @Tag("regression")
-@DisplayName("IT-40-04 no stale authority dispatches (@cross-37-40, @cross-08-40, @cross-14-40, @cross-38-40)")
+@DisplayName("IT-40-04 no stale authority dispatches (@cross-37-40, @cross-08-40, @cross-14-40, @cross-38-40, @cross-39-40)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DispatchRegressionIT {
     private static final String CUTOFF_ROUTE = "/api/admin/settings/cancellation-cutoff";
@@ -40,6 +40,7 @@ class DispatchRegressionIT {
     private NotificationTestApi notifications;
     private ManualReviewTestApi review;
     private DispatchTestApi dispatch;
+    private OrderRevisionTestApi revisions;
     private CatalogTestApi.Actor moderator;
     private CatalogTestApi.Actor admin;
 
@@ -50,6 +51,7 @@ class DispatchRegressionIT {
         notifications = new NotificationTestApi(checkout);
         review = new ManualReviewTestApi(checkout);
         dispatch = new DispatchTestApi(review);
+        revisions = new OrderRevisionTestApi(new CancellationTestApi(new DeliveryOutcomeTestApi(dispatch)));
         moderator = api.actor("MODERATOR");
         admin = checkout.admin();
     }
@@ -179,6 +181,30 @@ class DispatchRegressionIT {
         assertThat(review.detail(moderator, order.id())).containsEntry("review", "PENDING");
         assertThat(review.approve(moderator, order.id(), review.version(order.id())).statusCode()).isEqualTo(200);
         dispatch.pickedUp(d1, order.id());                                  // positive control
+    }
+
+    // IT-39-04g: a material revision re-gates a Ready approved Order (@cross-39-40; AC4)
+    @Test
+    void revisionRegatesReadyOrder() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var products = revisions.revisionProducts();
+        var order = revisions.flaggedMixedOrder(products, api.actor("CUSTOMER"));
+        String id = order.id();
+        revisions.ready(moderator, order, d1, true);
+        int contents = review.contentsRevision(id);
+        assertThat(dispatch.item(d1.session(), READY, id)).containsEntry("pickupAllowed", true);
+        assertThat(dispatch.dispatchedRevision(id)).isNull();
+
+        revisions.revised(admin, id, OrderRevisionTestApi.to(revisions.lineOf(id, products.flagged()), 1));
+        assertThat(review.contentsRevision(id)).isEqualTo(contents + 1);
+        refused(d1, id);                                                        // 409, item shows pickupAllowed false
+        assertThat(dispatch.dispatchedRevision(id)).isNull();
+
+        // Positive control: after re-approval at the then-current version the same assignee picks it up.
+        assertThat(review.approve(moderator, id, review.version(id)).statusCode()).isEqualTo(200);
+        assertThat(dispatch.item(d1.session(), READY, id)).containsEntry("pickupAllowed", true);
+        dispatch.pickedUp(d1, id);
+        assertThat(dispatch.dispatchedRevision(id)).isEqualTo(contents + 1);
     }
 
     /** A gate refusal at the current version: {@code 409}, version and rows unchanged. */

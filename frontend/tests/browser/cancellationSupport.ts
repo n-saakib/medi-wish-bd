@@ -240,10 +240,11 @@ export async function expectSettingResponse(response: APIResponse | Response): P
 }
 
 /** A `200` account cancel answer: an account `OrderDetail` of the stored Order, `CANCELLED`, option `NONE`. */
-export async function expectCancelledDetail(response: APIResponse | Response, order: FixtureOrder): Promise<OrderDetail> {
+export async function expectCancelledDetail(response: APIResponse | Response, order: FixtureOrder,
+  revised?: { quantities: number[] }): Promise<OrderDetail> {
   const body = await expectStaffJson(response, 200);
   const detail = expectOrderDetail(body, storedOrderOf(order.trackingNumber),
-    { id: order.orderId, placedAt: order.placedAt, cancellation: 'NONE' });
+    { id: order.orderId, placedAt: order.placedAt, cancellation: 'NONE', ...(revised ? { quantities: revised.quantities } : {}) });
   expect(detail.status, 'the answer is Cancelled').toBe('CANCELLED');
   return detail;
 }
@@ -673,14 +674,16 @@ export function expectCancelledHistory(detail: StaffOrderDetail, expected: { byC
  * Opens (or reloads) the account Order page of `order` once the network is idle and returns the checked detail read,
  * with `cancellation` equal to `option` when given (the exact §5 cell for the current cutoff).
  */
-export async function openCustomerOrder(page: Page, order: FixtureOrder, option?: CancellationOption): Promise<OrderDetail> {
+export async function openCustomerOrder(page: Page, order: FixtureOrder, option?: CancellationOption,
+  revised?: { quantities: number[] }): Promise<OrderDetail> {
   await page.waitForLoadState('networkidle');
   const answered = detailResponseWhere(page);
   if (new URL(page.url()).pathname === orderHistoryRoutes.detailPage(order.orderId)) await page.reload();
   else await page.goto(orderHistoryRoutes.detailPage(order.orderId));
   const response = await answered;
   const detail = expectOrderDetail(await expectStaffJson(response, 200), storedOrderOf(order.trackingNumber),
-    { id: order.orderId, placedAt: order.placedAt, ...(option === undefined ? {} : { cancellation: option }) });
+    { id: order.orderId, placedAt: order.placedAt, ...(option === undefined ? {} : { cancellation: option }),
+      ...(revised ? { quantities: revised.quantities } : {}) });
   await expect(cancelUi(page).chip(detail.status)).toBeVisible();
   return detail;
 }

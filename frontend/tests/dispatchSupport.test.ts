@@ -104,6 +104,18 @@ describe('checks', () => {
     expect(() => expectDeliveryItem(item(), { pickupAllowed: false })).toThrow();
   });
 
+  it('Ticket 39: expectDeliveryItem lists only the current lines and asks for the revised payable', () => {
+    const priced = { ...stored, itemsTotal: '50.00', savingTotal: '0.00', deliveryFee: '17.25', originalTotal: '67.25',
+      lines: [{ lineNumber: 1, name: 'Napa', saleUnit: 'Strip', quantity: 2, unitPrice: '25.00', unitSaving: '0.00', lineTotal: '50.00' },
+        { lineNumber: 2, name: 'Plain', saleUnit: 'Box', quantity: 1, unitPrice: '0.00', unitSaving: '0.00', lineTotal: '0.00' }] } as unknown as StoredOrder;
+    const removed = item({ lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 1 }], cashToCollect: '42.25' });
+    expect(expectDeliveryItem(removed, { stored: priced, revised: { quantities: [1, 0] } }).cashToCollect).toBe('42.25');
+    expect(() => expectDeliveryItem(removed, { stored: priced }), 'the placed lines were expected').toThrow();
+    expect(() => expectDeliveryItem(item({ lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 1 },
+      { name: 'Plain', saleUnit: 'Box', quantity: 0 }], cashToCollect: '42.25' }), { stored: priced, revised: { quantities: [1, 0] } }),
+    'a removed line stays on the card').toThrow();
+  });
+
   it('expectDeliveryItem checks previousAttempt, and takes the Ticket 41 statuses only when told to', () => {
     const attempt = { at: '2026-12-10T08:15:00.000001Z', note: 'Nobody home.' };
     const out = item({ status: 'OUT_FOR_DELIVERY', pickupAllowed: false, previousAttempt: attempt });
