@@ -19,3 +19,5 @@ Ticket 40 widens the route inventory (V3) to exactly nine under `/api/staff/orde
 Ticket 41 widens the route inventory with `POST …/{orderId}/retry`, `…/returned` and `…/failed`; the delivery routes add `POST /api/delivery/orders/{orderId}/delivered` and `…/failed`. No staff delivered and no assignee retry or return route exists.
 
 Ticket 52 adds `GET …/{orderId}/customer-messages` and `POST …/{orderId}/customer-messages/follow-up`; there is no resend route. With both, the inventory (V3) is exactly fourteen under `/api/staff/orders` (`theStaffOrderRoutesAreExactlyTheFourteenKnownOnes`): Ticket 40's nine, Ticket 41's three and Ticket 52's two.
+
+Ticket 38 widens the route inventory to exactly fifteen (`theStaffOrderRoutesAreExactlyTheFifteenKnownOnes`) with `POST …/{orderId}/cancel`, the staff support cancellation.

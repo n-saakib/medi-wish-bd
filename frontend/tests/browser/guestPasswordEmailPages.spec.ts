@@ -1,5 +1,6 @@
 import type { Page, Response } from '@playwright/test';
 import { expectFieldError } from './accountRecoverySupport';
+import { cutoffCopy } from './cancellationSupport';
 import { cartStorageKey } from './cartSupport';
 import { expect } from './catalogSupport';
 import {
@@ -276,18 +277,20 @@ test.describe('E2E-32-04 Admin turns the option on and off on the settings page'
             else await signedInSuperAdmin(page);
             const ui = guestEmailSettingsUi(page);
 
-            await test.step('StaffHome links to Store settings; the page has one card', async () => {
+            await test.step('StaffHome links to Store settings; the cutoff card, then the guest-email card', async () => {
               await ui.staffHomeLink.click();
               await expect(page).toHaveURL(guestEmailRoutes.settingsPage);
               await expect(ui.heading).toBeVisible();
               await expect(ui.card).toHaveCount(1);
-              await expect(ui.cards, 'exactly one settings card').toHaveCount(1);
+              await expect(ui.cards, 'two settings cards since Ticket 38').toHaveCount(2);
+              await expect(ui.cards.first(), 'the cutoff card comes first (Ticket 38)').toContainText(cutoffCopy.title);
+              await expect(ui.cards.nth(1), 'the guest-email card comes second').toContainText(guestEmailCopy.cardHeading);
               await expect(ui.help).toBeVisible();
               await expect(ui.checkbox).not.toBeChecked();
               await expect(ui.save, 'Save is disabled until a change').toBeDisabled();
-              const text = await ui.main.innerText();
+              const text = await ui.card.innerText();
               expect(/\bSMS option\b|cutoff|fee|history/i.test(text.replace(guestEmailCopy.checkboxHelp, '')),
-                'no password-SMS, cutoff, fee or history card').toBe(false);
+                'the guest-email card holds no password-SMS, cutoff, fee or history control').toBe(false);
             });
 
             for (const enabled of [true, false]) {

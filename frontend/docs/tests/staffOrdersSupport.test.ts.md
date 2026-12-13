@@ -23,3 +23,5 @@ Ticket 40 (written test-first on 2026-12-09) brings the file to 38 tests: the ex
 Ticket 41 (written test-first on 2026-12-10): fixtures carry `note: null` on history entries; a "Ticket 41" describe adds four tests for the Failed delivery filter and the Delivered, Failed and Returned paths with notes, plus drift cases; the contract expectations list the new statuses and `historyEntryKeys`. The file holds 42 tests.
 
 Ticket 52 (2026-12-10): two more tests (40 on its own branch, 44 with Ticket 41's); rows cover the Failed messages copy, `queueQuery('MESSAGES')`, `expectQueueQuery` with `messages` (good and bad), a mixed-status Failed messages page and a `findInQueue` walk.
+
+Ticket 38 (written test-first on 2026-12-13): history fixtures carry `byCustomer: false` and staff `CANCELLED` entries a note; a new block checks customer and staff cancellation entries and refuses a `byCustomer` entry with an actor or note.

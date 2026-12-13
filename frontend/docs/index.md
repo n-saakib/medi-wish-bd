@@ -1102,3 +1102,22 @@ Staff see failed customer notifications: the **Failed messages** tab, the follow
 | `tests/customerMessages.test.ts`, `tests/CustomerMessages.test.tsx` | [customerMessages](tests/customerMessages.test.ts.md), [CustomerMessages](tests/CustomerMessages.test.tsx.md) — client and component units |
 | `tests/fixtures/customerMessagesContract.json` | [Contract examples](tests/fixtures/customerMessagesContract.json.md) — events, bounds, read and follow-up examples after Ticket 41 |
 | `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md) — tab, query and page checks, messages in the detail |
+
+## Ticket 38 cancellation acceptance tests
+
+E2E test plan for customer, guest and staff cancellation under the Admin cutoff (`POST /api/user/me/orders/{id}/cancel`, `POST /api/guest-orders/current/cancel`, `POST /api/staff/orders/{id}/cancel`, `GET`/`PUT /api/admin/settings/cancellation-cutoff`, the Store settings cutoff card). Cases API-38-01–03, E2E-38-01–07, 11–15, 20, 21 and 30, and N-38-01: [ticket-38-e2e.md](ticket-38-e2e.md). Written test-first on 2026-12-13; `orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, their unit tests and E2E-32-04 changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-38-e2e.md` | [ticket-38-e2e.md](ticket-38-e2e.md) — cases, isolation, deviations and verification |
+| `tests/browser/cancellationSupport.ts` | [tests/browser/cancellationSupport.ts](tests/browser/cancellationSupport.ts.md) — contract, copy keys, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/cancellationSupport.test.ts` | [tests/cancellationSupport.test.ts](tests/cancellationSupport.test.ts.md) — helper units (U-T1) |
+| `tests/browser/cancellationApi.spec.ts` | [tests/browser/cancellationApi.spec.ts](tests/browser/cancellationApi.spec.ts.md) — API-38-01–03, Chrome only |
+| `tests/browser/cancellationPages.spec.ts` | [tests/browser/cancellationPages.spec.ts](tests/browser/cancellationPages.spec.ts.md) — E2E-38-01–07 |
+| `tests/browser/cancellationRegression.spec.ts` | [tests/browser/cancellationRegression.spec.ts](tests/browser/cancellationRegression.spec.ts.md) — E2E-38-11–15 |
+| `tests/browser/cancellationSmoke.spec.ts` | [tests/browser/cancellationSmoke.spec.ts](tests/browser/cancellationSmoke.spec.ts.md) — E2E-38-20 smoke |
+| `tests/browser/cancellationA11y.spec.ts` | [tests/browser/cancellationA11y.spec.ts](tests/browser/cancellationA11y.spec.ts.md) — E2E-38-21 accessibility and layout |
+| `tests/browser/cancellationDemo.spec.ts` | [tests/browser/cancellationDemo.spec.ts](tests/browser/cancellationDemo.spec.ts.md) — E2E-38-30 opt-in demonstration |
+| `tests/cancellation.integration.test.ts` | [tests/cancellation.integration.test.ts](tests/cancellation.integration.test.ts.md) — N-38-01 anonymous `401`, Customer `403`, owner-only cancel `404`/`200`/replay `409` |
+| `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
+| `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |

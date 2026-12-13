@@ -164,8 +164,12 @@ export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'r
 export const staffSummaryKeys = detailSummaryKeys;
 export const staffDeliveryKeys = detailDeliveryKeys;
 export const paymentKeys = ['method', 'state'];
-/** Ticket 41 (§4.3, D11): `note` follows `actor`; a string exactly for a `FAILED_DELIVERY` entry, else `null`. */
-export const historyEntryKeys = ['actor', 'at', 'note', 'status'];
+/**
+ * Ticket 41 (§4.3, D11): `note` follows `actor`; a string on a `FAILED_DELIVERY` entry. Ticket 38 (§4.4): `byCustomer`
+ * is true only on a self-service `CANCELLED` entry (then `actor` and `note` are null); a staff support `CANCELLED`
+ * entry carries the reason in `note`; a Ticket 37 rejection's `CANCELLED` entry keeps a null note.
+ */
+export const historyEntryKeys = ['actor', 'at', 'byCustomer', 'note', 'status'];
 /** One `reviews` entry of the detail (Ticket 37 §4.3, D13). */
 export const reviewEntryKeys = ['actor', 'at', 'contentsRevision', 'decision', 'reason'];
 /** Ticket 40 (§4.3, D19): the detail's `deliveryPerson` when assigned, and one `assignments` entry. */
@@ -195,7 +199,9 @@ export type StaffLine = {
   name: string; genericName: string | null; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string;
   requiresReview: boolean;
 };
-export type HistoryEntry = { status: StaffOrderStatus; at: string; actor: string | null; note: string | null };
+export type HistoryEntry = {
+  status: StaffOrderStatus; at: string; actor: string | null; note: string | null; byCustomer: boolean;
+};
 export type ReviewEntry = {
   decision: ReviewDecision; contentsRevision: number; at: string; actor: string | null; reason: string | null;
 };
@@ -427,15 +433,23 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
     expectInstant(entry.at, `history ${index} at`);
     expect(entry.actor === null || (typeof entry.actor === 'string' && entry.actor.length > 0), `history ${index} actor`)
       .toBe(true);
-    // Ticket 41 D11: a note exactly on a Failed delivery entry, 1-500 UTF-16 units, not blank.
-    if (entry.status === 'FAILED_DELIVERY') {
+    expect(typeof entry.byCustomer, `history ${index} byCustomer is a boolean`).toBe('boolean');
+    // Ticket 38 §4.4: a self-service cancellation has no actor and no note.
+    if (entry.byCustomer) {
+      expect(entry.status === 'CANCELLED' && entry.actor === null && entry.note === null,
+        `history ${index} by the customer is a CANCELLED entry without actor or note`).toBe(true);
+    }
+    // Ticket 41 D11: a note exactly on a Failed delivery entry, 1-500 UTF-16 units, not blank. Ticket 38 §4.4: a staff
+    // support cancellation carries its reason the same way (checked against the reviews below).
+    if (entry.status === 'FAILED_DELIVERY' || (entry.status === 'CANCELLED' && entry.note !== null)) {
       expect(typeof entry.note === 'string' && entry.note.trim() !== '' && entry.note.length <= 500,
         `history ${index} carries a note of 1-500 characters`).toBe(true);
     } else {
       expect(entry.note, `history ${index} carries no note`).toBeNull();
     }
   }
-  expect(detail.history[0], 'the placement entry').toEqual({ status: 'PLACED', at: detail.placedAt, actor: null, note: null });
+  expect(detail.history[0], 'the placement entry')
+    .toEqual({ status: 'PLACED', at: detail.placedAt, actor: null, note: null, byCustomer: false });
   const transitions = detail.history.slice(1);
   const statuses = transitions.map((entry) => entry.status);
   let at: StaffOrderStatus = 'PLACED';
@@ -474,6 +488,14 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
     const cancelled = transitions.at(-1)!;
     expect(cancelled.at === rejections[0].at && cancelled.actor === rejections[0].actor,
       'the cancellation has the rejection\'s time and actor').toBe(true);
+    expect(cancelled.note === null && !cancelled.byCustomer, 'a rejection\'s cancellation has no note and is staff').toBe(true);
+  } else {
+    // Ticket 38 §4.4: any other CANCELLED entry is either the customer's (no actor, no note) or staff's (a reason).
+    for (const [index, entry] of transitions.entries()) {
+      if (entry.status !== 'CANCELLED') continue;
+      expect(entry.byCustomer || entry.note !== null,
+        `transition ${index} is a customer cancellation or a staff one with a reason`).toBe(true);
+    }
   }
   if (detail.review === 'APPROVED') {
     expect(detail.reviews.some((entry) => entry.decision === 'APPROVED'), 'APPROVED has a recorded approval').toBe(true);

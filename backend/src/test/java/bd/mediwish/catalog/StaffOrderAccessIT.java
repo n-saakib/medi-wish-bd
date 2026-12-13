@@ -162,9 +162,9 @@ class StaffOrderAccessIT {
     // Ticket 40 (ready, assignment, the delivery-people read and the two delivery routes; no unassign, no
     // back-to-Confirmed and no staff pickup route), Ticket 41 (retry, returned, staff failed and the assignee's
     // delivered and failed; no staff delivered and no assignee retry or return), Ticket 52 (the customer-message read
-    // and its follow-up; no resend)
+    // and its follow-up; no resend), Ticket 38 (the staff cancel)
     @Test
-    void theStaffOrderRoutesAreExactlyTheFourteenKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheFifteenKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -179,7 +179,8 @@ class StaffOrderAccessIT {
                 "POST " + STAFF_ORDERS + "/{orderId}/assignment", "POST " + STAFF_ORDERS + "/{orderId}/retry",
                 "POST " + STAFF_ORDERS + "/{orderId}/returned", "POST " + STAFF_ORDERS + "/{orderId}/failed",
                 "GET " + STAFF_ORDERS + "/{orderId}/customer-messages",
-                "POST " + STAFF_ORDERS + "/{orderId}/customer-messages/follow-up");
+                "POST " + STAFF_ORDERS + "/{orderId}/customer-messages/follow-up",
+                "POST " + STAFF_ORDERS + "/{orderId}/cancel");
         Set<String> dispatch = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())

@@ -78,7 +78,10 @@ export const orderHistoryCopy = {
 
 export const historyPageKeys = ['items', 'page', 'size', 'totalItems'];
 export const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNumber'];
-export const orderDetailKeys = ['delivery', 'id', 'lines', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber'];
+/** Ticket 38 (§4.3) adds `cancellation`; customer projections carry no `version` (D5). */
+export const orderDetailKeys = [
+  'cancellation', 'delivery', 'id', 'lines', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber',
+];
 export const detailLineKeys = ['lineTotal', 'name', 'quantity', 'saleUnit', 'unitPrice'];
 export const detailSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
 export const detailDeliveryKeys = ['addressLine', 'city', 'mobile', 'recipientName'];
@@ -106,11 +109,27 @@ export function customerStatusText(status: CustomerOrderStatus): string {
     RETURNED: orderHistoryCopy.statusReturned, CANCELLED: orderHistoryCopy.statusCancelled }[status];
 }
 
+/** Ticket 38 (D3, §4.3): what a customer may do about cancelling an Order now. */
+export const cancellationOptions = ['SELF_SERVICE', 'SUPPORT', 'NONE'] as const;
+export type CancellationOption = typeof cancellationOptions[number];
+
+/**
+ * The options `status` admits under some cutoff (Ticket 38 §5): Placed is always self-service; Confirmed and Ready
+ * depend on the cutoff; Out and Failed are support only; Delivered, Returned and Cancelled offer nothing. Pure.
+ */
+export function cancellationOptionsFor(status: CustomerOrderStatus): readonly CancellationOption[] {
+  if (status === 'PLACED') return ['SELF_SERVICE'];
+  if (status === 'CONFIRMED' || status === 'READY_FOR_DELIVERY') return ['SELF_SERVICE', 'SUPPORT'];
+  if (status === 'OUT_FOR_DELIVERY' || status === 'FAILED_DELIVERY') return ['SUPPORT'];
+  return ['NONE'];
+}
+
 export type HistoryItem = { id: string; trackingNumber: string; status: CustomerOrderStatus; placedAt: string; total: string };
 export type HistoryPage = { items: HistoryItem[]; page: number; size: number; totalItems: number };
 export type DetailLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
 export type OrderDetail = {
-  id: string; trackingNumber: string; status: CustomerOrderStatus; paymentMethod: 'COD'; placedAt: string; lines: DetailLine[];
+  id: string; trackingNumber: string; status: CustomerOrderStatus; cancellation: CancellationOption; paymentMethod: 'COD';
+  placedAt: string; lines: DetailLine[];
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
 };
@@ -183,12 +202,16 @@ export function expectHistoryPage(body: unknown, options: { page: number }): His
  * Asserts a detail body of plan §4.3 against the database snapshot `stored` and returns it typed. `StoredOrder` holds
  * neither the Order id nor `placed_at`, so both come from the list item or the placement answer. Pure.
  */
-export function expectOrderDetail(body: unknown, stored: StoredOrder, options: { id: string; placedAt: string }): OrderDetail {
+export function expectOrderDetail(body: unknown, stored: StoredOrder,
+  options: { id: string; placedAt: string; cancellation?: CancellationOption }): OrderDetail {
   expectKeys(body, orderDetailKeys, 'Order detail');
   const detail = body as OrderDetail;
   expect(detail.id === options.id, 'id').toBe(true);
   expect(detail.trackingNumber === stored.trackingNumber, 'the stored Tracking Number').toBe(true);
   expect(detail.status, 'status').toBe(stored.status);
+  // Ticket 38 (§5): an option the status admits under some cutoff; the exact cell when the caller knows the cutoff.
+  expect(cancellationOptionsFor(detail.status).includes(detail.cancellation), 'cancellation fits the status').toBe(true);
+  if (options.cancellation !== undefined) expect(detail.cancellation, 'cancellation').toBe(options.cancellation);
   expect(detail.paymentMethod, 'paymentMethod').toBe(stored.paymentMethod);
   expect(detail.placedAt, 'placedAt').toBe(options.placedAt);
   expect(Array.isArray(detail.lines), 'lines is an array').toBe(true);
@@ -230,7 +253,7 @@ export async function expectHistoryResponse(response: APIResponse | Response, op
 
 /** A `200` detail response that passes `expectOrderDetail`. */
 export async function expectDetailResponse(response: APIResponse | Response, stored: StoredOrder,
-  options: { id: string; placedAt: string }): Promise<OrderDetail> {
+  options: { id: string; placedAt: string; cancellation?: CancellationOption }): Promise<OrderDetail> {
   return expectOrderDetail(await expectPrivateJson(response), stored, options);
 }
 

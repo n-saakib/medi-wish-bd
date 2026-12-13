@@ -195,7 +195,7 @@ class DeliveryOutcomeMigrationIT {
                 "users")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
-        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note')::text FROM order_status_changes r ORDER BY 1",
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note' - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
                 r -> "order_status_changes|" + r.getString(1)));
         return rows;
     }

@@ -13,3 +13,5 @@ Forward-fix only: the changeset is additive; the rollback is recorded on the cha
 Ticket 40 (IT-40-08): `snapshot` also drops `delivery_person_user_id`, `dispatched_contents_revision` and `dispatched_at`, which changeset 040 adds as null.
 
 Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`.
+
+Ticket 38: `ORDER_CANCELLED` becomes a valid type in changeset 038, so the unknown-type probe uses `ORDER_SHIPPED`; the upgrade snapshot also drops `order_status_changes.by_customer`.

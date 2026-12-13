@@ -14,3 +14,5 @@ Ticket 33 IT-1 (I1), real HTTP and PostgreSQL through `CheckoutApi` and `Account
 The static `page` and `detail` assertions (exact keys at every level, Tracking Number format, canonical id) are reused by IT-3 and P-1.
 
 Ticket 37 (cross-33-37): a staff rejection reads back `CANCELLED` in the owner's detail and history, with no review data or reason.
+
+Ticket 38: the `detail` key list gains `cancellation` after `status` (the customer's cancellation option; no `version`); list items are unchanged.

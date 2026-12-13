@@ -260,8 +260,9 @@ class GuestOrderTrackingIT {
         assertThat(response.statusCode()).as("tracked status").isEqualTo(200);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
-        assertThat(body.keySet()).containsExactly("trackingNumber", "status", "paymentMethod", "placedAt", "lines",
-                "summary", "delivery");
+        // Ticket 38 adds the cancellation option after the status.
+        assertThat(body.keySet()).containsExactly("trackingNumber", "status", "cancellation", "paymentMethod",
+                "placedAt", "lines", "summary", "delivery");
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
         for (var line : items(body, "lines"))
             assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");

@@ -21,3 +21,5 @@ Ticket 37: the detail key set includes `reviews` (entries keyed `decision`, `con
 Ticket 40: the detail key set includes `deliveryPerson` (null, or exactly `{username, eligible}` with a boolean `eligible`) and `assignments` (entries keyed exactly `deliveryPerson`, `at`, `actor`).
 
 Ticket 41: each history entry has exactly `status`, `at`, `actor`, `note`; `note` is non-null exactly for `FAILED_DELIVERY`.
+
+Ticket 38 (D17): history entries are keyed exactly `status`, `at`, `actor`, `note`, `byCustomer`; these tests make no staff cancellation, so `note` is still set only on `FAILED_DELIVERY` here.

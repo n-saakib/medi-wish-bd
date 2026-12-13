@@ -384,8 +384,9 @@ class GuestPasswordEmailIT {
             migrate(db, false);
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
             assertThat(db.single("SELECT count(*) FROM orders WHERE guest_email IS NOT NULL", Long.class)).isZero();
-            assertThat(db.query("SELECT r::text FROM store_settings r", r -> r.getString(1)))
-                    .containsExactly("(1,f,,)");
+            // Ticket 32's own columns: later changesets (038's cancellation_cutoff) may add columns to the row.
+            assertThat(db.query("SELECT ROW(id, guest_password_email_enabled, updated_at, updated_by)::text "
+                    + "FROM store_settings", r -> r.getString(1))).containsExactly("(1,f,,)");
             assertThat(db.single("SELECT count(*) FROM " + TABLE, Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             migrate(db, false);

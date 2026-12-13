@@ -1,0 +1,5 @@
+# `CancellationMigrationIT.java`
+
+Source: [`src/test/java/bd/mediwish/order/CancellationMigrationIT.java`](../../../../../../../src/test/java/bd/mediwish/order/CancellationMigrationIT.java)
+
+Ticket 38 IT-38-08 (tags `integration`, `migration`): changeset `038-cancel-policy` applied once by id on an empty schema, rerun a no-op; upgrade from the preceding changeset (`052-notification-follow-up`, or `042-cod-collections` if Ticket 42 merges first) over Orders in all eight statuses, a Ticket 37 rejection, assignments, failed-attempt notes, outbox rows and a changed Ticket 32 setting keeps every row, sets the cutoff `READY_FOR_DELIVERY` and every `by_customer` FALSE. Constraint probes by name: `ck_store_settings_cancellation_cutoff`; `cancellation_cutoff_changes` NOT NULL columns, `_old`, `_new`, `_differ` and the actor FK `ON DELETE SET NULL`; `ck_order_status_changes_by_customer`; the replaced `ck_order_status_changes_note`; unchanged `ck_order_status_changes_transition` (no cancel after dispatch), `ck_orders_status`, `ck_orders_assignee`, `ck_orders_dispatch`; widened `ck_outbox_events_type` and `uk_outbox_events_order` (one `ORDER_CANCELLED` per Order).
