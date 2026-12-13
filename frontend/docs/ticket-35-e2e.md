@@ -8,6 +8,9 @@ Submit and review refund obligations without sending money. Worktree `worktrees\
 
 | Case | Spec | Tags (all also `@t35`) | Proves |
 | --- | --- | --- | --- |
+| API-35-01 | [`refundsApi.spec.ts`](tests/browser/refundsApi.spec.ts.md) (Chrome only) | `@t35-T5 @cross-33-35 @cross-34-35 @cross-42-35` | exact customer and staff refund shapes through request, repeat, approval and an excess; versions, notices and collected money as planned; reads change no table |
+| API-35-02 | `refundsApi.spec.ts` | `@t35-T5 @cross-30-35 @security` | a guest asks with the cookie and CSRF; no cookie `401`, no CSRF `403`; no password in an answer or the log |
+| API-35-03 | `refundsApi.spec.ts` | `@t35-T5 @security` | the refusal matrix: uncollected, other owner, bad bodies and bounds, stale, wrong roles, self-review, void after approval |
 | E2E-35-01 | [`refundsPages.spec.ts`](tests/browser/refundsPages.spec.ts.md) | `@t35-T5 @cross-26-35 @cross-33-35 @cross-34-35 @cross-42-35` | a Customer asks; M approves part of it from the Refunds tab; both see it after a reload; money and version as planned; no "Refunded" |
 | E2E-35-02 | `refundsPages.spec.ts` | `@t35-T5 @cross-08-35 @cross-30-35` | a guest asks through tracking; an Admin rejects with a reason; the guest asks again |
 | E2E-35-03 | `refundsPages.spec.ts` (two tests) | `@t35-T5` | nothing to refund shows no controls; an empty or long reason sends nothing; the API answers `409` |
@@ -39,6 +42,7 @@ Helpers: [`refundSupport.ts`](tests/browser/refundSupport.ts.md), unit-checked b
 ```powershell
 npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts
 npx playwright test --project=chrome --grep "@t35-T5"
+npx playwright test --project=chrome tests/browser/refundsApi.spec.ts
 npx playwright test --grep "@t35"
 npx playwright test --grep "@t42|@t41|@t34"
 ```
@@ -55,7 +59,7 @@ Recorded 2026-12-13:
 
 - **Red-expected cases.** Everything fails until the feature exists; N-35-01's Bearer-less POST gets the CSRF `403` until the routes are exempted.
 - **Proposed Refunds copy.** The implementation plan fixes the tab label, not its caption or empty text; `staffOrdersCopy.caption.REFUNDS` ("Orders with a refund request to review, longest-waiting request first") and `staffOrdersCopy.empty.REFUNDS` ("No refund requests are waiting for a decision.") are test-first proposals to confirm in T3.
-- **API specs not written.** API-35-01 to 03 (`refundsApi.spec.ts`) are outside this batch; the backend ITs and N-35-01 cover the contract meanwhile.
+- **API specs.** API-35-01 to 03 (`refundsApi.spec.ts`) were added later the same day, also test-first and not run against a server. The self-review row uses the Moderator who placed the Order for S and a second Moderator for the positive control.
 - **Shared helpers stay additive.** `expectPayment` requires the refund keys only when an expectation carries `refund`; flipping the Ticket 42 default (the keys on every staff `payment`) and the Ticket 34, 37, 41 and 42 expectations is T3 work (plan section 12).
 - **Unverified UI assumptions.** Where the refund section sits, the polite status wording, whether the chip takes focus and the shape of a withdrawn entry are assumptions from the implementation plan; the T3 implementer may adjust the locators in `refundSupport.ts`.
 - **Helpers beyond the plan.** `outlivedRequest`, `openCustomerOrder`, `reloadGuestOrder`, `trackWithRefund`, `showRefundRow`, `absentFromRefunds` and `excessOver`; `outlivedRequest`, `trackWithRefund` and the page helpers have no unit tests.
@@ -69,3 +73,5 @@ Recorded 2026-12-13:
 | `npm run typecheck` | clean |
 | `npm run lint` | clean (max-warnings 0) |
 | `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` | 121 files, 3333 passed |
+
+**API specs added, 2026-12-13, after `cab36d46`.** `refundsApi.spec.ts` was written test-first and not run against a server. From `frontend`: `npm run lint` clean, `npm run typecheck` clean, `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433 npm test` 121 files, 3333 passed.
