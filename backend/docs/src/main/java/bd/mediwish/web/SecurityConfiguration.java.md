@@ -123,3 +123,9 @@ Ticket 41: `STAFF_ORDER_DISPATCH` also matches `POST /api/staff/orders/{orderId}
 - Any other method, a trailing slash, and every `…/resend`, `…/retry` or `…/replay` path stays deny-by-default.
 
 Ticket 42: the new `STAFF_ORDER_COLLECTION` matcher (`POST /api/staff/orders/{orderId}/collection` and `…/collection/void`) is protected, a Bearer command without CSRF, body-limited after authorization and `hasRole("MODERATOR")` (Moderator and Admin; a DeliveryPerson is `403`, AC4). Other methods and a trailing slash stay outside every matcher.
+Ticket 38:
+
+- `ADMIN_STORE_SETTINGS_READ` and `_COMMAND` match both settings paths (guest password email and `cancellation-cutoff`), so the cutoff is Admin only, Bearer, CSRF-exempt, with the body limit after authorization.
+- `USER_ORDER_CANCEL` (`POST /api/user/me/orders/{id}/cancel`): any signed-in role (Customer, Admin, Moderator, Delivery person; ownership is checked in the service), Bearer command, protected, body limit before authorization.
+- `GUEST_ORDER_CANCEL` (`POST /api/guest-orders/current/cancel`) joins `GUEST_ORDER_ROUTES` (public, CSRF required) and the pre-authorization body limit.
+- `STAFF_ORDER_CANCEL` (`POST /api/staff/orders/{id}/cancel`): Moderator and Admin, Bearer command, protected, body limit after authorization.

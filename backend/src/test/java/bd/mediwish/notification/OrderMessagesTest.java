@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40 and Ticket 41 U-B8: English message text from
- * the production bundle, with no password path.
+ * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40, Ticket 41 U-B8 and Ticket 38 U-B6: English
+ * message text from the production bundle, with no password path.
  */
 class OrderMessagesTest {
     private static final String TRACKING = "MW-7K2D-9QXA";
@@ -147,6 +147,24 @@ class OrderMessagesTest {
         }
     }
 
+    // Ticket 38 U-B6 (D12, OQ1 default): the cancellation notice carries only the Tracking Number, never a reason.
+    @Test
+    void theCancellationNoticeCarriesOnlyTheTrackingNumber() {
+        var order = rejected("Synthetic staff reason", "buyer@example.test");
+        String text = "Medi Wish: your order " + TRACKING + " has been cancelled.";
+        String sms = messages.sms(NotificationEventType.ORDER_CANCELLED, order);
+        assertThat(sms).isEqualTo(text).hasSizeLessThanOrEqualTo(160);
+        assertGsm7(sms);
+        assertThat(messages.emailBody(NotificationEventType.ORDER_CANCELLED, order)).isEqualTo(text);
+        assertThat(messages.emailSubject(NotificationEventType.ORDER_CANCELLED, order))
+                .isEqualTo("Your Medi Wish order " + TRACKING + " has been cancelled");
+        for (String rendered : new String[] {sms, messages.emailSubject(NotificationEventType.ORDER_CANCELLED, order),
+                messages.emailBody(NotificationEventType.ORDER_CANCELLED, order)}) {
+            assertThat(rendered).doesNotContain("Synthetic", "Reason", "10.00", "Tk", "buyer@example.test",
+                    "01700000000").doesNotContainIgnoringCase("password").doesNotContainIgnoringCase("refund");
+        }
+    }
+
     // U-B5
     @Test
     void aRejectionNoticeWithoutAReasonThrowsForTheWorkerToRecordAsLocalFailure() {
@@ -164,7 +182,8 @@ class OrderMessagesTest {
             String[] parts = switch (type) {
                 case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
                 case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
-                case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED ->
+                case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED,
+                     ORDER_CANCELLED ->
                         new String[] {"sms", "email.subject", "email.body"};
             };
             for (String part : parts) {

@@ -23,13 +23,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 40 IT-40-04 (R1; K5, K6, K7; AC2, AC3): no stale authority dispatches. A revoked assignment, a revoked role,
  * a closure request or a promotion takes pickup away at once ({@code 404}, or {@code 401}/{@code 403} after a
  * demotion), leaving the Order Ready with {@code eligible: false} until staff reassign; an approval of an older
- * contents revision or a later catalog flag change never opens the gate. The cutoff-setting row is Ticket 38's.
+ * contents revision or a later catalog flag change never opens the gate. No cancellation cutoff value opens the gate
+ * either (Ticket 38 IT-38-04g, K16): the class shares one API, so that test asserts the default first and restores
+ * {@code READY_FOR_DELIVERY} in {@code finally}.
  */
 @Tag("integration")
 @Tag("regression")
-@DisplayName("IT-40-04 no stale authority dispatches (@cross-37-40, @cross-08-40, @cross-14-40)")
+@DisplayName("IT-40-04 no stale authority dispatches (@cross-37-40, @cross-08-40, @cross-14-40, @cross-38-40)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DispatchRegressionIT {
+    private static final String CUTOFF_ROUTE = "/api/admin/settings/cancellation-cutoff";
+    private static final String DEFAULT_CUTOFF = "READY_FOR_DELIVERY";
+
     private DiscountTestApi api;
     private CheckoutApi checkout;
     private NotificationTestApi notifications;
@@ -148,6 +153,32 @@ class DispatchRegressionIT {
         assertThat(dispatch.written(id)).as("nothing written").isEqualTo(before);
         assertIneligible(id, d1);
         assertThat(dispatch.assignment(moderator, id, review.version(id), d2.id()).statusCode()).isEqualTo(200);
+    }
+
+    // IT-38-04: g no cutoff value opens the dispatch gate (K16; moved from Ticket 40; @cross-38-40)
+    @Test
+    void noCutoffValueOpensTheDispatchGate() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        var product = review.flaggedProduct();
+        var order = review.place(null, PublicCartQuoteIT.line(product.get("id"), 1));
+        assertThat(checkout.staffConfirm(moderator, order.id(), Map.of("version", review.version(order.id())))
+                .statusCode()).isEqualTo(200);
+        dispatch.markReady(order, moderator, d1);
+        assertThat(api.database().single("SELECT cancellation_cutoff FROM store_settings WHERE id = 1", String.class))
+                .as("starts at the default").isEqualTo(DEFAULT_CUTOFF);
+        try {
+            for (String cutoff : List.of("CONFIRMED", READY, "OUT_FOR_DELIVERY")) {
+                var answer = api.send("PUT", CUTOFF_ROUTE, admin, Map.of("cutoff", cutoff));
+                assertThat(answer.statusCode()).as("cutoff %s", cutoff).isEqualTo(200);
+                refused(d1, order.id());
+            }
+        } finally {
+            assertThat(api.send("PUT", CUTOFF_ROUTE, admin, Map.of("cutoff", DEFAULT_CUTOFF)).statusCode())
+                    .as("default restored").isEqualTo(200);
+        }
+        assertThat(review.detail(moderator, order.id())).containsEntry("review", "PENDING");
+        assertThat(review.approve(moderator, order.id(), review.version(order.id())).statusCode()).isEqualTo(200);
+        dispatch.pickedUp(d1, order.id());                                  // positive control
     }
 
     /** A gate refusal at the current version: {@code 409}, version and rows unchanged. */

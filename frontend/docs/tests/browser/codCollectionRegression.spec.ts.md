@@ -14,3 +14,5 @@ Tags: `@t42`, `@t42-T6` and `@concurrency`, `@recovery`, `@security`, `@cross-08
 Row and total comparisons go through `expectSame` (booleans), so a failure prints no amount, note or reason.
 
 Written test-first on 2026-12-10; not yet run against a server.
+
+Ticket 38 merge fix (2026-12-13): E2E-42-15 checks the API log slice without its `@timestamp` fields. The amounts it records (for example 43.56 on a 36.25 Order) matched a timestamp's seconds (`13:46:43.563Z`), an intermittent false positive.

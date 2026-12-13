@@ -7,3 +7,6 @@ The plan section 4 examples of Ticket 41 as one JSON file (C1): a delivery item 
 ## Ticket 42
 
 `staffDetailRetried.payment` is the widened C4 shape (`payable` `316.00`, `collected` `0.00`, `excess` `0.00`, `collections` empty).
+## Ticket 38
+
+The staff detail History entries carry `byCustomer: false`.

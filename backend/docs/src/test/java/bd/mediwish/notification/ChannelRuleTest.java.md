@@ -9,3 +9,5 @@ Ticket 37 (U-B5): `ORDER_REJECTED` follows the `ORDER_PLACED` channels. 4 tests 
 Ticket 40: `ORDER_OUT_FOR_DELIVERY` has the `ORDER_PLACED` channels, and the exhaustive switch covers it for guest and account Orders.
 
 Ticket 41: `theDeliveryOutcomeNoticesUseTheOrderPlacedChannels` (U-B8).
+
+Ticket 38 U-B6: `ORDER_CANCELLED` sends SMS, plus email only with an address.

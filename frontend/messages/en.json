@@ -766,6 +766,17 @@
   },
   "orders": {
     "title": "My orders",
+    "cancel": {
+      "action": "Cancel order",
+      "dialogTitle": "Cancel this order?",
+      "dialogBody": "This can’t be undone.",
+      "keep": "Keep order",
+      "close": "Close",
+      "confirm": "Cancel order",
+      "support": "To cancel now, contact Medi Wish support.",
+      "cancelled": "Order cancelled.",
+      "changed": "This order changed. Check it and try again."
+    },
     "loading": "Loading your orders…",
     "loadingDetail": "Loading your order…",
     "emptyTitle": "No orders yet",
@@ -935,10 +946,29 @@
       "DELIVERED": "Delivered · {time} · {actor}",
       "RETURNED": "Returned · {time} · {actor}",
       "CANCELLED": "Cancelled · {time} · {actor}",
+      "CANCELLED_BY_CUSTOMER": "Cancelled by the customer · {time}",
+      "CANCELLED_NOTE": "Cancelled · {time} · {actor} — “{note}”",
       "APPROVED": "Approved · {time} · {actor}",
       "REJECTED": "Rejected · {time} · {actor}"
     },
     "formerStaff": "Staff",
+    "cancelOrder": {
+      "action": "Cancel order",
+      "dialogTitle": "Cancel this order?",
+      "dialogBody": "The customer is told the order is cancelled. The reason stays in staff history.",
+      "reasonLabel": "Reason",
+      "counter": "{count}/500",
+      "keep": "Keep order",
+      "confirm": "Cancel order",
+      "cancelled": "Order cancelled.",
+      "wentThrough": "Your cancellation went through.",
+      "invalidReason": "Check the reason and try again.",
+      "reasonInvalid": {
+        "required": "Enter a reason.",
+        "tooLong": "Use at most 500 characters.",
+        "control": "Remove the control characters from the reason."
+      }
+    },
     "confirmed": "Order confirmed.",
     "stale": "This order changed after you opened it. The latest version is shown.",
     "confirmWentThrough": "Your confirmation went through.",
@@ -1002,6 +1032,7 @@
       "ORDER_DELIVERED": "Delivered",
       "ORDER_DELIVERY_FAILED": "Delivery failed",
       "ORDER_RETURNED": "Returned",
+      "ORDER_CANCELLED": "Order cancelled",
       "other": "Customer message"
     },
     "channels": {
@@ -1194,6 +1225,31 @@
       "help": "Sent once, immediately, only while the password is on screen. Never retried later. Passwords are never sent by SMS."
     },
     "save": "Save",
-    "saved": "Setting saved."
+    "saved": "Setting saved.",
+    "cutoff": {
+      "title": "Self-service cancellation cutoff",
+      "current": "Current: {label}",
+      "help": "Customers and authenticated guests can cancel online <strong>before</strong> the order reaches this status. Changes apply immediately to open orders; they never reopen or cancel an order.",
+      "option": {
+        "CONFIRMED": "Confirmed",
+        "READY_FOR_DELIVERY": "Ready for delivery",
+        "OUT_FOR_DELIVERY": "Out for delivery"
+      },
+      "optionHint": {
+        "CONFIRMED": "Cancel only while Placed",
+        "READY_FOR_DELIVERY": "Cancel while Placed or Confirmed",
+        "OUT_FOR_DELIVERY": "Cancel until dispatch"
+      },
+      "default": "Default",
+      "hint": "After dispatch, cancellation always goes through support.",
+      "save": "Save cutoff",
+      "saved": "Cutoff saved.",
+      "history": "Change history",
+      "colWhen": "When",
+      "colOld": "Old",
+      "colNew": "New",
+      "colAdmin": "Admin",
+      "noChanges": "No changes yet."
+    }
   }
 }

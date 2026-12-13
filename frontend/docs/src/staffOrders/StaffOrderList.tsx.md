@@ -39,3 +39,6 @@ The tab row is Placed, Review, Confirmed, Ready, Failed delivery, **Failed messa
 ## Ticket 42
 
 The tab list gains **Cash to record** between Failed delivery and Failed messages, so the row is Placed, Review, Confirmed, Ready, Failed delivery, Cash to record, Failed messages, All. It reads `?collection=DUE&page={page}` ("Delivered orders with no cash collection recorded, oldest order first"; empty: "No delivered orders are waiting for a cash record."). Verified by [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F4).
+## Ticket 38
+
+The Review cell shows no chip for a Cancelled Order whose review state is Pending (D16).

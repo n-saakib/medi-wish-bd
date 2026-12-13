@@ -9,3 +9,5 @@ Ticket 30 routes, all `no-store`:
 - `DELETE /api/guest-orders/current` (CSRF): always `204` with the cleared cookie; no token is needed.
 
 Covered by `GuestOrderControllerTest` (U-B6).
+
+Ticket 38: `POST /api/guest-orders/current/cancel` (`consumes` JSON, CSRF required). It parses the body before it reads the `MW_GUEST_ORDER` grant, as `lookup` does, so a malformed body is `400` even without a grant; then `GuestOrderService.cancel`. Success is `200` with the `TrackedOrder`.

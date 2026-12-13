@@ -124,6 +124,15 @@ describe('Staff Order queue (U-F2)', () => {
       .toEqual([['Placed', 'Review pending'], ['Confirmed', 'Review pending']]);
   });
 
+  it('shows no Review pending chip on a Cancelled Order (Ticket 38 D16)', async () => {
+    const cancelled = { ...placed[1], status: 'CANCELLED', review: 'PENDING' };
+    const { view } = await mount((status, page) => queue(status === null ? [cancelled] : [])(status, page));
+    await click(button(view, 'All'));
+    const row = requiredElement(view, 'tbody tr');
+    expect(cells(row).slice(2, 4)).toEqual(['Cancelled', '']);
+    expect(row.textContent).not.toContain('Review pending');
+  });
+
   it('offers Failed messages before All and reads it with messages=FAILED, with its caption, rows and empty text', async () => {
     const failed = [placed[2], confirmed];
     const { view, queries } = await mount((status, page, params) =>

@@ -60,6 +60,8 @@ class SecurityConfiguration {
     static final RequestMatcher USER_ORDER_READS = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/user/me/orders"),
             route(HttpMethod.GET, "/api/user/me/orders/{orderId}"));
+    /** Ticket 38: the owner's cancellation of an own Order; a Bearer-only JSON command of any signed-in User (D14). */
+    static final RequestMatcher USER_ORDER_CANCEL = route(HttpMethod.POST, "/api/user/me/orders/{orderId}/cancel");
     /** Anonymous Delivery Fee read for display (always fresh). */
     static final RequestMatcher CHECKOUT_FEE = route(HttpMethod.GET, "/api/checkout/delivery-fee");
     /** Ticket 32: anonymous checkout options read (whether the guest email field is offered; always fresh). */
@@ -74,13 +76,15 @@ class SecurityConfiguration {
             route(HttpMethod.POST, "/api/checkout/guest-orders/password-email"));
     /** Ticket 30 guest Order lookup: public, CSRF-protected and body-limited; it sets the guest Order access cookie. */
     static final RequestMatcher GUEST_ORDER_LOOKUP = route(HttpMethod.POST, "/api/guest-orders/lookup");
+    /** Ticket 38: the guest's cancellation of the current Order; CSRF-protected and body-limited before authorization. */
+    static final RequestMatcher GUEST_ORDER_CANCEL = route(HttpMethod.POST, "/api/guest-orders/current/cancel");
     /**
      * Ticket 30 guest Order tracking: public; the read uses only the {@code MW_GUEST_ORDER} cookie, never a Bearer
-     * token. The lookup and the end-access command need CSRF.
+     * token. The lookup, the end-access command and (Ticket 38) the cancellation need CSRF.
      */
     static final RequestMatcher GUEST_ORDER_ROUTES = new OrRequestMatcher(GUEST_ORDER_LOOKUP,
             route(HttpMethod.GET, "/api/guest-orders/current"),
-            route(HttpMethod.DELETE, "/api/guest-orders/current"));
+            route(HttpMethod.DELETE, "/api/guest-orders/current"), GUEST_ORDER_CANCEL);
     private static final RequestMatcher STAFF_PROFILE = route(HttpMethod.GET, "/api/staff/me");
     static final RequestMatcher STAFF_CATALOG_READS = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/staff/categories"),
@@ -159,6 +163,8 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_ORDER_COLLECTION = new OrRequestMatcher(
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/collection"),
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/collection/void"));
+    /** Ticket 38: the staff support cancellation (Admin and Moderator); a Bearer-only JSON command. */
+    static final RequestMatcher STAFF_ORDER_CANCEL = route(HttpMethod.POST, "/api/staff/orders/{orderId}/cancel");
     /** Ticket 52: one Order's customer messages (Admin and Moderator). */
     static final RequestMatcher STAFF_ORDER_CUSTOMER_MESSAGES =
             route(HttpMethod.GET, "/api/staff/orders/{orderId}/customer-messages");
@@ -179,11 +185,16 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_GUEST_ORDER_SEARCH = route(HttpMethod.POST, "/api/staff/guest-orders/search");
     /** Ticket 45: staff regenerate one guest Order's password after recorded verification. */
     static final RequestMatcher STAFF_GUEST_PASSWORD = route(HttpMethod.POST, "/api/staff/orders/{orderId}/guest-password");
-    /** Ticket 32: the Admin store settings (today only the guest password email option): a Bearer read and command. */
-    static final RequestMatcher ADMIN_STORE_SETTINGS_READ =
-            route(HttpMethod.GET, "/api/admin/settings/guest-password-email");
-    static final RequestMatcher ADMIN_STORE_SETTINGS_COMMAND =
-            route(HttpMethod.PUT, "/api/admin/settings/guest-password-email");
+    /**
+     * Ticket 32: the Admin store settings, the guest password email option and (Ticket 38) the cancellation cutoff:
+     * Bearer reads and commands.
+     */
+    static final RequestMatcher ADMIN_STORE_SETTINGS_READ = new OrRequestMatcher(
+            route(HttpMethod.GET, "/api/admin/settings/guest-password-email"),
+            route(HttpMethod.GET, "/api/admin/settings/cancellation-cutoff"));
+    static final RequestMatcher ADMIN_STORE_SETTINGS_COMMAND = new OrRequestMatcher(
+            route(HttpMethod.PUT, "/api/admin/settings/guest-password-email"),
+            route(HttpMethod.PUT, "/api/admin/settings/cancellation-cutoff"));
     /**
      * Ticket 53 protected diagnostics (Admin and Moderator): the full health body and the metrics endpoint. The public
      * probes and every other {@code /actuator/**} path stay outside it.
@@ -200,7 +211,8 @@ class SecurityConfiguration {
             USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
             STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION,
-            DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_MESSAGE_FOLLOW_UP);
+            DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_MESSAGE_FOLLOW_UP, USER_ORDER_CANCEL,
+            STAFF_ORDER_CANCEL);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
@@ -209,7 +221,7 @@ class SecurityConfiguration {
             STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND,
             OPERATIONS_DIAGNOSTICS, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE,
             DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_CUSTOMER_MESSAGES,
-            STAFF_ORDER_MESSAGE_FOLLOW_UP);
+            STAFF_ORDER_MESSAGE_FOLLOW_UP, USER_ORDER_CANCEL, STAFF_ORDER_CANCEL);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -270,7 +282,8 @@ class SecurityConfiguration {
                 // Public routes are bounded here; staff catalog and Admin profile-search commands after authorization below.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
                         PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_ACCOUNT_RECOVERY_CHECK, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS,
-                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, GUEST_ORDER_LOOKUP, STAFF_ORDER_NOTIFICATION_STATUS),
+                        USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, GUEST_ORDER_LOOKUP, STAFF_ORDER_NOTIFICATION_STATUS,
+                        USER_ORDER_CANCEL, GUEST_ORDER_CANCEL),
                         errors),
                         BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
@@ -278,7 +291,7 @@ class SecurityConfiguration {
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
                         new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND,
                         STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES,
-                        STAFF_ORDER_MESSAGE_FOLLOW_UP), errors),
+                        STAFF_ORDER_MESSAGE_FOLLOW_UP, STAFF_ORDER_CANCEL), errors),
                         AuthorizationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
@@ -301,6 +314,7 @@ class SecurityConfiguration {
                         .requestMatchers(USER_CART_READ, USER_CART_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_READS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
+                        .requestMatchers(USER_ORDER_CANCEL).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
                                 ADMIN_ACCOUNT_RECOVERY).hasRole("ADMIN")
                         .requestMatchers(ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND).hasRole("ADMIN")
@@ -311,7 +325,8 @@ class SecurityConfiguration {
                         // Admin and Moderator; the role hierarchy lets ADMIN through.
                         .requestMatchers(STAFF_ORDER_NOTIFICATION_STATUS).hasRole("MODERATOR")
                         .requestMatchers(STAFF_ORDER_READS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
-                                STAFF_GUEST_PASSWORD, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE)
+                                STAFF_GUEST_PASSWORD, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE,
+                                STAFF_ORDER_CANCEL)
                         .hasRole("MODERATOR")
                         // Ticket 52: Admin and Moderator read and follow up customer messages; no resend route exists.
                         .requestMatchers(STAFF_ORDER_CUSTOMER_MESSAGES, STAFF_ORDER_MESSAGE_FOLLOW_UP).hasRole("MODERATOR")

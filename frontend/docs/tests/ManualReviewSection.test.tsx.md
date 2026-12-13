@@ -15,3 +15,7 @@ History entries of the fixtures carry `note: null` (the staff detail contract), 
 ## Ticket 52
 
 `mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, so the request lists below are unchanged by the new section.
+
+## Ticket 38
+
+History fixtures carry `byCustomer: false`.

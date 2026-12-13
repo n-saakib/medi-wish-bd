@@ -100,20 +100,23 @@ class StaffOrderViewsTest {
     @Test
     void theHistoryIsThePlacementThenTheStoredChangesInOrder() {
         var changes = new ArrayList<>(List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, "moderator.m",
-                null)));
+                null, false)));
         var detail = detail(List.of(line(false)), changes);
         changes.clear();
         assertThat(detail.history()).containsExactly(
-                new StaffOrderViews.HistoryEntry("PLACED", "2026-12-08T04:42:10.123456Z", null, null),
-                new StaffOrderViews.HistoryEntry("CONFIRMED", "2026-12-08T05:10:02.000001Z", "moderator.m", null));
+                new StaffOrderViews.HistoryEntry("PLACED", "2026-12-08T04:42:10.123456Z", null, null, false),
+                new StaffOrderViews.HistoryEntry("CONFIRMED", "2026-12-08T05:10:02.000001Z", "moderator.m", null,
+                        false));
     }
 
     // Ticket 41 U-B5 (D11, D16, D24)
     @Test
     void aFailedEntryCarriesItsNoteOnlyInTheJsonAndPaymentStaysUncollected() {
-        var failed = StaffOrderViews.HistoryEntry.of("FAILED_DELIVERY", DECIDED, "dp.rafiq", "Nobody home, phone off.");
+        var failed = StaffOrderViews.HistoryEntry.of("FAILED_DELIVERY", DECIDED, "dp.rafiq", "Nobody home, phone off.",
+                false);
         JsonNode detail = JSON.valueToTree(detail(List.of(line(false)), List.of(failed)));
-        assertThat(detail.get("history").get(1).propertyNames()).containsExactly("status", "at", "actor", "note");
+        assertThat(detail.get("history").get(1).propertyNames()).containsExactly("status", "at", "actor", "note",
+                "byCustomer");
         assertThat(detail.get("history").get(1).get("note").asString()).isEqualTo("Nobody home, phone off.");
         assertThat(detail.get("history").get(0).get("note").isNull()).isTrue();
         assertThat(failed.toString()).contains("FAILED_DELIVERY").doesNotContain("Nobody", "phone", "dp.rafiq");
@@ -121,6 +124,24 @@ class StaffOrderViewsTest {
             assertThat(detail(status).payment()).as(status)
                     .isEqualTo(UNCOLLECTED);
         }
+    }
+
+    // Ticket 38 U-B7 (D11): a customer cancellation is marked and carries no actor or note; a staff one keeps its reason.
+    @Test
+    void aCancellationEntryMarksTheCustomerOrCarriesTheStaffReason() {
+        var byCustomer = StaffOrderViews.HistoryEntry.of("CANCELLED", DECIDED, null, null, true);
+        var bySupport = StaffOrderViews.HistoryEntry.of("CANCELLED", DECIDED, "mod.karim", "Customer phoned support.",
+                false);
+        JsonNode history = JSON.valueToTree(detail(List.of(line(false)), List.of(byCustomer))).get("history");
+        assertThat(history.get(0).get("byCustomer").booleanValue()).isFalse();
+        assertThat(history.get(1).get("byCustomer").isBoolean()).isTrue();
+        assertThat(history.get(1).get("byCustomer").booleanValue()).isTrue();
+        assertThat(history.get(1).get("actor").isNull()).isTrue();
+        assertThat(history.get(1).get("note").isNull()).isTrue();
+        JsonNode staff = JSON.valueToTree(bySupport);
+        assertThat(staff.get("byCustomer").booleanValue()).isFalse();
+        assertThat(staff.get("note").asString()).isEqualTo("Customer phoned support.");
+        assertThat(bySupport.toString()).contains("CANCELLED").doesNotContain("phoned", "mod.karim");
     }
 
     // Ticket 42 U-B4 (C1, D10, D11)
@@ -179,7 +200,7 @@ class StaffOrderViewsTest {
         assertThat(page.propertyNames()).containsExactly("items", "page", "size", "totalItems");
 
         JsonNode detail = JSON.valueToTree(detail(List.of(line(true)),
-                List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null, null)),
+                List.of(StaffOrderViews.HistoryEntry.of("CONFIRMED", CONFIRMED, null, null, false)),
                 List.of(StaffOrderViews.ReviewEntry.of("APPROVED", 1, DECIDED, null, null)), 1));
         assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "orderType", "status",
                 "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
@@ -196,7 +217,8 @@ class StaffOrderViewsTest {
         assertThat(detail.get("summary").propertyNames()).containsExactly("items", "saving", "deliveryFee", "total");
         assertThat(detail.get("delivery").propertyNames())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
-        assertThat(detail.get("history").get(1).propertyNames()).containsExactly("status", "at", "actor", "note");
+        assertThat(detail.get("history").get(1).propertyNames()).containsExactly("status", "at", "actor", "note",
+                "byCustomer");
         assertThat(detail.get("history").get(1).get("note").isNull()).isTrue();
         assertThat(detail.get("history").get(1).get("actor").isNull()).isTrue();
         assertThat(detail.get("guestAccess").propertyNames()).containsExactly("credentialVersion");

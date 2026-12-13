@@ -2,15 +2,18 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
-import { loadOrderDetail, orderStatusChipClass, type OrderDetailResult, type TrackedOrder } from '../lib/orders';
+import {
+  cancelOrder, loadOrderDetail, orderStatusChipClass, type OrderDetail as Order, type OrderDetailResult, type TrackedOrder,
+} from '../lib/orders';
 import { Alert } from '../shell/Alert';
+import { CancelOrder } from './CancelOrder';
 import { OrderProgress } from './OrderProgress';
 
 /**
@@ -34,6 +37,7 @@ function OrderView({ orderId }: { orderId: string }) {
   const [result, setResult] = useState<OrderDetailResult | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const backLink = useRef<HTMLAnchorElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -61,10 +65,17 @@ function OrderView({ orderId }: { orderId: string }) {
     </div> : <p role="status" className="muted">{t('loadingDetail')}</p>}
   </>;
   if (result.kind === 'notFound') return <NotFound>{back}</NotFound>;
-  return <>{back}<OrderSnapshot order={result.order} /></>;
+  const found = (loaded: OrderDetailResult) => (loaded.kind === 'found' ? loaded.order : null);
+  return <>{back}<CancelOrder<Order>
+    option={result.order.cancellation} focusHeading={() => heading.current?.focus()}
+    send={async () => found(await cancelOrder({ authenticatedFetch }, orderId))}
+    reload={async () => found(await loadOrderDetail({ authenticatedFetch }, orderId))}
+    onOrder={(order) => setResult(order ? { kind: 'found', order } : { kind: 'notFound' })}>
+    {(slots) => <OrderSnapshot order={result.order} headingRef={heading} {...slots} />}
+  </CancelOrder></>;
 }
 
-function NotFound({ children }: { children: React.ReactNode }) {
+function NotFound({ children }: { children: ReactNode }) {
   const t = useTranslations('orders');
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -78,24 +89,32 @@ function NotFound({ children }: { children: React.ReactNode }) {
 /**
  * One Order's stored snapshot: the Tracking Number heading, status, the progress tracker (Ticket 41), lines, totals and, behind a disclosure, delivery and
  * history. Shared by the account details and the guest tracked view (Ticket 30 D16); `focusHeading` focuses the h1 on
- * arrival.
+ * arrival. `action` (Ticket 38) is the cancel button or support line, right of the header beside the status chip (none
+ * when null), and `notices` shows its outcome below the header; its owner passes `headingRef` to focus the h1 once the
+ * Order is cancelled.
  */
-export function OrderSnapshot({ order, focusHeading = false }: { order: TrackedOrder; focusHeading?: boolean }) {
+export function OrderSnapshot({ order, focusHeading = false, action, notices, headingRef }: {
+  order: TrackedOrder; focusHeading?: boolean; action?: ReactNode; notices?: ReactNode;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
   const t = useTranslations('orders');
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { if (focusHeading) heading.current?.focus(); }, [focusHeading]);
+  const ownHeading = useRef<HTMLHeadingElement>(null);
+  const heading = headingRef ?? ownHeading;
+  useEffect(() => { if (focusHeading) heading.current?.focus(); }, [focusHeading, heading]);
   const currency = useTranslations('storefront')('currency');
   const taka = (amount: string) => formatTaka(amount, currency);
   const placed = formatDateTime(order.placedAt);
   const { delivery } = order;
+  const chip = <span className={orderStatusChipClass(order.status)}>{t(`status.${order.status}`)}</span>;
   return <>
     <div className="row-between">
       <div>
-        <h1 ref={heading} className="mono mb-0" tabIndex={focusHeading ? -1 : undefined}>{order.trackingNumber}</h1>
+        <h1 ref={heading} className="mono mb-0" tabIndex={focusHeading || headingRef ? -1 : undefined}>{order.trackingNumber}</h1>
         <p className="muted mb-0">{t('placedLine', { date: placed, payment: t('cashOnDelivery') })}</p>
       </div>
-      <span className={orderStatusChipClass(order.status)}>{t(`status.${order.status}`)}</span>
+      {action ? <div className="row">{chip}{action}</div> : chip}
     </div>
+    {notices}
     <OrderProgress status={order.status} />
     <section className="card" aria-label={t('productsLabel')}>
       <div className="card-body">

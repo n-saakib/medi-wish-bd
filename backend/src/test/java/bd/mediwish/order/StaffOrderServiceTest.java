@@ -48,7 +48,9 @@ import static org.mockito.Mockito.when;
  * Ticket 42 U-B3: the Cash to record filter is passed through; record and void follow the check order of C7 (lock,
  * active collection in a later statement, stale, then the time bounds and the note rule against the one {@code now}
  * stored as the record time), write nothing on refusal, and otherwise write one row or the void columns and the
- * version bump only.
+ * version bump only. Ticket 38 U-B5: the support cancellation is allowed from Placed, Confirmed and Ready whatever the
+ * cutoff (never read), refused from the other five statuses or at another version with nothing written, stores the
+ * reason as the note and writes one {@code ORDER_CANCELLED} row at one time.
  */
 class StaffOrderServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-08T05:10:02.000001789Z");
@@ -743,6 +745,63 @@ class StaffOrderServiceTest {
             case "accountState" -> state;
             default -> null;
         });
+    }
+
+    // Ticket 38 U-B5 (D4, D10, D11)
+    @Test
+    void aSupportCancellationWritesTheReasonAndOneCancelledRowAtOneTime() {
+        MDC.put("requestId", "req-38");
+        for (var status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY")) {
+            lockForReview(status, 6, 1, ReviewState.PENDING);
+            stubDetail(7, "CANCELLED");
+
+            assertThat(service.cancel(id, 6, "Customer called; duplicate order", actor).status())
+                    .isEqualTo("CANCELLED");
+
+            InOrder order = inOrder(orders);
+            order.verify(orders).lockForReview(id);
+            order.verify(orders).markCancelled(id);
+            order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq(status), eq("CANCELLED"), eq(7L),
+                    eq(actor), eq(STORED), eq("req-38"), eq("Customer called; duplicate order"));
+            order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_CANCELLED"), eq(STORED));
+            order.verify(orders).header(id);
+            order.verify(orders).lines(id);
+            order.verify(orders).history(id);
+            order.verify(orders).reviews(id);
+            order.verify(orders).assignments(id);
+            verifyNoMoreInteractions(orders);
+            verifyNoMoreInteractions(users);
+            clearInvocations(orders);
+        }
+    }
+
+    // Ticket 38 U-B5 (D4, D5)
+    @Test
+    void aSupportCancellationFromAnyOtherStatusOrVersionIsStaleWithNothingWritten() {
+        for (var status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED", "CANCELLED")) {
+            lockForReview(status, 6, 1, ReviewState.NOT_REQUIRED);
+            assertThatThrownBy(() -> service.cancel(id, 6, "Reason", actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        lockForReview("PLACED", 6, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.cancel(id, 5, "Reason", actor)).isInstanceOf(StaleUpdateException.class);
+        when(orders.lockForReview(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.cancel(id, 6, "Reason", actor)).isInstanceOf(OrderNotFoundException.class);
+        verify(orders, never()).markCancelled(any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+    }
+
+    // Ticket 38 U-B5: the database allows a CANCELLED row without a note, so the service requires the reason.
+    @Test
+    void aSupportCancellationNeverWritesANullOrBlankReason() {
+        lockForReview("PLACED", 6, 1, ReviewState.NOT_REQUIRED);
+        for (String reason : new String[] {null, "", "  \n"}) {
+            assertThatThrownBy(() -> service.cancel(id, 6, reason, actor))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        verify(orders, never()).lockForReview(any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
     }
 
     private void lockForReview(String status, long version, int revision, ReviewState state) {

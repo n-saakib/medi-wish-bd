@@ -20,4 +20,6 @@ Ticket 41 widens the route inventory with `POST …/{orderId}/retry`, `…/retur
 
 Ticket 52 adds `GET …/{orderId}/customer-messages` and `POST …/{orderId}/customer-messages/follow-up`; there is no resend route.
 
-Ticket 42 (W17) adds `POST /api/staff/orders/{orderId}/collection` and `…/collection/void`; there is no collection edit and no delivery-person collection route. With all three, the inventory (V3) is exactly sixteen under `/api/staff/orders` (`theStaffOrderRoutesAreExactlyTheSixteenKnownOnes`): Ticket 40's nine, Ticket 41's three, Ticket 52's two and Ticket 42's two.
+Ticket 42 (W17) adds `POST /api/staff/orders/{orderId}/collection` and `…/collection/void`; there is no collection edit and no delivery-person collection route. With all three, the inventory (V3) is sixteen under `/api/staff/orders`: Ticket 40's nine, Ticket 41's three, Ticket 52's two and Ticket 42's two.
+
+Ticket 38 widens the route inventory to exactly seventeen (`theStaffOrderRoutesAreExactlyTheSeventeenKnownOnes`) with `POST …/{orderId}/cancel`, the staff support cancellation.

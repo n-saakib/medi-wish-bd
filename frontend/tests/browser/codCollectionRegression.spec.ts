@@ -341,7 +341,9 @@ test.describe('E2E-42-15 money data stays private', () => {
             slice = completeLogLines(log.subarray(logOffset).toString('utf8'));
             return hasStatusLog(slice, requestId, 200);
           }, { message: 'the API log has the record status line', timeout: 10_000 }).toBe(true);
-          expect(holdsAny(slice, values), 'the log holds no Order value, password, amount, note or reason').toBe(false);
+          // The record time is not a value: an amount such as 43.56 can match a timestamp's seconds (13:46:43.563Z).
+          const unstamped = slice.replace(/"@timestamp":"[^"]*"/g, '');
+          expect(holdsAny(unstamped, values), 'the log holds no Order value, password, amount, note or reason').toBe(false);
         });
       } finally {
         await guest.close();

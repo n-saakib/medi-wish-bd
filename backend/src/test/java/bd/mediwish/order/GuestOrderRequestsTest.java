@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 30 U-B1: the strict lookup body and the D7 normalization of both values. */
+/** Ticket 30 U-B1: the strict lookup body and the D7 normalization of both values. Ticket 38 U-B2: the cancel body. */
 class GuestOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -72,6 +72,18 @@ class GuestOrderRequestsTest {
 
     private static GuestOrderRequests.Lookup parse(String body) {
         return GuestOrderRequests.parse(body.getBytes(StandardCharsets.UTF_8), JSON);
+    }
+
+    // Ticket 38 U-B2 (D5)
+    @Test
+    void theCancellationBodyIsExactlyAnEmptyObject() {
+        GuestOrderRequests.cancel("{}".getBytes(StandardCharsets.UTF_8), JSON);
+        for (String bad : new String[] {"", "{", "not json", "{\"version\":1}", "{\"trackingNumber\":\"x\"}", "[]",
+                "null"}) {
+            assertThatThrownBy(() -> GuestOrderRequests.cancel(bad.getBytes(StandardCharsets.UTF_8), JSON)).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> GuestOrderRequests.cancel(null, JSON)).isInstanceOf(InvalidRequestException.class);
     }
 
     private static void assertRefused(String body) {

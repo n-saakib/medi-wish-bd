@@ -4,6 +4,7 @@ import bd.mediwish.auth.InvalidRequestException;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Arrays;
 import java.util.UUID;
@@ -11,8 +12,25 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 33 U-B1 and U-B2: the history's {@code page} key and the detail path's Order id (contract 4.4). */
+/**
+ * Ticket 33 U-B1 and U-B2: the history's {@code page} key and the detail path's Order id (contract 4.4). Ticket 38 U-B2:
+ * the cancellation body is exactly {@code {}}.
+ */
 class OrderHistoryRequestsTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    // Ticket 38 U-B2 (D5)
+    @Test
+    void theCancellationBodyIsExactlyAnEmptyObject() {
+        OrderHistoryRequests.cancel(JSON.readTree("{}"));
+        OrderHistoryRequests.cancel(JSON.readTree(" { } "));
+        for (String bad : new String[] {"{\"version\":1}", "{\"reason\":\"x\"}", "{\"x\":true}", "[]", "null",
+                "\"\"", "0"}) {
+            assertThatThrownBy(() -> OrderHistoryRequests.cancel(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> OrderHistoryRequests.cancel(null)).isInstanceOf(InvalidRequestException.class);
+    }
 
     // U-B1
     @Test

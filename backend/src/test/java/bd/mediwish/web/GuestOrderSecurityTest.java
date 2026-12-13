@@ -33,17 +33,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Ticket 30 U-B5: the guest Order routes through the production filter chain against a stub controller, without
- * PostgreSQL. It covers only the chain; the real controller is {@code GuestOrderControllerTest}.
+ * PostgreSQL. It covers only the chain; the real controller is {@code GuestOrderControllerTest}. Ticket 38 U-B8: the
+ * cancellation is public, needs CSRF and its body is limited before authorization.
  */
 class GuestOrderSecurityTest {
     private static final String LOOKUP = "/api/guest-orders/lookup";
     private static final String CURRENT = "/api/guest-orders/current";
+    private static final String CANCEL = CURRENT + "/cancel";
     private static final String TOKEN = "synthetic-csrf-token";
 
     // U-B5
     @Test
     void theRoutesArePublicAndNeverBearerRoutes() {
-        for (String[] route : new String[][] {{"POST", LOOKUP}, {"GET", CURRENT}, {"DELETE", CURRENT}}) {
+        for (String[] route : new String[][] {{"POST", LOOKUP}, {"GET", CURRENT}, {"DELETE", CURRENT},
+                {"POST", CANCEL}}) {
             var request = new MockHttpServletRequest(route[0], route[1]);
             assertThat(SecurityConfiguration.GUEST_ORDER_ROUTES.matches(request)).as(route[1]).isTrue();
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(request)).as(route[1]).isFalse();
@@ -56,7 +59,8 @@ class GuestOrderSecurityTest {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
             for (MockHttpServletRequestBuilder command : new MockHttpServletRequestBuilder[] {
-                    json(request(HttpMethod.POST, LOOKUP), "{}"), request(HttpMethod.DELETE, CURRENT)}) {
+                    json(request(HttpMethod.POST, LOOKUP), "{}"), request(HttpMethod.DELETE, CURRENT),
+                    json(request(HttpMethod.POST, CANCEL), "{}")}) {
                 mvc.perform(command).andExpect(status().isForbidden())
                         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
                         .andExpect(header().string("Cache-Control", "no-store"))
@@ -64,6 +68,9 @@ class GuestOrderSecurityTest {
             }
             mvc.perform(csrf(json(request(HttpMethod.POST, LOOKUP), "{}"))).andExpect(status().isOk());
             mvc.perform(csrf(request(HttpMethod.DELETE, CURRENT))).andExpect(status().isOk());
+            mvc.perform(csrf(json(request(HttpMethod.POST, CANCEL), "{}"))).andExpect(status().isOk());
+            mvc.perform(csrf(json(request(HttpMethod.POST, CANCEL), "{}")).header("Authorization", "Bearer anything"))
+                    .andExpect(status().isOk());
             mvc.perform(request(HttpMethod.GET, CURRENT)).andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control", "no-store"));
             // A Bearer header is never read on these routes, valid or not.
@@ -74,13 +81,15 @@ class GuestOrderSecurityTest {
     }
 
     @Test
-    void theLookupBodyIsLimitedTo16KiB() throws Exception {
+    void theLookupAndCancelBodiesAreLimitedTo16KiB() throws Exception {
         try (var context = context()) {
             MockMvc mvc = mvc(context);
-            mvc.perform(csrf(json(request(HttpMethod.POST, LOOKUP), " ".repeat(16 * 1024 + 1))))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-            mvc.perform(csrf(json(request(HttpMethod.POST, LOOKUP), " ".repeat(16 * 1024))))
-                    .andExpect(status().isOk());
+            for (String path : new String[] {LOOKUP, CANCEL}) {
+                mvc.perform(csrf(json(request(HttpMethod.POST, path), " ".repeat(16 * 1024 + 1))))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                mvc.perform(csrf(json(request(HttpMethod.POST, path), " ".repeat(16 * 1024))))
+                        .andExpect(status().isOk());
+            }
         }
     }
 
@@ -138,7 +147,7 @@ class GuestOrderSecurityTest {
 
     @RestController
     static class ProbeController {
-        @RequestMapping({LOOKUP, CURRENT, "/api/guest-orders", "/api/guest-orders/*", CURRENT + "/x"})
+        @RequestMapping({LOOKUP, CURRENT, CANCEL, "/api/guest-orders", "/api/guest-orders/*", CURRENT + "/x"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

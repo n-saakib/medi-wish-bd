@@ -30,7 +30,7 @@ type Body = Omit<ReturnType<typeof staffOrderBody>, 'status'> & { guestAccess: n
 const base = { ...staffOrderBody(9), guestAccess: null } as Body;
 const pickupAt = '2026-12-09T05:30:00Z';
 const deliveredAt = '2026-12-09T09:12:40.123456Z';
-const event = (status: string, at: string, actor: string | null) => ({ status, at, actor, note: null as string | null });
+const event = (status: string, at: string, actor: string | null) => ({ status, at, actor, note: null as string | null, byCustomer: false });
 const delivered: Body = { ...base, version: 6, status: 'DELIVERED',
   history: [...base.history, event('CONFIRMED', '2026-12-09T04:00:00Z', 'mod.one'),
     event('READY_FOR_DELIVERY', '2026-12-09T05:00:00Z', 'mod.one'), event('OUT_FOR_DELIVERY', pickupAt, 'rider.one'),

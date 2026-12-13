@@ -29,7 +29,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Ticket 32 U1 (plan D2): the Admin option routes over a mocked service; the PUT body is exactly one boolean. */
+/**
+ * Ticket 32 U1 (plan D2): the Admin option routes over a mocked service; the PUT body is exactly one boolean. Ticket 38
+ * U-B2: the cutoff routes answer {@code {cutoff, changes}} and the PUT body is exactly one of the three cutoff names.
+ */
 class StoreSettingsControllerTest {
     private static final String ROUTE = StoreSettingsController.ROUTE;
     private final UUID admin = UUID.randomUUID();
@@ -72,5 +75,44 @@ class StoreSettingsControllerTest {
         mvc.perform(put(ROUTE).contentType(MediaType.TEXT_PLAIN).content("{\"enabled\":true}"))
                 .andExpect(status().isUnsupportedMediaType());
         verify(settings, never()).setGuestPasswordEmail(any(), anyBoolean());
+    }
+
+    // Ticket 38 U-B2
+    @Test
+    void theCutoffReadAndChangeAnswerTheSettingWithItsChanges() throws Exception {
+        var change = new StoreSettingsService.CutoffChange("2026-12-12T09:15:00.123456Z", Cutoff.READY_FOR_DELIVERY,
+                Cutoff.CONFIRMED, null);
+        when(settings.cancellationCutoffSetting())
+                .thenReturn(new StoreSettingsService.CutoffSetting(Cutoff.READY_FOR_DELIVERY, List.of()));
+        mvc.perform(get(StoreSettingsController.CUTOFF_ROUTE)).andExpect(status().isOk())
+                .andExpect(content().json("{\"cutoff\":\"READY_FOR_DELIVERY\",\"changes\":[]}", true))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        for (Cutoff cutoff : Cutoff.values()) {
+            when(settings.setCancellationCutoff(cutoff, admin))
+                    .thenReturn(new StoreSettingsService.CutoffSetting(cutoff, List.of(change)));
+            mvc.perform(put(StoreSettingsController.CUTOFF_ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"cutoff\":\"" + cutoff.name() + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string("{\"cutoff\":\"" + cutoff.name() + "\",\"changes\":[{"
+                            + "\"at\":\"2026-12-12T09:15:00.123456Z\",\"oldCutoff\":\"READY_FOR_DELIVERY\","
+                            + "\"newCutoff\":\"CONFIRMED\",\"actor\":null}]}"));
+            verify(settings).setCancellationCutoff(cutoff, admin);
+        }
+    }
+
+    // Ticket 38 U-B2
+    @Test
+    void anyOtherCutoffBodyIsRefusedBeforeTheService() throws Exception {
+        for (String body : new String[] {"", "{", "null", "[]", "{}", "\"CONFIRMED\"", "{\"cutoff\":null}",
+                "{\"cutoff\":1}", "{\"cutoff\":[\"CONFIRMED\"]}", "{\"cutoff\":\"confirmed\"}",
+                "{\"cutoff\":\" CONFIRMED\"}", "{\"cutoff\":\"PLACED\"}", "{\"cutoff\":\"DELIVERED\"}",
+                "{\"cutoff\":\"CONFIRMED\",\"extra\":true}", "{\"value\":\"CONFIRMED\"}"}) {
+            mvc.perform(put(StoreSettingsController.CUTOFF_ROUTE).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        mvc.perform(put(StoreSettingsController.CUTOFF_ROUTE).contentType(MediaType.TEXT_PLAIN)
+                        .content("{\"cutoff\":\"CONFIRMED\"}"))
+                .andExpect(status().isUnsupportedMediaType());
+        verify(settings, never()).setCancellationCutoff(any(), any());
     }
 }

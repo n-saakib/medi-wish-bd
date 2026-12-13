@@ -44,9 +44,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 @Tag("contract")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NotificationFailureViewIT {
-    /** The {@code 041-delivery-outcomes} {@code ck_outbox_events_type} list, restored after row k. */
+    /** The {@code ck_outbox_events_type} list (041, widened by Ticket 38's 038), restored after row k. */
     private static final String EVENT_TYPES = "'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', "
-            + "'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED'";
+            + "'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED'";
     private static final String OUT = "ORDER_OUT_FOR_DELIVERY";
     private static final String FAILED_ATTEMPT = "ORDER_DELIVERY_FAILED";
     private DiscountTestApi api;

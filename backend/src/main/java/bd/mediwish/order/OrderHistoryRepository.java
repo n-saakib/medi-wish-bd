@@ -15,7 +15,8 @@ import java.util.UUID;
  * Native SQL Order reads, in the caller's transaction: the signed-in User's own Orders (Ticket 33) and one guest Order
  * (Ticket 30). Account queries hold {@code customer_user_id = :userId}, so a guest Order or another User's Order can
  * never match; guest queries hold {@code customer_user_id IS NULL}, so an account Order can never match. Only snapshot
- * columns of {@code orders} and {@code order_lines} are read; no other table is joined.
+ * columns of {@code orders} and {@code order_lines} are read; no other table is joined. Ticket 38 adds the
+ * cancellation locks, {@code FOR UPDATE} under the same predicates as the reads.
  */
 @Repository
 class OrderHistoryRepository {
@@ -31,6 +32,13 @@ class OrderHistoryRepository {
     private static final String DETAIL = DETAIL_COLUMNS + "FROM orders WHERE id = :id AND customer_user_id = :userId";
     private static final String GUEST_DETAIL = DETAIL_COLUMNS
             + "FROM orders WHERE id = :id AND customer_user_id IS NULL AND guest_credential_version = :version";
+    private static final String LOCK_OWNED = """
+            SELECT status, version FROM orders WHERE id = :id AND customer_user_id = :userId FOR UPDATE
+            """;
+    private static final String LOCK_GUEST = """
+            SELECT status, version FROM orders
+            WHERE id = :id AND customer_user_id IS NULL AND guest_credential_version = :version FOR UPDATE
+            """;
     private static final String GUEST_CREDENTIAL = """
             SELECT id, guest_password_verifier, guest_credential_version FROM orders
             WHERE tracking_number = :trackingNumber AND customer_user_id IS NULL
@@ -77,6 +85,18 @@ class OrderHistoryRepository {
                 .setParameter("version", version).getResultList());
     }
 
+    /** Ticket 38: locks the Order only when this User owns it, as {@link #find}; else empty. */
+    Optional<OrderHistoryViews.Locked> lockOwned(UUID orderId, UUID userId) {
+        return locked(entities.createNativeQuery(LOCK_OWNED).setParameter("id", orderId)
+                .setParameter("userId", userId).getResultList());
+    }
+
+    /** Ticket 38: locks the Order only while it is a guest Order at this credential version, as {@link #guestDetail}. */
+    Optional<OrderHistoryViews.Locked> lockGuest(UUID orderId, int version) {
+        return locked(entities.createNativeQuery(LOCK_GUEST).setParameter("id", orderId)
+                .setParameter("version", version).getResultList());
+    }
+
     /** Ticket 30: the guest Order's credential for this Tracking Number; an account Order never matches. */
     Optional<OrderHistoryViews.GuestCredential> guestCredential(String trackingNumber) {
         List<?> rows = entities.createNativeQuery(GUEST_CREDENTIAL).setParameter("trackingNumber", trackingNumber)
@@ -97,11 +117,17 @@ class OrderHistoryRepository {
     private static Optional<OrderHistoryViews.OrderDetail> detail(List<?> rows) {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
-        return Optional.of(new OrderHistoryViews.OrderDetail((UUID) row[0], (String) row[1], (String) row[2],
+        return Optional.of(new OrderHistoryViews.OrderDetail((UUID) row[0], (String) row[1], (String) row[2], null,
                 (String) row[3], instant(row[4]).toString(), List.of(),
                 OrderHistoryViews.Summary.of((BigDecimal) row[9], (BigDecimal) row[10], (BigDecimal) row[11],
                         (BigDecimal) row[12]),
                 new OrderHistoryViews.Delivery((String) row[5], (String) row[6], (String) row[7], (String) row[8])));
+    }
+
+    private static Optional<OrderHistoryViews.Locked> locked(List<?> rows) {
+        if (rows.isEmpty()) return Optional.empty();
+        Object[] row = (Object[]) rows.getFirst();
+        return Optional.of(new OrderHistoryViews.Locked((String) row[0], ((Number) row[1]).longValue()));
     }
 
     private static Instant instant(Object value) {

@@ -24,3 +24,7 @@ Ready for delivery and Out for delivery are accepted in the list, the detail and
 ## Ticket 41
 
 Ticket 41 U-F1: the three new statuses in the list, detail and tracking; the customer chip class of every status; `progressSteps` for every status (hidden for Cancelled and Returned, step 4 current for Failed, all done for Delivered).
+
+## Ticket 38
+
+Adds the customer cancellation units (U-F3): the `cancellation` options each status accepts, a missing, unknown or version-carrying shape refused, and `cancelOrder` (empty-object `POST`, no version, 404 and malformed id as not found, 409 kept, another Order's answer refused). Fixtures carry `cancellation` through `optionFor`.

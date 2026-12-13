@@ -42,3 +42,4 @@ Ticket 42 (C7):
 - `read` adds the collection list, so the detail costs six statements; the payment figures come from the summary total and the active entry.
 
 Covered by `StaffOrderServiceTest`, `CodCollectionRulesTest` and the `CodCollection*IT` classes.
+Ticket 38 `cancel(orderId, version, reason, actorId)` (plan D4, D10, D11): one `READ_COMMITTED` transaction. A null or blank reason throws the bounded `InvalidRequestException` (`400`) before any read (the controller already refuses it with `400`; the database allows a null note on `CANCELLED`). `lockForReview` (absent `404`), then `CancellationRules.support` refuses a wrong version or a status other than Placed, Confirmed or Ready with `409`; the cutoff is never read. Otherwise `markCancelled`, one status change with the actor and the reason as `note`, and one `ORDER_CANCELLED` outbox row at one instant; the assignee of a Ready Order stays (D15). Re-reads the staff detail. The reason is never logged.

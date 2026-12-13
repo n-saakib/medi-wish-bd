@@ -43,11 +43,11 @@ class CodCollectionMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
-                    .isEqualTo(CHANGESET);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 2",
-                    r -> r.getString(1))).as("042 is applied last, directly after 052")
-                    .containsExactly(CHANGESET, PREVIOUS);
+            // Ticket 38's 038-cancel-policy is appended after 042; 042 still runs once, directly after 052.
+            var changesets = db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted", r -> r.getString(1));
+            assertThat(changesets).containsOnlyOnce(CHANGESET);
+            assertThat(changesets.get(changesets.indexOf(CHANGESET) - 1)).as("042 is applied directly after 052")
+                    .isEqualTo(PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -264,9 +264,12 @@ class CodCollectionMigrationIT {
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
-                "users", "order_status_changes")) {
+                "users")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
+        // Ticket 38's later 038-cancel-policy adds by_customer (FALSE on every existing row; CancellationMigrationIT).
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
+                r -> "order_status_changes|" + r.getString(1)));
         return rows;
     }
 

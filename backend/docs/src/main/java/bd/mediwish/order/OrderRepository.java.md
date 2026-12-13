@@ -11,3 +11,5 @@ Native SQL over `orders`, `order_lines` and `outbox_events` through the `EntityM
 - `insertOutbox(id, orderId, createdAt)`: one `ORDER_PLACED` row.
 
 Ticket 32: `insertOrder` also writes `guest_email` (`CAST(:guestEmail AS varchar)`, null for account Orders and guests without an email); `NewOrder` carries it as its last component.
+
+Ticket 38 (plan D18, the 25-deferred replay): the placement select also reads `status` and `payment_method`, so a replayed placement reports the Order as stored now (for example `CANCELLED`).

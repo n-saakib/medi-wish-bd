@@ -3,20 +3,30 @@ package bd.mediwish.order;
 import bd.mediwish.auth.AuthenticationFailedException;
 import bd.mediwish.auth.AuthenticationRequiredException;
 import bd.mediwish.auth.TooManyAttemptsException;
+import bd.mediwish.settings.Cutoff;
+import bd.mediwish.settings.StoreSettingsService;
+import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,7 +34,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Ticket 30 U-B4: the lookup order (limiter, read, Argon2), the identical failure and the version-guarded read. */
+/**
+ * Ticket 30 U-B4: the lookup order (limiter, read, Argon2), the identical failure and the version-guarded read. Ticket 38
+ * U-B4: the view's {@code cancellation} follows the cutoff, and the guest cancellation locks by grant, then reads the
+ * cutoff, refuses as stale with nothing written and writes one customer cancellation at one time.
+ */
 class GuestOrderServiceTest {
     private static final String TRACKING = "MW-7K3Q-92XD";
     private static final String PASSWORD = "H4F7PQ2MX9QZ";
@@ -32,6 +46,9 @@ class GuestOrderServiceTest {
     private final OrderHistoryRepository orders = mock(OrderHistoryRepository.class);
     private final GuestLookupLimiter limiter = mock(GuestLookupLimiter.class);
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
+    private final StoreSettingsService settings = mock(StoreSettingsService.class);
+    private final StaffOrderRepository writes = mock(StaffOrderRepository.class);
+    private static final Instant NOW = Instant.parse("2026-12-13T08:00:00.123456789Z");
     private final GuestOrderAccess access = new GuestOrderAccess(GuestOrderAccessTest.properties(true),
             new GuestLookupLimiterTest.MutableClock(Instant.now()), Duration.ofMinutes(30));
     private final UUID id = UUID.randomUUID();
@@ -40,7 +57,10 @@ class GuestOrderServiceTest {
     @BeforeEach
     void start() {
         when(passwords.encode(anyString())).thenReturn("$argon2id$dummy");
-        service = new GuestOrderService(orders, access, limiter, passwords, mock(PlatformTransactionManager.class));
+        service = new GuestOrderService(orders, access, limiter, passwords, settings,
+                new CustomerCancellation(writes, settings, Clock.fixed(NOW, ZoneOffset.UTC)),
+                mock(PlatformTransactionManager.class));
+        when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
         when(limiter.tryAcquire(TRACKING, CLIENT)).thenReturn(true);
     }
 
@@ -84,7 +104,7 @@ class GuestOrderServiceTest {
         when(orders.lines(id)).thenReturn(lines);
 
         var tracked = service.current(access.issue(id, 2));
-        assertThat(tracked).isEqualTo(new OrderHistoryViews.TrackedOrder(TRACKING, "PLACED", "COD",
+        assertThat(tracked).isEqualTo(new OrderHistoryViews.TrackedOrder(TRACKING, "PLACED", "SELF_SERVICE", "COD",
                 detail.placedAt(), lines, detail.summary(), detail.delivery()));
         assertThatThrownBy(() -> service.current(access.issue(id, 1)))
                 .as("a stale version, or no longer a guest Order").isInstanceOf(AuthenticationRequiredException.class);
@@ -104,8 +124,8 @@ class GuestOrderServiceTest {
         var detail = detail();
         var tracked = OrderHistoryViews.TrackedOrder.of(detail);
         assertThat(OrderHistoryViews.TrackedOrder.class.getRecordComponents()).extracting("name")
-                .containsExactly("trackingNumber", "status", "paymentMethod", "placedAt", "lines", "summary",
-                        "delivery");
+                .containsExactly("trackingNumber", "status", "cancellation", "paymentMethod", "placedAt", "lines",
+                        "summary", "delivery");
         assertThat(tracked.trackingNumber()).isEqualTo(detail.trackingNumber());
         assertThat(tracked.lines()).isEqualTo(detail.lines());
         assertThat(tracked.toString()).doesNotContain(id.toString());
@@ -113,8 +133,67 @@ class GuestOrderServiceTest {
                 .doesNotContain(id.toString(), "argon2", "4");
     }
 
+    // Ticket 38 U-B4
+    @Test
+    void theViewsCancellationFollowsTheCurrentCutoff() {
+        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail("CONFIRMED")));
+        when(orders.lines(id)).thenReturn(List.of());
+        when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY, Cutoff.CONFIRMED);
+        assertThat(service.current(access.issue(id, 2)).cancellation()).isEqualTo("SELF_SERVICE");
+        assertThat(service.current(access.issue(id, 2)).cancellation()).isEqualTo("SUPPORT");
+    }
+
+    // Ticket 38 U-B4
+    @Test
+    void aGuestCancellationLocksByGrantThenReadsTheCutoffAndWritesOneCustomerCancellation() {
+        when(orders.lockGuest(id, 2)).thenReturn(Optional.of(new OrderHistoryViews.Locked("CONFIRMED", 6)));
+        when(settings.cutoffForCancel()).thenReturn(Cutoff.READY_FOR_DELIVERY);
+        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail("CANCELLED")));
+        when(orders.lines(id)).thenReturn(List.of());
+
+        var tracked = service.cancel(access.issue(id, 2));
+        assertThat(tracked.status()).isEqualTo("CANCELLED");
+        assertThat(tracked.cancellation()).isEqualTo("NONE");
+        var now = Instant.parse("2026-12-13T08:00:00.123456Z");
+        var order = inOrder(orders, settings, writes);
+        order.verify(orders).lockGuest(id, 2);
+        order.verify(settings).cutoffForCancel();
+        order.verify(writes).markCancelled(id);
+        order.verify(writes).insertStatusChange(any(UUID.class), eq(id), eq("CONFIRMED"), eq("CANCELLED"), eq(7L),
+                isNull(), eq(now), any(), isNull(), eq(true));
+        order.verify(writes).insertOutbox(any(UUID.class), eq(id), eq("ORDER_CANCELLED"), eq(now));
+        verify(settings, never()).cancellationCutoff();
+    }
+
+    // Ticket 38 U-B4
+    @Test
+    void aGuestCancellationPastTheCutoffOrOfAClosedOrderIsStaleWithNothingWritten() {
+        when(orders.lockGuest(id, 2)).thenReturn(Optional.of(new OrderHistoryViews.Locked("READY_FOR_DELIVERY", 6)),
+                Optional.of(new OrderHistoryViews.Locked("CANCELLED", 7)));
+        when(settings.cutoffForCancel()).thenReturn(Cutoff.READY_FOR_DELIVERY, Cutoff.OUT_FOR_DELIVERY);
+        assertThatThrownBy(() -> service.cancel(access.issue(id, 2))).isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.cancel(access.issue(id, 2))).isInstanceOf(StaleUpdateException.class);
+        verifyNoInteractions(writes);
+    }
+
+    // Ticket 38 U-B4
+    @Test
+    void aGuestCancellationWithoutACurrentGrantIsAuthenticationRequiredWithNothingWritten() {
+        when(orders.lockGuest(id, 1)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.cancel("garbage")).isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.cancel(access.issue(id, 1)))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        verify(orders, times(1)).lockGuest(any(), anyInt());
+        verify(settings, never()).cutoffForCancel();
+        verifyNoInteractions(writes);
+    }
+
     private OrderHistoryViews.OrderDetail detail() {
-        return new OrderHistoryViews.OrderDetail(id, TRACKING, "PLACED", "COD", "2026-12-08T09:41:12.123456Z",
+        return detail("PLACED");
+    }
+
+    private OrderHistoryViews.OrderDetail detail(String status) {
+        return new OrderHistoryViews.OrderDetail(id, TRACKING, status, null, "COD", "2026-12-08T09:41:12.123456Z",
                 List.of(), OrderHistoryViews.Summary.of(new java.math.BigDecimal("24.00"), java.math.BigDecimal.ZERO,
                         new java.math.BigDecimal("17.25"), new java.math.BigDecimal("41.25")),
                 new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "City"));

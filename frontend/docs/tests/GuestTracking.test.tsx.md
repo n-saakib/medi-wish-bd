@@ -18,3 +18,7 @@ Run with `npx vitest run --project unit tests/GuestTracking.test.tsx`.
 ## Ticket 41
 
 Ticket 41 U-F2: the tracker for a tracked Out, Failed and Delivered Order, and none for Returned.
+
+## Ticket 38
+
+Fixtures carry `cancellation` through `optionFor`; the view expects the **Cancel order** action beside **Track another order**, which the end-access tests now find by name.

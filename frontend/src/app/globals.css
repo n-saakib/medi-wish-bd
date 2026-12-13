@@ -434,6 +434,7 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .checkout-alerts .alert a { font-weight: 600; }
 .card-title { font-size: 1.1rem; }
 .choice-text { min-width: 0; overflow-wrap: anywhere; }
+.choice-hint { display: block; }
 .placed-actions { justify-content: center; }
 @media (max-width: 600px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }

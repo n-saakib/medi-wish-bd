@@ -3,6 +3,7 @@ import {
   type ApiClientOptions,
 } from './api';
 import type { QuoteRequestLine } from './cartQuote';
+import { isOrderStatus, type OrderStatus } from './orderStatus';
 import { createSessionClient, csrfToken as sessionCsrfToken, type SessionClient } from './session';
 
 export const trackingNumberPattern = /^MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
@@ -24,7 +25,7 @@ export type PlacementBody = {
   email?: string;
 } & ({ address: CheckoutAddress } | { savedAddressId: string });
 export type OrderSummary = { items: string; saving: string; deliveryFee: string; total: string };
-export type PlacedOrder = { trackingNumber: string; status: 'PLACED'; paymentMethod: 'COD'; placedAt: string; summary: OrderSummary };
+export type PlacedOrder = { trackingNumber: string; status: OrderStatus; paymentMethod: 'COD'; placedAt: string; summary: OrderSummary };
 /**
  * A new Order (`guestPassword` only for a guest; `passwordEmail` true only when a guest may email it, Ticket 32), a replay
  * of the stored one, or a conflict naming the existing one.
@@ -62,14 +63,14 @@ export function projectPlacedOrder(value: unknown, { guest, status }: { guest: b
   if (withPassword && typeof value.passwordEmail !== 'boolean') return undefined;
   const order = value.order;
   if (!isRecord(order) || typeof order.trackingNumber !== 'string' || !trackingNumberPattern.test(order.trackingNumber)
-    || order.status !== 'PLACED' || order.paymentMethod !== 'COD' || !boundedText(order.placedAt, maxTimestampLength)
+    || !isOrderStatus(order.status) || order.paymentMethod !== 'COD' || !boundedText(order.placedAt, maxTimestampLength)
     || Number.isNaN(Date.parse(order.placedAt))) {
     return undefined;
   }
   const summary = projectSummary(order.summary);
   if (!summary) return undefined;
   return {
-    order: { trackingNumber: order.trackingNumber, status: 'PLACED', paymentMethod: 'COD', placedAt: order.placedAt, summary },
+    order: { trackingNumber: order.trackingNumber, status: order.status, paymentMethod: 'COD', placedAt: order.placedAt, summary },
     guestPassword: withPassword ? value.guestPassword as string : null,
     passwordEmail: withPassword && value.passwordEmail === true,
   };

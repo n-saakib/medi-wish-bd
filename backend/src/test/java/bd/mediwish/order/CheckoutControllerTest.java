@@ -48,7 +48,7 @@ class CheckoutControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String BINDING = "AbC_-0123456789abcdefghijklmnopqrstuvwxyzAB";
     private static final PlacementOutcome.OrderSummary ORDER = new PlacementOutcome.OrderSummary("MW-7K3Q-92XD",
-            Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("189.00"), new BigDecimal("6.00"),
+            "PLACED", "COD", Instant.parse("2026-12-06T09:15:30.123456Z"), new BigDecimal("189.00"), new BigDecimal("6.00"),
             new BigDecimal("17.25"), new BigDecimal("206.25"));
     private final UUID owner = UUID.randomUUID();
     private final CheckoutService checkout = mock(CheckoutService.class);
@@ -100,6 +100,18 @@ class CheckoutControllerTest {
         assertThat(account.propertyNames()).containsExactly("order", "replayed");
         assertThat(account.get("order")).isEqualTo(created.get("order"));
         assertThat(json(perform(account(body())), 200, false).get("replayed").booleanValue()).isTrue();
+    }
+
+    // Ticket 38 U-B9 (D18): a replay reports the Order as stored now, not as placed.
+    @Test
+    void aReplayAnswersTheStoredStatusAndPaymentMethod() throws Exception {
+        var cancelled = new PlacementOutcome.OrderSummary(ORDER.trackingNumber(), "CANCELLED", "COD", ORDER.placedAt(),
+                ORDER.items(), ORDER.saving(), ORDER.deliveryFee(), ORDER.total());
+        when(checkout.placeForAccount(eq(owner), any())).thenReturn(PlacementOutcome.replayed(cancelled));
+        JsonNode replay = json(perform(account(body())), 200, false);
+        assertThat(replay.get("replayed").booleanValue()).isTrue();
+        assertThat(replay.get("order").get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(replay.get("order").get("paymentMethod").asString()).isEqualTo("COD");
     }
 
     @Test

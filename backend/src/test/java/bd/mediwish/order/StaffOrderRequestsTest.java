@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * U-B2: the {@code review} key, the approve body and the reject body with its reason rule (D10). Ticket 41 U-B2: the
  * Failed filter, the returned body and the failed body with the reason rule applied to {@code note}. Ticket 42 U-B2: the
  * {@code collection} filter and the collection record and void bodies (C2, C3), whose text forms hold the version only.
+ * Ticket 38 U-B2: the support cancellation body, a version and a reason under the same rule.
  */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -256,6 +257,32 @@ class StaffOrderRequestsTest {
         assertThatThrownBy(() -> StaffOrderRequests.failed(null)).isInstanceOf(InvalidRequestException.class);
         assertThat(new StaffOrderRequests.Failed(3, "secret-note").toString())
                 .isEqualTo("Failed[version=3]").doesNotContain("secret-note");
+    }
+
+    // Ticket 38 U-B2 (D10)
+    @Test
+    void theCancelBodyIsAVersionAndAStrippedReasonOfOneTo500CodeUnits() {
+        assertThat(cancel(3, "  Customer called; duplicate order\n  "))
+                .isEqualTo(new StaffOrderRequests.Reject(3, "Customer called; duplicate order"));
+        assertThat(cancel(0, "r".repeat(500)).reason()).hasSize(500);
+        for (String reason : new String[] {"", "   ", "\n", "r".repeat(501), "a\u0007b", "a\tb", "a\rb",
+                "\uD800 lone"}) {
+            assertThatThrownBy(() -> cancel(0, reason)).as("length " + reason.length())
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        for (String bad : new String[] {"{}", "{\"version\":0}", "{\"reason\":\"x\"}",
+                "{\"version\":0,\"reason\":null}", "{\"version\":0,\"reason\":7}",
+                "{\"version\":0,\"reason\":[\"x\"]}", "{\"version\":-1,\"reason\":\"x\"}",
+                "{\"version\":\"1\",\"reason\":\"x\"}", "{\"version\":0,\"reason\":\"x\",\"byCustomer\":true}",
+                "{\"version\":0,\"note\":\"x\"}", "[]", "null"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.cancel(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.cancel(null)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    private static StaffOrderRequests.Reject cancel(long version, String reason) {
+        return StaffOrderRequests.cancel(JSON.createObjectNode().put("version", version).put("reason", reason));
     }
 
     // Ticket 42 U-B2 (C5)

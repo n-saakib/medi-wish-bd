@@ -62,6 +62,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/shell/StaffHeader.tsx`](../src/shell/StaffHeader.tsx) | [`src/shell/StaffHeader.tsx.md`](src/shell/StaffHeader.tsx.md) |
 | [`src/shell/FailedAttemptDialog.tsx`](../src/shell/FailedAttemptDialog.tsx) | [`src/shell/FailedAttemptDialog.tsx.md`](src/shell/FailedAttemptDialog.tsx.md) |
 | [`src/lib/noteText.ts`](../src/lib/noteText.ts) | [`src/lib/noteText.ts.md`](src/lib/noteText.ts.md) |
+| [`src/lib/orderStatus.ts`](../src/lib/orderStatus.ts) | [`src/lib/orderStatus.ts.md`](src/lib/orderStatus.ts.md) |
 | [`src/shell/Logo.tsx`](../src/shell/Logo.tsx) | [`src/shell/Logo.tsx.md`](src/shell/Logo.tsx.md) |
 | [`src/shell/Icon.tsx`](../src/shell/Icon.tsx) | [`src/shell/Icon.tsx.md`](src/shell/Icon.tsx.md) |
 | [`src/shell/Alert.tsx`](../src/shell/Alert.tsx) | [`src/shell/Alert.tsx.md`](src/shell/Alert.tsx.md) |
@@ -664,6 +665,7 @@ E2E test plan for the optional immediate guest password email (Admin option on `
 | --- | --- |
 | `docs/ticket-32-e2e.md` | [ticket-32-e2e.md](ticket-32-e2e.md) — contract, cases, isolation, cross-story map, commands and verification record |
 | `tests/browser/guestPasswordEmailPages.spec.ts` | [tests/browser/guestPasswordEmailPages.spec.ts](tests/browser/guestPasswordEmailPages.spec.ts.md) — E2E-32-01, 02, 04, 05 |
+| `tests/browser/guestPasswordEmailA11y.spec.ts` | [tests/browser/guestPasswordEmailA11y.spec.ts](tests/browser/guestPasswordEmailA11y.spec.ts.md) — E2E-32-21 keyboard, labels and layouts |
 
 ## Ticket 34 staff Order review acceptance tests
 
@@ -1135,3 +1137,41 @@ Staff see failed customer notifications: the **Failed messages** tab, the follow
 | `tests/customerMessages.test.ts`, `tests/CustomerMessages.test.tsx` | [customerMessages](tests/customerMessages.test.ts.md), [CustomerMessages](tests/CustomerMessages.test.tsx.md) — client and component units |
 | `tests/fixtures/customerMessagesContract.json` | [Contract examples](tests/fixtures/customerMessagesContract.json.md) — events, bounds, read and follow-up examples after Ticket 41 |
 | `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/StaffOrderDetail.test.tsx` | [staffOrders](tests/staffOrders.test.ts.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md) — tab, query and page checks, messages in the detail |
+
+## Ticket 38 cancellation acceptance tests
+
+E2E test plan for customer, guest and staff cancellation under the Admin cutoff (`POST /api/user/me/orders/{id}/cancel`, `POST /api/guest-orders/current/cancel`, `POST /api/staff/orders/{id}/cancel`, `GET`/`PUT /api/admin/settings/cancellation-cutoff`, the Store settings cutoff card). Cases API-38-01–03, E2E-38-01–07, 11–15, 20, 21 and 30, and N-38-01: [ticket-38-e2e.md](ticket-38-e2e.md). Written test-first on 2026-12-13; `orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, their unit tests and E2E-32-04 changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-38-e2e.md` | [ticket-38-e2e.md](ticket-38-e2e.md) — cases, isolation, deviations and verification |
+| `tests/browser/cancellationSupport.ts` | [tests/browser/cancellationSupport.ts](tests/browser/cancellationSupport.ts.md) — contract, copy keys, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/cancellationSupport.test.ts` | [tests/cancellationSupport.test.ts](tests/cancellationSupport.test.ts.md) — helper units (U-T1) |
+| `tests/browser/cancellationApi.spec.ts` | [tests/browser/cancellationApi.spec.ts](tests/browser/cancellationApi.spec.ts.md) — API-38-01–03, Chrome only |
+| `tests/browser/cancellationPages.spec.ts` | [tests/browser/cancellationPages.spec.ts](tests/browser/cancellationPages.spec.ts.md) — E2E-38-01–07 |
+| `tests/browser/cancellationRegression.spec.ts` | [tests/browser/cancellationRegression.spec.ts](tests/browser/cancellationRegression.spec.ts.md) — E2E-38-11–15 |
+| `tests/browser/cancellationSmoke.spec.ts` | [tests/browser/cancellationSmoke.spec.ts](tests/browser/cancellationSmoke.spec.ts.md) — E2E-38-20 smoke |
+| `tests/browser/cancellationA11y.spec.ts` | [tests/browser/cancellationA11y.spec.ts](tests/browser/cancellationA11y.spec.ts.md) — E2E-38-21 accessibility and layout |
+| `tests/browser/cancellationDemo.spec.ts` | [tests/browser/cancellationDemo.spec.ts](tests/browser/cancellationDemo.spec.ts.md) — E2E-38-30 opt-in demonstration |
+| `tests/cancellation.integration.test.ts` | [tests/cancellation.integration.test.ts](tests/cancellation.integration.test.ts.md) — N-38-01 anonymous `401`, Customer `403`, owner-only cancel `404`/`200`/replay `409` |
+| `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
+| `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
+
+## Ticket 38 cancellation implementation
+
+Customer, guest and staff cancellation and the Admin cutoff card (frontend side of plan sections 4 and 10).
+
+| Project file | Documentation |
+| --- | --- |
+| `src/orders/CancelOrder.tsx` | [CancelOrder](src/orders/CancelOrder.tsx.md) — customer and guest cancel control, dialog and outcomes |
+| `src/staffOrders/CancelOrderAction.tsx` | [CancelOrderAction](src/staffOrders/CancelOrderAction.tsx.md) — staff cancel action, reason dialog and outcomes |
+| `src/orders/OrderDetail.tsx`, `src/orders/GuestTracking.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [GuestTracking](src/orders/GuestTracking.tsx.md) — the cancel control in both views |
+| `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx` | [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md), [StaffOrderList](src/staffOrders/StaffOrderList.tsx.md) — Cancel order, History lines, Review chip hidden when Cancelled |
+| `src/admin/StoreSettings.tsx` | [StoreSettings](src/admin/StoreSettings.tsx.md) — Self-service cancellation cutoff card and Change history |
+| `src/lib/orderStatus.ts` | [orderStatus](src/lib/orderStatus.ts.md) — `OrderStatus` and `isOrderStatus`, moved out of `orders.ts` to break the `checkout.ts` import cycle |
+| `src/lib/orders.ts`, `src/lib/guestTracking.ts`, `src/lib/staffOrders.ts`, `src/lib/storeSettings.ts`, `src/lib/checkout.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [guestTracking](src/lib/guestTracking.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [storeSettings](src/lib/storeSettings.ts.md), [checkout](src/lib/checkout.ts.md), [customerMessages](src/lib/customerMessages.ts.md) — API clients and projections |
+| `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) — `orders.cancel`, `staffOrders.cancelOrder`, `storeSettings.cutoff`, `.choice-hint` |
+| `tests/CancelOrder.test.tsx` | [CancelOrder](tests/CancelOrder.test.tsx.md) — customer and guest cancel units |
+| `tests/orders.test.ts`, `tests/guestTracking.test.ts`, `tests/staffOrders.test.ts`, `tests/storeSettings.test.ts`, `tests/checkout.test.ts` | [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [storeSettings](tests/storeSettings.test.ts.md), [checkout](tests/checkout.test.ts.md) — client units |
+| `tests/StoreSettings.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/OrderDetail.test.tsx`, `tests/GuestTracking.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/ManualReviewSection.test.tsx` | [StoreSettings](tests/StoreSettings.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [OrderDetail](tests/OrderDetail.test.tsx.md), [GuestTracking](tests/GuestTracking.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) — component units |
+| `tests/customerMessages.test.ts`, `tests/notificationFailuresSupport.test.ts`, `tests/browser/notificationFailuresSupport.ts`, `tests/fakeApi.ts`, `tests/fixtures/customerMessagesContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationFailuresSupport.test.ts.md), [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [fakeApi](tests/fakeApi.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) — `ORDER_CANCELLED` and `byCustomer` fixtures |

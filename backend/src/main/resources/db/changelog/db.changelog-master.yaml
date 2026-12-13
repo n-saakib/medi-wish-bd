@@ -1241,3 +1241,40 @@ databaseChangeLog:
                 CONSTRAINT uk_cod_collections_version UNIQUE (order_id, order_version)
               );
               CREATE UNIQUE INDEX uk_cod_collections_active ON cod_collections (order_id) WHERE voided_at IS NULL;
+  - changeSet:
+      id: 038-cancel-policy
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE store_settings ADD COLUMN cancellation_cutoff VARCHAR(24) NOT NULL DEFAULT 'READY_FOR_DELIVERY';
+              ALTER TABLE store_settings ADD CONSTRAINT ck_store_settings_cancellation_cutoff
+                CHECK (cancellation_cutoff IN ('CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'));
+              CREATE TABLE cancellation_cutoff_changes (
+                id UUID PRIMARY KEY,
+                old_cutoff VARCHAR(24) NOT NULL,
+                new_cutoff VARCHAR(24) NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                occurred_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                CONSTRAINT ck_cancellation_cutoff_changes_old
+                  CHECK (old_cutoff IN ('CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')),
+                CONSTRAINT ck_cancellation_cutoff_changes_new
+                  CHECK (new_cutoff IN ('CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')),
+                CONSTRAINT ck_cancellation_cutoff_changes_differ CHECK (old_cutoff <> new_cutoff)
+              );
+              CREATE INDEX ix_cancellation_cutoff_changes_occurred ON cancellation_cutoff_changes (occurred_at DESC, id DESC);
+              ALTER TABLE order_status_changes ADD COLUMN by_customer BOOLEAN NOT NULL DEFAULT FALSE;
+              ALTER TABLE order_status_changes ADD CONSTRAINT ck_order_status_changes_by_customer
+                CHECK (NOT by_customer OR (to_status = 'CANCELLED' AND actor_user_id IS NULL));
+              ALTER TABLE order_status_changes DROP CONSTRAINT ck_order_status_changes_note;
+              ALTER TABLE order_status_changes ADD CONSTRAINT ck_order_status_changes_note CHECK (
+                (note IS NULL OR btrim(note) <> '')
+                AND (to_status <> 'FAILED_DELIVERY' OR note IS NOT NULL)
+                AND (note IS NULL OR to_status IN ('FAILED_DELIVERY', 'CANCELLED'))
+                AND (NOT by_customer OR note IS NULL));
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED',
+                'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
+                'ORDER_RETURNED', 'ORDER_CANCELLED'));

@@ -30,3 +30,7 @@ No "Forgot password?" link and no "or reset your password" in the limit copy (Ti
 ## Ticket 37
 
 A rejected tracked Order shows only **Cancelled** through `OrderSnapshot`; no reason or review is shown (OQ4).
+
+## Ticket 38
+
+The tracked-Order view shows the same [`CancelOrder`](CancelOrder.tsx.md) control (its `action` in the snapshot header, its notices below it): it sends `cancelTrackedOrder` with the guest CSRF token, reloads with `loadTrackedOrder`, and a `401` returns the view to the track form.

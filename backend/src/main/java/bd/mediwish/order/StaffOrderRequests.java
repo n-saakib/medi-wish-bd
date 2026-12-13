@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * filter and the ready and assignment body; Ticket 41 the {@code FAILED_DELIVERY} filter, the retry body (as ready), the
  * returned body (as confirm) and the failed-attempt body, whose note follows the rejection reason rule ({@link #note});
  * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
- * Ticket 52 the {@code messages=FAILED} filter.
+ * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body.
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
@@ -139,6 +139,11 @@ final class StaffOrderRequests {
         if (body == null || !body.isObject() || !REJECT_KEYS.equals(Set.copyOf(body.propertyNames())))
             throw new InvalidRequestException();
         return new Reject(version(body.get("version")), note(body.get("reason")));
+    }
+
+    /** Ticket 38 D10: the support cancellation body follows the reject rule ({@link #reject}). */
+    static Reject cancel(JsonNode body) {
+        return reject(body);
     }
 
     /**

@@ -9,3 +9,5 @@ Ticket 42 U-F3 jsdom tests of [`CollectionSection`](../src/staffOrders/Collectio
 - `PaymentDetails`: not collected figures and chip, the active entry line and note, shortfall and excess rows, Earlier records lines, a deleted user shown as Staff, and `locked` hiding **Void collection**.
 
 After the merge with Ticket 52, `mount` answers the page's customer-messages read with an Order without messages and keeps it out of `requests`, as `DispatchSection.test.tsx` does.
+
+After the merge with Ticket 38, the `event` history fixture carries `byCustomer: false`, which the staff detail projection now requires.

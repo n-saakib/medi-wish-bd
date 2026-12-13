@@ -7,7 +7,7 @@ Source: [`../../tests/checkoutSupport.test.ts`](../../tests/checkoutSupport.test
 - `illustrativeDeliveryFee` is `17.25`; `trackingNumberPattern` and `guestPasswordPattern` accept only upper-case Crockford Base32 of the fixed shape.
 - `secretForms` lists the displayed, canonical and lower-cased forms without duplicates; `containmentPattern` escapes `_` and `%` and refuses non-token values.
 - `moneyPlus` and `checkoutTotal` add exactly in paisa and refuse non-canonical amounts.
-- `expectPlacementBody` accepts a guest `201` with a password, a replay without one and an account `201`; it refuses a password on a replay or an account answer, a missing guest password, a wrong fee, a wrong Total and an extra key.
+- `expectPlacementBody` accepts a guest `201` with a password, a replay without one and an account `201`; it refuses a password on a replay or an account answer, a missing guest password, a wrong fee, a wrong Total and an extra key; it expects `PLACED` on a `201` and the given stored status on a replay (Ticket 38 D18).
 - `parseStoredPlacement` returns the stored value and never echoes a malformed one; `orderScopeSql` checks placement ids, Tracking Numbers and usernames before they reach SQL.
 - The request matchers check method and exact path on the API origin; `amountAfter` reads Summary amounts after their labels; the copy templates fill as plan §7.2–7.3 states.
 

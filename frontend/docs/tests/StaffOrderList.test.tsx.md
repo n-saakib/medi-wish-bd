@@ -23,3 +23,6 @@ The tab row is Placed, Review, Confirmed, Ready, Failed delivery, Failed message
 ## Ticket 42
 
 U-F4: the tab order ends `Failed delivery, Cash to record, Failed messages, All` (the Failed delivery test now checks the last four tabs); the Cash to record tab requests `?collection=DUE&page=0`, shows its caption and Delivered rows, shows the empty text, and refuses an item that is not Delivered.
+## Ticket 38
+
+Adds the check that a Cancelled Order with a pending review shows no Review pending chip (D16).

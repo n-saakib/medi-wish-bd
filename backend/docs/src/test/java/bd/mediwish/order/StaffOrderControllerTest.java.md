@@ -15,3 +15,4 @@ Ticket 41 (U-B6): the detail JSON history carries `"note": null`; `retryReturned
 Ticket 52: the queue stubs and verifications gain the `failedMessages` argument (`false`); no other change.
 
 Ticket 42 U-B5: queue stubs gain `collectionDue`; the detail JSON carries the widened `payment`; the `collection=DUE` queue, record and void answer the detail; bad queries and bodies are `400` before the service without echoing amounts, notes or reasons; `text/plain` is `415`; refusals are `409` and `404` envelopes.
+Ticket 38: the staff detail contract string carries `byCustomer` on each history entry.

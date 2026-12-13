@@ -149,7 +149,7 @@ class ManualReviewMigrationIT {
             insertChange(db, order, 12, "'PLACED'", "'CONFIRMED'", "NULL");
             insertOutbox(db, order, "'ORDER_REJECTED'");
             failure(db, () -> insertOutbox(db, order, "'ORDER_REJECTED'"), "23505", "uk_outbox_events_order");
-            failure(db, () -> insertOutbox(db, order, "'ORDER_CANCELLED'"), "23514", "ck_outbox_events_type");
+            failure(db, () -> insertOutbox(db, order, "'ORDER_SHIPPED'"), "23514", "ck_outbox_events_type");
 
             db.update("WITH roles AS (DELETE FROM user_roles WHERE user_id = ?) DELETE FROM users WHERE id = ?", actor,
                     actor);
@@ -179,7 +179,7 @@ class ManualReviewMigrationIT {
         for (String table : List.of("order_lines", "outbox_events", "users")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
-        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note')::text FROM order_status_changes r ORDER BY 1",
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'note' - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
                 r -> "order_status_changes|" + r.getString(1)));
         if (db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
                 + "AND table_name = 'order_reviews'", Long.class, db.schema()) > 0) {

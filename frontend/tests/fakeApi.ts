@@ -262,6 +262,11 @@ export function accountCartRoutes(options: { lines?: FakeAccountLine[]; catalog?
 export function apiErrorResponse(status: number, code: string): Response {
   return errorBody(status, code);
 }
+/** The `cancellation` a customer projection carries for `status` under the default cutoff (Ticket 38 plan section 5). */
+export function optionFor(status: string): 'SELF_SERVICE' | 'SUPPORT' | 'NONE' {
+  if (status === 'PLACED' || status === 'CONFIRMED') return 'SELF_SERVICE';
+  return status === 'READY_FOR_DELIVERY' || status === 'OUT_FOR_DELIVERY' || status === 'FAILED_DELIVERY' ? 'SUPPORT' : 'NONE';
+}
 /** One entry of the staff detail's `payment.collections` (Ticket 42 C4); the void fields are null while it is active. */
 export type StaffCollectionBody = {
   amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
@@ -274,6 +279,7 @@ export function orderDetailBody(index: number) {
     id: `0a1b2c3d-4e5f-4a6b-8c7d-${String(index).padStart(12, '0')}`,
     trackingNumber: `MW-TEST-${digits}`,
     status: 'PLACED',
+    cancellation: 'SELF_SERVICE',
     paymentMethod: 'COD',
     placedAt: '2026-12-06T09:15:30.123456Z',
     lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
@@ -312,7 +318,7 @@ export function staffOrderBody(index: number) {
       collected: '0.00', excess: '0.00', collections: [] as StaffCollectionBody[] }, placedAt,
     lines: [{ name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
       unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
-    summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null, note: null as string | null }],
+    summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null, note: null as string | null, byCustomer: false }],
     reviews: [] as { decision: string; contentsRevision: number; at: string; actor: string | null; reason: string | null }[],
     deliveryPerson: null as { username: string; eligible: boolean } | null,
     assignments: [] as { deliveryPerson: string | null; at: string; actor: string | null }[],

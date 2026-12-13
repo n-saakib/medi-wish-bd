@@ -16,3 +16,7 @@ The staff client for one Order's customer messages (Ticket 52 plan 4.2). The ser
 Errors are the bounded `ApiError` of the shared client.
 
 Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test.ts.md).
+
+## Ticket 38
+
+`knownEvents` gains `ORDER_CANCELLED` (eight events), as the shared contract fixture does; the staff Order's Customer messages section labels it from `customerMessages.events.ORDER_CANCELLED` and follow-ups may name it.

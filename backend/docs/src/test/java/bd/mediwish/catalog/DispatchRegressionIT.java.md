@@ -10,4 +10,4 @@ Ticket 40 IT-40-04 (tags `integration`, `regression`; R1; K5, K6, K7; AC2, AC3):
 - **d Catalog flag off (@cross-14-40).** Turning the Product's `requireValidation` off after Ready does not open the gate; the review stays `PENDING`.
 - **e, f Closure-requested or promoted assignee.** Pickup is `404`; the assignee is shown ineligible; reassignment works.
 
-The cutoff-setting row of the regression matrix is Ticket 38's.
+**g No cutoff value opens the gate (Ticket 38 IT-38-04g, K16; @cross-38-40).** `noCutoffValueOpensTheDispatchGate` uses the catalog-flag fixture: for each of the three cancellation cutoffs set through the Admin route, `pickupAllowed` stays false and pickup `409` with nothing written; the default `READY_FOR_DELIVERY` is asserted first and restored in `finally`; approval of the current revision then lets pickup succeed.
