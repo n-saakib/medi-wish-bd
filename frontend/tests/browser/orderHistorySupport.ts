@@ -78,7 +78,7 @@ export const orderHistoryCopy = {
 
 export const historyPageKeys = ['items', 'page', 'size', 'totalItems'];
 export const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNumber'];
-export const orderDetailKeys = ['delivery', 'id', 'lines', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber'];
+export const orderDetailKeys = ['delivery', 'id', 'lines', 'payment', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber'];
 export const detailLineKeys = ['lineTotal', 'name', 'quantity', 'saleUnit', 'unitPrice'];
 export const detailSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
 export const detailDeliveryKeys = ['addressLine', 'city', 'mobile', 'recipientName'];

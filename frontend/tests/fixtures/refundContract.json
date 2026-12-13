@@ -1,0 +1,120 @@
+{
+  "submitBody": { "reason": "Box arrived damaged" },
+  "reviewBodies": {
+    "approve": { "version": 7, "outcome": "APPROVE", "amount": "200.00", "reason": "Damaged item confirmed by photo" },
+    "reject": { "version": 7, "outcome": "REJECT", "reason": "Seal intact on delivery photo" }
+  },
+  "queueQuery": "?refund=PENDING&page=0",
+  "customerPayments": {
+    "unpaid": { "paid": null, "canRequestRefund": false, "refund": null },
+    "paidCanRequest": { "paid": "1040.00", "canRequestRefund": true, "refund": null },
+    "requested": {
+      "paid": "1040.00", "canRequestRefund": false,
+      "refund": {
+        "state": "REQUESTED", "amount": null, "reason": "Box arrived damaged", "decisionReason": null,
+        "requestedAt": "2026-12-14T04:10:00Z", "earlierRejectionReason": null
+      }
+    },
+    "approved": {
+      "paid": "1040.00", "canRequestRefund": false,
+      "refund": {
+        "state": "APPROVED", "amount": "200.00", "reason": "Box arrived damaged", "decisionReason": null,
+        "requestedAt": "2026-12-14T04:10:00Z", "earlierRejectionReason": null
+      }
+    },
+    "rejected": {
+      "paid": "1040.00", "canRequestRefund": false,
+      "refund": {
+        "state": "REJECTED", "amount": null, "reason": "Box arrived damaged", "decisionReason": "Seal intact on delivery photo",
+        "requestedAt": "2026-12-14T04:10:00Z", "earlierRejectionReason": null
+      }
+    },
+    "rejectedCanRetry": {
+      "paid": "1040.00", "canRequestRefund": true,
+      "refund": {
+        "state": "REJECTED", "amount": null, "reason": "Box arrived damaged", "decisionReason": "Seal intact on delivery photo",
+        "requestedAt": "2026-12-14T04:10:00Z", "earlierRejectionReason": null
+      }
+    },
+    "excessAfterRejection": {
+      "paid": "1100.00", "canRequestRefund": false,
+      "refund": {
+        "state": "REQUESTED", "amount": null, "reason": null, "decisionReason": null,
+        "requestedAt": "2026-12-14T04:20:00Z", "earlierRejectionReason": "Seal intact on delivery photo"
+      }
+    },
+    "voidedRequested": {
+      "paid": null, "canRequestRefund": false,
+      "refund": {
+        "state": "REQUESTED", "amount": null, "reason": "Box arrived damaged", "decisionReason": null,
+        "requestedAt": "2026-12-14T04:10:00Z", "earlierRejectionReason": null
+      }
+    },
+    "voidedRejected": {
+      "paid": null, "canRequestRefund": false,
+      "refund": {
+        "state": "REJECTED", "amount": null, "reason": "Box arrived damaged", "decisionReason": "Seal intact on delivery photo",
+        "requestedAt": "2026-12-14T04:10:00Z", "earlierRejectionReason": null
+      }
+    }
+  },
+  "staffPayments": {
+    "pendingExcess": {
+      "method": "COD", "state": "COLLECTED", "payable": "1040.00", "collected": "1100.00", "excess": "60.00",
+      "collections": [
+        {
+          "amount": "1100.00", "collectedAt": "2026-12-14T03:00:00Z", "recordedAt": "2026-12-14T03:05:00.000001Z",
+          "actor": "moderator.m", "note": null, "voidedAt": null, "voidedBy": null, "voidReason": null
+        }
+      ],
+      "refunded": "0.00", "openRefund": "60.00", "refundable": "1040.00", "minApproval": "0.01", "ownOrder": false,
+      "refunds": [
+        {
+          "id": "6d1f4c52-2a0b-4a1e-8f55-0f5a1b7c9e01", "source": "COLLECTION_EXCESS", "state": "PENDING_REVIEW",
+          "requestedAmount": "60.00", "customerReason": null, "requestedAt": "2026-12-14T03:05:00.000001Z",
+          "approvedAmount": null, "decisionReason": null, "decidedBy": null, "decidedAt": null
+        }
+      ]
+    },
+    "pendingCustomerWithExcess": {
+      "method": "COD", "state": "COLLECTED", "payable": "1040.00", "collected": "1100.00", "excess": "60.00",
+      "collections": [
+        {
+          "amount": "1100.00", "collectedAt": "2026-12-14T03:00:00Z", "recordedAt": "2026-12-14T03:05:00.000001Z",
+          "actor": "moderator.m", "note": null, "voidedAt": null, "voidedBy": null, "voidReason": null
+        }
+      ],
+      "refunded": "0.00", "openRefund": "1100.00", "refundable": "0.00", "minApproval": "60.00", "ownOrder": false,
+      "refunds": [
+        {
+          "id": "0a5b9c7e-3d44-4f10-9b62-7c1d2e3f4a02", "source": "CUSTOMER", "state": "PENDING_REVIEW",
+          "requestedAmount": "1100.00", "customerReason": "Box arrived damaged", "requestedAt": "2026-12-14T04:10:00Z",
+          "approvedAmount": null, "decisionReason": null, "decidedBy": null, "decidedAt": null
+        }
+      ]
+    },
+    "approvedThenWithdrawn": {
+      "method": "COD", "state": "COLLECTED", "payable": "1040.00", "collected": "1040.00", "excess": "0.00",
+      "collections": [
+        {
+          "amount": "1040.00", "collectedAt": "2026-12-14T03:00:00Z", "recordedAt": "2026-12-14T03:05:00.000001Z",
+          "actor": "moderator.m", "note": null, "voidedAt": null, "voidedBy": null, "voidReason": null
+        }
+      ],
+      "refunded": "0.00", "openRefund": "200.00", "refundable": "840.00", "minApproval": null, "ownOrder": true,
+      "refunds": [
+        {
+          "id": "1b6c0d8f-4e55-4a21-8c73-8d2e3f4a5b03", "source": "COLLECTION_EXCESS", "state": "WITHDRAWN",
+          "requestedAmount": "60.00", "customerReason": null, "requestedAt": "2026-12-14T02:00:00.000001Z",
+          "approvedAmount": null, "decisionReason": null, "decidedBy": "admin.x", "decidedAt": "2026-12-14T02:30:00.000001Z"
+        },
+        {
+          "id": "2c7d1e90-5f66-4b32-9d84-9e3f4a5b6c04", "source": "CUSTOMER", "state": "APPROVED",
+          "requestedAmount": "1040.00", "customerReason": "Box arrived damaged", "requestedAt": "2026-12-14T04:10:00Z",
+          "approvedAmount": "200.00", "decisionReason": "Damaged item confirmed by photo", "decidedBy": "moderator.m",
+          "decidedAt": "2026-12-14T04:40:00Z"
+        }
+      ]
+    }
+  }
+}

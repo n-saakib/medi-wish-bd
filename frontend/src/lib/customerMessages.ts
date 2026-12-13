@@ -30,12 +30,14 @@ type Session = Pick<SessionClient, 'authenticatedFetch'>;
  */
 export const knownEvents = [
   'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED',
-  'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED',
+  'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
 ] as const;
 /**
  * The most messages one Order can hold within Ticket 41's 200-entry History bound (plan 4.2 "Bounds"): placed,
- * 99 Out for delivery and 98 Delivery failed events with SMS and EMAIL each, plus the EMAIL-only confirmation. A larger
- * answer is a load error, as the staff detail already fails to load such an Order.
+ * 99 Out for delivery and 98 Delivery failed events with SMS and EMAIL each, plus the EMAIL-only confirmation. The bound
+ * covers History-driven events only: Ticket 35's refund events are no History entries, so an Order near the 200-entry
+ * ceiling with refund events can exceed it, and the view is then refused as a load error, as the staff detail already
+ * fails to load such an Order.
  */
 export const maxCustomerMessages = 397;
 /** The highest occurrence: one History entry per repeated event, so never more than 200 within that bound. */

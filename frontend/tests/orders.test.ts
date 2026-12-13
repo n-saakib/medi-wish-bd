@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
   isOrderId, loadOrderDetail, loadOrderPage, orderStatusChipClass, progressSteps, projectOrderDetail, projectOrderPage,
-  projectTrackedOrder, type OrderStatus,
+  projectTrackedOrder, requestRefund, type OrderStatus,
 } from '../src/lib/orders';
 import { apiErrorResponse, apiRoutes, orderDetailBody, orderRoutes } from './fakeApi';
 
@@ -220,5 +220,95 @@ describe('tracked Order projection (Ticket 30 U-F1)', () => {
     ['bad money', { ...tracked, summary: { ...tracked.summary, total: '71.2' } }],
   ])('refuses %s', (_, body) => {
     expect(projectTrackedOrder(body)).toBeUndefined();
+  });
+});
+
+describe('Customer payment and refund request (Ticket 35 U-F1)', () => {
+  const refund = (over: Record<string, unknown> = {}) => ({ state: 'REQUESTED', amount: null, reason: 'Box arrived damaged',
+    decisionReason: null, requestedAt: '2026-12-14T04:10:00Z', earlierRejectionReason: null, ...over });
+  const payment = (over: Record<string, unknown> = {}) => ({ paid: '1040.00', canRequestRefund: false, refund: refund(), ...over });
+  const withPayment = (value: unknown) => ({ ...detail, payment: value });
+
+  it('reads an unpaid Order, a paid one that may ask, and every request state', () => {
+    expect(projectOrderDetail(detail)?.payment).toEqual({ paid: null, canRequestRefund: false, refund: null });
+    expect(projectOrderDetail(withPayment(payment({ canRequestRefund: true, refund: null })))?.payment.canRequestRefund).toBe(true);
+    expect(projectOrderDetail(withPayment(payment()))?.payment.refund?.state).toBe('REQUESTED');
+    expect(projectOrderDetail(withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '200.00' }) })))?.payment.refund)
+      .toMatchObject({ state: 'APPROVED', amount: '200.00' });
+    const rejected = refund({ state: 'REJECTED', decisionReason: 'Seal intact.' });
+    expect(projectOrderDetail(withPayment(payment({ refund: rejected, canRequestRefund: true })))?.payment.refund?.decisionReason)
+      .toBe('Seal intact.');
+  });
+
+  it('reads the two paid null shapes of a request that outlived a void, and the earlier rejection of an excess request', () => {
+    expect(projectOrderDetail(withPayment(payment({ paid: null })))?.payment).toMatchObject({ paid: null });
+    expect(projectOrderDetail(withPayment(payment({ paid: null, refund: refund({ state: 'REJECTED', decisionReason: 'No.' }) })))?.payment.paid)
+      .toBeNull();
+    const excess = refund({ reason: null, earlierRejectionReason: 'Seal intact.' });
+    expect(projectOrderDetail(withPayment(payment({ refund: excess })))?.payment.refund?.earlierRejectionReason).toBe('Seal intact.');
+  });
+
+  it.each([
+    ['no payment', () => without(detail, 'payment')],
+    ['an extra payment key', () => withPayment({ ...payment(), reference: 'x' })],
+    ['a payment without canRequestRefund', () => withPayment(without(payment(), 'canRequestRefund'))],
+    ['a non-boolean canRequestRefund', () => withPayment(payment({ canRequestRefund: 'true' }))],
+    ['bad money in paid', () => withPayment(payment({ paid: '1040' }))],
+    ['a request with an extra key', () => withPayment(payment({ refund: { ...refund(), actor: 'x' } }))],
+    ['a request without earlierRejectionReason', () => withPayment(payment({ refund: without(refund(), 'earlierRejectionReason') }))],
+    ['an unknown state', () => withPayment(payment({ refund: refund({ state: 'PENDING_REVIEW' }) }))],
+    ['canRequestRefund while unpaid', () => withPayment(payment({ paid: null, canRequestRefund: true, refund: null }))],
+    ['canRequestRefund over a pending request', () => withPayment(payment({ canRequestRefund: true }))],
+    ['canRequestRefund over an approved request', () => withPayment(payment({ canRequestRefund: true,
+      refund: refund({ state: 'APPROVED', amount: '200.00' }) }))],
+    ['an approved request without an amount', () => withPayment(payment({ refund: refund({ state: 'APPROVED' }) }))],
+    ['an amount on a requested one', () => withPayment(payment({ refund: refund({ amount: '200.00' }) }))],
+    ['an approved amount above paid', () => withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '1040.01' }) }))],
+    ['an approved request while unpaid', () => withPayment(payment({ paid: null, refund: refund({ state: 'APPROVED', amount: '1.00' }) }))],
+    ['a rejection without a decision reason', () => withPayment(payment({ refund: refund({ state: 'REJECTED' }) }))],
+    ['a decision reason on a requested one', () => withPayment(payment({ refund: refund({ decisionReason: 'No.' }) }))],
+    ['an earlier rejection on a rejected request', () => withPayment(payment({ refund: refund({ state: 'REJECTED', decisionReason: 'No.',
+      reason: null, earlierRejectionReason: 'Before.' }) }))],
+    ['an earlier rejection beside a reason', () => withPayment(payment({ refund: refund({ earlierRejectionReason: 'Before.' }) }))],
+    ['a 501-unit reason', () => withPayment(payment({ refund: refund({ reason: 'n'.repeat(501) }) }))],
+    ['a reason with a tab', () => withPayment(payment({ refund: refund({ reason: 'a\tb' }) }))],
+    ['an unreadable instant', () => withPayment(payment({ refund: refund({ requestedAt: 'yesterday' }) }))],
+  ])('refuses a detail and a tracked Order with %s', (_, build) => {
+    const body = build();
+    expect(projectOrderDetail(body)).toBeUndefined();
+    expect(projectTrackedOrder(without(body, 'id'))).toBeUndefined();
+  });
+
+  it('keeps the key order of the payment and of a request', () => {
+    const read = projectOrderDetail(withPayment(payment()));
+    expect(Object.keys(read?.payment ?? {})).toEqual(['paid', 'canRequestRefund', 'refund']);
+    expect(Object.keys(read?.payment.refund ?? {}))
+      .toEqual(['state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason']);
+  });
+
+  it('posts exactly {"reason"} to the Order, reads the 64 KiB-bounded answer and never retries a refusal', async () => {
+    const answer = withPayment(payment());
+    const client = session({ [`/api/user/me/orders/${detail.id}/refund-request`]: () => Response.json(answer) });
+    await expect(requestRefund(client, detail.id, 'Box arrived damaged')).resolves.toEqual(answer);
+    const [request] = client.api.requests;
+    expect(request.method).toBe('POST');
+    expect(new URL(request.url).pathname).toBe(`/api/user/me/orders/${detail.id}/refund-request`);
+    await expect(request.text()).resolves.toBe('{"reason":"Box arrived damaged"}');
+    for (const [status, code] of [[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [400, 'INVALID_REQUEST'], [403, 'ACCESS_DENIED']] as const) {
+      const refused = session({ [`/api/user/me/orders/${detail.id}/refund-request`]: () => apiErrorResponse(status, code) });
+      await expect(requestRefund(refused, detail.id, 'x')).rejects.toMatchObject({ code, status });
+      expect(refused.api.requests).toHaveLength(1);
+    }
+  });
+
+  it('refuses an answer for another Order, an unreadable one and one over 64 KiB', async () => {
+    const route = (body: () => Response) => session({ [`/api/user/me/orders/${detail.id}/refund-request`]: body });
+    const other = route(() => Response.json({ ...withPayment(payment()), id: '00000000-0000-4000-8000-000000000001' }));
+    await expect(requestRefund(other, detail.id, 'x')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    const bad = route(() => Response.json(withPayment(payment({ paid: 'x' }))));
+    await expect(requestRefund(bad, detail.id, 'x')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    const large = route(() => new Response(JSON.stringify({ ...withPayment(payment()), padding: 'x'.repeat(70 * 1024) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    await expect(requestRefund(large, detail.id, 'x')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 });

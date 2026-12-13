@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
+  endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber, requestTrackedRefund,
 } from '../src/lib/guestTracking';
 import { apiErrorResponse, apiRoutes, orderDetailBody } from './fakeApi';
 
@@ -111,3 +111,48 @@ describe('guest tracking input shape (U-F2, plan D7)', () => {
     }
   });
 });
+
+describe('guest refund request (Ticket 35 U-F1)', () => {
+  const paid = { paid: '71.25', canRequestRefund: false, refund: {
+    state: 'REQUESTED', amount: null, reason: 'Box arrived damaged', decisionReason: null, requestedAt: '2026-12-14T04:10:00Z',
+    earlierRejectionReason: null } };
+  const answer = { ...tracked, payment: paid };
+
+  it('posts exactly {"reason"} with the CSRF header and credentials, and no Authorization', async () => {
+    const { api, options: client } = options({ '/api/guest-orders/current/refund-request': () => Response.json(answer) });
+    await expect(requestTrackedRefund('csrf-token', 'Box arrived damaged', client)).resolves.toEqual({ kind: 'found', order: answer });
+    const [request] = api.requests;
+    expect(request.method).toBe('POST');
+    expect(request.credentials).toBe('include');
+    expect(request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    expect(request.headers.get('Content-Type')).toBe('application/json');
+    expect(request.headers.has('Authorization')).toBe(false);
+    await expect(request.text()).resolves.toBe('{"reason":"Box arrived damaged"}');
+  });
+
+  it('reads a 401 as noAccess, and sends nothing again', async () => {
+    const { api, options: client } = options({ '/api/guest-orders/current/refund-request': () => apiErrorResponse(401, 'AUTHENTICATION_REQUIRED') });
+    await expect(requestTrackedRefund('csrf', 'x', client)).resolves.toEqual({ kind: 'noAccess' });
+    expect(api.requests).toHaveLength(1);
+  });
+
+  it.each([
+    ['a 409', () => apiErrorResponse(409, 'STALE_UPDATE'), { code: 'STALE_UPDATE', status: 409 }],
+    ['a 400', () => apiErrorResponse(400, 'INVALID_REQUEST'), { code: 'INVALID_REQUEST', status: 400 }],
+    ['a 403', () => apiErrorResponse(403, 'ACCESS_DENIED'), { code: 'ACCESS_DENIED', status: 403 }],
+    ['a network failure', () => { throw new TypeError('offline'); }, { code: 'REQUEST_FAILED', status: 0 }],
+    ['an answer with another shape', () => Response.json({ ...answer, payment: { ...paid, extra: 1 } }), { code: 'INVALID_RESPONSE', status: 200 }],
+    ['an answer without a payment', () => Response.json(tracked_without_payment()), { code: 'INVALID_RESPONSE', status: 200 }],
+    ['an inconsistent payment', () => Response.json({ ...answer, payment: { ...paid, canRequestRefund: true } }), { code: 'INVALID_RESPONSE', status: 200 }],
+    ['an answer over 64 KiB', () => new Response(JSON.stringify({ ...answer, padding: 'x'.repeat(70 * 1024) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }), { code: 'INVALID_RESPONSE', status: 200 }],
+  ])('throws the bounded error for %s and never retries', async (_, route, error) => {
+    const { api, options: client } = options({ '/api/guest-orders/current/refund-request': route });
+    await expect(requestTrackedRefund('csrf', 'x', client)).rejects.toMatchObject(error);
+    expect(api.requests).toHaveLength(1);
+  });
+});
+
+function tracked_without_payment() {
+  return Object.fromEntries(Object.entries(tracked).filter(([key]) => key !== 'payment'));
+}
