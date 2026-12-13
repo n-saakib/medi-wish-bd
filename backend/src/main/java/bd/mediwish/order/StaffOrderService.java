@@ -324,9 +324,8 @@ class StaffOrderService {
         long next = review.version() + 1;
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         if (review.outcome() == StaffOrderRequests.Outcome.APPROVE) {
-            boolean opened = RefundRules.CUSTOMER.equals(pending.source()) && excess.signum() > 0
-                    && refunds.excessOpenedForActive(orderId);
-            BigDecimal floor = RefundRules.floor(pending.source(), excess, opened);
+            BigDecimal floor = RefundRules.floor(pending.source(), excess,
+                    () -> refunds.excessOpenedForActive(orderId));
             BigDecimal cap = RefundRules.outstanding(active, RefundRules.NO_COMPLETED_REFUNDS);
             if (!RefundRules.approvable(review.amount(), floor, cap)) throw new InvalidRequestException();
             refunds.approve(pending.id(), review.amount(), review.reason(), actorId, now, next);

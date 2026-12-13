@@ -93,11 +93,8 @@ final class StaffOrderViews {
                     new BigDecimal(RefundRules.PENDING.equals(open.state()) ? open.requestedAmount()
                             : open.approvedAmount()));
             String minApproval = null;
-            if (open != null && RefundRules.PENDING.equals(open.state())) {
-                boolean opened = RefundRules.CUSTOMER.equals(open.source()) && figures.excess().signum() > 0
-                        && excessOpened.getAsBoolean();
-                minApproval = money(RefundRules.floor(open.source(), figures.excess(), opened));
-            }
+            if (open != null && RefundRules.PENDING.equals(open.state()))
+                minApproval = money(RefundRules.floor(open.source(), figures.excess(), excessOpened));
             return new Payment(method, figures.state(), money(payable), money(figures.collected()),
                     money(figures.excess()), List.copyOf(collections), money(balance.refunded()),
                     money(balance.openRefund()), money(balance.refundable()), minApproval, ownOrder,

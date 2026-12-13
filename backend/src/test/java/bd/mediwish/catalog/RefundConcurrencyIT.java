@@ -31,7 +31,7 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 35 IT-35-02 (I1; AC2, AC3; implementation plan section 7) on real PostgreSQL with a 15-connection pool:
+ * Ticket 35 IT-35-02 (I1; AC2, AC3; implementation plan section 7) on real PostgreSQL with the 4-connection application pool:
  * repeated and concurrent submits through the account and guest routes give one request, one version bump and one
  * {@code REFUND_REQUESTED} row; two reviewers give one decision; submit, review and the Ticket 42 void serialize on
  * the Order row lock with the stale loser answered {@code 409}. Races are ordered with an Order-row blocker on a

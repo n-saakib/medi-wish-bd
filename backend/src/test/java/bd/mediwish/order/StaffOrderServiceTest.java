@@ -842,6 +842,13 @@ class StaffOrderServiceTest {
         order.verify(orders).header(id);
         verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
 
+        // Once an excess request was opened for the active collection, the floor of a customer request is 0.01.
+        clearInvocations(refunds, orders);
+        when(refunds.excessOpenedForActive(id)).thenReturn(true);
+        service.reviewRefund(id, approve(4, "0.01"), actor);
+        verify(refunds).approve(requestId, new BigDecimal("0.01"), "Reason", actor, STORED, 5L);
+        verify(orders).bumpVersion(id);
+
         // An excess request needs no excess check for its floor (0.01) and an approval opens nothing more (OD21).
         clearInvocations(refunds);
         when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(requestId,
@@ -885,6 +892,24 @@ class StaffOrderServiceTest {
         verify(refunds).reject(requestId, "Reason", actor, STORED, 5L);
         verify(refunds, never()).excessOpenedForActive(any());
         verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+
+        // No active collection: no excess, so the check is not asked either.
+        clearInvocations(refunds);
+        when(collections.active(id)).thenReturn(null);
+        service.reviewRefund(id, reject(4), actor);
+        verify(refunds).reject(requestId, "Reason", actor, STORED, 5L);
+        verify(refunds, never()).excessOpenedForActive(any());
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+    }
+
+    // Ticket 35 A7 (OD13): the detail's ownOrder is true only for the viewer who is the Order's customer
+    @Test
+    void theDetailMarksOwnOrderPerViewer() {
+        stubDetail(5, "DELIVERED", actor);
+        assertThat(service.detail(id, actor).payment().ownOrder()).isTrue();
+        assertThat(service.detail(id, UUID.randomUUID()).payment().ownOrder()).isFalse();
+        stubDetail(5, "DELIVERED", null);
+        assertThat(service.detail(id, actor).payment().ownOrder()).as("a guest Order").isFalse();
     }
 
     // Ticket 35 D18: the review lock's text form holds neither the amount nor the customer's id
@@ -979,10 +1004,14 @@ class StaffOrderServiceTest {
     }
 
     private void stubDetail(long version, String status) {
+        stubDetail(version, status, null);
+    }
+
+    private void stubDetail(long version, String status, UUID customer) {
         var header = new StaffOrderViews.Header(id, "MW-7K3Q-92XD", version, true, status, "COD", STORED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, null, null);
+                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, null, customer);
         when(orders.header(id)).thenReturn(Optional.of(header));
         when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of("Napa", null, "Strip", 2,
                 new BigDecimal("25.00"), new BigDecimal("50.00"), false)));

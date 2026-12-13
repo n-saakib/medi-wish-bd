@@ -2,6 +2,7 @@ package bd.mediwish.order;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.function.BooleanSupplier;
 
 /**
  * Ticket 35 refund rules (implementation plan section 5), pure: the caller reads the Order under its row lock and acts on
@@ -59,9 +60,11 @@ final class RefundRules {
     /**
      * D19 floor [OD23]: the active collection's {@code excess} when the pending request is {@code CUSTOMER}, that excess
      * is above zero and no excess request was opened for the active collection; otherwise {@link #MIN_APPROVAL}.
+     * {@code excessOpened} is asked only for a {@code CUSTOMER} request with an excess, so other shapes read nothing.
      */
-    static BigDecimal floor(String source, BigDecimal excess, boolean excessOpened) {
-        return CUSTOMER.equals(source) && excess.signum() > 0 && !excessOpened ? scaled(excess) : MIN_APPROVAL;
+    static BigDecimal floor(String source, BigDecimal excess, BooleanSupplier excessOpened) {
+        return CUSTOMER.equals(source) && excess.signum() > 0 && !excessOpened.getAsBoolean() ? scaled(excess)
+                : MIN_APPROVAL;
     }
 
     /** D19: {@code floor <= amount <= cap}; a cap of 0 leaves only a rejection. */

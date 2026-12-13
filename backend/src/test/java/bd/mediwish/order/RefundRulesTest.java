@@ -47,13 +47,13 @@ class RefundRulesTest {
     @Test
     void theFloorIsTheExcessOnlyForACustomerRequestWithNoExcessRequestOpened() {
         BigDecimal excess = d("248.75");
-        assertThat(RefundRules.floor(RefundRules.CUSTOMER, excess, false)).isEqualTo("248.75");
-        assertThat(RefundRules.floor(RefundRules.CUSTOMER, excess, true)).isEqualTo("0.01");
-        assertThat(RefundRules.floor(RefundRules.CUSTOMER, d("0.00"), false)).isEqualTo("0.01");
-        assertThat(RefundRules.floor(RefundRules.EXCESS, excess, false)).isEqualTo("0.01");
-        assertThat(RefundRules.floor(RefundRules.EXCESS, excess, true)).isEqualTo("0.01");
+        assertThat(RefundRules.floor(RefundRules.CUSTOMER, excess, () -> false)).isEqualTo("248.75");
+        assertThat(RefundRules.floor(RefundRules.CUSTOMER, excess, () -> true)).isEqualTo("0.01");
+        assertThat(RefundRules.floor(RefundRules.CUSTOMER, d("0.00"), () -> false)).isEqualTo("0.01");
+        assertThat(RefundRules.floor(RefundRules.EXCESS, excess, () -> false)).isEqualTo("0.01");
+        assertThat(RefundRules.floor(RefundRules.EXCESS, excess, () -> true)).isEqualTo("0.01");
 
-        BigDecimal floor = RefundRules.floor(RefundRules.CUSTOMER, excess, false);
+        BigDecimal floor = RefundRules.floor(RefundRules.CUSTOMER, excess, () -> false);
         assertThat(RefundRules.approvable(d("248.74"), floor, d("1288.75"))).isFalse();
         assertThat(RefundRules.approvable(d("248.75"), floor, d("1288.75"))).isTrue();
         assertThat(RefundRules.approvable(d("1288.75"), floor, d("1288.75"))).isTrue();
