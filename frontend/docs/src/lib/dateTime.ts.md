@@ -23,3 +23,7 @@ Used by [`ProductEditor`](../catalog/ProductEditor.tsx.md) inside a `<time dateT
 ## Ticket 16
 
 formatDate renders a YYYY-MM-DD calendar date as 10 Oct 2026 in UTC so viewer timezone does not shift the date; formatDateTime retains Dhaka audit-instant rendering.
+
+## Ticket 42
+
+`dhakaInputValue(instant)` returns the `datetime-local` value `YYYY-MM-DDTHH:mm` of an instant on the Asia/Dhaka wall clock (fixed UTC+06:00), floored to the minute. `instantFromDhakaInput(value)` reads such a value as Dhaka time and returns the UTC instant `YYYY-MM-DDTHH:mm:00Z`, or null for an empty, malformed or impossible value. Both are independent of the viewer's timezone. Verified by [`tests/dateTime.test.ts`](../../tests/dateTime.test.ts.md) (U-F2).

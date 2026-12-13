@@ -41,3 +41,9 @@ Ticket 41: updates `markDelivered`, `markFailed`, `markReturned` (status and ver
 Ticket 52:
 
 - `FAILED_MESSAGES_FILTER`: Orders with an `EXISTS` probe for a `FAILED` or `UNKNOWN` delivery with `followed_up_at IS NULL`, through `ix_outbox_events_order` (since `041-delivery-outcomes` `uk_outbox_events_order` is partial and cannot serve a bare `order_id` probe) and `uk_notification_deliveries_event_channel` (no new index); the query is unchanged and needs no occurrence. `count` and `page` take `failedMessages`; the failed list is newest first (`placed_at DESC, id DESC`, D8). The queue item shape is unchanged.
+
+Ticket 42:
+
+- `lockForCollection(orderId)`: `SELECT status, version, dispatched_at, original_total … FOR UPDATE` → `CollectionLock(status, version, dispatchedAt, payable)`; the active collection is read in a later statement (`CodCollectionRepository.active`). `CollectionLock.toString()` shows only status and version, never the payable total (D18).
+- `count`/`page`/`filter` take `collectionDue` after `reviewPending`: `COLLECTION_DUE_FILTER` is `status = 'DELIVERED'` with no active `cod_collections` row (`NOT EXISTS … voided_at IS NULL`), sorted oldest first like the review and Failed queues. With Ticket 52 the signatures are `(status, reviewPending, collectionDue, failedMessages, …)`; the failed-messages list stays newest first. The status parameter is bound only when no boolean filter is set.
+- `bumpVersion` is reused by record and void (version + 1, nothing else on the Order).

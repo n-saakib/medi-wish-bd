@@ -11,7 +11,8 @@ import type { Customer } from './support';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
 /**
- * Ticket 34 (staff Order review and confirmation) end-to-end helpers: the test-owned contract of plan §4 and §7, pure
+ * Ticket 34 (staff Order review and confirmation) end-to-end helpers, widened by Ticket 42 (COD collections: the
+ * Cash to record tab, the `collection=DUE` query and the detail's `payment` object of its plan C4): the test-owned contract of plan §4 and §7, pure
  * checks of the queue page and the staff detail, an API client over an `ApiSession`, SQL readers scoped by Tracking
  * Number, request matchers for `holdNext` and `loseFirstResponse`, and the page objects of `/staff/orders` and
  * `/staff/orders/{orderId}`. Independent of production code, so a drift fails here. Not a spec.
@@ -55,10 +56,13 @@ export const queueStatusFilters = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 
 export type QueueStatusFilter = typeof queueStatusFilters[number];
 /**
  * The queue tabs (Ticket 37 V5, Ticket 40 10.2): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval
- * queue) `MESSAGES` (Ticket 52: `?messages=FAILED`, Orders with a failed customer message) or `ALL` (neither key). Split from `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
+ * queue), Ticket 42's `CASH_TO_RECORD` (`?collection=DUE`: Delivered Orders with no active collection, oldest first),
+ * Ticket 52's `MESSAGES` (`?messages=FAILED`, Orders with a failed customer message) or `ALL` (no key). Split from
+ * `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
  */
-export const queueFilters =
-  ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'MESSAGES', 'ALL'] as const;
+export const queueFilters = [
+  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'MESSAGES', 'ALL',
+] as const;
 export type QueueFilter = typeof queueFilters[number];
 /** The derived Manual Order Review states (Ticket 37 D2, D13). */
 export const reviewStates = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'] as const;
@@ -84,11 +88,11 @@ export const staffOrdersCopy = {
   title: 'Orders',
   /**
    * In page order (Ticket 37 §7.4: Review between Placed and Confirmed; Ticket 41 10.2: Failed delivery after Ready;
-   * Ticket 52: Failed messages just before All).
+   * Ticket 42 §8.1: Cash to record after Failed delivery; Ticket 52: Failed messages just before All).
    */
   tabs: {
     PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready',
-    FAILED_DELIVERY: 'Failed delivery', MESSAGES: 'Failed messages', ALL: 'All',
+    FAILED_DELIVERY: 'Failed delivery', CASH_TO_RECORD: 'Cash to record', MESSAGES: 'Failed messages', ALL: 'All',
   },
   /**
    * `staffOrders.caption.REVIEW` (Ticket 37 §7.1) and Ticket 40's `staffOrders.caption.READY_FOR_DELIVERY` (newest
@@ -98,6 +102,8 @@ export const staffOrdersCopy = {
     REVIEW: 'Orders waiting for review, oldest first', READY_FOR_DELIVERY: 'Orders ready for delivery, newest first',
     /** Ticket 41 10.2: oldest first, like Placed and Review. */
     FAILED_DELIVERY: 'Orders whose delivery failed, oldest order first',
+    /** Ticket 42 §8.1: oldest first, like Placed and Review. */
+    CASH_TO_RECORD: 'Delivered orders with no cash collection recorded, oldest order first',
     /** Ticket 52 (plan 7.1): the Failed messages tab. */
     MESSAGES: 'Orders with a customer message to follow up, newest first',
   },
@@ -116,7 +122,8 @@ export const staffOrdersCopy = {
   empty: {
     PLACED: 'No placed orders.', CONFIRMED: 'No confirmed orders.', REVIEW: 'No orders waiting for review.',
     READY_FOR_DELIVERY: 'No orders ready for delivery.', FAILED_DELIVERY: 'No failed deliveries.',
-    MESSAGES: 'No failed customer messages.', ALL: 'No orders yet.',
+    CASH_TO_RECORD: 'No delivered orders are waiting for a cash record.', MESSAGES: 'No failed customer messages.',
+    ALL: 'No orders yet.',
   },
   retry: 'Try again',
   meta: (time: string) => `Placed ${time} · Cash on Delivery`,
@@ -132,7 +139,9 @@ export const staffOrdersCopy = {
   total: 'Total',
   deliveryDetails: 'Delivery details',
   payment: 'Payment',
-  paymentState: 'Cash on Delivery · not collected',
+  /** The Payment disclosure's chip (Ticket 42 §8.1); Ticket 34's "Cash on Delivery · not collected" is retired. */
+  paymentState: 'COD · not collected',
+  paymentStateCollected: 'COD · collected',
   history: 'History',
   placedEntry: (time: string) => `Placed · ${time}`,
   confirmedEntry: (time: string, username: string) => `Confirmed · ${time} · ${username}`,
@@ -163,7 +172,14 @@ export const staffDetailKeys = [
 export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'requiresReview', 'saleUnit', 'unitPrice'];
 export const staffSummaryKeys = detailSummaryKeys;
 export const staffDeliveryKeys = detailDeliveryKeys;
-export const paymentKeys = ['method', 'state'];
+/** Ticket 42 (C4): the detail's `payment`; the key order is checked by `expectPayment`, these are sorted. */
+export const paymentKeys = ['collected', 'collections', 'excess', 'method', 'payable', 'state'];
+/** Ticket 42 (C4): the key order of `payment`, and of one `collections` entry (oldest first). */
+export const paymentKeyOrder = ['method', 'state', 'payable', 'collected', 'excess', 'collections'];
+export const collectionEntryKeyOrder = [
+  'amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason',
+];
+export const collectionEntryKeys = [...collectionEntryKeyOrder].sort();
 /** Ticket 41 (§4.3, D11): `note` follows `actor`; a string exactly for a `FAILED_DELIVERY` entry, else `null`. */
 export const historyEntryKeys = ['actor', 'at', 'note', 'status'];
 /** One `reviews` entry of the detail (Ticket 37 §4.3, D13). */
@@ -201,9 +217,18 @@ export type ReviewEntry = {
 };
 /** Ticket 40 (§4.3): an assignment entry; `deliveryPerson` and `actor` are usernames, null for a deleted user. */
 export type AssignmentEntry = { deliveryPerson: string | null; at: string; actor: string | null };
+/** Ticket 42 (C4, D12): `COLLECTED` exactly when one entry is active. */
+export type PaymentState = 'NOT_COLLECTED' | 'COLLECTED';
+export type CollectionEntry = {
+  amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
+  voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
+};
+export type StaffPayment = {
+  method: 'COD'; state: PaymentState; payable: string; collected: string; excess: string; collections: CollectionEntry[];
+};
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; orderType: OrderType; status: StaffOrderStatus;
-  review: ReviewState; payment: { method: 'COD'; state: 'NOT_COLLECTED' }; placedAt: string; lines: StaffLine[];
+  review: ReviewState; payment: StaffPayment; placedAt: string; lines: StaffLine[];
   summary: { items: string; saving: string; deliveryFee: string; total: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
   history: HistoryEntry[];
@@ -255,7 +280,9 @@ export function expectInstant(value: unknown, what: string): void {
  * `READY_FOR_DELIVERY` with review `PENDING`. Sort (D10): Placed and Review `placedAt` ascending with ids ascending on
  * equal `placedAt` strings; Confirmed, Ready (Ticket 40 10.2), Failed messages (Ticket 52, any status) and All
  * descending with ids descending. Instants are compared as times (`Instant.toString` prints 0, 3 or 6 fraction
- * digits), ids only on equal strings; Failed delivery (Ticket 41 D18) sorts like Placed. No internal key. Pure.
+ * digits), ids only on equal strings; Failed delivery (Ticket 41 D18) sorts like Placed. Ticket 42's Cash to record
+ * tab lists only `DELIVERED` Orders, oldest `placedAt` first like Placed (no item carries a payment state; the API's
+ * `NOT EXISTS` is checked by the specs, which read the detail). No internal key. Pure.
  */
 export function expectQueuePage(body: unknown, options: { page: number; status: QueueFilter }): QueuePage {
   expectKeys(body, queuePageKeys, 'queue page');
@@ -266,7 +293,8 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
   expect(Array.isArray(view.items), 'items is an array').toBe(true);
   const expectedCount = Math.max(0, Math.min(staffQueuePageSize, view.totalItems - view.page * staffQueuePageSize));
   expect(view.items.length, 'the item count of this page of totalItems').toBe(expectedCount);
-  const ascending = options.status === 'PLACED' || options.status === 'REVIEW' || options.status === 'FAILED_DELIVERY';
+  const ascending = options.status === 'PLACED' || options.status === 'REVIEW' || options.status === 'FAILED_DELIVERY'
+    || options.status === 'CASH_TO_RECORD';
   for (const [index, item] of view.items.entries()) {
     expectKeys(item, queueItemKeys, `item ${index}`);
     expect(lowerUuid.test(item.id), `item ${index} id is a lower-case UUID`).toBe(true);
@@ -279,6 +307,8 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
       expect(reviewableStatuses.includes(item.status), `item ${index} is Placed, Confirmed or Ready for delivery`)
         .toBe(true);
       expect(item.review, `item ${index} waits for review`).toBe('PENDING');
+    } else if (options.status === 'CASH_TO_RECORD') {
+      expect(item.status, `item ${index} is Delivered`).toBe('DELIVERED');
     } else if (options.status !== 'ALL' && options.status !== 'MESSAGES') {
       // The Failed messages tab lists any Order status (Ticket 52): the filter is the messages, not the status.
       expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
@@ -334,6 +364,11 @@ export type DetailExpectation = {
    * decision (a rejection's cancellation shares its decision's bump), exact while no contents revision was seeded.
    */
   version?: number;
+  /**
+   * The expected `payment` (Ticket 42). Default: nothing collected and no entries, as `expectPayment` checks it;
+   * a spec that recorded or voided a collection passes what it expects.
+   */
+  payment?: PaymentExpectation;
 };
 
 /**
@@ -368,7 +403,8 @@ function isReviewEntry(value: unknown): boolean {
  * known decision, a revision from 1, a UTC instant not before the placement, and a reason only on a rejection (1–500
  * UTF-16 code units, not blank); `REJECTED` exactly when a rejection is recorded, which is then the last entry and
  * matches the `CANCELLED` history entry's time and actor (Ticket 37 D8); `APPROVED` only with an approval and no
- * rejection; payment `{COD, NOT_COLLECTED}`; a history that starts with the placement (`actor` null, `at` =
+ * rejection; Ticket 42's `payment` as `expectPayment` checks it (default: nothing collected, no entries; its `payable` is
+ * `summary.total`); a history that starts with the placement (`actor` null, `at` =
  * `placedAt`), then the transitions of `nextStatuses` (Ticket 41: Out, Failed and retries, Delivered or Returned
  * final; a `note` exactly on a Failed entry), as the status says; `version` as
  * `expected.version` (default in `DetailExpectation`); and `guestAccess` (Ticket 45): null for an account Order,
@@ -396,8 +432,7 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expect(detail.review, 'review is the expected state')
     .toBe(expected.review ?? (flagged ? 'PENDING' : 'NOT_REQUIRED'));
   expect(detail.review === 'NOT_REQUIRED', 'review is NOT_REQUIRED exactly when no stored line needs it').toBe(!flagged);
-  expectKeys(detail.payment, paymentKeys, 'payment');
-  expect(detail.payment, 'COD, not collected').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+  expectPayment(detail.payment, detail.summary.total, expected.payment);
   expectInstant(detail.placedAt, 'placedAt');
   if (expected.placedAt !== undefined) expect(detail.placedAt, 'placedAt').toBe(expected.placedAt);
 
@@ -582,6 +617,105 @@ export async function expectQueueResponse(response: APIResponse | Response,
   return expectQueuePage(await expectStaffJson(response), options);
 }
 
+/**
+ * What a spec expects of the detail's `payment` (Ticket 42). Every field defaults to "nothing collected": state
+ * `NOT_COLLECTED`, `collected` and `excess` `0.00`, no entries, none voided.
+ */
+export type PaymentExpectation = {
+  state?: PaymentState; collected?: string; excess?: string;
+  /** The number of `collections` entries, and how many of them are voided. */
+  entries?: number; voided?: number;
+  /** The active entry (the last one) when given: amount, actor, note and `collectedAt`. */
+  active?: { amount?: string; actor?: string; note?: string | null; collectedAt?: string };
+};
+
+/** A canonical money string as whole minor units (`'316.50'` is 31650n). */
+export function minorUnits(money: string): bigint {
+  expect(moneyPattern.test(money), 'a canonical money string').toBe(true);
+  return BigInt(money.replace('.', ''));
+}
+
+/** A UTF-16 length in 1..500 that is not blank, the stored shape of a collection note or void reason (T37-REASON). */
+function isStoredText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= 500 && value === value.trim();
+}
+
+/**
+ * Asserts the staff detail's `payment` of Ticket 42's plan C4 and returns it typed: exact keys in the order
+ * `method, state, payable, collected, excess, collections`; `COD`; money strings; `payable` equal to
+ * `summaryTotal` (the Order's `summary.total`); `collections` oldest first, each entry with exact keys in order,
+ * a positive amount, UTC instants with `collectedAt` not after `recordedAt`, a note that is `null` or 1-500 characters,
+ * and void fields that are all `null` or `voidedAt` and `voidReason` both set (`voidedBy` may be `null` for a removed
+ * User); at most one active (not voided) entry, and it is the newest (a record needs the earlier one voided);
+ * `state` `COLLECTED` exactly when an entry is active (D12), `collected` its amount or `0.00`, and
+ * `excess = max(0, collected - payable)`. Then `expected` (default: nothing collected, no entries). Pure; messages name
+ * the field, never a value.
+ */
+export function expectPayment(payment: unknown, summaryTotal: string, expected: PaymentExpectation = {}): StaffPayment {
+  expectKeys(payment, paymentKeys, 'payment');
+  expect(Object.keys(payment as object), 'payment key order').toEqual(paymentKeyOrder);
+  const view = payment as StaffPayment;
+  expect(view.method, 'method is COD').toBe('COD');
+  expect(['NOT_COLLECTED', 'COLLECTED'].includes(view.state), 'state is known').toBe(true);
+  for (const key of ['payable', 'collected', 'excess'] as const) {
+    expect(typeof view[key] === 'string' && moneyPattern.test(view[key]), `${key} is a money string`).toBe(true);
+  }
+  expect(view.payable === summaryTotal, 'payable is the summary total').toBe(true);
+  expect(Array.isArray(view.collections), 'collections is an array').toBe(true);
+  for (const [index, entry] of view.collections.entries()) {
+    expectKeys(entry, collectionEntryKeys, `collection ${index}`);
+    expect(Object.keys(entry), `collection ${index} key order`).toEqual(collectionEntryKeyOrder);
+    expect(typeof entry.amount === 'string' && moneyPattern.test(entry.amount) && minorUnits(entry.amount) > 0n,
+      `collection ${index} amount is a positive money string`).toBe(true);
+    expectInstant(entry.collectedAt, `collection ${index} collectedAt`);
+    expectInstant(entry.recordedAt, `collection ${index} recordedAt`);
+    expect(Date.parse(entry.collectedAt) <= Date.parse(entry.recordedAt), `collection ${index} was collected before it was recorded`)
+      .toBe(true);
+    expect(entry.actor === null || (typeof entry.actor === 'string' && entry.actor.length > 0), `collection ${index} actor`)
+      .toBe(true);
+    expect(entry.note === null || isStoredText(entry.note), `collection ${index} note is null or 1-500 characters`).toBe(true);
+    expect((entry.voidedAt === null) === (entry.voidReason === null), `collection ${index} voidedAt and voidReason go together`)
+      .toBe(true);
+    if (entry.voidedAt === null) {
+      expect(entry.voidedBy, `collection ${index} is not voided, so it has no voider`).toBeNull();
+    } else {
+      expectInstant(entry.voidedAt, `collection ${index} voidedAt`);
+      expect(entry.voidedBy === null || (typeof entry.voidedBy === 'string' && entry.voidedBy.length > 0),
+        `collection ${index} voidedBy`).toBe(true);
+      expect(isStoredText(entry.voidReason), `collection ${index} void reason is 1-500 characters`).toBe(true);
+    }
+    if (index > 0) {
+      expect(Date.parse(entry.recordedAt) >= Date.parse(view.collections[index - 1].recordedAt),
+        `collection ${index} follows collection ${index - 1}`).toBe(true);
+    }
+  }
+  const active = view.collections.filter((entry) => entry.voidedAt === null);
+  expect(active.length <= 1, 'at most one active collection').toBe(true);
+  if (active.length === 1) expect(view.collections.at(-1) === active[0], 'the active collection is the newest').toBe(true);
+  expect(view.state === 'COLLECTED', 'COLLECTED exactly when a collection is active').toBe(active.length === 1);
+  const collected = active.length === 1 ? active[0].amount : '0.00';
+  expect(view.collected === collected, 'collected is the active amount').toBe(true);
+  const over = minorUnits(collected) - minorUnits(view.payable);
+  expect(minorUnits(view.excess) === (over > 0n ? over : 0n), 'excess is max(0, collected - payable)').toBe(true);
+
+  expect(view.state, 'the expected state').toBe(expected.state ?? 'NOT_COLLECTED');
+  expect(view.collected === (expected.collected ?? '0.00'), 'the expected collected amount').toBe(true);
+  expect(view.excess === (expected.excess ?? '0.00'), 'the expected excess').toBe(true);
+  expect(view.collections.length, 'the expected number of entries').toBe(expected.entries ?? 0);
+  expect(view.collections.length - active.length, 'the expected number of voided entries').toBe(expected.voided ?? 0);
+  if (expected.active !== undefined) {
+    expect(active.length, 'an active collection is expected').toBe(1);
+    const [entry] = active;
+    if (expected.active.amount !== undefined) expect(entry.amount === expected.active.amount, 'the active amount').toBe(true);
+    if (expected.active.actor !== undefined) expect(entry.actor === expected.active.actor, 'the active actor').toBe(true);
+    if (expected.active.note !== undefined) expect(entry.note === expected.active.note, 'the active note').toBe(true);
+    if (expected.active.collectedAt !== undefined) {
+      expect(Date.parse(entry.collectedAt) === Date.parse(expected.active.collectedAt), 'the active collectedAt').toBe(true);
+    }
+  }
+  return view;
+}
+
 /** A `200` detail (or confirm, approve or reject) response that passes `expectStaffOrderDetail`. */
 export async function expectStaffDetailResponse(response: APIResponse | Response, stored: StoredOrder,
   expected: DetailExpectation = {}): Promise<StaffOrderDetail> {
@@ -592,33 +726,43 @@ const pagePattern = /^(0|[1-9][0-9]{0,8})$/;
 
 /**
  * Asserts a queue request's query (`URL.search`) uses only plan §4.2's keys, each at most once: `status` (`PLACED`,
- * `CONFIRMED` or Ticket 40's `READY_FOR_DELIVERY`), or Ticket 37's `review` (`PENDING` only, never with `status`, D12), or Ticket 52's `messages` (`FAILED` only, never with `status` or `review`), and `page`. Returns the tab and
- * page it asks for (`REVIEW` for `review=PENDING`, `MESSAGES` for `messages=FAILED`, `ALL` for neither key, page 0 when absent). Pure.
+ * `CONFIRMED` or Ticket 40's `READY_FOR_DELIVERY`), or Ticket 37's `review` (`PENDING` only, never with `status`, D12),
+ * or Ticket 42's `collection` (`DUE` only), or Ticket 52's `messages` (`FAILED` only), each never with another filter,
+ * and `page`. Returns the tab and page it asks for (`REVIEW` for `review=PENDING`, `CASH_TO_RECORD` for
+ * `collection=DUE`, `MESSAGES` for `messages=FAILED`, `ALL` for none of the keys, page 0 when absent). Pure.
  */
 export function expectQueueQuery(search: string): { status: QueueFilter; page: number } {
   const params = new URLSearchParams(search);
   const keys = [...params.keys()];
-  expect(keys.every((key) => key === 'status' || key === 'review' || key === 'messages' || key === 'page'),
-    'only the status, review, messages and page keys')
-    .toBe(true);
+  expect(keys.every((key) => key === 'status' || key === 'review' || key === 'collection' || key === 'messages'
+    || key === 'page'), 'only the status, review, collection, messages and page keys').toBe(true);
   expect(new Set(keys).size, 'no repeated key').toBe(keys.length);
   const status = params.get('status');
   const review = params.get('review');
+  const collection = params.get('collection');
   const messages = params.get('messages');
   const page = params.get('page');
   expect(status !== null && review !== null, 'never status and review together').toBe(false);
-  expect(messages !== null && (status !== null || review !== null), 'never messages with status or review').toBe(false);
+  expect(collection !== null && (status !== null || review !== null), 'never collection with status or review').toBe(false);
+  expect(messages !== null && (status !== null || review !== null || collection !== null),
+    'never messages with status, review or collection').toBe(false);
+  if (collection !== null) expect(collection, 'the only collection filter').toBe('DUE');
   if (messages !== null) expect(messages, 'the only messages filter').toBe('FAILED');
   if (status !== null) expect(queueStatusFilters.includes(status as QueueStatusFilter), 'a known status').toBe(true);
   if (review !== null) expect(review, 'the only review filter').toBe('PENDING');
   if (page !== null) expect(pagePattern.test(page), 'a page number').toBe(true);
-  const filter: QueueFilter = review !== null ? 'REVIEW' : messages !== null ? 'MESSAGES' : (status ?? 'ALL') as QueueFilter;
+  const filter: QueueFilter = review !== null ? 'REVIEW' : collection !== null ? 'CASH_TO_RECORD'
+    : messages !== null ? 'MESSAGES' : (status ?? 'ALL') as QueueFilter;
   return { status: filter, page: page === null ? 0 : Number(page) };
 }
 
-/** The queue query for a tab and page: `?status=PLACED&page=0`, `?review=PENDING&page=0` for Review, `?messages=FAILED&page=0` for Failed messages, `?page=0` for All. */
+/**
+ * The queue query for a tab and page: `?status=PLACED&page=0`, `?review=PENDING&page=0` for Review,
+ * `?collection=DUE&page=0` for Cash to record, `?messages=FAILED&page=0` for Failed messages, `?page=0` for All.
+ */
 export function queueQuery(status: QueueFilter, page = 0): string {
   if (status === 'ALL') return `?page=${page}`;
+  if (status === 'CASH_TO_RECORD') return `?collection=DUE&page=${page}`;
   if (status === 'MESSAGES') return `?messages=FAILED&page=${page}`;
   return status === 'REVIEW' ? `?review=PENDING&page=${page}` : `?status=${status}&page=${page}`;
 }
@@ -807,7 +951,19 @@ export function staffOrdersLink(page: Page): Locator {
 
 /** An exact, anchored pattern for `text` (regular-expression characters escaped). */
 function exactly(text: string): RegExp {
-  return new RegExp(`^${text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')}$`);
+  return new RegExp(`^${escapeRegExp(text)}$`);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+}
+
+/**
+ * A pattern for a summary that starts with `name` as a whole word: it accepts a trailing status chip ("Payment",
+ * "PaymentCOD · collected") but not a longer word ("Payments") or a summary that only contains `name`.
+ */
+export function leadingText(name: string): RegExp {
+  return new RegExp(`^${escapeRegExp(name)}(?![a-z])`);
 }
 
 /**
@@ -908,7 +1064,7 @@ export function staffDetailUi(page: Page) {
   const main = page.getByRole('main');
   const dialog = page.getByRole('dialog').filter({ hasText: staffOrdersCopy.dialogTitle });
   const disclosure = (name: string) => main.locator('details')
-    .filter({ has: page.locator('summary').filter({ hasText: exactly(name) }) });
+    .filter({ has: page.locator('summary').filter({ hasText: leadingText(name) }) });
   const chip = (text: string) => main.locator('.chip').filter({ hasText: exactly(text) });
   return {
     main,
@@ -934,11 +1090,14 @@ export function staffDetailUi(page: Page) {
     requiresReview: main.getByText(staffOrdersCopy.requiresReview, { exact: true }),
     deliveryDetails: disclosure(staffOrdersCopy.deliveryDetails),
     payment: disclosure(staffOrdersCopy.payment),
+    /** The state chip inside the Payment summary (Ticket 42 §8.1): "COD · not collected" or "COD · collected". */
+    paymentChip: (state: PaymentState = 'NOT_COLLECTED') => disclosure(staffOrdersCopy.payment).locator('summary .chip')
+      .filter({ hasText: exactly(state === 'COLLECTED' ? staffOrdersCopy.paymentStateCollected : staffOrdersCopy.paymentState) }),
     history: disclosure(staffOrdersCopy.history),
     /** Opens a disclosure by its summary when it is closed. */
     open: async (details: Locator): Promise<void> => {
       if (!await details.evaluate((element) => (element as HTMLDetailsElement).open)) {
-        await details.locator('summary').click();
+        await details.locator('xpath=./summary').click();
       }
       await expect.poll(() => details.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true);
     },

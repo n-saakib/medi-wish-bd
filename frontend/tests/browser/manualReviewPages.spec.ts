@@ -246,8 +246,8 @@ test.describe('E2E-37-02 an Admin rejects a flagged guest Order', () => {
           const text = await review.history.innerText();
           expect(inOrder(text, rejectedLine, reason) && inOrder(text, reason, cancelledLine),
             'Rejected, its reason, then Cancelled').toBe(true);
+          await expect(review.paymentChip('NOT_COLLECTED'), 'COD not collected').toBeVisible();
           await review.open(review.payment);
-          await expect(review.payment).toContainText(staffOrdersCopy.paymentState);
           await expect(review.payment, 'no refund wording').not.toContainText(/refund/i);
         });
 

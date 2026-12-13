@@ -12,3 +12,5 @@ Ticket 41 T5 page specs ([`ticket-41-e2e.md`](../../ticket-41-e2e.md)):
 - **E2E-41-06** (`@cross-30-41 @cross-33-41`): the tracker's steps, `aria-current` and hidden states for Placed, Confirmed, Ready, Out and Cancelled (account) and Out, Failed and Returned (guest), also after reload; status text in the history list; never the note.
 
 Tags: `@t41`, `@t41-T5`. Written test-first on 2026-12-10.
+
+Ticket 42 (2026-12-10, e2e plan section 12): E2E-41-01 and E2E-41-03 check the Payment summary's chip "COD · not collected" (`paymentChip`) instead of the old disclosure text.

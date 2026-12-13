@@ -18,7 +18,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Ticket 34 U-B3: derived Order type, review and payment, money and time formats, history order, and the exact JSON
  * key sets of contract 4.2 and 4.3 with no customer identity. Ticket 37 U-B4: review from the recorded decisions for
  * the current contents revision, {@code reviews} in order with their nulls, and the widened key set. Ticket 41 U-B5:
- * history entries gain {@code note} (text form without it) and payment stays uncollected after every outcome.
+ * history entries gain {@code note} (text form without it) and payment stays uncollected after every outcome. Ticket 42
+ * U-B4: the widened payment (state, payable, collected, excess from the active entry only) and the collection entries
+ * in key order with their nulls, whose text forms hold no amount, note, reason or username.
  */
 class StaffOrderViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -26,6 +28,8 @@ class StaffOrderViewsTest {
     private static final Instant PLACED = Instant.parse("2026-12-08T04:42:10.123456Z");
     private static final Instant CONFIRMED = Instant.parse("2026-12-08T05:10:02.000001Z");
     private static final Instant DECIDED = Instant.parse("2026-12-08T06:01:00.000001Z");
+    private static final StaffOrderViews.Payment UNCOLLECTED = new StaffOrderViews.Payment("COD", "NOT_COLLECTED",
+            "67.25", "0.00", "0.00", List.of());
     private static final Set<String> FORBIDDEN = Set.of("customerUserId", "userId", "username", "email",
             "savedAddresses", "guestBindingHash", "guestPasswordVerifier", "placementId", "requestFingerprint",
             "pricedOn", "itemId", "discountId", "discountKind", "discountValue", "mrp", "sellingPrice");
@@ -55,7 +59,7 @@ class StaffOrderViewsTest {
     void theDetailDerivesReviewFromTheLinesAndKeepsPaymentUncollected() {
         var flagged = detail(List.of(line(false), line(true)), List.of());
         assertThat(flagged.review()).isEqualTo("PENDING");
-        assertThat(flagged.payment()).isEqualTo(new StaffOrderViews.Payment("COD", "NOT_COLLECTED"));
+        assertThat(flagged.payment()).isEqualTo(UNCOLLECTED);
         assertThat(flagged.orderType()).isEqualTo("GUEST");
         assertThat(detail(List.of(line(false)), List.of()).review()).isEqualTo("NOT_REQUIRED");
     }
@@ -115,8 +119,53 @@ class StaffOrderViewsTest {
         assertThat(failed.toString()).contains("FAILED_DELIVERY").doesNotContain("Nobody", "phone", "dp.rafiq");
         for (String status : List.of("DELIVERED", "FAILED_DELIVERY", "RETURNED")) {
             assertThat(detail(status).payment()).as(status)
-                    .isEqualTo(new StaffOrderViews.Payment("COD", "NOT_COLLECTED"));
+                    .isEqualTo(UNCOLLECTED);
         }
+    }
+
+    // Ticket 42 U-B4 (C1, D10, D11)
+    @Test
+    void thePaymentFiguresComeFromTheActiveEntryOnlyAndTheEntriesKeepTheirKeyOrder() {
+        var voided = StaffOrderViews.CollectionEntry.of(new BigDecimal("3160"), DECIDED, DECIDED.plusSeconds(5),
+                null, "Customer paid in notes", DECIDED.plusSeconds(60), null, "Typed 3160 instead of 316.");
+        var active = StaffOrderViews.CollectionEntry.of(new BigDecimal("70.5"), DECIDED, DECIDED.plusSeconds(90),
+                "moderator.m", null, null, null, null);
+        assertThat(voided).isEqualTo(new StaffOrderViews.CollectionEntry("3160.00", "2026-12-08T06:01:00.000001Z",
+                "2026-12-08T06:01:05.000001Z", null, "Customer paid in notes", "2026-12-08T06:02:00.000001Z", null,
+                "Typed 3160 instead of 316."));
+
+        var onlyVoided = detail("DELIVERED", List.of(voided)).payment();
+        assertThat(onlyVoided).isEqualTo(new StaffOrderViews.Payment("COD", "NOT_COLLECTED", "67.25", "0.00", "0.00",
+                List.of(voided)));
+        var collected = detail("DELIVERED", List.of(voided, active)).payment();
+        assertThat(collected).isEqualTo(new StaffOrderViews.Payment("COD", "COLLECTED", "67.25", "70.50", "3.25",
+                List.of(voided, active)));
+        var exact = StaffOrderViews.CollectionEntry.of(new BigDecimal("67.25"), DECIDED, DECIDED, "admin.a", null,
+                null, null, null);
+        assertThat(detail("DELIVERED", List.of(exact)).payment().excess()).isEqualTo("0.00");
+        var short_ = StaffOrderViews.CollectionEntry.of(new BigDecimal("60"), DECIDED, DECIDED, "admin.a",
+                "Short by 7.25", null, null, null);
+        assertThat(detail("DELIVERED", List.of(short_)).payment())
+                .extracting(StaffOrderViews.Payment::state, StaffOrderViews.Payment::collected,
+                        StaffOrderViews.Payment::excess)
+                .containsExactly("COLLECTED", "60.00", "0.00");
+
+        JsonNode payment = JSON.valueToTree(collected);
+        assertThat(payment.propertyNames()).containsExactly("method", "state", "payable", "collected", "excess",
+                "collections");
+        for (JsonNode entry : payment.get("collections")) {
+            assertThat(entry.propertyNames()).containsExactly("amount", "collectedAt", "recordedAt", "actor", "note",
+                    "voidedAt", "voidedBy", "voidReason");
+        }
+        assertThat(payment.get("collections").get(0).get("actor").isNull()).isTrue();
+        assertThat(payment.get("collections").get(0).get("voidedBy").isNull()).isTrue();
+        assertThat(payment.get("collections").get(1).get("note").isNull()).isTrue();
+        assertThat(payment.get("collections").get(1).get("voidReason").isNull()).isTrue();
+        assertThat(collected.toString()).isEqualTo("Payment[method=COD, state=COLLECTED]");
+        for (var entry : List.of(voided, active)) {
+            assertThat(entry.toString()).doesNotContain("3160", "70.50", "Customer", "Typed", "moderator.m");
+        }
+        assertThat(keys(payment)).doesNotContainAnyElementsOf(FORBIDDEN);
     }
 
     // U-B3
@@ -140,7 +189,8 @@ class StaffOrderViewsTest {
                 "actor", "reason");
         assertThat(detail.get("reviews").get(0).get("reason").isNull()).isTrue();
         assertThat(detail.get("reviews").get(0).get("contentsRevision").intValue()).isEqualTo(1);
-        assertThat(detail.get("payment").propertyNames()).containsExactly("method", "state");
+        assertThat(detail.get("payment").propertyNames()).containsExactly("method", "state", "payable", "collected",
+                "excess", "collections");
         assertThat(detail.get("lines").get(0).propertyNames()).containsExactly("name", "genericName", "saleUnit",
                 "quantity", "unitPrice", "lineTotal", "requiresReview");
         assertThat(detail.get("summary").propertyNames()).containsExactly("items", "saving", "deliveryFee", "total");
@@ -169,16 +219,20 @@ class StaffOrderViewsTest {
                         new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1,
                 revision, null);
-        return StaffOrderViews.detail(header, lines, changes, reviews, List.of());
+        return StaffOrderViews.detail(header, lines, changes, reviews, List.of(), List.of());
     }
 
     private static StaffOrderViews.OrderDetail detail(String status) {
+        return detail(status, List.of());
+    }
+
+    private static StaffOrderViews.OrderDetail detail(String status, List<StaffOrderViews.CollectionEntry> collections) {
         var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 9, false, status, "COD", PLACED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1,
                 new StaffOrderViews.DeliveryPerson("dp.rafiq", true));
-        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of());
+        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), collections);
     }
 
     private static StaffOrderViews.OrderLine line(boolean requiresReview) {

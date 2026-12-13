@@ -21,3 +21,5 @@ Ticket 37: the detail key set includes `reviews` (entries keyed `decision`, `con
 Ticket 40: the detail key set includes `deliveryPerson` (null, or exactly `{username, eligible}` with a boolean `eligible`) and `assignments` (entries keyed exactly `deliveryPerson`, `at`, `actor`).
 
 Ticket 41: each history entry has exactly `status`, `at`, `actor`, `note`; `note` is non-null exactly for `FAILED_DELIVERY`.
+
+Ticket 42 (W17): the uncollected payment is asserted as the full widened object (`notCollected(total)`: `payable` equals the summary total, `collected` and `excess` `"0.00"`, no entries); the detail key checks cover the six payment keys and each collection entry's eight keys.

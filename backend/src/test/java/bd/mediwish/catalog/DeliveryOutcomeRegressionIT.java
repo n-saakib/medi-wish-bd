@@ -27,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Ticket 41 IT-41-04 (R1; AC4): an outcome implies no money or stock movement. Delivered is not collected and Returned
- * is not refunded (money fingerprint identical, payment {@code NOT_COLLECTED}, no collection or refund outbox type);
+ * is not refunded (money fingerprint identical, payment {@code NOT_COLLECTED}, no Ticket 42 {@code cod_collections}
+ * row, no collection or refund outbox type);
  * no path touches the catalog or any stock-bearing table; the dispatched revision, lines and totals stay as at pickup;
  * a terminal Order cannot be reopened at an old or the current version; Ticket 40's ready, assignment and pickup and
  * Ticket 37's review commands stay refused after dispatch with nothing written.
@@ -76,6 +77,7 @@ class DeliveryOutcomeRegressionIT {
         DeliveryOutcomeTestApi.outcomeItem(outcomes.delivered(d1.session(), id, review.version(id)));
         assertThat(review.moneyFingerprint(id)).isEqualTo(money);
         assertThat(object(review.detail(moderator, id).get("payment"))).containsEntry("state", "NOT_COLLECTED");
+        assertThat(collectionRows(id)).as("Ticket 42: Delivered writes no cod_collections row").isZero();
         assertThat(review.outboxEvents(id)).noneMatch(type -> type.contains("COLLECT") || type.contains("PAY"));
     }
 
@@ -90,7 +92,9 @@ class DeliveryOutcomeRegressionIT {
         assertThat(review.moneyFingerprint(id)).isEqualTo(money);
         assertThat(object(review.detail(moderator, id).get("payment"))).containsEntry("state", "NOT_COLLECTED");
         assertThat(review.outboxEvents(id)).noneMatch(type -> type.contains("REFUND"));
-        assertThat(review.moneyTables()).as("release 1 has no money table").isEmpty();
+        assertThat(collectionRows(id)).as("Ticket 42: Returned writes no cod_collections row").isZero();
+        assertThat(review.moneyTables()).as("Ticket 42's cod_collections is release 1's only money table")
+                .containsExactly("cod_collections");
     }
 
     // IT-41-04: c No stock and d dispatched quantities, over every path of IT-41-02
@@ -181,5 +185,11 @@ class DeliveryOutcomeRegressionIT {
             assertThat(outcomes.written(id)).as("nothing written").isEqualTo(before);
             assertThat(review.version(id)).isEqualTo(version);
         }
+    }
+
+    /** Ticket 42: the Order's {@code cod_collections} rows, voided ones included. */
+    private long collectionRows(String orderId) throws Exception {
+        return api.database().single("SELECT count(*) FROM cod_collections WHERE order_id = ?::uuid", Long.class,
+                orderId);
     }
 }

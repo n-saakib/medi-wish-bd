@@ -1,0 +1,7 @@
+# `CodCollectionSecurityIT.java`
+
+Source: [`src/test/java/bd/mediwish/catalog/CodCollectionSecurityIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/CodCollectionSecurityIT.java)
+
+Ticket 42 IT-42-05 (tag `security`; output captured): both routes answer `401` to anonymous, signed-out and demoted-Moderator callers and `403` to Customers (the owner included) and DeliveryPeople; the record body (missing and extra keys, `version`, every amount, time and note deviation including a lone surrogate, control characters and 501 units) and the void body are `400` with nothing written; a differing amount without a note is `400` without echoing the amount; the 17,000-character body is `400`, `text/plain` `415`, and trailing-slash and encoded or traversal path forms are `403` or `400` (ending with an accepted record and void); markup in a note or reason is stored and shown literally to staff only; the logs hold no amount, note, reason, recipient, contents, Tracking Number or token (with a positive control).
+
+Deferred: the plan's closure-requested Moderator row (IT-42-05, "per Ticket 08 rules, nothing stored") is not asserted. Release 1 checks `account_state` only for DeliveryPerson eligibility (`DispatchRules.eligible`) and customer self-service; no staff command, Ticket 41's `DeliveryOutcomeSecurityIT` included, refuses a closure-requested Moderator, so "nothing stored" has no existing rule to test. It needs an owner decision before a row is added.

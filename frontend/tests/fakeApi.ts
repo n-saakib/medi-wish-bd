@@ -262,6 +262,11 @@ export function accountCartRoutes(options: { lines?: FakeAccountLine[]; catalog?
 export function apiErrorResponse(status: number, code: string): Response {
   return errorBody(status, code);
 }
+/** One entry of the staff detail's `payment.collections` (Ticket 42 C4); the void fields are null while it is active. */
+export type StaffCollectionBody = {
+  amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
+  voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
+};
 /** A synthetic Order detail body of the Ticket 33 contract (plan §4.3); `index` makes the id and Tracking Number unique. */
 export function orderDetailBody(index: number) {
   const digits = String(index).padStart(4, '0');
@@ -296,14 +301,15 @@ export function orderRoutes(orders: ReturnType<typeof orderDetailBody>[]): Recor
 
 /**
  * A synthetic staff Order detail of the Ticket 34 contract (plan §4.3) with Ticket 40's unassigned `deliveryPerson` and
- * empty `assignments`: a Placed account Order at `version` 0 whose one line needs no review; `index` makes the id and
- * Tracking Number unique.
+ * empty `assignments`, and Ticket 42's payment (C4: not collected, `payable` the total, no collections): a Placed account
+ * Order at `version` 0 whose one line needs no review; `index` makes the id and Tracking Number unique.
  */
 export function staffOrderBody(index: number) {
   const { id, trackingNumber, placedAt, summary, delivery } = orderDetailBody(index);
   return {
     id, trackingNumber, version: 0, orderType: 'ACCOUNT', status: 'PLACED', review: 'NOT_REQUIRED',
-    payment: { method: 'COD', state: 'NOT_COLLECTED' }, placedAt,
+    payment: { method: 'COD', state: 'NOT_COLLECTED' as 'NOT_COLLECTED' | 'COLLECTED', payable: summary.total,
+      collected: '0.00', excess: '0.00', collections: [] as StaffCollectionBody[] }, placedAt,
     lines: [{ name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
       unitPrice: '27.00', lineTotal: '54.00', requiresReview: false }],
     summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null, note: null as string | null }],

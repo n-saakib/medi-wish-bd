@@ -301,13 +301,13 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
     expect(requiredElement(head(view), '.chip').className).toBe('chip chip-danger');
   });
 
-  it('shows no outcome control on Delivered or Returned Orders, and no primary on an Out for delivery Order', async () => {
+  it('shows no outcome control on Delivered or Returned Orders (a Delivered one offers only Ticket 42\'s cash record), and no primary on an Out for delivery Order', async () => {
     const delivered: Body = { ...outOf(), version: 4, status: 'DELIVERED',
       history: [...outOf().history, entryOf('DELIVERED', 'rider.one', failedAt)] };
-    for (const [order, chip, className] of [[delivered, 'Delivered', 'chip chip-success'],
-      [returnedBy('mod.one'), 'Returned', 'chip'], [outOf(), 'Out for delivery', 'chip chip-brand']] as const) {
+    for (const [order, chip, className, buttons] of [[delivered, 'Delivered', 'chip chip-success', ['Record cash collected']],
+      [returnedBy('mod.one'), 'Returned', 'chip', []], [outOf(), 'Out for delivery', 'chip chip-brand', []]] as const) {
       const { view } = await mount(server(order, () => Response.json({})));
-      expect(pageButtons(view)).toEqual([]);
+      expect(pageButtons(view)).toEqual(buttons);
       expect([requiredElement(head(view), '.chip').textContent, requiredElement(head(view), '.chip').className]).toEqual([chip, className]);
       await unmountAll();
     }

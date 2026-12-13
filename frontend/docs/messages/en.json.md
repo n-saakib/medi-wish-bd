@@ -100,3 +100,7 @@ Ticket 37 adds `orders.status.CANCELLED` and `staffGuestOrders.status.CANCELLED`
 
 - `staffOrders.tabs.MESSAGES` ("Failed messages"), `caption.MESSAGES` and `empty.MESSAGES`.
 - `customerMessages.*`: the **Customer messages** section title, loading, load failure, Try again and empty text; event labels (seven known types, including Ticket 41's "Delivered", "Delivery failed" and "Returned", which match the staff History wording, and the generic "Customer message"), channel, status and reason labels, the ICU-plural "try"/"tries", the single and several-message alert sentences (`kind` selects "wasn’t delivered" or "may not have arrived"), "Mark followed up", "Couldn’t save. Try again.", "Followed up by {by}, {time}" and "a former staff member". "Sent" means accepted by the provider, not delivered; the screen does not say more.
+
+## Ticket 42
+
+`staffOrders.tabs.CASH_TO_RECORD`, `caption.CASH_TO_RECORD` and `empty.CASH_TO_RECORD`; `staffOrders.paymentState` is now `{NOT_COLLECTED: "COD · not collected", COLLECTED: "COD · collected"}`. New `collection` namespace: the record dialog (title, body, labels "Cash received (৳)", "Received at", "Bangladesh time", "Note (optional)" / "Note (required)", hints, errors, "Check the amount, time and note and try again."), the void dialog ("Void this collection?", "Reason", reason errors), the Payment rows and entry templates ("Order total", "Collected", "More than the order total", "Less than the order total", "Earlier records"), and the two success notices.

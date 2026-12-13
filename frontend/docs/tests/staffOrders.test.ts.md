@@ -23,3 +23,7 @@ History `note` kept for Failed delivery and refused elsewhere or when missing; l
 ## Ticket 52
 
 `loadStaffOrderPage` reads `?messages=FAILED&page=` for `MESSAGES`, accepts a Failed messages page of Orders in any status and still refuses a count that disagrees with the items.
+
+## Ticket 42
+
+U-F1 additions: the widened payment (not collected, collected, shortfall, excess, voided entries, deleted users), 22 refused payments (key sets, inconsistent state, collected or excess, payable, entry fields), the Cash to record request `?collection=DUE` and its Delivered-only rule, exact record and void bodies with no retry of a refusal, and the amount and note helpers (`collectionAmountMinor`, which refuses surrounding spaces, `collectionNoteProblem`, `moneyMinor`, `minorMoney`).

@@ -1211,3 +1211,33 @@ databaseChangeLog:
                 ADD COLUMN followed_up_by UUID REFERENCES users(id) ON DELETE SET NULL,
                 ADD CONSTRAINT ck_notification_deliveries_follow_up
                   CHECK (followed_up_by IS NULL OR followed_up_at IS NOT NULL);
+  - changeSet:
+      id: 042-cod-collections
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE cod_collections (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                amount NUMERIC(13,2) NOT NULL CONSTRAINT ck_cod_collections_amount CHECK (amount > 0),
+                collected_at TIMESTAMPTZ NOT NULL,
+                note VARCHAR(500),
+                order_version BIGINT NOT NULL CONSTRAINT ck_cod_collections_version CHECK (order_version > 0),
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                recorded_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                voided_at TIMESTAMPTZ,
+                voided_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                void_reason VARCHAR(500),
+                void_order_version BIGINT,
+                CONSTRAINT ck_cod_collections_note CHECK (note IS NULL OR btrim(note) <> ''),
+                CONSTRAINT ck_cod_collections_time CHECK (collected_at <= recorded_at),
+                CONSTRAINT ck_cod_collections_void CHECK (
+                  (voided_at IS NULL) = (void_reason IS NULL) AND (voided_at IS NULL) = (void_order_version IS NULL)
+                  AND (voided_at IS NULL OR (void_order_version > order_version AND btrim(void_reason) <> ''))
+                  AND (voided_at IS NOT NULL OR voided_by_user_id IS NULL)),
+                CONSTRAINT uk_cod_collections_version UNIQUE (order_id, order_version)
+              );
+              CREATE UNIQUE INDEX uk_cod_collections_active ON cod_collections (order_id) WHERE voided_at IS NULL;

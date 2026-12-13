@@ -11,6 +11,7 @@ import org.junit.jupiter.api.TestInstance;
 import java.util.List;
 import java.util.Map;
 
+import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.ManualReviewTestApi.REVIEW_QUEUE;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 37 IT-37-04 (R1; C12, C6; AC1, AC3): a catalog {@code requireValidation} change after placement never changes
  * an Order's review (the snapshot line decides): turning the flag off neither approves a pending Order nor undoes a
  * decision, and turning it on never makes a placed Order pending; positive controls prove each edit took effect on new
- * Orders. A rejection cancels without touching money: totals, payment and money-bearing tables stay as they were.
+ * Orders. A rejection cancels without touching money: totals, payment and money-bearing tables (Ticket 42:
+ * {@code cod_collections}) stay as they were.
  * Cross-story: 14, 25.
  */
 @Tag("integration")
@@ -118,13 +120,16 @@ class ManualReviewRegressionIT {
     void aRejectionKeepsTheMoney() throws Exception {
         var order = review.flagged(null);
         var money = review.moneyFingerprint(order.id());
-        assertThat(review.moneyTables()).as("release 1 has no refund, collection or payment table").isEmpty();
+        // Ticket 42 adds cod_collections, the only money table of release 1; a rejection writes no row there.
+        assertThat(review.moneyTables()).as("release 1 has no refund or payment table")
+                .containsExactly("cod_collections");
 
         assertThat(review.reject(moderator, order.id(), 0, "Synthetic: not suitable").statusCode()).isEqualTo(200);
 
         assertThat(review.moneyFingerprint(order.id())).isEqualTo(money);
-        assertThat(review.detail(moderator, order.id())).containsEntry("status", "CANCELLED")
-                .containsEntry("payment", Map.of("method", "COD", "state", "NOT_COLLECTED"));
+        var shown = review.detail(moderator, order.id());
+        assertThat(shown).containsEntry("status", "CANCELLED")
+                .containsEntry("payment", StaffOrderIT.notCollected(object(shown.get("summary")).get("total")));
     }
 
     private List<Boolean> flaggedLines(String orderId) throws Exception {

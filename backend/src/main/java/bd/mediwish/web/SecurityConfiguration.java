@@ -152,6 +152,13 @@ class SecurityConfiguration {
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/retry"),
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/returned"),
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/failed"));
+    /**
+     * Ticket 42: recording a Delivered Order's COD collection and voiding it (Admin and Moderator, OD1, OD6);
+     * Bearer-only JSON commands. A DeliveryPerson is refused even for their own assignment (AC4).
+     */
+    static final RequestMatcher STAFF_ORDER_COLLECTION = new OrRequestMatcher(
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/collection"),
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/collection/void"));
     /** Ticket 52: one Order's customer messages (Admin and Moderator). */
     static final RequestMatcher STAFF_ORDER_CUSTOMER_MESSAGES =
             route(HttpMethod.GET, "/api/staff/orders/{orderId}/customer-messages");
@@ -192,16 +199,17 @@ class SecurityConfiguration {
     static final RequestMatcher BEARER_COMMAND_ROUTES = new OrRequestMatcher(ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_ACCOUNT_RECOVERY_CHECK,
             USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS, USER_CART_COMMANDS, USER_ORDER_COMMANDS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
-            STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND, STAFF_ORDER_DISPATCH, DELIVERY_ORDER_PICKUP,
-            DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_MESSAGE_FOLLOW_UP);
+            STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION,
+            DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_MESSAGE_FOLLOW_UP);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
             ADMIN_ACCOUNT_RECOVERY, STAFF_CATALOG_READS, STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_READS, STAFF_PRODUCT_IMAGE_COMMANDS, STAFF_DISCOUNT_READS, STAFF_DISCOUNT_COMMANDS,
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_READS, STAFF_ORDER_CONFIRM,
             STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND,
-            OPERATIONS_DIAGNOSTICS, STAFF_ORDER_DISPATCH, STAFF_DELIVERY_PEOPLE, DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP,
-            DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_CUSTOMER_MESSAGES, STAFF_ORDER_MESSAGE_FOLLOW_UP);
+            OPERATIONS_DIAGNOSTICS, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE,
+            DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_CUSTOMER_MESSAGES,
+            STAFF_ORDER_MESSAGE_FOLLOW_UP);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -269,7 +277,8 @@ class SecurityConfiguration {
                 // Authorization precedes body reading for these commands, preserving denials for every JSON body.
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
                         new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND,
-                        STAFF_ORDER_DISPATCH, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_MESSAGE_FOLLOW_UP), errors),
+                        STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES,
+                        STAFF_ORDER_MESSAGE_FOLLOW_UP), errors),
                         AuthorizationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
@@ -302,7 +311,8 @@ class SecurityConfiguration {
                         // Admin and Moderator; the role hierarchy lets ADMIN through.
                         .requestMatchers(STAFF_ORDER_NOTIFICATION_STATUS).hasRole("MODERATOR")
                         .requestMatchers(STAFF_ORDER_READS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
-                                STAFF_GUEST_PASSWORD, STAFF_ORDER_DISPATCH, STAFF_DELIVERY_PEOPLE).hasRole("MODERATOR")
+                                STAFF_GUEST_PASSWORD, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE)
+                        .hasRole("MODERATOR")
                         // Ticket 52: Admin and Moderator read and follow up customer messages; no resend route exists.
                         .requestMatchers(STAFF_ORDER_CUSTOMER_MESSAGES, STAFF_ORDER_MESSAGE_FOLLOW_UP).hasRole("MODERATOR")
                         // Ticket 40: DeliveryPerson, and Moderator and Admin through the hierarchy (TEST-32); the

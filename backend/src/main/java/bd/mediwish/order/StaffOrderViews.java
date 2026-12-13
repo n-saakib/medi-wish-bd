@@ -10,12 +10,14 @@ import static bd.mediwish.order.OrderHistoryViews.money;
 
 /**
  * Ticket 34 staff projection of an Order, the same for Admin and Moderator, built only from {@code orders},
- * {@code order_lines}, {@code order_status_changes}, Ticket 37's {@code order_reviews} and Ticket 40's
- * {@code order_assignments} (with the actors' and delivery people's usernames). It never holds the customer's user id,
- * username, email or saved addresses, nor a delivery person's id, mobile or profile (D18): the Order type is derived
- * from whether a customer exists. Review and payment are derived: review is {@link ReviewState} from the line snapshot and the
- * recorded decisions (a flagged line alone is {@code PENDING}, never {@code APPROVED}), payment is Cash on Delivery not
- * yet collected. Records keep the JSON key order of contract 4.2 and 4.3.
+ * {@code order_lines}, {@code order_status_changes}, Ticket 37's {@code order_reviews}, Ticket 40's
+ * {@code order_assignments} and Ticket 42's {@code cod_collections} (with the actors' and delivery people's usernames).
+ * It never holds the customer's user id, username, email or saved addresses, nor a delivery person's id, mobile or
+ * profile (D18): the Order type is derived from whether a customer exists. Review and payment are derived: review is
+ * {@link ReviewState} from the line snapshot and the recorded decisions (a flagged line alone is {@code PENDING}, never
+ * {@code APPROVED}); payment (Ticket 42 C4) is Cash on Delivery with figures derived by
+ * {@link CodCollectionRules#figures} from the payable total and the one active collection. Records keep the JSON key
+ * order of contract 4.2 and 4.3 (Ticket 42: C4).
  */
 final class StaffOrderViews {
     private StaffOrderViews() {}
@@ -61,10 +63,43 @@ final class StaffOrderViews {
     /** Ticket 45: a guest Order's current credential version, the regeneration command's expected version. */
     record GuestAccess(int credentialVersion) {}
 
-    /** Payment progress is separate from fulfillment; until Ticket 42 records collection, COD stays uncollected. */
-    record Payment(String method, String state) {
-        static Payment of(String method) {
-            return new Payment(method, "NOT_COLLECTED");
+    /**
+     * Payment progress is separate from fulfillment (Ticket 42 C4, D12): {@code payable} is the Order total
+     * ({@code original_total}, D11), {@code state}, {@code collected} and {@code excess} follow the one active entry of
+     * {@code collections} (oldest first, voided ones kept as evidence). The text form holds no amount (D18).
+     */
+    record Payment(String method, String state, String payable, String collected, String excess,
+                   List<CollectionEntry> collections) {
+        static Payment of(String method, BigDecimal payable, List<CollectionEntry> collections) {
+            BigDecimal active = collections.stream().filter(entry -> entry.voidedAt() == null)
+                    .map(entry -> new BigDecimal(entry.amount())).findFirst().orElse(null);
+            var figures = CodCollectionRules.figures(payable, active);
+            return new Payment(method, figures.state(), money(payable), money(figures.collected()),
+                    money(figures.excess()), List.copyOf(collections));
+        }
+
+        @Override
+        public String toString() {
+            return "Payment[method=" + method + ", state=" + state + "]";
+        }
+    }
+
+    /**
+     * Ticket 42: one recorded COD collection, oldest first; {@code actor} and {@code voidedBy} are usernames,
+     * {@code null} once that User is deleted; the void columns are {@code null} while it is active. The text form
+     * holds no amount, note or reason (D18).
+     */
+    record CollectionEntry(String amount, String collectedAt, String recordedAt, String actor, String note,
+                           String voidedAt, String voidedBy, String voidReason) {
+        static CollectionEntry of(BigDecimal amount, Instant collectedAt, Instant recordedAt, String actor, String note,
+                                  Instant voidedAt, String voidedBy, String voidReason) {
+            return new CollectionEntry(money(amount), collectedAt.toString(), recordedAt.toString(), actor, note,
+                    voidedAt == null ? null : voidedAt.toString(), voidedBy, voidReason);
+        }
+
+        @Override
+        public String toString() {
+            return "CollectionEntry[collectedAt=" + collectedAt + ", voided=" + (voidedAt != null) + "]";
         }
     }
 
@@ -120,11 +155,13 @@ final class StaffOrderViews {
 
     /**
      * The detail: review derived from the lines and the recorded decisions for the header's contents revision, history
-     * as the placement followed by the stored status changes in order, the decisions and assignments oldest first,
-     * and {@code guestAccess} only for a guest Order ({@code null} for an account Order).
+     * as the placement followed by the stored status changes in order, the decisions, assignments and (Ticket 42)
+     * collections oldest first, the payment figures from the header's total and the active collection, and
+     * {@code guestAccess} only for a guest Order ({@code null} for an account Order).
      */
     static OrderDetail detail(Header header, List<OrderLine> lines, List<HistoryEntry> changes,
-                              List<ReviewEntry> reviews, List<AssignmentEntry> assignments) {
+                              List<ReviewEntry> reviews, List<AssignmentEntry> assignments,
+                              List<CollectionEntry> collections) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
         history.add(HistoryEntry.of("PLACED", header.placedAt(), null, null));
         history.addAll(changes);
@@ -133,7 +170,9 @@ final class StaffOrderViews {
                 reviews.stream().anyMatch(entry -> ReviewState.APPROVED.name().equals(entry.decision())
                         && entry.contentsRevision() == header.contentsRevision()));
         return new OrderDetail(header.id(), header.trackingNumber(), header.version(), typeOf(header.guest()),
-                header.status(), review.name(), Payment.of(header.paymentMethod()), header.placedAt().toString(),
+                header.status(), review.name(),
+                Payment.of(header.paymentMethod(), new BigDecimal(header.summary().total()), collections),
+                header.placedAt().toString(),
                 List.copyOf(lines), header.summary(), header.delivery(), List.copyOf(history), List.copyOf(reviews),
                 header.deliveryPerson(), List.copyOf(assignments),
                 header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);

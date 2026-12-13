@@ -10,3 +10,5 @@ Ticket 37 T5 page specs in Chrome and Edge against the jar, PostgreSQL and the b
 - **E2E-37-04** (`@cross-25-37`, `@cross-34-37`): flagged and mixed Orders are in the Review tab, a plain Order is not (Not needed under Placed, no chip, no card); the mixed Order has one card, only the flagged line marked and no per-line control; no file input on staff or Customer pages (the Customer's session lands on `/account` before **My orders** opens); the Customer sees no review text; placement wrote no review row.
 
 Tags `@t37`, `@t37-T5`. Written test-first on 2026-12-09: fails at the first positive control, the missing **Review** tab.
+
+Ticket 42 (2026-12-10, e2e plan section 12): E2E-37-02 checks the Payment summary's chip "COD · not collected" (`paymentChip`) instead of the old disclosure text.

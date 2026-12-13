@@ -544,3 +544,13 @@ Changeset `052-notification-follow-up` (appended after `041-delivery-outcomes`);
 - No new index: the per-Order read (which numbers each type's events by `created_at, id` as `occurrence`) and the failed-list `EXISTS` probe use `ix_outbox_events_order` (the partial `uk_outbox_events_order` cannot serve a bare `order_id` probe since `041-delivery-outcomes`) and `uk_notification_deliveries_event_channel`; the follow-up `UPDATE` picks the `occurrence`-th event of a type through the same index. Final performance at volume is Ticket 59's.
 - The follow-up `UPDATE` writes only the two columns, never the delivery state, attempts, schedule or `updated_at`. Additive only; rollback is a forward fix.
 - Occurrence stability assumes a non-decreasing application clock (D12): an event written with an earlier `created_at` than an existing same-type event would renumber the later ones; equal timestamps are ordered by `id` in both the read and the `UPDATE`, which an integration test pins.
+
+## Ticket 42 COD collections
+
+Changeset `042-cod-collections` (appended after Ticket 52's `052-notification-follow-up`, which follows `041-delivery-outcomes`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `cod_collections`: Order FK, `amount NUMERIC(13,2) > 0`, `collected_at ≤ recorded_at`, optional non-blank `note`, `order_version > 0` (unique per Order), recorder and voider `ON DELETE SET NULL` (rows outlive account closure as transaction evidence), `request_id`, and the void columns `voided_at`, `voided_by_user_id`, `void_reason`, `void_order_version`, set together with a non-blank reason and a later version (`ck_cod_collections_void`).
+- Indexes: `uk_cod_collections_active (order_id) WHERE voided_at IS NULL` (at most one active collection; serves the detail, the C8 read and the Cash to record `NOT EXISTS`), `uk_cod_collections_version (order_id, order_version)` (the detail's order).
+- The note-when-the-amount-differs rule (OD5) is application-level: payable lives on `orders`. No change to `orders`, `outbox_events` or any earlier CHECK. Rollback is a forward fix.
+
+C8 read seam (for Tickets 35, 49 and 50): collected = the active row's `amount` or 0, read after the Order row lock `FOR UPDATE` (every collection writer holds it); refundable excess = `max(0, collected − orders.original_total)`; Paid = `DELIVERED` with an active collection; collections in a period count active rows by `collected_at` (Asia/Dhaka days), never voided ones.

@@ -542,3 +542,15 @@ Staff see each Order's customer messages and follow up failed or uncertain ones 
 - **Separation.** Following up changes no delivery state and does not clear Ticket 53's `NOTIFICATIONS_EXHAUSTED` alert.
 
 No new log statement, error code, message key or `ApiExceptionHandler` mapping.
+
+## Ticket 42 COD collections
+
+Moderator and Admin record the cash actually collected for a Delivered COD Order, separately from the delivery outcome, and void a wrong entry with a reason. Same staff Order classes; `CodCollectionRules` holds the pure rules and `CodCollectionRepository` the `cod_collections` SQL.
+
+- **Routes.** `POST /api/staff/orders/{orderId}/collection` (`{"version", "amount", "collectedAt", "note"}`) and `…/collection/void` (`{"version", "reason"}`), matcher `STAFF_ORDER_COLLECTION` (`hasRole("MODERATOR")`; a DeliveryPerson is `403`, OD1). The queue gains `collection=DUE` (Cash to record: Delivered with no active collection, oldest first), exclusive with `status` and `review`.
+- **Check order (C7).** Path id (`404`) → body (`400`: amount string, UTC instant, note or reason) → Order lock `FOR UPDATE` → active collection in a later statement → stale (`409` unless Delivered, at the version, nothing active; void: an active one) → one `now` → time between the pickup minute and `now`, and a note whenever the amount differs from the payable total (`400`, OD3, OD5) → version bump and one insert, or the void columns.
+- **Effects.** A record or void bumps the Order version only: no status change, outbox row, stock, discount or Order money change. At most one active collection per Order; corrections void and re-record, rows are never deleted.
+- **Detail.** `payment` becomes `{method, state, payable, collected, excess, collections}`; `state` is `COLLECTED` exactly when an active entry exists, `excess = max(0, collected − payable)` (OD10; refunds are Ticket 35's). Customer and delivery projections are unchanged.
+- **Privacy (D18).** Amounts, notes and reasons stay out of logs, `toString()` and error bodies.
+
+No new log statement, error code or `ApiExceptionHandler` mapping.

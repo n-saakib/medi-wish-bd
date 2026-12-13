@@ -21,7 +21,7 @@ import {
 } from './orderHistorySupport';
 import { word } from './searchSupport';
 import {
-  acceptedSnapshot, captureNames, confirmInPage, expectQueueQuery, expectQueueResponse, expectStaffDetailResponse,
+  acceptedSnapshot, captureNames, confirmInPage, expectPayment, expectQueueQuery, expectQueueResponse, expectStaffDetailResponse,
   expectStaleAnswer, findInQueue, newCaptures, openStaffDetail, orderEventCounts, orderVersion, paymentCellText,
   queueHit, queueQuery, queueUi, signInFor, staffDetailResponseWhere, staffDetailUi, staffOrderRoutes, staffOrdersApi,
   staffOrdersCopy, staffOrdersLink, staffQueuePageSize, statusEvents, storedOrderOf, type QueueFilter,
@@ -496,12 +496,12 @@ test.describe('E2E-34-05 status, review and payment stay separate', () => {
         await test.step('details: review chip and flag on F only; COD not collected; no later-ticket control', async () => {
           const a1Detail = await openStaffDetail(page, a1Id, storedOrderOf(a1));
           expect([a1Detail.status, a1Detail.review], 'A1: Placed, review pending').toEqual(['PLACED', 'PENDING']);
-          expect(a1Detail.payment, 'A1: COD not collected').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+          expectPayment(a1Detail.payment, a1Detail.summary.total);
           await expect(detail.reviewPendingChip).toBeVisible();
           await expect(detail.line(f.name)).toContainText(staffOrdersCopy.requiresReview);
           await expect(detail.line(p.name)).not.toContainText(staffOrdersCopy.requiresReview);
+          await expect(detail.paymentChip('NOT_COLLECTED'), 'A1: COD not collected').toBeVisible();
           await detail.open(detail.payment);
-          await expect(detail.payment).toContainText(staffOrdersCopy.paymentState);
           await expect(laterControls, 'no dispatch, assignment, cancellation or revision control').toHaveCount(0);
 
           const g1Detail = await openStaffDetail(page, g1Id, storedOrderOf(g1));
@@ -510,8 +510,8 @@ test.describe('E2E-34-05 status, review and payment stay separate', () => {
           await expect(detail.reviewPendingChip).toHaveCount(0);
           await expect(detail.guestChip).toBeVisible();
           await expect(detail.requiresReview).toHaveCount(0);
+          await expect(detail.paymentChip('NOT_COLLECTED'), 'G1: COD not collected').toBeVisible();
           await detail.open(detail.payment);
-          await expect(detail.payment).toContainText(staffOrdersCopy.paymentState);
         });
 
         await test.step('M confirms both; review stays pending on A1 and payment stays uncollected', async () => {
@@ -520,11 +520,11 @@ test.describe('E2E-34-05 status, review and payment stay separate', () => {
             const body = await expectStaffDetailResponse(await confirmInPage(page), storedOrderOf(trackingNumber),
               { id: orderId });
             expect(body.status, 'Confirmed').toBe('CONFIRMED');
-            expect(body.payment, 'still COD not collected').toEqual({ method: 'COD', state: 'NOT_COLLECTED' });
+            expectPayment(body.payment, body.summary.total);
             await expect(detail.success).toBeVisible();
             await expect(detail.statusChip('CONFIRMED')).toBeVisible();
+            await expect(detail.paymentChip('NOT_COLLECTED'), 'still COD not collected').toBeVisible();
             await detail.open(detail.payment);
-            await expect(detail.payment).toContainText(staffOrdersCopy.paymentState);
             await expect(laterControls).toHaveCount(0);
           }
           const a1Api = await expectStaffDetailResponse(await staffOrdersApi(mSession).detail(a1Id), storedOrderOf(a1),

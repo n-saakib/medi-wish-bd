@@ -33,3 +33,12 @@ Ticket 41 `retry`, `returned` and `recordFailed` lock the Order and check status
 Ticket 52:
 
 - `queue(status, reviewPending, failedMessages, page)` passes the failed-messages filter to the count and page in the same `REPEATABLE_READ` snapshot; past the end still skips the page query.
+
+Ticket 42 (C7):
+
+- The constructor takes `CodCollectionRepository`; `queue(status, reviewPending, collectionDue, failedMessages, page)` passes the Cash to record filter (Ticket 52's flag follows it).
+- `recordCollection(orderId, version, amount, collectedAt, note, actor)`: lock (`lockForCollection`, `404` when absent), read the active collection in a later statement, `CodCollectionRules.record` (`409` unless Delivered, at the version, with nothing active), take one `now` truncated to microseconds, then `timeAllowed` (pickup minute ≤ time ≤ now) and `noteAllowed` (note required when the amount differs from the payable total, OD5) → `400 INVALID_REQUEST`. Only then bump the version and insert one `cod_collections` row (version + 1, actor, `recorded_at = now`, request id). No status change, outbox row, stock or money table is touched.
+- `voidCollection(orderId, version, reason, actor)`: lock, active read, `voidable` (`409` unless at the version with an active collection), one `now`, version bump, then the void columns on the active row (`void_order_version = version + 1`).
+- `read` adds the collection list, so the detail costs six statements; the payment figures come from the summary total and the active entry.
+
+Covered by `StaffOrderServiceTest`, `CodCollectionRulesTest` and the `CodCollection*IT` classes.
