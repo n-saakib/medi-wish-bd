@@ -14,3 +14,5 @@ Shared helpers of the Ticket 30 guest Order tracking specs; not a spec. It is in
 Assertion messages name the step or key, never the value; comparisons of passwords, cookies and bodies are booleans. Unit checks: [`tests/guestTrackingSupport.test.ts`](../guestTrackingSupport.test.ts.md). Written test-first on 2026-12-08.
 
 Ticket 37 (written test-first on 2026-12-09): `expectTrackedView` checks the status chip with `customerStatusText(stored.status)` instead of a fixed "Placed", so a rejected guest Order is shown as "Cancelled".
+
+Ticket 35: `trackingUi(page).chip` reuses the scoped `detailUi` status chip, so `expectTrackedView` and `expectGuestView` ignore the refund chip.

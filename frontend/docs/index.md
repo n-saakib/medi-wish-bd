@@ -1029,6 +1029,8 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `src/staffOrders/RefundSection.tsx` | [Staff Refund section and review dialog](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9 |
 | `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
 | `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |
+| `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — Ticket 35: refund expectations and the guest's excess request chip |
 | `tests/fixtures/refundContract.json` | [Refund contract examples](tests/fixtures/refundContract.json.md) — A2 to A7 (W1) |
 | `tests/refundContract.test.ts` | [Refund contract units](tests/refundContract.test.ts.md) — A2 to A7 read and sent as written (W1) |
 

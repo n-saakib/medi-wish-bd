@@ -379,6 +379,7 @@ export function trackingUi(page: Page) {
     // Order view (plan §7.3), from Ticket 33's details page.
     heading: view.heading,
     dateLine: view.dateLine,
+    /** The Order's status chip beside the h1, never the refund chip (see `detailUi`). */
     chip: view.chip,
     lines: view.lines,
     line: view.line,

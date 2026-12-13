@@ -20,7 +20,7 @@ import {
   expectStaffDetailResponse, orderVersion, staffDetailResponseWhere, storedOrderOf,
 } from './staffOrdersSupport';
 import { completeLogLines, hasStatusLog, injection, watchForInjection } from './storefrontSupport';
-import { refundCheck } from './refundSupport';
+import { refundCheck, refundRequestUi } from './refundSupport';
 import { registerThroughApi } from './support';
 import { apiLogPath, frontendUrl } from './testApi';
 
@@ -312,6 +312,9 @@ test.describe('E2E-42-15 money data stays private', () => {
           await settledGoto(gPage, guestTrackingRoutes.formPage);
           await trackOrder(gPage, g.trackingNumber, gPlaced.password);
           await expectGuestView(gPage, 'DELIVERED', [note, m.user.username, rg.recipientName]);
+          const gRefund = refundRequestUi(gPage);
+          await expect(gRefund.chipRequested, 'the excess opened a refund request the guest sees').toBeVisible();
+          await expect(gRefund.anyYourReason, 'an excess request has no customer reason').toHaveCount(0);
           await expect(gPage.getByRole('main'), 'the Paid line shows the active collection').toContainText(`৳${Number(amountG).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
           await customerRecorded.settled();
           await guestRecorded.settled();

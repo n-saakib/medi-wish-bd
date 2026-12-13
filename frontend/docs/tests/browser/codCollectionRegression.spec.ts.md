@@ -20,3 +20,5 @@ Written test-first on 2026-12-10; not yet run against a server.
 The customer and guest read of a collected Order shows the Paid line with the active amount; the check for hidden values keeps the note, the reason, the voided amount and the collection keys out of every answer a customer or guest read.
 
 The voided markup record passes an explicit `refund` expectation: the withdrawn excess entry decided by M.
+
+E2E-42-15 also checks that the guest sees the "Refund requested" chip for the excess record and no "Your reason" line.

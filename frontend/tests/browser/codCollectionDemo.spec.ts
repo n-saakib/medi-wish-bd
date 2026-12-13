@@ -18,7 +18,7 @@ import {
   expectStaffError, expectStaleAnswer, findInQueue, orderEventCounts, orderVersion, queueUi, staffOrderRoutes,
   staffOrdersCopy, storedOrderOf,
 } from './staffOrdersSupport';
-import { pendingExcess, refundCheck, type RefundEntryExpectation } from './refundSupport';
+import { pendingExcess, refundCheck, refundRequestUi, type RefundEntryExpectation } from './refundSupport';
 import { completeLogLines } from './storefrontSupport';
 import { registerThroughApi } from './support';
 import { apiLogPath, apiUrl, frontendUrl } from './testApi';
@@ -205,19 +205,22 @@ test('E2E-42-30 the cash collection demo runs end to end', { tag: ['@t42', '@t42
       expect(collectionRows(c.trackingNumber).length, 'no refusal wrote a row').toBe(0);
       record(7, 'wrong-actors-states-and-bodies-refused');
 
-      // 8: K's account view and G's guest tracking show no payment; the log holds no amount, note or reason.
+      // 8: K's account view shows Delivered; G's guest tracking shows Delivered and the excess refund request; the log holds no amount, note or reason.
       await signInWithCart(page, k);
       await expectCustomerOrder(page, a, 'DELIVERED', [m.user.username]);
       const gPage = await guest.newPage();
       await settledGoto(gPage, guestTrackingRoutes.formPage);
       await trackOrder(gPage, g.trackingNumber, gPlaced.password);
       await expectGuestView(gPage, 'DELIVERED', ['Synthetic: no change returned', x.user.username]);
+      const gRefund = refundRequestUi(gPage);
+      await expect(gRefund.chipRequested, 'the 4.00 excess shows the guest a refund request').toBeVisible();
+      await expect(gRefund.anyYourReason, 'an excess request has no customer reason').toHaveCount(0);
       const slice = completeLogLines(readFileSync(apiLogPath).subarray(logOffset).toString('utf8'));
       expect(holdsAny(slice, ['Synthetic: paid in full', 'Synthetic: no change returned', 'Synthetic: typed ten times the amount',
         'Synthetic: recorded by mistake', 'Synthetic: stale tab', mistaken, right]), 'the API log holds no amount, note or reason')
         .toBe(false);
       expect(collectionTotal().rows, 'two more active collections were counted').toBe(total.rows + 2);
-      record(8, 'customer-and-guest-views-unchanged-log-clean');
+      record(8, 'customer-view-delivered-guest-refund-requested-log-clean');
     } finally {
       for (const context of contexts.reverse()) await context.close();
     }
