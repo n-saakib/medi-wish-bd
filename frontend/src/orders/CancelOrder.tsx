@@ -110,7 +110,13 @@ function CancelDialog({ busy, onKeep, onConfirm }: { busy: boolean; onKeep: () =
     return () => { if (dialog?.open) dialog.close(); };
   }, []);
   return <dialog ref={element} className="discount-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`}
-    onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); if (!busy) onKeep(); }}>
+    onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); if (!busy) onKeep(); }}
+    onClose={() => {
+      const dialog = element.current;
+      if (!dialog || dialog.open) return;
+      // A browser may close a modal without a cancel event; keep it open until the cancel in flight has answered.
+      if (busy) dialog.showModal(); else onKeep();
+    }}>
     <div className="stack">
       <h2 id={`${id}-title`}>{t('cancel.dialogTitle')}</h2>
       <p id={`${id}-body`} className="mb-0">{t('cancel.dialogBody')}</p>

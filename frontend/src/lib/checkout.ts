@@ -3,7 +3,7 @@ import {
   type ApiClientOptions,
 } from './api';
 import type { QuoteRequestLine } from './cartQuote';
-import { isOrderStatus, type OrderStatus } from './orders';
+import { isOrderStatus, type OrderStatus } from './orderStatus';
 import { createSessionClient, csrfToken as sessionCsrfToken, type SessionClient } from './session';
 
 export const trackingNumberPattern = /^MW-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;

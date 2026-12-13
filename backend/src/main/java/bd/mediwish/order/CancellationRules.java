@@ -18,6 +18,8 @@ final class CancellationRules {
     /** D2: the progress rank of the cancellable statuses; a cutoff's rank is that of its status. */
     private static final List<String> PROGRESS = List.of("PLACED", DispatchRules.CONFIRMED, DispatchRules.READY,
             DispatchRules.OUT);
+    /** D2, D4: the pre-dispatch statuses, the only ones self-service or support can cancel from. */
+    private static final Set<String> PRE_DISPATCH = Set.of("PLACED", DispatchRules.CONFIRMED, DispatchRules.READY);
     /** D3: the statuses no one can cancel. */
     private static final Set<String> TERMINAL = Set.of(DispatchRules.DELIVERED, DispatchRules.RETURNED, "CANCELLED");
 
@@ -25,8 +27,7 @@ final class CancellationRules {
 
     /** D2: Placed, Confirmed or Ready for delivery, and before the cutoff. */
     static boolean selfService(String status, Cutoff cutoff) {
-        int rank = PROGRESS.indexOf(status);
-        return rank >= 0 && rank <= 2 && rank < PROGRESS.indexOf(cutoff.name());
+        return PRE_DISPATCH.contains(status) && PROGRESS.indexOf(status) < PROGRESS.indexOf(cutoff.name());
     }
 
     /** D3: what a customer view offers. */
@@ -37,8 +38,7 @@ final class CancellationRules {
 
     /** D4, D5: staff support from Placed, Confirmed or Ready for delivery at the expected version; else stale. */
     static DispatchRules.Outcome support(String status, long version, long expected) {
-        int rank = PROGRESS.indexOf(status);
-        if (version != expected || rank < 0 || rank > 2) return DispatchRules.Outcome.STALE;
+        if (version != expected || !PRE_DISPATCH.contains(status)) return DispatchRules.Outcome.STALE;
         return DispatchRules.Outcome.OK;
     }
 }

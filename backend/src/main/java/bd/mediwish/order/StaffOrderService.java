@@ -1,5 +1,6 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.user.UserRepository;
 import bd.mediwish.web.StaleUpdateException;
 import org.slf4j.MDC;
@@ -220,7 +221,7 @@ class StaffOrderService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail cancel(UUID orderId, long version, String reason, UUID actorId) {
-        if (reason == null || reason.isBlank()) throw new IllegalArgumentException("A support cancellation has a reason");
+        if (reason == null || reason.isBlank()) throw new InvalidRequestException();
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
         if (CancellationRules.support(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK)
             throw new StaleUpdateException();

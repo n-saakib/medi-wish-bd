@@ -41,7 +41,7 @@ describe('StoreSettings (Ticket 32 D13)', () => {
     expect(requiredElement(page, 'h1').textContent).toBe('Store settings');
     expect(page.querySelectorAll('section.card')).toHaveLength(2);
     expect([...page.querySelectorAll('section.card h2')].map((heading) => heading.textContent))
-      .toEqual(['Order cancellation', 'Guest order password email']);
+      .toEqual(['Self-service cancellation cutoff', 'Guest order password email']);
     const box = checkbox(page);
     expect(box.checked).toBe(false);
     expect(requiredElement(page, `label[for="${box.id}"]`).textContent)
@@ -128,15 +128,17 @@ describe('StoreSettings cancellation cutoff (Ticket 38 U-F2)', () => {
     const { page } = await mount(() => Response.json({ enabled: false }),
       undefined, () => Response.json({ cutoff: 'CONFIRMED', changes: [] }));
     const card = cutoffCard(page);
-    expect(requiredElement(card, 'h2').textContent).toBe('Order cancellation');
+    expect(requiredElement(card, 'h2').textContent).toBe('Self-service cancellation cutoff');
     expect(requiredElement(card, '.card-head .chip').textContent).toBe('Current: Confirmed');
     const radios = [...card.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
     expect(radios.map((input) => [input.value, input.checked])).toEqual([
       ['CONFIRMED', true], ['READY_FOR_DELIVERY', false], ['OUT_FOR_DELIVERY', false]]);
     expect(new Set(radios.map((input) => input.name)).size).toBe(1);
-    expect(requiredElement(card, 'fieldset legend').textContent).toBe('Order cancellation');
+    expect(requiredElement(card, 'fieldset legend').textContent).toBe('Self-service cancellation cutoff');
     expect([...card.querySelectorAll('label .chip')].map((chip) => chip.textContent)).toEqual(['Default']);
     expect(radio(page, 'READY_FOR_DELIVERY').closest('label')!.textContent).toContain('Default');
+    expect(card.textContent).toContain('Customers and authenticated guests can cancel online before the order reaches this status.');
+    expect(requiredElement(card, 'p strong').textContent).toBe('before');
     expect(card.textContent).toContain('After dispatch, cancellation always goes through support.');
     expect(saveCutoff(page).disabled).toBe(true);
     expect(page.querySelector('details')!.open).toBe(false);

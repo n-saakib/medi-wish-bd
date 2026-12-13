@@ -1177,9 +1177,9 @@
     "save": "Save",
     "saved": "Setting saved.",
     "cutoff": {
-      "title": "Order cancellation",
+      "title": "Self-service cancellation cutoff",
       "current": "Current: {label}",
-      "help": "Customers can cancel their own orders until the order reaches the status you choose. Orders already past it are cancelled through support.",
+      "help": "Customers and authenticated guests can cancel online <strong>before</strong> the order reaches this status. Changes apply immediately to open orders; they never reopen or cancel an order.",
       "option": {
         "CONFIRMED": "Confirmed",
         "READY_FOR_DELIVERY": "Ready for delivery",

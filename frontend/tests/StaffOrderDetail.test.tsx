@@ -511,6 +511,18 @@ describe('Cancel order on the Order details (Ticket 38 U-F6)', () => {
     expect(buttons(view)).toEqual([]);
   });
 
+  it('reloads after a 409 and says the Order changed when this user rejected it (a noteless Cancelled), not that it went through', async () => {
+    let reads = 0;
+    const { view } = await mount(order.id, serveCancel(() => Response.json(++reads === 1 ? order
+      : cancelledBy(entry('CANCELLED', adminUser.username), order)), () => apiErrorResponse(409, 'STALE_UPDATE')));
+    await click(cancelAction(view));
+    await type(reasonField(view), 'Out of stock');
+    await click(button(openDialog(view), 'Cancel order'));
+    expect(view.textContent).toContain('This order changed after you opened it. The latest version is shown.');
+    expect(view.textContent).not.toContain('Your cancellation went through.');
+    expect(requiredElement(view, '.chip').textContent).toBe('Cancelled');
+  });
+
   it('reloads after a 409 and says the Order changed when another user acted first, with the Order shown', async () => {
     let reads = 0;
     const { view } = await mount(order.id, serveCancel(() => Response.json(++reads === 1 ? order : confirmedBy('mod.one')),

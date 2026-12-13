@@ -13,9 +13,9 @@ import {
 import { Alert } from '../shell/Alert';
 
 /**
- * `/admin/settings` (Ticket 32 plan D13, Ticket 38 plan §10.1; design `admin-settings.html`): the **Order cancellation**
- * card (the saved cutoff as a **Current** chip, three radios, **Save cutoff**, enabled only while the choice differs from
- * the saved value) with its closed **Change history**, then the guest order password email card with its checkbox and
+ * `/admin/settings` (Ticket 32 plan D13, Ticket 38 plan §10.1; design `admin-settings.html`): the **Self-service
+ * cancellation cutoff** card (the saved cutoff as a **Current** chip, three radios, **Save cutoff**, enabled only while the
+ * choice differs from the saved value) with its closed **Change history**, then the guest order password email card with its checkbox and
  * **Save**. The two settings load and save independently, so one failing never hides the other. The API decides
  * authorization; a refused read of either leaves only the Admin-only notice.
  */
@@ -125,7 +125,7 @@ export function StoreSettings() {
           <span className="chip chip-brand">{t('cutoff.current', { label: t(`cutoff.option.${cutoffSetting.cutoff}`) })}</span>
         </div>
         <div className="card-body stack-s">
-          <p className="small muted mb-0">{t('cutoff.help')}</p>
+          <p className="small muted mb-0">{t.rich('cutoff.help', { strong: (chunks) => <strong>{chunks}</strong> })}</p>
           <fieldset className="stack-s settings-cutoff">
             <legend className="sr-only">{t('cutoff.title')}</legend>
             {cancellationCutoffs.map((value) => (

@@ -12,4 +12,4 @@ Ticket 41 (U-B3): the `FAILED_DELIVERY` filter, the returned body and the failed
 
 Ticket 52: the queue's `messages` key accepts only `FAILED` (with or without `page`) and refuses other values, lower case, empty, repeated, and combinations with `status` or `review`; existing `Queue` expectations gain `failedMessages = false`.
 
-Ticket 38 U-B2: `cancel` body `{version, reason}` with the reason edge cases (empty after strip, 500 vs 501 units, tab, lone surrogate, extra or missing key); `Cancel.toString` hides the reason.
+Ticket 38 U-B2: `cancel` body `{version, reason}` with the reason edge cases (empty after strip, 500 vs 501 units, tab, lone surrogate, extra or missing key), returned as a `Reject`.

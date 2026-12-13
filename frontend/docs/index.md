@@ -62,6 +62,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/shell/StaffHeader.tsx`](../src/shell/StaffHeader.tsx) | [`src/shell/StaffHeader.tsx.md`](src/shell/StaffHeader.tsx.md) |
 | [`src/shell/FailedAttemptDialog.tsx`](../src/shell/FailedAttemptDialog.tsx) | [`src/shell/FailedAttemptDialog.tsx.md`](src/shell/FailedAttemptDialog.tsx.md) |
 | [`src/lib/noteText.ts`](../src/lib/noteText.ts) | [`src/lib/noteText.ts.md`](src/lib/noteText.ts.md) |
+| [`src/lib/orderStatus.ts`](../src/lib/orderStatus.ts) | [`src/lib/orderStatus.ts.md`](src/lib/orderStatus.ts.md) |
 | [`src/shell/Logo.tsx`](../src/shell/Logo.tsx) | [`src/shell/Logo.tsx.md`](src/shell/Logo.tsx.md) |
 | [`src/shell/Icon.tsx`](../src/shell/Icon.tsx) | [`src/shell/Icon.tsx.md`](src/shell/Icon.tsx.md) |
 | [`src/shell/Alert.tsx`](../src/shell/Alert.tsx) | [`src/shell/Alert.tsx.md`](src/shell/Alert.tsx.md) |
@@ -1132,7 +1133,8 @@ Customer, guest and staff cancellation and the Admin cutoff card (frontend side 
 | `src/staffOrders/CancelOrderAction.tsx` | [CancelOrderAction](src/staffOrders/CancelOrderAction.tsx.md) — staff cancel action, reason dialog and outcomes |
 | `src/orders/OrderDetail.tsx`, `src/orders/GuestTracking.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [GuestTracking](src/orders/GuestTracking.tsx.md) — the cancel control in both views |
 | `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/StaffOrderList.tsx` | [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md), [StaffOrderList](src/staffOrders/StaffOrderList.tsx.md) — Cancel order, History lines, Review chip hidden when Cancelled |
-| `src/admin/StoreSettings.tsx` | [StoreSettings](src/admin/StoreSettings.tsx.md) — Order cancellation card and Change history |
+| `src/admin/StoreSettings.tsx` | [StoreSettings](src/admin/StoreSettings.tsx.md) — Self-service cancellation cutoff card and Change history |
+| `src/lib/orderStatus.ts` | [orderStatus](src/lib/orderStatus.ts.md) — `OrderStatus` and `isOrderStatus`, moved out of `orders.ts` to break the `checkout.ts` import cycle |
 | `src/lib/orders.ts`, `src/lib/guestTracking.ts`, `src/lib/staffOrders.ts`, `src/lib/storeSettings.ts`, `src/lib/checkout.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [guestTracking](src/lib/guestTracking.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [storeSettings](src/lib/storeSettings.ts.md), [checkout](src/lib/checkout.ts.md), [customerMessages](src/lib/customerMessages.ts.md) — API clients and projections |
 | `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) — `orders.cancel`, `staffOrders.cancelOrder`, `storeSettings.cutoff`, `.choice-hint` |
 | `tests/CancelOrder.test.tsx` | [CancelOrder](tests/CancelOrder.test.tsx.md) — customer and guest cancel units |

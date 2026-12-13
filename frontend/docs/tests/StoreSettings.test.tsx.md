@@ -8,4 +8,4 @@ Ticket 32 mounted jsdom coverage of [`StoreSettings`](../src/admin/StoreSettings
 
 ## Ticket 38
 
-The page units now mock both settings and expect two cards (cutoff first). New cutoff units (U-F2): the Current chip, radio group with the Default chip, Save enabled only for a different choice, one `PUT {cutoff}` while held, the updated chip and history, refusals in the card, the closed Change history (rows, Staff for a deleted Admin, No changes yet.), independent card failures and the single Admin-only alert.
+The page units now mock both settings and expect two cards (cutoff first). New cutoff units (U-F2): the design title "Self-service cancellation cutoff" and help line (authenticated guests, **before** in bold), the Current chip, radio group with the Default chip, Save enabled only for a different choice, one `PUT {cutoff}` while held, the updated chip and history, refusals in the card, the closed Change history (rows, Staff for a deleted Admin, No changes yet.), independent card failures and the single Admin-only alert.

@@ -259,7 +259,7 @@ class StaffOrderRequestsTest {
     @Test
     void theCancelBodyIsAVersionAndAStrippedReasonOfOneTo500CodeUnits() {
         assertThat(cancel(3, "  Customer called; duplicate order\n  "))
-                .isEqualTo(new StaffOrderRequests.Cancel(3, "Customer called; duplicate order"));
+                .isEqualTo(new StaffOrderRequests.Reject(3, "Customer called; duplicate order"));
         assertThat(cancel(0, "r".repeat(500)).reason()).hasSize(500);
         for (String reason : new String[] {"", "   ", "\n", "r".repeat(501), "a\u0007b", "a\tb", "a\rb",
                 "\uD800 lone"}) {
@@ -275,11 +275,9 @@ class StaffOrderRequestsTest {
                     .isInstanceOf(InvalidRequestException.class);
         }
         assertThatThrownBy(() -> StaffOrderRequests.cancel(null)).isInstanceOf(InvalidRequestException.class);
-        assertThat(new StaffOrderRequests.Cancel(3, "secret-reason").toString())
-                .isEqualTo("Cancel[version=3]").doesNotContain("secret-reason");
     }
 
-    private static StaffOrderRequests.Cancel cancel(long version, String reason) {
+    private static StaffOrderRequests.Reject cancel(long version, String reason) {
         return StaffOrderRequests.cancel(JSON.createObjectNode().put("version", version).put("reason", reason));
     }
 

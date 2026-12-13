@@ -114,6 +114,24 @@ describe('Cancel an Order from the account details (Ticket 38 U-F4)', () => {
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
   });
 
+  it('reopens the dialog when the browser closes it while a cancel is in flight, and keeps the Order when it closes otherwise', async () => {
+    const held = deferred<Response>();
+    const { view, requests } = await mount((path) => (path === cancelPath ? held.promise : Response.json({})));
+    await click(pageAction(view));
+    await act(async () => { dialog(view).close(); });
+    expect(view.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(pageAction(view));
+    await click(pageAction(view));
+    await click(named(dialog(view), 'Cancel order'));
+    await act(async () => { dialog(view).close(); });
+    expect(dialog(view).open).toBe(true);
+    await act(async () => held.resolve(Response.json(cancelled)));
+    await settle();
+    expect(view.querySelector('dialog')).toBeNull();
+    expect(statuses(view).filter(Boolean)).toEqual(['Order cancelled.']);
+    expect(cancels(requests)).toHaveLength(1);
+  });
+
   it.each([
     ['a 409 that shows the Order cancelled', () => apiErrorResponse(409, 'STALE_UPDATE'), cancelled, 'Order cancelled.'],
     ['a 409 that shows the Order moved on', () => apiErrorResponse(409, 'STALE_UPDATE'), withStatus('OUT_FOR_DELIVERY'),

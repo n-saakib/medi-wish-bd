@@ -30,4 +30,4 @@ The Ticket 25 checkout API boundary (plan §4): the Delivery Fee read, the guest
 
 ## Ticket 38
 
-`PlacedOrder.status` is any known `OrderStatus` instead of only `PLACED` (D18): a replayed placement of an Order that has since been cancelled still projects. The unknown status check is `isOrderStatus` of [`orders.ts`](orders.ts.md). Verified in [`tests/checkout.test.ts`](../../tests/checkout.test.ts.md).
+`PlacedOrder.status` is any known `OrderStatus` instead of only `PLACED` (D18): a replayed placement of an Order that has since been cancelled still projects. The unknown status check is `isOrderStatus` of [`orderStatus.ts`](orderStatus.ts.md), shared with [`orders.ts`](orders.ts.md) so the two modules do not import each other. Verified in [`tests/checkout.test.ts`](../../tests/checkout.test.ts.md).

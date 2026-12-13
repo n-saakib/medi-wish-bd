@@ -1,15 +1,11 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys, safeText } from './addresses';
 import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
+import { isOrderStatus, type OrderStatus } from './orderStatus';
 import type { SessionClient } from './session';
 
-/**
- * An Order's fulfillment status as the API prints it (Ticket 34 adds `CONFIRMED`; Ticket 37 adds `CANCELLED`, which a
- * rejected Order shows with no reason, owner OQ4; Ticket 40 adds `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`, shown
- * as status text only, D20; Ticket 41 adds `FAILED_DELIVERY`, `DELIVERED` and `RETURNED`, D20).
- */
-export type OrderStatus = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'OUT_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'DELIVERED'
-  | 'RETURNED' | 'CANCELLED';
+export { isOrderStatus, type OrderStatus };
+
 /**
  * What the customer may do about cancelling an Order now (Ticket 38 D3): cancel it (`SELF_SERVICE`), contact support
  * (`SUPPORT`, at or past the Admin's cutoff, or after dispatch) or nothing (`NONE`, a finished Order).
@@ -46,9 +42,6 @@ export const isCount = (value: unknown, minimum = 0): value is number =>
 export const isInstant = (value: unknown): value is string =>
   boundedText(value, maxTimestampLength) && !Number.isNaN(Date.parse(value));
 export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
-const orderStatuses: readonly unknown[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY',
-  'DELIVERED', 'RETURNED', 'CANCELLED'];
-export const isOrderStatus = (value: unknown): value is OrderStatus => orderStatuses.includes(value);
 /**
  * Whether `option` fits `status` (Ticket 38 D3): a finished Order offers `NONE`, only a pre-dispatch Order offers
  * `SELF_SERVICE`, and every other Order offers `SUPPORT`.

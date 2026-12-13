@@ -14,4 +14,4 @@ Ticket 41 (U-B4): retry to another person (assignment row) and to the same perso
 
 Ticket 52: the failed-messages queue passes its flag to `count` and `page`; existing queue expectations gain the `false` flag.
 
-Ticket 38 U-B5: `cancel` from Placed, Confirmed and Ready stores the reason as `note` and one `ORDER_CANCELLED` row in order; the other five statuses, a stale version and a missing Order are refused with nothing written; a null or blank reason throws before the lock; the cutoff is never read.
+Ticket 38 U-B5: `cancel` from Placed, Confirmed and Ready stores the reason as `note` and one `ORDER_CANCELLED` row in order; the other five statuses, a stale version and a missing Order are refused with nothing written; a null or blank reason throws `InvalidRequestException` before the lock; the cutoff is never read.

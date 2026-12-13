@@ -41,8 +41,9 @@ export function CancelOrderAction({ order, username, onStart, onOutcome }: Props
   /**
    * Sends one cancel. `200` shows the answer. A `409` (every refusal, D5) or an uncertain failure reloads once: this
    * user's own cancellation as the last History entry went through, an unchanged Order after an uncertain failure
-   * keeps the failure, and anything else is stale. A `404` is not found; a `400` is answered inside the dialog
-   * (`'invalid'`); other refusals keep the page and show the failure.
+   * keeps the failure, and anything else is stale. Only a staff cancellation carries a note, so this user's own Ticket 37
+   * rejection (a noteless `CANCELLED`) is stale, not a cancellation that went through. A `404` is not found; a `400` is
+   * answered inside the dialog (`'invalid'`); other refusals keep the page and show the failure.
    */
   async function send(reason: string): Promise<CancelOutcome | 'invalid'> {
     onStart();
@@ -58,7 +59,7 @@ export function CancelOrderAction({ order, username, onStart, onOutcome }: Props
         const reloaded = await loadStaffOrderDetail({ authenticatedFetch }, order.id);
         if (reloaded.kind === 'notFound') return { order: reloaded, ...(stale ? { notice: 'stale' } : {}) };
         const last = reloaded.order.history.at(-1);
-        if (last?.status === 'CANCELLED' && !last.byCustomer && last.actor === username) {
+        if (last?.status === 'CANCELLED' && !last.byCustomer && last.note !== null && last.actor === username) {
           return { order: reloaded, notice: 'cancelWentThrough' };
         }
         if (!stale && reloaded.order.version === order.version) return { order: reloaded, failure: errorMessageKey(failure) };

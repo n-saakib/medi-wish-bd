@@ -46,14 +46,6 @@ final class StaffOrderRequests {
         }
     }
 
-    /** Ticket 38: a support cancellation body; {@code reason} never appears in the text form (D10). */
-    record Cancel(long version, String reason) {
-        @Override
-        public String toString() {
-            return "Cancel[version=" + version + "]";
-        }
-    }
-
     /**
      * Ticket 40: the ready and assignment body (Ticket 41: also retry); the version the staff member saw and the chosen
      * delivery person.
@@ -112,10 +104,9 @@ final class StaffOrderRequests {
         return new Reject(version(body.get("version")), note(body.get("reason")));
     }
 
-    /** Ticket 38 D10: exactly {@code version} (as confirm) and {@code reason} under the free-text rule ({@link #note}). */
-    static Cancel cancel(JsonNode body) {
-        var request = reject(body);
-        return new Cancel(request.version(), request.reason());
+    /** Ticket 38 D10: the support cancellation body follows the reject rule ({@link #reject}). */
+    static Reject cancel(JsonNode body) {
+        return reject(body);
     }
 
     /**

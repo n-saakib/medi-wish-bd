@@ -213,8 +213,12 @@ class CancellationSecurityIT {
     // IT-38-05: demotions revoke at once (@cross-08-38)
     @Test
     void demotedAdminsAndModeratorsLoseTheRoutesAtOnce() throws Exception {
+        // Only the super Admin may change an Admin's role (RoleChangePolicy); this schema has none until named here.
+        var owner = api.actor("ADMIN");
+        assertThat(api.database().update("INSERT INTO staff_bootstrap (id, super_admin_user_id, provisioned_at) "
+                + "VALUES (1, ?, now())", owner.userId())).isOne();
         var a2 = dispatch.person("ADMIN");
-        dispatch.changeRole(admin, a2.id(), "MODERATOR");
+        dispatch.changeRole(owner, a2.id(), "MODERATOR");
         assertError(cancels.cutoffWrite(a2.session(), Map.of("cutoff", CONFIRMED)), 401, "AUTHENTICATION_REQUIRED");
         var asModerator = dispatch.signIn(a2);
         assertError(cancels.cutoffRead(asModerator), 403, "ACCESS_DENIED");
@@ -224,7 +228,7 @@ class CancellationSecurityIT {
         var m2 = dispatch.person("MODERATOR");
         String order = review.plain(null).id();
         var before = cancels.written(order);
-        dispatch.changeRole(admin, m2.id(), "CUSTOMER");
+        dispatch.changeRole(owner, m2.id(), "CUSTOMER");
         assertError(cancels.staffCancel(m2.session(), order, review.version(order), REASON), 401,
                 "AUTHENTICATION_REQUIRED");
         assertError(cancels.staffCancel(dispatch.signIn(m2), order, review.version(order), REASON), 403,

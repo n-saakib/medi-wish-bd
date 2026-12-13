@@ -1,5 +1,6 @@
 package bd.mediwish.order;
 
+import bd.mediwish.auth.InvalidRequestException;
 import bd.mediwish.user.AccountState;
 import bd.mediwish.user.User;
 import bd.mediwish.user.UserRepository;
@@ -635,7 +636,7 @@ class StaffOrderServiceTest {
         lockForReview("PLACED", 6, 1, ReviewState.NOT_REQUIRED);
         for (String reason : new String[] {null, "", "  \n"}) {
             assertThatThrownBy(() -> service.cancel(id, 6, reason, actor))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(InvalidRequestException.class);
         }
         verify(orders, never()).lockForReview(any());
         verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());

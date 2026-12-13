@@ -23,4 +23,4 @@ Ticket 52:
 
 - `QUEUE_KEYS` adds `messages`; its only value is `FAILED`, and it is exclusive with `status` and `review` (a repeated or other value, or a combination, is `400`). `Queue` gains `failedMessages`.
 
-Ticket 38: `cancel(body)` reads exactly `{version, reason}`; the reason uses the existing `note` rule (1–500 UTF-16 units after `strip()`, no control character but line feed, no unpaired surrogate). `Cancel.toString` shows only the version.
+Ticket 38: `cancel(body)` is the reject rule and returns a `Reject` (no separate record): exactly `{version, reason}`, the reason under the existing `note` rule (1–500 UTF-16 units after `strip()`, no control character but line feed, no unpaired surrogate); `Reject.toString` shows only the version.
