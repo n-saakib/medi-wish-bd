@@ -300,20 +300,21 @@ test.describe('E2E-42-15 money data stays private', () => {
           await staffWatch.assertInert();
         });
 
-        await test.step('the Customer and the guest see the Delivered state but never the amount, note or reason', async () => {
+        await test.step('the Customer and the guest see the Delivered state and the Paid line but never the note or reason', async () => {
           await expectCustomerOrder(kPage.page, a, 'DELIVERED', [note, reason, amountA, m.user.username]);
           const gPage = await guest.newPage();
           const guestRecorded = recordPage(gPage);
           await settledGoto(gPage, guestTrackingRoutes.formPage);
           await trackOrder(gPage, g.trackingNumber, gPlaced.password);
-          await expectGuestView(gPage, 'DELIVERED', [note, amountG, m.user.username, rg.recipientName]);
+          await expectGuestView(gPage, 'DELIVERED', [note, m.user.username, rg.recipientName]);
+          await expect(gPage.getByRole('main'), 'the Paid line shows the active collection').toContainText(`৳${Number(amountG).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
           await customerRecorded.settled();
           await guestRecorded.settled();
           const read = [...customerRecorded.calls, ...guestRecorded.calls].map((call) => call.text).join('\n');
           expect(guestRecorded.calls.some((call) => call.path === guestTrackingRoutes.current && call.status === 200),
             'positive control: the guest read its Order').toBe(true);
-          expect(holdsAny(read, [...encodedForms(note), ...encodedForms(reason), amountA, amountG, '"collections"', '"excess"']),
-            'no answer a customer or guest read holds the money data').toBe(false);
+          expect(holdsAny(read, [...encodedForms(note), ...encodedForms(reason), amountA, '"collections"', '"excess"']),
+            'no answer a customer or guest read holds the note, reason, voided amount or collection keys').toBe(false);
         });
 
         const values = [a.trackingNumber, g.trackingNumber, ra.recipientName, ra.mobile, ra.addressLine, rg.recipientName,

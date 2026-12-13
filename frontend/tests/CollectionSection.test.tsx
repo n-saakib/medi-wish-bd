@@ -5,7 +5,9 @@ import { ApiError } from '../src/lib/api';
 import { dhakaInputValue, formatDateTime } from '../src/lib/dateTime';
 import { PaymentDetails } from '../src/staffOrders/CollectionSection';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
-import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody, type StaffCollectionBody } from './fakeApi';
+import {
+  adminUser, apiErrorResponse, deferred, refundFields, restoredStaff, staffOrderBody, type StaffCollectionBody,
+} from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const params = vi.hoisted(() => ({ orderId: '' }));
@@ -50,7 +52,7 @@ function withCollections(collections: StaffCollectionBody[], version = 7): Body 
   const excess = collected > cents(payable) ? collected - cents(payable) : 0n;
   const money = (units: bigint) => `${units / 100n}.${String(units % 100n).padStart(2, '0')}`;
   return { ...delivered, version, payment: { method: 'COD', state: active ? 'COLLECTED' : 'NOT_COLLECTED', payable,
-    collected: money(collected), excess: money(excess), collections } };
+    collected: money(collected), excess: money(excess), collections, ...refundFields(money(collected)) } };
 }
 const detailPath = `/api/staff/orders/${base.id}`;
 const recordPath = `${detailPath}/collection`;
@@ -596,5 +598,27 @@ describe('Payment disclosure (Ticket 42 U-F3)', () => {
     expect(locked.textContent).toContain('Earlier records');
     await unmountAll();
     expect(pageButtons(await render(order, false))).toEqual(['Void collection']);
+  });
+  it('replaces Void collection with a muted line while a refund is approved or completed (Ticket 35)', async () => {
+    const approvedRefund = { id: '6d1f4c52-2a0b-4a1e-8f55-0f5a1b7c9e01', source: 'CUSTOMER' as const, state: 'APPROVED' as const,
+      requestedAmount: '71.25', customerReason: 'Damaged.', requestedAt: '2026-12-09T11:00:00Z', approvedAmount: '20.00',
+      decisionReason: 'Confirmed.', decidedBy: 'mod.one', decidedAt: '2026-12-09T12:00:00Z' };
+    const open = withCollections([entry()]);
+    const blockedOrder = { ...open, payment: { ...open.payment, openRefund: '20.00', refundable: '51.25', refunds: [approvedRefund] } };
+    const view = await render(blockedOrder, false);
+    expect(pageButtons(view)).toEqual([]);
+    expect(view.textContent).toContain('Void isn\'t available while a refund is approved against this cash.');
+    await unmountAll();
+    const completed = { ...open, payment: { ...open.payment, refunded: '20.00', refundable: '51.25' } };
+    const done = await render(completed, false);
+    expect(pageButtons(done)).toEqual([]);
+    expect(done.textContent).toContain('Void isn\'t available');
+    await unmountAll();
+    const pendingOnly = { ...open, payment: { ...open.payment, openRefund: '71.25', refundable: '0.00', minApproval: '0.01',
+      refunds: [{ ...approvedRefund, state: 'PENDING_REVIEW' as const, approvedAmount: null, decisionReason: null, decidedBy: null,
+        decidedAt: null }] } };
+    const stillVoidable = await render(pendingOnly, false);
+    expect(pageButtons(stillVoidable)).toEqual(['Void collection']);
+    expect(stillVoidable.textContent).not.toContain('Void isn\'t available');
   });
 });

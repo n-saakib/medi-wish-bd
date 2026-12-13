@@ -115,7 +115,7 @@ describe('Staff Order queue (U-F2)', () => {
     const pending = [{ ...placed[1], review: 'PENDING' }, { ...confirmed, review: 'PENDING' }];
     const { view, queries } = await mount((status, page) => queue(status === null ? pending : placed)(status, page));
     expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent))
-      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Cash to record', 'Failed messages', 'All']);
+      .toEqual(['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Cash to record', 'Refunds', 'Failed messages', 'All']);
     await click(button(view, 'Review'));
     expect(button(view, 'Review').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?review=PENDING&page=0']);
@@ -187,8 +187,8 @@ describe('Failed delivery tab (Ticket 41 U-F4)', () => {
 
   it('sits before Cash to record, Failed messages and All, reads ?status=FAILED_DELIVERY and shows its caption and a danger chip', async () => {
     const { view, queries } = await mount((status, page) => queue(status === 'FAILED_DELIVERY' ? failedOrders : placed)(status, page));
-    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-4))
-      .toEqual(['Failed delivery', 'Cash to record', 'Failed messages', 'All']);
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-5))
+      .toEqual(['Failed delivery', 'Cash to record', 'Refunds', 'Failed messages', 'All']);
     await click(button(view, 'Failed delivery'));
     expect(button(view, 'Failed delivery').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?status=FAILED_DELIVERY&page=0']);
@@ -223,7 +223,7 @@ describe('Cash to record tab (Ticket 42 U-F4)', () => {
   it('sits between Failed delivery and Failed messages, reads ?collection=DUE and shows its caption', async () => {
     const { view, queries } = await mount((status, page) => queue(status === null ? due : placed)(status, page));
     expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent)).toEqual(
-      ['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Cash to record', 'Failed messages', 'All']);
+      ['Placed', 'Review', 'Confirmed', 'Ready', 'Failed delivery', 'Cash to record', 'Refunds', 'Failed messages', 'All']);
     await click(button(view, 'Cash to record'));
     expect(button(view, 'Cash to record').getAttribute('aria-pressed')).toBe('true');
     expect(queries).toEqual(['?status=PLACED&page=0', '?collection=DUE&page=0']);
@@ -240,5 +240,37 @@ describe('Cash to record tab (Ticket 42 U-F4)', () => {
     await click(button(wrong.view, 'Cash to record'));
     expect(wrong.view.querySelector('tbody tr')).toBeNull();
     expect(requiredElement(wrong.view, '[role="alert"]')).toBeTruthy();
+  });
+});
+
+describe('Refunds tab (Ticket 35 U-F4)', () => {
+  const pendingRefunds = [{ ...staffOrderItem(staffOrderBody(70)), status: 'DELIVERED' }, { ...staffOrderItem(staffOrderBody(71)), status: 'OUT_FOR_DELIVERY' }];
+
+  it('sits after Cash to record, reads ?refund=PENDING and shows its caption and any status', async () => {
+    const { view, queries } = await mount((_, page, params) => queue(params.get('refund') === 'PENDING' ? pendingRefunds : placed)(null, page));
+    expect([...view.querySelectorAll('.pill-tabs button')].map((tab) => tab.textContent).slice(-4))
+      .toEqual(['Cash to record', 'Refunds', 'Failed messages', 'All']);
+    await click(button(view, 'Refunds'));
+    expect(button(view, 'Refunds').getAttribute('aria-pressed')).toBe('true');
+    expect(queries).toEqual(['?status=PLACED&page=0', '?refund=PENDING&page=0']);
+    expect(requiredElement(view, 'caption').textContent).toBe('Orders with a refund request to review, longest-waiting request first');
+    // The list carries no refund state, so the server's filter is trusted and no status is refused.
+    expect([...view.querySelectorAll('tbody tr')].map((row) => cells(row)[2])).toEqual(['Delivered', 'Out for delivery']);
+  });
+
+  it('turns pages with the refund filter kept', async () => {
+    const many = Array.from({ length: 22 }, (_, index) => ({ ...staffOrderItem(staffOrderBody(80 + index)), status: 'DELIVERED' }));
+    const { view, queries } = await mount((_, page, params) => queue(params.get('refund') === 'PENDING' ? many : placed)(null, page));
+    await click(button(view, 'Refunds'));
+    await click(button(view, 'Next'));
+    expect(queries.at(-1)).toBe('?refund=PENDING&page=1');
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(2);
+  });
+
+  it('says no refund requests are waiting for a decision', async () => {
+    const { view } = await mount((_, page, params) => queue(params.get('refund') === 'PENDING' ? [] : placed)(null, page));
+    await click(button(view, 'Refunds'));
+    expect(requiredElement(view, 'p.card').textContent).toBe('No refund requests are waiting for a decision.');
+    expect(view.querySelector('table')).toBeNull();
   });
 });

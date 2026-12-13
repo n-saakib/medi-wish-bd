@@ -195,7 +195,7 @@ test.describe('E2E-42-01 the Moderator records the cash of a delivered Order', (
 
       const kPage = await userContext(browser, k, null);
       try {
-        await test.step('K sees Delivered and nothing about payment, and the database holds one active row by M', async () => {
+        await test.step('K sees Delivered and the Paid line but no money keys, and the database holds one active row by M', async () => {
           await expectCustomerOrder(kPage.page, p, 'DELIVERED', [d1.user.username]);
           await kRecorded.settled();
           const text = kRecorded.calls.map((call) => call.text).join('\n');
@@ -320,7 +320,8 @@ test.describe('E2E-42-02 shortfall and excess', () => {
           const gPage = await guest.newPage();
           await settledGoto(gPage, guestTrackingRoutes.formPage);
           await trackOrder(gPage, g.trackingNumber, gPlaced.password);
-          await expect(gPage.getByRole('main'), 'the guest sees no payment figures').not.toContainText(/collected|excess|cash received/i);
+          await expect(gPage.getByRole('main'), 'the guest sees the Paid line and no collection or excess figures').toContainText('Paid (cash on delivery)');
+          await expect(gPage.getByRole('main')).not.toContainText(/collected|excess|cash received/i);
           expect(holdsAny(await gPage.getByRole('main').innerText(), [shortNote, excessNote]), 'and no note').toBe(false);
         });
       } finally {
