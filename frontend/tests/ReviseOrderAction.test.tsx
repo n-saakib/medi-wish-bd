@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
-import { adminUser, apiErrorResponse, restoredStaff, staffOrderBody } from './fakeApi';
+import { adminUser, apiErrorResponse, deferred, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const params = vi.hoisted(() => ({ orderId: '' }));
@@ -41,6 +41,17 @@ const revisedBy = (actor: string | null, agreed = note) => ({ ...order, version:
   payment: { ...order.payment, payable: '84.25' },
   revisions: [{ revision: 2, at: '2026-12-06T11:00:00Z', actor, note: agreed, changes: [{ line: 1, from: 2, to: 1 }] }] });
 
+/** An Order holding 20 revisions (the cap), each a well-formed entry lowering Napa. */
+const atCap = { ...order, revision: 21,
+  lines: [{ ...order.lines[0], quantity: 2, originalQuantity: 99, originalLineTotal: '2673.00' }, flagged],
+  revisions: Array.from({ length: 20 }, (_, index) => ({ revision: index + 2, at: '2026-12-06T11:00:00Z', actor: 'mod.one',
+    note: 'Agreed', changes: [{ line: 1, from: 99 - index, to: 98 - index }] })) };
+const readyAt = '2026-12-06T10:30:00Z';
+const ready = { ...order, version: 2, status: 'READY_FOR_DELIVERY',
+  history: [...order.history, { status: 'CONFIRMED', at: readyAt, actor: 'mod.one', note: null, byCustomer: false },
+    { status: 'READY_FOR_DELIVERY', at: readyAt, actor: 'mod.one', note: null, byCustomer: false }],
+  deliveryPerson: { username: 'rider.one', eligible: true }, assignments: [{ deliveryPerson: 'rider.one', at: readyAt, actor: 'mod.one' }] };
+
 type Answer = (path: string, init: RequestInit) => Response | Promise<Response>;
 
 async function mount(detail: () => Response, revise: () => Response | Promise<Response>) {
@@ -77,19 +88,13 @@ const noteField = (view: HTMLElement) => requiredElement<HTMLTextAreaElement>(op
 const save = (view: HTMLElement, revision = 2) => button(openDialog(view), `Save revision v${revision}`)!;
 const revises = (requests: { path: string }[]) => requests.filter((request) => request.path.endsWith('/revise'));
 
-describe('Reduce or remove (Ticket 39 U-F3)', () => {
+describe('Reduce or remove (Ticket 39 U-F2)', () => {
   it.each([
-    ['PLACED', order, true], ['CONFIRMED', { ...order, status: 'CONFIRMED' }, true],
-    ['CANCELLED', { ...order, status: 'CANCELLED' }, false],
-    ['a 20th revision', { ...order, revision: 21, revisions: [] }, false],
-  ])('offers the secondary action on a %s Order: %s', async (label, body, shown) => {
-    // An Order holding 20 revisions needs 20 entries to be a valid detail; the button is judged on `revision` alone.
-    const detail = label === 'a 20th revision'
-      ? { ...order, revision: 21, revisions: Array.from({ length: 20 }, (_, index) => ({ revision: index + 2, at: '2026-12-06T11:00:00Z',
-        actor: 'mod.one', note: 'Agreed', changes: [{ line: 1, from: 99 - index, to: 98 - index }] })) } : body;
-    const detailWithQuantity = label === 'a 20th revision'
-      ? { ...detail, lines: [{ ...order.lines[0], quantity: 2, originalQuantity: 99, originalLineTotal: '2673.00' }, flagged] } : detail;
-    const { view } = await mount(() => Response.json(detailWithQuantity), () => Response.json({}));
+    ['PLACED', order, true], ['CONFIRMED', { ...order, status: 'CONFIRMED' }, true], ['READY_FOR_DELIVERY', ready, true],
+    ['OUT_FOR_DELIVERY', { ...ready, status: 'OUT_FOR_DELIVERY' }, false], ['CANCELLED', { ...order, status: 'CANCELLED' }, false],
+    ['20-revision', atCap, false],
+  ])('offers the secondary action on a %s Order: %s', async (_, body, shown) => {
+    const { view } = await mount(() => Response.json(body), () => Response.json({}));
     expect(requiredElement(view, 'h1').textContent).toBe(order.trackingNumber);
     const found = button(view.querySelector('.page-head')!, 'Reduce or remove');
     expect(found !== undefined).toBe(shown);
@@ -103,6 +108,11 @@ describe('Reduce or remove (Ticket 39 U-F3)', () => {
     expect(requiredElement(open, 'h2').textContent).toBe('Reduce or remove products');
     expect(open.textContent).toContain('To add or replace a product, the customer places a new order.');
     expect([...open.querySelectorAll('input[type="number"]')].map((input) => (input as HTMLInputElement).value)).toEqual(['2', '1']);
+    expect(document.activeElement).toBe(quantity(view, 'Napa Extra 500'));
+    // No add or replace control: the number inputs, the note and three buttons only.
+    expect([...open.querySelectorAll('button')].map((candidate) => candidate.getAttribute('aria-label') ?? candidate.textContent))
+      .toEqual(['Close', 'Keep order', 'Save revision v2']);
+    expect(open.querySelectorAll('input:not([type="number"]), select, a')).toHaveLength(0);
     expect(save(view).disabled).toBe(true);
     await click(button(open, 'Keep order')!);
     expect(view.querySelector('dialog[open]')).toBeNull();
@@ -181,14 +191,55 @@ describe('Reduce or remove (Ticket 39 U-F3)', () => {
     expect([...view.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(['Current (v2)', 'Original']);
   });
 
-  it('stays open with a message after a 400 and sends nothing else', async () => {
-    const { view, requests } = await mount(() => Response.json(order), () => apiErrorResponse(400, 'VALIDATION_FAILED'));
+  it('is busy while sending: one request however often Save is pressed, every control disabled and Escape ignored', async () => {
+    const held = deferred<Response>();
+    const { view, requests } = await mount(() => Response.json(order), () => held.promise);
+    await click(action(view));
+    await type(quantity(view, 'Napa Extra 500'), '1');
+    await type(noteField(view), note);
+    const form = requiredElement<HTMLFormElement>(openDialog(view), 'form');
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const sending = save(view);
+    expect([sending.disabled, sending.getAttribute('aria-busy'), button(openDialog(view), 'Keep order')!.disabled,
+      requiredElement<HTMLButtonElement>(openDialog(view), 'button[aria-label="Close"]').disabled,
+      quantity(view, 'Napa Extra 500').disabled, noteField(view).disabled]).toEqual([true, 'true', true, true, true, true]);
+    await act(async () => { openDialog(view).dispatchEvent(new Event('cancel', { cancelable: true })); });
+    expect(view.querySelector('dialog[open]')).not.toBeNull();
+    expect(revises(requests)).toHaveLength(1);
+    await act(async () => held.resolve(Response.json(revisedBy(adminUser.username))));
+    await settle();
+    expect(view.querySelector('dialog[open]')).toBeNull();
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Order revised.');
+  });
+
+  it('stays open with a message after a 400, focuses the first quantity and sends nothing else', async () => {
+    const { view, requests } = await mount(() => Response.json(order), () => apiErrorResponse(400, 'INVALID_REQUEST'));
     await click(action(view));
     await type(quantity(view, 'Napa Extra 500'), '1');
     await type(noteField(view), note);
     await click(save(view));
     expect(openDialog(view).textContent).toContain('Check the quantities and note and try again.');
+    expect(document.activeElement).toBe(quantity(view, 'Napa Extra 500'));
     expect(revises(requests)).toHaveLength(1);
+  });
+
+  it('shows the Current tab again after a revision saved while Original was shown', async () => {
+    const third = { ...revisedBy(adminUser.username), version: 2, revision: 3,
+      lines: [{ ...order.lines[0], quantity: 0, lineTotal: '0.00' }, flagged],
+      summary: { items: '40.00', saving: '0.00', deliveryFee: '17.25', total: '57.25', originalTotal: '111.25' },
+      payment: { ...order.payment, payable: '57.25' },
+      revisions: [...revisedBy(adminUser.username).revisions,
+        { revision: 3, at: '2026-12-06T11:30:00Z', actor: adminUser.username, note, changes: [{ line: 1, from: 1, to: 0 }] }] };
+    const { view } = await mount(() => Response.json(revisedBy(adminUser.username)), () => Response.json(third));
+    await click(button(view, 'Original')!);
+    await click(action(view));
+    await type(quantity(view, 'Napa Extra 500'), '0');
+    await type(noteField(view), note);
+    await click(save(view, 3));
+    expect(requiredElement(view, '[role="tab"][aria-selected="true"]').textContent).toBe('Current (v3)');
   });
 
   it.each([
@@ -198,6 +249,34 @@ describe('Reduce or remove (Ticket 39 U-F3)', () => {
   ])('reloads once after a 409 and %s', async (_, reloaded, copy) => {
     let reads = 0;
     const { view, requests } = await mount(() => Response.json(reads++ === 0 ? order : reloaded()), () => apiErrorResponse(409, 'STALE_UPDATE'));
+    await click(action(view));
+    await type(quantity(view, 'Napa Extra 500'), '1');
+    await type(noteField(view), note);
+    await click(save(view));
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
+    expect(view.textContent).toContain(copy);
+    expect(view.querySelector('dialog[open]')).toBeNull();
+  });
+
+  /** This user's revision 2, then another user's revision 3 removing the Syrup. */
+  const mineThenAnother = () => {
+    const mine = revisedBy(adminUser.username);
+    return { ...mine, version: 2, revision: 3, lines: [mine.lines[0], { ...flagged, quantity: 0, lineTotal: '0.00' }],
+      summary: { ...mine.summary, items: '27.00', total: '44.25' }, payment: { ...mine.payment, payable: '44.25' },
+      revisions: [...mine.revisions, { revision: 3, at: '2026-12-06T11:05:00Z', actor: 'mod.other', note: 'Agreed again',
+        changes: [{ line: 2, from: 1, to: 0 }] }] };
+  };
+  it.each([
+    ['says it went through when the reload shows this user\'s revision', () => Response.json(revisedBy(adminUser.username)),
+      'Your revision went through.'],
+    ['says it went through when another revision followed this user\'s', () => Response.json(mineThenAnother()),
+      'Your revision went through.'],
+    ['keeps the failure when the Order is unchanged', () => Response.json(order), 'The request could not be completed.'],
+    ['keeps the failure when the reload fails too', () => apiErrorResponse(500, 'INTERNAL_ERROR'), 'The request could not be completed.'],
+  ])('after a lost answer reloads once and %s', async (_, reloaded, copy) => {
+    let reads = 0;
+    const { view, requests } = await mount(() => (reads++ === 0 ? Response.json(order) : reloaded()),
+      () => { throw new TypeError('offline'); });
     await click(action(view));
     await type(quantity(view, 'Napa Extra 500'), '1');
     await type(noteField(view), note);

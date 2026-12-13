@@ -6,9 +6,9 @@ import {
   isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, moneyMinor, projectDelivery, projectRevisedSummary,
   revisedQuantityFits, type OrderStatus, type RevisedSummary,
 } from './orders';
+import type { SessionClient } from './session';
 
 export { moneyMinor };
-import type { SessionClient } from './session';
 
 /**
  * A queue tab: `PLACED`, `CONFIRMED`, Ticket 40's `READY_FOR_DELIVERY` or Ticket 41's `FAILED_DELIVERY` (`?status=`),

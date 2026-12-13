@@ -249,8 +249,8 @@ class StaffOrderService {
     /**
      * Ticket 39 D3, D4: a support-agreed revision of a {@code PLACED}, {@code CONFIRMED} or {@code READY_FOR_DELIVERY}
      * Order at the version the staff member saw. The lock, the state check and the cap come first (each is
-     * {@link StaleUpdateException}, so a well-formed replay is always stale); then {@link RevisionRules#apply} refuses an
-     * unknown line, a quantity that is not lower and an empty result ({@link InvalidRequestException}). One revision
+     * {@link StaleUpdateException}, so a well-formed replay is always stale); then {@link RevisionRules#apply} refuses
+     * an unknown line, a quantity that is not lower and an empty result ({@link InvalidRequestException}). One revision
      * record with the full line snapshot, the counters and one {@code ORDER_REVISED} intent share one time and request
      * id; a failure rolls everything back. Money is the accepted line values only (FR-PRICE-07); no catalog is read.
      */

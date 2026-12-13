@@ -6,10 +6,11 @@ import java.util.List;
  * Which channels an event is delivered on (E11, D4). No setting or preference is consulted. {@code ORDER_PLACED},
  * Ticket 37's {@code ORDER_REJECTED}, Ticket 40's {@code ORDER_OUT_FOR_DELIVERY} and Ticket 41's
  * {@code ORDER_DELIVERED}, {@code ORDER_DELIVERY_FAILED} and {@code ORDER_RETURNED} (OD1), and Ticket 38's
- * {@code ORDER_CANCELLED}, and Ticket 39's {@code ORDER_REVISED}: SMS to the Order's delivery mobile always, and email only when the Order's owning
- * account has an email at fan-out (guests get SMS only; a guest checkout email is not used). {@code ORDER_CONFIRMED}
- * (Ticket 34): email only; its row is written only when the customer has an email. Rule: every type yields at least
- * one channel for each Order its row is written for, so no written event can stay without a delivery.
+ * {@code ORDER_CANCELLED}, and Ticket 39's {@code ORDER_REVISED}: SMS to the Order's delivery mobile always, and email
+ * only when the Order's owning account has an email at fan-out (guests get SMS only; a guest checkout email is not
+ * used). {@code ORDER_CONFIRMED} (Ticket 34): email only; its row is written only when the customer has an email. Rule:
+ * every type yields at least one channel for each Order its row is written for, so no written event can stay without a
+ * delivery.
  */
 final class ChannelRule {
     private ChannelRule() {}

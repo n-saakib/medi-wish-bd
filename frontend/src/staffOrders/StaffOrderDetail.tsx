@@ -407,9 +407,10 @@ function OrderContent({ order, dispatch, payment, messages }: {
     const name = order.lines.find((line) => line.line === change.line)?.name ?? '';
     return change.to === 0 ? t('historyEntry.removedChange', { name })
       : t('historyEntry.reducedChange', { name, change: t('contents.change', { from: change.from, to: change.to }) });
-  }).join('; ');
+  }).join(t('historyEntry.changeSeparator'));
   return <>
-    <ContentsCard order={order} />
+    {/* Keyed by revision, so a new revision shows the Current tab again. */}
+    <ContentsCard key={order.revision} order={order} />
     {dispatch}
     <details className="card card-pad order-more">
       <summary className="strong">{t('deliveryDetails')}</summary>

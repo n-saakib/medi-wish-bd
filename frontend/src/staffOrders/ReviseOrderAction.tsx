@@ -42,8 +42,8 @@ export function ReviseOrderAction({ order, username, onStart, onOutcome }: Props
   const returnFocus = useCallback(() => button.current?.focus(), []);
 
   /**
-   * Sends one revision. `200` shows the answer. A `409` (every refusal, D3) or an uncertain failure reloads once: a newer
-   * revision by this user with the sent note and changes went through, an unchanged Order after an uncertain failure
+   * Sends one revision. `200` shows the answer. A `409` (every refusal, D3) or an uncertain failure reloads once: a
+   * revision newer than the page's by this user with the sent note and changes (another may follow it) went through, an unchanged Order after an uncertain failure
    * keeps the failure, and anything else is stale. A `404` is not found; a `400` is answered inside the dialog
    * (`'invalid'`); other refusals keep the page and show the failure.
    */
@@ -60,12 +60,11 @@ export function ReviseOrderAction({ order, username, onStart, onOutcome }: Props
       try {
         const reloaded = await loadStaffOrderDetail({ authenticatedFetch }, order.id);
         if (reloaded.kind === 'notFound') return { order: reloaded, ...(stale ? { notice: 'stale' } : {}) };
-        const last = reloaded.order.revisions.at(-1);
-        if (reloaded.order.revision > order.revision && last?.actor === username && last.note === note
-          && last.changes.length === changes.length
-          && last.changes.every((change, index) => change.line === changes[index].line && change.to === changes[index].quantity)) {
-          return { order: reloaded, notice: 'reviseWentThrough' };
-        }
+        // Entry `i` is revision `i + 2`, so the entries newer than the page's revision start at `order.revision - 1`.
+        const mine = reloaded.order.revisions.slice(order.revision - 1).some((entry) => entry.actor === username
+          && entry.note === note && entry.changes.length === changes.length
+          && entry.changes.every((change, index) => change.line === changes[index].line && change.to === changes[index].quantity));
+        if (mine) return { order: reloaded, notice: 'reviseWentThrough' };
         if (!stale && reloaded.order.version === order.version) return { order: reloaded, failure: errorMessageKey(failure) };
         return { order: reloaded, notice: 'stale' };
       } catch (reloadFailure) {
@@ -98,6 +97,7 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
   const taka = (amount: string) => formatTaka(amount, currency);
   const id = useId();
   const element = useRef<HTMLDialogElement>(null);
+  const firstQuantity = useRef<HTMLInputElement>(null);
   const flight = useRef(false);
   // Set when an outcome closes the dialog: the parent places focus, so the cleanup does not return it.
   const decided = useRef(false);
@@ -112,11 +112,15 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
   useEffect(() => {
     const dialog = element.current;
     if (dialog && !dialog.open) dialog.showModal();
+    // Start on the first quantity, not the Close button the modal would otherwise focus.
+    firstQuantity.current?.focus();
     return () => {
       if (dialog?.open) dialog.close();
       if (!decided.current) returnFocus();
     };
   }, [returnFocus]);
+  // Focus the first quantity after a refusal, once the fields are enabled again.
+  useEffect(() => { if (refused && !busy) firstQuantity.current?.focus(); }, [refused, busy]);
 
   /** Ignored while a command is in flight, so its answer is never dropped. */
   function close() {
@@ -180,11 +184,11 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
         <table className="table">
           <thead><tr><th>{t('product')}</th><th className="num">{t('now')}</th><th className="num">{t('newQuantity')}</th></tr></thead>
           <tbody>
-            {rows.map(({ line, valid }) => <tr key={line.line}>
+            {rows.map(({ line, valid }, index) => <tr key={line.line}>
               <td>{line.name}</td>
               <td className="num">{line.quantity}</td>
               <td className="num">
-                <input type="number" min={0} max={line.quantity} step={1} inputMode="numeric" className="input revise-quantity"
+                <input ref={index === 0 ? firstQuantity : undefined} type="number" min={0} max={line.quantity} step={1} inputMode="numeric" className="input revise-quantity"
                   aria-label={t('newQuantityLabel', { product: line.name })} value={typed[line.line]} disabled={busy}
                   aria-invalid={valid ? undefined : true} aria-describedby={valid ? undefined : quantityErrorId}
                   onChange={(event) => { setTyped({ ...typed, [line.line]: event.target.value }); setRefused(false); }} />

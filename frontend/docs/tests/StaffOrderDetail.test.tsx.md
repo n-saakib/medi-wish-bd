@@ -38,4 +38,4 @@ Adds the Cancel order units (U-F6): the action only on Placed, Confirmed and Rea
 
 ## Ticket 39
 
-The header button lists include **Reduce or remove** before **Cancel order**.
+The header button lists include **Reduce or remove** before **Cancel order**. U-F3 adds: no tabs and the placed totals on an unrevised Order; on a revised Order the Current tab's lines (Removed chip and struck line, "{from} → {to}"), the Original tab's original quantities and amounts, Arrow, Home and End keys between the tabs, the revised totals, and the History line "Revision vN: … · time · Staff" for a deleted actor with its "Agreement: …" line.

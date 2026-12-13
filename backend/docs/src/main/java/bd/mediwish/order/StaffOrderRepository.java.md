@@ -52,6 +52,6 @@ Ticket 38: `INSERT_STATUS_CHANGE` writes `by_customer`; the nine-argument `inser
 Ticket 39:
 
 - `PAGE`, `HEADER` and `LINES` read current figures through [`RevisionSql`](RevisionSql.java.md); `HEADER` also selects `original_total` and `revision_number`, `LINES` returns the line number, current and original quantity and totals.
-- New reads: `REVISIONS` and `REVISION_CHANGES` (`revisions(orderId)`, always two statements), `REVISION_INPUTS` (`revisionInputs`, the lines, the fee and `revision_number` after the lock) and `PAYABLE` (`payable`, the current payable after `lockForCollection`).
+- New reads: `REVISIONS` (alias `rev` for `order_revisions`, as `RevisionSql`) and `REVISION_CHANGES` (`revisions(orderId)`, always two statements), `REVISION_INPUTS` (`revisionInputs`, the lines, the fee and `revision_number` after the lock; an Order without lines breaks the placement invariant and is an `IllegalStateException`) and `PAYABLE` (`payable`, the current payable after `lockForCollection`).
 - New writes: `insertRevision`, `insertRevisionLines` (one multi-row `INSERT`) and `markRevised(orderId, material)` (`revision_number + 1`, `contents_revision + 1` only when material, `version + 1`, one updated row asserted).
 - `CollectionLock` is now `(status, version, dispatchedAt)`; `LOCK_FOR_COLLECTION` no longer selects `original_total`. `RevisionInputs` text form is a count only.

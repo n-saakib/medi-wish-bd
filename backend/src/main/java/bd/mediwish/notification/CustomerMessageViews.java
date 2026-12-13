@@ -12,8 +12,8 @@ final class CustomerMessageViews {
     private CustomerMessageViews() {}
 
     /**
-     * The read and follow-up answer; {@code totalItems} is always {@code items.size()} (not paged; at most 437: 397 within
-     * Ticket 41's 200 History entries, plan 4.2, and Ticket 39's 20 revisions of two messages each).
+     * The read and follow-up answer; {@code totalItems} is always {@code items.size()} (not paged; at most 437: 397
+     * within Ticket 41's 200 History entries, plan 4.2, and Ticket 39's 20 revisions of two messages each).
      */
     record CustomerMessages(List<CustomerMessage> items, int totalItems) {
         static CustomerMessages of(List<CustomerMessage> items) {

@@ -199,8 +199,8 @@ final class StaffOrderRequests {
     }
 
     /**
-     * Ticket 39 D2: exactly {@code version} (as confirm), {@code changes} (1 to 50 objects, each exactly {@code line}, a
-     * JSON integer 1 to 50, and {@code quantity}, a JSON integer 0 to 98; no line twice) and {@code note} under
+     * Ticket 39 D2: exactly {@code version} (as confirm), {@code changes} (1 to 50 objects, each exactly {@code line},
+     * a JSON integer 1 to 50, and {@code quantity}, a JSON integer 0 to 98; no line twice) and {@code note} under
      * {@link #note}. Anything else, an addition, replacement or price included, is 400. Whether a line exists on the
      * Order and whether a quantity is lower need the locked Order and are checked by the service.
      */

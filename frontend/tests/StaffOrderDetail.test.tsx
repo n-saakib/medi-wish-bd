@@ -557,3 +557,63 @@ describe('Cancel order on the Order details (Ticket 38 U-F6)', () => {
     expect(requiredElement(lost.view, '.chip').textContent).toBe('Placed');
   });
 });
+
+describe('Revised contents and History on the Order details (Ticket 39 U-F3)', () => {
+  const second = { ...order.lines[0], line: 2, name: 'Ceevit 250', genericName: null, quantity: 0, originalQuantity: 1,
+    lineTotal: '0.00', originalLineTotal: '27.00' };
+  /** Napa lowered from 2 to 1 and Ceevit removed in revision 2, by a since-deleted staff account (`actor` null). */
+  const revised = { ...order, version: 1, revision: 2, lines: [{ ...order.lines[0], quantity: 1, lineTotal: '27.00' }, second],
+    summary: { items: '27.00', saving: '0.00', deliveryFee: '17.25', total: '44.25', originalTotal: '98.25' },
+    payment: { ...order.payment, payable: '44.25' },
+    revisions: [{ revision: 2, at: '2026-12-06T11:00:00Z', actor: null, note: 'Customer agreed by phone',
+      changes: [{ line: 1, from: 2, to: 1 }, { line: 2, from: 1, to: 0 }] }] };
+  const tabs = (view: HTMLElement) => [...view.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  /** Each line as [struck, chips, meta lines, amount]. */
+  const lines = (view: HTMLElement) => [...view.querySelectorAll('[role="tabpanel"] .line-item')].map((line) => [
+    line.classList.contains('is-removed'), [...line.querySelectorAll('.chip')].map((chip) => chip.textContent),
+    [...line.querySelectorAll('.meta')].map((meta) => meta.textContent), line.querySelector('.right')!.textContent]);
+  const press = async (key: string) => {
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
+  };
+  const selected = () => document.activeElement?.getAttribute('aria-selected') === 'true' ? document.activeElement.textContent : null;
+
+  it('has no tabs and the placed totals for an Order never revised', async () => {
+    const { view } = await mount(order.id, server(() => Response.json(order), () => Response.json({})));
+    expect(view.querySelector('[role="tablist"]')).toBeNull();
+    expect(requiredElement(view, '.totals').textContent).toBe('Items৳54.00Delivery৳17.25Total৳71.25');
+  });
+
+  it('shows the current lines with the Removed chip and changes, the Original lines, and moves between tabs by key', async () => {
+    const { view } = await mount(order.id, server(() => Response.json(revised), () => Response.json({})));
+    expect(tabs(view).map((tab) => [tab.textContent, tab.getAttribute('aria-selected'), tab.tabIndex]))
+      .toEqual([['Current (v2)', 'true', 0], ['Original', 'false', -1]]);
+    expect(lines(view)).toEqual([
+      [false, [], ['Paracetamol', 'Strip of 10 tablets · 1 × ৳27.00', '2 → 1'], '৳27.00'],
+      [true, ['Removed'], ['1 → 0'], '৳0.00'],
+    ]);
+    expect(requiredElement(view, '.totals').textContent).toBe('Original order value৳98.25Delivery fee (fixed)৳17.25Current total৳44.25');
+    await act(async () => { tabs(view)[0].focus(); });
+    await press('ArrowRight');
+    expect(selected()).toBe('Original');
+    expect(lines(view)).toEqual([
+      [false, [], ['Paracetamol', 'Strip of 10 tablets · 2 × ৳27.00'], '৳54.00'],
+      [false, [], ['Strip of 10 tablets · 1 × ৳27.00'], '৳27.00'],
+    ]);
+    await press('Home');
+    expect(selected()).toBe('Current (v2)');
+    await press('End');
+    expect(selected()).toBe('Original');
+    await press('ArrowRight');
+    expect(selected()).toBe('Current (v2)');
+    await press('ArrowLeft');
+    expect(selected()).toBe('Original');
+  });
+
+  it('shows the revision in History with its changes, time and Staff for a deleted actor, then the agreement note', async () => {
+    const { view } = await mount(order.id, server(() => Response.json(revised), () => Response.json({})));
+    const entry = [...view.querySelectorAll('details li')].at(-1)!;
+    expect(requiredElement(entry, 'time').textContent)
+      .toBe('Revision v2: reduced Napa Extra 500 2 → 1; removed Ceevit 250 · 6 Dec 2026, 5:00 pm · Staff');
+    expect(requiredElement(entry, 'p').textContent).toBe('Agreement: Customer agreed by phone');
+  });
+});

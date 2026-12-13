@@ -16,8 +16,8 @@ import java.util.UUID;
  * (Ticket 30). Account queries hold {@code customer_user_id = :userId}, so a guest Order or another User's Order can
  * never match; guest queries hold {@code customer_user_id IS NULL}, so an account Order can never match. Only snapshot
  * columns of {@code orders} and {@code order_lines} and, Ticket 39, the latest revision's rows of
- * {@code order_revisions} and {@code order_revision_lines} (current figures only; no note or actor) are read. Ticket 38 adds the
- * cancellation locks, {@code FOR UPDATE} under the same predicates as the reads.
+ * {@code order_revisions} and {@code order_revision_lines} (current figures only; no note or actor) are read. Ticket 38
+ * adds the cancellation locks, {@code FOR UPDATE} under the same predicates as the reads.
  */
 @Repository
 class OrderHistoryRepository {

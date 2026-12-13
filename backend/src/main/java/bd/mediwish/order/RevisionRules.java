@@ -9,10 +9,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ticket 39 support-agreed Order revision as pure functions (implementation plan D3, D5, D6, D9, D12). The service reads
- * the inputs under the Order row lock and writes the answer; nothing here reads or writes. Totals come only from the
- * accepted line values (FR-PRICE-07): there is no catalog or price input. A revision only lowers quantities (0 removes
- * a line), never leaves the Order empty and never changes the fee.
+ * Ticket 39 support-agreed Order revision as pure functions (implementation plan D3, D5, D6, D9, D12). The service
+ * reads the inputs under the Order row lock and writes the answer; nothing here reads or writes. Totals come only from
+ * the accepted line values (FR-PRICE-07): there is no catalog or price input. A revision only lowers quantities (0
+ * removes a line), never leaves the Order empty and never changes the fee.
  */
 final class RevisionRules {
     /** {@code orders.revision_number} at the cap: 1 is as placed, so 21 means 20 revisions (D12). */
@@ -61,7 +61,8 @@ final class RevisionRules {
     /**
      * D3 step 5: applies {@code changes} to {@code current}. A line not on the Order, a repeated line, a new quantity
      * at or above the current one (an increase, an unchanged line or a line already removed) and a result with every
-     * line at zero (D6) are {@link InvalidRequestException}.
+     * line at zero (D6) are {@link InvalidRequestException}. {@code StaffOrderRequests.revise} already refuses a
+     * repeated line before the lock (plan 4.5); the check here is a deliberate guard for direct callers.
      */
     static Revised apply(List<CurrentLine> current, List<Change> changes, BigDecimal fee) {
         Map<Integer, Integer> wanted = new HashMap<>();

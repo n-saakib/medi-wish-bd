@@ -111,4 +111,4 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 
 ## Ticket 39
 
-`staffOrders.revise` (the Reduce or remove dialog, notices and errors), `staffOrders.contents` (tabs, Removed chip, totals labels, `{from} → {to}`), `staffOrders.historyEntry.revision`, `agreement`, `reducedChange` and `removedChange`, `manualReview.approveContents`, `orders.totalToPay`, `orders.originally`, `orders.lines.removed` and `reduced`, and `customerMessages.events.ORDER_REVISED`.
+`staffOrders.revise` (the Reduce or remove dialog, notices and errors), `staffOrders.contents` (tabs, Removed chip, totals labels, `{from} → {to}`), `staffOrders.historyEntry.revision`, `agreement`, `reducedChange`, `removedChange` and `changeSeparator` (between a History line's changes), `manualReview.approveContents`, `orders.totalToPay`, `orders.originally`, `orders.lines.removed` and `reduced`, and `customerMessages.events.ORDER_REVISED`.

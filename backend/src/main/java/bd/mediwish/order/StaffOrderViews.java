@@ -10,14 +10,14 @@ import static bd.mediwish.order.OrderHistoryViews.money;
 
 /**
  * Ticket 34 staff projection of an Order, the same for Admin and Moderator, built only from {@code orders},
- * {@code order_lines}, Ticket 39's {@code order_revisions} and {@code order_revision_lines}, {@code order_status_changes}, Ticket 37's {@code order_reviews}, Ticket 40's
- * {@code order_assignments} and Ticket 42's {@code cod_collections} (with the actors' and delivery people's usernames).
- * It never holds the customer's user id, username, email or saved addresses, nor a delivery person's id, mobile or
- * profile (D18): the Order type is derived from whether a customer exists. Review and payment are derived: review is
- * {@link ReviewState} from the line snapshot and the recorded decisions (a flagged line alone is {@code PENDING}, never
- * {@code APPROVED}); payment (Ticket 42 C4) is Cash on Delivery with figures derived by
- * {@link CodCollectionRules#figures} from the payable total and the one active collection. Records keep the JSON key
- * order of contract 4.2 and 4.3 (Ticket 42: C4).
+ * {@code order_lines}, Ticket 39's {@code order_revisions} and {@code order_revision_lines},
+ * {@code order_status_changes}, Ticket 37's {@code order_reviews}, Ticket 40's {@code order_assignments} and Ticket
+ * 42's {@code cod_collections} (with the actors' and delivery people's usernames). It never holds the customer's user
+ * id, username, email or saved addresses, nor a delivery person's id, mobile or profile (D18): the Order type is
+ * derived from whether a customer exists. Review and payment are derived: review is {@link ReviewState} from the line
+ * snapshot and the recorded decisions (a flagged line alone is {@code PENDING}, never {@code APPROVED}); payment
+ * (Ticket 42 C4) is Cash on Delivery with figures derived by {@link CodCollectionRules#figures} from the payable total
+ * and the one active collection. Records keep the JSON key order of contract 4.2 and 4.3 (Ticket 42: C4).
  */
 final class StaffOrderViews {
     private StaffOrderViews() {}
@@ -58,8 +58,16 @@ final class StaffOrderViews {
         }
     }
 
-    /** Ticket 39: line number {@code line} went from {@code from} to {@code to} (lower), as the stored snapshot says. */
-    record Change(int line, int from, int to) {}
+    /**
+     * Ticket 39: line number {@code line} went from {@code from} to {@code to} (lower), as the stored snapshot says.
+     * The text form holds no quantity (D2).
+     */
+    record Change(int line, int from, int to) {
+        @Override
+        public String toString() {
+            return "Change[line=" + line + "]";
+        }
+    }
 
     /**
      * Ticket 40 D19: the current assignee's username and whether they can still deliver ({@code DispatchRules.eligible}
@@ -88,8 +96,9 @@ final class StaffOrderViews {
 
     /**
      * Payment progress is separate from fulfillment (Ticket 42 C4, D12): {@code payable} is the Order's current
-     * payable total (Ticket 39: the latest revision's, else {@code original_total}, D11), {@code state}, {@code collected} and {@code excess} follow the one active entry of
-     * {@code collections} (oldest first, voided ones kept as evidence). The text form holds no amount (D18).
+     * payable total (Ticket 39: the latest revision's, else {@code original_total}, D11), {@code state},
+     * {@code collected} and {@code excess} follow the one active entry of {@code collections} (oldest first, voided
+     * ones kept as evidence). The text form holds no amount (D18).
      */
     record Payment(String method, String state, String payable, String collected, String excess,
                    List<CollectionEntry> collections) {
@@ -128,7 +137,8 @@ final class StaffOrderViews {
 
     /**
      * {@code genericName} and {@code requiresReview} are review inputs, shown to staff only. Ticket 39: {@code line} is
-     * the placement line number, {@code quantity} and {@code lineTotal} are current, the {@code original} ones accepted.
+     * the placement line number, {@code quantity} and {@code lineTotal} are current, the {@code original} ones
+     * accepted.
      */
     record OrderLine(int line, String name, String genericName, String saleUnit, int quantity, int originalQuantity,
                      String unitPrice, String lineTotal, String originalLineTotal, boolean requiresReview) {

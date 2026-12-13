@@ -30,10 +30,10 @@ import java.util.UUID;
  * once, at the first pickup, never by a retry), {@code version} and (Ticket 39, one support-agreed revision) the
  * {@code revision_number} and, when a flagged line changed, {@code contents_revision}; {@code order_lines} and the
  * accepted money columns are never written. Ticket 39 reads the current figures through {@link RevisionSql} and inserts
- * only {@code order_revisions} and {@code order_revision_lines} rows. Ticket 41 status changes carry the failure note (only for {@code FAILED_DELIVERY}), read back only into
- * the staff history. Review state is derived (Ticket
- * 37 D2) from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket
- * 42 adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
+ * only {@code order_revisions} and {@code order_revision_lines} rows. Ticket 41 status changes carry the failure note
+ * (only for {@code FAILED_DELIVERY}), read back only into the staff history. Review state is derived (Ticket 37 D2)
+ * from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket 42
+ * adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
  * themselves belong to {@link CodCollectionRepository}.
  */
 @Repository
@@ -105,11 +105,14 @@ class StaffOrderRepository {
             FROM order_lines ol %3$s
             WHERE ol.order_id = :id ORDER BY ol.line_number
             """.formatted(RevisionSql.QUANTITY, RevisionSql.LINE_TOTAL, RevisionSql.LINE_JOIN);
-    /** Ticket 39: the revisions oldest first, with the actor's username; their changed lines follow in REVISION_CHANGES. */
+    /**
+     * Ticket 39: the revisions oldest first, with the actor's username; their changed lines follow in
+     * REVISION_CHANGES. Alias {@code rev} as in {@link RevisionSql} ({@code r} is {@code order_reviews}).
+     */
     private static final String REVISIONS = """
-            SELECT r.revision_number, r.occurred_at, u.username, r.note FROM order_revisions r
-            LEFT JOIN users u ON u.id = r.actor_user_id
-            WHERE r.order_id = :id ORDER BY r.revision_number
+            SELECT rev.revision_number, rev.occurred_at, u.username, rev.note FROM order_revisions rev
+            LEFT JOIN users u ON u.id = rev.actor_user_id
+            WHERE rev.order_id = :id ORDER BY rev.revision_number
             """;
     private static final String REVISION_CHANGES = """
             SELECT revision_number, line_number, previous_quantity, quantity FROM order_revision_lines
@@ -412,12 +415,16 @@ class StaffOrderRepository {
         return (BigDecimal) entities.createNativeQuery(PAYABLE).setParameter("id", orderId).getSingleResult();
     }
 
-    /** Ticket 39 D3 step 4: the lines, fee and revision number of a locked Order, in a later statement. */
+    /**
+     * Ticket 39 D3 step 4: the lines, fee and revision number of a locked Order, in a later statement. Every Order has
+     * at least one line (placement invariant); one without is an {@link IllegalStateException}, not a bounded error.
+     */
     RevisionInputs revisionInputs(UUID orderId) {
         List<?> rows = entities.createNativeQuery(REVISION_INPUTS).setParameter("id", orderId).getResultList();
         var lines = rows.stream().map(Object[].class::cast).map(row -> new RevisionRules.CurrentLine(
                 ((Number) row[0]).intValue(), ((Number) row[1]).intValue(), (BigDecimal) row[2], (BigDecimal) row[3],
                 (Boolean) row[4])).toList();
+        if (rows.isEmpty()) throw new IllegalStateException("Order has no lines");
         Object[] first = (Object[]) rows.getFirst();
         return new RevisionInputs(lines, (BigDecimal) first[5], ((Number) first[6]).intValue());
     }
@@ -594,9 +601,9 @@ class StaffOrderRepository {
     }
 
     /**
-     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED}, (Ticket 39) {@code ORDER_REVISED}, (Ticket 40, at pickup; Ticket 41, at each retry)
-     * {@code ORDER_OUT_FOR_DELIVERY} or (Ticket 41) {@code ORDER_DELIVERED}, {@code ORDER_DELIVERY_FAILED} or
-     * {@code ORDER_RETURNED} intent; as Ticket 25's, it carries no payload.
+     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED}, (Ticket 39) {@code ORDER_REVISED}, (Ticket 40, at pickup;
+     * Ticket 41, at each retry) {@code ORDER_OUT_FOR_DELIVERY} or (Ticket 41) {@code ORDER_DELIVERED},
+     * {@code ORDER_DELIVERY_FAILED} or {@code ORDER_RETURNED} intent; as Ticket 25's, it carries no payload.
      */
     void insertOutbox(UUID id, UUID orderId, String eventType, Instant createdAt) {
         entities.createNativeQuery(INSERT_OUTBOX)

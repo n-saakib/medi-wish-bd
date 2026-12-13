@@ -757,6 +757,9 @@ describe('Order revisions client (Ticket 39 U-F1)', () => {
     revisions: [{ revision: 2, at, actor: 'mod.one', note: 'Customer agreed by phone', changes: [change] }] };
   const removed = { ...revised, lines: [revised.lines[0], { ...second, quantity: 0, lineTotal: '0.00' }],
     revisions: [{ ...revised.revisions[0], changes: [change, { line: 2, from: 1, to: 0 }] }] };
+  /** `revised` holding `count` revisions, each with a well-formed entry. */
+  const holding = (count: number) => ({ ...revised, revision: count + 1,
+    revisions: Array.from({ length: count }, (_, index) => ({ ...revised.revisions[0], revision: index + 2 })) });
 
   it('sends only { version, changes, note } to the revise path and returns the revised detail', async () => {
     const client = session({ [`${detailPath}/revise`]: () => Response.json(revised) });
@@ -786,7 +789,7 @@ describe('Order revisions client (Ticket 39 U-F1)', () => {
     ['a missing revision', without(revised, 'revision')],
     ['a missing revisions list', without(revised, 'revisions')],
     ['a revision count that disagrees with the list', { ...revised, revision: 3 }],
-    ['a revision above 21', { ...revised, revision: 22 }],
+    ['21 revisions, one above the cap', holding(21)],
     ['an original total below the total', { ...revised, summary: { ...revised.summary, originalTotal: '70.00' } }],
     ['a missing original total', { ...revised, summary: without(revised.summary, 'originalTotal') }],
     ['a quantity above the original', { ...revised, lines: [{ ...revised.lines[0], quantity: 3 }, second] }],
@@ -806,6 +809,7 @@ describe('Order revisions client (Ticket 39 U-F1)', () => {
 
   it('allows 20 revisions and no more', () => {
     expect(maxRevisions).toBe(20);
+    expect(projectStaffOrderDetail(holding(20))?.revision).toBe(21);
   });
 
   it('places each revision in the History by time, after the status entries of the same time', () => {

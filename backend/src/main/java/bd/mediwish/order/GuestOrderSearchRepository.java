@@ -45,7 +45,8 @@ class GuestOrderSearchRepository {
 
     /** One page, newest first; {@code offset} is a {@code long} so the last valid page cannot overflow. */
     List<GuestOrderSearchViews.Item> page(String mobile, String tracking, long offset, int limit) {
-        Query query = filtered(PAGE.formatted(RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN, conditions(mobile, tracking)), mobile, tracking)
+        String sql = PAGE.formatted(RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN, conditions(mobile, tracking));
+        Query query = filtered(sql, mobile, tracking)
                 .setParameter("limit", limit).setParameter("offset", offset);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> GuestOrderSearchViews.Item.of((UUID) row[0],
