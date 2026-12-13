@@ -105,3 +105,16 @@ Test defects found by the first run, fixed in `02934b56`: every `@t35` case fail
 Skips are the demos (no `MEDI_WISH_DEMO_DIR`) and the Chrome-only API specs on Edge. Node, inside the `startTestApi` harness command: `npx vitest run --project integration` over N-35-01, N-38-01, N-34-01, N-37-01, N-40-01, N-41-01, N-42-01 and N-52-01 (8 files): 18 passed; `npm run probe` `{"liveness":"up","readiness":"up"}`. After the fix: `npm run lint` and `npm run typecheck` clean; `npx vitest run --project unit tests/refundSupport.test.ts tests/staffOrdersSupport.test.ts tests/cancellationSupport.test.ts` 3 files, 94 passed.
 
 One test defect, fixed in `0c146db7`: eight Ticket 38 cases (E2E-38-03, 04, 05, 11, 12, 13, 20, 21, on both browsers) failed because `detailUi(page).chip` (narrowed to `.row-between:has(h1) > .chip` in Ticket 35's review round 3) cannot see the status chip once Ticket 38 wraps the chip and the cancel action in one `div.row`. The locator is now `.row-between:has(h1) .chip`; the refund block's chip still sits outside the header row, so the check stays strict. No product defect, no merge mistake and no flakiness found; every `@t35` case passed on the first run.
+### In-app browser walk-through, 2026-12-14, `9c2478e5`
+
+Synthetic data seeded by a temporary harness spec (deleted afterwards, never committed) on a run-owned role and schema of cluster 55433. Merged branch (Ticket 38 included); jar rebuilt after the merge; API on 18115 and `next start` on 3115, both unshifted. Everything passed and no fix was needed.
+
+- **Customer:** a collected Order shows Paid ৳36.25 and **Request a refund**. The dialog has no amount field. An empty reason gives "Write what went wrong.". With a reason: "Refund request sent.", "Refund requested" and "Your reason: …", and no second button. The excess Order shows Paid ৳40.25 and "Refund requested" with no reason line.
+- **Moderator:** the Refunds tab has its caption and lists three requests, longest-waiting first. Their own Order shows "Another staff member must decide refunds on your own order." in place of Review refund (Q13 b).
+- **Moderator approves part of a request:** Approve at ৳40.00 gives "Enter no more than ৳36.25.". At ৳26.25 the button reads "Approve ৳26.25", then "Refund approved.". The page shows Open refund ৳26.25 and Refundable now ৳10.00, and the entry has its decision line and the staff reason. In Payment, Void is replaced by "Void isn't available while a refund is approved against this cash."
+- **Moderator rejects the excess request:** the excess review prefills ৳4.00 (cap ৳40.25). Reject shows "The customer will see this reason." and the button "Reject request", then "Refund request rejected.".
+- **Admin:** sees Review refund on the Moderator's Order and rejects it.
+- **Customer, after the decisions:** "Refund approved · ৳26.25, not sent yet", and on the excess Order "Refund not approved" with "Our reason: …" and **Request a refund** offered again.
+- **Guest:** tracking shows Paid and Request a refund; the submit shows "Refund requested" and "Refund request sent.".
+- **Layout and console:** at 375 px the staff detail has no horizontal overflow. The console had only the expected 401s from signed-out page loads.
+- **Cleanup:** after teardown no `mw%` role was left and ports 18115/3115 were free.
