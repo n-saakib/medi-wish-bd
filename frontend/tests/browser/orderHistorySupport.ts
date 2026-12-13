@@ -78,7 +78,7 @@ export const orderHistoryCopy = {
 
 export const historyPageKeys = ['items', 'page', 'size', 'totalItems'];
 export const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNumber'];
-/** Ticket 38 (Â§4.3) adds `cancellation` and Ticket 35 `payment`; customer projections carry no `version` (D5). */
+/** Ticket 38 (§4.3) adds `cancellation` and Ticket 35 `payment`; customer projections carry no `version` (D5). */
 export const orderDetailKeys = [
   'cancellation', 'delivery', 'id', 'lines', 'payment', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber',
 ];

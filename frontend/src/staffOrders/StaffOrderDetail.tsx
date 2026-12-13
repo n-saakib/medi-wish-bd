@@ -138,7 +138,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
   }
-  /** After a cancel has finished and its dialog closed (Ticket 38 Â§10.3). */
+  /** After a cancel has finished and its dialog closed (Ticket 38 §10.3). */
   function cancelled(outcome: CancelOutcome) {
     setFailure(outcome.failure ?? null);
     setNotice(outcome.notice ?? null);

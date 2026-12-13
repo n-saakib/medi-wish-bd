@@ -69,7 +69,10 @@ final class CancellationTestApi {
     /** Section 4.2. */
     static final List<String> SETTING_KEYS = List.of("cutoff", "changes");
     static final List<String> CHANGE_KEYS = List.of("at", "oldCutoff", "newCutoff", "actor");
-    /** Keys a customer or guest answer never carries at any depth (D5, D9, K20). */
+    /**
+     * Keys a customer or guest answer never carries at any depth (D5, D9, K20). Holds only for Orders without a
+     * refund request: Ticket 35 adds the customer's own {@code payment.refund.reason}.
+     */
     static final List<String> CUSTOMER_FORBIDDEN_KEYS = List.of("version", "reason", "note", "actor", "cutoff",
             "byCustomer", "history", "reviews", "deliveryPerson", "assignments");
 
