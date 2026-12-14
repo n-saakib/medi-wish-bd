@@ -11,6 +11,10 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 - Loading: the back link, `h1` "Order details" and the `orders.loadingDetail` status ("Loading your order…", also shown while the session restores). Load failed: the back link, `h1` "Order details", a focused danger alert and **Try again**, which moves focus to the back link (the first node of the loading, failed and found views, so it stays mounted) and reads again.
 - Design deviations (plan 7.6): no Cancel, cutoff, refund, revision rows, "Originally …", hotline or thumbnails; "Total" for "Total to pay"; the mobile as stored.
 
+## Ticket 35
+
+`OrderSnapshot` shows a **Paid (cash on delivery)** row under Total when `payment.paid` is not null and takes a `refund` slot after the products card. `OrderView` fills it with [`RefundPanel`](RefundPanel.tsx.md), whose gateway calls `requestRefund` and rereads with `loadOrderDetail`; a success replaces the page's Order, and a `404` while rereading becomes the not found view. The data type is imported as `OrderDetailData` because the component carries the name `OrderDetail`.
+
 ## Verification
 
 [`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) (U-F3); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).
@@ -35,3 +39,5 @@ The account view shows the cancel control through [`CancelOrder`](CancelOrder.ts
 ## Ticket 39
 
 `OrderSnapshot` (also used by guest tracking) marks a line with quantity 0 as `.is-removed` with "Removed with your agreement", and a lowered line with "Reduced from {n} with your agreement". Only when the total has dropped below `summary.originalTotal` does the totals block read "Total to pay" and add "Originally ৳ X"; an Order never revised keeps "Total" and no extra line. No note or actor is shown to the customer.
+
+Merge with Ticket 38 (2026-12-13): the found view wraps the snapshot in `CancelOrder` and passes the `RefundPanel` as `refund`; `OrderSnapshot` takes `action`, `notices`, `headingRef` and `refund`. The two never compete: a refundable Order is Delivered (`NONE`, no cancel control), and a cancellable one has no payment.

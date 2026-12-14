@@ -16,3 +16,11 @@ Row and total comparisons go through `expectSame` (booleans), so a failure print
 Written test-first on 2026-12-10; not yet run against a server.
 
 Ticket 38 merge fix (2026-12-13): E2E-42-15 checks the API log slice without its `@timestamp` fields. The amounts it records (for example 43.56 on a 36.25 Order) matched a timestamp's seconds (`13:46:43.563Z`), an intermittent false positive.
+
+## Ticket 35
+
+The customer and guest read of a collected Order shows the Paid line with the active amount; the check for hidden values keeps the note, the reason, the voided amount and the collection keys out of every answer a customer or guest read.
+
+The voided markup record passes an explicit `refund` expectation: the withdrawn excess entry decided by M.
+
+E2E-42-15 also checks that the guest sees the "Refund requested" chip for the excess record and no "Your reason" line.

@@ -171,7 +171,7 @@ describe('Customer messages helpers', () => {
     expect(bytes).toBeLessThanOrEqual(contract.bounds.maxFollowUpBodyBytes);
   });
 
-  it('knows exactly the nine event types of the contract, each with its own English label', () => {
+  it('knows exactly the twelve event types of the contract, each with its own English label', () => {
     expect([...knownEvents]).toEqual(contract.events);
     const labels: Record<string, string> = messages.customerMessages.events;
     expect(knownEvents.map(eventLabelKey)).toEqual([...knownEvents]);
@@ -182,6 +182,12 @@ describe('Customer messages helpers', () => {
       .toEqual([history.DELIVERED, history.FAILED_DELIVERY, history.RETURNED].map((entry) => entry.split(' · ')[0]));
     expect(labels.ORDER_CANCELLED).toBe('Order cancelled');
     expect(labels.ORDER_REVISED).toBe('Order revised');
+  });
+
+  it('labels the three Ticket 35 refund events by what the customer reads', () => {
+    const labels: Record<string, string> = messages.customerMessages.events;
+    expect([labels.REFUND_REQUESTED, labels.REFUND_APPROVED, labels.REFUND_REJECTED])
+      .toEqual(['Refund requested', 'Refund approved', 'Refund not approved']);
   });
 
   it('labels any other event type generically', () => {

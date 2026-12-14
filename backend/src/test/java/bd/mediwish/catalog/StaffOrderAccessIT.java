@@ -33,12 +33,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
  * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
- * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly eighteen routes:
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly nineteen routes:
  * Ticket 26's status read, Ticket 34's three, Ticket 45's guest-password command, Ticket 37's approve and reject, Ticket
  * 40's ready and assignment, Ticket 41's retry, returned and failed, Ticket 52's customer-message read and follow-up
- * and Ticket 42's collection record and void, Ticket 38's staff cancel and Ticket 39's revision, plus Ticket 40's
- * delivery-people read and two delivery routes and Ticket 41's two delivery outcomes (V3); reads and confirms leave no
- * Order data in the log (4.6).
+ * and Ticket 42's collection record and void, Ticket 38's staff cancel, Ticket 39's revision and Ticket 35's refund
+ * review, plus Ticket 40's delivery-people read and two delivery routes and Ticket 41's two delivery outcomes (V3),
+ * with the customer and guest Order routes exactly the known reads plus Ticket 38's two cancel routes and Ticket 35's
+ * two refund-request routes (no customer or guest revision route); reads and confirms leave no Order data in the log
+ * (4.6).
  */
 @Tag("integration")
 @Tag("regression")
@@ -166,9 +168,10 @@ class StaffOrderAccessIT {
     // delivered and failed; no staff delivered and no assignee retry or return), Ticket 52 (the customer-message read
     // and its follow-up; no resend), Ticket 42 (collection record and void; no collection edit and no delivery-person
     // collection route), Ticket 38 (the staff cancel), Ticket 39 (the staff revision; no customer or guest revision
-    // route, @cross-34-39)
+    // route, @cross-34-39), Ticket 35 (the staff refund review and the two customer refund requests; no staff-created
+    // request, no withdraw, no refund list and no delivery-person refund route)
     @Test
-    void theStaffOrderRoutesAreExactlyTheEighteenKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheNineteenKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -185,7 +188,22 @@ class StaffOrderAccessIT {
                 "GET " + STAFF_ORDERS + "/{orderId}/customer-messages",
                 "POST " + STAFF_ORDERS + "/{orderId}/customer-messages/follow-up",
                 "POST " + STAFF_ORDERS + "/{orderId}/collection", "POST " + STAFF_ORDERS + "/{orderId}/collection/void",
-                "POST " + STAFF_ORDERS + "/{orderId}/cancel", "POST " + STAFF_ORDERS + "/{orderId}/revise");
+                "POST " + STAFF_ORDERS + "/{orderId}/cancel", "POST " + STAFF_ORDERS + "/{orderId}/revise",
+                "POST " + STAFF_ORDERS + "/{orderId}/refund/review");
+        Set<String> customer = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
+                .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
+                .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
+                .flatMap(info -> info.getPatternValues().stream()
+                        .filter(path -> path.startsWith("/api/user/me/orders") || path.startsWith("/api/guest-orders"))
+                        .flatMap(path -> info.getMethodsCondition().getMethods().stream()
+                                .map(method -> method.name() + " " + path)))
+                .collect(Collectors.toSet());
+        assertThat(customer).as("Ticket 35: one refund-request route each for the account and the guest Order")
+                .containsExactlyInAnyOrder("POST /api/user/me/orders", "GET /api/user/me/orders",
+                        "GET /api/user/me/orders/{orderId}", "POST /api/user/me/orders/{orderId}/cancel",
+                        "POST /api/user/me/orders/{orderId}/refund-request", "POST /api/guest-orders/lookup",
+                        "GET /api/guest-orders/current", "DELETE /api/guest-orders/current",
+                        "POST /api/guest-orders/current/cancel", "POST /api/guest-orders/current/refund-request");
         Set<String> dispatch = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())

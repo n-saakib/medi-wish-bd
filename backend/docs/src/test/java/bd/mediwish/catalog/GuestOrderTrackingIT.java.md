@@ -11,3 +11,5 @@ Ticket 38: the `tracked` key list gains `cancellation` after `status` (the guest
 Ticket 39: the exact line keys gain `originalQuantity` and the summary keys `originalTotal`.
 
 Ticket 39: the stored-lines comparison adds `originalQuantity` (equal to `quantity` for an unrevised Order) and the tracked summary is compared with the placement answer plus `originalTotal`.
+
+Ticket 35 (W21): `tracked` expects `payment` after `delivery`, checked by `OrderHistoryIT.customerPayment`.

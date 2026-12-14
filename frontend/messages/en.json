@@ -825,6 +825,28 @@
       "reduced": "Reduced from {original} with your agreement"
     },
     "deliveryAndHistory": "Delivery and history",
+    "paid": "Paid (cash on delivery)",
+    "refund": {
+      "label": "Refund",
+      "request": "Request a refund",
+      "dialogTitle": "Request a refund",
+      "reasonLabel": "What went wrong?",
+      "close": "Close",
+      "submit": "Submit",
+      "requested": "Refund requested",
+      "approved": "Refund approved · {amount}, not sent yet",
+      "rejected": "Refund not approved",
+      "yourReason": "Your reason: {reason}",
+      "ourReason": "Our reason: {reason}",
+      "earlierRejection": "Your earlier request was not approved: {reason}",
+      "sent": "Refund request sent.",
+      "badRequest": "Check your reason and try again.",
+      "reasonInvalid": {
+        "required": "Write what went wrong.",
+        "tooLong": "Shorten the reason to 500 characters or fewer.",
+        "control": "Remove tabs and other special characters from the reason."
+      }
+    },
     "placedEvent": "Placed",
     "notFoundTitle": "Order not found",
     "notFound": "We couldn't find this order.",
@@ -864,6 +886,7 @@
       "READY_FOR_DELIVERY": "Ready",
       "FAILED_DELIVERY": "Failed delivery",
       "CASH_TO_RECORD": "Cash to record",
+      "REFUNDS": "Refunds",
       "MESSAGES": "Failed messages",
       "ALL": "All"
     },
@@ -874,6 +897,7 @@
       "READY_FOR_DELIVERY": "Orders ready for delivery, newest first",
       "FAILED_DELIVERY": "Orders whose delivery failed, oldest order first",
       "CASH_TO_RECORD": "Delivered orders with no cash collection recorded, oldest order first",
+      "REFUNDS": "Orders with a refund request to review, longest-waiting request first",
       "MESSAGES": "Orders with a customer message to follow up, newest first",
       "ALL": "All orders, newest first"
     },
@@ -915,6 +939,7 @@
       "READY_FOR_DELIVERY": "No orders ready for delivery.",
       "FAILED_DELIVERY": "No failed deliveries.",
       "CASH_TO_RECORD": "No delivered orders are waiting for a cash record.",
+      "REFUNDS": "No refund requests are waiting for a decision.",
       "MESSAGES": "No failed customer messages.",
       "ALL": "No orders yet."
     },
@@ -1019,6 +1044,60 @@
     "confirmed": "Order confirmed.",
     "stale": "This order changed after you opened it. The latest version is shown.",
     "confirmWentThrough": "Your confirmation went through.",
+    "refund": {
+      "title": "Refund",
+      "completed": "Completed refunds",
+      "open": "Open refund",
+      "refundable": "Refundable now",
+      "state": {
+        "PENDING_REVIEW": "To review",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "WITHDRAWN": "Withdrawn"
+      },
+      "source": {
+        "CUSTOMER": "Customer request",
+        "COLLECTION_EXCESS": "Excess cash"
+      },
+      "sourceShort": {
+        "CUSTOMER": "Customer",
+        "COLLECTION_EXCESS": "Excess"
+      },
+      "requested": "Requested {amount} · {time}",
+      "approvedLine": "Approved {amount} by {actor} · {time}",
+      "rejectedLine": "Rejected by {actor} · {time}",
+      "withdrawnLine": "Withdrawn by {actor} · {time}",
+      "earlier": "Earlier requests ({count})",
+      "earlierItem": "{state} · {source} · {amount} · {time}",
+      "review": "Review refund",
+      "ownOrder": "Another staff member must decide refunds on your own order.",
+      "dialogTitle": "Review refund request",
+      "summary": "Requested {amount}",
+      "decision": "Decision",
+      "approve": "Approve",
+      "reject": "Reject",
+      "amountLabel": "Amount (৳)",
+      "upTo": "Up to {amount}",
+      "rejectOnly": "No collected cash is left to refund, so this request can only be rejected.",
+      "atLeast": "At least {amount}, the excess cash",
+      "includesExcess": "Includes {amount} excess cash",
+      "amountInvalid": "Enter an amount such as 316 or 316.50.",
+      "amountBelow": "Enter at least {amount}.",
+      "amountAbove": "Enter no more than {amount}.",
+      "reasonLabel": "Reason",
+      "reasonHintApprove": "Staff only.",
+      "reasonHintReject": "The customer will see this reason.",
+      "approveNote": "An approval is final and blocks voiding this cash until the refund is recorded.",
+      "rejectOpensExcess": "Rejecting opens a separate request for the {amount} excess cash.",
+      "approveLabel": "Approve {amount}",
+      "approvePlain": "Approve",
+      "rejectLabel": "Reject request",
+      "close": "Close",
+      "badRequest": "Check the amount and reason and try again.",
+      "approved": "Refund approved.",
+      "rejected": "Refund request rejected.",
+      "wentThrough": "Your decision went through."
+    },
     "notFoundTitle": "Order not found",
     "notFound": "This order can’t be found."
   },
@@ -1061,6 +1140,7 @@
     "earlierRecords": "Earlier records",
     "voidedEntry": "Voided {voidedAt} by {voidedBy}: “{reason}”",
     "voidCollection": "Void collection",
+    "voidUnavailable": "Void isn't available while a refund is approved against this cash.",
     "voidTitle": "Void this collection?",
     "voidBody": "Use this only to correct a mistake. The record stays in the payment history and no longer counts.",
     "reasonLabel": "Reason"
@@ -1081,6 +1161,9 @@
       "ORDER_RETURNED": "Returned",
       "ORDER_CANCELLED": "Order cancelled",
       "ORDER_REVISED": "Order revised",
+      "REFUND_REQUESTED": "Refund requested",
+      "REFUND_APPROVED": "Refund approved",
+      "REFUND_REJECTED": "Refund not approved",
       "other": "Customer message"
     },
     "channels": {

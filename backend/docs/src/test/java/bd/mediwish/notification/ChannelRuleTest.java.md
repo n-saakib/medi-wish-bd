@@ -13,3 +13,5 @@ Ticket 41: `theDeliveryOutcomeNoticesUseTheOrderPlacedChannels` (U-B8).
 Ticket 38 U-B6: `ORDER_CANCELLED` sends SMS, plus email only with an address.
 
 Ticket 39 (U-B9): `ORDER_REVISED` uses the `ORDER_PLACED` channels (SMS; SMS and email with an email) and yields a channel for every Order a row is written for.
+
+Ticket 35 U-B8: the exhaustive switch covers the `REFUND_*` types; `theRefundNoticesUseTheOrderPlacedChannels`.

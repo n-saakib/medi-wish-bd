@@ -13,8 +13,13 @@ import java.util.UUID;
  * the JSON key order of contract 4.2 and 4.3; money is a 2-decimal string and {@code placedAt} is
  * {@link Instant#toString()}. Ticket 38 adds {@code cancellation} ({@code SELF_SERVICE}, {@code SUPPORT} or
  * {@code NONE}, D3), computed from the current cutoff by the service; no version, reason, actor or cutoff is shown.
+ * Ticket 35 adds the customer {@code payment} (A6), read from {@code cod_collections} and {@code refund_requests} by
+ * {@link CustomerPayments}.
  */
 final class OrderHistoryViews {
+    private static final String REQUESTED = "REQUESTED";
+    private static final String REJECTED = "REJECTED";
+
     private OrderHistoryViews() {}
 
     record OrderPage(List<OrderListItem> items, int page, int size, long totalItems) {}
@@ -25,26 +30,86 @@ final class OrderHistoryViews {
         }
     }
 
+    /**
+     * Ticket 38 adds {@code cancellation} after {@code status}; Ticket 35 adds {@code payment} (A6) after
+     * {@code delivery}. The repository reads them as {@code null} and {@link CustomerPayment#NONE}; the services set
+     * both before any answer.
+     */
     record OrderDetail(UUID id, String trackingNumber, String status, String cancellation, String paymentMethod,
-                       String placedAt, List<OrderLine> lines, Summary summary, Delivery delivery) {
+                       String placedAt, List<OrderLine> lines, Summary summary, Delivery delivery,
+                       CustomerPayment payment) {
         OrderDetail withLines(List<OrderLine> lines) {
             return new OrderDetail(id, trackingNumber, status, cancellation, paymentMethod, placedAt,
-                    List.copyOf(lines), summary, delivery);
+                    List.copyOf(lines), summary, delivery, payment);
         }
 
         /** Ticket 38: the customer's cancellation option for this Order's status under the current cutoff. */
         OrderDetail withCancellation(CancellationRules.Option option) {
             return new OrderDetail(id, trackingNumber, status, option.name(), paymentMethod, placedAt, lines, summary,
-                    delivery);
+                    delivery, payment);
+        }
+
+        OrderDetail withPayment(CustomerPayment payment) {
+            return new OrderDetail(id, trackingNumber, status, cancellation, paymentMethod, placedAt, lines, summary,
+                    delivery, payment);
         }
     }
 
     /** Ticket 30: the guest view of one Order, the same as {@link OrderDetail} without the internal {@code id}. */
     record TrackedOrder(String trackingNumber, String status, String cancellation, String paymentMethod,
-                        String placedAt, List<OrderLine> lines, Summary summary, Delivery delivery) {
+                        String placedAt, List<OrderLine> lines, Summary summary, Delivery delivery,
+                        CustomerPayment payment) {
         static TrackedOrder of(OrderDetail detail) {
             return new TrackedOrder(detail.trackingNumber(), detail.status(), detail.cancellation(),
-                    detail.paymentMethod(), detail.placedAt(), detail.lines(), detail.summary(), detail.delivery());
+                    detail.paymentMethod(), detail.placedAt(), detail.lines(), detail.summary(), detail.delivery(),
+                    detail.payment());
+        }
+    }
+
+    /**
+     * Ticket 35 A6: {@code paid} is the active collection's amount or {@code null} [OD8]; {@code canRequestRefund}
+     * holds when no request is open (the open one is always the newest visible, D2) and C − R &gt; 0 [OD15];
+     * {@code refund} is the newest non-withdrawn request or {@code null}. No id, actor or source. The text form holds no
+     * amount or reason (D16).
+     */
+    record CustomerPayment(String paid, boolean canRequestRefund, CustomerRefund refund) {
+        /** An unpaid Order with no request; replaced by {@link #of} before any answer. */
+        static final CustomerPayment NONE = new CustomerPayment(null, false, null);
+
+        static CustomerPayment of(BigDecimal active, CustomerRefund refund) {
+            boolean open = refund != null && (REQUESTED.equals(refund.state()) || RefundRules.APPROVED.equals(
+                    refund.state()));
+            boolean outstanding = RefundRules.outstanding(active, RefundRules.NO_COMPLETED_REFUNDS).signum() > 0;
+            return new CustomerPayment(active == null ? null : money(active), !open && outstanding, refund);
+        }
+
+        @Override
+        public String toString() {
+            return "CustomerPayment[canRequestRefund=" + canRequestRefund + "]";
+        }
+    }
+
+    /**
+     * Ticket 35 A6: {@code state} is {@code REQUESTED} (pending), {@code APPROVED} or {@code REJECTED}; {@code amount}
+     * only when approved, {@code reason} the customer's own ({@code null} for an excess request),
+     * {@code decisionReason} only when rejected, {@code earlierRejectionReason} [OD22] the staff reason of the
+     * rejection that opened a pending excess request ({@code null} otherwise; chosen by the repository's statement).
+     * The text form holds no amount or reason (D16).
+     */
+    record CustomerRefund(String state, String amount, String reason, String decisionReason, String requestedAt,
+                          String earlierRejectionReason) {
+        static CustomerRefund of(String storedState, BigDecimal approvedAmount, String reason, String decisionReason,
+                                 Instant requestedAt, String earlierRejectionReason) {
+            String state = RefundRules.PENDING.equals(storedState) ? REQUESTED : storedState;
+            boolean approved = RefundRules.APPROVED.equals(state);
+            return new CustomerRefund(state, approved ? money(approvedAmount) : null, reason,
+                    REJECTED.equals(state) ? decisionReason : null, requestedAt.toString(),
+                    REQUESTED.equals(state) ? earlierRejectionReason : null);
+        }
+
+        @Override
+        public String toString() {
+            return "CustomerRefund[state=" + state + "]";
         }
     }
 

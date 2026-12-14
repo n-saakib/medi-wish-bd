@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 39 IT-39-08 (AC7): changeset {@code 039-order-revisions} on an empty schema, applied once by id, with a
- * no-op rerun; as an upgrade from {@code 038-cancel-policy} over Orders in every status, flagged approved and rejected
+ * no-op rerun; as an upgrade from {@code 035-refund-requests} (Ticket 35, itself after {@code 038-cancel-policy}) over Orders in every status, flagged approved and rejected
  * Orders, assignments, Ticket 41 notes, Ticket 42 collections (active and voided), Ticket 38 cancellations and outbox
  * rows of every type: every row unchanged apart from the new {@code orders.revision_number}, every existing Order has
  * revision 1 and no revision record, and its payable equals {@code original_total}. Every new or replaced constraint
@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("IT-39-08 order revisions migration")
 class OrderRevisionMigrationIT {
     private static final String CHANGESET = "039-order-revisions";
-    private static final List<String> PREVIOUS = List.of("038-cancel-policy");
+    private static final List<String> PREVIOUS = List.of("035-refund-requests");
     private static final String VERIFIER = "'$argon2id$v=19$m=19456,t=2,p=1$synthetic$synthetic'";
     private static final List<String> STATUSES = List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
             "OUT_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED", "CANCELLED");
@@ -248,6 +248,17 @@ class OrderRevisionMigrationIT {
                 insertOutbox(db, insertOrder(db, null, "PLACED"), "'" + type + "'");          // the widened list
             }
             failure(() -> insertOutbox(db, order, "'ORDER_SHIPPED'"), "23514", "ck_outbox_events_type");
+            // Ticket 35 merge: the widened check and the recreated index keep the three REFUND_* types (each needs a
+            // refund request, probed by RefundMigrationIT), and the refund index is untouched.
+            assertThat(db.single("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = "
+                    + "'ck_outbox_events_type' AND connamespace = (SELECT oid FROM pg_namespace WHERE nspname = '"
+                    + db.schema() + "')", String.class))
+                    .contains("REFUND_REQUESTED", "REFUND_APPROVED", "REFUND_REJECTED", "ORDER_REVISED");
+            assertThat(db.single("SELECT indexdef FROM pg_indexes WHERE schemaname = ? "
+                    + "AND indexname = 'uk_outbox_events_order'", String.class, db.schema()))
+                    .contains("REFUND_REQUESTED", "REFUND_APPROVED", "REFUND_REJECTED");
+            assertThat(db.single("SELECT count(*) FROM pg_indexes WHERE schemaname = ? "
+                    + "AND indexname = 'uk_outbox_events_refund'", Long.class, db.schema())).isOne();
             assertThat(db.single("SELECT count(*) FROM outbox_events WHERE order_id = " + order
                     + " AND event_type = 'ORDER_REVISED'", Long.class)).isEqualTo(2);
 
@@ -449,7 +460,7 @@ class OrderRevisionMigrationIT {
         return id;
     }
 
-    /** {@code beforeChangeset} stops just before 039 by its own id; the preceding changeset is 038. */
+    /** {@code beforeChangeset} stops just before 039 by its own id; the preceding changeset is Ticket 35's 035. */
     private static void migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
             var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));

@@ -86,3 +86,26 @@ export function endTrackedOrder(csrfToken: string, options: ApiClientOptions = {
     if (response.status !== 204) throw await boundedError(response);
   });
 }
+
+/**
+ * `POST /api/guest-orders/current/refund-request` with exactly `{"reason"}` (Ticket 35 A1, A2): the tracked Order with
+ * the request, `noAccess` when the access cookie is gone (`401`), or the bounded error. `reason` is the caller's stripped
+ * text. Idempotent on the server; never retried here. The answer is read with the 64 KiB detail bound.
+ */
+export function requestTrackedRefund(csrfToken: string, reason: string, options: ApiClientOptions = {})
+  : Promise<TrackedOrderResult> {
+  return apiRequest(options.fetch ?? fetch, endpoint('/api/guest-orders/current/refund-request', options.baseUrl), {
+    method: 'POST', credentials: 'include',
+    headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken },
+    body: JSON.stringify({ reason }),
+  }, async (response) => {
+    if (response.status === 401) {
+      await boundedError(response);
+      return { kind: 'noAccess' };
+    }
+    if (response.status !== 200) throw await boundedError(response);
+    const order = projectTrackedOrder(await readJsonResponse(response, maxDetailBytes));
+    if (!order) throw invalidResponse(response.status);
+    return { kind: 'found', order };
+  });
+}

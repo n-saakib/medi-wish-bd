@@ -7,3 +7,7 @@ Ticket 33 U-B3 over a mocked `OrderHistoryRepository`: the count and page querie
 Ticket 38 U-B4: the detail's `cancellation` follows the cutoff; `cancel` locks, then reads the cutoff, then writes (`InOrder`); refusals are `409` with no write; an Order of another account is `404`; past the end the cutoff is not read.
 
 Ticket 39: builders take the original quantity and the original total.
+
+Ticket 35: the service uses a real `CustomerPayments` over mocked repositories; the detail carries the paid amount and `canRequestRefund`.
+
+Merge with Ticket 38 (2026-12-13): the service is built with both tickets' dependencies; the `order()` helper starts from `CustomerPayment.NONE`, and the expected views carry `cancellation` and `payment`.

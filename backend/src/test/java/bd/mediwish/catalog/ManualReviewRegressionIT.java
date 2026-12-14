@@ -120,9 +120,10 @@ class ManualReviewRegressionIT {
     void aRejectionKeepsTheMoney() throws Exception {
         var order = review.flagged(null);
         var money = review.moneyFingerprint(order.id());
-        // Ticket 42 adds cod_collections, the only money table of release 1; a rejection writes no row there.
-        assertThat(review.moneyTables()).as("release 1 has no refund or payment table")
-                .containsExactly("cod_collections");
+        // Ticket 42 adds cod_collections and Ticket 35 refund_requests, the money tables of release 1; a rejection
+        // writes no row in either (the fingerprint counts both).
+        assertThat(review.moneyTables()).as("release 1 has no payment table")
+                .containsExactly("cod_collections", "refund_requests");
 
         assertThat(review.reject(moderator, order.id(), 0, "Synthetic: not suitable").statusCode()).isEqualTo(200);
 

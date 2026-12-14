@@ -67,11 +67,14 @@ class NotificationRepository {
                     ELSE COALESCE(rev.total, o.original_total) END,
                 o.payment_method, o.mobile, u.email,
                 CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason FROM order_reviews r
-                    WHERE r.order_id = o.id AND r.decision = 'REJECTED') END
+                    WHERE r.order_id = o.id AND r.decision = 'REJECTED')
+                    WHEN e.event_type = 'REFUND_REJECTED' THEN rr.decision_reason END,
+                rr.approved_amount
             FROM outbox_events e
             JOIN orders o ON o.id = e.order_id
             LEFT JOIN order_revisions rev ON rev.order_id = o.id AND rev.revision_number = o.revision_number
             LEFT JOIN users u ON u.id = o.customer_user_id
+            LEFT JOIN refund_requests rr ON rr.id = e.refund_request_id
             WHERE e.id = :eventId
             """;
     private static final String RECORD = """
@@ -206,7 +209,7 @@ class NotificationRepository {
         return rows(entities.createNativeQuery(MESSAGE_FACTS).setParameter("eventId", eventId).getResultList())
                 .stream().map(row -> new Facts((String) row[0], new OrderMessage((String) row[1],
                         (BigDecimal) row[2], (String) row[3], (String) row[4], (String) row[5],
-                        (String) row[6]))).findFirst();
+                        (String) row[6], (BigDecimal) row[7]))).findFirst();
     }
 
     /**

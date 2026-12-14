@@ -30,3 +30,9 @@ Ticket 42 (C4, D12, D18):
 Ticket 38 (plan 4.4, D17): `HistoryEntry` gains `byCustomer` after `note`; it is true only on a self-service `CANCELLED` entry (actor and note null). A staff support `CANCELLED` entry carries the reason in `note`. `toString` still omits the actor and the note.
 
 Ticket 39: the detail adds `revision` (after `version`) and `revisions` (after `history`); `Revision(revision, at, actor, note, changes)` and `Change(line, from, to)` (staff only; the text form of a revision holds neither note nor actor, and that of a change only its line number, no quantity). `OrderLine` adds `line`, `originalQuantity` and `originalLineTotal`; `Header` adds `revision`; `detail(...)` takes the revisions. The summary carries `originalTotal`, and `payment.payable` still equals `summary.total` (the current payable).
+
+Ticket 35 (A7):
+
+- `Payment` gains `refunded`, `openRefund`, `refundable` (section 5.2, scale-2 strings), `minApproval` (the approval floor while a request is pending, else null), `ownOrder` and `refunds` (twelve keys in that order). `Payment.of` passes the excess-opened supplier to `RefundRules.floor`, which calls it only for a pending `CUSTOMER` request with an excess.
+- `RefundEntry`: one request, oldest first; the decider's username; text form without amounts or reasons.
+- `Header` gains `customerUserId` (not serialized); `detail` takes the refund list, the supplier and the viewer.

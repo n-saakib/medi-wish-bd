@@ -577,3 +577,16 @@ Moderator and Admin record that support agreed with the customer to remove a Pro
 - **Notice.** `ORDER_REVISED` uses the `ORDER_PLACED` channels and carries only the Tracking Number.
 
 No new log statement or error code; the note is never logged.
+
+## Ticket 35 refund requests
+
+Customers and guests ask for their collected cash back; Moderator and Admin approve (an amount) or reject (a reason). Nothing pays money: an approval records an obligation that Ticket 36 completes. `RefundRules` holds the pure section 5 arithmetic, `RefundRequestRepository` the `refund_requests` SQL, `RefundService` the customer submits and `StaffOrderService.reviewRefund` the review; `CustomerPayments` adds the customer `payment` to the account and guest reads.
+
+- **Routes.** `POST /api/user/me/orders/{orderId}/refund-request` (any signed-in role, Bearer) and `POST /api/guest-orders/current/refund-request` (guest cookie plus CSRF), body `{"reason"}`; `POST /api/staff/orders/{orderId}/refund/review` (Moderator and Admin), body `{"version", "outcome", "amount"?, "reason"}`; the staff queue gains `refund=PENDING` (oldest request first), exclusive with every other filter.
+- **Submit.** Order lock (account `404`, guest `401`) → open request (answered as is, nothing written) → active collection (none: `409`) → one `CUSTOMER` request of C − R, the version bump and one `REFUND_REQUESTED` intent at one instant. The answer is the account detail or tracked Order read under the same lock.
+- **Review (A4).** Lock (`404`) → the actor's own Order (`403 ACCESS_DENIED`, wrong-role body, OD13) → version (`409`) → a pending request (`409`) → bounds `floor ≤ amount ≤ C − R` (`400`; the floor is the excess for a customer request while no excess request was opened for the active collection, OD23). Each decision writes the request, the bump and one intent; a rejection then opens the deferred excess request when the active collection has an unclaimed excess (OD21).
+- **Collections.** A record above the payable total opens a pending `COLLECTION_EXCESS` request (no intent) unless a request is open; a void is refused (`400`) while an approved obligation is open, withdraws a pending excess request and leaves a pending customer request pending.
+- **Views.** Staff `payment` gains `refunded`, `openRefund`, `refundable`, `minApproval`, `ownOrder` and `refunds`; the customer detail and tracked Order gain `payment {paid, canRequestRefund, refund}`.
+- **Notices.** `REFUND_REQUESTED`, `REFUND_APPROVED` (plain amount) and `REFUND_REJECTED` (reason) use the Order-placed channels; subjects hold only the Tracking Number.
+- **Privacy.** Reasons, amounts and customer ids stay out of logs, `toString()` and error bodies. One new `ApiExceptionHandler` mapping (`OwnOrderRefundReviewException` → `ACCESS_DENIED`); no new log statement or error code.
+- **Guest access boundary (Ticket 30 D13, known).** `DELETE /api/guest-orders/current` only clears the browser's cookie; `GuestOrderAccess.verify` is stateless, so a copy of the token stays valid until `exp` (`app.guest-orders.access-lifetime`, default 30 minutes) or a credential regeneration. Under Ticket 35 such a copy can also submit the Order's one refund request (staff-reviewed, idempotent while one is open). Ticket 35 does not change guest access; a shorter lifetime or server-side revocation would be a new decision.

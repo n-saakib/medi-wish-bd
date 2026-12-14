@@ -7,6 +7,7 @@ import bd.mediwish.cart.CartFullException;
 import bd.mediwish.order.CheckoutChangedException;
 import bd.mediwish.order.GuestCheckoutBindingException;
 import bd.mediwish.order.OrderNotFoundException;
+import bd.mediwish.order.OwnOrderRefundReviewException;
 import bd.mediwish.order.PasswordEmailUnavailableException;
 import bd.mediwish.order.PlacementConflictException;
 import bd.mediwish.auth.AuthenticationRequiredException;
@@ -131,6 +132,12 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(CatalogAccessDeniedException.class)
     ResponseEntity<ApiErrors.Body> catalogAccessDenied(HttpServletRequest request) {
+        return error(ApiError.ACCESS_DENIED, request);
+    }
+
+    /** Ticket 35 OD13: the same body as a wrong role, so it says nothing the actor does not already know. */
+    @ExceptionHandler(OwnOrderRefundReviewException.class)
+    ResponseEntity<ApiErrors.Body> ownOrderRefundReview(HttpServletRequest request) {
         return error(ApiError.ACCESS_DENIED, request);
     }
 

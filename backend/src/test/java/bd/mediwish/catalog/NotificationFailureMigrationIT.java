@@ -83,13 +83,21 @@ class NotificationFailureMigrationIT {
             assertThat(db.single("SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c JOIN pg_namespace n "
                     + "ON n.oid = c.connamespace WHERE n.nspname = ? AND c.conname = 'ck_notification_deliveries_follow_up'",
                     String.class, db.schema())).contains("followed_up_by IS NULL").contains("followed_up_at IS NOT NULL");
-            // Ticket 39's changeset 039 recreates uk_outbox_events_order to also leave ORDER_REVISED out; nothing else changes.
-            var indexesNow = indexes(db);
-            assertThat(indexesNow).as("the Ticket 39 outbox index").anySatisfy(index -> assertThat(index)
-                    .startsWith("CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events").contains("ORDER_REVISED"));
-            assertThat(indexesNow.stream().filter(index -> !index.contains("uk_outbox_events_order")).toList())
-                    .as("no new index")
-                    .isEqualTo(indexesAt041.stream().filter(index -> !index.contains("uk_outbox_events_order")).toList());
+            // 052 adds no index. Ticket 35's later 035 rebuilds uk_outbox_events_order with the refund types left out
+            // of its predicate and adds uk_outbox_events_refund; Ticket 39's 039 rebuilds uk_outbox_events_order again
+            // to also leave ORDER_REVISED out; every other index is as at 041.
+            var latest = indexes(db);
+            assertThat(latest.stream().filter(index -> !index.contains(" uk_outbox_events_")).toList())
+                    .as("no new index").isEqualTo(indexesAt041.stream()
+                            .filter(index -> !index.contains(" uk_outbox_events_order ")).toList());
+            assertThat(latest).filteredOn(index -> index.contains(" uk_outbox_events_")).satisfiesExactly(
+                    order -> assertThat(order).startsWith("CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events "
+                            + "USING btree (order_id, event_type) WHERE").contains("'ORDER_OUT_FOR_DELIVERY'",
+                            "'ORDER_DELIVERY_FAILED'", "'REFUND_REQUESTED'", "'REFUND_APPROVED'", "'REFUND_REJECTED'",
+                            "'ORDER_REVISED'"),
+                    refund -> assertThat(refund).startsWith("CREATE UNIQUE INDEX uk_outbox_events_refund ON "
+                            + "outbox_events USING btree (refund_request_id, event_type) WHERE")
+                            .contains("refund_request_id IS NOT NULL"));
 
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             seedDeliveries(db);
@@ -143,6 +151,8 @@ class NotificationFailureMigrationIT {
             var before = snapshot(db);
             migrate(db, false);
             assertThat(snapshot(db)).as("rows unchanged apart from the new columns").isEqualTo(before);
+            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
+                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
             assertThat(db.single("SELECT count(*) FROM notification_deliveries WHERE followed_up_at IS NOT NULL "
                     + "OR followed_up_by IS NOT NULL", Long.class)).isZero();
             assertThat(db.single("SELECT count(DISTINCT e.order_id) FROM notification_deliveries d JOIN outbox_events e "
@@ -257,12 +267,17 @@ class NotificationFailureMigrationIT {
                 row -> row.getString(1).replace(db.schema() + ".", ""), db.schema());
     }
 
-    /** Delivery rows without the two new columns, then the Order-side rows (Ticket 39's orders.revision_number aside). */
+    /**
+     * Delivery rows without the two new columns, then the Order-side rows ({@code orders} without Ticket 39's
+     * {@code revision_number} and {@code outbox_events} without Ticket 35's {@code refund_request_id}, which changesets
+     * 039 and 035 add as 1 and null).
+     */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(d) - 'followed_up_at' - 'followed_up_by')::text "
                 + "FROM notification_deliveries d ORDER BY 1", row -> row.getString(1)));
         for (String table : List.of("orders", "order_lines", "outbox_events", "users")) {
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM " + table + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id')::text FROM " + table
+                    + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
         }
         return rows;
     }

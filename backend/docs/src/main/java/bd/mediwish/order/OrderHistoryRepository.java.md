@@ -20,3 +20,5 @@ Guest Orders have `customer_user_id IS NULL` (`ck_orders_actor`), so no owner pr
 Ticket 38: `lockOwned(orderId, userId)` and `lockGuest(orderId, credentialVersion)` lock the Order `FOR UPDATE` with the same owner or grant predicates as the reads and return its status and version, or empty (the caller answers `404` or `401`, so nothing reveals another Order).
 
 Ticket 39: `PAGE`, `DETAIL`, `GUEST_DETAIL` and `LINES` read current figures through `RevisionSql` (the latest `order_revisions` row and its `order_revision_lines`): the page and summary `total` is the current payable, the summary also carries `originalTotal`, and each line carries its current `quantity` and `line_total` beside `originalQuantity`. No note, actor or revision number is selected. The lock statements and statement counts are unchanged.
+
+Ticket 35: `detail` builds the view with `CustomerPayment.NONE`; the service attaches the real payment.

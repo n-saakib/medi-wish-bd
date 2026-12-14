@@ -35,8 +35,9 @@ final class CodCollectionTestApi {
     /** A short synthetic note and reason for accepted commands. */
     static final String NOTE = "Customer paid in full.";
     static final String REASON = "Typed the wrong amount.";
-    /** C4: the exact {@code payment} keys, in contract order. */
-    static final List<String> PAYMENT_KEYS = List.of("method", "state", "payable", "collected", "excess", "collections");
+    /** C4: the exact {@code payment} keys, in contract order, widened by Ticket 35 A7 (W21). */
+    static final List<String> PAYMENT_KEYS = List.of("method", "state", "payable", "collected", "excess", "collections",
+            "refunded", "openRefund", "refundable", "minApproval", "ownOrder", "refunds");
     /** C4: the exact collection entry keys, in contract order. */
     static final List<String> ENTRY_KEYS = List.of("amount", "collectedAt", "recordedAt", "actor", "note", "voidedAt",
             "voidedBy", "voidReason");
@@ -367,10 +368,15 @@ final class CodCollectionTestApi {
                 row -> "cod_collections|" + row.getString(1), orderId);
     }
 
-    /** Everything a Ticket 37, 40, 41 or 42 command may write for this Order, as text: equal means nothing written. */
+    /**
+     * Everything a Ticket 37, 40, 41, 42 or 35 command may write for this Order, as text: equal means nothing written.
+     * Ticket 35: the Order's {@code refund_requests} rows (a record above the total opens one, a void withdraws it).
+     */
     List<String> written(String orderId) throws SQLException {
         var rows = new ArrayList<>(outcomes.written(orderId));
         rows.addAll(collectionText(orderId));
+        rows.addAll(api.database().query("SELECT r::text FROM refund_requests r WHERE order_id = ?::uuid "
+                + "ORDER BY r::text", row -> "refund_requests|" + row.getString(1), orderId));
         return rows;
     }
 

@@ -51,3 +51,12 @@ Ticket 39:
 - `read` adds `orders.revisions(orderId)`; the detail costs eight statements (a missing Order skips seven).
 
 Covered by `StaffOrderServiceTest`, `OrderRevisionIT` and `OrderRevisionConcurrencyIT`.
+
+Ticket 35:
+
+- The constructor takes `RefundRequestRepository`. `detail(orderId, actorId)` and every command re-read through `read(orderId, actorId)`, which adds the refund list (one statement) and passes `ownOrder`; the D14 excess check runs only for a pending `CUSTOMER` request with an active excess.
+- `recordCollection`: after the insert, an excess above the payable total (the revised payable of Ticket 39, read after the lock) opens a pending `COLLECTION_EXCESS` request at the new version (no outbox row) unless a request is already open.
+- `voidCollection`: after the voidable check, an approved open request refuses with `400 INVALID_REQUEST`, nothing written; otherwise the bump, then a pending `COLLECTION_EXCESS` request is withdrawn by the voider; a pending `CUSTOMER` request stays pending (OD17).
+- `reviewRefund(orderId, review, actorId)`: one `READ_COMMITTED` transaction. Lock (`404`), the actor's own Order (`OwnOrderRefundReviewException`, before the version check), version (`409`), a pending request (`409`), then for an approval the bounds `floor <= amount <= C − R` (`400`; the floor is the excess for a `CUSTOMER` request with no excess request opened for the active collection [OD23], otherwise 0.01; `RefundRules.floor` with the excess check as a supplier, the same computation as the view's `minApproval`). The excess and the cap are measured against the revised payable (`orders.payable(orderId)`, one extra statement after the lock; merge with Ticket 39). Approve writes the decision, the bump and one `REFUND_APPROVED` intent; reject writes the decision, the bump and one `REFUND_REJECTED` intent, then opens the deferred excess request when the active collection has an excess and none was opened for it (OD21). All at one instant.
+
+Merge with Ticket 38 (2026-12-13): Ticket 38's `cancel` re-reads the detail through `read(orderId, actorId)`, so its answer carries the refund list and `ownOrder` like every other command.

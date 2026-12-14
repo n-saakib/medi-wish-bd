@@ -44,10 +44,12 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 @Tag("contract")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NotificationFailureViewIT {
-    /** The {@code ck_outbox_events_type} list (041, widened by Tickets 38 and 39), restored after row k. */
-    private static final String EVENT_TYPES = "'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', "
-            + "'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED', "
-            + "'ORDER_REVISED'";
+    /**
+     * The latest {@code ck_outbox_events_type} list (041, widened by Ticket 38's 038, Ticket 35's
+     * {@code 035-refund-requests} and Ticket 39's {@code 039-order-revisions}: every {@code NotificationEventType}),
+     * restored after row k so later tests in the shared schema keep the production rule.
+     */
+    private static final String EVENT_TYPES = bd.mediwish.notification.NotificationEventTypes.sqlList();
     private static final String OUT = "ORDER_OUT_FOR_DELIVERY";
     private static final String FAILED_ATTEMPT = "ORDER_DELIVERY_FAILED";
     private DiscountTestApi api;
@@ -315,7 +317,7 @@ class NotificationFailureViewIT {
             assertThat(message(body, "ORDER_PLACED", "SMS")).containsEntry("status", "SENT");
             assertThat(listed(order.tracking())).isFalse();
         } finally {
-            // The shared schema gets its Ticket 41 constraint back, so later tests and classes see production rules.
+            // The shared schema gets its latest constraint back, so later tests and classes see production rules.
             api.database().update("DELETE FROM notification_deliveries WHERE outbox_event_id = ?", event);
             api.database().update("DELETE FROM outbox_events WHERE id = ?", event);
             api.database().update("ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type, ADD CONSTRAINT "

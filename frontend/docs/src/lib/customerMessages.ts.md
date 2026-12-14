@@ -25,3 +25,7 @@ Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test
 ## Ticket 39
 
 `knownEvents` gains `ORDER_REVISED` (nine events) and `maxCustomerMessages` is 437: the 397 of Ticket 41 plus two channels for each of at most 20 revisions, as the shared contract fixture and the backend contract say.
+
+## Ticket 35
+
+`knownEvents` gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED`, so the follow-up list labels them and accepts them in the "mark followed up" body. `maxCustomerMessages` (397 before Ticket 39) bounds History-driven events and revisions only, because refund events are not History entries. Merged with Ticket 39 (2026-12-14) `knownEvents` holds twelve events (`ORDER_REVISED` before the refund three) and `maxCustomerMessages` is 437.

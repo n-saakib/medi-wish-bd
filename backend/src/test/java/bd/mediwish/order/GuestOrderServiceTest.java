@@ -37,7 +37,8 @@ import static org.mockito.Mockito.when;
 /**
  * Ticket 30 U-B4: the lookup order (limiter, read, Argon2), the identical failure and the version-guarded read. Ticket 38
  * U-B4: the view's {@code cancellation} follows the cutoff, and the guest cancellation locks by grant, then reads the
- * cutoff, refuses as stale with nothing written and writes one customer cancellation at one time.
+ * cutoff, refuses as stale with nothing written and writes one customer cancellation at one time. Ticket 35 U-B4: the
+ * tracked Order gains its customer {@code payment}, read only for a granted Order.
  */
 class GuestOrderServiceTest {
     private static final String TRACKING = "MW-7K3Q-92XD";
@@ -46,6 +47,8 @@ class GuestOrderServiceTest {
     private final OrderHistoryRepository orders = mock(OrderHistoryRepository.class);
     private final GuestLookupLimiter limiter = mock(GuestLookupLimiter.class);
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
+    private final CodCollectionRepository collections = mock(CodCollectionRepository.class);
+    private final RefundRequestRepository refunds = mock(RefundRequestRepository.class);
     private final StoreSettingsService settings = mock(StoreSettingsService.class);
     private final StaffOrderRepository writes = mock(StaffOrderRepository.class);
     private static final Instant NOW = Instant.parse("2026-12-13T08:00:00.123456789Z");
@@ -57,8 +60,8 @@ class GuestOrderServiceTest {
     @BeforeEach
     void start() {
         when(passwords.encode(anyString())).thenReturn("$argon2id$dummy");
-        service = new GuestOrderService(orders, access, limiter, passwords, settings,
-                new CustomerCancellation(writes, settings, Clock.fixed(NOW, ZoneOffset.UTC)),
+        service = new GuestOrderService(orders, new CustomerPayments(collections, refunds), access, limiter, passwords,
+                settings, new CustomerCancellation(writes, settings, Clock.fixed(NOW, ZoneOffset.UTC)),
                 mock(PlatformTransactionManager.class));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
         when(limiter.tryAcquire(TRACKING, CLIENT)).thenReturn(true);
@@ -102,13 +105,17 @@ class GuestOrderServiceTest {
         when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail));
         when(orders.guestDetail(id, 1)).thenReturn(Optional.empty());
         when(orders.lines(id)).thenReturn(lines);
+        when(collections.active(id)).thenReturn(new java.math.BigDecimal("41.25"));
 
         var tracked = service.current(access.issue(id, 2));
         assertThat(tracked).isEqualTo(new OrderHistoryViews.TrackedOrder(TRACKING, "PLACED", "SELF_SERVICE", "COD",
-                detail.placedAt(), lines, detail.summary(), detail.delivery()));
+                detail.placedAt(), lines, detail.summary(), detail.delivery(),
+                new OrderHistoryViews.CustomerPayment("41.25", true, null)));
         assertThatThrownBy(() -> service.current(access.issue(id, 1)))
                 .as("a stale version, or no longer a guest Order").isInstanceOf(AuthenticationRequiredException.class);
         verify(orders, times(1)).lines(id);
+        verify(collections, times(1)).active(id);
+        verify(refunds, times(1)).latestVisible(id);
     }
 
     @Test
@@ -116,7 +123,7 @@ class GuestOrderServiceTest {
         for (String token : new String[] {"garbage", "", null}) {
             assertThatThrownBy(() -> service.current(token)).isInstanceOf(AuthenticationRequiredException.class);
         }
-        verifyNoInteractions(orders);
+        verifyNoInteractions(orders, collections, refunds);
     }
 
     @Test
@@ -125,7 +132,7 @@ class GuestOrderServiceTest {
         var tracked = OrderHistoryViews.TrackedOrder.of(detail);
         assertThat(OrderHistoryViews.TrackedOrder.class.getRecordComponents()).extracting("name")
                 .containsExactly("trackingNumber", "status", "cancellation", "paymentMethod", "placedAt", "lines",
-                        "summary", "delivery");
+                        "summary", "delivery", "payment");
         assertThat(tracked.trackingNumber()).isEqualTo(detail.trackingNumber());
         assertThat(tracked.lines()).isEqualTo(detail.lines());
         assertThat(tracked.toString()).doesNotContain(id.toString());
@@ -197,7 +204,8 @@ class GuestOrderServiceTest {
                 List.of(), OrderHistoryViews.Summary.of(new java.math.BigDecimal("24.00"), java.math.BigDecimal.ZERO,
                         new java.math.BigDecimal("17.25"), new java.math.BigDecimal("41.25"),
                         new java.math.BigDecimal("41.25")),
-                new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "City"));
+                new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "City"),
+                OrderHistoryViews.CustomerPayment.NONE);
     }
 
     private static GuestOrderRequests.Lookup lookup() {

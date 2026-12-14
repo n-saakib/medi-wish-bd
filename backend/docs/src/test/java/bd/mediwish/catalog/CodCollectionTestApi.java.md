@@ -7,3 +7,7 @@ Ticket 42 shared IT helper (e2e plan section 5; no production type is used, ever
 Ticket 39 (tests first): `payable(orderId)` reads the current payable, `COALESCE(revision.total, orders.original_total)` for the latest revision, so the helper follows a revised Order (Ticket 42 tests that read it need the `039-order-revisions` schema).
 
 Ticket 39: `DETAIL_KEYS` gains `revision` and `revisions`.
+
+Ticket 35 (W21, test-first): `PAYMENT_KEYS` gains the A7 keys `refunded`, `openRefund`, `refundable`, `minApproval`, `ownOrder` and `refunds` after `collections`, so `expectPayment` and `detail` require them; their values are checked by `RefundTestApi`. Until the Ticket 35 implementation lands, the Ticket 42 ITs and every IT that builds through these helpers fail at this key check.
+
+Ticket 35 (W21): `written(orderId)` also carries the Order's `refund_requests` rows (prefixed `refund_requests|`), since a record above the total opens an excess request.

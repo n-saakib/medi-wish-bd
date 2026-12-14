@@ -31,5 +31,14 @@ enum NotificationEventType {
      * Ticket 39: written by every accepted support-agreed revision (one per revision, so an Order may hold several);
      * channels as {@code ORDER_PLACED}, the Tracking Number only, never the note or the changes.
      */
-    ORDER_REVISED
+    ORDER_REVISED,
+    /**
+     * Ticket 35: written by a customer's refund request only (an excess request writes none, OD18), keyed to the
+     * request; channels as {@code ORDER_PLACED}, the Tracking Number only.
+     */
+    REFUND_REQUESTED,
+    /** Ticket 35: written by every approval; channels as {@code ORDER_PLACED}, the approved amount read at send time. */
+    REFUND_APPROVED,
+    /** Ticket 35: written by every rejection; channels as {@code ORDER_PLACED}, the staff reason read at send time. */
+    REFUND_REJECTED
 }

@@ -1011,6 +1011,33 @@ E2E test plan for staff recording the actual cash collected on a Delivered COD O
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 42: Cash to record tab, `collection=DUE`, `expectPayment` |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 42 unit rows |
 
+## Ticket 35 refund request acceptance tests
+
+E2E test plan for a Customer or guest asking for a refund on a collected Order and staff approving or rejecting it without sending money (`POST /api/user/me/orders/{id}/refund-request`, `POST /api/guest-orders/current/refund-request`, `POST /api/staff/orders/{id}/refund/review`, the Refunds tab `?refund=PENDING`, the widened customer and staff `payment`). Cases E2E-35-01-05, 10-16, 20, 21 and 30 and N-35-01, cross-story tags and the sanity subset: [ticket-35-e2e.md](ticket-35-e2e.md). Written test-first on 2026-12-13; `staffOrdersSupport.ts`, `codCollectionSupport.ts` and the `staffOrdersSupport` unit test changed with it.
+
+| File | Purpose |
+| --- | --- |
+| `docs/ticket-35-e2e.md` | [ticket-35-e2e.md](ticket-35-e2e.md) — cases, isolation rules, commands, deviations and verification record |
+| `tests/refundSupport.test.ts` | [tests/refundSupport.test.ts](tests/refundSupport.test.ts.md) — unit checks of the refund contract, bodies, matchers, API clients, expectations and SQL readers |
+| `tests/browser/refundSupport.ts` | [tests/browser/refundSupport.ts](tests/browser/refundSupport.ts.md) — refund contract, checks, API clients, fixtures, SQL readers, matchers and page objects, not a spec |
+| `tests/browser/refundsApi.spec.ts` | [tests/browser/refundsApi.spec.ts](tests/browser/refundsApi.spec.ts.md) — API-35-01-03 contract, guest and refusal matrix |
+| `tests/browser/refundsPages.spec.ts` | [tests/browser/refundsPages.spec.ts](tests/browser/refundsPages.spec.ts.md) — E2E-35-01-05, 16 |
+| `tests/browser/refundsRegression.spec.ts` | [tests/browser/refundsRegression.spec.ts](tests/browser/refundsRegression.spec.ts.md) — E2E-35-10-15 |
+| `tests/browser/refundsSmoke.spec.ts` | [tests/browser/refundsSmoke.spec.ts](tests/browser/refundsSmoke.spec.ts.md) — E2E-35-20 smoke |
+| `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
+| `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
+| `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
+| `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
+| `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
+| `src/staffOrders/RefundSection.tsx` | [Staff Refund section and review dialog](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9 |
+| `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
+| `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
+| `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |
+| `tests/browser/codCollectionDemo.spec.ts` | [tests/browser/codCollectionDemo.spec.ts](tests/browser/codCollectionDemo.spec.ts.md) — Ticket 35: refund expectations and the guest's excess request chip |
+| `tests/fixtures/refundContract.json` | [Refund contract examples](tests/fixtures/refundContract.json.md) — A2 to A7 (W1) |
+| `tests/refundContract.test.ts` | [Refund contract units](tests/refundContract.test.ts.md) — A2 to A7 read and sent as written (W1) |
+
+
 ## Ticket 41 delivery outcomes acceptance tests
 
 E2E test plan for the assignee recording Delivered or a failed attempt with a note, staff arranging a retry or recording the return, and the customer progress tracker (`/delivery`, `POST /api/delivery/orders/{id}/delivered` and `/failed`, `POST /api/staff/orders/{id}/retry`, `/returned` and `/failed`, the Failed delivery tab). Cases E2E-41-01–06, 11, 13–15, 20, 21 and 30, API-41-01–03, N-41-01, cross-story tags and the sanity subset: [ticket-41-e2e.md](ticket-41-e2e.md). Written test-first on 2026-12-10; `dispatchSupport.ts`, `staffOrdersSupport.ts`, `orderHistorySupport.ts`, their unit tests and the Ticket 40 specs changed with them (the new **To deliver** default tab).
@@ -1211,3 +1238,25 @@ Staff **Reduce or remove**, Current and Original contents, revision History, and
 | `tests/orders.test.ts`, `tests/staffOrders.test.ts`, `tests/checkout.test.ts`, `tests/customerMessages.test.ts`, `tests/notificationFailuresSupport.test.ts` | [orders](tests/orders.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [checkout](tests/checkout.test.ts.md), [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationFailuresSupport.test.ts.md) - U-F1, U-F2, U-F5 |
 | `tests/OrderDetail.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/ManualReviewSection.test.tsx` | [OrderDetail](tests/OrderDetail.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) - component units |
 | `tests/browser/notificationFailuresSupport.ts`, `tests/fixtures/customerMessagesContract.json` | [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md) - nine events, 437 items |
+
+## Merge of Ticket 38 into the Ticket 35 branch
+
+Merge of `dev` (`70146779`, Ticket 38 cancellation) into the Ticket 35 branch, 2026-12-13. Customer and guest Orders carry `cancellation` after `status` and `payment` last; the account and guest views combine the cancel control with the refund panel; the staff detail keeps both notice sets and one primary action; event lists hold eleven types (`ORDER_CANCELLED`, then the three refund types).
+
+| File | Purpose |
+| --- | --- |
+| `src/lib/orders.ts`, `src/lib/staffOrders.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md) — both tickets' fields and commands |
+| `src/orders/OrderDetail.tsx`, `src/orders/GuestTracking.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [GuestTracking](src/orders/GuestTracking.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) — cancel and refund on one page |
+| `tests/RefundPanel.test.tsx`, `tests/RefundSection.test.tsx`, `tests/staffOrders.test.ts` | [RefundPanel](tests/RefundPanel.test.tsx.md), [RefundSection](tests/RefundSection.test.tsx.md), [staffOrders](tests/staffOrders.test.ts.md) — fixtures follow the merged contract |
+
+## Merge of Ticket 35 (dev) into the Ticket 39 branch
+
+Merge of local `dev` (`2cd9cac3`, Ticket 35 refund requests) into `ticket-39-order-revisions`, 2026-12-14. The customer and guest Order carries Ticket 39's `originalQuantity`/`originalTotal` and Ticket 35's `payment`; the staff detail keeps both the **Reduce or remove** action and the refund section with both notice sets; event lists hold twelve types (`ORDER_REVISED` before the three refund types, `maxCustomerMessages` 437).
+
+| File | Purpose |
+| --- | --- |
+| `src/lib/orders.ts`, `src/lib/staffOrders.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [customerMessages](src/lib/customerMessages.ts.md) - both tickets' fields, commands and events |
+| `src/orders/OrderDetail.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) - revised total with the paid line; revise and refund on one page |
+| `tests/fakeApi.ts`, `tests/refundContract.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts` | [refundContract](tests/refundContract.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md) - fixtures carry `originalQuantity` and `originalTotal` |
+
+Verified (2026-12-14): `npm run typecheck`, `npm run lint` clean; `npx vitest run --project unit` with `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433` (the DB-reader helper tests need them): 128 files, 3669 tests, 0 failures. Playwright was not run.

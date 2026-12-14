@@ -212,12 +212,16 @@ class CodCollectionIT {
             long version = review.version(id);
             var shown = CodCollectionTestApi.detail(collections.recordCollection(moderator, id, version, sent,
                     collections.deliveredMinute(id), NOTE));
-            assertThat(expectPayment(shown)).containsEntry("state", COLLECTED).containsEntry("collected", text(stored))
-                    .containsEntry("excess", text(stored.subtract(payable).max(BigDecimal.ZERO)));
+            BigDecimal excess = stored.subtract(payable).max(BigDecimal.ZERO);
+            var payment = expectPayment(shown);
+            assertThat(payment).containsEntry("state", COLLECTED).containsEntry("collected", text(stored))
+                    .containsEntry("excess", text(excess));
             assertThat(collections.collectionRows(id)).singleElement().satisfies(row -> {
                 assertThat(row.amount()).as("stored at scale 2: " + sent).isEqualTo(text(stored));
                 assertThat(row.note()).isEqualTo(NOTE);
             });
+            // Ticket 35 (D14, W21): a record above the total opens one excess request of the excess, without an intent.
+            excessRequest(id, payment, excess.signum() > 0 ? excess : null);
         }
     }
 
@@ -352,6 +356,7 @@ class CodCollectionIT {
         assertThat(again).containsEntry("version", (int) afterVoid + 1);
         assertThat(expectPayment(again)).containsEntry("state", COLLECTED)
                 .containsEntry("collected", text(payable.add(FOUR))).containsEntry("excess", "4.00");
+        excessRequest(id, expectPayment(again), FOUR);
         assertThat(entries(again)).hasSize(2);
         var rows = collections.collectionRows(id);
         assertThat(rows.getFirst()).as("the voided row is unchanged").isEqualTo(voidedRow);
@@ -421,7 +426,9 @@ class CodCollectionIT {
         assertThat(DispatchTestApi.keys(item)).doesNotContainAnyElementsOf(COLLECTION_WORDS);
     }
 
-    // IT-42-01: k Account, guest and staff guest search (@cross-30-42, @cross-33-42, @cross-44-42)
+    // IT-42-01: k Account, guest and staff guest search (@cross-30-42, @cross-33-42, @cross-44-42). Ticket 35 (W21):
+    // the account detail and the tracked Order now show payment.paid, and an excess request after a record above the
+    // total; apart from payment every view is unchanged.
     @Test
     void customerGuestAndSearchViewsAreUnchangedByACollection() throws Exception {
         var d1 = dispatch.deliveryPerson();
@@ -429,17 +436,78 @@ class CodCollectionIT {
         var account = collections.deliveredOrder(PLAIN, customer, moderator, d1);
         var guest = collections.deliveredOrder(PLAIN, null, moderator, d1);
         Map<String, String> before = customerBodies(customer, account, guest);
+        var unpaid = new java.util.LinkedHashMap<String, Object>();
+        unpaid.put("paid", null);
+        unpaid.put("canRequestRefund", false);
+        unpaid.put("refund", null);
+        assertThat(payment(checkout.detail(customer, account.id()))).isEqualTo(unpaid);
+        assertThat(payment(review.customerView(guest))).isEqualTo(unpaid);
 
         collections.recorded(moderator, account.id(), null, null);
-        collections.recorded(admin, guest.id(), collections.payable(guest.id()).add(FOUR), NOTE);
+        BigDecimal guestPaid = collections.payable(guest.id()).add(FOUR);
+        collections.recorded(admin, guest.id(), guestPaid, NOTE);
 
-        assertThat(customerBodies(customer, account, guest)).as("customer, guest and search views").isEqualTo(before);
-        for (String body : before.values()) {
-            for (String word : COLLECTION_WORDS) assertThat(body).as("no %s in a customer view", word).doesNotContain(word);
+        Map<String, String> after = customerBodies(customer, account, guest);
+        assertThat(after).as("customer, guest and search views apart from payment").isEqualTo(before);
+        var paid = new java.util.LinkedHashMap<String, Object>();
+        paid.put("paid", text(collections.payable(account.id())));
+        paid.put("canRequestRefund", true);
+        paid.put("refund", null);
+        assertThat(payment(checkout.detail(customer, account.id()))).as("paid at the total").isEqualTo(paid);
+        var guestPayment = payment(review.customerView(guest));
+        assertThat(guestPayment).containsEntry("paid", text(guestPaid)).containsEntry("canRequestRefund", false);
+        var excess = object(guestPayment.get("refund"));
+        assertThat(excess.get("requestedAt")).isInstanceOf(String.class);
+        var expected = new java.util.LinkedHashMap<String, Object>();
+        expected.put("state", "REQUESTED");
+        expected.put("amount", null);
+        expected.put("reason", null);
+        expected.put("decisionReason", null);
+        expected.put("requestedAt", excess.get("requestedAt"));
+        expected.put("earlierRejectionReason", null);
+        assertThat(excess).as("the excess request, shown as requested with no reason").isEqualTo(expected);
+        var raw = List.of(checkout.detail(customer, account.id()).body(), review.customerView(guest).body());
+        for (var bodies : List.of(before.values(), after.values(), raw)) {
+            for (String body : bodies) {
+                for (String word : COLLECTION_WORDS) {
+                    assertThat(body).as("no %s in a customer view", word).doesNotContain(word);
+                }
+            }
         }
     }
 
-    // IT-42-01: k, the three customer-facing reads of both Orders as text, each with its exact key set checked
+    /**
+     * Ticket 35 (W21): the Order's request rows and the staff payment's refund figures after a record of an active
+     * collection: one pending excess request of {@code excess}, with no outbox intent, or ({@code null}) none.
+     */
+    private void excessRequest(String id, Map<String, Object> payment, BigDecimal excess) throws Exception {
+        BigDecimal collected = new BigDecimal((String) payment.get("collected"));
+        var requests = api.database().query("SELECT source || ' ' || state || ' ' || requested_amount::text FROM "
+                + "refund_requests WHERE order_id = ?::uuid ORDER BY order_version", row -> row.getString(1), id);
+        var intents = review.outboxEvents(id).stream().filter(type -> type.startsWith("REFUND_")).toList();
+        assertThat(intents).as("an excess request has no intent").isEmpty();
+        if (excess == null) {
+            assertThat(requests).as("no request at or below the total").isEmpty();
+            assertThat(items(payment, "refunds")).isEmpty();
+            assertThat(payment).containsEntry("openRefund", "0.00").containsEntry("refundable", text(collected));
+            return;
+        }
+        assertThat(requests).containsExactly("COLLECTION_EXCESS PENDING_REVIEW " + text(excess));
+        assertThat(items(payment, "refunds")).singleElement().satisfies(entry -> assertThat(entry)
+                .containsEntry("source", "COLLECTION_EXCESS").containsEntry("state", "PENDING_REVIEW")
+                .containsEntry("requestedAmount", text(excess)).containsEntry("customerReason", null));
+        assertThat(payment).containsEntry("refunded", "0.00").containsEntry("openRefund", text(excess))
+                .containsEntry("refundable", text(collected.subtract(excess)));
+    }
+
+    private static Map<String, Object> payment(HttpResponse<String> response) {
+        return object(json(response).get("payment"));
+    }
+
+    /**
+     * IT-42-01: k, the three customer-facing reads of both Orders as text, each with its exact key set checked; Ticket
+     * 35: the account detail and the tracked Order without {@code payment}, which a collection changes.
+     */
     private Map<String, String> customerBodies(CatalogTestApi.Actor customer, ManualReviewTestApi.Placed account,
                                                ManualReviewTestApi.Placed guest) throws Exception {
         var bodies = new HashMap<String, String>();
@@ -447,11 +515,13 @@ class CodCollectionIT {
         OrderHistoryIT.page(history);
         bodies.put("history", history.body());
         var detail = checkout.detail(customer, account.id());
-        OrderHistoryIT.detail(detail);
-        bodies.put("detail", detail.body());
+        var detailBody = new java.util.LinkedHashMap<>(OrderHistoryIT.detail(detail));
+        detailBody.remove("payment");
+        bodies.put("detail", detailBody.toString());
         var tracked = review.customerView(guest);
-        GuestOrderTrackingIT.tracked(tracked);
-        bodies.put("tracked", tracked.body());
+        var trackedBody = new java.util.LinkedHashMap<>(GuestOrderTrackingIT.tracked(tracked));
+        trackedBody.remove("payment");
+        bodies.put("tracked", trackedBody.toString());
         var search = checkout.staffGuestSearch(moderator, Map.of("trackingNumber", guest.tracking()));
         assertThat(search.statusCode()).isEqualTo(200);
         assertThat(items(json(search), "items")).singleElement().satisfies(item -> assertThat(item.keySet())

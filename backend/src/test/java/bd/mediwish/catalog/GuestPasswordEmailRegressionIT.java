@@ -126,8 +126,7 @@ class GuestPasswordEmailRegressionIT {
     private void settle() throws Exception {
         String open = "SELECT (SELECT count(*) FROM notification_deliveries WHERE state IN ('PENDING', 'SENDING')) "
                 + "+ (SELECT count(*) FROM outbox_events e "
-                + "WHERE e.event_type IN ('ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', "
-                + "'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED') "
+                + "WHERE e.event_type IN (" + bd.mediwish.notification.NotificationEventTypes.sqlList() + ") "
                 + "AND NOT EXISTS (SELECT 1 FROM notification_deliveries d "
                 + "WHERE d.outbox_event_id = e.id))";
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();

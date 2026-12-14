@@ -7,3 +7,5 @@ Ticket 52 U1 parity check (amended 2026-12-10 after Ticket 41): the `Notificatio
 Ticket 38: eight event types, with `ORDER_CANCELLED` last, in the enum and the fixture.
 
 Ticket 39: the enum and the fixture list nine event types, `ORDER_REVISED` last.
+
+Ticket 35: eleven types (`ORDER_CANCELLED`, then the three refund types), matching the contract fixture.

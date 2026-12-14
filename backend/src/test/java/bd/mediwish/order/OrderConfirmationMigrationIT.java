@@ -72,6 +72,8 @@ class OrderConfirmationMigrationIT {
             var before = snapshot(db);
             migrate(db, false);
             assertThat(snapshot(db)).as("rows unchanged apart from the new version").isEqualTo(before);
+            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
+                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
             assertThat(db.single("SELECT count(*) FROM orders WHERE version <> 0", Long.class)).isZero();
             assertThat(db.single("SELECT count(*) FROM orders", Long.class)).isEqualTo(2);
             assertThat(db.single("SELECT count(*) FROM order_status_changes", Long.class)).isZero();
@@ -125,7 +127,9 @@ class OrderConfirmationMigrationIT {
                 + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at' - 'revision_number')::text FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
         for (String table : List.of("order_lines", "outbox_events", "notification_deliveries")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            // Ticket 35: outbox_events without refund_request_id (changeset 035 adds it as null).
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM " + table + " r ORDER BY 1",
+                    r -> table + "|" + r.getString(1)));
         }
         if (db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
                 + "AND table_name = 'order_status_changes'", Long.class, db.schema()) > 0) {

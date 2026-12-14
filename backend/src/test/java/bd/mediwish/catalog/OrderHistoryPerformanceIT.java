@@ -79,7 +79,10 @@ class OrderHistoryPerformanceIT {
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
         String unknown = UUID.randomUUID().toString();
         long missing = statements("detail not found", () -> checkout.detail(small, unknown));
-        assertThat(missing).as("not found skips the lines query and the cancellation cutoff (Ticket 38)").isEqualTo(detailOne - 2);
+        // Ticket 38 adds the cutoff read and Ticket 35 the active collection and the latest visible refund request
+        // reads (the customer payment), which a missing Order skips too. Ticket 39 adds no statement to a customer read.
+        assertThat(missing).as("not found skips the lines, cutoff, collection and refund queries")
+                .isEqualTo(detailOne - 4);
     }
 
     // P-1: V2 (informational) — 2,000 account Orders over 100 Users plus 2,000 guest Orders, ANALYZE, then EXPLAIN.

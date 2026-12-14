@@ -34,3 +34,5 @@ Ticket 52 additions:
 - **Ticket 38.** `drain()`'s open-work check also counts unfanned `ORDER_CANCELLED` events.
 
 Ticket 39 (tests first): `openWork()` counts `ORDER_REVISED` among the event types that hold open work.
+
+Ticket 35 (W21): `openWork()` waits on every event type, listed from `NotificationEventType.values()` through [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md) instead of a hard-coded list, so the refund types are drained too.

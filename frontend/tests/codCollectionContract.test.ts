@@ -27,7 +27,8 @@ describe('Ticket 42 contract examples (plan section 4, C4)', () => {
   });
 
   it('keeps the C4 key order', () => {
-    expect(Object.keys(collected)).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections']);
+    expect(Object.keys(collected)).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections',
+      'refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
     expect(Object.keys(voided)).toEqual(['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason']);
   });
 
@@ -67,7 +68,7 @@ describe('Ticket 42 contract examples (plan section 4, C4)', () => {
     };
     const client = session({
       [`/api/staff/orders/${id}/collection`]: answer('record', { ...detail(contract.paymentNotCollected), version: 13,
-        payment: { ...contract.paymentNotCollected, state: 'COLLECTED', collected: '316.00',
+        payment: { ...contract.paymentNotCollected, state: 'COLLECTED', collected: '316.00', refundable: '316.00',
           collections: [{ ...active, amount: '316.00', note: null }] } }),
       [`/api/staff/orders/${id}/collection/void`]: answer('void', { ...detail(contract.paymentNotCollected), version: 14,
         payment: { ...contract.paymentNotCollected, collections: [voided] } }),

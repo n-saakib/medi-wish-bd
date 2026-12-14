@@ -37,3 +37,9 @@ After the merge of Tickets 38 and 42, the Ticket 42 block's `entryAt` history en
 ## Ticket 39
 
 Revisions (U-F1): `reviseStaffOrder` sends only `{version, changes, note}`; revision 1 reads with no entries; reduced and removed lines read; refused shapes (counts that disagree, quantities above the original, duplicate line numbers, bad entries, a payable that is not the total, 21 revisions above the cap); 20 revisions (revision 21) read; the timeline merges revisions. The 50-line size test numbers its lines.
+
+## Ticket 35
+
+U-F1 for the refund client: the widened `payment` fixtures; a pending, approved, rejected and withdrawn entry accepted; about thirty refusals (extra or missing keys, two open requests, wrong `openRefund` or `refundable`, a missing or out-of-range `minApproval`, entry fields that disagree with the state or source, bad ids, reasons and deciders); a deleted decider; `refundAmountProblem`; the `?refund=PENDING` query for any status; the exact review bodies; no retry on a `409`; and a refused answer for another Order or with an unreadable `payment`.
+
+Merge with Ticket 38 (2026-12-13): the Ticket 35 block's `entryAt` history entries also carry `byCustomer: false`.

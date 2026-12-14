@@ -7,3 +7,5 @@ Ticket 26 U-N15 to U-N18 for [`NotificationWorker`](../../../../../main/java/bd/
 Ticket 53 U-53-08: the worker gets real [`NotificationSignals`](../../../../../main/java/bd/mediwish/notification/NotificationSignals.java.md) as its new constructor argument. A pass records the heartbeat (truncated `now`) with an empty queue, after a failed step and after a claim failure; each failed step increments only its own `mediwish.notifications.worker.failures{step}` counter. 22 tests.
 
 Ticket 37: `OrderMessage` has six components; an `ORDER_REJECTED` without a reason ends in `LOCAL_FAILURE`.
+
+Ticket 35: `OrderMessage` fixtures gain the null `refundAmount`.

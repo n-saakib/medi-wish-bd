@@ -159,11 +159,20 @@ Changeset `042-cod-collections` (Ticket 42, appended after `052-notification-fol
 
 Ticket 38 changeset `038-cancel-policy` (appended last, after `042-cod-collections`; 042 rewrites no constraint that 038 replaces): `store_settings.cancellation_cutoff` (default `READY_FOR_DELIVERY`, three-value check); the `cancellation_cutoff_changes` audit table with its newest-first index; `order_status_changes.by_customer` with `ck_order_status_changes_by_customer`; the note check now allows a note on `CANCELLED` and forbids one on a customer entry; the outbox type check adds `ORDER_CANCELLED`. Details in [db-architecture](../../../../../db-architecture.md#ticket-38-cancellation-cutoff).
 
-Ticket 39 changeset `039-order-revisions` (appended last, `splitStatements: true`):
+Changeset `035-refund-requests` (Ticket 35, appended after Ticket 38's `038-cancel-policy`; Ticket 39's `039-order-revisions` follows it):
+
+- New table `refund_requests`: Order FK; `source` `CUSTOMER` or `COLLECTION_EXCESS`; `state` `PENDING_REVIEW`, `APPROVED`, `REJECTED` or `WITHDRAWN`; `requested_amount NUMERIC(13,2) > 0`; `customer_reason VARCHAR(500)` (present, non-blank, exactly for `CUSTOMER`); `requested_at`; `order_version > 0`; `request_id`; decision columns `approved_amount` (> 0, exactly when `APPROVED`), `decision_reason` (non-blank, exactly when approved or rejected), `decided_by_user_id` (`ON DELETE SET NULL`), `decided_at` and `decided_order_version` (set together, exactly when no longer pending, after `order_version`); only an excess request can be `WITHDRAWN`.
+- `uk_refund_requests_open (order_id) WHERE state IN ('PENDING_REVIEW','APPROVED')`: at most one open request per Order. `ix_refund_requests_order (order_id, order_version)` and the partial `ix_refund_requests_pending (requested_at, order_id)` serve the detail and the Refunds tab.
+- `outbox_events.refund_request_id` (nullable FK); `ck_outbox_events_type` lists eleven types (038's `ORDER_CANCELLED` kept; merge of 2026-12-13; Ticket 39's `039-order-revisions` then adds `ORDER_REVISED`, twelve); `ck_outbox_events_refund` requires the link exactly for the three `REFUND_*` types; `uk_outbox_events_order` also excludes them (so `ORDER_CANCELLED` stays unique per Order), and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of each type per request.
+- Backfill: each active collection above its Order's original total opens one pending excess request at the collection's version (no outbox row).
+
+Additive; rollback is a forward fix. Covered by `RefundMigrationIT`.
+
+Ticket 39 changeset `039-order-revisions` (appended last, after `035-refund-requests`; the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`; `splitStatements: true`):
 
 - `orders.revision_number INTEGER NOT NULL DEFAULT 1` with `ck_orders_revision_number` (1 to 21); existing Orders upgrade as 1.
 - `order_revisions` (one row per revision: number 2 to 21, the `order_version` it produced, the four money columns, the agreement `note` 1 to 500, the actor, time and request id), unique per Order by number and by version.
 - `order_revision_lines` (the full line snapshot of each revision: previous and new quantity, `line_total`), keyed by Order, revision and line, referencing both its revision and the stored `order_lines` row.
-- `ck_outbox_events_type` widened with `ORDER_REVISED`; `uk_outbox_events_order` is recreated as a partial unique index that also excludes `ORDER_REVISED`, so an Order may hold many revision notices.
+- `ck_outbox_events_type` widened with `ORDER_REVISED`, so it lists twelve types with Ticket 35's three `REFUND_*` kept; `uk_outbox_events_order` is recreated as a partial unique index that also excludes `ORDER_REVISED` (beside `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED` and the three `REFUND_*` types), so an Order may hold many revision notices.
 
 Covered by `OrderRevisionMigrationIT`.

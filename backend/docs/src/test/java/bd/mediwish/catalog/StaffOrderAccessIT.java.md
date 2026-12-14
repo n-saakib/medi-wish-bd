@@ -24,4 +24,6 @@ Ticket 42 (W17) adds `POST /api/staff/orders/{orderId}/collection` and `…/coll
 
 Ticket 38 widens the route inventory to exactly seventeen (`theStaffOrderRoutesAreExactlyTheSeventeenKnownOnes`) with `POST …/{orderId}/cancel`, the staff support cancellation.
 
-Ticket 39 (tests first): the route inventory is now eighteen, adding `POST /api/staff/orders/{orderId}/revise` (Moderator and Admin; no customer or guest revision route, `@cross-34-39`); the test is `theStaffOrderRoutesAreExactlyTheEighteenKnownOnes`.
+Ticket 39 (tests first): the route inventory gains `POST /api/staff/orders/{orderId}/revise` (Moderator and Admin; no customer or guest revision route, `@cross-34-39`); with Ticket 35's `refund/review` the merged inventory is exactly nineteen routes (`theStaffOrderRoutesAreExactlyTheNineteenKnownOnes`).
+
+Ticket 35 (W21): the `/api/staff/orders` inventory gains `POST …/{orderId}/refund/review`; with Ticket 38's cancel it was eighteen routes (nineteen once merged with Ticket 39's `revise`). The customer and guest Order routes are exactly the known reads plus Ticket 38's `POST /api/user/me/orders/{orderId}/cancel` and `POST /api/guest-orders/current/cancel`, then `POST /api/user/me/orders/{orderId}/refund-request` and `POST /api/guest-orders/current/refund-request`.

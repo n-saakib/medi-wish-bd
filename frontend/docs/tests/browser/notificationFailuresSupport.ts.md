@@ -16,3 +16,7 @@ Amended after Ticket 41 (2026-12-10): seven event types (`ORDER_DELIVERED`, `ORD
 ## Ticket 39
 
 `messageEvents` gains `ORDER_REVISED` (nine events) and `maxMessageItems` is 437.
+
+## Ticket 35
+
+`messageEvents` has the three refund event types after `ORDER_CANCELLED` (eleven events), so `eventLabels` and the follow-up bound generators cover them. Merged with Ticket 39 (2026-12-14): twelve events, `ORDER_REVISED` before the refund three, `maxMessageItems` 437.

@@ -555,3 +555,12 @@ Staff: a Failed delivery Order shows **Arrange retry** (`POST …/retry` `{versi
 ## Ticket 42 cash collection area
 
 The staff detail's `payment` carries the COD figures and collections (C4); [`CollectionSection`](src/staffOrders/CollectionSection.tsx.md) adds the header **Record cash collected** (amount, Dhaka time and a note required when the amount differs), the Payment disclosure with its state chip, figures, active entry and **Earlier records**, and **Void collection**. Commands (`recordCollection`, `voidCollection` in [`staffOrders.ts`](src/lib/staffOrders.ts.md)) are never retried; a lost answer is judged by the reloaded collections (C9), and a failure other than `409` or `404` keeps the dialog. The queue gains **Cash to record** (`?collection=DUE`). Time inputs use the Asia/Dhaka helpers in [`dateTime.ts`](src/lib/dateTime.ts.md).
+
+## Ticket 35 refund flow
+
+A collected COD Order can be asked for a refund by its customer or guest, and staff approve or reject it without sending money (Ticket 36 records the sending).
+
+- **Customer and guest.** `lib/orders.ts` and `lib/guestTracking.ts` project the Order's new `payment` (`paid`, `canRequestRefund`, `refund`) with the A6 consistency rules and expose `requestRefund` and `requestTrackedRefund`. `OrderDetail` and `GuestTracking` render the Paid row and one generic `orders/RefundPanel` through a gateway (`submit`, `reload`), so the account (Bearer) and guest (cookie plus CSRF) sides share one dialog. A `200` that carries a different request than the text sent is reported as stale (A9).
+- **Staff.** `lib/staffOrders.ts` widens `StaffPayment` with the refund totals, `minApproval`, `ownOrder` and the request list (A7, checked in minor units), adds the `REFUNDS` queue filter (`?refund=PENDING`), `refundAmountProblem` and `reviewRefund`. `staffOrders/RefundSection` sits in the payment slot of `StaffOrderDetail` beside `CollectionSection`; its review dialog settles lost answers by rereading (A9), and `CollectionSection` hides **Void collection** while a refund is approved or completed.
+- **Messages.** `customerMessages` knows the three refund event types; the Refunds tab, section and dialog copy live in `messages/en.json`.
+- **Tests.** `refundContract.json` and `refundContract.test.ts` pin the A2 to A7 examples; `RefundPanel.test.tsx` and `RefundSection.test.tsx` cover the two components; earlier tickets' fixtures and support files gained the new `payment`.

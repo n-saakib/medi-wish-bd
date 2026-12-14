@@ -81,6 +81,8 @@ class GuestOrderCredentialMigrationIT {
             migrate(db, false);
 
             for (String table : tables) assertThat(rows(db, table)).as(table).isEqualTo(before.get(table));
+            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
+                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
             assertThat(orderColumns(db)).as("the existing orders columns are unchanged").isEqualTo(orders);
             assertThat(version(db, guest)).isOne();
             assertThat(version(db, account)).isOne();
@@ -106,8 +108,10 @@ class GuestOrderCredentialMigrationIT {
                 });
     }
 
+    /** Every row as text, without Ticket 35's {@code outbox_events.refund_request_id} (changeset 035, null). */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT r::text FROM " + table + " r ORDER BY r::text", r -> r.getString(1));
+        return db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text AS row FROM " + table + " r ORDER BY row",
+                r -> r.getString(1));
     }
 
     /**

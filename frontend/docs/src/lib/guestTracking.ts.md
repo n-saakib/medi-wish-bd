@@ -16,6 +16,10 @@ The Ticket 30 guest Order tracking API boundary (plan §4, §7.5): one lookup wi
 
 The form sends the values as typed; the API applies the same normalization, so the client check only saves a request.
 
+## Ticket 35
+
+`requestTrackedRefund(csrfToken, reason, options)` posts `{reason}` to `/api/guest-orders/current/refund-request` with credentials, the `X-XSRF-TOKEN` header and no Authorization. A `401` is `{kind: 'noAccess'}` (the cookie is gone), a `200` is the tracked Order read through `projectTrackedOrder` with the 64 KiB bound, and any other status is the bounded error. It is never retried here.
+
 ## Verification
 
 `tests/guestTracking.test.ts` (U-F2) and the Node integration test [`tests/guestTracking.integration.test.ts`](../../tests/guestTracking.integration.test.ts.md).

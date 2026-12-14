@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,7 +30,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Ticket 30 U-B6: the three guest Order routes over a mocked service (contract 4.1 to 4.4). */
+/**
+ * Ticket 30 U-B6: the three guest Order routes over a mocked service (contract 4.1 to 4.4). Ticket 35 U-B6: the guest
+ * refund request (A1, A2, A4): the cookie and its grant before the body, the body before the service.
+ */
 class GuestOrderControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String LOOKUP = "/api/guest-orders/lookup";
@@ -38,7 +42,8 @@ class GuestOrderControllerTest {
     private final GuestOrderService service = mock(GuestOrderService.class);
     private final GuestOrderAccess access = new GuestOrderAccess(GuestOrderAccessTest.properties(true),
             new GuestLookupLimiterTest.MutableClock(Instant.now()), Duration.ofMinutes(30));
-    private final MockMvc mvc = WebTestFixtures.catalogMvc(new GuestOrderController(service, access, JSON));
+    private final RefundService refunds = mock(RefundService.class);
+    private final MockMvc mvc = WebTestFixtures.catalogMvc(new GuestOrderController(service, access, refunds, JSON));
 
     // U-B6
     @Test
@@ -83,7 +88,8 @@ class GuestOrderControllerTest {
                 new BigDecimal("12.00"), new BigDecimal("24.00"))), OrderHistoryViews.Summary.of(
                 new BigDecimal("24.00"), new BigDecimal("0.00"), new BigDecimal("17.25"), new BigDecimal("41.25"),
                 new BigDecimal("53.25")),
-                new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "Dhaka"));
+                new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "Dhaka"),
+                OrderHistoryViews.CustomerPayment.NONE);
         when(service.current("one.token.value")).thenReturn(tracked);
 
         envelope(perform(get(CURRENT)), 401, "AUTHENTICATION_REQUIRED");
@@ -103,7 +109,52 @@ class GuestOrderControllerTest {
                 + "\"Napa 500 mg\",\"saleUnit\":\"Strip of 10\",\"quantity\":2,\"originalQuantity\":3,\"unitPrice\":\"12.00\","
                 + "\"lineTotal\":\"24.00\"}],\"summary\":{\"items\":\"24.00\",\"saving\":\"0.00\","
                 + "\"deliveryFee\":\"17.25\",\"total\":\"41.25\",\"originalTotal\":\"53.25\"},\"delivery\":{\"recipientName\":\"Test Guest\",\"mobile\":\"01711111111\","
-                + "\"addressLine\":\"House 1, Road 2\",\"city\":\"Dhaka\"}}");
+                + "\"addressLine\":\"House 1, Road 2\",\"city\":\"Dhaka\"},\"payment\":{\"paid\":null,"
+                + "\"canRequestRefund\":false,\"refund\":null}}");
+    }
+
+    // Ticket 35 U-B6 (A1, A4): the grant is verified before the body is read; the stripped reason is passed on
+    @Test
+    void aGuestRefundRequestNeedsAValidAccessCookieBeforeItsBody() throws Exception {
+        String refund = CURRENT + "/refund-request";
+        UUID orderId = UUID.randomUUID();
+        String token = access.issue(orderId, 2);
+        var grant = new GuestOrderAccess.Grant(orderId, 2);
+        var tracked = new OrderHistoryViews.TrackedOrder("MW-7K3Q-92XD", "DELIVERED", "NONE", "COD",
+                "2026-12-08T09:41:12.123456Z", List.of(), new OrderHistoryViews.Summary("24.00", "0.00", "17.25",
+                "41.25", "41.25"), new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1", "Dhaka"),
+                new OrderHistoryViews.CustomerPayment("41.25", false, null));
+        when(refunds.submitGuest(grant, "Wrong strip")).thenReturn(tracked);
+
+        // No cookie, two cookies or a bad token: 401 even with a bad body.
+        envelope(perform(post(refund).contentType(MediaType.APPLICATION_JSON).content("{}")), 401,
+                "AUTHENTICATION_REQUIRED");
+        envelope(perform(post(refund).contentType(MediaType.APPLICATION_JSON).content("{}").cookie(
+                new Cookie("MW_GUEST_ORDER", token), new Cookie("MW_GUEST_ORDER", token))), 401,
+                "AUTHENTICATION_REQUIRED");
+        envelope(perform(post(refund).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}")
+                .cookie(new Cookie("MW_GUEST_ORDER", "forged.token.value"))), 401, "AUTHENTICATION_REQUIRED");
+        for (String bad : new String[] {"", "{", "{}", "[]", "{\"reason\":\" \"}", "{\"reason\":\"x\",\"amount\":\"1\"}",
+                "{\"reason\":\"" + "n".repeat(501) + "\"}"}) {
+            envelope(perform(post(refund).contentType(MediaType.APPLICATION_JSON).content(bad)
+                    .cookie(new Cookie("MW_GUEST_ORDER", token))), 400, "INVALID_REQUEST");
+        }
+        envelope(perform(post(refund).contentType(MediaType.TEXT_PLAIN).content("{\"reason\":\"x\"}")
+                .cookie(new Cookie("MW_GUEST_ORDER", token))), 415, "INVALID_REQUEST");
+        verifyNoInteractions(refunds, service);
+
+        var answered = perform(post(refund).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\" Wrong strip\\n\"}").cookie(new Cookie("MW_GUEST_ORDER", token)));
+        assertThat(answered.getStatus()).isEqualTo(200);
+        assertThat(answered.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(answered.getHeader("Set-Cookie")).isNull();
+        assertThat(JSON.readTree(answered.getContentAsString()).get("payment").get("paid").asString())
+                .isEqualTo("41.25");
+        verify(refunds).submitGuest(grant, "Wrong strip");
+
+        when(refunds.submitGuest(grant, "Secret reason")).thenThrow(new bd.mediwish.auth.AuthenticationRequiredException());
+        envelope(perform(post(refund).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Secret reason\"}")
+                .cookie(new Cookie("MW_GUEST_ORDER", token))), 401, "AUTHENTICATION_REQUIRED");
     }
 
     @Test

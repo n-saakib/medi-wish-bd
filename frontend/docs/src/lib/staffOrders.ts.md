@@ -15,6 +15,14 @@ The Ticket 34 staff Order API boundary (plan §4): the queue, one Order's detail
 - `projectStaffOrderPage(body)` — exact page and item keys; at most `size` items; a lower-case UUID, a Tracking Number, an instant, `GUEST`/`ACCOUNT`, `PLACED`/`CONFIRMED`, `PENDING`/`NOT_REQUIRED`, `paymentMethod` `COD` and a 2-decimal total.
 - `projectStaffOrderDetail(body)` — exact keys at every level; a non-negative `version`; payment exactly `{method: COD, state: NOT_COLLECTED}`; 1–50 lines (name ≤ 160, generic name null or ≤ 200, Sale Unit ≤ 80, quantity 1–99, money, boolean `requiresReview`; Ticket 39 widens the line and summary keys, see below); the summary through `projectSummary` and the delivery snapshot through `projectDelivery`; 1–50 history entries (exact keys, known status, instant, actor null or ≤ 50) starting with `PLACED`. No customer profile field is accepted.
 
+## Ticket 35
+
+`StaffOrderFilter` gains `REFUNDS`: the queue request is `?refund=PENDING&page=n` and `onTab` accepts any status, because the list carries no refund state and the client trusts the filter (as for failed messages).
+
+`StaffPayment` now has twelve keys in the order `method, state, payable, collected, excess, collections, refunded, openRefund, refundable, minApproval, ownOrder, refunds`. `projectRefundEntry` checks one `RefundEntry` (A7: ten keys; `CUSTOMER` entries carry a reason and `COLLECTION_EXCESS` ones none; `APPROVED` exactly when `approvedAmount` is set; a decision reason for `APPROVED` and `REJECTED`; `decidedAt` set exactly when not pending and no decider while pending; `WITHDRAWN` only for excess cash). `projectRefunds` checks the list in BigInt minor units: at most one open entry, `openRefund` and `refundable` equal the section 5.2 values for `collected` and `refunded`, `minApproval` null exactly when nothing is pending and otherwise one paisa, or the excess for a pending customer request, within the cap, and `ownOrder` a boolean. Completed refunds are not bounded against `collected` (Ticket 36 defines that).
+
+`refundAmountProblem(amount, floor, cap)` returns `invalid`, `belowFloor`, `aboveCap` or null for a typed approval, and `reviewRefund(session, orderId, version, decision)` posts exactly `{version, outcome, amount?, reason}` to `/refund/review` and reads the detail like every staff command. It is never retried: a lost answer is settled by rereading (A9, `RefundSection`).
+
 ## Verification
 
 [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U-F1).
@@ -77,3 +85,5 @@ History entries (`StaffOrderEvent`) gain `byCustomer` (exact keys `status, at, a
 ## Ticket 39
 
 `StaffOrderDetail` gains `revision` (1 to 21) and `revisions` (exactly `revision - 1` entries `{revision, at, actor, note, changes[{line, from, to}]}` numbered from 2); each line gains `line` (unique, 1 to 50), `originalQuantity` and `originalLineTotal`; `summary` is a `RevisedSummary`; `payment.payable` still equals `summary.total`. `staffOrderTimeline` merges revisions into History (`kind: 'revision'`, after the other entries of the same time) and `maxRevisions` is 20. `reviseStaffOrder(session, orderId, version, changes, note)` is `POST /api/staff/orders/{orderId}/revise` with exactly `{"version": n, "changes": [{"line": n, "quantity": n}], "note": "…"}` and answers the revised detail; never retried here. `reviewAgrees` keeps its rule because a revision of a flagged line returns the review to Pending on the server (D9). Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).
+
+Merge with Ticket 38 (2026-12-13): `cancelStaffOrder` and the Ticket 35 refund client (`refundAmountProblem`, `RefundDecision`, `reviewRefund`) are both kept.

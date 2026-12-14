@@ -43,11 +43,14 @@ class CodCollectionMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            // Ticket 38's 038-cancel-policy is appended after 042; 042 still runs once, directly after 052.
+            // Ticket 38's 038-cancel-policy, Ticket 35's 035-refund-requests and Ticket 39's 039-order-revisions are
+            // appended after 042; 042 still runs once, directly after 052.
             var changesets = db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted", r -> r.getString(1));
             assertThat(changesets).containsOnlyOnce(CHANGESET);
             assertThat(changesets.get(changesets.indexOf(CHANGESET) - 1)).as("042 is applied directly after 052")
                     .isEqualTo(PREVIOUS);
+            assertThat(changesets.subList(changesets.size() - 3, changesets.size())).as("038, then 035, then 039")
+                    .containsExactly("038-cancel-policy", "035-refund-requests", "039-order-revisions");
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -100,6 +103,8 @@ class CodCollectionMigrationIT {
             migrate(db, false);
             assertThat(snapshot(db)).as("rows unchanged").isEqualTo(before);
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).as("no backfill").isZero();
+            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
+                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
             assertThat(db.single("SELECT count(*) FROM orders WHERE status = 'DELIVERED'", Long.class)).isOne();
         }
     }
@@ -260,12 +265,18 @@ class CodCollectionMigrationIT {
         }
     }
 
-    /** Every row of the Order tables and the new table. */
+    /**
+     * Every row of the Order tables, {@code outbox_events} without Ticket 35's {@code refund_request_id} (changeset
+     * 035 adds it as null).
+     */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
                 "users")) {
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            // Ticket 39: orders without revision_number (changeset 039 adds it as 1); Ticket 35: outbox_events without
+            // refund_request_id (changeset 035 adds it as null).
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id')::text FROM " + table
+                    + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
         // Ticket 38's later 038-cancel-policy adds by_customer (FALSE on every existing row; CancellationMigrationIT).
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'by_customer')::text FROM order_status_changes r ORDER BY 1",

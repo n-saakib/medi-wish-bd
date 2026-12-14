@@ -16,3 +16,5 @@ Ticket 42 U-B4: the widened `payment` keys in order (`method, state, payable, co
 Ticket 38 U-B7: history entries end with `byCustomer`; a customer `CANCELLED` entry is marked with a null actor and note, a staff one keeps its reason, and `toString` omits both.
 
 Ticket 39 (U-B7): the detail keys gain `revision` and `revisions`, the line keys `line`, `originalQuantity` and `originalLineTotal`, the summary `originalTotal`; a revision's keys and redacted text form; a removed line shows quantity 0 and `0.00` beside its original.
+
+Ticket 35 U-B4: the twelve payment keys; `theRefundFiguresTheFloorAndOwnOrderFollowTheOpenRequest`.

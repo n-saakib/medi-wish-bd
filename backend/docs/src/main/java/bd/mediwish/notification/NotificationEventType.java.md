@@ -12,4 +12,6 @@ Ticket 41 adds `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED` (
 
 Ticket 38 adds `ORDER_CANCELLED`, written by the customer and staff cancellations (not by a Ticket 37 rejection, which keeps `ORDER_REJECTED`).
 
-Ticket 39: adds `ORDER_REVISED`, mirroring the widened `ck_outbox_events_type`; one value is written per accepted revision, so an Order may hold up to 20. Covered by `NotificationEventTypeParityTest` and `CustomerMessageRequestsTest` (nine types).
+Ticket 39: adds `ORDER_REVISED`, mirroring the widened `ck_outbox_events_type`; one value is written per accepted revision, so an Order may hold up to 20. Covered by `NotificationEventTypeParityTest` and `CustomerMessageRequestsTest` (twelve types once merged with Ticket 35).
+
+Ticket 35: adds `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED` after Ticket 38's `ORDER_CANCELLED` (eleven types before Ticket 39). The merged order is `ORDER_CANCELLED`, `ORDER_REVISED`, `REFUND_REQUESTED`, `REFUND_APPROVED`, `REFUND_REJECTED`: twelve types, which the database check `ck_outbox_events_type` (changesets `035-refund-requests` then `039-order-revisions`) and the frontend contract fixture list; `NotificationEventTypeParityTest` ties them.

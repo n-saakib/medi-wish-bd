@@ -13,7 +13,13 @@
       "payable": "316.00",
       "collected": "0.00",
       "excess": "0.00",
-      "collections": []
+      "collections": [],
+      "refunded": "0.00",
+      "openRefund": "0.00",
+      "refundable": "0.00",
+      "minApproval": null,
+      "ownOrder": false,
+      "refunds": []
     },
     "placedAt": "2026-12-09T04:42:10.123456Z",
     "lines": [
@@ -101,7 +107,13 @@
     "payable": "316.00",
     "collected": "0.00",
     "excess": "0.00",
-    "collections": []
+    "collections": [],
+    "refunded": "0.00",
+    "openRefund": "0.00",
+    "refundable": "0.00",
+    "minApproval": null,
+    "ownOrder": false,
+    "refunds": []
   },
   "paymentCollectedAfterVoid": {
     "method": "COD",
@@ -130,7 +142,13 @@
         "voidedBy": null,
         "voidReason": null
       }
-    ]
+    ],
+    "refunded": "0.00",
+    "openRefund": "0.00",
+    "refundable": "320.00",
+    "minApproval": null,
+    "ownOrder": false,
+    "refunds": []
   },
   "commandBodies": {
     "record": {

@@ -23,6 +23,10 @@ Used by `session.test.ts`, `user.test.ts`, `testApi.test.ts`, `SessionProvider.t
 
 **Ticket 24.** `accountCartBody(lines, catalog, merge?, pricedOn?, accountState?)` builds the `/api/user/me/cart` answer (`accountState` defaults to `ACTIVE`); `accountCartRoutes({lines, catalog, pricedOn})` is a fake account-cart server with an `authenticatedFetch` of the session client's signature: it keeps lines, applies each merge id once (replays return the stored outcome), answers `CART_FULL`, `NOT_FOUND` and `ACCOUNT_CLOSING` (`closing`, which also makes every `200` say `CLOSURE_REQUESTED`), marks seen prices, records every request, and lets `intercept` answer first. `apiErrorResponse(status, code)` returns an API error envelope.
 
+## Ticket 35
+
+`unpaidCustomerPayment()` and `refundFields(collected)` build the new payments: `orderDetailBody` carries `payment: {paid: null, canRequestRefund: false, refund: null}` and `staffOrderBody` the six A7 refund keys (nothing completed or open, `refundable` the collected amount, `minApproval` null, `ownOrder` false, no requests). The exported `StaffRefundBody` type describes one request entry.
+
 ## Verification
 
 Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.

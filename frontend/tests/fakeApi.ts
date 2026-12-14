@@ -272,6 +272,30 @@ export type StaffCollectionBody = {
   amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
   voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
 };
+/** One entry of the staff detail's `payment.refunds` (Ticket 35 A7). */
+export type StaffRefundBody = {
+  id: string; source: 'CUSTOMER' | 'COLLECTION_EXCESS'; state: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+  requestedAmount: string; customerReason: string | null; requestedAt: string; approvedAmount: string | null;
+  decisionReason: string | null; decidedBy: string | null; decidedAt: string | null;
+};
+/**
+ * The refund half of a staff `payment` (Ticket 35 A7) for an Order with no request: nothing completed or open, everything
+ * collected refundable, no pending request (`minApproval` null) and viewed by someone other than its customer.
+ */
+export function refundFields(collected = '0.00') {
+  return {
+    refunded: '0.00', openRefund: '0.00', refundable: collected, minApproval: null as string | null, ownOrder: false,
+    refunds: [] as StaffRefundBody[],
+  };
+}
+/** The customer `payment` of an unpaid Order with no request (Ticket 35 A6). */
+export const unpaidCustomerPayment = () => ({
+  paid: null as string | null, canRequestRefund: false,
+  refund: null as null | {
+    state: 'REQUESTED' | 'APPROVED' | 'REJECTED'; amount: string | null; reason: string | null; decisionReason: string | null;
+    requestedAt: string; earlierRejectionReason: string | null;
+  },
+});
 /** A synthetic Order detail body of the Ticket 33 contract (plan §4.3); `index` makes the id and Tracking Number unique. */
 export function orderDetailBody(index: number) {
   const digits = String(index).padStart(4, '0');
@@ -286,6 +310,7 @@ export function orderDetailBody(index: number) {
       lineTotal: '54.00' }],
     summary: { items: '54.00', saving: '0.00', deliveryFee: '17.25', total: '71.25', originalTotal: '71.25' },
     delivery: { recipientName: 'Rahim Uddin', mobile: '01712345678', addressLine: 'House 12, Road 5', city: 'Dhaka' },
+    payment: unpaidCustomerPayment(),
   };
 }
 
@@ -316,7 +341,7 @@ export function staffOrderBody(index: number) {
   return {
     id, trackingNumber, version: 0, revision: 1, orderType: 'ACCOUNT', status: 'PLACED', review: 'NOT_REQUIRED',
     payment: { method: 'COD', state: 'NOT_COLLECTED' as 'NOT_COLLECTED' | 'COLLECTED', payable: summary.total,
-      collected: '0.00', excess: '0.00', collections: [] as StaffCollectionBody[] }, placedAt,
+      collected: '0.00', excess: '0.00', collections: [] as StaffCollectionBody[], ...refundFields() }, placedAt,
     lines: [{ line: 1, name: 'Napa Extra 500', genericName: 'Paracetamol', saleUnit: 'Strip of 10 tablets', quantity: 2,
       originalQuantity: 2, unitPrice: '27.00', lineTotal: '54.00', originalLineTotal: '54.00', requiresReview: false }],
     summary, delivery, history: [{ status: 'PLACED', at: placedAt, actor: null as string | null, note: null as string | null, byCustomer: false }],

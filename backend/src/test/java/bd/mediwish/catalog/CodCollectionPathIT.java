@@ -11,6 +11,7 @@ import org.junit.jupiter.api.TestInstance;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import static bd.mediwish.catalog.CodCollectionTestApi.COLLECTED;
 import static bd.mediwish.catalog.CodCollectionTestApi.NOTE;
@@ -31,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * After every step the staff detail {@code payment} is the C4 shape with the expected state and the C8 read seam (the
  * collected amount read after the Order row lock) gives the same figure. Returned, Cancelled and never-collected
  * Orders read zero; a correction (record, void, record again) changes the figure only through the one active entry.
+ * Ticket 35 (W21): in the correction each record above the total opens an excess request and the void withdraws it.
  */
 @Tag("integration")
 @Tag("contract")
@@ -184,19 +186,34 @@ class CodCollectionPathIT {
         collections.recorded(moderator, id, tenfold, NOTE);
         assertThat(collections.collectedForUpdate(id)).isEqualByComparingTo(tenfold);
         assertThat(expectPayment(collections.detail(moderator, id))).containsEntry("collected", text(tenfold))
-                .containsEntry("excess", text(tenfold.subtract(payable)));
+                .containsEntry("excess", text(tenfold.subtract(payable)))
+                .containsEntry("openRefund", text(tenfold.subtract(payable)));
+        assertThat(requests(id)).containsExactly("PENDING_REVIEW " + text(tenfold.subtract(payable)));
 
         var voided = CodCollectionTestApi.detail(collections.voidCollection(admin, id, review.version(id), REASON));
-        assertThat(expectPayment(voided)).containsEntry("state", NOT_COLLECTED).containsEntry("collected", "0.00");
+        assertThat(expectPayment(voided)).containsEntry("state", NOT_COLLECTED).containsEntry("collected", "0.00")
+                .containsEntry("openRefund", "0.00").containsEntry("refundable", "0.00");
         assertThat(collections.collectedForUpdate(id)).isEqualByComparingTo("0");
+        assertThat(requests(id)).as("the void withdraws the excess request")
+                .containsExactly("WITHDRAWN " + text(tenfold.subtract(payable)));
 
         collections.recorded(admin, id, right, NOTE);
         var shown = collections.detail(moderator, id);
         assertThat(expectPayment(shown)).containsEntry("state", COLLECTED).containsEntry("collected", text(right))
-                .containsEntry("excess", "4.00");
+                .containsEntry("excess", "4.00").containsEntry("openRefund", "4.00")
+                .containsEntry("refundable", text(payable));
+        assertThat(requests(id)).as("the new record opens a new excess request")
+                .containsExactly("WITHDRAWN " + text(tenfold.subtract(payable)), "PENDING_REVIEW 4.00");
         assertThat(entries(shown)).hasSize(2);
         assertThat(collections.collectedForUpdate(id)).isEqualByComparingTo(right);
         assertThat(collections.activeRows(id)).hasSize(1);
+    }
+
+    /** Ticket 35: the Order's {@code COLLECTION_EXCESS} request rows as {@code state amount}, oldest first. */
+    private List<String> requests(String id) throws Exception {
+        return api.database().query("SELECT state || ' ' || requested_amount::text FROM refund_requests WHERE "
+                + "order_id = ?::uuid AND source = 'COLLECTION_EXCESS' ORDER BY order_version",
+                row -> row.getString(1), id);
     }
 
     /** The staff detail is C4-shaped with {@code state}, {@code collected} and {@code entries}; the C8 seam agrees. */

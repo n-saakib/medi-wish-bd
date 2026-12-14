@@ -20,3 +20,5 @@ Ticket 38: the `detail` key list gains `cancellation` after `status` (the custom
 Ticket 39: the exact line keys gain `originalQuantity` and the summary keys `originalTotal`.
 
 Ticket 39: the detail summary is compared with the placement answer plus `originalTotal` (equal to `total` for an unrevised Order).
+
+Ticket 35 (W21): `detail` expects `payment` after `delivery`, and the shared `customerPayment` checks its shape: exactly `paid` (null or scale-2), `canRequestRefund` (boolean, false while nothing is paid or a request is open) and `refund` (null or exactly the six A6 keys).

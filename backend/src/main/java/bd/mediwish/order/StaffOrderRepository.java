@@ -21,8 +21,10 @@ import java.util.UUID;
  * failed-messages filter only) whether an Order has an open failure in {@code outbox_events} and
  * {@code notification_deliveries}; {@code users} and {@code user_roles} are read only for actor and delivery-person
  * usernames, the assignee's eligibility inputs (role and account state), the delivery-people list and,
- * under the confirm lock, whether the Order's customer has an email. No statement selects the customer's user id, the
- * guest password verifier, the placement identity or discount internals; the detail reads only the guest credential
+ * under the confirm lock, whether the Order's customer has an email. Only the detail header and Ticket 35's refund review
+ * lock select the customer's user id, which is compared with the staff actor and never returned in a view (A7
+ * {@code ownOrder}, OD13); no statement selects the guest password verifier, the placement identity or discount
+ * internals; the detail reads only the guest credential
  * version (Ticket 45). The {@code UPDATE}s set only {@code status} ({@code CONFIRMED}, {@code READY_FOR_DELIVERY},
  * {@code OUT_FOR_DELIVERY}, {@code CANCELLED} and, Ticket 41, {@code DELIVERED}, {@code FAILED_DELIVERY},
  * {@code RETURNED}), {@code delivery_person_user_id}, the dispatched snapshot columns
@@ -34,7 +36,8 @@ import java.util.UUID;
  * (only for {@code FAILED_DELIVERY}), read back only into the staff history. Review state is derived (Ticket 37 D2)
  * from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket 42
  * adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
- * themselves belong to {@link CodCollectionRepository}.
+ * themselves belong to {@link CodCollectionRepository}. Ticket 35 adds the refund review lock and the Refunds filter;
+ * {@code refund_requests} rows belong to {@link RefundRequestRepository}.
  */
 @Repository
 class StaffOrderRepository {
@@ -68,10 +71,18 @@ class StaffOrderRepository {
                 JOIN notification_deliveries d ON d.outbox_event_id = e.id
                 WHERE e.order_id = o.id AND d.state IN ('FAILED', 'UNKNOWN') AND d.followed_up_at IS NULL)
             """;
+    /**
+     * Ticket 35 Refunds (D17, OD9): Orders with a {@code PENDING_REVIEW} request. A join, so the page is driven from the
+     * pending requests ({@code ix_refund_requests_pending}); D2 leaves at most one pending row per Order.
+     */
+    private static final String REFUND_PENDING_FILTER =
+            "JOIN refund_requests rq ON rq.order_id = o.id AND rq.state = 'PENDING_REVIEW'";
+    /** D17: the longest-waiting request first. */
+    private static final String REFUND_PENDING_ORDER = "rq.requested_at, o.id";
     /** {@code %1$s} is the optional filter. */
     private static final String COUNT = "SELECT count(*) FROM orders o %1$s";
     /**
-     * {@code %1$s} is the optional filter, {@code %2$s} the sort direction, {@code %3$s} the payable total and
+     * {@code %1$s} is the optional filter, {@code %2$s} the whole order clause, {@code %3$s} the payable total and
      * {@code %4$s} its join (Ticket 39).
      */
     private static final String PAGE = """
@@ -81,17 +92,18 @@ class StaffOrderRepository {
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED'
                     AND r.contents_revision = o.contents_revision),
                 o.payment_method, %3$s
-            FROM orders o %4$s %1$s ORDER BY o.placed_at %2$s, o.id %2$s LIMIT :limit OFFSET :offset
+            FROM orders o %4$s %1$s ORDER BY %2$s LIMIT :limit OFFSET :offset
             """;
     /**
      * Ticket 40 adds the assignee's username, role and account state (one role per User, S6); Ticket 39 reads the
-     * current totals ({@link RevisionSql}), the placed total and the revision number.
+     * current totals ({@link RevisionSql}), the placed total and the revision number; Ticket 35 the customer's user id,
+     * only for {@code ownOrder} (A7).
      */
     private static final String HEADER = """
             SELECT o.id, o.tracking_number, o.version, o.customer_user_id IS NULL, o.status, o.payment_method,
                 o.placed_at, %1$s, %2$s, o.delivery_fee, %3$s, o.original_total, o.recipient_name, o.mobile,
                 o.address_line, o.city, o.guest_credential_version, o.contents_revision, d.username, dr.role,
-                d.account_state, o.revision_number
+                d.account_state, o.revision_number, o.customer_user_id
             FROM orders o
             LEFT JOIN users d ON d.id = o.delivery_person_user_id
             LEFT JOIN user_roles dr ON dr.user_id = d.id
@@ -166,6 +178,12 @@ class StaffOrderRepository {
      * statements (Ticket 37 D7).
      */
     private static final String LOCK_FOR_COLLECTION = "SELECT status, version, dispatched_at "
+            + "FROM orders WHERE id = :id FOR UPDATE";
+    /**
+     * Ticket 35 D18: the collection lock that also reads the Order's customer, for the own-Order refusal (OD13). The
+     * payable total is read afterwards by {@link #payable} (Ticket 39).
+     */
+    private static final String LOCK_FOR_REFUND_REVIEW = "SELECT status, version, dispatched_at, customer_user_id "
             + "FROM orders WHERE id = :id FOR UPDATE";
     private static final String REVIEW_INPUTS = """
             SELECT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = :id AND l.require_validation),
@@ -248,7 +266,8 @@ class StaffOrderRepository {
 
     /**
      * Ticket 42: the Order's state under its row lock, before the active collection and (Ticket 39) the payable total
-     * are read; {@code dispatchedAt} is {@code null} before the first pickup.
+     * are read; {@code dispatchedAt} is {@code null} before the first pickup. The lock holds no amount, so its
+     * default text form holds none (Ticket 35 D18).
      */
     record CollectionLock(String status, long version, Instant dispatchedAt) {}
 
@@ -264,29 +283,48 @@ class StaffOrderRepository {
     }
 
     /**
-     * The Review queue when {@code reviewPending}, Ticket 42's Cash to record when {@code collectionDue}, the Orders
-     * with an open failed customer message when {@code failedMessages} (Ticket 52), else Orders with {@code status},
-     * or all Orders when it is {@code null}.
+     * Ticket 35 D18: the collection lock and the Order's customer ({@code null} for a guest Order). The text form holds
+     * neither the amount nor the customer's id.
      */
-    long count(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages) {
+    record RefundReviewLock(CollectionLock lock, UUID customerUserId) {
+        @Override
+        public String toString() {
+            return "RefundReviewLock[" + lock + "]";
+        }
+    }
+
+    /**
+     * The Review queue when {@code reviewPending}, Ticket 42's Cash to record when {@code collectionDue}, the Orders
+     * with an open failed customer message when {@code failedMessages} (Ticket 52), the Orders with a pending refund
+     * request when {@code refundPending} (Ticket 35), else Orders with {@code status}, or all Orders when it is
+     * {@code null}.
+     */
+    long count(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
+               boolean refundPending) {
         Query query = entities.createNativeQuery(COUNT.formatted(
-                filter(status, reviewPending, collectionDue, failedMessages)));
-        if (status != null && !reviewPending && !collectionDue && !failedMessages) query.setParameter("status", status);
+                filter(status, reviewPending, collectionDue, failedMessages, refundPending)));
+        if (byStatus(status, reviewPending, collectionDue, failedMessages, refundPending))
+            query.setParameter("status", status);
         return ((Number) query.getSingleResult()).longValue();
     }
 
     /**
      * One page: {@code PLACED}, Ticket 41's {@code FAILED_DELIVERY}, the Review queue and Ticket 42's Cash to record
      * oldest first (the longest-waiting Order on top), {@code CONFIRMED}, {@code READY_FOR_DELIVERY}, failed messages
-     * (Ticket 52 D8) and all newest first. {@code offset} is a {@code long} so the last valid page cannot overflow.
+     * (Ticket 52 D8) and all newest first; Ticket 35's Refunds by the pending request's time, oldest first (D17).
+     * {@code offset} is a {@code long} so the last valid page cannot overflow.
      */
     List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, boolean collectionDue,
-                                         boolean failedMessages, long offset, int limit) {
-        String sql = PAGE.formatted(filter(status, reviewPending, collectionDue, failedMessages), !failedMessages
+                                         boolean failedMessages, boolean refundPending, long offset, int limit) {
+        String direction = !failedMessages
                 && (reviewPending || collectionDue || "PLACED".equals(status) || DispatchRules.FAILED.equals(status))
-                ? "ASC" : "DESC", RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
+                ? "ASC" : "DESC";
+        String sql = PAGE.formatted(filter(status, reviewPending, collectionDue, failedMessages, refundPending),
+                refundPending ? REFUND_PENDING_ORDER : "o.placed_at " + direction + ", o.id " + direction,
+                RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
-        if (status != null && !reviewPending && !collectionDue && !failedMessages) query.setParameter("status", status);
+        if (byStatus(status, reviewPending, collectionDue, failedMessages, refundPending))
+            query.setParameter("status", status);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.QueueItem.of((UUID) row[0],
                 (String) row[1], instant(row[2]), (Boolean) row[3], (String) row[4],
@@ -294,11 +332,18 @@ class StaffOrderRepository {
                 (BigDecimal) row[9])).toList();
     }
 
-    private static String filter(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages) {
+    private static String filter(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
+                                 boolean refundPending) {
         if (reviewPending) return PENDING_FILTER;
         if (collectionDue) return COLLECTION_DUE_FILTER;
         if (failedMessages) return FAILED_MESSAGES_FILTER;
+        if (refundPending) return REFUND_PENDING_FILTER;
         return status == null ? "" : STATUS_FILTER;
+    }
+
+    private static boolean byStatus(String status, boolean reviewPending, boolean collectionDue,
+                                    boolean failedMessages, boolean refundPending) {
+        return status != null && !reviewPending && !collectionDue && !failedMessages && !refundPending;
     }
 
     Optional<StaffOrderViews.Header> header(UUID orderId) {
@@ -313,7 +358,7 @@ class StaffOrderRepository {
                         (BigDecimal) row[10], (BigDecimal) row[11]),
                 new OrderHistoryViews.Delivery((String) row[12], (String) row[13], (String) row[14],
                         (String) row[15]), ((Number) row[16]).intValue(), ((Number) row[17]).intValue(),
-                ((Number) row[21]).intValue(), deliveryPerson));
+                ((Number) row[21]).intValue(), deliveryPerson, (UUID) row[22]));
     }
 
     /** The lines in placement order, with their current and accepted quantity and total (Ticket 39). */
@@ -429,6 +474,18 @@ class StaffOrderRepository {
         return new RevisionInputs(lines, (BigDecimal) first[5], ((Number) first[6]).intValue());
     }
 
+    /**
+     * Ticket 35 D3, D18: the same Order row lock as {@link #lockForCollection}, also reading the Order's customer
+     * ({@code null} for a guest Order) for the own-Order refusal; the collection and requests are read afterwards.
+     */
+    Optional<RefundReviewLock> lockForRefundReview(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(LOCK_FOR_REFUND_REVIEW).setParameter("id", orderId).getResultList();
+        if (rows.isEmpty()) return Optional.empty();
+        Object[] row = (Object[]) rows.getFirst();
+        return Optional.of(new RefundReviewLock(new CollectionLock((String) row[0], ((Number) row[1]).longValue(),
+                row[2] == null ? null : instant(row[2])), (UUID) row[3]));
+    }
+
     /** The review state of the Order's contents {@code revision}, from its line snapshot and recorded decisions. */
     ReviewState reviewState(UUID orderId, int revision) {
         Object[] row = (Object[]) entities.createNativeQuery(REVIEW_INPUTS).setParameter("id", orderId)
@@ -446,8 +503,8 @@ class StaffOrderRepository {
     }
 
     /**
-     * Ticket 37 approval and Ticket 42 collection record and void: staff-visible content, so each bumps the version
-     * without a transition.
+     * Ticket 37 approval, Ticket 42 collection record and void and every Ticket 35 refund state change (D4):
+     * staff-visible content, so each bumps the version without a transition.
      */
     void bumpVersion(UUID orderId) {
         update(BUMP_VERSION, orderId);

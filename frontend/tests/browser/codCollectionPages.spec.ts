@@ -26,6 +26,7 @@ import {
   expectStaffDetailResponse, expectStaleAnswer, findInQueue, orderEventCounts, orderVersion, queueUi,
   staffDetailResponseWhere, staffOrderRoutes, staffOrdersCopy, statusEvents, storedOrderOf,
 } from './staffOrdersSupport';
+import { refundCheck, type RefundEntryExpectation } from './refundSupport';
 import { registerThroughApi } from './support';
 import { frontendUrl } from './testApi';
 
@@ -195,8 +196,9 @@ test.describe('E2E-42-01 the Moderator records the cash of a delivered Order', (
 
       const kPage = await userContext(browser, k, null);
       try {
-        await test.step('K sees Delivered and nothing about payment, and the database holds one active row by M', async () => {
+        await test.step('K sees Delivered and the Paid line but no money keys, and the database holds one active row by M', async () => {
           await expectCustomerOrder(kPage.page, p, 'DELIVERED', [d1.user.username]);
+          await expect(kPage.page.getByRole('main'), 'K sees the Paid line').toContainText('Paid (cash on delivery)');
           await kRecorded.settled();
           const text = kRecorded.calls.map((call) => call.text).join('\n');
           expect(holdsAny(text, ['"collections"', '"payable"', '"excess"', '"collected"']), 'no payment data in an answer K read')
@@ -320,7 +322,8 @@ test.describe('E2E-42-02 shortfall and excess', () => {
           const gPage = await guest.newPage();
           await settledGoto(gPage, guestTrackingRoutes.formPage);
           await trackOrder(gPage, g.trackingNumber, gPlaced.password);
-          await expect(gPage.getByRole('main'), 'the guest sees no payment figures').not.toContainText(/collected|excess|cash received/i);
+          await expect(gPage.getByRole('main'), 'the guest sees the Paid line and no collection or excess figures').toContainText('Paid (cash on delivery)');
+          await expect(gPage.getByRole('main')).not.toContainText(/collected|excess|cash received/i);
           expect(holdsAny(await gPage.getByRole('main').innerText(), [shortNote, excessNote]), 'and no note').toBe(false);
         });
       } finally {
@@ -566,6 +569,10 @@ test.describe('E2E-42-06 void and record again', () => {
       const aCollection = collectionUi(a.page);
       const aCommands = countCollectionCommands(a.page);
       let voidedAt = '';
+      // Ticket 35 (D14, A7): the excess record opens a pending excess request; A's void withdraws it and keeps it.
+      const withdrawn: RefundEntryExpectation = {
+        source: 'COLLECTION_EXCESS', state: 'WITHDRAWN', requestedAmount: difference, decidedBy: a.user.username,
+      };
       try {
         await test.step('M records ten times the total with a note: the hint says "more" and P leaves Cash to record', async () => {
           await openCollectionDetail(m.page, p);
@@ -588,7 +595,8 @@ test.describe('E2E-42-06 void and record again', () => {
           await expectDescribedBy(aCollection.reason, aCollection.voidAlerts, 'the empty reason');
           expect(aCommands.sent('void'), 'no void request for an empty reason').toBe(0);
           const answer = await aCollection.void(reason);
-          const voided = await expectCollectionAnswer(answer, p, { entries: 1, voided: 1 });
+          const voided = await expectCollectionAnswer(answer, p,
+            { entries: 1, voided: 1, refund: refundCheck({ refundable: '0.00', refunds: [withdrawn] }) });
           voidedAt = voided.payment.collections[0].voidedAt!;
           await expect(aCollection.voidedNotice).toBeVisible();
           await expect(aCollection.voidDialog).toBeHidden();
@@ -609,7 +617,8 @@ test.describe('E2E-42-06 void and record again', () => {
         await test.step('A records the right amount: one active entry by A, one voided entry by M kept, and only the total counted', async () => {
           await aCollection.openRecord(p.trackingNumber);
           const answer = await aCollection.record();
-          await expectCollectionAnswer(answer, p, collectedExpectation(payable, payable, { entries: 2, voided: 1, actor: a.user.username }));
+          await expectCollectionAnswer(answer, p, collectedExpectation(payable, payable,
+            { entries: 2, voided: 1, actor: a.user.username, refund: refundCheck({ refundable: payable, refunds: [withdrawn] }) }));
           await expect(aCollection.chip('COLLECTED')).toBeVisible();
           await aCollection.openPayment();
           await aCollection.expectRow(collectionCopy.collected, payable);
@@ -625,7 +634,9 @@ test.describe('E2E-42-06 void and record again', () => {
 
         await test.step('after a reload the re-recorded state persists: collected by A, the voided entry kept', async () => {
           await openCollectionDetail(a.page, p,
-            collectedExpectation(payable, payable, { entries: 2, voided: 1, actor: a.user.username }), { reload: true });
+            collectedExpectation(payable, payable,
+              { entries: 2, voided: 1, actor: a.user.username, refund: refundCheck({ refundable: payable, refunds: [withdrawn] }) }),
+            { reload: true });
           await expect(aCollection.chip('COLLECTED')).toBeVisible();
           await expect(aCollection.recordButton, 'no primary action once collected').toHaveCount(0);
           await aCollection.openPayment();

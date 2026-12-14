@@ -14,3 +14,7 @@ Source: [`../../tests/guestTrackingSupport.test.ts`](../../tests/guestTrackingSu
 Ticket 38 (written test-first on 2026-12-13): the tracked fixture carries `cancellation`, the key list includes it, and a new case checks the expected option.
 
 Ticket 39 (written test-first on 2026-12-13): cases for `quantities` on a revised guest Order.
+
+## Ticket 35
+
+The tracked Order key list and the sample body gain `payment`.

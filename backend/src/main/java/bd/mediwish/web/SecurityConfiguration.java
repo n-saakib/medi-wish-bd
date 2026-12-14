@@ -53,6 +53,9 @@ class SecurityConfiguration {
             route(HttpMethod.PUT, "/api/user/me/cart/seen-prices"));
     /** Ticket 25 account placement: Bearer-only JSON command of any signed-in User (S6). */
     static final RequestMatcher USER_ORDER_COMMANDS = route(HttpMethod.POST, "/api/user/me/orders");
+    /** Ticket 35: a refund request on the signed-in User's own Order; Bearer-only JSON command of any role (A1). */
+    static final RequestMatcher USER_ORDER_REFUND =
+            route(HttpMethod.POST, "/api/user/me/orders/{orderId}/refund-request");
     /**
      * Ticket 33: the signed-in User's own Order history and Order details; Bearer reads of any role (S6). The detail
      * segment is a capture, not {@code *}, so an empty segment (a trailing slash) stays outside the matcher.
@@ -80,11 +83,13 @@ class SecurityConfiguration {
     static final RequestMatcher GUEST_ORDER_CANCEL = route(HttpMethod.POST, "/api/guest-orders/current/cancel");
     /**
      * Ticket 30 guest Order tracking: public; the read uses only the {@code MW_GUEST_ORDER} cookie, never a Bearer
-     * token. The lookup, the end-access command and (Ticket 38) the cancellation need CSRF.
+     * token. The lookup, the end-access command, (Ticket 38) the cancellation and (Ticket 35) the refund request need
+     * CSRF.
      */
+    static final RequestMatcher GUEST_ORDER_REFUND = route(HttpMethod.POST, "/api/guest-orders/current/refund-request");
     static final RequestMatcher GUEST_ORDER_ROUTES = new OrRequestMatcher(GUEST_ORDER_LOOKUP,
             route(HttpMethod.GET, "/api/guest-orders/current"),
-            route(HttpMethod.DELETE, "/api/guest-orders/current"), GUEST_ORDER_CANCEL);
+            route(HttpMethod.DELETE, "/api/guest-orders/current"), GUEST_ORDER_CANCEL, GUEST_ORDER_REFUND);
     private static final RequestMatcher STAFF_PROFILE = route(HttpMethod.GET, "/api/staff/me");
     static final RequestMatcher STAFF_CATALOG_READS = new OrRequestMatcher(
             route(HttpMethod.GET, "/api/staff/categories"),
@@ -167,6 +172,8 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_ORDER_CANCEL = route(HttpMethod.POST, "/api/staff/orders/{orderId}/cancel");
     /** Ticket 39: the support-agreed revision (Admin and Moderator); a Bearer-only JSON command. */
     static final RequestMatcher STAFF_ORDER_REVISE = route(HttpMethod.POST, "/api/staff/orders/{orderId}/revise");
+    /** Ticket 35: approving or rejecting an Order's pending refund request (Admin and Moderator); Bearer-only JSON. */
+    static final RequestMatcher STAFF_ORDER_REFUND = route(HttpMethod.POST, "/api/staff/orders/{orderId}/refund/review");
     /** Ticket 52: one Order's customer messages (Admin and Moderator). */
     static final RequestMatcher STAFF_ORDER_CUSTOMER_MESSAGES =
             route(HttpMethod.GET, "/api/staff/orders/{orderId}/customer-messages");
@@ -214,7 +221,7 @@ class SecurityConfiguration {
             STAFF_CATALOG_IMPORT, STAFF_ORDER_NOTIFICATION_STATUS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
             STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION,
             DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_MESSAGE_FOLLOW_UP, USER_ORDER_CANCEL,
-            STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE);
+            STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE, USER_ORDER_REFUND, STAFF_ORDER_REFUND);
     /** Every route that needs a Bearer access token; the filter and the authorization rules share it. */
     static final RequestMatcher PROTECTED_ROUTES = new OrRequestMatcher(USER_PROFILE, USER_PROFILE_READ,
             USER_PROFILE_COMMANDS, USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS, USER_CART_READ, USER_CART_COMMANDS, USER_ORDER_COMMANDS, USER_ORDER_READS, STAFF_PROFILE, ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
@@ -223,7 +230,8 @@ class SecurityConfiguration {
             STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_READ, ADMIN_STORE_SETTINGS_COMMAND,
             OPERATIONS_DIAGNOSTICS, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE,
             DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_CUSTOMER_MESSAGES,
-            STAFF_ORDER_MESSAGE_FOLLOW_UP, USER_ORDER_CANCEL, STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE);
+            STAFF_ORDER_MESSAGE_FOLLOW_UP, USER_ORDER_CANCEL, STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE,
+            USER_ORDER_REFUND, STAFF_ORDER_REFUND);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -285,7 +293,7 @@ class SecurityConfiguration {
                 .addFilterAfter(new AuthRequestBodyLimitFilter(new OrRequestMatcher(CREDENTIAL_ROUTES, PUBLIC_PRODUCT_SEARCH,
                         PUBLIC_CART_QUOTE, ADMIN_USER_SEARCH, ADMIN_ROLE_CHANGE, ADMIN_ACCOUNT_RECOVERY_CHECK, USER_PROFILE_COMMANDS, USER_ADDRESS_COMMANDS,
                         USER_CART_COMMANDS, USER_ORDER_COMMANDS, GUEST_CHECKOUT_COMMANDS, GUEST_ORDER_LOOKUP, STAFF_ORDER_NOTIFICATION_STATUS,
-                        USER_ORDER_CANCEL, GUEST_ORDER_CANCEL),
+                        USER_ORDER_CANCEL, GUEST_ORDER_CANCEL, USER_ORDER_REFUND, GUEST_ORDER_REFUND),
                         errors),
                         BoundedCorsFilter.class)
                 .addFilterAfter(new BearerAccessTokenFilter(PROTECTED_ROUTES, currentUsers, errors), LogoutFilter.class)
@@ -293,7 +301,8 @@ class SecurityConfiguration {
                 .addFilterAfter(new AuthRequestBodyLimitFilter(
                         new OrRequestMatcher(STAFF_CATALOG_COMMANDS, STAFF_PRICING, STAFF_PRODUCT_IMAGE_JSON, STAFF_DISCOUNT_COMMANDS, ADMIN_PROFILE_SEARCH, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH, STAFF_GUEST_PASSWORD, ADMIN_STORE_SETTINGS_COMMAND,
                         STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES,
-                        STAFF_ORDER_MESSAGE_FOLLOW_UP, STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE), errors),
+                        STAFF_ORDER_MESSAGE_FOLLOW_UP, STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE, STAFF_ORDER_REFUND),
+                        errors),
                         AuthorizationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
@@ -315,6 +324,7 @@ class SecurityConfiguration {
                         .requestMatchers(USER_ADDRESSES_READ, USER_ADDRESS_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_CART_READ, USER_CART_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_COMMANDS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
+                        .requestMatchers(USER_ORDER_REFUND).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_READS).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(USER_ORDER_CANCEL).hasAnyRole("CUSTOMER", "ADMIN", "MODERATOR", "DELIVERY_PERSON")
                         .requestMatchers(ADMIN_USER_SEARCH, ADMIN_USER_DETAIL, ADMIN_ROLE_CHANGE, ADMIN_PROFILE_SEARCH, ADMIN_PROFILE_DETAIL,
@@ -328,7 +338,7 @@ class SecurityConfiguration {
                         .requestMatchers(STAFF_ORDER_NOTIFICATION_STATUS).hasRole("MODERATOR")
                         .requestMatchers(STAFF_ORDER_READS, STAFF_ORDER_CONFIRM, STAFF_ORDER_REVIEW, STAFF_GUEST_ORDER_SEARCH,
                                 STAFF_GUEST_PASSWORD, STAFF_ORDER_DISPATCH, STAFF_ORDER_COLLECTION, STAFF_DELIVERY_PEOPLE,
-                                STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE)
+                                STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE, STAFF_ORDER_REFUND)
                         .hasRole("MODERATOR")
                         // Ticket 52: Admin and Moderator read and follow up customer messages; no resend route exists.
                         .requestMatchers(STAFF_ORDER_CUSTOMER_MESSAGES, STAFF_ORDER_MESSAGE_FOLLOW_UP).hasRole("MODERATOR")

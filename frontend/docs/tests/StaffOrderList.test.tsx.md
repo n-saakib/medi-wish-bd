@@ -26,3 +26,7 @@ U-F4: the tab order ends `Failed delivery, Cash to record, Failed messages, All`
 ## Ticket 38
 
 Adds the check that a Cancelled Order with a pending review shows no Review pending chip (D16).
+
+## Ticket 35
+
+The tab order gains **Refunds** after Cash to record (three earlier tab-order tests updated), and a Refunds block (U-F4) checks `?refund=PENDING`, the caption, any status in the list, the kept filter when paging and the empty text.

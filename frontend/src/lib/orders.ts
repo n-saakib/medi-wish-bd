@@ -1,6 +1,7 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys, safeText } from './addresses';
 import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
+import { noteProblem } from './noteText';
 import { isOrderStatus, type OrderStatus } from './orderStatus';
 import type { SessionClient } from './session';
 
@@ -22,9 +23,22 @@ export type OrderLine = {
 };
 /** The Order's money (Ticket 39): the current figures, and `originalTotal` the total as placed. */
 export type RevisedSummary = OrderSummary & { originalTotal: string };
+/** The customer's view of a refund request (Ticket 35 A6): `REQUESTED` while staff have not decided it. */
+export type CustomerRefundState = 'REQUESTED' | 'APPROVED' | 'REJECTED';
+/**
+ * The latest visible refund request: `amount` is the approved amount (exactly when `APPROVED`), `reason` the customer's
+ * own text (null for an excess-cash request), `decisionReason` the staff reason (exactly when `REJECTED`) and
+ * `earlierRejectionReason` the reason of the rejection that opened this excess-cash request (Q22b), otherwise null.
+ */
+export type CustomerRefund = {
+  state: CustomerRefundState; amount: string | null; reason: string | null; decisionReason: string | null;
+  requestedAt: string; earlierRejectionReason: string | null;
+};
+/** Ticket 35 A6: what the customer paid in cash, whether a refund may be requested now, and the latest request. */
+export type CustomerPayment = { paid: string | null; canRequestRefund: boolean; refund: CustomerRefund | null };
 export type OrderDetail = {
   id: string; trackingNumber: string; status: OrderStatus; cancellation: CancellationOption; paymentMethod: 'COD';
-  placedAt: string; lines: OrderLine[]; summary: RevisedSummary; delivery: CheckoutAddress;
+  placedAt: string; lines: OrderLine[]; summary: RevisedSummary; delivery: CheckoutAddress; payment: CustomerPayment;
 };
 /** A guest's tracked Order (Ticket 30 plan D11): Ticket 33's detail without the internal `id`. */
 export type TrackedOrder = Omit<OrderDetail, 'id'>;
@@ -146,9 +160,53 @@ export function projectDelivery(value: unknown): CheckoutAddress | undefined {
   return { recipientName: value.recipientName, mobile: value.mobile, addressLine: value.addressLine, city: value.city };
 }
 
-const trackedOrderKeys = ['trackingNumber', 'status', 'cancellation', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery'];
+const trackedOrderKeys = [
+  'trackingNumber', 'status', 'cancellation', 'paymentMethod', 'placedAt', 'lines', 'summary', 'delivery', 'payment',
+];
 
-/** The checks shared by both detail views: a known status with a fitting cancellation option, `COD` only, 1–50 stored lines, then summary and delivery. */
+/** Whole minor units of a 2-decimal money string (already checked by `isMoney`). */
+const minorUnits = (money: string): bigint => BigInt(money.replace('.', ''));
+const refundStates: readonly unknown[] = ['REQUESTED', 'APPROVED', 'REJECTED'];
+/** A stored reason: the shared note rule (1-500 units after strip) and already stripped, as the server stores it. */
+const isReason = (value: unknown): value is string => typeof value === 'string' && noteProblem(value) === null;
+
+function projectRefund(value: unknown): CustomerRefund | undefined {
+  if (!keys(value, ['state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason'])
+    || !refundStates.includes(value.state) || !isInstant(value.requestedAt)
+    || (value.amount !== null && !isMoney(value.amount)) || (value.reason !== null && !isReason(value.reason))
+    || (value.decisionReason !== null && !isReason(value.decisionReason))
+    || (value.earlierRejectionReason !== null && !isReason(value.earlierRejectionReason))) return undefined;
+  const state = value.state as CustomerRefundState;
+  if ((state === 'APPROVED') !== (value.amount !== null) || (state === 'REJECTED') !== (value.decisionReason !== null)
+    || (value.earlierRejectionReason !== null && (state !== 'REQUESTED' || value.reason !== null))) return undefined;
+  return {
+    state, amount: value.amount as string | null, reason: value.reason as string | null,
+    decisionReason: value.decisionReason as string | null, requestedAt: value.requestedAt,
+    earlierRejectionReason: value.earlierRejectionReason as string | null,
+  };
+}
+
+/**
+ * The customer `payment` (Ticket 35 A6): exact keys and the consistency rules in minor units. `canRequestRefund` needs a
+ * paid amount and no open request; an approved amount is above zero and at most `paid`; `paid` may be null beside a `REQUESTED` or
+ * `REJECTED` request that outlived a void. Otherwise undefined.
+ */
+function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
+  if (!keys(value, ['paid', 'canRequestRefund', 'refund'])) return undefined;
+  if ((value.paid !== null && !isMoney(value.paid)) || typeof value.canRequestRefund !== 'boolean') return undefined;
+  const refund = value.refund === null ? null : projectRefund(value.refund);
+  if (refund === undefined) return undefined;
+  const paid = value.paid as string | null;
+  if (value.canRequestRefund && (paid === null || (refund !== null && refund.state !== 'REJECTED'))) return undefined;
+  if (refund?.state === 'APPROVED' && (paid === null || minorUnits(refund.amount as string) === 0n
+    || minorUnits(refund.amount as string) > minorUnits(paid))) return undefined;
+  return { paid, canRequestRefund: value.canRequestRefund, refund };
+}
+
+/**
+ * The checks shared by both detail views: a known status with a fitting cancellation option (Ticket 38), `COD` only,
+ * 1–50 stored lines, then summary, delivery and the Ticket 35 `payment`.
+ */
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
   if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status)
     || (body.cancellation !== 'SELF_SERVICE' && body.cancellation !== 'SUPPORT' && body.cancellation !== 'NONE')
@@ -157,10 +215,11 @@ function projectOrderContents(body: Record<string, unknown>): TrackedOrder | und
   const lines = body.lines.map(projectLine);
   const summary = projectRevisedSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
-  if (lines.some((line) => !line) || !summary || !delivery) return undefined;
+  const payment = projectCustomerPayment(body.payment);
+  if (lines.some((line) => !line) || !summary || !delivery || !payment) return undefined;
   return {
     trackingNumber: body.trackingNumber, status: body.status, cancellation: body.cancellation, paymentMethod: 'COD',
-    placedAt: body.placedAt, lines: lines as OrderLine[], summary, delivery,
+    placedAt: body.placedAt, lines: lines as OrderLine[], summary, delivery, payment,
   };
 }
 
@@ -228,5 +287,22 @@ export async function cancelOrder(session: Session, orderId: string): Promise<Or
     const order = projectOrderDetail(await readJsonResponse(response, maxDetailBytes));
     if (!order || order.id !== orderId) throw invalidResponse(response.status);
     return { kind: 'found', order };
+  });
+}
+
+/**
+ * `POST /api/user/me/orders/{orderId}/refund-request` with exactly `{"reason"}` (Ticket 35 A1, A2): the Order's detail
+ * with the request, or the bounded error (`409 STALE_UPDATE` when nothing is refundable). `reason` is the caller's
+ * stripped text that `noteProblem` accepted. Idempotent on the server (an open request is answered as it is), so a
+ * lost answer is sent again; never retried here. The answer is read with the 64 KiB detail bound.
+ */
+export function requestRefund(session: Session, orderId: string, reason: string): Promise<OrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/refund-request`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }),
+  }, async (response) => {
+    if (response.status !== 200) throw await boundedError(response);
+    const order = projectOrderDetail(await readJsonResponse(response, maxDetailBytes));
+    if (!order || order.id !== orderId) throw invalidResponse(response.status);
+    return order;
   });
 }

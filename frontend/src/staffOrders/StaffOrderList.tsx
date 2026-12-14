@@ -16,10 +16,11 @@ import { usePagerFocus } from '../shell/usePagerFocus';
 
 /**
  * Ticket 37 §7.4: Review (the Pending Approval queue, oldest first) between Placed and Confirmed. Ticket 42: Cash to
- * record after Failed delivery. Ticket 52: Failed messages (Orders with a customer message to follow up) before All.
+ * record after Failed delivery. Ticket 35: Refunds (Orders with a refund request to review) after Cash to record. Ticket 52:
+ * Failed messages (Orders with a customer message to follow up) before All.
  */
 const filters: StaffOrderFilter[] =
-  ['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'MESSAGES', 'ALL'];
+  ['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'REFUNDS', 'MESSAGES', 'ALL'];
 
 /** `/staff/orders`: every placed Order for Admins and Moderators, by status, review or failed-messages tab. A session change starts the queue again. */
 export function StaffOrderList() {

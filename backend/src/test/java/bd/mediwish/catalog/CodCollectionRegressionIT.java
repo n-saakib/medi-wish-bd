@@ -28,7 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * {@code cod_collections} row and leave {@code payment.state} {@code NOT_COLLECTED}; repeated, replayed and corrected
  * records can never raise the collected total above one active amount (application and database backstops); a record
  * or void makes no refund, no obligation, no notice and no outbox row and touches no catalog, stock or dispatched
- * snapshot; the only money table of release 1 is {@code cod_collections}.
+ * snapshot. Ticket 35: the money tables are {@code cod_collections} and {@code refund_requests}; a record above the
+ * payable total opens one excess request (no intent) that its void withdraws, and a record at the total writes none.
  */
 @Tag("integration")
 @Tag("regression")
@@ -179,13 +180,29 @@ class CodCollectionRegressionIT {
         assertThat(outcomes.catalogFingerprint()).as("catalog and stock").isEqualTo(catalog);
         assertThat(outcomes.dispatchedSnapshot(id)).isEqualTo(snapshot);
         assertThat(collections.totals(id)).as("order totals and lines").isEqualTo(totals);
-        // Release 1 has no refund, obligation or payment-attempt table, so a record or void cannot have written one.
-        // Matched by those words only: "attempt" alone would match current_password_attempt_limits.
+        // Ticket 35: the record above the total opened one excess request (no intent) and the void withdrew it; no
+        // obligation or payment-attempt table exists ("attempt" alone would match current_password_attempt_limits).
+        assertThat(requestRows(id)).as("the excess request, withdrawn by the void")
+                .containsExactly("COLLECTION_EXCESS WITHDRAWN 4.00");
         assertThat(api.database().query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
                 + "ORDER BY 1", row -> row.getString(1), api.database().schema()))
-                .as("no refund, obligation or payment-attempt table")
-                .noneMatch(name -> name.contains("refund") || name.contains("obligation")
-                        || name.contains("payment_attempt"));
+                .as("no obligation or payment-attempt table")
+                .noneMatch(name -> name.contains("obligation") || name.contains("payment_attempt"));
+
+        // A record at the payable total writes no request row, outbox row or notice.
+        assertThat(collections.recordCollection(moderator, id, review.version(id), collections.payable(id),
+                collections.deliveredMinute(id), null).statusCode()).isEqualTo(200);
+        notifications.drain();
+        assertThat(requestRows(id)).as("a record at P writes no request row")
+                .containsExactly("COLLECTION_EXCESS WITHDRAWN 4.00");
+        assertThat(review.outboxEvents(id)).as("no outbox row").isEqualTo(outbox);
+        assertThat(ControlledNotificationProviders.calls()).as("no notice").isEmpty();
+    }
+
+    /** Ticket 35: the Order's refund request rows as {@code source state amount}, oldest first. */
+    private List<String> requestRows(String orderId) throws SQLException {
+        return api.database().query("SELECT source || ' ' || state || ' ' || requested_amount::text FROM "
+                + "refund_requests WHERE order_id = ?::uuid ORDER BY order_version", row -> row.getString(1), orderId);
     }
 
     // IT-39-04h: the collection uses the revised payable (@cross-39-42; AC3 adapted to COD)
@@ -222,7 +239,8 @@ class CodCollectionRegressionIT {
     // IT-42-04: f The money tables of release 1
     @Test
     void codCollectionsIsTheOnlyMoneyTable() throws Exception {
-        assertThat(review.moneyTables()).as("Ticket 42 adds the first money table").containsExactly("cod_collections");
+        assertThat(review.moneyTables()).as("Ticket 42 adds the first money table, Ticket 35 the refund requests")
+                .containsExactly("cod_collections", "refund_requests");
     }
 
     private void insert(String orderId, long orderVersion, boolean voided) throws SQLException {

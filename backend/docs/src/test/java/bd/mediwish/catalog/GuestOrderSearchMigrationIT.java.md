@@ -13,3 +13,5 @@ Ticket 40 (IT-40-08): `rows()` also drops `delivery_person_user_id`, `dispatched
 Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`, and the index count leaves out `ix_outbox_events_order`.
 
 Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1).
+
+Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). The index count also excludes `uk_outbox_events_refund`, which changeset 035 adds.

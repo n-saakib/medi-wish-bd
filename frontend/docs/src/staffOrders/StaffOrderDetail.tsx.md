@@ -17,6 +17,10 @@ Source: [`src/staffOrders/StaffOrderDetail.tsx`](../../../src/staffOrders/StaffO
 
 The design's separate back link is the breadcrumb's Orders link. Stale and went-through notices use `role="alert"` through `Alert`'s `role` override.
 
+## Ticket 35
+
+The `payment` slot of `OrderContent` is now the Payment disclosure followed by [`RefundSection`](RefundSection.tsx.md). Review refund is primary only when the header and the Manual review card show none (status not Placed, Confirmed or Failed delivery, not a Delivered Order showing **Record cash collected**, and no manual review). `refunded(outcome)` applies a finished review like `collected`; `refundApproved` and `refundRejected` are announced in the polite status region ("Refund approved.", "Refund request rejected.") and `refundWentThrough` is the success alert "Your decision went through." after a lost answer (A9).
+
 ## Verification
 
 [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F3); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).
@@ -73,3 +77,5 @@ Shows the secondary **Cancel order** ([`CancelOrderAction`](CancelOrderAction.ts
 ## Ticket 39
 
 The header shows the secondary **Reduce or remove** ([`ReviseOrderAction`](ReviseOrderAction.tsx.md)) before **Cancel order** on a Placed, Confirmed or Ready Order that holds fewer than 20 revisions. Its outcomes: "Order revised." in the polite status region, "Your revision went through." as an alert, and the existing stale notice. The Contents card (`ContentsCard`) is unchanged for revision 1; from revision 2 it has **Current (vN)** and **Original** tabs (`role="tablist"`, roving tabindex, Arrow, Home and End keys), a struck-through removed line with a **Removed** chip and "{from} → {to}" on a lowered line, and totals Original order value, Delivery fee (fixed) and Current total. The card is keyed by `revision`, so a new revision shows the Current tab again. History lists each revision as "Revision vN: reduced …; removed … · time · actor" (changes joined by `historyEntry.changeSeparator`) with a separate "Agreement: note" line.
+
+Merge with Ticket 38 (2026-12-13): the notices cover both the cancel (`cancelled`, `cancelWentThrough`) and the refund decisions; the header's **Cancel order** stays secondary, and **Review refund** is primary only on a Delivered or Returned Order with no other primary action, so the page keeps one primary action.

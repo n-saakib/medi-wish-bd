@@ -22,3 +22,9 @@ Ticket 41 (written test-first on 2026-12-10): `customerOrderStatuses` has eight 
 Ticket 38 (written test-first on 2026-12-13): `orderDetailKeys` adds `cancellation`; `cancellationOptions` (`SELF_SERVICE`, `SUPPORT`, `NONE`) and `cancellationOptionsFor(status)` give the options a status admits; `expectOrderDetail` and `expectDetailResponse` check that the option fits the status and, when `options.cancellation` is given, equals it. The projection still has no `version`.
 
 Ticket 39 (written test-first on 2026-12-13): `revisedFigures` and `RevisedFigures` compute the current lines and totals from the accepted snapshot; the customer line gains `originalQuantity` and the summary `originalTotal`; `expectOrderDetail` and `expectDetailResponse` accept `quantities` (removed lines stay at 0 with `0.00`).
+
+## Ticket 35
+
+`orderDetailKeys` gains `payment`, which `trackedOrderKeys` inherits.
+
+`detailUi(page).chip` is the Order's status chip beside the h1 (`.row-between:has(h1) .chip`, which also finds it inside Ticket 38's chip-and-action row), so the refund block's chip never makes the strict status check match two chips; the check stays strict, so a missing or duplicated status chip still fails.

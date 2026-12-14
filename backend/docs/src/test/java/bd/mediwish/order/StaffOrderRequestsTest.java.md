@@ -16,3 +16,5 @@ Ticket 42 U-B2: the `Queue` record gains `collectionDue`; the `collection` key t
 Ticket 38 U-B2: `cancel` body `{version, reason}` with the reason edge cases (empty after strip, 500 vs 501 units, tab, lone surrogate, extra or missing key), returned as a `Reject`.
 
 Ticket 39 (U-B4): the revise body is exactly `version`, `changes` and `note`; every bad shape (extra, missing or mistyped keys, 0 or 51 changes, line outside 1 to 50, quantity outside 0 to 98 or not an integer, a repeated line, a bad note) is refused; the text forms hold the version only.
+
+Ticket 35 U-B2: the `refund` key takes only `PENDING` and no other filter; the review body is exact per outcome with a required stripped reason.

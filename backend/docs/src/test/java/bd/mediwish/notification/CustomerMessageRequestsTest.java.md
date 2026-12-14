@@ -7,3 +7,5 @@ Ticket 52 U1 for [`CustomerMessageRequests`](../../../../../main/java/bd/mediwis
 Ticket 38: every event type, now eight with `ORDER_CANCELLED`, is accepted in a follow-up body.
 
 Ticket 39: nine event types; the recomputed read bound adds 20 `ORDER_REVISED` notices on each channel and equals 437, the fixture value.
+
+Ticket 35: with the three refund types the event list has eleven types (`hasSize(11)`).

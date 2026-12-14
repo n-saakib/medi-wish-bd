@@ -98,6 +98,8 @@ class DeliveryOutcomeMigrationIT {
             var before = snapshot(db);
             migrate(db, false);
             assertThat(snapshot(db)).as("rows unchanged apart from the new column").isEqualTo(before);
+            assertThat(db.single("SELECT count(*) FROM outbox_events WHERE refund_request_id IS NOT NULL", Long.class))
+                    .as("Ticket 35: no pre-existing outbox row links a refund request").isZero();
             assertThat(db.single("SELECT count(*) FROM order_status_changes WHERE note IS NOT NULL", Long.class))
                     .isZero();
             assertThat(db.single("SELECT count(*) FROM order_status_changes", Long.class)).isEqualTo(4);
@@ -194,7 +196,10 @@ class DeliveryOutcomeMigrationIT {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "outbox_events",
                 "users")) {
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            // Ticket 39: orders without revision_number (changeset 039 adds it as 1); Ticket 35: outbox_events without
+            // refund_request_id (changeset 035 adds it as null).
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id')::text FROM " + table
+                    + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'note' - 'by_customer')::text FROM order_status_changes r ORDER BY 1",
                 r -> "order_status_changes|" + r.getString(1)));

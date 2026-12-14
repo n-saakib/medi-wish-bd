@@ -33,7 +33,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Ticket 34 U-B5: the three staff Order routes over a mocked service (contract 4.1 to 4.5). Ticket 37 U-B6: the Review
+ * Ticket 35 U-B6: the Refunds queue key and the refund review route, with the own-Order refusal answered as a wrong
+ * role. Ticket 34 U-B5: the three staff Order routes over a mocked service (contract 4.1 to 4.5). Ticket 37 U-B6: the Review
  * queue key and the approve and reject commands (status codes, {@code no-store}, envelopes). Ticket 41 U-B6: retry,
  * returned and the staff failed attempt, with the stripped note passed on and never echoed in an error. Ticket 42
  * U-B5: the Cash to record filter and the collection record and void commands (C2, C3, C5), with bad bodies refused
@@ -46,6 +47,7 @@ class StaffOrderControllerTest {
     private static final String CONFIRM = DETAIL + "/confirm";
     private static final String APPROVE = DETAIL + "/approve";
     private static final String REJECT = DETAIL + "/reject";
+    private static final String REFUND_REVIEW = DETAIL + "/refund/review";
     private final UUID actor = UUID.randomUUID();
     private final StaffOrderService orders = mock(StaffOrderService.class);
     private MockMvc mvc;
@@ -70,10 +72,10 @@ class StaffOrderControllerTest {
     void theQueueTheDetailAndTheConfirmAnswerTheContract() throws Exception {
         var item = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", Instant.parse("2026-12-08T04:42:10.123456Z"), true,
                 "PLACED", ReviewState.PENDING, "COD", new BigDecimal("67.25"));
-        when(orders.queue("PLACED", false, false, false, 0))
+        when(orders.queue("PLACED", false, false, false, false, 0))
                 .thenReturn(new StaffOrderViews.QueuePage(List.of(item), 0, 20, 1));
-        when(orders.queue(null, false, false, false, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
-        when(orders.detail(ID)).thenReturn(detail("PLACED", 0));
+        when(orders.queue(null, false, false, false, false, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
+        when(orders.detail(ID, actor)).thenReturn(detail("PLACED", 0));
         when(orders.confirm(ID, 0, actor)).thenReturn(detail("CONFIRMED", 1));
 
         assertThat(ok(perform(get("/api/staff/orders").param("status", "PLACED"))).toString())
@@ -86,7 +88,9 @@ class StaffOrderControllerTest {
         assertThat(ok(perform(get(DETAIL))).toString()).isEqualTo("{\"id\":\"" + ID + "\","
                 + "\"trackingNumber\":\"MW-7K3Q-92XD\",\"version\":0,\"revision\":1,\"orderType\":\"GUEST\","
                 + "\"status\":\"PLACED\",\"review\":\"PENDING\",\"payment\":{\"method\":\"COD\",\"state\":\"NOT_COLLECTED\","
-                + "\"payable\":\"67.25\",\"collected\":\"0.00\",\"excess\":\"0.00\",\"collections\":[]},"
+                + "\"payable\":\"67.25\",\"collected\":\"0.00\",\"excess\":\"0.00\",\"collections\":[],"
+                + "\"refunded\":\"0.00\",\"openRefund\":\"0.00\",\"refundable\":\"0.00\",\"minApproval\":null,"
+                + "\"ownOrder\":false,\"refunds\":[]},"
                 + "\"placedAt\":\"2026-12-08T04:42:10.123456Z\",\"lines\":[{\"line\":1,\"name\":\"Napa Extra 500 mg\","
                 + "\"genericName\":\"Paracetamol + Caffeine\",\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,"
                 + "\"originalQuantity\":2,\"unitPrice\":\"25.00\",\"lineTotal\":\"50.00\","
@@ -108,7 +112,7 @@ class StaffOrderControllerTest {
     // U-B6
     @Test
     void theReviewQueueApproveAndRejectAnswerTheContract() throws Exception {
-        when(orders.queue(null, true, false, false, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
+        when(orders.queue(null, true, false, false, false, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
         when(orders.approve(ID, 0, actor)).thenReturn(detail("PLACED", 1, List.of(
                 StaffOrderViews.ReviewEntry.of("APPROVED", 1, Instant.parse("2026-12-08T05:00:00Z"), "moderator.m",
                         null))));
@@ -127,7 +131,7 @@ class StaffOrderControllerTest {
         assertThat(rejected.get("status").asString()).isEqualTo("CANCELLED");
         assertThat(rejected.get("review").asString()).isEqualTo("REJECTED");
         assertThat(rejected.get("reviews").get(0).get("reason").asString()).isEqualTo("Synthetic: needs a check");
-        verify(orders).queue(null, true, false, false, 1);
+        verify(orders).queue(null, true, false, false, false, 1);
         verify(orders).approve(ID, 0, actor);
         verify(orders).reject(ID, 1, "Synthetic: needs a check", actor);
         verifyNoMoreInteractions(orders);
@@ -197,7 +201,7 @@ class StaffOrderControllerTest {
     @Test
     void aMalformedIdAndAnAbsentOrderAnswerTheSameNotFound() throws Exception {
         UUID absent = UUID.randomUUID();
-        when(orders.detail(absent)).thenThrow(new OrderNotFoundException());
+        when(orders.detail(absent, actor)).thenThrow(new OrderNotFoundException());
         when(orders.confirm(absent, 0, actor)).thenThrow(new OrderNotFoundException());
 
         JsonNode malformed = envelope(perform(get("/api/staff/orders/not-a-uuid")), 404, "NOT_FOUND");
@@ -210,7 +214,7 @@ class StaffOrderControllerTest {
                 .contentType("application/json").content("{\"version\":0}")), 404, "NOT_FOUND");
         for (JsonNode other : List.of(upper, status, missing, confirmMalformed, confirmMissing))
             assertThat(withoutRequestId(other)).isEqualTo(withoutRequestId(malformed));
-        verify(orders).detail(absent);
+        verify(orders).detail(absent, actor);
         verify(orders).confirm(absent, 0, actor);
         verifyNoMoreInteractions(orders);
     }
@@ -328,7 +332,7 @@ class StaffOrderControllerTest {
         var collected = StaffOrderViews.CollectionEntry.of(new BigDecimal("316.00"),
                 Instant.parse("2026-12-08T05:00:00Z"), Instant.parse("2026-12-08T05:01:00.5Z"), "moderator.m",
                 null, null, null, null);
-        when(orders.queue(null, false, true, false, 2)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 2, 20, 41));
+        when(orders.queue(null, false, true, false, false, 2)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 2, 20, 41));
         when(orders.recordCollection(ID, 12, new BigDecimal("316.00"), Instant.parse("2026-12-08T05:00:00Z"), null,
                 actor)).thenReturn(detail("DELIVERED", 13, List.of(), List.of(collected)));
         when(orders.voidCollection(ID, 13, "Typed the wrong amount.", actor))
@@ -344,11 +348,13 @@ class StaffOrderControllerTest {
                 + "\"payable\":\"67.25\",\"collected\":\"316.00\",\"excess\":\"248.75\",\"collections\":["
                 + "{\"amount\":\"316.00\",\"collectedAt\":\"2026-12-08T05:00:00Z\","
                 + "\"recordedAt\":\"2026-12-08T05:01:00.500Z\",\"actor\":\"moderator.m\",\"note\":null,"
-                + "\"voidedAt\":null,\"voidedBy\":null,\"voidReason\":null}]}");
+                + "\"voidedAt\":null,\"voidedBy\":null,\"voidReason\":null}],\"refunded\":\"0.00\","
+                + "\"openRefund\":\"0.00\",\"refundable\":\"316.00\",\"minApproval\":null,\"ownOrder\":false,"
+                + "\"refunds\":[]}");
         var voided = ok(perform(post(DETAIL + "/collection/void").contentType("application/json")
                 .content("{\"version\":13,\"reason\":\"  Typed the wrong amount. \"}")));
         assertThat(voided.get("payment").get("state").asString()).isEqualTo("NOT_COLLECTED");
-        verify(orders).queue(null, false, true, false, 2);
+        verify(orders).queue(null, false, true, false, false, 2);
         verify(orders).recordCollection(ID, 12, new BigDecimal("316.00"), Instant.parse("2026-12-08T05:00:00Z"), null,
                 actor);
         verify(orders).voidCollection(ID, 13, "Typed the wrong amount.", actor);
@@ -394,6 +400,69 @@ class StaffOrderControllerTest {
                 .content("{\"version\":13,\"reason\":\"x\"}")), 404, "NOT_FOUND");
     }
 
+    // Ticket 35 U-B6 (A1, A3, A5)
+    @Test
+    void theRefundsQueueAndTheRefundReviewAnswerTheDetail() throws Exception {
+        when(orders.queue(null, false, false, false, true, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20,
+                21));
+        var approve = new StaffOrderRequests.Review(14, StaffOrderRequests.Outcome.APPROVE, new BigDecimal("200.00"),
+                "Cash counted.");
+        var reject = new StaffOrderRequests.Review(15, StaffOrderRequests.Outcome.REJECT, null, "Not eligible");
+        when(orders.reviewRefund(ID, approve, actor)).thenReturn(detail("DELIVERED", 15));
+        when(orders.reviewRefund(ID, reject, actor)).thenReturn(detail("DELIVERED", 16));
+
+        assertThat(ok(perform(get("/api/staff/orders").param("refund", "PENDING").param("page", "1"))).toString())
+                .isEqualTo("{\"items\":[],\"page\":1,\"size\":20,\"totalItems\":21}");
+        assertThat(ok(perform(post(REFUND_REVIEW).contentType("application/json").content("{\"version\":14,"
+                + "\"outcome\":\"APPROVE\",\"amount\":\"200\",\"reason\":\" Cash counted. \"}"))).get("version")
+                .asLong()).isEqualTo(15);
+        assertThat(ok(perform(post(REFUND_REVIEW).contentType("application/json").content("{\"version\":15,"
+                + "\"outcome\":\"REJECT\",\"reason\":\"Not eligible\"}"))).get("version").asLong()).isEqualTo(16);
+        verify(orders).queue(null, false, false, false, true, 1);
+        verify(orders).reviewRefund(ID, approve, actor);
+        verify(orders).reviewRefund(ID, reject, actor);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 35 U-B6 (A4, D7, OD13)
+    @Test
+    void refundReviewRefusalsAreBoundedAndTheOwnOrderRefusalIsTheWrongRoleBody() throws Exception {
+        envelope(perform(get("/api/staff/orders").param("refund", "APPROVED")), 400, "INVALID_REQUEST");
+        envelope(perform(get("/api/staff/orders").param("refund", "PENDING").param("status", "DELIVERED")), 400,
+                "INVALID_REQUEST");
+        for (String bad : new String[] {"{\"version\":1,\"outcome\":\"APPROVE\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"amount\":\"9876.00\",\"reason\":\"x\"}",
+                "{\"version\":1,\"outcome\":\"REJECT\",\"reason\":\"" + "n".repeat(501) + "\"}"}) {
+            JsonNode refused = envelope(perform(post(REFUND_REVIEW).contentType("application/json").content(bad)), 400,
+                    "INVALID_REQUEST");
+            assertThat(withoutRequestId(refused)).as(bad).doesNotContain("nnnn", "9876");
+        }
+        envelope(perform(post(REFUND_REVIEW).contentType("text/plain").content("{}")), 415, "INVALID_REQUEST");
+        envelope(perform(post("/api/staff/orders/NOT-A-UUID/refund/review").contentType("application/json")
+                .content("{\"version\":1,\"outcome\":\"REJECT\",\"reason\":\"x\"}")), 404, "NOT_FOUND");
+        verifyNoInteractions(orders);
+
+        var own = new StaffOrderRequests.Review(1, StaffOrderRequests.Outcome.REJECT, null, "Secret reason");
+        var stale = new StaffOrderRequests.Review(2, StaffOrderRequests.Outcome.REJECT, null, "Secret reason");
+        var bounds = new StaffOrderRequests.Review(3, StaffOrderRequests.Outcome.APPROVE, new BigDecimal("0.01"),
+                "Secret reason");
+        when(orders.reviewRefund(ID, own, actor)).thenThrow(new OwnOrderRefundReviewException());
+        when(orders.reviewRefund(ID, stale, actor)).thenThrow(new StaleUpdateException());
+        when(orders.reviewRefund(ID, bounds, actor)).thenThrow(new bd.mediwish.auth.InvalidRequestException());
+        when(orders.detail(ID, actor)).thenThrow(new bd.mediwish.catalog.CatalogAccessDeniedException());
+        JsonNode ownBody = envelope(perform(post(REFUND_REVIEW).contentType("application/json")
+                .content("{\"version\":1,\"outcome\":\"REJECT\",\"reason\":\"Secret reason\"}")), 403,
+                "ACCESS_DENIED");
+        JsonNode wrongRole = envelope(perform(get(DETAIL)), 403, "ACCESS_DENIED");
+        assertThat(withoutRequestId(ownBody)).isEqualTo(withoutRequestId(wrongRole)).doesNotContain("Secret");
+        assertThat(envelope(perform(post(REFUND_REVIEW).contentType("application/json")
+                .content("{\"version\":2,\"outcome\":\"REJECT\",\"reason\":\"Secret reason\"}")), 409,
+                "STALE_UPDATE").toString()).doesNotContain("Secret");
+        assertThat(envelope(perform(post(REFUND_REVIEW).contentType("application/json")
+                .content("{\"version\":3,\"outcome\":\"APPROVE\",\"amount\":\"0.01\",\"reason\":\"Secret reason\"}")),
+                400, "INVALID_REQUEST").toString()).doesNotContain("Secret", "0.01");
+    }
+
     private static StaffOrderViews.OrderDetail detail(String status, long version) {
         return detail(status, version, List.of());
     }
@@ -411,11 +480,11 @@ class StaffOrderControllerTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25"), new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
-                null);
+                null, null);
         return StaffOrderViews.detail(header, List.of(StaffOrderViews.OrderLine.of(1, "Napa Extra 500 mg",
                 "Paracetamol + Caffeine", "Strip of 10 tablets", 2, 2, new BigDecimal("25.00"),
                 new BigDecimal("50.00"), new BigDecimal("50.00"), true)), List.of(), reviews, List.of(), collections,
-                List.of());
+                List.of(), List.of(), () -> false, null);
     }
 
     private MockHttpServletResponse perform(RequestBuilder request) throws Exception {
