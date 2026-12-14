@@ -26,3 +26,8 @@ Ticket 41 U-F2: the tracker per status (states, status text, `ol.progress` with 
 ## Ticket 38
 
 Fixtures carry `cancellation` through `optionFor`; the Placed and Confirmed Orders expect the **Cancel order** action.
+
+
+## Ticket 39
+
+A revised Order shows a removed and a reduced line, "Total to pay" and "Originally"; an unrevised Order keeps "Total" and no marker.

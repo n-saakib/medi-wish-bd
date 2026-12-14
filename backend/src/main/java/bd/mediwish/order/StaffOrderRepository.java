@@ -29,11 +29,13 @@ import java.util.UUID;
  * {@code OUT_FOR_DELIVERY}, {@code CANCELLED} and, Ticket 41, {@code DELIVERED}, {@code FAILED_DELIVERY},
  * {@code RETURNED}), {@code delivery_person_user_id}, the dispatched snapshot columns
  * ({@code dispatched_contents_revision} from the locked row's own {@code contents_revision}, {@code dispatched_at}; set
- * once, at the first pickup, never by a retry) and {@code version}; the line snapshot and {@code contents_revision} are
- * never written. Ticket 41 status changes carry the failure note (only for {@code FAILED_DELIVERY}), read back only into
- * the staff history. Review state is derived (Ticket
- * 37 D2) from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket
- * 42 adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
+ * once, at the first pickup, never by a retry), {@code version} and (Ticket 39, one support-agreed revision) the
+ * {@code revision_number} and, when a flagged line changed, {@code contents_revision}; {@code order_lines} and the
+ * accepted money columns are never written. Ticket 39 reads the current figures through {@link RevisionSql} and inserts
+ * only {@code order_revisions} and {@code order_revision_lines} rows. Ticket 41 status changes carry the failure note
+ * (only for {@code FAILED_DELIVERY}), read back only into the staff history. Review state is derived (Ticket 37 D2)
+ * from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket 42
+ * adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
  * themselves belong to {@link CodCollectionRepository}. Ticket 35 adds the refund review lock and the Refunds filter;
  * {@code refund_requests} rows belong to {@link RefundRequestRepository}.
  */
@@ -79,34 +81,68 @@ class StaffOrderRepository {
     private static final String REFUND_PENDING_ORDER = "rq.requested_at, o.id";
     /** {@code %1$s} is the optional filter. */
     private static final String COUNT = "SELECT count(*) FROM orders o %1$s";
-    /** {@code %1$s} is the optional filter, {@code %2$s} the whole order clause. */
+    /**
+     * {@code %1$s} is the optional filter, {@code %2$s} the whole order clause, {@code %3$s} the payable total and
+     * {@code %4$s} its join (Ticket 39).
+     */
     private static final String PAGE = """
             SELECT o.id, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, o.status,
                 EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED'
                     AND r.contents_revision = o.contents_revision),
-                o.payment_method, o.original_total
-            FROM orders o %1$s ORDER BY %2$s LIMIT :limit OFFSET :offset
+                o.payment_method, %3$s
+            FROM orders o %4$s %1$s ORDER BY %2$s LIMIT :limit OFFSET :offset
             """;
     /**
-     * Ticket 40 adds the assignee's username, role and account state (one role per User, S6); Ticket 35 the customer's
-     * user id, only for {@code ownOrder} (A7).
+     * Ticket 40 adds the assignee's username, role and account state (one role per User, S6); Ticket 39 reads the
+     * current totals ({@link RevisionSql}), the placed total and the revision number; Ticket 35 the customer's user id,
+     * only for {@code ownOrder} (A7).
      */
     private static final String HEADER = """
             SELECT o.id, o.tracking_number, o.version, o.customer_user_id IS NULL, o.status, o.payment_method,
-                o.placed_at, o.items_total, o.saving_total, o.delivery_fee, o.original_total, o.recipient_name, o.mobile,
+                o.placed_at, %1$s, %2$s, o.delivery_fee, %3$s, o.original_total, o.recipient_name, o.mobile,
                 o.address_line, o.city, o.guest_credential_version, o.contents_revision, d.username, dr.role,
-                d.account_state, o.customer_user_id
+                d.account_state, o.revision_number, o.customer_user_id
             FROM orders o
             LEFT JOIN users d ON d.id = o.delivery_person_user_id
             LEFT JOIN user_roles dr ON dr.user_id = d.id
+            %4$s
             WHERE o.id = :id
-            """;
+            """.formatted(RevisionSql.ITEMS, RevisionSql.SAVING, RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
+    /** Ticket 39: the current quantity and total beside the accepted ones, per placement line number. */
     private static final String LINES = """
-            SELECT name, generic_name, sale_unit, quantity, unit_price, line_total, require_validation
-            FROM order_lines WHERE order_id = :id ORDER BY line_number
+            SELECT ol.line_number, ol.name, ol.generic_name, ol.sale_unit, %1$s, ol.quantity, ol.unit_price, %2$s,
+                ol.line_total, ol.require_validation
+            FROM order_lines ol %3$s
+            WHERE ol.order_id = :id ORDER BY ol.line_number
+            """.formatted(RevisionSql.QUANTITY, RevisionSql.LINE_TOTAL, RevisionSql.LINE_JOIN);
+    /**
+     * Ticket 39: the revisions oldest first, with the actor's username; their changed lines follow in
+     * REVISION_CHANGES. Alias {@code rev} as in {@link RevisionSql} ({@code r} is {@code order_reviews}).
+     */
+    private static final String REVISIONS = """
+            SELECT rev.revision_number, rev.occurred_at, u.username, rev.note FROM order_revisions rev
+            LEFT JOIN users u ON u.id = rev.actor_user_id
+            WHERE rev.order_id = :id ORDER BY rev.revision_number
             """;
+    private static final String REVISION_CHANGES = """
+            SELECT revision_number, line_number, previous_quantity, quantity FROM order_revision_lines
+            WHERE order_id = :id AND quantity < previous_quantity ORDER BY revision_number, line_number
+            """;
+    /**
+     * Ticket 39 D3 step 4: each line's current quantity beside its accepted unit values, the fee and the revision
+     * number, read after the Order lock (Ticket 37 D7).
+     */
+    private static final String REVISION_INPUTS = """
+            SELECT ol.line_number, %1$s, ol.unit_price, ol.unit_saving, ol.require_validation, o.delivery_fee,
+                o.revision_number
+            FROM order_lines ol %2$s
+            WHERE ol.order_id = :id ORDER BY ol.line_number
+            """.formatted(RevisionSql.QUANTITY, RevisionSql.LINE_JOIN);
+    /** Ticket 42 D9, Ticket 39: the payable total, read after the collection lock. */
+    private static final String PAYABLE = "SELECT " + RevisionSql.PAYABLE + " FROM orders o "
+            + RevisionSql.REVISION_JOIN + " WHERE o.id = :id";
     private static final String HISTORY = """
             SELECT c.to_status, c.occurred_at, u.username, c.note, c.by_customer FROM order_status_changes c
             LEFT JOIN users u ON u.id = c.actor_user_id
@@ -138,14 +174,17 @@ class StaffOrderRepository {
     private static final String LOCK_FOR_REVIEW = "SELECT status, version, contents_revision, delivery_person_user_id "
             + "FROM orders WHERE id = :id FOR UPDATE";
     /**
-     * Ticket 42 D9: the Order's own columns only; the active collection is read in a later statement (Ticket 37 D7).
-     * {@code original_total} is the payable total of the note rule (D7, D11).
+     * Ticket 42 D9: the Order's own columns only; the active collection and the payable total are read in later
+     * statements (Ticket 37 D7).
      */
-    private static final String LOCK_FOR_COLLECTION = "SELECT status, version, dispatched_at, original_total "
+    private static final String LOCK_FOR_COLLECTION = "SELECT status, version, dispatched_at "
             + "FROM orders WHERE id = :id FOR UPDATE";
-    /** Ticket 35 D18: the collection lock that also reads the Order's customer, for the own-Order refusal (OD13). */
-    private static final String LOCK_FOR_REFUND_REVIEW = "SELECT status, version, dispatched_at, original_total, "
-            + "customer_user_id FROM orders WHERE id = :id FOR UPDATE";
+    /**
+     * Ticket 35 D18: the collection lock that also reads the Order's customer, for the own-Order refusal (OD13). The
+     * payable total is read afterwards by {@link #payable} (Ticket 39).
+     */
+    private static final String LOCK_FOR_REFUND_REVIEW = "SELECT status, version, dispatched_at, customer_user_id "
+            + "FROM orders WHERE id = :id FOR UPDATE";
     private static final String REVIEW_INPUTS = """
             SELECT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = :id AND l.require_validation),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = :id AND r.decision = 'REJECTED'),
@@ -166,6 +205,10 @@ class StaffOrderRepository {
     private static final String MARK_RETRY = "UPDATE orders SET status = 'OUT_FOR_DELIVERY', "
             + "delivery_person_user_id = :person, version = version + 1 WHERE id = :id";
     private static final String BUMP_VERSION = "UPDATE orders SET version = version + 1 WHERE id = :id";
+    /** Ticket 39 D4: a material revision (a flagged line changed) bumps the reviewed contents revision too. */
+    private static final String MARK_REVISED = "UPDATE orders SET revision_number = revision_number + 1, "
+            + "contents_revision = contents_revision + CASE WHEN :material THEN 1 ELSE 0 END, "
+            + "version = version + 1 WHERE id = :id";
     private static final String MARK_READY = "UPDATE orders SET status = 'READY_FOR_DELIVERY', "
             + "delivery_person_user_id = :person, version = version + 1 WHERE id = :id";
     private static final String REASSIGN =
@@ -185,6 +228,16 @@ class StaffOrderRepository {
             VALUES (:id, :orderId, :fromStatus, :toStatus, :version, CAST(:actor AS uuid), :occurredAt,
                 CAST(:requestId AS varchar), CAST(:note AS varchar), :byCustomer)
             """;
+    private static final String INSERT_REVISION = """
+            INSERT INTO order_revisions (id, order_id, revision_number, order_version, items_total, saving_total,
+                delivery_fee, total, note, actor_user_id, occurred_at, request_id)
+            VALUES (:id, :orderId, :number, :version, :items, :saving, :fee, :total, :note, :actor, :occurredAt,
+                CAST(:requestId AS varchar))
+            """;
+    private static final String INSERT_REVISION_LINES = "INSERT INTO order_revision_lines (order_id, "
+            + "revision_number, line_number, previous_quantity, quantity, line_total) VALUES ";
+    private static final String REVISION_LINE_VALUES = "(:orderId, :number, :line%1$d, :previous%1$d, :quantity%1$d, "
+            + ":total%1$d)";
     private static final String INSERT_REVIEW = """
             INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, reason, actor_user_id,
                 occurred_at, request_id)
@@ -212,14 +265,20 @@ class StaffOrderRepository {
     record ReviewLock(String status, long version, int contentsRevision, UUID deliveryPersonId) {}
 
     /**
-     * Ticket 42: the Order's state under its row lock, before the active collection is read; {@code dispatchedAt} is
-     * {@code null} before the first pickup and {@code payable} is {@code original_total} (D11). The text form holds
-     * no amount (D18).
+     * Ticket 42: the Order's state under its row lock, before the active collection and (Ticket 39) the payable total
+     * are read; {@code dispatchedAt} is {@code null} before the first pickup. The lock holds no amount, so its
+     * default text form holds none (Ticket 35 D18).
      */
-    record CollectionLock(String status, long version, Instant dispatchedAt, BigDecimal payable) {
+    record CollectionLock(String status, long version, Instant dispatchedAt) {}
+
+    /**
+     * Ticket 39 D3 step 4: the lines as they stand, the accepted fee and {@code orders.revision_number}, read after the
+     * lock. The text form is a count only.
+     */
+    record RevisionInputs(List<RevisionRules.CurrentLine> lines, BigDecimal fee, int revisionNumber) {
         @Override
         public String toString() {
-            return "CollectionLock[status=" + status + ", version=" + version + "]";
+            return "RevisionInputs[lines=" + lines.size() + "]";
         }
     }
 
@@ -261,7 +320,8 @@ class StaffOrderRepository {
                 && (reviewPending || collectionDue || "PLACED".equals(status) || DispatchRules.FAILED.equals(status))
                 ? "ASC" : "DESC";
         String sql = PAGE.formatted(filter(status, reviewPending, collectionDue, failedMessages, refundPending),
-                refundPending ? REFUND_PENDING_ORDER : "o.placed_at " + direction + ", o.id " + direction);
+                refundPending ? REFUND_PENDING_ORDER : "o.placed_at " + direction + ", o.id " + direction,
+                RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
         if (byStatus(status, reviewPending, collectionDue, failedMessages, refundPending))
             query.setParameter("status", status);
@@ -290,23 +350,40 @@ class StaffOrderRepository {
         List<?> rows = entities.createNativeQuery(HEADER).setParameter("id", orderId).getResultList();
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
-        var deliveryPerson = row[17] == null ? null : new StaffOrderViews.DeliveryPerson((String) row[17],
-                DispatchRules.eligible(UserRole.valueOf((String) row[18]), AccountState.valueOf((String) row[19])));
+        var deliveryPerson = row[18] == null ? null : new StaffOrderViews.DeliveryPerson((String) row[18],
+                DispatchRules.eligible(UserRole.valueOf((String) row[19]), AccountState.valueOf((String) row[20])));
         return Optional.of(new StaffOrderViews.Header((UUID) row[0], (String) row[1], ((Number) row[2]).longValue(),
                 (Boolean) row[3], (String) row[4], (String) row[5], instant(row[6]),
                 OrderHistoryViews.Summary.of((BigDecimal) row[7], (BigDecimal) row[8], (BigDecimal) row[9],
-                        (BigDecimal) row[10]),
-                new OrderHistoryViews.Delivery((String) row[11], (String) row[12], (String) row[13],
-                        (String) row[14]), ((Number) row[15]).intValue(), ((Number) row[16]).intValue(),
-                deliveryPerson, (UUID) row[20]));
+                        (BigDecimal) row[10], (BigDecimal) row[11]),
+                new OrderHistoryViews.Delivery((String) row[12], (String) row[13], (String) row[14],
+                        (String) row[15]), ((Number) row[16]).intValue(), ((Number) row[17]).intValue(),
+                ((Number) row[21]).intValue(), deliveryPerson, (UUID) row[22]));
     }
 
-    /** The lines in placement order. */
+    /** The lines in placement order, with their current and accepted quantity and total (Ticket 39). */
     List<StaffOrderViews.OrderLine> lines(UUID orderId) {
         List<?> rows = entities.createNativeQuery(LINES).setParameter("id", orderId).getResultList();
-        return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.OrderLine.of((String) row[0],
-                (String) row[1], (String) row[2], ((Number) row[3]).intValue(), (BigDecimal) row[4],
-                (BigDecimal) row[5], (Boolean) row[6])).toList();
+        return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.OrderLine.of(
+                ((Number) row[0]).intValue(), (String) row[1], (String) row[2], (String) row[3],
+                ((Number) row[4]).intValue(), ((Number) row[5]).intValue(), (BigDecimal) row[6], (BigDecimal) row[7],
+                (BigDecimal) row[8], (Boolean) row[9])).toList();
+    }
+
+    /**
+     * Ticket 39: the support-agreed revisions oldest first, each with the lines it lowered; two statements whatever the
+     * number of revisions (the changes are grouped here).
+     */
+    List<StaffOrderViews.Revision> revisions(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(REVISIONS).setParameter("id", orderId).getResultList();
+        List<?> changes = entities.createNativeQuery(REVISION_CHANGES).setParameter("id", orderId).getResultList();
+        return rows.stream().map(Object[].class::cast).map(row -> {
+            int number = ((Number) row[0]).intValue();
+            var lowered = changes.stream().map(Object[].class::cast).filter(c -> ((Number) c[0]).intValue() == number)
+                    .map(c -> new StaffOrderViews.Change(((Number) c[1]).intValue(), ((Number) c[2]).intValue(),
+                            ((Number) c[3]).intValue())).toList();
+            return StaffOrderViews.Revision.of(number, instant(row[1]), (String) row[2], (String) row[3], lowered);
+        }).toList();
     }
 
     /**
@@ -375,7 +452,26 @@ class StaffOrderRepository {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new CollectionLock((String) row[0], ((Number) row[1]).longValue(),
-                row[2] == null ? null : instant(row[2]), (BigDecimal) row[3]));
+                row[2] == null ? null : instant(row[2])));
+    }
+
+    /** Ticket 39: the Order's current payable total, read after {@link #lockForCollection}. */
+    BigDecimal payable(UUID orderId) {
+        return (BigDecimal) entities.createNativeQuery(PAYABLE).setParameter("id", orderId).getSingleResult();
+    }
+
+    /**
+     * Ticket 39 D3 step 4: the lines, fee and revision number of a locked Order, in a later statement. Every Order has
+     * at least one line (placement invariant); one without is an {@link IllegalStateException}, not a bounded error.
+     */
+    RevisionInputs revisionInputs(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(REVISION_INPUTS).setParameter("id", orderId).getResultList();
+        var lines = rows.stream().map(Object[].class::cast).map(row -> new RevisionRules.CurrentLine(
+                ((Number) row[0]).intValue(), ((Number) row[1]).intValue(), (BigDecimal) row[2], (BigDecimal) row[3],
+                (Boolean) row[4])).toList();
+        if (rows.isEmpty()) throw new IllegalStateException("Order has no lines");
+        Object[] first = (Object[]) rows.getFirst();
+        return new RevisionInputs(lines, (BigDecimal) first[5], ((Number) first[6]).intValue());
     }
 
     /**
@@ -387,7 +483,7 @@ class StaffOrderRepository {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new RefundReviewLock(new CollectionLock((String) row[0], ((Number) row[1]).longValue(),
-                row[2] == null ? null : instant(row[2]), (BigDecimal) row[3]), (UUID) row[4]));
+                row[2] == null ? null : instant(row[2])), (UUID) row[3]));
     }
 
     /** The review state of the Order's contents {@code revision}, from its line snapshot and recorded decisions. */
@@ -412,6 +508,16 @@ class StaffOrderRepository {
      */
     void bumpVersion(UUID orderId) {
         update(BUMP_VERSION, orderId);
+    }
+
+    /**
+     * Ticket 39: the Order has a new revision; {@code material} (a flagged line changed) also bumps the contents
+     * revision so the review asks for a new approval (D4, D9). The status is unchanged.
+     */
+    void markRevised(UUID orderId, boolean material) {
+        int rows = entities.createNativeQuery(MARK_REVISED).setParameter("id", orderId)
+                .setParameter("material", material).executeUpdate();
+        if (rows != 1) throw new IllegalStateException("Order was not updated");
     }
 
     /** Ticket 40 ready: {@code CONFIRMED -> READY_FOR_DELIVERY} with the assignee. */
@@ -495,6 +601,44 @@ class StaffOrderRepository {
     }
 
     /**
+     * Ticket 39: one revision record; {@code version} is the Order's version after the revision and {@code note} the
+     * stripped agreement note.
+     */
+    void insertRevision(UUID id, UUID orderId, int number, long version, RevisionRules.Revised revised, String note,
+                        UUID actor, Instant occurredAt, String requestId) {
+        entities.createNativeQuery(INSERT_REVISION)
+                .setParameter("id", id)
+                .setParameter("orderId", orderId)
+                .setParameter("number", number)
+                .setParameter("version", version)
+                .setParameter("items", revised.items())
+                .setParameter("saving", revised.saving())
+                .setParameter("fee", revised.fee())
+                .setParameter("total", revised.total())
+                .setParameter("note", note)
+                .setParameter("actor", actor)
+                .setParameter("occurredAt", occurredAt)
+                .setParameter("requestId", requestId)
+                .executeUpdate();
+    }
+
+    /** Ticket 39: the full line snapshot of revision {@code number} in one multi-row statement. */
+    void insertRevisionLines(UUID orderId, int number, List<RevisionRules.RevisedLine> lines) {
+        var sql = new StringBuilder(INSERT_REVISION_LINES);
+        for (int i = 0; i < lines.size(); i++) sql.append(i == 0 ? "" : ", ").append(REVISION_LINE_VALUES.formatted(i));
+        Query query = entities.createNativeQuery(sql.toString()).setParameter("orderId", orderId)
+                .setParameter("number", number);
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            query.setParameter("line" + i, (short) line.line())
+                    .setParameter("previous" + i, line.previousQuantity())
+                    .setParameter("quantity" + i, line.quantity())
+                    .setParameter("total" + i, line.lineTotal());
+        }
+        if (query.executeUpdate() != lines.size()) throw new IllegalStateException("Revision lines were not inserted");
+    }
+
+    /**
      * One Ticket 37 decision row: {@code APPROVED} with a {@code null} reason or {@code REJECTED} with the stripped
      * reason; {@code version} is the Order's version after the decision.
      */
@@ -514,9 +658,9 @@ class StaffOrderRepository {
     }
 
     /**
-     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED}, (Ticket 40, at pickup; Ticket 41, at each retry)
-     * {@code ORDER_OUT_FOR_DELIVERY} or (Ticket 41) {@code ORDER_DELIVERED}, {@code ORDER_DELIVERY_FAILED} or
-     * {@code ORDER_RETURNED} intent; as Ticket 25's, it carries no payload.
+     * An {@code ORDER_CONFIRMED}, {@code ORDER_REJECTED}, (Ticket 39) {@code ORDER_REVISED}, (Ticket 40, at pickup;
+     * Ticket 41, at each retry) {@code ORDER_OUT_FOR_DELIVERY} or (Ticket 41) {@code ORDER_DELIVERED},
+     * {@code ORDER_DELIVERY_FAILED} or {@code ORDER_RETURNED} intent; as Ticket 25's, it carries no payload.
      */
     void insertOutbox(UUID id, UUID orderId, String eventType, Instant createdAt) {
         entities.createNativeQuery(INSERT_OUTBOX)

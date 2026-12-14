@@ -8,3 +8,5 @@ Ticket 44 native SQL in the caller's transaction. Every statement has `WHERE o.c
 - `page(mobile, tracking, offset, limit)`: `placed_at DESC, id DESC`; `offset` is a `long`. Reads only `id`, `tracking_number`, `placed_at`, `recipient_name`, `mobile`, `status` and `original_total`; never the guest credentials, placement identity, customer or address.
 
 The mobile-filtered page is ordered by `ix_orders_guest_mobile`; the Tracking Number filter uses `uk_orders_tracking`. Covered by `GuestOrderSearchIT` and `GuestOrderSearchPerformanceIT`.
+
+Ticket 39: the list `total` is the current payable through the `rev` join of `RevisionSql`; the filters, order and statement count are unchanged.

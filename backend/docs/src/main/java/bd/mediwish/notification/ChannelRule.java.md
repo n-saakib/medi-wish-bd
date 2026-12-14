@@ -12,4 +12,6 @@ Ticket 41 (OD1) routes `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RET
 
 Ticket 38: `ORDER_CANCELLED` uses the `ORDER_PLACED` channels: SMS always, email when the owning account has an address.
 
+Ticket 39: `ORDER_REVISED` joins the `ORDER_PLACED` group (SMS always, email when the owning account has one). Covered by `ChannelRuleTest`.
+
 Ticket 35: the three `REFUND_*` events use the `ORDER_PLACED` channels (an email when the customer has one, otherwise SMS).

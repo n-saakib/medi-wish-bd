@@ -11,6 +11,8 @@ The plan section 4 examples of Ticket 41 as one JSON file (C1): a delivery item 
 
 The staff detail History entries carry `byCustomer: false`.
 
+Ticket 39 (written test-first on 2026-12-13): the example Order detail is widened with the revision fields (see `fakeApi.ts`).
+
 ## Ticket 35
 
 The staff `payment` carries the six A7 refund keys.

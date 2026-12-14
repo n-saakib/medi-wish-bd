@@ -8,4 +8,6 @@ Implementation note: `deletingTheActorAndTheVoiderKeepsTheRowWithTheirColumnsNul
 
 Ticket 38 merge (2026-12-13): `038-cancel-policy` is appended after `042-cod-collections`, so the empty-schema check now requires 042 applied once and directly after `052-notification-follow-up` in `orderexecuted` order, not last; the upgrade snapshot reads `order_status_changes` without `by_customer`, which 038 adds as FALSE during the full update.
 
+Ticket 39: the row snapshot compares each row as JSON without `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration), so the upgrade check still proves every existing row is unchanged.
+
 Ticket 35 (W21): the upgrade snapshot reads each `outbox_events` row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). After the 2026-12-13 merge the empty install also requires the last two executed changesets to be exactly `038-cancel-policy`, then `035-refund-requests`.

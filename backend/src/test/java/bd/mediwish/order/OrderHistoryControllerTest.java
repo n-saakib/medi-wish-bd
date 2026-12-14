@@ -67,9 +67,9 @@ class OrderHistoryControllerTest {
         when(history.page(owner, 2)).thenReturn(new OrderHistoryViews.OrderPage(List.of(), 2, 20, 1));
         var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "PLACED", "SELF_SERVICE", "COD",
                 "2026-12-06T09:15:30.123456Z", List.of(OrderHistoryViews.OrderLine.of("Napa Extra 500",
-                "Strip of 10 tablets", 2, new BigDecimal("27.00"), new BigDecimal("54.00"))),
+                "Strip of 10 tablets", 2, 3, new BigDecimal("27.00"), new BigDecimal("54.00"))),
                 OrderHistoryViews.Summary.of(new BigDecimal("54.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
-                        new BigDecimal("71.25")),
+                        new BigDecimal("71.25"), new BigDecimal("98.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12", "Dhaka"),
                 OrderHistoryViews.CustomerPayment.NONE);
         when(history.detail(owner, ID)).thenReturn(detail);
@@ -84,8 +84,9 @@ class OrderHistoryControllerTest {
                 + "\",\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\",\"cancellation\":\"SELF_SERVICE\","
                 + "\"paymentMethod\":\"COD\","
                 + "\"placedAt\":\"2026-12-06T09:15:30.123456Z\",\"lines\":[{\"name\":\"Napa Extra 500\","
-                + "\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,\"unitPrice\":\"27.00\",\"lineTotal\":\"54.00\"}],"
-                + "\"summary\":{\"items\":\"54.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"71.25\"},"
+                + "\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,\"originalQuantity\":3,\"unitPrice\":\"27.00\","
+                + "\"lineTotal\":\"54.00\"}],\"summary\":{\"items\":\"54.00\",\"saving\":\"0.00\","
+                + "\"deliveryFee\":\"17.25\",\"total\":\"71.25\",\"originalTotal\":\"98.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01712345678\",\"addressLine\":\"House 12\","
                 + "\"city\":\"Dhaka\"},\"payment\":{\"paid\":null,\"canRequestRefund\":false,\"refund\":null}}");
         // A detail query key is ignored; nothing is read from it.
@@ -123,7 +124,7 @@ class OrderHistoryControllerTest {
     void aRefundRequestPassesTheStrippedReasonAndAnswersTheDetail() throws Exception {
         var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "DELIVERED", "NONE", "COD",
                 "2026-12-06T09:15:30.123456Z", List.of(), new OrderHistoryViews.Summary("54.00", "0.00", "17.25",
-                "71.25"), new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12", "Dhaka"),
+                "71.25", "71.25"), new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12", "Dhaka"),
                 new OrderHistoryViews.CustomerPayment("71.25", false, null));
         when(refunds.submitAccount(owner, ID, "Wrong strip")).thenReturn(detail);
 

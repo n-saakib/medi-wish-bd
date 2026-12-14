@@ -6,7 +6,7 @@ import type { APIResponse, Page, Response } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiSession } from './browser/apiSession';
 import type { StoredOrder } from './browser/checkoutSupport';
-import { forbiddenOrderKeys } from './browser/orderHistorySupport';
+import { forbiddenOrderKeys, revisedFigures } from './browser/orderHistorySupport';
 import {
   acceptedSnapshot, assignmentEntryKeys, captureNames, deliveryPersonKeys, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
   expectStaffJson, expectStaleAnswer, expectPayment, minorUnits, paymentKeyOrder, refundPaymentKeyOrder, collectionEntryKeyOrder,
@@ -41,23 +41,24 @@ const queue = (items: unknown[], overrides: Record<string, unknown> = {}) => ({
 
 /** The plan §4.3 example detail, verbatim. */
 const example = {
-  id: idA, trackingNumber: tracking, version: 1, orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING',
+  id: idA, trackingNumber: tracking, version: 1, revision: 1, orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING',
   payment: {
     method: 'COD', state: 'NOT_COLLECTED', payable: '67.25', collected: '0.00', excess: '0.00', collections: [] as unknown[],
     refunded: '0.00', openRefund: '0.00', refundable: '0.00', minApproval: null as string | null, ownOrder: false, refunds: [] as unknown[],
   },
   placedAt: '2026-12-08T04:42:10.123456Z',
   lines: [{
-    name: 'Napa Extra 500 mg', genericName: 'Paracetamol + Caffeine', saleUnit: 'Strip of 10 tablets', quantity: 2,
-    unitPrice: '25.00', lineTotal: '50.00', requiresReview: true,
+    line: 1, name: 'Napa Extra 500 mg', genericName: 'Paracetamol + Caffeine', saleUnit: 'Strip of 10 tablets', quantity: 2,
+    originalQuantity: 2, unitPrice: '25.00', lineTotal: '50.00', originalLineTotal: '50.00', requiresReview: true,
   }],
-  summary: { items: '50.00', saving: '0.00', deliveryFee: '17.25', total: '67.25' },
+  summary: { items: '50.00', saving: '0.00', deliveryFee: '17.25', total: '67.25', originalTotal: '67.25' },
   delivery: { recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka' },
   guestAccess: { credentialVersion: 1 },
   history: [
     { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null, note: null, byCustomer: false },
     { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m', note: null, byCustomer: false },
   ],
+  revisions: [] as unknown[],
   reviews: [] as unknown[],
   deliveryPerson: null as unknown,
   assignments: [] as unknown[],
@@ -1057,5 +1058,56 @@ describe('expectPayment (Ticket 42, C4)', () => {
     const taken = detail({ payment: collected(entry()) });
     expect(() => expectStaffOrderDetail(taken, stored), 'a recorded collection nobody expected').toThrow();
     expect(() => expectStaffOrderDetail(taken, stored, { payment: { state: 'COLLECTED', collected: '67.25', entries: 1 } })).not.toThrow();
+  });
+});
+
+describe('expectStaffOrderDetail with Ticket 39 revisions', () => {
+  // `stored` holds one line of 2 at 25.00 under a 17.25 fee; one revision lowers it to 1: line 25.00, total 42.25.
+  const revisedEntry = { revision: 2, at: '2026-12-08T05:20:00.000001Z', actor: 'moderator.m',
+    note: 'Customer agreed by phone', changes: [{ line: 1, from: 2, to: 1 }] };
+  const revisedDetail = (overrides: Record<string, unknown> = {}) => detail({
+    version: 2, revision: 2, revisions: [revisedEntry],
+    lines: [{ ...example.lines[0], quantity: 1, lineTotal: '25.00' }],
+    summary: { items: '25.00', saving: '0.00', deliveryFee: '17.25', total: '42.25', originalTotal: '67.25' },
+    payment: { ...example.payment, payable: '42.25' },
+    ...overrides,
+  });
+  const revised = { revisions: 1, quantities: [1] };
+
+  it('accepts the revised figures, the chain and the version one higher', () => {
+    expect(expectStaffOrderDetail(revisedDetail(), stored, { revised }).revision).toBe(2);
+    expect(() => expectStaffOrderDetail(revisedDetail(), stored), 'an unexpected revision').toThrow();
+  });
+
+  it('accepts an Order never revised only as revision 1 with no entries', () => {
+    expect(() => expectStaffOrderDetail(detail({ revision: 2 }), stored)).toThrow();
+    expect(() => expectStaffOrderDetail(detail({ revisions: [revisedEntry] }), stored)).toThrow();
+  });
+
+  it('refuses a wrong total, a wrong original, a repeated or rising change and a chain that misses the quantities', () => {
+    const cases: [string, unknown][] = [
+      ['a total that kept the old fee arithmetic', revisedDetail({ summary: { items: '25.00', saving: '0.00',
+        deliveryFee: '17.25', total: '67.25', originalTotal: '67.25' } })],
+      ['an original that moved', revisedDetail({ summary: { items: '25.00', saving: '0.00', deliveryFee: '17.25',
+        total: '42.25', originalTotal: '42.25' } })],
+      ['a rising change', revisedDetail({ revisions: [{ ...revisedEntry, changes: [{ line: 1, from: 2, to: 2 }] }] })],
+      ['a change from a wrong quantity', revisedDetail({ revisions: [{ ...revisedEntry, changes: [{ line: 1, from: 3, to: 1 }] }] })],
+      ['a revision number out of order', revisedDetail({ revisions: [{ ...revisedEntry, revision: 3 }] })],
+      ['a blank note', revisedDetail({ revisions: [{ ...revisedEntry, note: '  ' }] })],
+      ['an extra revision key', revisedDetail({ revisions: [{ ...revisedEntry, requestId: 'x' }] })],
+      ['a version that skipped the revision', revisedDetail({ version: 1 })],
+    ];
+    for (const [label, body] of cases) expect(() => expectStaffOrderDetail(body, stored, { revised }), label).toThrow();
+  });
+
+  it('checks the key order: revision after version, revisions after history', () => {
+    const { revision, ...rest } = revisedDetail() as Record<string, unknown>;
+    expect(() => expectStaffOrderDetail({ ...rest, revision }, stored, { revised }), 'revision last').toThrow();
+  });
+
+  it('computes the oracle from the accepted snapshot and keeps the stored figures when nothing changed', () => {
+    expect(revisedFigures(stored, [1])).toMatchObject({ items: '25.00', total: '42.25', originalTotal: '67.25' });
+    expect(revisedFigures(stored, [2])).toMatchObject({ items: '50.00', total: '67.25' });
+    expect(revisedFigures({ ...stored, lines: [{ ...stored.lines[0], unitSaving: '3.00' }] }, [1]).saving).toBe('3.00');
   });
 });

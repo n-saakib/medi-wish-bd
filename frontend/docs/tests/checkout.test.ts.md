@@ -15,3 +15,8 @@ Unit coverage of the [checkout API boundary](../src/lib/checkout.ts.md) with `ap
 ## Ticket 38
 
 A placed Order of another known status (Cancelled) now projects; an unknown status is still refused (D18).
+
+
+## Ticket 39
+
+A placement answer whose summary carries `originalTotal` still projects the four money keys (D18).

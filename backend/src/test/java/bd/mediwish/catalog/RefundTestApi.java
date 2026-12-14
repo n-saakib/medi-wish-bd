@@ -71,9 +71,10 @@ final class RefundTestApi {
     static final List<String> ACCOUNT_DETAIL_KEYS = List.of("id", "trackingNumber", "status", "cancellation",
             "paymentMethod", "placedAt", "lines", "summary", "delivery", "payment");
     static final List<String> TRACKED_KEYS = ACCOUNT_DETAIL_KEYS.subList(1, ACCOUNT_DETAIL_KEYS.size());
-    private static final List<String> STAFF_DETAIL_KEYS = List.of("id", "trackingNumber", "version", "orderType",
-            "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews",
-            "deliveryPerson", "assignments", "guestAccess");
+    /** The staff detail's keys, with Ticket 39's {@code revision} and {@code revisions}. */
+    private static final List<String> STAFF_DETAIL_KEYS = List.of("id", "trackingNumber", "version", "revision",
+            "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
+            "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
     /** Keys no customer or guest {@code payment} may carry at any depth (A6: no id, no actor, no source). */
     static final List<String> CUSTOMER_FORBIDDEN_KEYS = List.of("id", "source", "actor", "decidedBy", "username",
             "requestedAmount", "approvedAmount", "customerReason", "collections", "refunds", "orderVersion");

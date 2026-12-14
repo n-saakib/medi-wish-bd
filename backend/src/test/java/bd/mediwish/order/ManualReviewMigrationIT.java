@@ -176,7 +176,7 @@ class ManualReviewMigrationIT {
      */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(r) - 'contents_revision'"
-                + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at')::text FROM orders r ORDER BY 1",
+                + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at' - 'revision_number')::text FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
         for (String table : List.of("order_lines", "outbox_events", "users")) {
             // Ticket 35: outbox_events without refund_request_id (changeset 035 adds it as null).

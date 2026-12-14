@@ -11,16 +11,16 @@ import static bd.mediwish.order.OrderHistoryViews.money;
 
 /**
  * Ticket 34 staff projection of an Order, the same for Admin and Moderator, built only from {@code orders},
- * {@code order_lines}, {@code order_status_changes}, Ticket 37's {@code order_reviews}, Ticket 40's
- * {@code order_assignments} and Ticket 42's {@code cod_collections} (with the actors' and delivery people's usernames).
- * The detail never holds the customer's user id (only the unserialized {@link Header} does, for Ticket 35's
- * {@code ownOrder}), username, email or saved addresses, nor a delivery person's id, mobile or profile (D18): the Order
- * type is derived from whether a customer exists. Review and payment are derived: review is
- * {@link ReviewState} from the line snapshot and the recorded decisions (a flagged line alone is {@code PENDING}, never
- * {@code APPROVED}); payment (Ticket 42 C4) is Cash on Delivery with figures derived by
- * {@link CodCollectionRules#figures} from the payable total and the one active collection; Ticket 35 adds the refund
- * requests ({@code refund_requests}, the decider's username) and the refund figures. Records keep the JSON key order of
- * contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7).
+ * {@code order_lines}, Ticket 39's {@code order_revisions} and {@code order_revision_lines},
+ * {@code order_status_changes}, Ticket 37's {@code order_reviews}, Ticket 40's {@code order_assignments} and Ticket
+ * 42's {@code cod_collections} (with the actors' and delivery people's usernames). The detail never holds the
+ * customer's user id (only the unserialized {@link Header} does, for Ticket 35's {@code ownOrder}), username, email or
+ * saved addresses, nor a delivery person's id, mobile or profile (D18): the Order type is derived from whether a
+ * customer exists. Review and payment are derived: review is {@link ReviewState} from the line snapshot and the
+ * recorded decisions (a flagged line alone is {@code PENDING}, never {@code APPROVED}); payment (Ticket 42 C4) is Cash
+ * on Delivery with figures derived by {@link CodCollectionRules#figures} from the payable total and the one active
+ * collection; Ticket 35 adds the refund requests ({@code refund_requests}, the decider's username) and the refund
+ * figures. Records keep the JSON key order of contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7).
  */
 final class StaffOrderViews {
     private StaffOrderViews() {}
@@ -36,10 +36,41 @@ final class StaffOrderViews {
         }
     }
 
-    record OrderDetail(UUID id, String trackingNumber, long version, String orderType, String status, String review,
-                       Payment payment, String placedAt, List<OrderLine> lines, OrderHistoryViews.Summary summary,
-                       OrderHistoryViews.Delivery delivery, List<HistoryEntry> history, List<ReviewEntry> reviews,
+    /**
+     * Ticket 39: {@code revision} is 1 as placed and the latest revision's number after a support-agreed revision;
+     * {@code lines} and {@code summary} are the current figures and {@code revisions} the record, oldest first.
+     */
+    record OrderDetail(UUID id, String trackingNumber, long version, int revision, String orderType, String status,
+                       String review, Payment payment, String placedAt, List<OrderLine> lines,
+                       OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
+                       List<HistoryEntry> history, List<Revision> revisions, List<ReviewEntry> reviews,
                        DeliveryPerson deliveryPerson, List<AssignmentEntry> assignments, GuestAccess guestAccess) {}
+
+    /**
+     * Ticket 39: one support-agreed revision, staff only; {@code actor} is a username, {@code null} once deleted, and
+     * {@code changes} lists only the lines lowered by it. The text form leaves the note and the quantities out.
+     */
+    record Revision(int revision, String at, String actor, String note, List<Change> changes) {
+        static Revision of(int revision, Instant at, String actor, String note, List<Change> changes) {
+            return new Revision(revision, at.toString(), actor, note, List.copyOf(changes));
+        }
+
+        @Override
+        public String toString() {
+            return "Revision[revision=" + revision + ", at=" + at + "]";
+        }
+    }
+
+    /**
+     * Ticket 39: line number {@code line} went from {@code from} to {@code to} (lower), as the stored snapshot says.
+     * The text form holds no quantity (D2).
+     */
+    record Change(int line, int from, int to) {
+        @Override
+        public String toString() {
+            return "Change[line=" + line + "]";
+        }
+    }
 
     /**
      * Ticket 40 D19: the current assignee's username and whether they can still deliver ({@code DispatchRules.eligible}
@@ -67,12 +98,13 @@ final class StaffOrderViews {
     record GuestAccess(int credentialVersion) {}
 
     /**
-     * Payment progress is separate from fulfillment (Ticket 42 C4, D12): {@code payable} is the Order total
-     * ({@code original_total}, D11), {@code state}, {@code collected} and {@code excess} follow the one active entry of
-     * {@code collections} (oldest first, voided ones kept as evidence). Ticket 35 (A7) adds {@code refunded},
-     * {@code openRefund} and {@code refundable} ({@link RefundRules#balance}), {@code minApproval} (the D19 floor of the
-     * pending request, {@code null} without one), {@code ownOrder} (the viewer is the Order's customer, OD13) and every
-     * refund request oldest first. The text form holds no amount (D18).
+     * Payment progress is separate from fulfillment (Ticket 42 C4, D12): {@code payable} is the Order's current
+     * payable total (Ticket 39: the latest revision's, else {@code original_total}, D11), {@code state},
+     * {@code collected} and {@code excess} follow the one active entry of {@code collections} (oldest first, voided
+     * ones kept as evidence). Ticket 35 (A7) adds {@code refunded}, {@code openRefund} and {@code refundable}
+     * ({@link RefundRules#balance}), {@code minApproval} (the D19 floor of the pending request, {@code null} without
+     * one), {@code ownOrder} (the viewer is the Order's customer, OD13) and every refund request oldest first. The text
+     * form holds no amount (D18).
      */
     record Payment(String method, String state, String payable, String collected, String excess,
                    List<CollectionEntry> collections, String refunded, String openRefund, String refundable,
@@ -148,13 +180,18 @@ final class StaffOrderViews {
         }
     }
 
-    /** {@code genericName} and {@code requiresReview} are review inputs, shown to staff only. */
-    record OrderLine(String name, String genericName, String saleUnit, int quantity, String unitPrice, String lineTotal,
-                     boolean requiresReview) {
-        static OrderLine of(String name, String genericName, String saleUnit, int quantity, BigDecimal unitPrice,
-                            BigDecimal lineTotal, boolean requiresReview) {
-            return new OrderLine(name, genericName, saleUnit, quantity, money(unitPrice), money(lineTotal),
-                    requiresReview);
+    /**
+     * {@code genericName} and {@code requiresReview} are review inputs, shown to staff only. Ticket 39: {@code line} is
+     * the placement line number, {@code quantity} and {@code lineTotal} are current, the {@code original} ones
+     * accepted.
+     */
+    record OrderLine(int line, String name, String genericName, String saleUnit, int quantity, int originalQuantity,
+                     String unitPrice, String lineTotal, String originalLineTotal, boolean requiresReview) {
+        static OrderLine of(int line, String name, String genericName, String saleUnit, int quantity,
+                            int originalQuantity, BigDecimal unitPrice, BigDecimal lineTotal,
+                            BigDecimal originalLineTotal, boolean requiresReview) {
+            return new OrderLine(line, name, genericName, saleUnit, quantity, originalQuantity, money(unitPrice),
+                    money(lineTotal), money(originalLineTotal), requiresReview);
         }
     }
 
@@ -194,12 +231,13 @@ final class StaffOrderViews {
 
     /**
      * The stored Order columns the detail shows, before its lines, status changes, reviews and assignments are added;
-     * {@code deliveryPerson} is {@code null} until the Order is ready. Ticket 35: {@code customerUserId} ({@code null}
-     * for a guest Order) only decides A7 {@code ownOrder}; it is never serialized and the text form leaves it out.
+     * {@code deliveryPerson} is {@code null} until the Order is ready; {@code summary} holds the current figures and
+     * {@code revision} (Ticket 39) the latest revision number. Ticket 35: {@code customerUserId} ({@code null} for a
+     * guest Order) only decides A7 {@code ownOrder}; it is never serialized and the text form leaves it out.
      */
     record Header(UUID id, String trackingNumber, long version, boolean guest, String status, String paymentMethod,
                   Instant placedAt, OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
-                  int guestCredentialVersion, int contentsRevision, DeliveryPerson deliveryPerson,
+                  int guestCredentialVersion, int contentsRevision, int revision, DeliveryPerson deliveryPerson,
                   UUID customerUserId) {
         @Override
         public String toString() {
@@ -210,13 +248,14 @@ final class StaffOrderViews {
     /**
      * The detail: review derived from the lines and the recorded decisions for the header's contents revision, history
      * as the placement followed by the stored status changes in order, the decisions, assignments and (Ticket 42)
-     * collections oldest first, the payment figures from the header's total and the active collection (Ticket 35: with
-     * the refund requests, {@link Payment#of}'s {@code excessOpened} and whether {@code viewerId} is the Order's
-     * customer), and {@code guestAccess} only for a guest Order ({@code null} for an account Order).
+     * collections and (Ticket 39) revisions oldest first, the payment figures from the header's current payable total
+     * and the active collection (Ticket 35: with the refund requests, {@link Payment#of}'s {@code excessOpened} and
+     * whether {@code viewerId} is the Order's customer), and {@code guestAccess} only for a guest Order ({@code null}
+     * for an account Order).
      */
     static OrderDetail detail(Header header, List<OrderLine> lines, List<HistoryEntry> changes,
                               List<ReviewEntry> reviews, List<AssignmentEntry> assignments,
-                              List<CollectionEntry> collections, List<RefundEntry> refunds,
+                              List<CollectionEntry> collections, List<Revision> revisions, List<RefundEntry> refunds,
                               BooleanSupplier excessOpened, UUID viewerId) {
         var history = new ArrayList<HistoryEntry>(changes.size() + 1);
         history.add(HistoryEntry.of("PLACED", header.placedAt(), null, null, false));
@@ -225,12 +264,12 @@ final class StaffOrderViews {
                 reviews.stream().anyMatch(entry -> ReviewState.REJECTED.name().equals(entry.decision())),
                 reviews.stream().anyMatch(entry -> ReviewState.APPROVED.name().equals(entry.decision())
                         && entry.contentsRevision() == header.contentsRevision()));
-        return new OrderDetail(header.id(), header.trackingNumber(), header.version(), typeOf(header.guest()),
-                header.status(), review.name(),
+        return new OrderDetail(header.id(), header.trackingNumber(), header.version(), header.revision(),
+                typeOf(header.guest()), header.status(), review.name(),
                 Payment.of(header.paymentMethod(), new BigDecimal(header.summary().total()), collections, refunds,
                         excessOpened, header.customerUserId() != null && header.customerUserId().equals(viewerId)),
-                header.placedAt().toString(),
-                List.copyOf(lines), header.summary(), header.delivery(), List.copyOf(history), List.copyOf(reviews),
+                header.placedAt().toString(), List.copyOf(lines), header.summary(), header.delivery(),
+                List.copyOf(history), List.copyOf(revisions), List.copyOf(reviews),
                 header.deliveryPerson(), List.copyOf(assignments),
                 header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
     }

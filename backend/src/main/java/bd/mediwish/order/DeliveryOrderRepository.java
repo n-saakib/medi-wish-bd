@@ -14,7 +14,8 @@ import java.util.UUID;
 
 /**
  * Ticket 40 native SQL for the delivery list and the pickup answer, in the caller's transaction. Reads only
- * {@code orders} (the delivery columns, status, version and total), {@code order_lines} (name, sale unit and quantity)
+ * {@code orders} (the delivery columns, status, version and, Ticket 39, the current payable total), {@code order_lines}
+ * (name, sale unit and current quantity, through {@code order_revisions} and {@code order_revision_lines})
  * and the review inputs ({@code require_validation} and {@code order_reviews} decisions, as the staff queue) for
  * {@code pickupAllowed}; never the customer's user id, profile or saved addresses, prices per line or review reasons.
  * The list is the caller's own assignments in one status, oldest first (D15), served by
@@ -33,19 +34,21 @@ class DeliveryOrderRepository {
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED'
                     AND r.contents_revision = o.contents_revision),
-                o.recipient_name, o.mobile, o.address_line, o.city, o.original_total, f.occurred_at, f.note
+                o.recipient_name, o.mobile, o.address_line, o.city, %1$s, f.occurred_at, f.note
             FROM orders o
+            %2$s
             LEFT JOIN LATERAL (SELECT c.occurred_at, c.note FROM order_status_changes c
                 WHERE c.order_id = o.id AND c.to_status = 'FAILED_DELIVERY'
                 ORDER BY c.order_version DESC LIMIT 1) f ON true
-            """;
+            """.formatted(RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
     private static final String PAGE = COLUMNS + FILTER
             + " ORDER BY o.placed_at ASC, o.id ASC LIMIT :limit OFFSET :offset";
     private static final String ONE = COLUMNS + "WHERE o.id = :id";
+    /** Ticket 39: the current lines; a removed line (quantity 0) is not delivered. */
     private static final String LINES = """
-            SELECT order_id, name, sale_unit, quantity FROM order_lines
-            WHERE order_id IN (:ids) ORDER BY order_id, line_number
-            """;
+            SELECT ol.order_id, ol.name, ol.sale_unit, %1$s FROM order_lines ol %2$s
+            WHERE ol.order_id IN (:ids) AND %1$s > 0 ORDER BY ol.order_id, ol.line_number
+            """.formatted(RevisionSql.QUANTITY, RevisionSql.LINE_JOIN);
 
     private final EntityManager entities;
 

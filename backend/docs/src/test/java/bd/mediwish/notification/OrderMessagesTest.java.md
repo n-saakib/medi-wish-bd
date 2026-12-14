@@ -12,4 +12,6 @@ Ticket 41: `theOutcomeNoticesCarryOnlyTheTrackingNumber` pins the exact SMS, sub
 
 Ticket 38 U-B6: the cancellation notice holds only the Tracking Number (no reason, amount, contact or password) in SMS, subject and body, within 160 GSM-7 characters; its keys exist.
 
+Ticket 39 (U-B9): the revision notice text is exact, holds only the Tracking Number (no note, amount, contact or refund wording), fits one GSM-7 SMS, and has the keys of all three channel parts.
+
 Ticket 35 U-B8: the refund request carries only the Tracking Number; the approval carries the plain approved amount (`1040.00`, `200` → `200.00`) and a missing amount throws; the rejection reason is verbatim in the body and absent from the subject; the record has seven components.

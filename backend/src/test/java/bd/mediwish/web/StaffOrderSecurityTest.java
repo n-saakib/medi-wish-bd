@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * handler (plan V1). Ticket 37 U-B7 adds the approve and reject commands to each of these. Ticket 42 U-B6 adds the
  * collection record and void commands: Moderator and Admin only (a DeliveryPerson is refused, AC4), Bearer without
  * CSRF, bounded after authorization, other methods and path shapes denied. Ticket 38 U-B8 adds the support
- * cancellation.
+ * cancellation. Ticket 39 U-B8 adds the support-agreed revision, with the same actor matrix and body bound.
  */
 class StaffOrderSecurityTest {
     private static final String ORDERS = "/api/staff/orders";
@@ -52,6 +52,7 @@ class StaffOrderSecurityTest {
     private static final String APPROVE = DETAIL + "/approve";
     private static final String REJECT = DETAIL + "/reject";
     private static final String CANCEL = DETAIL + "/cancel";
+    private static final String REVISE = DETAIL + "/revise";
     private static final String COLLECTION = DETAIL + "/collection";
     private static final String VOID = COLLECTION + "/void";
     private static final String BODY = "{\"version\":0}";
@@ -105,6 +106,17 @@ class StaffOrderSecurityTest {
             assertThat(SecurityConfiguration.STAFF_ORDER_CANCEL.matches(new MockHttpServletRequest(other[0], other[1])))
                     .as(other[0] + " " + other[1]).isFalse();
         }
+        // Ticket 39: the revision sits in its own matcher and is a Bearer-only command.
+        var revise = new MockHttpServletRequest("POST", REVISE);
+        assertThat(SecurityConfiguration.STAFF_ORDER_REVISE.matches(revise)).isTrue();
+        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(revise)).isTrue();
+        assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(revise)).isTrue();
+        assertThat(SecurityConfiguration.STAFF_ORDER_CANCEL.matches(revise)).isFalse();
+        for (String[] other : new String[][] {{"GET", REVISE}, {"POST", REVISE + "/"}, {"PUT", REVISE},
+                {"DELETE", REVISE}, {"POST", ORDERS + "/revise"}}) {
+            assertThat(SecurityConfiguration.STAFF_ORDER_REVISE.matches(new MockHttpServletRequest(other[0], other[1])))
+                    .as(other[0] + " " + other[1]).isFalse();
+        }
         // Ticket 45's command sits in its own matcher, not in the reads or the confirm.
         var regenerate = new MockHttpServletRequest("POST", DETAIL + "/guest-password");
         assertThat(SecurityConfiguration.STAFF_GUEST_PASSWORD.matches(regenerate)).isTrue();
@@ -124,7 +136,8 @@ class StaffOrderSecurityTest {
             var users = context.getBean(CurrentUserAuthentication.class);
             when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
             for (String[] route : new String[][] {{"GET", ORDERS}, {"GET", DETAIL}, {"POST", CONFIRM},
-                    {"POST", APPROVE}, {"POST", REJECT}, {"POST", CANCEL}}) {
+                    {"POST", APPROVE}, {"POST", REJECT}, {"POST", CANCEL},
+                    {"POST", REVISE}}) {
                 for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
                         "ADMIN"}) {
                     var call = request(HttpMethod.valueOf(route[0]), route[1]);
@@ -158,7 +171,7 @@ class StaffOrderSecurityTest {
             MockMvc mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
             String oversized = BODY + " ".repeat(16 * 1024 - BODY.length() + 1);
-            for (String path : new String[] {CONFIRM, APPROVE, REJECT, CANCEL}) {
+            for (String path : new String[] {CONFIRM, APPROVE, REJECT, CANCEL, REVISE}) {
                 when(users.authenticate("actor")).thenReturn(actor("CUSTOMER"));
                 mvc.perform(json(request(HttpMethod.POST, path), oversized).header("Authorization", "Bearer actor"))
                         .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -316,7 +329,7 @@ class StaffOrderSecurityTest {
                 ORDERS + "/{id}/confirm/", ORDERS + "/{id}/approve", ORDERS + "/{id}/approve/",
                 ORDERS + "/{id}/reject", ORDERS + "/{id}/reject/", ORDERS + "/{id}/collection",
                 ORDERS + "/{id}/collection/", ORDERS + "/{id}/collection/void", ORDERS + "/{id}/collection/void/",
-                ORDERS + "/{id}/cancel"})
+                ORDERS + "/{id}/cancel", ORDERS + "/{id}/revise"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

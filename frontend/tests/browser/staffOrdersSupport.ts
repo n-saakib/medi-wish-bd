@@ -4,7 +4,8 @@ import { errorMessages, type ApiSession, type ErrorCode } from './apiSession';
 import { moneyPattern, storedOrders, trackingNumberPattern, type StoredOrder } from './checkoutSupport';
 import { capturedMessages, type CapturedFile } from './notificationStatus';
 import {
-  detailDeliveryKeys, detailSummaryKeys, expectSame, forbiddenOrderKeys, orderSnapshot, type OrderSnapshot,
+  detailDeliveryKeys, detailSummaryKeys, expectSame, forbiddenOrderKeys, orderSnapshot, revisedFigures,
+  type OrderSnapshot, type RevisedFigures,
 } from './orderHistorySupport';
 import { lowerUuid } from './storefrontSupport';
 import type { Customer } from './support';
@@ -177,9 +178,19 @@ export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
 export const queueItemKeys = ['id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber'];
 export const staffDetailKeys = [
   'assignments', 'delivery', 'deliveryPerson', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment',
-  'placedAt', 'review', 'reviews', 'status', 'summary', 'trackingNumber', 'version',
+  'placedAt', 'review', 'reviews', 'revision', 'revisions', 'status', 'summary', 'trackingNumber', 'version',
 ];
-export const staffLineKeys = ['genericName', 'lineTotal', 'name', 'quantity', 'requiresReview', 'saleUnit', 'unitPrice'];
+/** Ticket 39 (plan 4.2, C6): `line`, `originalQuantity` and `originalLineTotal` join the staff line. */
+export const staffLineKeys = [
+  'genericName', 'line', 'lineTotal', 'name', 'originalLineTotal', 'originalQuantity', 'quantity', 'requiresReview',
+  'saleUnit', 'unitPrice',
+];
+/** Ticket 39 (plan 4.2): one `revisions` entry and one of its `changes`. */
+export const revisionEntryKeys = ['actor', 'at', 'changes', 'note', 'revision'];
+export const revisionChangeKeys = ['from', 'line', 'to'];
+export { revisedFigures, type RevisedFigures };
+/** Ticket 39 (D12): an Order holds at most 20 revisions, so `revision` is 1..21. */
+export const maxRevisions = 20;
 export const staffSummaryKeys = detailSummaryKeys;
 export const staffDeliveryKeys = detailDeliveryKeys;
 /**
@@ -228,9 +239,12 @@ export type QueueItem = {
 };
 export type QueuePage = { items: QueueItem[]; page: number; size: number; totalItems: number };
 export type StaffLine = {
-  name: string; genericName: string | null; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string;
-  requiresReview: boolean;
+  line: number; name: string; genericName: string | null; saleUnit: string; quantity: number; originalQuantity: number;
+  unitPrice: string; lineTotal: string; originalLineTotal: string; requiresReview: boolean;
 };
+/** Ticket 39 (plan 4.2): one revision, oldest first in `revisions`; `revision` is the number the Order reached. */
+export type RevisionChange = { line: number; from: number; to: number };
+export type RevisionEntry = { revision: number; at: string; actor: string | null; note: string; changes: RevisionChange[] };
 export type HistoryEntry = {
   status: StaffOrderStatus; at: string; actor: string | null; note: string | null; byCustomer: boolean;
 };
@@ -252,11 +266,13 @@ export type StaffPayment = {
   refunds?: unknown[];
 };
 export type StaffOrderDetail = {
-  id: string; trackingNumber: string; version: number; orderType: OrderType; status: StaffOrderStatus;
+  id: string; trackingNumber: string; version: number; revision: number; orderType: OrderType; status: StaffOrderStatus;
   review: ReviewState; payment: StaffPayment; placedAt: string; lines: StaffLine[];
-  summary: { items: string; saving: string; deliveryFee: string; total: string };
+  summary: { items: string; saving: string; deliveryFee: string; total: string; originalTotal: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
   history: HistoryEntry[];
+  /** Ticket 39: revisions, oldest first; `[]` for an Order never revised (0..20). */
+  revisions: RevisionEntry[];
   /** Ticket 37: recorded decisions, oldest first; `[]` when none. */
   reviews: ReviewEntry[];
   /** Ticket 40 (D19): null until assigned; `eligible` is evaluated at read time. */
@@ -397,6 +413,12 @@ export type DetailExpectation = {
    * a spec that recorded or voided a collection passes what it expects.
    */
   payment?: PaymentExpectation;
+  /**
+   * Ticket 39: the Order was revised `revisions` times and its lines now hold `quantities` (one per stored line, in
+   * line order; each at most the placed quantity). Default: never revised, so the current figures are the stored ones.
+   * The chain of `revisions` must lead from the placed quantities to `quantities`.
+   */
+  revised?: { revisions: number; quantities: number[] };
 };
 
 /**
@@ -441,6 +463,9 @@ function isReviewEntry(value: unknown): boolean {
 export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expected: DetailExpectation = {}): StaffOrderDetail {
   expectKeys(body, staffDetailKeys, 'staff Order detail');
+  const order = Object.keys(body as object);
+  expect(order.indexOf('revision'), 'revision follows version').toBe(order.indexOf('version') + 1);
+  expect(order.indexOf('revisions'), 'revisions follows history').toBe(order.indexOf('history') + 1);
   const detail = body as StaffOrderDetail;
   expect(lowerUuid.test(detail.id), 'id is a lower-case UUID').toBe(true);
   if (expected.id !== undefined) expect(detail.id === expected.id, 'the expected Order id').toBe(true);
@@ -464,19 +489,23 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   expectInstant(detail.placedAt, 'placedAt');
   if (expected.placedAt !== undefined) expect(detail.placedAt, 'placedAt').toBe(expected.placedAt);
 
+  const revised = expected.revised ?? { revisions: 0, quantities: stored.lines.map((line) => line.quantity) };
+  const figures = revisedFigures(stored, revised.quantities);
   expect(Array.isArray(detail.lines), 'lines is an array').toBe(true);
   expect(detail.lines.length, 'one line per stored line').toBe(stored.lines.length);
   for (const [index, line] of detail.lines.entries()) {
     expectKeys(line, staffLineKeys, `line ${index}`);
     const snapshot = stored.lines[index];
     expectSame(line, {
-      name: snapshot.name, genericName: snapshot.genericName, saleUnit: snapshot.saleUnit, quantity: snapshot.quantity,
-      unitPrice: snapshot.unitPrice, lineTotal: snapshot.lineTotal, requiresReview: snapshot.requireValidation,
-    }, `line ${index} is the stored snapshot`);
+      line: snapshot.lineNumber, name: snapshot.name, genericName: snapshot.genericName, saleUnit: snapshot.saleUnit,
+      quantity: revised.quantities[index], originalQuantity: snapshot.quantity, unitPrice: snapshot.unitPrice,
+      lineTotal: figures.lineTotals[index], originalLineTotal: snapshot.lineTotal, requiresReview: snapshot.requireValidation,
+    }, `line ${index} is the stored snapshot at the current quantity`);
   }
   expectKeys(detail.summary, staffSummaryKeys, 'summary');
-  expect(detail.summary, 'summary is the stored totals').toEqual({
-    items: stored.itemsTotal, saving: stored.savingTotal, deliveryFee: stored.deliveryFee, total: stored.originalTotal,
+  expect(detail.summary, 'summary is the revised totals').toEqual({
+    items: figures.items, saving: figures.saving, deliveryFee: figures.deliveryFee, total: figures.total,
+    originalTotal: figures.originalTotal,
   });
   expectKeys(detail.delivery, staffDeliveryKeys, 'delivery');
   expectSame(detail.delivery, {
@@ -559,6 +588,7 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   }
 
   expectAssignments(detail, transitions);
+  expectRevisions(detail, stored, revised);
 
   expect(Number.isInteger(detail.version) && detail.version >= 0, 'version is a non-negative integer').toBe(true);
   const cancelledWithoutRejection = statuses.includes('CANCELLED') && rejections.length === 0 ? 1 : 0;
@@ -567,11 +597,53 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   // shares that transition's instant and adds none.
   const standalone = detail.assignments.filter((entry) => !transitions.some((transition) => transition.at === entry.at)).length;
   const derived = statuses.filter((status) => counted.includes(status)).length + detail.reviews.length
-    + cancelledWithoutRejection + standalone;
+    + cancelledWithoutRejection + standalone + detail.revisions.length;
   expect(detail.version, expected.version === undefined ? 'version counts the changes' : 'version is orders.version')
     .toBe(expected.version ?? derived);
   expectNoForbiddenKeys(body);
   return detail;
+}
+
+/**
+ * Ticket 39 (plan 4.2): `revision` is `1 + revisions` (1..21); `revisions` oldest first with exact keys, the numbers
+ * 2.. in order, a UTC instant not before the placement, an actor that is null or a username, a stored note, and
+ * `changes` sorted by line (1..50, each line once, `to < from`). The chain leads from the placed quantities to the
+ * current `quantities`, and no revision leaves every line at 0. Pure; messages name the field.
+ */
+function expectRevisions(detail: StaffOrderDetail, stored: StoredOrder, revised: { revisions: number; quantities: number[] }): void {
+  expect(Array.isArray(detail.revisions), 'revisions is an array').toBe(true);
+  expect(detail.revisions.length, 'the number of revisions').toBe(revised.revisions);
+  expect(detail.revisions.length <= maxRevisions, 'at most 20 revisions').toBe(true);
+  expect(detail.revision, 'revision is one more than the revisions').toBe(revised.revisions + 1);
+  const current = stored.lines.map((line) => line.quantity);
+  let previousAt = Date.parse(detail.placedAt);
+  for (const [index, entry] of detail.revisions.entries()) {
+    expectKeys(entry, revisionEntryKeys, `revision ${index}`);
+    expect(entry.revision, `revision ${index} number`).toBe(index + 2);
+    expectInstant(entry.at, `revision ${index} at`);
+    expect(Date.parse(entry.at) >= previousAt, `revision ${index} is not before the previous change`).toBe(true);
+    previousAt = Date.parse(entry.at);
+    expect(entry.actor === null || (typeof entry.actor === 'string' && entry.actor.length > 0), `revision ${index} actor`)
+      .toBe(true);
+    expect(isStoredText(entry.note), `revision ${index} note is 1-500 characters`).toBe(true);
+    expect(Array.isArray(entry.changes) && entry.changes.length >= 1 && entry.changes.length <= 50,
+      `revision ${index} has 1-50 changes`).toBe(true);
+    for (const [position, change] of entry.changes.entries()) {
+      expectKeys(change, revisionChangeKeys, `revision ${index} change ${position}`);
+      expect(Number.isInteger(change.line) && change.line >= 1 && change.line <= stored.lines.length,
+        `revision ${index} change ${position} names a line of the Order`).toBe(true);
+      if (position > 0) {
+        expect(change.line > entry.changes[position - 1].line, `revision ${index} change ${position} is sorted by line`).toBe(true);
+      }
+      expect(current[change.line - 1] === change.from, `revision ${index} change ${position} starts from the current quantity`)
+        .toBe(true);
+      expect(Number.isInteger(change.to) && change.to >= 0 && change.to < change.from,
+        `revision ${index} change ${position} lowers the quantity`).toBe(true);
+      current[change.line - 1] = change.to;
+    }
+    expect(current.some((quantity) => quantity > 0), `revision ${index} leaves a line`).toBe(true);
+  }
+  expect(current, 'the revisions lead to the current quantities').toEqual(revised.quantities);
 }
 
 /**

@@ -39,18 +39,19 @@ class OrderHistoryViewsTest {
         var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "PLACED", null, "COD",
                 "2026-12-06T09:15:30.123456Z", List.of(),
                 OrderHistoryViews.Summary.of(new BigDecimal("189"), BigDecimal.ZERO, new BigDecimal("17.25"),
-                        new BigDecimal("206.25")),
+                        new BigDecimal("206.25"), new BigDecimal("233.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka"),
                 OrderHistoryViews.CustomerPayment.NONE)
-                .withLines(List.of(OrderHistoryViews.OrderLine.of("Napa Extra 500", "Strip of 10 tablets", 2,
+                .withLines(List.of(OrderHistoryViews.OrderLine.of("Napa Extra 500", "Strip of 10 tablets", 2, 3,
                         new BigDecimal("27.00"), new BigDecimal("54.00"))))
                 .withCancellation(CancellationRules.Option.SELF_SERVICE);
         assertThat(JSON.writeValueAsString(detail)).isEqualTo("{\"id\":\"3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c\","
                 + "\"trackingNumber\":\"MW-7K3Q-92XD\",\"status\":\"PLACED\",\"cancellation\":\"SELF_SERVICE\","
                 + "\"paymentMethod\":\"COD\","
                 + "\"placedAt\":\"2026-12-06T09:15:30.123456Z\",\"lines\":[{\"name\":\"Napa Extra 500\","
-                + "\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,\"unitPrice\":\"27.00\",\"lineTotal\":\"54.00\"}],"
-                + "\"summary\":{\"items\":\"189.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\",\"total\":\"206.25\"},"
+                + "\"saleUnit\":\"Strip of 10 tablets\",\"quantity\":2,\"originalQuantity\":3,\"unitPrice\":\"27.00\","
+                + "\"lineTotal\":\"54.00\"}],\"summary\":{\"items\":\"189.00\",\"saving\":\"0.00\","
+                + "\"deliveryFee\":\"17.25\",\"total\":\"206.25\",\"originalTotal\":\"233.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01712345678\","
                 + "\"addressLine\":\"House 12, Road 5\",\"city\":\"Dhaka\"},"
                 + "\"payment\":{\"paid\":null,\"canRequestRefund\":false,\"refund\":null}}");
@@ -101,13 +102,28 @@ class OrderHistoryViewsTest {
                 .isEqualTo("CustomerPayment[canRequestRefund=true]").doesNotContain("316", "Not eligible");
     }
 
+    // Ticket 39 U-B7 (D13): the customer sees the current and original quantities and totals, no note or actor
+    @Test
+    void aRevisedLineAndSummaryCarryTheOriginalFiguresAndNothingMore() {
+        var line = JSON.valueToTree(OrderHistoryViews.OrderLine.of("Napa", "Strip", 0, 3, new BigDecimal("27.00"),
+                BigDecimal.ZERO));
+        assertThat(line.propertyNames()).containsExactly("name", "saleUnit", "quantity", "originalQuantity",
+                "unitPrice", "lineTotal");
+        assertThat(line.get("lineTotal").asString()).isEqualTo("0.00");
+        var summary = JSON.valueToTree(OrderHistoryViews.Summary.of(new BigDecimal("54"), BigDecimal.ZERO,
+                new BigDecimal("17.25"), new BigDecimal("71.25"), new BigDecimal("98.25")));
+        assertThat(summary.propertyNames()).containsExactly("items", "saving", "deliveryFee", "total", "originalTotal");
+        assertThat(summary.get("originalTotal").asString()).isEqualTo("98.25");
+    }
+
     // Ticket 38 U-B7
     @Test
     void theGuestViewCarriesTheCancellationOptionAfterTheStatus() {
         for (CancellationRules.Option option : CancellationRules.Option.values()) {
             var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "CONFIRMED", null, "COD",
                     "2026-12-06T09:15:30.123456Z", List.of(),
-                    OrderHistoryViews.Summary.of(BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE),
+                    OrderHistoryViews.Summary.of(BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE,
+                            BigDecimal.ONE),
                     new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12, Road 5", "Dhaka"),
                     OrderHistoryViews.CustomerPayment.NONE).withCancellation(option);
             var tracked = JSON.valueToTree(OrderHistoryViews.TrackedOrder.of(detail));

@@ -102,7 +102,7 @@ describe('Mark ready for delivery (Ticket 40 U-F3)', () => {
     const { view, requests } = await mount(server(confirmed, () => Response.json({})));
     expect(requiredElement(card(view)!, 'h2').textContent).toBe('Delivery person');
     expect(card(view)!.textContent).toContain('Not assigned');
-    expect(pageButtons(view)).toEqual(['Mark ready for delivery', 'Cancel order']);
+    expect(pageButtons(view)).toEqual(['Mark ready for delivery', 'Reduce or remove', 'Cancel order']);
     expect(button(view.querySelector('.page-head')!, 'Mark ready for delivery').className).toBe('btn btn-primary');
     // The card sits after the products and before the closed disclosures.
     expect(card(view)!.previousElementSibling?.getAttribute('aria-label')).toBe('Products');
@@ -161,7 +161,7 @@ describe('Mark ready for delivery (Ticket 40 U-F3)', () => {
     expect(requiredElement(view, '.page-head .chip').className).toBe('chip chip-brand');
     expect(requiredElement(view, '.page-head .chip').textContent).toBe('Ready for delivery');
     expect(card(view)!.textContent).toContain('rider.one');
-    expect(pageButtons(view)).toEqual(['Cancel order', 'Change delivery person']);
+    expect(pageButtons(view)).toEqual(['Reduce or remove', 'Cancel order', 'Change delivery person']);
     expect(history(view)).toEqual(['Placed · 6 Dec 2026, 3:15 pm', 'Confirmed · 6 Dec 2026, 4:00 pm · mod.one',
       `Ready for delivery · 6 Dec 2026, 4:30 pm · ${adminUser.username} (to rider.one)`]);
   });

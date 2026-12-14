@@ -566,11 +566,23 @@ Changeset `038-cancel-policy` (appended last, after Ticket 42's `042-cod-collect
 
 ## Ticket 35 refund requests
 
-Changeset `035-refund-requests` (appended last, after Ticket 38's `038-cancel-policy`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+Changeset `035-refund-requests` (appended after Ticket 38's `038-cancel-policy`; Ticket 39's `039-order-revisions` follows it); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
 
 - New table `refund_requests`: one row per request, `source` `CUSTOMER` or `COLLECTION_EXCESS`, `state` `PENDING_REVIEW`, `APPROVED`, `REJECTED` or `WITHDRAWN`, the requested amount and customer reason, the Order version it was opened at, and the decision columns (approved amount, reason, decider `ON DELETE SET NULL`, time and later version), tied together by `ck_refund_requests_customer` and `ck_refund_requests_decision`. Rows are never deleted.
 - Indexes: `uk_refund_requests_open (order_id) WHERE state IN ('PENDING_REVIEW','APPROVED')` (one open request per Order, the backstop for concurrent submits), `ix_refund_requests_order (order_id, order_version)` (detail order), `ix_refund_requests_pending (requested_at, order_id) WHERE state = 'PENDING_REVIEW'` (Refunds tab).
-- `outbox_events` gains `refund_request_id` (nullable FK), set exactly for the three `REFUND_*` types (`ck_outbox_events_refund`); `ck_outbox_events_type` lists eleven types (038's `ORDER_CANCELLED` kept); `uk_outbox_events_order` excludes the refund types (so `ORDER_CANCELLED` stays one per Order) and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of each type per request.
+- `outbox_events` gains `refund_request_id` (nullable FK), set exactly for the three `REFUND_*` types (`ck_outbox_events_refund`); `ck_outbox_events_type` lists eleven types (038's `ORDER_CANCELLED` kept; Ticket 39 then adds `ORDER_REVISED`, twelve); `uk_outbox_events_order` excludes the refund types (so `ORDER_CANCELLED` stays one per Order) and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of each type per request.
 - Backfill: one pending excess request for each active collection above its Order's original total. Rollback is a forward fix.
 
 Every writer holds the Order row lock `FOR UPDATE` and bumps `orders.version`; refund rows are read in later statements (`READ_COMMITTED`). Completed refunds (R) are 0 until Ticket 36.
+
+## Ticket 39 order revisions
+
+Changeset `039-order-revisions` (appended last, after `035-refund-requests`) records support-agreed Product removals and quantity reductions as an append-only ledger; the stored placement (`order_lines`, `orders` money columns, `original_total`) is never rewritten.
+
+- `orders.revision_number INTEGER NOT NULL DEFAULT 1` (`ck_orders_revision_number`, 1 to 21): 1 is as placed, so an Order holds at most 20 revisions. A material revision (a change to a placement-snapshot `require_validation` line) also raises `orders.contents_revision`, so earlier approvals no longer count and review is pending again.
+- `order_revisions`: UUID primary key; Order FK; `revision_number` 2 to 21 (`uk_order_revisions_number`); `order_version` (`uk_order_revisions_version`), the Order version the revision produced; `items_total`, `saving_total`, `delivery_fee`, `total` (checks `total = items_total + delivery_fee`); `note` 1 to 500 characters; nullable `actor_user_id` (`SET NULL`), `occurred_at`, `request_id`.
+- `order_revision_lines`: primary key `(order_id, revision_number, line_number)`; the full snapshot of the revision with `previous_quantity`, `quantity` (0 to 99) and `line_total` (`quantity x unit_price`); foreign keys to its revision and to the stored line.
+- The current figures of an Order are the `order_revisions` row whose number equals `orders.revision_number` and its `order_revision_lines`, read through `COALESCE` against the stored columns; a never-revised Order has neither.
+- `ck_outbox_events_type` admits `ORDER_REVISED` beside Ticket 35's three `REFUND_*` types (twelve in all); `uk_outbox_events_order` is recreated as a partial index excluding `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED`, the three `REFUND_*` types and `ORDER_REVISED`, so every revision may write its own notice and the refund `uk_outbox_events_refund` index is untouched.
+- Refund arithmetic after a revision: the collection excess and a refund's cap are measured against the revised payable (`COALESCE(order_revisions.total, orders.original_total)`), not `original_total`; Ticket 35's backfill of excess requests ran before any revision existed, so it is unaffected.
+- Lock order: the revision takes the Order row `FOR UPDATE` first, then reads the inputs in a later statement; the delivery lock and the collection lock take the same row.

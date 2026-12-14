@@ -236,3 +236,10 @@ describe('guest password email requests (Ticket 32)', () => {
     expect(projectPasswordEmailResult([], commandId)).toBeUndefined();
   });
 });
+
+describe('Placement summary (Ticket 39 D18)', () => {
+  it('keeps the four money keys: a placement answer never carries originalTotal into the summary', () => {
+    const answer = { order: { ...order, summary: { ...order.summary, originalTotal: '206.25' } }, replayed: false };
+    expect(projectPlacedOrder(answer, { guest: false, status: 201 })?.order.summary).toEqual(order.summary);
+  });
+});

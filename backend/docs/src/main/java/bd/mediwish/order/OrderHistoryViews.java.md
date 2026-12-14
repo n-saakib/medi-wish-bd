@@ -19,6 +19,8 @@ Money is `setScale(2, UNNECESSARY).toPlainString()` (`money`); `placedAt` is `In
 
 Ticket 38 (plan 4.3, D3): `OrderDetail` and `TrackedOrder` gain `cancellation` right after `status` (`SELF_SERVICE`, `SUPPORT` or `NONE`), filled by `withCancellation(option)` from the current cutoff; `withLines` keeps it. No `version` is exposed (D5). The new `Locked(status, version)` record carries what the cancel lock read.
 
+Ticket 39: `OrderLine` gains `originalQuantity` (after `quantity`) and `Summary` gains `originalTotal` (last); `OrderLine.of` takes the original quantity and `Summary.of` the original total. Customer and guest views carry no note, actor or revision list.
+
 Ticket 35 (A6):
 
 - `OrderDetail` and `TrackedOrder` end with `payment` (`CustomerPayment`); `OrderDetail.withPayment`.

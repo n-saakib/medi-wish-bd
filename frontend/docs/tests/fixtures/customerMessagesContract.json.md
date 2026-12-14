@@ -8,6 +8,11 @@ The Ticket 52 contract examples after Ticket 41 (implementation plan 4.2, T1): t
 
 The `events` list gains `ORDER_CANCELLED`, as the backend contract file does.
 
+
+## Ticket 39
+
+`events` gains `ORDER_REVISED` and `bounds.maxItems` is 437, as the backend contract file says.
+
 ## Ticket 35
 
-`events` lists the three refund event types after Ticket 38's `ORDER_CANCELLED` (eleven events).
+`events` lists the three refund event types after Ticket 38's `ORDER_CANCELLED` (eleven events); merged with Ticket 39 (2026-12-14) `ORDER_REVISED` sits between them, twelve events, and `bounds.maxItems` stays 437.

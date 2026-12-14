@@ -14,7 +14,15 @@ export { isOrderStatus, type OrderStatus };
 export type CancellationOption = 'SELF_SERVICE' | 'SUPPORT' | 'NONE';
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
-export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
+/**
+ * One Order line (Ticket 39): `quantity` is the current quantity, 0 for a line removed with the customer's agreement, and
+ * `originalQuantity` the placed one.
+ */
+export type OrderLine = {
+  name: string; saleUnit: string; quantity: number; originalQuantity: number; unitPrice: string; lineTotal: string;
+};
+/** The Order's money (Ticket 39): the current figures, and `originalTotal` the total as placed. */
+export type RevisedSummary = OrderSummary & { originalTotal: string };
 /** The customer's view of a refund request (Ticket 35 A6): `REQUESTED` while staff have not decided it. */
 export type CustomerRefundState = 'REQUESTED' | 'APPROVED' | 'REJECTED';
 /**
@@ -30,7 +38,7 @@ export type CustomerRefund = {
 export type CustomerPayment = { paid: string | null; canRequestRefund: boolean; refund: CustomerRefund | null };
 export type OrderDetail = {
   id: string; trackingNumber: string; status: OrderStatus; cancellation: CancellationOption; paymentMethod: 'COD';
-  placedAt: string; lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress; payment: CustomerPayment;
+  placedAt: string; lines: OrderLine[]; summary: RevisedSummary; delivery: CheckoutAddress; payment: CustomerPayment;
 };
 /** A guest's tracked Order (Ticket 30 plan D11): Ticket 33's detail without the internal `id`. */
 export type TrackedOrder = Omit<OrderDetail, 'id'>;
@@ -107,11 +115,41 @@ export function projectOrderPage(body: unknown): OrderPage | undefined {
   return { items, page: body.page, size: body.size, totalItems: body.totalItems };
 }
 
+/** Whole minor units (paisa) of a 2-decimal money string; BigInt, so no money passes through floating point. */
+export function moneyMinor(money: string): bigint {
+  const [whole, fraction = ''] = money.split('.');
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+
+/**
+ * Whether a line's figures fit a revision (Ticket 39 D5): the quantity is 0 to the placed quantity (1 to 99), and a
+ * removed line totals `0.00`. Pure.
+ */
+export function revisedQuantityFits(quantity: unknown, originalQuantity: unknown, lineTotal: unknown): boolean {
+  return isCount(originalQuantity, 1) && originalQuantity <= 99 && isCount(quantity) && quantity <= originalQuantity
+    && (quantity > 0 || lineTotal === '0.00');
+}
+
 function projectLine(line: unknown): OrderLine | undefined {
-  if (!keys(line, ['name', 'saleUnit', 'quantity', 'unitPrice', 'lineTotal']) || !boundedText(line.name, 160)
-    || !boundedText(line.saleUnit, 80) || !isCount(line.quantity, 1) || line.quantity > 99 || !isMoney(line.unitPrice)
+  if (!keys(line, ['name', 'saleUnit', 'quantity', 'originalQuantity', 'unitPrice', 'lineTotal'])
+    || !boundedText(line.name, 160) || !boundedText(line.saleUnit, 80)
+    || !revisedQuantityFits(line.quantity, line.originalQuantity, line.lineTotal) || !isMoney(line.unitPrice)
     || !isMoney(line.lineTotal)) return undefined;
-  return { name: line.name, saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal };
+  return {
+    name: line.name, saleUnit: line.saleUnit, quantity: line.quantity as number, originalQuantity: line.originalQuantity as number,
+    unitPrice: line.unitPrice, lineTotal: line.lineTotal,
+  };
+}
+
+/**
+ * The Order's money of the customer, guest and staff views (Ticket 39 C14): exactly the four figures of the placement
+ * answer plus `originalTotal`, the total as placed, which the current `total` never exceeds; otherwise undefined.
+ */
+export function projectRevisedSummary(value: unknown): RevisedSummary | undefined {
+  if (!keys(value, ['items', 'saving', 'deliveryFee', 'total', 'originalTotal']) || !isMoney(value.originalTotal)) return undefined;
+  const summary = projectSummary(value);
+  return summary && moneyMinor(summary.total) <= moneyMinor(value.originalTotal)
+    ? { ...summary, originalTotal: value.originalTotal } : undefined;
 }
 
 /** An Order's own delivery snapshot: exact keys, safe bounded text and an 11-digit mobile; otherwise undefined. */
@@ -172,10 +210,10 @@ function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
   if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status)
     || (body.cancellation !== 'SELF_SERVICE' && body.cancellation !== 'SUPPORT' && body.cancellation !== 'NONE')
-    || !cancellationFits(body.status, body.cancellation) || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
-    || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total'])) return undefined;
+    || !cancellationFits(body.status, body.cancellation) || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines)
+    || body.lines.length < 1 || body.lines.length > 50) return undefined;
   const lines = body.lines.map(projectLine);
-  const summary = projectSummary(body.summary);
+  const summary = projectRevisedSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
   const payment = projectCustomerPayment(body.payment);
   if (lines.some((line) => !line) || !summary || !delivery || !payment) return undefined;

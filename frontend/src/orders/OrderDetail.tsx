@@ -114,6 +114,8 @@ export function OrderSnapshot({ order, focusHeading = false, action, notices, he
   const taka = (amount: string) => formatTaka(amount, currency);
   const placed = formatDateTime(order.placedAt);
   const { delivery } = order;
+  // Ticket 39 D14: "Total to pay" and "Originally" appear only once a revision has lowered the total.
+  const revised = order.summary.total !== order.summary.originalTotal;
   const chip = <span className={orderStatusChipClass(order.status)}>{t(`status.${order.status}`)}</span>;
   return <>
     <div className="row-between">
@@ -127,17 +129,23 @@ export function OrderSnapshot({ order, focusHeading = false, action, notices, he
     <OrderProgress status={order.status} />
     <section className="card" aria-label={t('productsLabel')}>
       <div className="card-body">
-        {order.lines.map((line, index) => <div key={index} className="line-item no-thumb">
+        {order.lines.map((line, index) => <div key={index}
+          className={line.quantity === 0 ? 'line-item no-thumb is-removed' : 'line-item no-thumb'}>
           <div>
-            <strong>{line.name}</strong>
-            <div className="meta">{t('lineMeta', { saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: taka(line.unitPrice) })}</div>
+            <strong className="name">{line.name}</strong>
+            {line.quantity === 0 ? <div className="meta">{t('lines.removed')}</div> : <>
+              <div className="meta">{t('lineMeta', { saleUnit: line.saleUnit, quantity: line.quantity, unitPrice: taka(line.unitPrice) })}</div>
+              {line.quantity < line.originalQuantity
+                && <div className="meta">{t('lines.reduced', { original: line.originalQuantity })}</div>}
+            </>}
           </div>
           <div className="right"><strong>{taka(line.lineTotal)}</strong></div>
         </div>)}
       </div>
       <div className="card-foot totals">
         <div><span>{t('delivery')}</span><span>{taka(order.summary.deliveryFee)}</span></div>
-        <div className="grand"><span>{t('total')}</span><span>{taka(order.summary.total)}</span></div>
+        <div className="grand"><span>{revised ? t('totalToPay') : t('total')}</span><span>{taka(order.summary.total)}</span></div>
+        {revised && <div className="muted"><span>{t('originally', { total: taka(order.summary.originalTotal) })}</span></div>}
         {order.payment.paid !== null && <div><span>{t('paid')}</span><span>{taka(order.payment.paid)}</span></div>}
       </div>
     </section>

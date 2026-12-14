@@ -18,7 +18,7 @@ const customerWith = (payment: unknown) => ({ ...customer, payment });
 /** The Delivered staff detail of Ticket 42's fixture, repriced to the 1,040.00 of the A6 and A7 examples. */
 const staffWith = (payment: unknown) => ({
   ...codContract.staffDetailDelivered, payment,
-  summary: { items: '1022.75', saving: '0.00', deliveryFee: '17.25', total: '1040.00' },
+  summary: { items: '1022.75', saving: '0.00', deliveryFee: '17.25', total: '1040.00', originalTotal: '1040.00' },
 });
 const { customerPayments: paid, staffPayments: staff } = contract;
 

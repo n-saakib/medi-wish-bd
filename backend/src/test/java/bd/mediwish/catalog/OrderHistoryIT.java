@@ -144,7 +144,7 @@ class OrderHistoryIT {
         var detail = detail(checkout.detail(customer, id));
         assertThat(detail).containsEntry("id", id).containsEntry("trackingNumber", tracking)
                 .containsEntry("status", "PLACED").containsEntry("paymentMethod", "COD")
-                .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", answer.get("summary"))
+                .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", withOriginalTotal(answer.get("summary")))
                 .containsEntry("delivery", address);
         assertThat(detail.get("placedAt")).isEqualTo(stored(tracking).get("placedAt"));
         assertThat(items(detail, "lines")).isEqualTo(api.database().query("SELECT l.name, l.sale_unit, l.quantity, "
@@ -154,6 +154,7 @@ class OrderHistoryIT {
                     stored.put("name", row.getString(1));
                     stored.put("saleUnit", row.getString(2));
                     stored.put("quantity", row.getInt(3));
+                    stored.put("originalQuantity", row.getInt(3));
                     stored.put("unitPrice", row.getString(4));
                     stored.put("lineTotal", row.getString(5));
                     return stored;
@@ -294,6 +295,13 @@ class OrderHistoryIT {
     }
 
     /** A {@code 200} detail: exactly the contract keys at every level. */
+    /** Ticket 39: the placement answer's four-key summary; an unrevised Order's detail adds its original total. */
+    private static Map<String, Object> withOriginalTotal(Object placed) {
+        var summary = new LinkedHashMap<>(object(placed));
+        summary.put("originalTotal", summary.get("total"));
+        return summary;
+    }
+
     static Map<String, Object> detail(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("detail status").isEqualTo(200);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
@@ -302,8 +310,10 @@ class OrderHistoryIT {
         assertThat(body.keySet()).containsExactly("id", "trackingNumber", "status", "cancellation", "paymentMethod",
                 "placedAt", "lines", "summary", "delivery", "payment");
         for (var line : items(body, "lines"))
-            assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");
-        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
+            assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "originalQuantity", "unitPrice",
+                    "lineTotal");
+        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total",
+                "originalTotal");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         customerPayment(body.get("payment"));

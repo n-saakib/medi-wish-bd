@@ -28,4 +28,6 @@ Ticket 37 amends the E14 boundary: `MESSAGE_FACTS` also reads `order_reviews`, o
 
 The Ticket 53 `BACKLOG` count ignores `followed_up_at`, so following up does not clear `NOTIFICATIONS_EXHAUSTED` (business follow-up and service alerting stay separate).
 
+Ticket 39: `MESSAGE_FACTS` left-joins the latest `order_revisions` row (`rev.revision_number = o.revision_number`); the `total` fact is `original_total` for `ORDER_PLACED` and `COALESCE(rev.total, original_total)` for every other event, so a pickup or retry asks for the revised cash to collect. The statement count is unchanged.
+
 Ticket 35: `MESSAGE_FACTS` left-joins `refund_requests` on `outbox_events.refund_request_id`; the reason column reads the refund `decision_reason` for `REFUND_REJECTED`, and `approved_amount` maps to `OrderMessage.refundAmount`. No new statement.

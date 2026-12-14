@@ -10,6 +10,11 @@ Unit tests of [`src/lib/customerMessages.ts`](../src/lib/customerMessages.ts.md)
 
 Knows eight event types, the new `ORDER_CANCELLED` label and its follow-up.
 
+
+## Ticket 39
+
+Knows nine event types and the `ORDER_REVISED` label; the item bound is 437 (397 plus 2 channels for 20 revisions).
+
 ## Ticket 35
 
-The contract list is now eleven event types (Ticket 38's `ORDER_CANCELLED`, then the refund events), and a test pins the three refund labels ("Refund requested", "Refund approved", "Refund not approved").
+The contract list is now eleven event types (Ticket 38's `ORDER_CANCELLED`, then the refund events), and a test pins the three refund labels ("Refund requested", "Refund approved", "Refund not approved"). Merged with Ticket 39 (2026-12-14) the contract list is twelve event types: `ORDER_REVISED` follows `ORDER_CANCELLED`, then the three refund events.

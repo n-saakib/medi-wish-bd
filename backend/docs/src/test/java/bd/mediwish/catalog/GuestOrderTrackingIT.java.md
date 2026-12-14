@@ -8,4 +8,8 @@ Ticket 37 (cross-30-37): a rejected guest Order tracks as `CANCELLED`, with no r
 
 Ticket 38: the `tracked` key list gains `cancellation` after `status` (the guest's cancellation option; no `version`).
 
+Ticket 39: the exact line keys gain `originalQuantity` and the summary keys `originalTotal`.
+
+Ticket 39: the stored-lines comparison adds `originalQuantity` (equal to `quantity` for an unrevised Order) and the tracked summary is compared with the placement answer plus `originalTotal`.
+
 Ticket 35 (W21): `tracked` expects `payment` after `delivery`, checked by `OrderHistoryIT.customerPayment`.

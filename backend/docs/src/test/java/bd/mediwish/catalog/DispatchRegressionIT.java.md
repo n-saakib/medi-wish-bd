@@ -11,3 +11,5 @@ Ticket 40 IT-40-04 (tags `integration`, `regression`; R1; K5, K6, K7; AC2, AC3):
 - **e, f Closure-requested or promoted assignee.** Pickup is `404`; the assignee is shown ineligible; reassignment works.
 
 **g No cutoff value opens the gate (Ticket 38 IT-38-04g, K16; @cross-38-40).** `noCutoffValueOpensTheDispatchGate` uses the catalog-flag fixture: for each of the three cancellation cutoffs set through the Admin route, `pickupAllowed` stays false and pickup `409` with nothing written; the default `READY_FOR_DELIVERY` is asserted first and restored in `finally`; approval of the current revision then lets pickup succeed.
+
+Ticket 39 IT-39-04g (`@cross-39-40`, test first): `revisionRegatesReadyOrder` revises a flagged line of a Ready approved Order; the delivery item shows `pickupAllowed: false`, the pickup at the current version is `409`, nothing is written and `dispatched_contents_revision` stays unset; after re-approval at the then-current version the same assignee picks it up and the dispatched revision is the new contents revision.

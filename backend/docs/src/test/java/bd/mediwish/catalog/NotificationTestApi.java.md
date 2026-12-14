@@ -33,4 +33,6 @@ Ticket 52 additions:
 - **Seeds and time.** `seedTarget` (guarded `SeedTarget` per state and outcome; terminal service-class outcomes default `updated_at` to two hours back, outside Ticket 53's window) and `seedOutcome` on exactly the `SENT` delivery; `setUpdatedAt`; `Window(before, after)` microsecond bounds; `applicationNow()` from the injected `Clock`.
 - **Ticket 38.** `drain()`'s open-work check also counts unfanned `ORDER_CANCELLED` events.
 
+Ticket 39 (tests first): `openWork()` counts `ORDER_REVISED` among the event types that hold open work.
+
 Ticket 35 (W21): `openWork()` waits on every event type, listed from `NotificationEventType.values()` through [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md) instead of a hard-coded list, so the refund types are drained too.

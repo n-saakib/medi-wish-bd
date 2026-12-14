@@ -165,12 +165,12 @@ class RefundServiceTest {
     private OrderHistoryViews.OrderDetail detail() {
         return new OrderHistoryViews.OrderDetail(order, "MW-7K3Q-92XD", "DELIVERED", null, "COD",
                 "2026-12-08T09:41:12.123456Z", List.of(), new OrderHistoryViews.Summary("24.00", "0.00", "17.25",
-                "41.25"), new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1", "Dhaka"),
+                "41.25", "41.25"), new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1", "Dhaka"),
                 OrderHistoryViews.CustomerPayment.NONE);
     }
 
     private static List<OrderHistoryViews.OrderLine> lines() {
-        return List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2, new BigDecimal("12.00"),
+        return List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2, 2, new BigDecimal("12.00"),
                 new BigDecimal("24.00")));
     }
 

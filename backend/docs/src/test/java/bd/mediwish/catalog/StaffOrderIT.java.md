@@ -27,4 +27,6 @@ Ticket 38 (D17): history entries are keyed exactly `status`, `at`, `actor`, `not
 
 Ticket 38 implementation fixes (2026-12-13): the expected `PLACED` entry carries `byCustomer: false`, and the shared detail check accepts a note on a `CANCELLED` entry (a staff cancellation's reason), since `ManualReviewTestApi.detail` reads cancelled Orders through it.
 
+Ticket 39: the exact detail keys gain `revision` and `revisions`, the line keys `line`, `originalQuantity` and `originalLineTotal`, the summary `originalTotal`; the placement answer's four-key summary is compared with `originalTotal` added (equal to `total` for an unrevised Order), and the stored lines are compared with current equal to original.
+
 Ticket 35 (W21, test-first): the detail key check and `notCollected(total)` cover the twelve A7 payment keys (`refunded`, `openRefund` and `refundable` `"0.00"`, `minApproval` null, `ownOrder` false, `refunds` empty for staff who did not place the Order); `notCollected` is a `LinkedHashMap`. Until the Ticket 35 implementation lands, this IT and every IT that reuses `StaffOrderIT.detail` fail at that check.
