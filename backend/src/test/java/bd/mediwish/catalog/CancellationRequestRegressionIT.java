@@ -31,8 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * unchanged. The backend R1 fingerprint ({@code CancellationRequestTestApi.r1Fingerprint}) is taken after every Order
  * is built and compared across each command; only {@code orders.version} and the request and note rows may change.
  * Delivered and Returned are reached only by an outcome command (D8). Release 1 is cash on delivery: a Returned parcel
- * was never collected, so no refund obligation exists (implementation plan 2.1). Written test-first: red until the
- * Ticket 43 implementation lands.
+ * was never collected, so no refund obligation exists (implementation plan 2.1). Written test-first.
  */
 @Tag("integration")
 @Tag("regression")

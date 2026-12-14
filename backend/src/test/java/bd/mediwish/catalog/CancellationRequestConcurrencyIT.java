@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link ConcurrentDiscountIT#awaitBlocked}, so each row forces both orderings. Exactly one winner per race, the loser
  * {@code 409 STALE_UPDATE}, never {@code 403} or {@code 500} except for the injected failures; one record per accepted
  * command, a request or note writes no status row or outbox row, a Returned from Out writes one {@code ORDER_RETURNED}.
- * Written test-first: red until Ticket 43 lands.
+ * Written test-first.
  */
 @Tag("integration")
 @DisplayName("IT-43-06 cancellation request races and recovery (@cross-26-43, @cross-41-43)")

@@ -647,14 +647,14 @@ class StaffOrderServiceTest {
             assertThatThrownBy(() -> service.recordCancellationRequest(id, request, actor))
                     .as(status + " second request").isInstanceOf(StaleUpdateException.class);
         }
+        verify(orders, never()).insertCancellationRequest(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).bumpVersion(any());
         when(orders.lockForReview(id)).thenReturn(Optional.empty());
         clearInvocations(orders);
         assertThatThrownBy(() -> service.recordCancellationRequest(id, request, actor))
                 .isInstanceOf(OrderNotFoundException.class);
         verify(orders).lockForReview(id);
         verifyNoMoreInteractions(orders);
-        verify(orders, never()).insertCancellationRequest(any(), any(), any(), any(), anyLong(), any(), any(), any());
-        verify(orders, never()).bumpVersion(any());
     }
 
     // Ticket 43 U-B4 (D19): one note row and the bump at the request's open state; the state read follows the lock.
@@ -702,14 +702,14 @@ class StaffOrderServiceTest {
             assertThatThrownBy(() -> service.addCoordinationNote(id, note, actor)).as(status)
                     .isInstanceOf(StaleUpdateException.class);
         }
+        verify(orders, never()).insertCancellationNote(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).bumpVersion(any());
         when(orders.lockForReview(id)).thenReturn(Optional.empty());
         clearInvocations(orders);
         assertThatThrownBy(() -> service.addCoordinationNote(id, note, actor))
                 .isInstanceOf(OrderNotFoundException.class);
         verify(orders).lockForReview(id);
         verifyNoMoreInteractions(orders);
-        verify(orders, never()).insertCancellationNote(any(), any(), any(), anyLong(), any(), any(), any());
-        verify(orders, never()).bumpVersion(any());
     }
 
     // Ticket 43 U-B4 (D10): the notes are one more statement, only for an Order that has a request.

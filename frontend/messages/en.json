@@ -1058,6 +1058,7 @@
       "recorded": "Cancellation request recorded.",
       "wentThrough": "Your request record went through.",
       "checkInput": "Check the reason and note and try again.",
+      "noteCheckInput": "Check the note and try again.",
       "cardTitle": "Cancellation request",
       "open": "Then record what actually happened: delivered or returned.",
       "openFailed": "Then arrange a retry or record the return.",

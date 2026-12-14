@@ -120,7 +120,8 @@ export function CancellationRequestCard({ order, request, username, locked, onSt
         .some((entry) => entry.actor === username && entry.note === note));
   };
 
-  return <section className={open ? 'alert alert-warn request-card' : 'card card-pad request-card'} aria-labelledby={`${id}-title`}>
+  return <>
+  <section className={open ? 'alert alert-warn request-card' : 'card card-pad request-card'} aria-labelledby={`${id}-title`}>
     {open && <Icon name="alert" />}
     <div className="stack-s">
       <h2 id={`${id}-title`} className="mb-0">{c('cardTitle')}</h2>
@@ -141,9 +142,11 @@ export function CancellationRequestCard({ order, request, username, locked, onSt
           {c('addNote')}</button>
       </div>}
     </div>
-    {adding && <RequestDialog kind="note" returnFocus={returnFocus} send={send}
-      onClose={(outcome) => { setAdding(false); if (outcome) onOutcome(outcome); }} />}
-  </section>;
+  </section>
+  {/* Outside the card: the dialog must not inherit the alert's font size or `p` rules. */}
+  {adding && <RequestDialog kind="note" returnFocus={returnFocus} send={send}
+    onClose={(outcome) => { setAdding(false); if (outcome) onOutcome(outcome); }} />}
+  </>;
 }
 
 /**
@@ -243,7 +246,7 @@ function RequestDialog({ kind, returnFocus, send, onClose }: {
         {touched && noteError && <p id={noteErrorId} role="alert" className="field-error mb-0">
           {t(`noteInvalid.${noteError}`)}</p>}
       </div>
-      {refused && <p role="alert" className="field-error mb-0">{t('checkInput')}</p>}
+      {refused && <p role="alert" className="field-error mb-0">{t(request ? 'checkInput' : 'noteCheckInput')}</p>}
       <div className="profile-actions">
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>{t('back')}</button>
         <button type="submit" className="btn btn-primary" disabled={!canSave} aria-busy={busy || undefined}>

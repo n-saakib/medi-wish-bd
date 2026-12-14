@@ -30,7 +30,9 @@ Helpers: [`cancellationRequestSupport.ts`](tests/browser/cancellationRequestSupp
 - Single worker: the fingerprints include global table counts, so cases assume no other test writes those tables meanwhile.
 - Existing specs that read the widened helpers (`queueItemKeys`, `staffDetailKeys`, `deliveryItemKeys`, `cancellationOptionsFor`) go red until the backend and frontend land (plan section 12, C18). The frontend implementation widened `fakeApi.ts` and the Ticket 41 and 42 contract fixtures (2026-12-14).
 
-## Expected red until the feature lands
+## Expected red before the feature landed (historical)
+
+These statements held for the test-first commit and no longer describe the tree; the 34 copy keys now exist (35 with `noteCheckInput`, added in code review round 2).
 
 - Every browser spec and N-43-01 half 2 fail at their first positive control (no **Record cancellation request**, the new routes answer `404`); N-43-01 half 1 fails until the route answers `401`.
 - `cancellationRequestSupport.test.ts`: "finds every messages/en.json key" fails with `MISSING_MESSAGE` for the 34 Ticket 43 keys until they exist.
@@ -42,7 +44,7 @@ From `frontend/`: `npx tsc --noEmit`, `npx eslint tests --max-warnings 0`, `TEST
 
 ## Verification
 
-Written test-first on 2026-12-14 (worktree on `7e024fef` plus uncommitted changes). `npx tsc --noEmit` and `npx eslint tests --max-warnings 0` are clean. The seven focused unit files above: 175 tests, 174 pass; the one failure is the copy-key check, expected red (34 missing keys). `npx playwright test --list --grep @t43` lists 30 tests in 6 files. Not run: the Playwright specs and N-43-01 (they need the packaged jar, PostgreSQL and a built frontend, and the feature does not exist yet; environment, not a test failure).
+Written test-first on 2026-12-14 (worktree on `7e024fef` plus uncommitted changes); the red state it recorded (one failing copy-key check, 34 missing keys) ended when the frontend landed. The final verified record (commands, results, counts, date and revision of `npx tsc --noEmit`, `npx eslint`, the unit project and the Playwright specs) is written when Ticket 43 closes; until then no result is claimed for the committed revision. Playwright specs and N-43-01 need the packaged jar, PostgreSQL and a built frontend: not run here (environment, not a test failure).
 
 ## Frontend implementation (2026-12-14)
 

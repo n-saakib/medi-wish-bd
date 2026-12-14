@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Order's version, its request and note rows and everything a Ticket 37 to 42 command may write are read back) and is
  * paired with an accepted command. Each test builds its own Orders and actors, so a test never depends on another.
  * Release 1 is COD only: no refund or fee obligation exists, so I1's "inspect resulting review obligations" asserts that
- * none was created (implementation plan 2.1). Written test-first: red until Ticket 43 lands.
+ * none was created (implementation plan 2.1). Written test-first.
  */
 @Tag("integration")
 @Tag("contract")

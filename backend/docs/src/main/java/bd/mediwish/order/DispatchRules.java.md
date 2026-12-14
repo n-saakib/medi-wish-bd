@@ -16,7 +16,7 @@ Ticket 41 (D6, D7, D23) adds `FAILED_DELIVERY`, `DELIVERED`, `RETURNED` and the 
 
 - `outcome(isAssignee, actorEligible, status, version, expected)`: visibility first (assignee, eligible, status in the assigned set) else `NOT_FOUND`; then version and status `OUT_FOR_DELIVERY` else `STALE`.
 - `staffFailed(status, version, expected)`: `OK` only for an Out Order at the expected version (OD3).
-- `fromFailed(status, version, expected)`: retry and returned; `OK` only for a Failed Order at the expected version.
+- `fromFailed(status, version, expected)`: retry only (Ticket 43: `returned` has its own rule); `OK` only for a Failed Order at the expected version.
 
 The assignee's (staff failed) and target's (retry) eligibility is not a rule parameter: `StaffOrderService` reads that `users` row only after the rule passes, so a stale request never waits on it, and refuses an eligible assignee or an ineligible target there (deviation from plan C3's four-parameter signatures, implementation review round 1).
 

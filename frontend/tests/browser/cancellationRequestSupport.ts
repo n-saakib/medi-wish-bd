@@ -81,7 +81,7 @@ export const cancellationRequestCopyKeys = {
     'cancellationRequest.outcome.DELIVERED', 'cancellationRequest.outcome.RETURNED', 'cancellationRequest.coordinationTitle',
     'cancellationRequest.addNote', 'cancellationRequest.noteTitle', 'cancellationRequest.coordinationNoteLabel',
     'cancellationRequest.coordinationNotePlaceholder', 'cancellationRequest.saveNote', 'cancellationRequest.noteAdded',
-    'cancellationRequest.noteWentThrough', 'chip.cancelRequested', 'stale',
+    'cancellationRequest.noteWentThrough', 'cancellationRequest.noteCheckInput', 'chip.cancelRequested', 'stale',
   ],
   delivery: ['cancelRequested', 'cancelRequestedWarning', 'status.OUT_FOR_DELIVERY', 'changed', 'alreadyUpdated'],
   orders: ['cancel.requested'],

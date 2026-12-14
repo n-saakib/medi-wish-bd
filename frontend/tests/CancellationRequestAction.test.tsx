@@ -43,7 +43,7 @@ const requested = (actor: string | null = adminUser.username, notes: ReturnType<
 type Answer = (path: string, init: RequestInit) => Response | Promise<Response>;
 
 /** Mounts the staff detail; `read` serves each detail GET (the first one included), `send` the two commands. */
-async function mount(read: () => Response, send: () => Response | Promise<Response> = () => Response.json(requested())) {
+async function mount(read: () => Response | Promise<Response>, send: () => Response | Promise<Response> = () => Response.json(requested())) {
   params.orderId = open.id;
   const requests: { path: string; method: string; body?: string }[] = [];
   const answer: Answer = (path) => (path.endsWith('/cancellation-request') || path.endsWith('/notes') ? send() : read());
@@ -312,9 +312,25 @@ describe('Cancellation request card and coordination notes (Ticket 43 U-F2, U-F3
     await click(button(card(view)!, 'Add coordination note')!);
     await type(field(view), 'Hold it');
     await click(button(openDialog(view), 'Save note')!);
-    expect(requiredElement(openDialog(view), 'p[role="alert"]').textContent).toBe('Check the reason and note and try again.');
+    expect(requiredElement(openDialog(view), 'p[role="alert"]').textContent).toBe('Check the note and try again.');
     expect(document.activeElement).toBe(field(view));
     expect(commands(requests)).toHaveLength(1);
+  });
+
+  it('hides the note and return buttons while a Try again reload is in flight', async () => {
+    let reads = 0;
+    const held = deferred<Response>();
+    const { view } = await mount(() => ++reads === 2 ? held.promise : Response.json(requested()), () => apiErrorResponse(403, 'FORBIDDEN'));
+    await click(button(card(view)!, 'Add coordination note')!);
+    await type(field(view), 'Hold it');
+    await click(button(openDialog(view), 'Save note')!);
+    await click(button(view, 'Try again')!);
+    expect(button(view, 'Add coordination note')).toBeUndefined();
+    expect(button(head(view), 'Record return')).toBeUndefined();
+    await act(async () => held.resolve(Response.json(requested())));
+    await settle();
+    expect(button(view, 'Add coordination note')).toBeDefined();
+    expect(button(head(view), 'Record return')).toBeDefined();
   });
 
   // A lost answer, and a 409, are judged on the notes added since the card was shown, not on an identical earlier note.
