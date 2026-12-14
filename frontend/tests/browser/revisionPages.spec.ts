@@ -292,7 +292,7 @@ test.describe('E2E-39-03 a material change to a flagged Order needs review again
         });
 
         await test.step('positive control: lowering only pack keeps APPROVED and D1 can pick it up', async () => {
-          await openDispatchDetail(a.page, control);
+          await openDispatchDetail(a.page, control, { review: 'APPROVED' });
           const answer = await reviseInPage(a.page, { [products.pack.name]: 1 }, syntheticAgreementNote(), 2);
           await expectStaffDetailResponse(answer, storedOrderOf(control.trackingNumber), { id: control.orderId,
             version: orderVersion(control.trackingNumber), review: 'APPROVED', revised: { revisions: 1, quantities: [2, 1] } });
