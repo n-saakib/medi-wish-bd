@@ -90,3 +90,7 @@ The UI builds to these assumptions: the dialogs are native `<dialog>`s with the 
 | `npx tsc --noEmit`, `npx eslint src tests` | clean |
 | Unit project (131 files) | 3907 passed, after adding `payment.refunded` to the customer contract fixture |
 | `npx playwright test --grep "@t43\|@t36"` (Chrome, Edge; port shift 430) | 48 passed, 10 skipped, 0 failed |
+
+### Post-merge sanity on `dev`, 2026-12-14, `980b5585`
+
+Main checkout, jar packaged there, default ports 18115/3115: E2E-43-20 2 passed (Chrome, Edge), N-43-01 2 passed, `npm run probe` liveness and readiness up.
