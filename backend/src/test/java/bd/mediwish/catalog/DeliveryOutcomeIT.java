@@ -336,7 +336,7 @@ class DeliveryOutcomeIT {
         var listed = review.queueItem(moderator, "?status=" + FAILED, id);
         assertThat(listed).as("in the Failed filter").isNotNull();
         assertThat(listed.keySet()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
-                "review", "paymentMethod", "total");
+                "cancellationRequested", "review", "paymentMethod", "total");
         assertThat(listed).containsEntry("status", FAILED);
         outcomes.retried(moderator, id, d1);
         assertThat(review.findInQueue(moderator, "?status=" + FAILED, id)).as("gone after retry").isNull();

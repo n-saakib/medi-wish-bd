@@ -15,3 +15,5 @@ Ticket 38 IT helper (plan section 5), wrapping `DeliveryOutcomeTestApi`. Written
 Ticket 39: the exact staff detail keys gain `revision` and `revisions`; the customer line keys gain `originalQuantity` and the summary keys `originalTotal`.
 
 Merge with Ticket 38 (2026-12-13): `ACCOUNT_KEYS` (and so `TRACKED_KEYS`) end with Ticket 35's `payment`; the customer shape check expects a cancelled Order's payment to be unpaid with no refund action or request.
+
+Ticket 43 (test-first): the staff detail key set now has `cancellationRequest` between `assignments` and `guestAccess`; the constant `REQUESTED` is new and the customer and guest shape check accepts `cancellation = "REQUESTED"` only with status `OUT_FOR_DELIVERY` or `FAILED_DELIVERY`.

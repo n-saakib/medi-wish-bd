@@ -321,7 +321,8 @@ describe('Ticket 38: cancellation in the Customer projection', () => {
 
   it('admits only the options of the status under some cutoff and the exact option when asked', () => {
     expect(customerOrderStatuses.map((status) => cancellationOptionsFor(status))).toEqual([['SELF_SERVICE'],
-      ['SELF_SERVICE', 'SUPPORT'], ['SELF_SERVICE', 'SUPPORT'], ['SUPPORT'], ['SUPPORT'], ['NONE'], ['NONE'], ['NONE']]);
+      ['SELF_SERVICE', 'SUPPORT'], ['SELF_SERVICE', 'SUPPORT'], ['SUPPORT', 'REQUESTED'], ['SUPPORT', 'REQUESTED'], ['NONE'],
+      ['NONE'], ['NONE']]);
     expect(expectOrderDetail(detail(), stored, { ...placed, cancellation: 'SELF_SERVICE' }).cancellation).toBe('SELF_SERVICE');
     const confirmed = { ...stored, status: 'CONFIRMED' };
     expect(expectOrderDetail(detail({ status: 'CONFIRMED', cancellation: 'SUPPORT' }), confirmed, placed).cancellation)

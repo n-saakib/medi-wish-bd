@@ -1,0 +1,550 @@
+{
+  "staffDetailOpen": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "version": 11,
+    "revision": 1,
+    "orderType": "ACCOUNT",
+    "status": "OUT_FOR_DELIVERY",
+    "review": "NOT_REQUIRED",
+    "payment": {
+      "method": "COD",
+      "state": "NOT_COLLECTED",
+      "payable": "316.00",
+      "collected": "0.00",
+      "excess": "0.00",
+      "collections": [],
+      "refunded": "0.00",
+      "openRefund": "0.00",
+      "refundable": "0.00",
+      "minApproval": null,
+      "ownOrder": false,
+      "refunds": []
+    },
+    "placedAt": "2026-12-09T04:42:10.123456Z",
+    "lines": [
+      {
+        "line": 1,
+        "name": "Amoxil-D 500",
+        "genericName": "Amoxicillin",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2,
+        "originalQuantity": 2,
+        "unitPrice": "149.00",
+        "lineTotal": "298.00",
+        "originalLineTotal": "298.00",
+        "requiresReview": false
+      }
+    ],
+    "summary": {
+      "items": "298.00",
+      "saving": "0.00",
+      "deliveryFee": "18.00",
+      "total": "316.00",
+      "originalTotal": "316.00"
+    },
+    "delivery": {
+      "recipientName": "Selina Rahman",
+      "mobile": "01711111111",
+      "addressLine": "12 College Road",
+      "city": "Narayanganj"
+    },
+    "history": [
+      {
+        "status": "PLACED",
+        "at": "2026-12-09T04:42:10.123456Z",
+        "actor": null,
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "CONFIRMED",
+        "at": "2026-12-09T05:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "READY_FOR_DELIVERY",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T06:00:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "FAILED_DELIVERY",
+        "at": "2026-12-10T08:15:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": "Nobody home, phone off.",
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T09:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      }
+    ],
+    "revisions": [],
+    "reviews": [],
+    "deliveryPerson": {
+      "username": "dp.rafiq",
+      "eligible": true
+    },
+    "assignments": [
+      {
+        "deliveryPerson": "dp.rafiq",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m"
+      }
+    ],
+    "cancellationRequest": {
+      "reason": "CUSTOMER_REQUEST",
+      "note": "Customer phoned the store to stop the parcel.",
+      "at": "2026-12-10T09:30:00.000001Z",
+      "actor": "moderator.m",
+      "outcome": null,
+      "notes": [
+        {
+          "note": "Called the delivery person; the parcel was already at the door.",
+          "at": "2026-12-10T09:40:00.000001Z",
+          "actor": "moderator.m"
+        }
+      ]
+    },
+    "guestAccess": null
+  },
+  "staffDetailDelivered": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "version": 12,
+    "revision": 1,
+    "orderType": "ACCOUNT",
+    "status": "DELIVERED",
+    "review": "NOT_REQUIRED",
+    "payment": {
+      "method": "COD",
+      "state": "NOT_COLLECTED",
+      "payable": "316.00",
+      "collected": "0.00",
+      "excess": "0.00",
+      "collections": [],
+      "refunded": "0.00",
+      "openRefund": "0.00",
+      "refundable": "0.00",
+      "minApproval": null,
+      "ownOrder": false,
+      "refunds": []
+    },
+    "placedAt": "2026-12-09T04:42:10.123456Z",
+    "lines": [
+      {
+        "line": 1,
+        "name": "Amoxil-D 500",
+        "genericName": "Amoxicillin",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2,
+        "originalQuantity": 2,
+        "unitPrice": "149.00",
+        "lineTotal": "298.00",
+        "originalLineTotal": "298.00",
+        "requiresReview": false
+      }
+    ],
+    "summary": {
+      "items": "298.00",
+      "saving": "0.00",
+      "deliveryFee": "18.00",
+      "total": "316.00",
+      "originalTotal": "316.00"
+    },
+    "delivery": {
+      "recipientName": "Selina Rahman",
+      "mobile": "01711111111",
+      "addressLine": "12 College Road",
+      "city": "Narayanganj"
+    },
+    "history": [
+      {
+        "status": "PLACED",
+        "at": "2026-12-09T04:42:10.123456Z",
+        "actor": null,
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "CONFIRMED",
+        "at": "2026-12-09T05:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "READY_FOR_DELIVERY",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T06:00:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "FAILED_DELIVERY",
+        "at": "2026-12-10T08:15:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": "Nobody home, phone off.",
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T09:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "DELIVERED",
+        "at": "2026-12-10T09:45:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": null,
+        "byCustomer": false
+      }
+    ],
+    "revisions": [],
+    "reviews": [],
+    "deliveryPerson": {
+      "username": "dp.rafiq",
+      "eligible": true
+    },
+    "assignments": [
+      {
+        "deliveryPerson": "dp.rafiq",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m"
+      }
+    ],
+    "cancellationRequest": {
+      "reason": "CUSTOMER_REQUEST",
+      "note": "Customer phoned the store to stop the parcel.",
+      "at": "2026-12-10T09:30:00.000001Z",
+      "actor": "moderator.m",
+      "outcome": "DELIVERED",
+      "notes": [
+        {
+          "note": "Called the delivery person; the parcel was already at the door.",
+          "at": "2026-12-10T09:40:00.000001Z",
+          "actor": "moderator.m"
+        }
+      ]
+    },
+    "guestAccess": null
+  },
+  "staffDetailReturned": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "version": 12,
+    "revision": 1,
+    "orderType": "ACCOUNT",
+    "status": "RETURNED",
+    "review": "NOT_REQUIRED",
+    "payment": {
+      "method": "COD",
+      "state": "NOT_COLLECTED",
+      "payable": "316.00",
+      "collected": "0.00",
+      "excess": "0.00",
+      "collections": [],
+      "refunded": "0.00",
+      "openRefund": "0.00",
+      "refundable": "0.00",
+      "minApproval": null,
+      "ownOrder": false,
+      "refunds": []
+    },
+    "placedAt": "2026-12-09T04:42:10.123456Z",
+    "lines": [
+      {
+        "line": 1,
+        "name": "Amoxil-D 500",
+        "genericName": "Amoxicillin",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2,
+        "originalQuantity": 2,
+        "unitPrice": "149.00",
+        "lineTotal": "298.00",
+        "originalLineTotal": "298.00",
+        "requiresReview": false
+      }
+    ],
+    "summary": {
+      "items": "298.00",
+      "saving": "0.00",
+      "deliveryFee": "18.00",
+      "total": "316.00",
+      "originalTotal": "316.00"
+    },
+    "delivery": {
+      "recipientName": "Selina Rahman",
+      "mobile": "01711111111",
+      "addressLine": "12 College Road",
+      "city": "Narayanganj"
+    },
+    "history": [
+      {
+        "status": "PLACED",
+        "at": "2026-12-09T04:42:10.123456Z",
+        "actor": null,
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "CONFIRMED",
+        "at": "2026-12-09T05:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "READY_FOR_DELIVERY",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T06:00:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "FAILED_DELIVERY",
+        "at": "2026-12-10T08:15:00.000001Z",
+        "actor": "dp.rafiq",
+        "note": "Nobody home, phone off.",
+        "byCustomer": false
+      },
+      {
+        "status": "OUT_FOR_DELIVERY",
+        "at": "2026-12-10T09:00:00.000001Z",
+        "actor": "moderator.m",
+        "note": null,
+        "byCustomer": false
+      },
+      {
+        "status": "RETURNED",
+        "at": "2026-12-10T09:50:00.000001Z",
+        "actor": "admin.a",
+        "note": null,
+        "byCustomer": false
+      }
+    ],
+    "revisions": [],
+    "reviews": [],
+    "deliveryPerson": {
+      "username": "dp.rafiq",
+      "eligible": true
+    },
+    "assignments": [
+      {
+        "deliveryPerson": "dp.rafiq",
+        "at": "2026-12-10T05:30:00.000001Z",
+        "actor": "moderator.m"
+      }
+    ],
+    "cancellationRequest": {
+      "reason": "CUSTOMER_REQUEST",
+      "note": "Customer phoned the store to stop the parcel.",
+      "at": "2026-12-10T09:30:00.000001Z",
+      "actor": "moderator.m",
+      "outcome": "RETURNED",
+      "notes": [
+        {
+          "note": "Called the delivery person; the parcel was already at the door.",
+          "at": "2026-12-10T09:40:00.000001Z",
+          "actor": "moderator.m"
+        }
+      ]
+    },
+    "guestAccess": null
+  },
+  "queueItemOpen": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "placedAt": "2026-12-09T04:42:10.123456Z",
+    "orderType": "ACCOUNT",
+    "status": "OUT_FOR_DELIVERY",
+    "cancellationRequested": true,
+    "review": "NOT_REQUIRED",
+    "paymentMethod": "COD",
+    "total": "316.00"
+  },
+  "queueItemClosed": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "placedAt": "2026-12-09T04:42:10.123456Z",
+    "orderType": "ACCOUNT",
+    "status": "DELIVERED",
+    "cancellationRequested": false,
+    "review": "NOT_REQUIRED",
+    "paymentMethod": "COD",
+    "total": "316.00"
+  },
+  "deliveryItemRequested": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "version": 11,
+    "status": "OUT_FOR_DELIVERY",
+    "pickupAllowed": false,
+    "recipientName": "Selina Rahman",
+    "mobile": "01711111111",
+    "addressLine": "12 College Road",
+    "city": "Narayanganj",
+    "lines": [
+      {
+        "name": "Amoxil-D 500",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2
+      }
+    ],
+    "cashToCollect": "316.00",
+    "previousAttempt": {
+      "at": "2026-12-10T08:15:00.000001Z",
+      "note": "Nobody home, phone off."
+    },
+    "cancellationRequested": true
+  },
+  "deliveryItemPlain": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "version": 9,
+    "status": "OUT_FOR_DELIVERY",
+    "pickupAllowed": false,
+    "recipientName": "Selina Rahman",
+    "mobile": "01711111111",
+    "addressLine": "12 College Road",
+    "city": "Narayanganj",
+    "lines": [
+      {
+        "name": "Amoxil-D 500",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2
+      }
+    ],
+    "cashToCollect": "316.00",
+    "previousAttempt": {
+      "at": "2026-12-10T08:15:00.000001Z",
+      "note": "Nobody home, phone off."
+    },
+    "cancellationRequested": false
+  },
+  "deliveredAnswer": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a11",
+    "trackingNumber": "MW-3N7A-82KD",
+    "version": 12,
+    "status": "DELIVERED",
+    "pickupAllowed": false,
+    "recipientName": "Selina Rahman",
+    "mobile": "01711111111",
+    "addressLine": "12 College Road",
+    "city": "Narayanganj",
+    "lines": [
+      {
+        "name": "Amoxil-D 500",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2
+      }
+    ],
+    "cashToCollect": "316.00",
+    "previousAttempt": null,
+    "cancellationRequested": false
+  },
+  "failedAnswer": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a11",
+    "trackingNumber": "MW-3N7A-82KD",
+    "version": 12,
+    "status": "FAILED_DELIVERY",
+    "pickupAllowed": false,
+    "recipientName": "Selina Rahman",
+    "mobile": "01711111111",
+    "addressLine": "12 College Road",
+    "city": "Narayanganj",
+    "lines": [
+      {
+        "name": "Amoxil-D 500",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2
+      }
+    ],
+    "cashToCollect": "316.00",
+    "previousAttempt": {
+      "at": "2026-12-10T08:15:00.000001Z",
+      "note": "Nobody home, phone off."
+    },
+    "cancellationRequested": false
+  },
+  "customerDetailRequested": {
+    "id": "3f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10",
+    "trackingNumber": "MW-3N7A-81KC",
+    "status": "OUT_FOR_DELIVERY",
+    "cancellation": "REQUESTED",
+    "paymentMethod": "COD",
+    "placedAt": "2026-12-09T04:42:10.123Z",
+    "lines": [
+      {
+        "name": "Amoxil-D 500",
+        "saleUnit": "Strip of 10 capsules",
+        "quantity": 2,
+        "originalQuantity": 2,
+        "unitPrice": "149.00",
+        "lineTotal": "298.00"
+      }
+    ],
+    "summary": {
+      "items": "298.00",
+      "saving": "0.00",
+      "deliveryFee": "18.00",
+      "total": "316.00",
+      "originalTotal": "316.00"
+    },
+    "delivery": {
+      "recipientName": "Selina Rahman",
+      "mobile": "01711111111",
+      "addressLine": "12 College Road",
+      "city": "Narayanganj"
+    },
+    "payment": {
+      "paid": null,
+      "canRequestRefund": false,
+      "refund": null
+    }
+  },
+  "commandBodies": {
+    "request": {
+      "version": 9,
+      "reason": "CUSTOMER_REQUEST",
+      "note": "Customer phoned the store to stop the parcel."
+    },
+    "note": {
+      "version": 10,
+      "note": "Called the delivery person; the parcel was already at the door."
+    },
+    "returned": {
+      "version": 11
+    }
+  }
+}

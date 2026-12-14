@@ -33,11 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 34 IT-34-04 (R1): the staff projection carries no customer profile and is the same for Admin and Moderator
  * (C3); only Moderator and Admin reach the three routes, and a demoted Moderator's session ends (C10); the new routes
- * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly nineteen routes:
+ * widen no other Moderator access (C11); the {@code /api/staff/orders} handler inventory is exactly twenty-one routes:
  * Ticket 26's status read, Ticket 34's three, Ticket 45's guest-password command, Ticket 37's approve and reject, Ticket
  * 40's ready and assignment, Ticket 41's retry, returned and failed, Ticket 52's customer-message read and follow-up
- * and Ticket 42's collection record and void, Ticket 38's staff cancel, Ticket 39's revision and Ticket 35's refund
- * review, plus Ticket 40's delivery-people read and two delivery routes and Ticket 41's two delivery outcomes (V3),
+ * and Ticket 42's collection record and void, Ticket 38's staff cancel, Ticket 39's revision, Ticket 35's refund
+ * review and Ticket 43's cancellation request and coordination note, plus Ticket 40's delivery-people read and two delivery routes and Ticket 41's two delivery outcomes (V3),
  * with the customer and guest Order routes exactly the known reads plus Ticket 38's two cancel routes and Ticket 35's
  * two refund-request routes (no customer or guest revision route); reads and confirms leave no Order data in the log
  * (4.6).
@@ -169,9 +169,11 @@ class StaffOrderAccessIT {
     // and its follow-up; no resend), Ticket 42 (collection record and void; no collection edit and no delivery-person
     // collection route), Ticket 38 (the staff cancel), Ticket 39 (the staff revision; no customer or guest revision
     // route, @cross-34-39), Ticket 35 (the staff refund review and the two customer refund requests; no staff-created
-    // request, no withdraw, no refund list and no delivery-person refund route)
+    // request, no withdraw, no refund list and no delivery-person refund route), Ticket 43 (the staff cancellation
+    // request and its coordination note; no customer, guest or delivery-person route, no edit, withdraw or delete,
+    // @cross-08-43)
     @Test
-    void theStaffOrderRoutesAreExactlyTheNineteenKnownOnes() {
+    void theStaffOrderRoutesAreExactlyTheTwentyOneKnownOnes() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -189,7 +191,9 @@ class StaffOrderAccessIT {
                 "POST " + STAFF_ORDERS + "/{orderId}/customer-messages/follow-up",
                 "POST " + STAFF_ORDERS + "/{orderId}/collection", "POST " + STAFF_ORDERS + "/{orderId}/collection/void",
                 "POST " + STAFF_ORDERS + "/{orderId}/cancel", "POST " + STAFF_ORDERS + "/{orderId}/revise",
-                "POST " + STAFF_ORDERS + "/{orderId}/refund/review");
+                "POST " + STAFF_ORDERS + "/{orderId}/refund/review",
+                "POST " + STAFF_ORDERS + "/{orderId}/cancellation-request",
+                "POST " + STAFF_ORDERS + "/{orderId}/cancellation-request/notes");
         Set<String> customer = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())

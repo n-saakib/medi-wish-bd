@@ -7,3 +7,5 @@ Ticket 41 IT-41-04 (tags `integration`, `regression`; R1, AC4): a Delivered keep
 Ticket 42 (W17): delivering or returning writes no `cod_collections` row, and the money tables are exactly `cod_collections`.
 
 Ticket 35 (W21): the money tables are exactly `cod_collections` and `refund_requests`, and Returned writes no `refund_requests` row.
+
+Ticket 43 (IT-43-10, `@cross-41-43`): `staffReturnOnOutLeavesTheDeliveryList` records a request on an Out Order, returns it as staff, and checks that D1's Out list no longer holds it (a control Out Order stays listed with `cancellationRequested` `false`), that the assignee's Delivered is `409 STALE_UPDATE` at the stale and the current version with nothing written, that the status is `RETURNED` and that no `cod_collections` row exists.

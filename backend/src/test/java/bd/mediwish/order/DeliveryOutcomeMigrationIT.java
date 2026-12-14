@@ -24,7 +24,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Ticket 41 IT-41-08 (AC6): changeset {@code 041-delivery-outcomes} on an empty schema with a no-op rerun; as an
  * upgrade from {@code 040-dispatch} over Orders in every earlier status with status, assignment and outbox rows, every
  * row unchanged and {@code note} null; every widened or new constraint probed by name: the three statuses, the
- * assignee and dispatched-snapshot rules for them, exactly the ten transitions, the note rule and length, the outbox
+ * assignee and dispatched-snapshot rules for them, exactly the ten transitions (eleven after Ticket 43's changeset
+ * {@code 043-cancellation-requests} widens the check by {@code OUT_FOR_DELIVERY} to {@code RETURNED}, now accepted),
+ * the note rule and length, the outbox
  * types, the partial {@code uk_outbox_events_order}, {@code ix_outbox_events_order}, and the unchanged
  * {@code ix_orders_delivery_person} predicate.
  */
@@ -127,19 +129,20 @@ class DeliveryOutcomeMigrationIT {
             failure(db, () -> db.update("UPDATE orders SET dispatched_contents_revision = 1, dispatched_at = now() "
                     + "WHERE id = " + confirmed), "23514", "ck_orders_dispatch");
 
-            // Exactly Ticket 40's six transitions plus the four of Ticket 41.
+            // Exactly Ticket 40's six transitions plus the four of Ticket 41 and Ticket 43's OUT to RETURNED.
             String order = dispatched(db, person, "OUT_FOR_DELIVERY");
             long version = 10;
             for (String[] pair : new String[][]{{"PLACED", "CONFIRMED"}, {"PLACED", "CANCELLED"},
                     {"CONFIRMED", "CANCELLED"}, {"READY_FOR_DELIVERY", "CANCELLED"},
                     {"CONFIRMED", "READY_FOR_DELIVERY"}, {"READY_FOR_DELIVERY", "OUT_FOR_DELIVERY"},
                     {"OUT_FOR_DELIVERY", "DELIVERED"}, {"OUT_FOR_DELIVERY", "FAILED_DELIVERY"},
-                    {"FAILED_DELIVERY", "OUT_FOR_DELIVERY"}, {"FAILED_DELIVERY", "RETURNED"}}) {
+                    {"FAILED_DELIVERY", "OUT_FOR_DELIVERY"}, {"FAILED_DELIVERY", "RETURNED"},
+                    {"OUT_FOR_DELIVERY", "RETURNED"}}) {
                 insertChange(db, order, version++, pair[0], pair[1], note(pair[1]));
             }
             for (String[] pair : new String[][]{{"DELIVERED", "OUT_FOR_DELIVERY"}, {"DELIVERED", "FAILED_DELIVERY"},
                     {"DELIVERED", "RETURNED"}, {"RETURNED", "OUT_FOR_DELIVERY"}, {"RETURNED", "DELIVERED"},
-                    {"FAILED_DELIVERY", "DELIVERED"}, {"OUT_FOR_DELIVERY", "RETURNED"},
+                    {"FAILED_DELIVERY", "DELIVERED"},
                     {"READY_FOR_DELIVERY", "DELIVERED"}, {"OUT_FOR_DELIVERY", "CANCELLED"},
                     {"FAILED_DELIVERY", "CANCELLED"}}) {
                 long v = version++;

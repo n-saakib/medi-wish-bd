@@ -28,3 +28,7 @@ Ticket 39 (written test-first on 2026-12-13): `revisedFigures` and `RevisedFigur
 `orderDetailKeys` gains `payment`, which `trackedOrderKeys` inherits.
 
 `detailUi(page).chip` is the Order's status chip beside the h1 (`.row-between:has(h1) .chip`, which also finds it inside Ticket 38's chip-and-action row), so the refund block's chip never makes the strict status check match two chips; the check stays strict, so a missing or duplicated status chip still fails.
+
+## Ticket 43
+
+Written test-first on 2026-12-14 ([`ticket-43-e2e.md`](../../ticket-43-e2e.md)). `cancellationOptions` gains `REQUESTED`; `cancellationOptionsFor` answers `['SUPPORT','REQUESTED']` for Out and Failed (the page shows one of them, by whether a request is open).

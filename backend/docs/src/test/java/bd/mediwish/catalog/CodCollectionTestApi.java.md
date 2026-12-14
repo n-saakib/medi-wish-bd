@@ -11,3 +11,5 @@ Ticket 39: `DETAIL_KEYS` gains `revision` and `revisions`.
 Ticket 35 (W21, test-first): `PAYMENT_KEYS` gains the A7 keys `refunded`, `openRefund`, `refundable`, `minApproval`, `ownOrder` and `refunds` after `collections`, so `expectPayment` and `detail` require them; their values are checked by `RefundTestApi`. Until the Ticket 35 implementation lands, the Ticket 42 ITs and every IT that builds through these helpers fail at this key check.
 
 Ticket 35 (W21): `written(orderId)` also carries the Order's `refund_requests` rows (prefixed `refund_requests|`), since a record above the total opens an excess request.
+
+Ticket 43 (test-first): `DETAIL_KEYS` now has `cancellationRequest` before `guestAccess`.

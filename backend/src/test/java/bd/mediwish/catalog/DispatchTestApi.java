@@ -31,15 +31,19 @@ final class DispatchTestApi {
     static final String DELIVERY_ORDERS = "/api/delivery/orders";
     static final String READY = "READY_FOR_DELIVERY";
     static final String OUT = "OUT_FOR_DELIVERY";
-    /** D14: the exact delivery item keys, in contract order; Ticket 41 D13 appends {@code previousAttempt}. */
+    /**
+     * D14: the exact delivery item keys, in contract order; Ticket 41 D13 appends {@code previousAttempt} and Ticket 43
+     * D11 {@code cancellationRequested} (true only while the Order is Out with a Cancellation Request).
+     */
     static final List<String> ITEM_KEYS = List.of("id", "trackingNumber", "version", "status", "pickupAllowed",
-            "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect", "previousAttempt");
+            "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect", "previousAttempt",
+            "cancellationRequested");
     static final List<String> LINE_KEYS = List.of("name", "saleUnit", "quantity");
     /** Keys a delivery answer never carries at any depth: customer profile, prices, review, history, other assignee. */
     static final Set<String> FORBIDDEN_KEYS = Set.of("customerId", "customerUserId", "userId", "username", "email",
             "addresses", "savedAddresses", "unitPrice", "lineTotal", "sellingPrice", "mrp", "genericName", "summary",
             "payment", "review", "reviews", "reason", "decision", "history", "actor", "deliveryPerson", "assignments",
-            "guestAccess", "requiresReview");
+            "guestAccess", "requiresReview", "cancellationRequest", "notes");
 
     /** The kind of Order {@link #readyOrder} builds: plain, flagged with review pending, flagged and approved. */
     enum Kind { PLAIN, FLAGGED, APPROVED }
@@ -238,6 +242,8 @@ final class DispatchTestApi {
         assertThat(item.get("pickupAllowed")).isInstanceOf(Boolean.class);
         if (OUT.equals(item.get("status"))) assertThat(item.get("pickupAllowed")).isEqualTo(false);
         assertThat((String) item.get("cashToCollect")).matches("[0-9]+\\.[0-9]{2}");
+        assertThat(item.get("cancellationRequested")).isInstanceOf(Boolean.class);
+        if (READY.equals(item.get("status"))) assertThat(item.get("cancellationRequested")).isEqualTo(false);
         assertThat(items(item, "lines")).isNotEmpty().allSatisfy(line -> {
             assertThat(line.keySet()).containsExactlyElementsOf(LINE_KEYS);
             assertThat(line.get("quantity")).isInstanceOf(Integer.class);

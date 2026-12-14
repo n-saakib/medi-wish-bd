@@ -7,3 +7,5 @@ Ticket 35 IT helper (test-first): builds refund fixtures through HTTP and SQL on
 Ticket 35 (W21): `written(orderId)` returns `CodCollectionTestApi.written`, which now carries the `refund_requests` rows, so they are not listed twice.
 
 Merge with Ticket 38 (2026-12-13): `ACCOUNT_DETAIL_KEYS` gains `cancellation` after `status`, and `TRACKED_KEYS` is that list without `id`.
+
+Ticket 43 (test-first): `STAFF_DETAIL_KEYS` now has `cancellationRequest` before `guestAccess`.

@@ -10,3 +10,5 @@ Ticket 41 shared IT helper (e2e plan section 5), through the real HTTP API and P
 - **Reads:** `outcomeItem(response)` and `expectOutcomeItem(item)` (Ticket 40's item check with the outcome statuses and `previousAttempt` exactly `{at, note}` or `null`); `statusEvents`/`statusNotes` (status rows with actor, note, version, request id); `dispatchedSnapshot`; `events(orderId, type)`; `catalogFingerprint` (catalog rows plus any stock-bearing table); `written` (Ticket 40's).
 
 Notes are compared by equality or length only and are never printed.
+
+Ticket 43 (test-first): `expectOutcomeItem` requires `cancellationRequested` to be `false` whenever the status is not `OUT_FOR_DELIVERY`.

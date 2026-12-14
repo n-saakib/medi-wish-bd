@@ -55,6 +55,8 @@ final class CancellationTestApi {
     static final List<String> STATUSES = List.of(PLACED, CONFIRMED, READY, OUT, FAILED, DELIVERED, RETURNED, CANCELLED);
     static final String SELF_SERVICE = "SELF_SERVICE";
     static final String SUPPORT = "SUPPORT";
+    /** Ticket 43 D9: an open Cancellation Request (Out or Failed with a request) replaces {@code SUPPORT}. */
+    static final String REQUESTED = "REQUESTED";
     static final String NONE = "NONE";
     static final String REASON = "Customer called; duplicate order.";
     /**
@@ -246,7 +248,8 @@ final class CancellationTestApi {
     private static Map<String, Object> customerShape(Map<String, Object> body) {
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
         assertThat(body.get("status")).isIn(STATUSES.toArray());
-        assertThat(body.get("cancellation")).isIn(SELF_SERVICE, SUPPORT, NONE);
+        assertThat(body.get("cancellation")).isIn(SELF_SERVICE, SUPPORT, REQUESTED, NONE);
+        if (REQUESTED.equals(body.get("cancellation"))) assertThat(body.get("status")).isIn(OUT, FAILED);
         if (List.of(DELIVERED, RETURNED, CANCELLED).contains(body.get("status"))) {
             assertThat(body.get("cancellation")).isEqualTo(NONE);
         }
@@ -280,7 +283,7 @@ final class CancellationTestApi {
         var body = json(response);
         assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "revision",
                 "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
-                "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
+                "revisions", "reviews", "deliveryPerson", "assignments", "cancellationRequest", "guestAccess");
         for (var entry : items(body, "history")) {
             assertThat(entry.keySet()).containsExactlyElementsOf(HISTORY_KEYS);
             assertThat(entry.get("byCustomer")).isInstanceOf(Boolean.class);

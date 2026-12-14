@@ -428,7 +428,10 @@ class StaffOrderIT {
         return entry;
     }
 
-    /** A {@code 200} queue page: exactly the contract keys, each item exactly its eight keys. */
+    /**
+     * A {@code 200} queue page: exactly the contract keys, each item exactly its nine keys (Ticket 43 D10 adds
+     * {@code cancellationRequested} after {@code status}).
+     */
     static Map<String, Object> queue(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("queue status").isEqualTo(200);
         assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
@@ -437,7 +440,8 @@ class StaffOrderIT {
         assertThat(body.keySet()).containsExactly("items", "page", "size", "totalItems");
         for (var item : items(body, "items")) {
             assertThat(item.keySet()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
-                    "review", "paymentMethod", "total");
+                    "cancellationRequested", "review", "paymentMethod", "total");
+            assertThat(item.get("cancellationRequested")).isInstanceOf(Boolean.class);
             assertThat((String) item.get("trackingNumber")).matches(TRACKING);
         }
         return body;
@@ -474,7 +478,7 @@ class StaffOrderIT {
         // Ticket 37 adds reviews (the recorded review decisions); Ticket 40 adds deliveryPerson and assignments.
         assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "revision",
                 "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
-                "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
+                "revisions", "reviews", "deliveryPerson", "assignments", "cancellationRequest", "guestAccess");
         if (body.get("deliveryPerson") != null) {
             assertThat(object(body.get("deliveryPerson")).keySet()).containsExactly("username", "eligible");
             assertThat(object(body.get("deliveryPerson")).get("eligible")).isInstanceOf(Boolean.class);

@@ -162,6 +162,9 @@ final class DeliveryOutcomeTestApi {
         var asListed = new LinkedHashMap<>(item);
         asListed.put("status", READY.equals(status) ? READY : OUT);
         if (!READY.equals(status)) assertThat(item.get("pickupAllowed")).isEqualTo(false);
+        // Ticket 43 D11: the flag is true only while Out with a request, so every other answer (Ready, Failed,
+        // Delivered, Returned) carries false.
+        if (!OUT.equals(status)) assertThat(item.get("cancellationRequested")).isEqualTo(false);
         DispatchTestApi.expectDeliveryItem(asListed);
         var attempt = item.get("previousAttempt");
         if (attempt != null) {
