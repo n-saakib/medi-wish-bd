@@ -11,3 +11,5 @@ Written test-first on 2026-12-13; 24 tests.
 ## Running
 
 From `frontend/`: `npx vitest run --project unit tests/refundSupport.test.ts`.
+
+Ticket 36 (written test-first on 2026-12-14): pins the record route, `refundRecordBody` and key orders, the new copy, the record request matcher, the Refunds-to-send readers, `moveCollectionBack` and `collectionDhakaDate` SQL, the `REFUNDED` customer and `COMPLETED` staff expectations, and the pure fixtures `refundDateLabel`, `expectedRecord`, `approvedPayment`, `recordedPayment`, `approvedCustomer` and `refundedCustomer`, and `dhakaDay` (Dhaka day, the start guard edges and the "crossed Asia/Dhaka midnight; rerun" crossing). The file holds 52 tests.

@@ -20,3 +20,5 @@ Written test-first on 2026-12-13. Run results are recorded in [`ticket-35-e2e.md
 ## Running
 
 From `frontend/`, use the harness command in [`browser/testApi.ts`](browser/testApi.ts.md#running-the-other-live-checks) with `tests/refund.integration.test.ts`.
+
+Ticket 36 **N-36-01** (written test-first on 2026-12-14, needs the harness, `300_000` ms): an approved refund is recorded as sent. The Customer's record is `403 ACCESS_DENIED` and changes nothing; the Moderator's is `200`, `no-store`, with the staff `refunded` equal to the approved amount and the entry `COMPLETED`; the same body again is `409 STALE_UPDATE`; the Customer reads `refunded` and the `REFUNDED` state; `orders.version` grew by exactly one for the record. Amounts are compared as booleans, so a failure prints none.

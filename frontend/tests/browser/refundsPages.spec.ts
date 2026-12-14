@@ -15,8 +15,8 @@ import { expectSame, holdsAny } from './orderHistorySupport';
 import {
   absentFromRefunds, accountSender, collectedMoney, countRefundCommands, expectAccountRefundAnswer,
   expectGuestRefundAnswer, findRefund, guestRefundApi, guestSender, openCustomerOrder, outlivedRequest, pendingCustomer,
-  pendingExcess, refundApi, refundCheck, refundRoutes, refundCopy, refundEventCounts, refundReasonLimit, refundRequestUi, refundRows,
-  refundableOrder, reloadGuestOrder, reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody,
+  pendingExcess, recordRefundUi, refundApi, refundCheck, refundRoutes, refundCopy, refundEventCounts, refundReasonLimit,
+  refundRequestUi, refundRows, refundableOrder, reloadGuestOrder, reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody,
   submitResponseWhere, syntheticDecisionReason, syntheticRefundReason, trackWithRefund, uncollectedPaymentExpectation,
 } from './refundSupport';
 import {
@@ -122,6 +122,8 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
           await expect(refund.refundChip(refundCopy.chipToReview)).toBeVisible();
           await expect(refund.reviewButton).toBeVisible();
           await expect(refund.ownOrderLine, 'M did not place the Order').toHaveCount(0);
+          await expect(recordRefundUi(m.page).anyRecord, 'Ticket 36: nothing is approved yet, so there is nothing to record')
+            .toHaveCount(0);
         });
 
         await test.step('Approve: the amount is empty, the primary is disabled and the hint reads "Up to"; the label follows the amount', async () => {
@@ -173,7 +175,8 @@ test.describe('E2E-35-01 a Customer asks for a refund and a Moderator approves p
           await expect(refund.voidButton, 'an approval blocks Void').toHaveCount(0);
           await expect(refund.voidLine).toBeVisible();
           await expect(refund.chip('COLLECTED')).toBeVisible();
-          await expect(refund.main).not.toContainText(/Record completed refund|Mark as refunded/);
+          await expect(recordRefundUi(m.page).recordButton, 'Ticket 36: an approved entry offers Record refund sent').toBeVisible();
+          await expect(refund.main).not.toContainText(/Mark as refunded/);
           await expect(refund.main).not.toContainText(/\bRefunded\b/);
         });
 

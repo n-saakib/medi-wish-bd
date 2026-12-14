@@ -88,8 +88,11 @@ test.describe('E2E-35-21 keyboard, labels and layouts', () => {
       const openFromTab = async (trackingNumber: string, orderId: string): Promise<void> => {
         await queue.load(() => settledGoto(m.page, staffOrderRoutes.queuePage));
         const labels = (await m.page.getByRole('main').getByRole('button').allInnerTexts()).map((text) => text.trim());
-        const planned: string[] = [...queueTabOrder.slice(0, 6), refundCopy.tab, staffOrdersCopy.tabs.MESSAGES, ...queueTabOrder.slice(6)];
-        expect(labels.filter((name) => planned.includes(name)), 'Refunds follows Cash to record, in page order').toEqual(planned);
+        const planned: string[] = [
+          ...queueTabOrder.slice(0, 6), refundCopy.tab, refundCopy.tabToSend, staffOrdersCopy.tabs.MESSAGES, ...queueTabOrder.slice(6),
+        ];
+        expect(labels.filter((name) => planned.includes(name)), 'Refunds and Refunds to send follow Cash to record, in page order')
+          .toEqual(planned);
         await tabTo(m.page, queue.tab('REFUNDS'), 120);
         expect(await outlineColour(queue.tab('REFUNDS')), 'amber focus ring on Refunds').toBe(accent);
         await queue.load(() => m.page.keyboard.press('Enter'));
