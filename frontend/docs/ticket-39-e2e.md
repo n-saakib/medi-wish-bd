@@ -44,3 +44,18 @@ From `frontend/`: `npm run typecheck`, `npm run lint`, `TEST_DB_HOST=127.0.0.1 T
 ## Verification
 
 Written test-first on 2026-12-13; review findings applied the same day (worktree on `70146779` plus uncommitted changes). `npm run typecheck` and `npm run lint` are clean. `npx vitest run --project unit` with `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433`: 3197 of 3434 pass; the 237 failures are in 13 files, all expected red: `revisionSupport.test.ts` (2, `MISSING_MESSAGE`) and the C20 importers of the widened fake and fixtures (`staffOrders`, `orders`, `guestTracking`, `codCollectionContract`, `deliveryOutcomeContract`, `StaffOrderDetail`, `OrderDetail`, `GuestTracking`, `CancelOrder`, `ManualReviewSection`, `DispatchSection`, `CollectionSection`). Without the `TEST_DB_*` variables the SQL-reader helper tests also fail (environment, not a test failure). Playwright and the Node integration test were not run.
+
+## Merge of `dev` (Ticket 35 refunds) and focused runs, 2026-12-14
+
+`dev` at `2cd9cac3` merged into the branch as `8441e5ec`; 131 conflicts, both tickets' behaviour kept. Collection excess and refund review use the revised payable. On `8441e5ec`: backend `./mvnw.cmd -o test` 2005 passed; full IT phase (`backend.ps1`, label `t39-merge-it-final`) 1242 run, 0 failures, 1 skipped. Frontend typecheck and lint clean; `vitest --project unit` (with `TEST_DB_*`) 3669 passed. Playwright on Chrome and Edge: `@t39|@t35` 62 passed, 10 skipped (Edge API-only and demos); the affected specs 508 passed, 45 skipped, 7 timeouts that each passed on rerun (no requests reached the API during the stalls; load from a parallel IT run). Node integration plus probe: 60 passed, 6 skipped, probe up; N-39-01 and N-35-01 6 of 6. The pre-merge run at `dfd1122c` found one test defect, fixed in `d1c1da95` (the E2E-39-03 positive control now expects `APPROVED`).
+
+### In-app browser walk-through, 2026-12-14, `8441e5ec`
+
+Synthetic data seeded by a temporary harness spec (deleted afterwards, never committed) on a run-owned role and schema of cluster 55433. API on 18115, `next start` on 3115, both unshifted; a temporary `turbopack.root` for the `node_modules` junction, reverted. Everything passed and no fix was needed.
+
+- **Moderator, plain Order:** **Reduce or remove** opens the dialog. Typing 4 for a quantity of 3 shows "Enter a whole number from 0 up to the current quantity." and keeps **Save revision v2** disabled. With " 1 " (spaces ignored), 0 for the second line and a note, the preview reads "New total ৳44.25 (was ৳117.25)". Saving shows "Order revised.", Current (v2) with "3 → 1" and "Removed", and Current total ৳44.25. After a reload, Payment reads Order total ৳44.25, Customer messages list "Order revised" SMS and Email as Sent, and History shows "Revision v2: reduced … 3 → 1; removed …" with the actor and the agreement note.
+- **Moderator, flagged Order:** after **Approve**, lowering the flagged line 2 → 1 brings back "Review pending" with **Approve contents v2**, and the total is ৳97.25.
+- **Every line to 0:** shows "To remove every product, cancel the order instead." and saves nothing. The guest Order was then reduced 2 → 1.
+- **Customer:** My orders lists the current totals (৳44.25, ৳97.25). The Order page shows "Reduced from 3 with your agreement", the removed line struck through as "Removed with your agreement", Total to pay ৳44.25 and "Originally ৳117.25". The staff agreement note appears nowhere on the page (OQ1). At 375 px there is no horizontal overflow.
+- **Guest:** `/track` shows "Reduced from 2 with your agreement", Total to pay ৳63.25 and "Originally ৳90.25".
+- **Console and cleanup:** the console had only the expected pre-sign-in 401s. The harness teardown passed, and ports 18115/3115 were free afterwards.
