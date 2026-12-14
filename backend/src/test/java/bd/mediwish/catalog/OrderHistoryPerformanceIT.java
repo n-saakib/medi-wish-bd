@@ -79,7 +79,7 @@ class OrderHistoryPerformanceIT {
         assertThat(detailFifty).as("fifty lines cost as one").isEqualTo(detailOne);
         String unknown = UUID.randomUUID().toString();
         long missing = statements("detail not found", () -> checkout.detail(small, unknown));
-        assertThat(missing).as("not found skips the lines query").isEqualTo(detailOne - 1);
+        assertThat(missing).as("not found skips the lines query and the cancellation cutoff (Ticket 38)").isEqualTo(detailOne - 2);
     }
 
     // P-1: V2 (informational) — 2,000 account Orders over 100 Users plus 2,000 guest Orders, ANALYZE, then EXPLAIN.

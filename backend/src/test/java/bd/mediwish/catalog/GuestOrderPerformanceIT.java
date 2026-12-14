@@ -72,7 +72,7 @@ class GuestOrderPerformanceIT {
                 () -> checkout.lookupGuest(many.trackingNumber(), many.password()));
         assertThat(lookupOne).as("a lookup reads only the credential").isEqualTo(1);
         assertThat(lookupFifty).isEqualTo(1);
-        assertThat(readOne).as("a read adds only the lines query").isEqualTo(2);
+        assertThat(readOne).as("a read adds only the lines query and the cancellation cutoff (Ticket 38)").isEqualTo(3);
     }
 
     /** Statements prepared while one request is answered; prints the count and time for information. */
