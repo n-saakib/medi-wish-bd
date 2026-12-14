@@ -17,8 +17,8 @@ describe('Ticket 41 contract examples (plan section 4, C1)', () => {
     expect(projectDeliveryOrder(contract.deliveryItemFirstAttempt)).toEqual(contract.deliveryItemFirstAttempt);
   });
 
-  it('keeps the key order of Ticket 40 followed by previousAttempt', () => {
-    expect(Object.keys(contract.deliveryItemOut).at(-1)).toBe('previousAttempt');
+  it('keeps the key order of Ticket 40 followed by previousAttempt and cancellationRequested', () => {
+    expect(Object.keys(contract.deliveryItemOut).slice(-2)).toEqual(['previousAttempt', 'cancellationRequested']);
     expect(Object.keys(contract.deliveryItemOut).slice(0, 4)).toEqual(['id', 'trackingNumber', 'version', 'status']);
   });
 

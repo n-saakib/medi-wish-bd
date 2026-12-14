@@ -461,6 +461,8 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .message-list li + li { margin-top: 12px; }
 .message-list li > p { margin: 4px 0 0; }
 .follow-up-alert .alert-body > * + * { margin-top: 12px; }
+/* Ticket 43 Cancellation request card: long notes wrap inside the alert's flex row. */
+.request-card > div { flex: 1; min-width: 0; }
 .line-item.no-thumb { grid-template-columns: minmax(0, 1fr) auto; }
 @media (max-width: 600px) {
   .line-item.no-thumb .right { grid-column: 2; justify-items: end; text-align: right; }

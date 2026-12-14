@@ -57,3 +57,7 @@ Ticket 39 (written test-first on 2026-12-13): the staff and customer Order fixtu
 ## Ticket 36
 
 `StaffRefundBody` gains `refund` (the new `StaffRefundRecordBody` or null) and the `COMPLETED` state; `unpaidCustomerPayment` returns `refunded: '0.00'` and a `refund` that may be `REFUNDED` with `refundedOn`.
+
+## Ticket 43
+
+`staffOrderBody` gains `cancellationRequest: null`, and the queue items and delivery items carry `cancellationRequested: false`.

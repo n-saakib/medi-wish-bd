@@ -98,3 +98,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 39
 
 `.tabs` (Current and Original tab strip in a card header, 44 px targets, the brand underline on `.is-active`; the strip scrolls and clips, so a tab's focus ring is drawn inside it with `outline-offset: -3px`), `.revise-quantity` (the dialog's quantity inputs) and `.line-item.is-removed` (a removed line's `.name` is struck through and its `.name` and `.right` amount are dimmed; the removed marker text stays at full contrast).
+
+## Ticket 43
+
+`.request-card > div { flex: 1; min-width: 0; }` lets the Cancellation request card's text wrap inside the alert's flex row.

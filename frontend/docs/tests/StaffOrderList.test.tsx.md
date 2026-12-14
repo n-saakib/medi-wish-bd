@@ -34,3 +34,7 @@ The tab order gains **Refunds** after Cash to record (three earlier tab-order te
 ## Ticket 36
 
 The tab order gains **Refunds to send** after Refunds; its own cases check `?refund=APPROVED`, the caption, any status and the empty text.
+
+## Ticket 43
+
+U-F3: the **Cancel requested** chip beside the status chip on a flagged row only.

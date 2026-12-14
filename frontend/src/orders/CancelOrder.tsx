@@ -29,8 +29,9 @@ type Outcome<T> = { order?: T | null; notice?: 'cancelled' | 'changed'; failure?
 
 /**
  * Ticket 38 §10.2: the cancel control of an Order view, shared by the account detail and the guest view. `SELF_SERVICE`
- * shows **Cancel order** and its confirmation dialog, `SUPPORT` one line pointing to support, `NONE` nothing. `children`
- * places the `action` (the button or the line, null for `NONE`) in the Order header and the `notices` below it. No
+ * shows **Cancel order** and its confirmation dialog, `SUPPORT` one line pointing to support, `REQUESTED` (Ticket 43
+ * §10.3) an information alert in `notices` instead, `NONE` nothing. `children` places the `action` (the button or the
+ * line, null for `NONE` and `REQUESTED`) in the Order header and the `notices` below it. No
  * `version` is sent: the API checks the status and the current cutoff itself, so a stale page is refused (`409`). A
  * `409` or an uncertain failure reloads the Order and tells the truth: cancelled, or changed.
  */
@@ -101,6 +102,7 @@ export function CancelOrder<T extends TrackedOrder>({ option, send, reload, onOr
     <div role="status" className={notice === 'cancelled' ? 'alert alert-success' : undefined}>
       {notice === 'cancelled' && <><Icon name="check" /><p>{t('cancel.cancelled')}</p></>}
     </div>
+    {option === 'REQUESTED' && <Alert tone="info">{t('cancel.requested')}</Alert>}
     {notice === 'changed' && <Alert tone="warn" urgent focusOnShow>{t('cancel.changed')}</Alert>}
     {failure && <Alert tone="danger" focusOnShow>{errors(failure)}</Alert>}
   </>;

@@ -16,7 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * visibility comes before the version and the review gate. Ticket 41 U-B1: over every status, only the five outcome
  * transitions are accepted, nothing leaves {@code DELIVERED}, {@code RETURNED} or {@code CANCELLED}, and the assignee
  * outcome checks visibility (D6) before the version; staff failed, retry and returned check status and version only
- * (eligibility is read by the service).
+ * (eligibility is read by the service). Ticket 43 U-B2: returned also accepts Out, but only with a Cancellation Request;
+ * the assignee's outcome rule is unchanged by a request (AC4).
  */
 class DispatchRulesTest {
     private static final List<String> STATUSES =
@@ -135,15 +136,37 @@ class DispatchRulesTest {
         assertThat(DispatchRules.staffFailed("OUT_FOR_DELIVERY", 9, 10)).isEqualTo(STALE);
     }
 
-    // Ticket 41 U-B1 (D7, D8, OD4, OD6): retry and returned; a retry target's eligibility is checked by the service.
+    // Ticket 41 U-B1 (D7, OD4): retry; a retry target's eligibility is checked by the service.
     @Test
-    void aRetryOrReturnIsAcceptedOnlyFromFailedAtTheVersion() {
+    void aRetryIsAcceptedOnlyFromFailedAtTheVersion() {
         for (String status : ALL_STATUSES) {
             assertThat(DispatchRules.fromFailed(status, 9, 9)).as(status)
                     .isEqualTo(status.equals("FAILED_DELIVERY") ? OK : STALE);
         }
         assertThat(DispatchRules.fromFailed("FAILED_DELIVERY", 9, 8)).isEqualTo(STALE);
         assertThat(DispatchRules.fromFailed("FAILED_DELIVERY", 9, 10)).isEqualTo(STALE);
+    }
+
+    // Ticket 43 U-B2 (D7): Failed is returned with or without a request, Out only with one; nothing else, at the version.
+    @Test
+    void returnedIsAcceptedFromFailedAndFromOutOnlyWithARequest() {
+        for (String status : ALL_STATUSES) {
+            boolean failed = status.equals("FAILED_DELIVERY");
+            boolean out = status.equals("OUT_FOR_DELIVERY");
+            assertThat(DispatchRules.returned(status, 9, 9, false)).as(status + " without a request")
+                    .isEqualTo(failed ? OK : STALE);
+            assertThat(DispatchRules.returned(status, 9, 9, true)).as(status + " with a request")
+                    .isEqualTo(failed || out ? OK : STALE);
+            assertThat(DispatchRules.returned(status, 9, 8, true)).as(status + " stale version").isEqualTo(STALE);
+            assertThat(DispatchRules.returned(status, 9, 10, true)).as(status + " future version").isEqualTo(STALE);
+        }
+    }
+
+    // Ticket 43 U-B2 (D8, AC4): pins only the signature (no request parameter); the behaviour is pinned by
+    // DeliveryOrderServiceTest and IT-43-02, which read no request.
+    @Test
+    void theAssigneesOutcomeRuleTakesNoRequest() {
+        assertThat(DispatchRules.outcome(true, true, "OUT_FOR_DELIVERY", 9, 9)).isEqualTo(OK);
     }
 
     // Ticket 41 U-B1 (D2, SPEC-128): no rule leaves a terminal status, and Ticket 40's rules ignore the new statuses.
@@ -153,6 +176,7 @@ class DispatchRulesTest {
             assertThat(DispatchRules.outcome(true, true, status, 9, 9)).as(status).isNotEqualTo(OK);
             assertThat(DispatchRules.staffFailed(status, 9, 9)).as(status).isEqualTo(STALE);
             assertThat(DispatchRules.fromFailed(status, 9, 9)).as(status).isEqualTo(STALE);
+            assertThat(DispatchRules.returned(status, 9, 9, true)).as(status).isEqualTo(STALE);
             assertThat(DispatchRules.ready(status, 9, 9, true)).as(status).isEqualTo(STALE);
             assertThat(DispatchRules.reassign(status, 9, 9, true, false)).as(status).isEqualTo(STALE);
         }

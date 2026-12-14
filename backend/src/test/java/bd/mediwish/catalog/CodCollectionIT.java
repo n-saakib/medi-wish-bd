@@ -415,7 +415,7 @@ class CodCollectionIT {
         var queueAfter = review.queueItem(moderator, "", id);
         assertThat(queueAfter).as("the queue item is unchanged by a collection").isEqualTo(queueBefore);
         assertThat(queueAfter.keySet()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
-                "review", "paymentMethod", "total");
+                "cancellationRequested", "review", "paymentMethod", "total");
         assertThat(DispatchTestApi.keys(queueAfter)).doesNotContainAnyElementsOf(COLLECTION_WORDS);
 
         assertThat(dispatch.listed(d1.session(), OUT)).contains(other.id()).doesNotContain(id);

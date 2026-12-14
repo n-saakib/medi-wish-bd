@@ -28,8 +28,10 @@ export type OrderType = 'GUEST' | 'ACCOUNT';
 export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
 export type ReviewDecision = 'APPROVED' | 'REJECTED';
 export type StaffOrderItem = {
-  id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: OrderStatus; review: ReviewState;
-  paymentMethod: 'COD'; total: string;
+  id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: OrderStatus;
+  /** Ticket 43 D10: true only while a Cancellation Request is open, so only for an Out or Failed delivery Order. */
+  cancellationRequested: boolean;
+  review: ReviewState; paymentMethod: 'COD'; total: string;
 };
 export type StaffOrderPage = { items: StaffOrderItem[]; page: number; size: number; totalItems: number };
 /**
@@ -71,6 +73,21 @@ export type StaffOrderReview = {
 export type StaffOrderAssignment = { deliveryPerson: string | null; at: string; actor: string | null };
 /** Ticket 40 D19: the current assignee; `eligible` is false once the person can no longer deliver. */
 export type StaffDeliveryPerson = { username: string; eligible: boolean };
+/** Ticket 43 OQ1: who asked for the Cancellation Request. */
+export type CancellationReason = 'CUSTOMER_REQUEST' | 'STORE_CAUSED';
+export const cancellationReasons: readonly CancellationReason[] = ['CUSTOMER_REQUEST', 'STORE_CAUSED'];
+/** Ticket 43 D19: an open request holds at most this many coordination notes. */
+export const maxCoordinationNotes = 20;
+/** One coordination note (Ticket 43 D19); `actor` is null for a deleted account. */
+export type CoordinationNote = { note: string; at: string; actor: string | null };
+/**
+ * The Order's Cancellation Request (Ticket 43 D10): open (`outcome` null) while the Order is Out or Failed, then the real
+ * outcome, `DELIVERED` or `RETURNED` (D5). `notes` are the coordination notes, oldest first.
+ */
+export type CancellationRequest = {
+  reason: CancellationReason; note: string; at: string; actor: string | null; outcome: 'DELIVERED' | 'RETURNED' | null;
+  notes: CoordinationNote[];
+};
 /**
  * One History line (Ticket 37 §7.2, Ticket 40 §10.1, Ticket 39): a status change, a review decision, a change of
  * delivery person or a revision, merged by time. The `READY_FOR_DELIVERY` status line carries the first assignee (`deliveryPerson`, null for a
@@ -139,6 +156,8 @@ export type StaffOrderDetail = {
   deliveryPerson: StaffDeliveryPerson | null;
   /** Ticket 40 D19: every assignment, oldest first; empty before Mark ready. */
   assignments: StaffOrderAssignment[];
+  /** Ticket 43: null until a Cancellation Request is recorded. */
+  cancellationRequest: CancellationRequest | null;
   /** Ticket 45: a guest Order's current credential version; null for an account Order. */
   guestAccess: { credentialVersion: number } | null;
 };
@@ -230,6 +249,8 @@ export function reviewChipClass(review: ReviewState): string {
     : review === 'REJECTED' ? 'chip chip-danger' : 'chip';
 }
 
+/** A free-text note or reason the shared note check accepts (1–500 UTF-16 code units after strip). */
+const reasonOk = (value: unknown): value is string => typeof value === 'string' && noteProblem(value) === null;
 const isOrderType = (value: unknown): value is OrderType => value === 'GUEST' || value === 'ACCOUNT';
 const isReviewState = (value: unknown): value is ReviewState =>
   value === 'NOT_REQUIRED' || value === 'PENDING' || value === 'APPROVED' || value === 'REJECTED';
@@ -251,13 +272,15 @@ export function projectStaffOrderPage(body: unknown): StaffOrderPage | undefined
     || !isCount(body.totalItems) || !Array.isArray(body.items) || body.items.length > body.size) return undefined;
   const items: StaffOrderItem[] = [];
   for (const item of body.items) {
-    if (!keys(item, ['id', 'trackingNumber', 'placedAt', 'orderType', 'status', 'review', 'paymentMethod', 'total'])
-      || !isOrderId(item.id) || !isTrackingNumber(item.trackingNumber) || !isInstant(item.placedAt)
-      || !isOrderType(item.orderType) || !isOrderStatus(item.status) || !isReviewState(item.review)
-      || item.paymentMethod !== 'COD' || !isMoney(item.total)) return undefined;
+    if (!keys(item, ['id', 'trackingNumber', 'placedAt', 'orderType', 'status', 'cancellationRequested', 'review',
+      'paymentMethod', 'total']) || !isOrderId(item.id) || !isTrackingNumber(item.trackingNumber) || !isInstant(item.placedAt)
+      || !isOrderType(item.orderType) || !isOrderStatus(item.status) || typeof item.cancellationRequested !== 'boolean'
+      || (item.cancellationRequested && item.status !== 'OUT_FOR_DELIVERY' && item.status !== 'FAILED_DELIVERY')
+      || !isReviewState(item.review) || item.paymentMethod !== 'COD' || !isMoney(item.total)) return undefined;
     items.push({
       id: item.id, trackingNumber: item.trackingNumber, placedAt: item.placedAt, orderType: item.orderType,
-      status: item.status, review: item.review, paymentMethod: 'COD', total: item.total,
+      status: item.status, cancellationRequested: item.cancellationRequested, review: item.review, paymentMethod: 'COD',
+      total: item.total,
     });
   }
   return { items, page: body.page, size: body.size, totalItems: body.totalItems };
@@ -333,6 +356,30 @@ function projectAssignment(entry: unknown): StaffOrderAssignment | undefined {
   return { deliveryPerson: entry.deliveryPerson as string | null, at: entry.at, actor: entry.actor as string | null };
 }
 
+/**
+ * `cancellationRequest` (Ticket 43 D10): null, or exactly `{reason, note, at, actor, outcome, notes}` for an Order that went
+ * Out (Out, Failed, Delivered or Returned): a known reason, notes the shared note check accepts, an `outcome` that agrees
+ * with the status (D5: null while Out or Failed, else the status) and at most 20 coordination notes `{note, at, actor}`.
+ */
+function projectCancellationRequest(value: unknown, status: OrderStatus): CancellationRequest | null | undefined {
+  if (value === null) return null;
+  const outcome = status === 'DELIVERED' || status === 'RETURNED' ? status : null;
+  const wentOut = outcome !== null || status === 'OUT_FOR_DELIVERY' || status === 'FAILED_DELIVERY';
+  if (!wentOut || !keys(value, ['reason', 'note', 'at', 'actor', 'outcome', 'notes'])
+    || !cancellationReasons.includes(value.reason as CancellationReason) || !reasonOk(value.note) || !isInstant(value.at)
+    || (value.actor !== null && !boundedText(value.actor, 50))
+    || value.outcome !== outcome || !Array.isArray(value.notes) || value.notes.length > maxCoordinationNotes) return undefined;
+  const notes: CoordinationNote[] = [];
+  for (const entry of value.notes) {
+    if (!keys(entry, ['note', 'at', 'actor']) || !reasonOk(entry.note) || !isInstant(entry.at)
+      || (entry.actor !== null && !boundedText(entry.actor, 50))) return undefined;
+    notes.push({ note: entry.note, at: entry.at, actor: entry.actor as string | null });
+  }
+  return {
+    reason: value.reason as CancellationReason, note: value.note, at: value.at, actor: value.actor as string | null, outcome, notes,
+  };
+}
+
 /** The statuses that always have an assignee (Ticket 40 D19, Ticket 41 D9): Ready and every post-dispatch status. */
 const assigned: readonly OrderStatus[] = ['READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED', 'RETURNED'];
 
@@ -384,7 +431,6 @@ function projectCollectionEntry(entry: unknown): CollectionEntry | undefined {
 }
 
 const refundStates: readonly unknown[] = ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'COMPLETED'];
-const reasonOk = (value: unknown): value is string => typeof value === 'string' && noteProblem(value) === null;
 
 /** The longest reference, in UTF-16 code units after stripping (Ticket 36 D8). */
 export const referenceMaxLength = 100;
@@ -530,7 +576,8 @@ function projectPayment(value: unknown): StaffPayment | undefined {
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
   if (!keys(body, ['id', 'trackingNumber', 'version', 'revision', 'orderType', 'status', 'review', 'payment', 'placedAt',
-    'lines', 'summary', 'delivery', 'history', 'revisions', 'reviews', 'deliveryPerson', 'assignments', 'guestAccess'])
+    'lines', 'summary', 'delivery', 'history', 'revisions', 'reviews', 'deliveryPerson', 'assignments', 'cancellationRequest',
+    'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || !isCount(body.revision, 1) || body.revision > maxRevisions + 1 || !Array.isArray(body.revisions)
     || body.revisions.length !== body.revision - 1 || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
@@ -550,17 +597,18 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
   const revisions = body.revisions.map((entry, index) => projectRevision(entry, index + 2, lineNumbers));
   const assignments = body.assignments.map(projectAssignment);
   const deliveryPerson = projectDeliveryPerson(body.deliveryPerson, body.status, assignments.length);
+  const cancellationRequest = projectCancellationRequest(body.cancellationRequest, body.status);
   if (!payment || payment.payable !== summary?.total || lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
     || new Set(lineNumbers).size !== lineNumbers.length || revisions.some((entry) => !entry)
     || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined
     || assignments.some((entry) => !entry) || deliveryPerson === undefined
-    || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
+    || cancellationRequest === undefined || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, revision: body.revision,
     orderType: body.orderType, status: body.status, review: body.review, payment, placedAt: body.placedAt,
     lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[],
     revisions: revisions as StaffOrderRevision[], reviews: reviews as StaffOrderReview[], deliveryPerson, assignments: assignments as StaffOrderAssignment[],
-    guestAccess,
+    cancellationRequest, guestAccess,
   };
 }
 
@@ -910,5 +958,30 @@ export function recordRefund(session: Session, orderId: string, version: number,
   return session.authenticatedFetch(`${path}/${orderId}/refund/record`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version, amount: record.amount, refundedOn: record.refundedOn, reference: record.reference, note: record.note }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/cancellation-request` with exactly `{"version": n, "reason": "…", "note": "…"}`
+ * (Ticket 43 D2): the detail with the request, or the bounded error (every refusal is `409 STALE_UPDATE`; a bad reason or
+ * note is `400`). `note` is the caller's stripped note that `noteProblem` accepted; the server checks it again. Never
+ * retried here: a lost answer may have committed.
+ */
+export function recordCancellationRequest(session: Session, orderId: string, version: number, reason: CancellationReason,
+  note: string): Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/cancellation-request`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, reason, note }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/cancellation-request/notes` with exactly `{"version": n, "note": "…"}` (Ticket 43
+ * D19): the detail with the coordination note appended, or the bounded error. `note` is the caller's stripped note. Never
+ * retried here.
+ */
+export function addCoordinationNote(session: Session, orderId: string, version: number, note: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/cancellation-request/notes`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, note }),
   }, (response) => readDetail(response, orderId));
 }

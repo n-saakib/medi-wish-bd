@@ -12,3 +12,5 @@ Ticket 41 IT-41-01 (tags `integration`, `contract`; AC1–AC3): rows a–k.
 - **j Staff failed (OD3) / k Retry target:** only for an ineligible assignee; every ineligible or unknown target is `409`.
 
 Ticket 42 (W17): a delivered Order also shows `collected` `"0.00"`.
+
+Ticket 43 (test-first): the queue item key pin has nine keys with `cancellationRequested` after `status`.

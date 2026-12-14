@@ -429,3 +429,24 @@ function fiftyLines<T extends object>(body: T): T {
   const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, originalQuantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
   return { ...body, lines: Array.from({ length: 50 }, () => line) };
 }
+
+describe('Cancellation REQUESTED option (Ticket 43 U-F4)', () => {
+  it.each(['OUT_FOR_DELIVERY', 'FAILED_DELIVERY'])('accepts REQUESTED or SUPPORT on a %s Order, in the detail and in tracking', (status) => {
+    for (const cancellation of ['REQUESTED', 'SUPPORT']) {
+      expect(projectOrderDetail({ ...detail, status, cancellation })?.cancellation).toBe(cancellation);
+      expect(projectTrackedOrder(without({ ...detail, status, cancellation }, 'id'))?.cancellation).toBe(cancellation);
+    }
+  });
+
+  it.each(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'DELIVERED', 'RETURNED', 'CANCELLED'])('refuses REQUESTED on a %s Order', (status) => {
+    expect(projectOrderDetail({ ...detail, status, cancellation: 'REQUESTED' })).toBeUndefined();
+    expect(projectTrackedOrder(without({ ...detail, status, cancellation: 'REQUESTED' }, 'id'))).toBeUndefined();
+  });
+
+  it('refuses self-service and none after dispatch, and carries no reason or note', () => {
+    expect(projectOrderDetail({ ...detail, status: 'OUT_FOR_DELIVERY', cancellation: 'SELF_SERVICE' })).toBeUndefined();
+    expect(projectOrderDetail({ ...detail, status: 'OUT_FOR_DELIVERY', cancellation: 'NONE' })).toBeUndefined();
+    expect(projectOrderDetail({ ...detail, status: 'OUT_FOR_DELIVERY', cancellation: 'REQUESTED', cancellationReason: 'x' })).toBeUndefined();
+    expect(Object.keys(projectOrderDetail({ ...detail, status: 'OUT_FOR_DELIVERY', cancellation: 'REQUESTED' })!)).not.toContain('cancellationRequest');
+  });
+});

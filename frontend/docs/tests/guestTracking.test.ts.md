@@ -25,3 +25,7 @@ Adds the guest cancel units (U-F3): `POST /api/guest-orders/current/cancel` with
 ## Ticket 36
 
 The tracked payment fixture carries `refunded` and `refundedOn` (A4).
+
+## Ticket 43
+
+U-F4: the tracked Order reads `REQUESTED` on an Out for delivery Order and refuses it on a Placed one.

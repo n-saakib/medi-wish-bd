@@ -10,7 +10,8 @@ import bd.mediwish.user.UserRole;
  * (pickup) are accepted; no command leads back to {@code CONFIRMED}. Ticket 41 adds the delivery outcomes (implementation
  * plan D2, D6, D7, D8, OD3): {@code OUT_FOR_DELIVERY -> DELIVERED} or {@code -> FAILED_DELIVERY} by the assignee (staff
  * record a failure only while the assignee is ineligible), {@code FAILED_DELIVERY -> OUT_FOR_DELIVERY} (retry) and
- * {@code -> RETURNED} by staff. {@code DELIVERED} and {@code RETURNED} are terminal: no rule accepts them.
+ * {@code -> RETURNED} by staff. Ticket 43 adds {@code OUT_FOR_DELIVERY -> RETURNED} by staff, only for an Order with a
+ * Cancellation Request (implementation plan D7). {@code DELIVERED} and {@code RETURNED} are terminal: no rule accepts them.
  */
 final class DispatchRules {
     static final String CONFIRMED = "CONFIRMED";
@@ -93,11 +94,22 @@ final class DispatchRules {
     }
 
     /**
-     * Ticket 41 D7, D8, OD4, OD6: retry and returned accept only a {@code FAILED_DELIVERY} Order at the expected
-     * version. A retry's target eligibility is read by the service afterwards, as for {@link #staffFailed}.
+     * Ticket 41 D7, OD4: retry accepts only a {@code FAILED_DELIVERY} Order at the expected version. The target's
+     * eligibility is read by the service afterwards, as for {@link #staffFailed}.
      */
     static Outcome fromFailed(String status, long version, long expected) {
         if (version != expected || !FAILED.equals(status)) return Outcome.STALE;
+        return Outcome.OK;
+    }
+
+    /**
+     * Ticket 41 D8, OD6, Ticket 43 D7: returned accepts a {@code FAILED_DELIVERY} Order, or an {@code OUT_FOR_DELIVERY}
+     * Order that has a Cancellation Request ({@code requested}, read by the service only at Out), at the expected
+     * version; anything else is stale. The assignee need not be eligible: the parcel is back.
+     */
+    static Outcome returned(String status, long version, long expected, boolean requested) {
+        if (version != expected || !(FAILED.equals(status) || (OUT.equals(status) && requested)))
+            return Outcome.STALE;
         return Outcome.OK;
     }
 }

@@ -27,7 +27,7 @@ const sqlOf = (call = 0) => (vi.mocked(execFileSync).mock.calls[call][2] as { in
 const item = (overrides: Record<string, unknown> = {}) => ({
   id: idA, trackingNumber: tracking, version: 5, status: 'DELIVERED', pickupAllowed: false,
   recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4', city: 'Dhaka',
-  lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 2 }], cashToCollect: '42.25', previousAttempt: null, ...overrides,
+  lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 2 }], cashToCollect: '42.25', previousAttempt: null, cancellationRequested: false, ...overrides,
 });
 
 beforeEach(() => {

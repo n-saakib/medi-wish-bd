@@ -71,9 +71,10 @@ class RefundService {
     }
 
     /** The lines, the customer {@code payment} and (Ticket 38) the cancellation option under the current cutoff. */
-    private OrderHistoryViews.OrderDetail complete(OrderHistoryViews.OrderDetail order) {
-        return payments.attach(order.withLines(orders.lines(order.id()))
-                .withCancellation(CancellationRules.option(order.status(), settings.cancellationCutoff())));
+    private OrderHistoryViews.OrderDetail complete(OrderHistoryRepository.Found found) {
+        var order = found.order();
+        return payments.attach(order.withLines(orders.lines(order.id())).withCancellation(
+                CancellationRules.option(order.status(), settings.cancellationCutoff(), found.requested())));
     }
 
     private void submit(UUID orderId, long version, String reason) {

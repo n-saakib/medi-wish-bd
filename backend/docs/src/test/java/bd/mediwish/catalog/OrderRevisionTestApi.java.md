@@ -11,3 +11,5 @@ Ticket 39 IT helper (E2E plan section 5), wrapping `CancellationTestApi`. Writte
 - **SQL readers.** `revisionNumber`, `revisionRows` (`RevisionRow`: number, version, totals, note, actor, request id, lines as `n:previous>quantity=total`), `revisionText`, `payable`, `revisionEvents`, `written`, `guestCredentialVersion`, `holdOrder`.
 
 Implementation correction (2026-12-13): `historyTotal` reads the first history page without a `size` key (the history accepts only `page`).
+
+Ticket 43 (test-first): `STAFF_KEYS` now has `cancellationRequest` before `guestAccess`.

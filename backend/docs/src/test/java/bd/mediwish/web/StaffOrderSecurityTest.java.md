@@ -12,3 +12,5 @@ Ticket 42 U-B6: `POST …/collection` and `…/collection/void` sit in `STAFF_OR
 Ticket 38 U-B8: the staff cancel sits in its own matcher, only Moderator and Admin pass without CSRF, and its body is limited after authorization.
 
 Ticket 39 (U-B8): the revise route sits in its own matcher and in the protected and Bearer-command sets; other methods and path shapes do not match; the actor matrix (401, 401, 403, 403, 200, 200) and the body bound after authorization apply to it as to the other staff commands.
+
+Ticket 43 U-B6: the two cancellation routes sit in their own matchers, `PROTECTED_ROUTES` and `BEARER_COMMAND_ROUTES`; the actor matrix (401 anonymous or invalid, 403 Customer and Delivery Person, 200 Moderator and Admin), the body bound after authorization and the denied methods and path shapes cover them.

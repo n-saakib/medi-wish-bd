@@ -38,7 +38,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * queue key and the approve and reject commands (status codes, {@code no-store}, envelopes). Ticket 41 U-B6: retry,
  * returned and the staff failed attempt, with the stripped note passed on and never echoed in an error. Ticket 42
  * U-B5: the Cash to record filter and the collection record and void commands (C2, C3, C5), with bad bodies refused
- * before the service and the note, reason and amount never echoed in an error.
+ * before the service and the note, reason and amount never echoed in an error. Ticket 43 U-B6: the cancellation request
+ * and coordination note commands answer the detail with the request, refuse bad bodies and media types before the
+ * service, and never echo a note in a 409 or 404.
  */
 class StaffOrderControllerTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -72,7 +74,7 @@ class StaffOrderControllerTest {
     @Test
     void theQueueTheDetailAndTheConfirmAnswerTheContract() throws Exception {
         var item = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", Instant.parse("2026-12-08T04:42:10.123456Z"), true,
-                "PLACED", ReviewState.PENDING, "COD", new BigDecimal("67.25"));
+                "PLACED", false, ReviewState.PENDING, "COD", new BigDecimal("67.25"));
         when(orders.queue("PLACED", false, false, false, null, 0))
                 .thenReturn(new StaffOrderViews.QueuePage(List.of(item), 0, 20, 1));
         when(orders.queue(null, false, false, false, null, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
@@ -82,7 +84,7 @@ class StaffOrderControllerTest {
         assertThat(ok(perform(get("/api/staff/orders").param("status", "PLACED"))).toString())
                 .isEqualTo("{\"items\":[{\"id\":\"" + ID + "\",\"trackingNumber\":\"MW-7K3Q-92XD\","
                         + "\"placedAt\":\"2026-12-08T04:42:10.123456Z\",\"orderType\":\"GUEST\",\"status\":\"PLACED\","
-                        + "\"review\":\"PENDING\",\"paymentMethod\":\"COD\",\"total\":\"67.25\"}],\"page\":0,"
+                        + "\"cancellationRequested\":false,\"review\":\"PENDING\",\"paymentMethod\":\"COD\",\"total\":\"67.25\"}],\"page\":0,"
                         + "\"size\":20,\"totalItems\":1}");
         assertThat(ok(perform(get("/api/staff/orders").param("page", "3"))).toString())
                 .isEqualTo("{\"items\":[],\"page\":3,\"size\":20,\"totalItems\":1}");
@@ -103,7 +105,7 @@ class StaffOrderControllerTest {
                 + "\"history\":[{\"status\":\"PLACED\",\"at\":\"2026-12-08T04:42:10.123456Z\",\"actor\":null,"
                 + "\"note\":null,\"byCustomer\":false}],\"revisions\":[],\"reviews\":[],"
                 + "\"deliveryPerson\":null,\"assignments\":[],"
-                + "\"guestAccess\":{\"credentialVersion\":1}}");
+                + "\"cancellationRequest\":null,\"guestAccess\":{\"credentialVersion\":1}}");
         var confirmed = ok(perform(post(CONFIRM).contentType("application/json").content("{\"version\":0}")));
         assertThat(confirmed.get("status").asString()).isEqualTo("CONFIRMED");
         assertThat(confirmed.get("version").asLong()).isEqualTo(1);
@@ -327,6 +329,78 @@ class StaffOrderControllerTest {
                 404, "NOT_FOUND");
     }
 
+    // Ticket 43 U-B6 (D3, D19, D10): both commands answer the detail with the request, parse the body, pass the actor.
+    @Test
+    void theCancellationRequestAndNoteCommandsAnswerTheDetailWithTheRequest() throws Exception {
+        var request = new StaffOrderRequests.RequestCancellation(8, CancellationRules.Reason.CUSTOMER_REQUEST,
+                "Customer called 10:05");
+        var note = new StaffOrderRequests.CoordinationNote(9, "Called dp.rafiq");
+        var open = StaffOrderViews.CancellationRequest.of("CUSTOMER_REQUEST", "Customer called 10:05",
+                Instant.parse("2026-12-08T05:10:02.000001Z"), "moderator.m", "OUT_FOR_DELIVERY");
+        when(orders.recordCancellationRequest(ID, request, actor))
+                .thenReturn(detailWithRequest("OUT_FOR_DELIVERY", 9, open));
+        when(orders.addCoordinationNote(ID, note, actor)).thenReturn(detailWithRequest("OUT_FOR_DELIVERY", 10,
+                open.withNotes(List.of(StaffOrderViews.CoordinationNoteEntry.of("Called dp.rafiq",
+                        Instant.parse("2026-12-08T05:11:02.000001Z"), "moderator.m")))));
+
+        JsonNode requested = ok(perform(post(DETAIL + "/cancellation-request").contentType("application/json")
+                .content("{\"version\":8,\"reason\":\"CUSTOMER_REQUEST\",\"note\":\"  Customer called 10:05 \"}")));
+        assertThat(requested.get("status").asString()).isEqualTo("OUT_FOR_DELIVERY");
+        assertThat(requested.get("version").asLong()).isEqualTo(9);
+        assertThat(requested.get("cancellationRequest").propertyNames()).containsExactly("reason", "note", "at",
+                "actor", "outcome", "notes");
+        assertThat(requested.get("cancellationRequest").get("outcome").isNull()).isTrue();
+        JsonNode noted = ok(perform(post(DETAIL + "/cancellation-request/notes").contentType("application/json")
+                .content("{\"version\":9,\"note\":\" Called dp.rafiq \"}")));
+        assertThat(noted.get("cancellationRequest").get("notes").get(0).get("note").asString())
+                .isEqualTo("Called dp.rafiq");
+        verify(orders).recordCancellationRequest(ID, request, actor);
+        verify(orders).addCoordinationNote(ID, note, actor);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 43 U-B6 (D3, D16): bad bodies stop before the service; refusals are 409 and 404 without echoing a note.
+    @Test
+    void badCancellationRequestBodiesAreInvalidBeforeTheServiceAndRefusalsAreBounded() throws Exception {
+        for (String[] bad : new String[][] {{"/cancellation-request", "{}"},
+                {"/cancellation-request", "{\"version\":0,\"note\":\"n\"}"},
+                {"/cancellation-request", "{\"version\":0,\"reason\":\"STORE_CAUSED\"}"},
+                {"/cancellation-request", "{\"version\":0,\"reason\":\"store_caused\",\"note\":\"n\"}"},
+                {"/cancellation-request", "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"n\",\"status\":\"X\"}"},
+                {"/cancellation-request", "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\" \"}"},
+                {"/cancellation-request", "[]"}, {"/cancellation-request", "null"},
+                {"/cancellation-request/notes", "{}"}, {"/cancellation-request/notes", "{\"version\":0}"},
+                {"/cancellation-request/notes", "{\"version\":0,\"note\":\"" + "n".repeat(501) + "\"}"},
+                {"/cancellation-request/notes", "{\"version\":0,\"note\":\"n\",\"reason\":\"STORE_CAUSED\"}"},
+                {"/cancellation-request/notes", "[]"}}) {
+            JsonNode refused = envelope(perform(post(DETAIL + bad[0]).contentType("application/json").content(bad[1])),
+                    400, "INVALID_REQUEST");
+            assertThat(refused.toString()).as(bad[0] + bad[1]).doesNotContain("nnnn");
+        }
+        for (String path : new String[] {"/cancellation-request", "/cancellation-request/notes"}) {
+            envelope(perform(post(DETAIL + path).contentType("text/plain").content("{}")), 415, "INVALID_REQUEST");
+        }
+        verifyNoInteractions(orders);
+
+        var request = new StaffOrderRequests.RequestCancellation(8, CancellationRules.Reason.STORE_CAUSED,
+                "Secret request note");
+        var note = new StaffOrderRequests.CoordinationNote(9, "Secret coordination note");
+        when(orders.recordCancellationRequest(ID, request, actor)).thenThrow(new StaleUpdateException());
+        when(orders.addCoordinationNote(ID, note, actor)).thenThrow(new OrderNotFoundException());
+        JsonNode stale = envelope(perform(post(DETAIL + "/cancellation-request").contentType("application/json")
+                .content("{\"version\":8,\"reason\":\"STORE_CAUSED\",\"note\":\"Secret request note\"}")), 409,
+                "STALE_UPDATE");
+        assertThat(stale.toString()).doesNotContain("Secret");
+        JsonNode missing = envelope(perform(post(DETAIL + "/cancellation-request/notes")
+                .contentType("application/json").content("{\"version\":9,\"note\":\"Secret coordination note\"}")),
+                404, "NOT_FOUND");
+        assertThat(withoutRequestId(missing)).doesNotContain("Secret");
+        for (String path : new String[] {"/cancellation-request", "/cancellation-request/notes"}) {
+            envelope(perform(post("/api/staff/orders/NOT-A-UUID" + path).contentType("application/json")
+                    .content("{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"n\"}")), 404, "NOT_FOUND");
+        }
+    }
+
     // Ticket 42 U-B5
     @Test
     void theCashToRecordQueueAndTheCollectionCommandsAnswerTheDetail() throws Exception {
@@ -543,11 +617,23 @@ class StaffOrderControllerTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25"), new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
-                null, null);
+                null, null, null);
         return StaffOrderViews.detail(header, List.of(StaffOrderViews.OrderLine.of(1, "Napa Extra 500 mg",
                 "Paracetamol + Caffeine", "Strip of 10 tablets", 2, 2, new BigDecimal("25.00"),
                 new BigDecimal("50.00"), new BigDecimal("50.00"), true)), List.of(), reviews, List.of(), collections,
                 List.of(), List.of(), () -> false, null);
+    }
+
+    private static StaffOrderViews.OrderDetail detailWithRequest(String status, long version,
+                                                                 StaffOrderViews.CancellationRequest request) {
+        var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", version, true, status, "COD",
+                Instant.parse("2026-12-08T04:42:10.123456Z"),
+                OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
+                null, null, request);
+        return StaffOrderViews.detail(header, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(), () -> false, null);
     }
 
     private MockHttpServletResponse perform(RequestBuilder request) throws Exception {

@@ -595,3 +595,12 @@ Changeset `036-refund-records` (appended last, after `039-order-revisions`, beca
 - `refund_requests.state` gains `COMPLETED` (`ck_refund_requests_state`); `ck_refund_requests_decision` requires the decision columns for `APPROVED` and `COMPLETED`. New partial index `ix_refund_requests_approved (decided_at, order_id) WHERE state = 'APPROVED'` backs the Refunds to send queue. `uk_refund_requests_open` still covers only `PENDING_REVIEW` and `APPROVED`, so a completed request frees the Order for the next one.
 - `outbox_events`: `ck_outbox_events_type` lists thirteen types (Ticket 39's `ORDER_REVISED` kept, `REFUND_COMPLETED` added), `ck_outbox_events_refund` requires the request link for the four `REFUND_*` types, `uk_outbox_events_order` excludes `ORDER_REVISED` and `REFUND_COMPLETED` beside the earlier exclusions, and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of that type per request.
 - No backfill: `R = 0` for every Order that existed before. The sum of the Refunds of an Order never exceeds its active collection (enforced by the record command under the Order row lock, D6). Rollback is a forward fix.
+
+## Ticket 43 cancellation requests
+
+Changeset `043-cancellation-requests` (appended last, after `036-refund-records`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `cancellation_requests`: one row per Order (`uk_cancellation_requests_order`), `reason` in (`CUSTOMER_REQUEST`, `STORE_CAUSED`), non-blank `note` up to 500, `order_version > 0` (the version the request produced), actor `ON DELETE SET NULL`, `requested_at`, `request_id`. Insert-only.
+- New table `cancellation_request_notes`: FK to the request by `order_id`, unique `(order_id, order_version)`, non-blank `note` up to 500, `noted_at`, actor `ON DELETE SET NULL`, `request_id`. The cap of 20 notes is an application rule.
+- `ck_order_status_changes_transition` is widened by `OUT_FOR_DELIVERY` to `RETURNED` only (the Ticket 41 list is otherwise unchanged); no other check, `orders` or `outbox_events` change. Rollback is a forward fix.
+- The request outcome is derived from `orders.status`; the application guarantees a request is only inserted while the Order is Out or Failed, under the Order row lock.

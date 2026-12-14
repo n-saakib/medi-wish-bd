@@ -603,3 +603,16 @@ Moderator and Admin record that an approved Refund was handed back; the system m
 - **Statements.** Staff read gets `R` through the list join of `refunds`, the customer read through a scalar sub-select, so detail counts stay flat; submit and void add one `completedSum` read, approve one, reject one only when the raw excess is positive; a submit while a request is open adds none.
 - **Notice.** `REFUND_COMPLETED` (SMS always, email when the account has one, guest SMS only) states the Tracking Number and the Refund's amount; never the reference, note, date or staff name.
 - **Privacy.** Reference, note, amounts and dates stay out of logs, `toString()` and error bodies; no new error code or log statement.
+
+## Ticket 43 cancellation requests after dispatch
+
+A Moderator or Admin records that a customer (or the store) asked to cancel an Order that is already Out for delivery or Failed, coordinates with the delivery person through short notes, and the real outcome is whatever the Order does next. Same classes as Tickets 40 and 41; `CancellationRules` holds the request rules and `DispatchRules.returned` the widened Returned rule.
+
+- **Request (D3, D4).** `POST /api/staff/orders/{orderId}/cancellation-request` (`{"version", "reason": "CUSTOMER_REQUEST" | "STORE_CAUSED", "note"}`), matcher `STAFF_ORDER_CANCELLATION_REQUEST`. Lock, read whether a request exists, check Out or Failed at the version with no request (else `409`), insert one row at `version + 1`, `bumpVersion`, answer the staff detail. It changes no status, money, line, review or assignment and writes no outbox row, so the customer gets no notice and the assignee's Delivered and failed commands are unchanged (AC4).
+- **Coordination notes (D19).** `POST .../cancellation-request/notes` (`{"version", "note"}`), matcher `STAFF_ORDER_CANCELLATION_NOTE`: only while a request exists and the Order is still Out or Failed, at most 20 notes, each one insert and a version bump.
+- **Outcome derived (D5).** There is no outcome column: `cancellationRequest.outcome` is `null` while Out or Failed, `DELIVERED` or `RETURNED` once the Order reaches that status (`CancellationRules.requestOutcome`).
+- **Returned from Out (D7).** Staff `POST .../returned` now also accepts an Out Order, only when a request exists (the request is read only for an Out Order); the status change is written from `OUT_FOR_DELIVERY`, with the same single `ORDER_RETURNED` outbox row. Collection and refund are untouched (release 1 is COD only).
+- **Views (D9, D10).** The customer and guest `cancellation` option is `REQUESTED` for Out and Failed Orders with a request (replacing `SUPPORT`), with no reason, note or actor. The delivery item gains `cancellationRequested` (Out only). The staff queue item gains `cancellationRequested`; the staff detail gains `cancellationRequest {reason, note, at, actor, outcome, notes}`.
+- **Privacy (D16).** Notes appear to staff only, never in customer views, logs, `toString()` or errors.
+
+No new log statement, error code, message key or `ApiExceptionHandler` mapping.

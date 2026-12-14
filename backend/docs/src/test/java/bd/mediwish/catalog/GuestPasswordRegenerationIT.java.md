@@ -38,3 +38,5 @@ Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_
 Ticket 36 W20: the exact list of tables new after migration gains `refunds` (changeset 036).
 
 Merge of Ticket 39 into Ticket 36 (2026-12-14): the new-table list holds both `order_revision_lines`, `order_revisions` and `refunds`.
+
+Ticket 43 (test-first): the inventory of new tables adds `cancellation_request_notes` and `cancellation_requests` (after `cancellation_cutoff_changes`); merged with Ticket 36 the list holds `refunds` and both cancellation tables.

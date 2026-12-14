@@ -26,3 +26,7 @@ Client and strict projections of the delivery person's API (Ticket 40 §4.4, D14
 - `recordDelivered(session, orderId, version)` posts exactly `{version}` to `…/delivered`; `recordFailedAttempt(session, orderId, version, note)` posts exactly `{version, note}` to `…/failed`. A wrong answer or another Order is `INVALID_RESPONSE`; refusals keep the bounded code (`400`, `404`, `409 STALE_UPDATE`). Never retried.
 
 Verified by [`tests/deliveryOrders.test.ts`](../../tests/deliveryOrders.test.ts.md) (U-F3) and [`tests/deliveryOutcomeContract.test.ts`](../../tests/deliveryOutcomeContract.test.ts.md).
+
+## Ticket 43
+
+Plan section 4.3 (C14). `DeliveryOrder` gains `cancellationRequested`, the last key after `previousAttempt`: a boolean that is true only for an Out for delivery item whose Order has a request, so `projectDeliveryOrder`, the pickup answer and the outcome answers (which carry `false`) all require it and refuse a true flag on any other status. Verified by [`deliveryOrders.test.ts`](../../tests/deliveryOrders.test.ts.md) (U-F5).

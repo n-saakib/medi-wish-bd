@@ -28,7 +28,7 @@ Ticket 40:
 
 Covered by `StaffOrderServiceTest` and the `Dispatch*IT` classes.
 
-Ticket 41 `retry`, `returned` and `recordFailed` lock the Order and check status and version with `DispatchRules.fromFailed` / `staffFailed` first; only then (retry: the target; staff failed: the assignee) read the User `FOR SHARE` and refuse an ineligible target or an eligible assignee. A retry to another person writes one assignment row; each command writes one status row and one outbox row (`ORDER_OUT_FOR_DELIVERY`, `ORDER_RETURNED`, `ORDER_DELIVERY_FAILED`) at one instant; refusals are `409` with nothing written.
+Ticket 41 `retry`, `returned` and `recordFailed` lock the Order and check status and version first (`retry` with `DispatchRules.fromFailed`, `returned` with `DispatchRules.returned` since Ticket 43, `recordFailed` with `staffFailed`); only then (retry: the target; staff failed: the assignee) read the User `FOR SHARE` and refuse an ineligible target or an eligible assignee. A retry to another person writes one assignment row; each command writes one status row and one outbox row (`ORDER_OUT_FOR_DELIVERY`, `ORDER_RETURNED`, `ORDER_DELIVERY_FAILED`) at one instant; refusals are `409` with nothing written.
 
 Ticket 52:
 
@@ -64,3 +64,12 @@ Merge with Ticket 38 (2026-12-13): Ticket 38's `cancel` re-reads the detail thro
 Ticket 36 `recordRefund` (`READ_COMMITTED`, one transaction): Order row lock (`404`) -> the actor's own Order (`403`, wrong-role body) -> version (`409`) -> an `APPROVED` request (`409`) -> the active collection (none: `IllegalStateException`, a fault, before any date check) -> `R` and the excess -> floor/amount/note and the D7 date (`400`) -> the D6 sum backstop `R + amount <= collection` (fault) -> insert Refund, complete the request, bump `orders.version`, one `REFUND_COMPLETED` outbox row, all at one microsecond instant [D15]; then the refreshed detail. The unrecorded rest of the approval closes with the request. Review, reject and void now read the real `R`: the approve cap is C - R, the floor and the reject's deferred excess use the unreturned excess [D12], and a void is `400` once `R > 0` [D13]. Extra reads: approve one `completedSum`, reject one only when the raw excess is positive, void one.
 
 Merge with Ticket 39 (2026-12-14): `recordRefund` reads the payable with `orders.payable(orderId)` after the lock and the Refund sum (the refund-review lock no longer selects `original_total`), so the collection excess and the record floor follow the revised payable; the record prepares one more statement.
+
+Ticket 43 (D3, D4, D7, D10, D19), all in one `READ_COMMITTED` transaction each, after `lockForReview` (`404`):
+
+- `recordCancellationRequest(orderId, request, actorId)`: read whether a request exists (a later statement), `CancellationRules.request` (`409 STALE_UPDATE` for any other status, a stale version or a second request), the clock, one `insertCancellationRequest` at `version + 1`, `bumpVersion`, then the re-read. It writes no status, status change, outbox row, money, line, review or assignment.
+- `addCoordinationNote(orderId, note, actorId)`: read the request state and note count, `CancellationRules.note` (`409` with no request, a settled Order, 20 notes or a stale version), one `insertCancellationNote`, `bumpVersion`, re-read.
+- `returned`: for an Out Order it reads `cancellationRequested` (only then) and applies `DispatchRules.returned`; the status change is written from the locked status (`OUT_FOR_DELIVERY` or `FAILED_DELIVERY`) with one `ORDER_RETURNED` outbox row as before. No collection or refund is touched.
+- `read` adds the notes (one extra statement) only for an Order that has a request.
+
+Covered by `StaffOrderServiceTest` and `CancellationRequestIT`.

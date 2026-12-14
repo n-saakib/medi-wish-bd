@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Ticket 38 U-B2: the support cancellation body, a version and a reason under the same rule. Ticket 39 U-B4: the
  * revise body, a version, one to fifty changes of a line and a lower quantity, and the agreement note under that rule.
  * Ticket 35 U-B2: the {@code refund} filter (A5) and the refund review body (A3), whose text form holds no amount or
- * reason.
+ * reason. Ticket 43 U-B3: the cancellation request body (version, an exact reason code, a note) and the coordination note
+ * body (version, a note), whose text forms hold no note.
  */
 class StaffOrderRequestsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -287,6 +288,77 @@ class StaffOrderRequestsTest {
 
     private static StaffOrderRequests.Reject cancel(long version, String reason) {
         return StaffOrderRequests.cancel(JSON.createObjectNode().put("version", version).put("reason", reason));
+    }
+
+    // Ticket 43 U-B3 (D3): exactly version, reason (one of two exact upper-case codes) and a stripped note.
+    @Test
+    void theCancellationRequestBodyIsExactlyVersionReasonAndANote() {
+        assertThat(StaffOrderRequests.requestCancellation(JSON.readTree(
+                "{\"version\":8,\"reason\":\"CUSTOMER_REQUEST\",\"note\":\"  Customer called 10:05\\n \"}")))
+                .isEqualTo(new StaffOrderRequests.RequestCancellation(8, CancellationRules.Reason.CUSTOMER_REQUEST,
+                        "Customer called 10:05"));
+        assertThat(requestBody(0, "STORE_CAUSED", "n".repeat(500)).note()).hasSize(500);
+        assertThat(requestBody(9007199254740991L, "STORE_CAUSED", "x").version()).isEqualTo(9007199254740991L);
+        for (String bad : new String[] {"{}", "[]", "null", "{\"version\":0,\"reason\":\"STORE_CAUSED\"}",
+                "{\"version\":0,\"note\":\"x\"}", "{\"reason\":\"STORE_CAUSED\",\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"x\",\"status\":\"CANCELLED\"}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"x\",\"amount\":\"1\"}",
+                "{\"version\":0,\"reason\":\"customer_request\",\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":\" STORE_CAUSED\",\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":\"\",\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":null,\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":1,\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":[\"STORE_CAUSED\"],\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":\"OTHER\",\"note\":\"x\"}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"\"}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"   \"}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":null}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":7}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"a\\tb\"}",
+                "{\"version\":0,\"reason\":\"STORE_CAUSED\",\"note\":\"\\ud800 lone\"}",
+                "{\"version\":-1,\"reason\":\"STORE_CAUSED\",\"note\":\"x\"}",
+                "{\"version\":\"1\",\"reason\":\"STORE_CAUSED\",\"note\":\"x\"}",
+                "{\"version\":1.5,\"reason\":\"STORE_CAUSED\",\"note\":\"x\"}",
+                "{\"version\":9007199254740992,\"reason\":\"STORE_CAUSED\",\"note\":\"x\"}"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.requestCancellation(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> requestBody(0, "STORE_CAUSED", "n".repeat(501)))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> StaffOrderRequests.requestCancellation(null))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThat(new StaffOrderRequests.RequestCancellation(3, CancellationRules.Reason.STORE_CAUSED, "secret-note")
+                .toString()).isEqualTo("RequestCancellation[version=3, reason=STORE_CAUSED]")
+                .doesNotContain("secret-note");
+    }
+
+    // Ticket 43 U-B3 (D19): exactly version and a stripped note.
+    @Test
+    void theCoordinationNoteBodyIsExactlyVersionAndANote() {
+        assertThat(StaffOrderRequests.coordinationNote(JSON.readTree("{\"version\":10,\"note\":\" Called dp \"}")))
+                .isEqualTo(new StaffOrderRequests.CoordinationNote(10, "Called dp"));
+        assertThat(StaffOrderRequests.coordinationNote(
+                JSON.createObjectNode().put("version", 0).put("note", "n".repeat(500))).note()).hasSize(500);
+        for (String bad : new String[] {"{}", "[]", "null", "{\"version\":0}", "{\"note\":\"x\"}",
+                "{\"version\":0,\"note\":\"x\",\"reason\":\"STORE_CAUSED\"}",
+                "{\"version\":0,\"note\":\"\"}", "{\"version\":0,\"note\":\" \\n \"}",
+                "{\"version\":0,\"note\":null}", "{\"version\":0,\"note\":7}",
+                "{\"version\":0,\"note\":\"a\\u0007b\"}", "{\"version\":-1,\"note\":\"x\"}",
+                "{\"version\":\"1\",\"note\":\"x\"}", "{\"version\":1.5,\"note\":\"x\"}"}) {
+            assertThatThrownBy(() -> StaffOrderRequests.coordinationNote(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> StaffOrderRequests.coordinationNote(
+                JSON.createObjectNode().put("version", 0).put("note", "n".repeat(501))))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> StaffOrderRequests.coordinationNote(null)).isInstanceOf(InvalidRequestException.class);
+        assertThat(new StaffOrderRequests.CoordinationNote(3, "secret-note").toString())
+                .isEqualTo("CoordinationNote[version=3]").doesNotContain("secret-note");
+    }
+
+    private static StaffOrderRequests.RequestCancellation requestBody(long version, String reason, String note) {
+        return StaffOrderRequests.requestCancellation(
+                JSON.createObjectNode().put("version", version).put("reason", reason).put("note", note));
     }
 
     // Ticket 39 U-B4 (D2)

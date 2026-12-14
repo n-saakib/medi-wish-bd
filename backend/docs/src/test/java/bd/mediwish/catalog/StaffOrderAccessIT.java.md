@@ -26,6 +26,8 @@ Ticket 38 widens the route inventory to exactly seventeen (`theStaffOrderRoutesA
 
 Ticket 39 (tests first): the route inventory gains `POST /api/staff/orders/{orderId}/revise` (Moderator and Admin; no customer or guest revision route, `@cross-34-39`).
 
-Ticket 35 (W21): the `/api/staff/orders` inventory gains `POST â€¦/{orderId}/refund/review`; with Ticket 38's cancel it was eighteen routes. The customer and guest Order routes are exactly the known reads plus Ticket 38's `POST /api/user/me/orders/{orderId}/cancel` and `POST /api/guest-orders/current/cancel`, then `POST /api/user/me/orders/{orderId}/refund-request` and `POST /api/guest-orders/current/refund-request`.
+Ticket 35 (W21): the `/api/staff/orders` inventory gains `POST …/{orderId}/refund/review`; with Ticket 38's cancel it was eighteen routes (nineteen once merged with Ticket 39's `revise`). The customer and guest Order routes are exactly the known reads plus Ticket 38's `POST /api/user/me/orders/{orderId}/cancel` and `POST /api/guest-orders/current/cancel`, then `POST /api/user/me/orders/{orderId}/refund-request` and `POST /api/guest-orders/current/refund-request`.
 
-Ticket 36 (test-first): `POST {orderId}/refund/record` joins the list; there is no correction, delete or void of a record. With Ticket 39's `revise` and Ticket 35's `refund/review` the merged `/api/staff/orders` handler inventory is exactly twenty routes (`theStaffOrderRoutesAreExactlyTheTwentyKnownOnes`).
+Ticket 36 (test-first): `POST {orderId}/refund/record` joins the list; there is no correction, delete or void of a record. With Ticket 39's `revise` and Ticket 35's `refund/review` the merged `/api/staff/orders` handler inventory is twenty routes.
+
+Ticket 43 (tests first): the route inventory gains `POST /api/staff/orders/{orderId}/cancellation-request` and `.../cancellation-request/notes` (Moderator and Admin; no customer, guest or delivery-person route, `@cross-08-43`); with Ticket 36's record and these two the inventory is exactly twenty-two routes (`theStaffOrderRoutesAreExactlyTheTwentyTwoKnownOnes`; Ticket 43's denied paths are `CancellationRequestSecurityIT`).

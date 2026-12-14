@@ -28,7 +28,7 @@ const sqlOf = (call = 0) => (vi.mocked(execFileSync).mock.calls[call][2] as { in
 const item = (overrides: Record<string, unknown> = {}) => ({
   id: idA, trackingNumber: tracking, version: 3, status: 'READY_FOR_DELIVERY', pickupAllowed: true,
   recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4', city: 'Dhaka',
-  lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 2 }], cashToCollect: '42.25', previousAttempt: null, ...overrides,
+  lines: [{ name: 'Napa', saleUnit: 'Strip', quantity: 2 }], cashToCollect: '42.25', previousAttempt: null, cancellationRequested: false, ...overrides,
 });
 const stored = {
   trackingNumber: tracking, status: 'READY_FOR_DELIVERY', recipientName: 'Rahim Uddin', mobile: '01711111111',
@@ -264,5 +264,24 @@ describe('request matchers and waiters', () => {
     expect(pickup(answer(404, `/api/delivery/orders/${idA}/pickup`))).toBe(true);
     expect(list(answer(200, '/api/delivery/orders?status=READY_FOR_DELIVERY&page=0', 'GET'))).toBe(true);
     expect(list(answer(200, `/api/delivery/orders/${idA}/pickup`))).toBe(false);
+  });
+});
+
+describe('Ticket 43: the delivery item flag', () => {
+  it('requires a boolean cancellationRequested right after previousAttempt and lets only an Out item raise it', () => {
+    expect(deliveryItemKeys).toContain('cancellationRequested');
+    expect(() => expectDeliveryItem(item({ status: 'OUT_FOR_DELIVERY', pickupAllowed: false, cancellationRequested: true }),
+      { cancellationRequested: true })).not.toThrow();
+    const rest: Record<string, unknown> = item();
+    delete rest.cancellationRequested;
+    const misplaced = { cancellationRequested: false, ...Object.fromEntries(Object.entries(item()).filter(([key]) => key !== 'cancellationRequested')) };
+    const cases: [string, unknown][] = [
+      ['a missing flag', rest],
+      ['a string flag', item({ cancellationRequested: 'true' })],
+      ['a flag on a Ready item', item({ cancellationRequested: true })],
+      ['the flag out of position', misplaced],
+    ];
+    for (const [what, body] of cases) expect(() => expectDeliveryItem(body), what).toThrow();
+    expect(() => expectDeliveryItem(item(), { cancellationRequested: true }), 'a flag expected but absent').toThrow();
   });
 });

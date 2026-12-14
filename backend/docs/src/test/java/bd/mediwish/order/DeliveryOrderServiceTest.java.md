@@ -12,3 +12,5 @@ Ticket 40 unit tests for [`DeliveryOrderService`](../../../../../main/java/bd/me
 Users are Mockito mocks answered by method name, so they can be built inside another `when(...)`.
 
 Ticket 41 (U-B4): delivered and failed write status, one status row (note only for failed) and one outbox row; non-assignee, ineligible caller and statuses outside the assigned set are `NOT_FOUND`, a wrong version or non-Out status `STALE`, each with nothing written (`assertNoOutcomeWritten`).
+
+Ticket 43 (AC4): the `Item` fixtures carry `cancellationRequested`; a new test shows Delivered and failed are accepted without reading any cancellation request or note state.

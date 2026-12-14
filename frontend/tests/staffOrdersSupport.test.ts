@@ -33,7 +33,7 @@ const idB = '9f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10';
 const tracking = 'MW-7K3Q-92XD';
 const item = (overrides: Record<string, unknown> = {}) => ({
   id: idA, trackingNumber: tracking, placedAt: '2026-12-08T04:42:10.123456Z', orderType: 'GUEST', status: 'PLACED',
-  review: 'PENDING', paymentMethod: 'COD', total: '67.25', ...overrides,
+  cancellationRequested: false, review: 'PENDING', paymentMethod: 'COD', total: '67.25', ...overrides,
 });
 const queue = (items: unknown[], overrides: Record<string, unknown> = {}) => ({
   items, page: 0, size: 20, totalItems: items.length, ...overrides,
@@ -53,7 +53,6 @@ const example = {
   }],
   summary: { items: '50.00', saving: '0.00', deliveryFee: '17.25', total: '67.25', originalTotal: '67.25' },
   delivery: { recipientName: 'Rahim Uddin', mobile: '01711111111', addressLine: 'House 4, Road 2', city: 'Dhaka' },
-  guestAccess: { credentialVersion: 1 },
   history: [
     { status: 'PLACED', at: '2026-12-08T04:42:10.123456Z', actor: null, note: null, byCustomer: false },
     { status: 'CONFIRMED', at: '2026-12-08T05:10:02.000001Z', actor: 'moderator.m', note: null, byCustomer: false },
@@ -62,6 +61,8 @@ const example = {
   reviews: [] as unknown[],
   deliveryPerson: null as unknown,
   assignments: [] as unknown[],
+  cancellationRequest: null as unknown,
+  guestAccess: { credentialVersion: 1 },
 };
 const detail = (overrides: Record<string, unknown> = {}) => ({ ...structuredClone(example), ...overrides });
 
@@ -1122,5 +1123,103 @@ describe('expectStaffOrderDetail with Ticket 39 revisions', () => {
     expect(revisedFigures(stored, [1])).toMatchObject({ items: '25.00', total: '42.25', originalTotal: '67.25' });
     expect(revisedFigures(stored, [2])).toMatchObject({ items: '50.00', total: '67.25' });
     expect(revisedFigures({ ...stored, lines: [{ ...stored.lines[0], unitSaving: '3.00' }] }, [1]).saving).toBe('3.00');
+  });
+});
+
+describe('Ticket 43: the Cancellation Request in the staff projection', () => {
+  const confirmed = example.history[1];
+  const readyAt = '2026-12-08T06:00:00.000001Z';
+  const entry = (status: string, at: string, actor: string, note: string | null = null) => ({ status, at, actor, note, byCustomer: false });
+  const base = [example.history[0], confirmed, entry('READY_FOR_DELIVERY', readyAt, 'moderator.m'),
+    entry('OUT_FOR_DELIVERY', '2026-12-08T07:00:00Z', 'dp.one')];
+  const plainLine = { ...example.lines[0], requiresReview: false };
+  const plainStored = (status: string): StoredOrder => ({ ...stored, status, lines: [{ ...stored.lines[0], requireValidation: false }] });
+  const request = (overrides: Record<string, unknown> = {}) => ({
+    reason: 'CUSTOMER_REQUEST', note: 'Customer phoned the store.', at: '2026-12-08T07:30:00Z', actor: 'moderator.m', outcome: null,
+    notes: [] as unknown[], ...overrides,
+  });
+  const noted = (note: string, at: string) => ({ note, at, actor: 'moderator.m' });
+  const out = (cancellationRequest: unknown, version: number, overrides: Record<string, unknown> = {}) => detail({
+    status: 'OUT_FOR_DELIVERY', review: 'NOT_REQUIRED', version, lines: [plainLine], history: base,
+    deliveryPerson: { username: 'dp.one', eligible: true }, assignments: [{ deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' }],
+    cancellationRequest, ...overrides,
+  });
+
+  it('adds cancellationRequested after status in the queue item and cancellationRequest between assignments and guestAccess', () => {
+    expect(queueItemKeys).toEqual(expect.arrayContaining(['cancellationRequested']));
+    expect(staffDetailKeys).toEqual(expect.arrayContaining(['cancellationRequest']));
+    expect(() => expectQueuePage(queue([item({ status: 'OUT_FOR_DELIVERY', cancellationRequested: true })]),
+      { page: 0, status: 'ALL' })).not.toThrow();
+    const cases: [string, unknown][] = [
+      ['a missing flag', (() => { const rest: Record<string, unknown> = item(); delete rest.cancellationRequested; return rest; })()],
+      ['a string flag', item({ cancellationRequested: 'false' })],
+      ['a flag on a Placed Order', item({ cancellationRequested: true })],
+      ['the flag out of position', { id: idA, trackingNumber: tracking, placedAt: '2026-12-08T04:42:10.123456Z',
+        orderType: 'GUEST', cancellationRequested: false, status: 'PLACED', review: 'PENDING', paymentMethod: 'COD', total: '67.25' }],
+    ];
+    for (const [what, body] of cases) {
+      expect(() => expectQueuePage(queue([body]), { page: 0, status: 'ALL' }), what).toThrow();
+    }
+    const misplaced = detail();
+    const { cancellationRequest, ...rest } = misplaced as Record<string, unknown>;
+    expect(cancellationRequest).toBeNull();
+    expect(() => expectStaffOrderDetail({ cancellationRequest, ...rest }, stored), 'the request key out of position').toThrow();
+  });
+
+  it('accepts an open request with notes: version = changes + 1 + notes', () => {
+    const reason = { reason: 'CUSTOMER_REQUEST' } as const;
+    const body = out(request({ notes: [noted('Called the rider.', '2026-12-08T07:40:00Z')] }), 5);
+    const view = expectStaffOrderDetail(body, plainStored('OUT_FOR_DELIVERY'), {
+      cancellationRequest: { ...reason, note: 'Customer phoned the store.', actor: 'moderator.m', notes: ['Called the rider.'] },
+    });
+    expect(view.cancellationRequest?.notes).toHaveLength(1);
+    expect(() => expectStaffOrderDetail(out(request(), 4), plainStored('OUT_FOR_DELIVERY'), { cancellationRequest: reason })).not.toThrow();
+  });
+
+  it('follows the status with the outcome and allows OUT to RETURNED only with a request', () => {
+    const deliveredBody = detail({ status: 'DELIVERED', review: 'NOT_REQUIRED', version: 5, lines: [plainLine],
+      history: [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one')],
+      deliveryPerson: { username: 'dp.one', eligible: true },
+      assignments: [{ deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' }],
+      cancellationRequest: request({ outcome: 'DELIVERED' }) });
+    const asked = { reason: 'CUSTOMER_REQUEST' } as const;
+    expect(() => expectStaffOrderDetail(deliveredBody, plainStored('DELIVERED'), { cancellationRequest: asked })).not.toThrow();
+    const returnedFromOut = (cancellationRequest: unknown) => detail({ status: 'RETURNED', review: 'NOT_REQUIRED', version: 5,
+      lines: [plainLine], history: [...base, entry('RETURNED', '2026-12-08T08:00:00Z', 'admin.a')],
+      deliveryPerson: { username: 'dp.one', eligible: true },
+      assignments: [{ deliveryPerson: 'dp.one', at: readyAt, actor: 'moderator.m' }], cancellationRequest });
+    expect(() => expectStaffOrderDetail(returnedFromOut(request({ outcome: 'RETURNED' })), plainStored('RETURNED'),
+      { cancellationRequest: asked })).not.toThrow();
+    expect(() => expectStaffOrderDetail(returnedFromOut(null), plainStored('RETURNED')), 'Out to Returned without a request').toThrow();
+    expect(() => expectStaffOrderDetail(returnedFromOut(request({ outcome: 'DELIVERED' })), plainStored('RETURNED'),
+      { cancellationRequest: asked }), 'the outcome contradicts the status').toThrow();
+  });
+
+  it('refuses a malformed request, an unexpected one and notes out of order', () => {
+    const asked = { cancellationRequest: { reason: 'CUSTOMER_REQUEST' } } as const;
+    const wrongOrder = { note: 'Customer phoned the store.', reason: 'CUSTOMER_REQUEST', at: '2026-12-08T07:30:00Z', actor: 'moderator.m',
+      outcome: null, notes: [] };
+    const cases: [string, unknown, Record<string, unknown>][] = [
+      ['a request nobody expected', out(request(), 4), {}],
+      ['no request when one is expected', out(null, 3), asked],
+      ['another reason', out(request({ reason: 'STORE_CAUSED' }), 4), asked],
+      ['a lower-case reason', out(request({ reason: 'customer_request' }), 4), { cancellationRequest: { reason: 'customer_request' } }],
+      ['a blank note', out(request({ note: ' ' }), 4), asked],
+      ['a 501-character note', out(request({ note: 'a'.repeat(501) }), 4), asked],
+      ['keys out of order', out(wrongOrder, 4), asked],
+      ['an extra key', out(request({ refund: '0.00' }), 4), asked],
+      ['a request before the pickup', out(request({ at: '2026-12-08T06:30:00Z' }), 4), asked],
+      ['an open request with an outcome', out(request({ outcome: 'DELIVERED' }), 4), asked],
+      ['notes newest first', out(request({ notes: [noted('b', '2026-12-08T07:50:00Z'), noted('a', '2026-12-08T07:40:00Z')] }), 6), asked],
+      ['a note with an extra key', out(request({ notes: [{ ...noted('a', '2026-12-08T07:40:00Z'), id: 1 }] }), 5), asked],
+      ['21 notes', out(request({ notes: Array.from({ length: 21 }, () => noted('a', '2026-12-08T07:40:00Z')) }), 25), asked],
+      ['a version that skips the request', out(request(), 3), asked],
+      ['a version that skips a note', out(request({ notes: [noted('a', '2026-12-08T07:40:00Z')] }), 4), asked],
+    ];
+    for (const [what, body, expected] of cases) {
+      expect(() => expectStaffOrderDetail(body, plainStored('OUT_FOR_DELIVERY'), expected), what).toThrow();
+    }
+    expect(() => expectStaffOrderDetail(out(request({ notes: [noted('a', '2026-12-08T07:40:00Z')] }), 5),
+      plainStored('OUT_FOR_DELIVERY'), { cancellationRequest: { reason: 'CUSTOMER_REQUEST', notes: ['b'] } }), 'other note texts').toThrow();
   });
 });

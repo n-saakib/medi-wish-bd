@@ -22,7 +22,9 @@ import java.util.UUID;
  * {@code ix_orders_delivery_person}; a page's lines are one statement whatever the number of items. Ticket 41 (D13) adds
  * {@code previousAttempt}, the latest {@code FAILED_DELIVERY} status change's time and note, read in the same item
  * statement (one lateral sub-select per Order, by {@code uk_order_status_changes_version}), so a page still costs the
- * same statements; no other history, actor or review reason is read.
+ * same statements; no other history, actor or review reason is read. Ticket 43 (D11) adds {@code cancellationRequested}
+ * in the same statement: an {@code EXISTS} on {@code cancellation_requests} that is true only while the Order is Out;
+ * the request's reason, note and actor are never read.
  */
 @Repository
 class DeliveryOrderRepository {
@@ -34,7 +36,9 @@ class DeliveryOrderRepository {
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED'
                     AND r.contents_revision = o.contents_revision),
-                o.recipient_name, o.mobile, o.address_line, o.city, %1$s, f.occurred_at, f.note
+                o.recipient_name, o.mobile, o.address_line, o.city, %1$s, f.occurred_at, f.note,
+                o.status = 'OUT_FOR_DELIVERY'
+                    AND EXISTS (SELECT 1 FROM cancellation_requests cr WHERE cr.order_id = o.id)
             FROM orders o
             %2$s
             LEFT JOIN LATERAL (SELECT c.occurred_at, c.note FROM order_status_changes c
@@ -100,6 +104,6 @@ class DeliveryOrderRepository {
                 (String) row[3], ReviewState.of((Boolean) row[4], (Boolean) row[5], (Boolean) row[6]),
                 (String) row[7], (String) row[8], (String) row[9], (String) row[10], (BigDecimal) row[11],
                 row[12] == null ? null : DeliveryOrderViews.Attempt.of(StaffOrderRepository.instant(row[12]),
-                        (String) row[13]));
+                        (String) row[13]), (Boolean) row[14]);
     }
 }

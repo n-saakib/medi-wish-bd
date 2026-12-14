@@ -112,7 +112,7 @@ export function cashPattern(amount: string): RegExp {
 
 /** D14 and Ticket 41 D13: the delivery item's exact keys (sorted). */
 export const deliveryItemKeys = [
-  'addressLine', 'cashToCollect', 'city', 'id', 'lines', 'mobile', 'pickupAllowed', 'previousAttempt', 'recipientName',
+  'addressLine', 'cancellationRequested', 'cashToCollect', 'city', 'id', 'lines', 'mobile', 'pickupAllowed', 'previousAttempt', 'recipientName',
   'status', 'trackingNumber', 'version',
 ];
 /** Ticket 41 §4.2: `previousAttempt` is `null` or exactly these keys. */
@@ -137,6 +137,8 @@ export type DeliveryItem = {
   id: string; trackingNumber: string; version: number; status: DeliveryItemStatus; pickupAllowed: boolean;
   recipientName: string; mobile: string; addressLine: string; city: string; lines: DeliveryLine[]; cashToCollect: string;
   previousAttempt: { at: string; note: string } | null;
+  /** Ticket 43 (D11): true only on a list item at Out with a Cancellation Request; false in every answer. */
+  cancellationRequested: boolean;
 };
 export type DeliveryPage = { items: DeliveryItem[]; page: number; size: number; totalItems: number };
 export type DeliveryPerson = { id: string; username: string };
@@ -174,6 +176,8 @@ export type DeliveryExpectation = {
   version?: number;
   /** The latest failed attempt (Ticket 41 D13): `null` for none, else its exact note (the instant is only checked as one). */
   previousAttempt?: { note: string } | null;
+  /** Ticket 43: the expected `cancellationRequested` (default: any boolean; true needs the Out status). */
+  cancellationRequested?: boolean;
   /**
    * Ticket 39 (D15): the Order was revised, so `quantities` (one per stored line) are the current quantities: the card
    * lists only lines above 0 and `cashToCollect` is the revised payable. Needs `stored`.
@@ -198,6 +202,10 @@ export function expectDeliveryItem(body: unknown, expected: DeliveryExpectation 
   expect(Number.isInteger(item.version) && item.version >= 0, 'version is a non-negative integer').toBe(true);
   expect(statuses.includes(item.status), 'a delivery status').toBe(true);
   expect(typeof item.pickupAllowed, 'pickupAllowed is a boolean').toBe('boolean');
+  expect(typeof item.cancellationRequested, 'cancellationRequested is a boolean').toBe('boolean');
+  expect(Object.keys(body as object).indexOf('cancellationRequested'), 'cancellationRequested follows previousAttempt')
+    .toBe(Object.keys(body as object).indexOf('previousAttempt') + 1);
+  if (item.cancellationRequested) expect(item.status, 'a request is flagged only at Out').toBe('OUT_FOR_DELIVERY');
   if (item.status !== 'READY_FOR_DELIVERY') expect(item.pickupAllowed, 'no pickup but while Ready').toBe(false);
   if (item.previousAttempt !== null) {
     expectKeys(item.previousAttempt, previousAttemptKeys, 'previousAttempt');
@@ -220,6 +228,9 @@ export function expectDeliveryItem(body: unknown, expected: DeliveryExpectation 
   if (expected.status !== undefined) expect(item.status, 'status').toBe(expected.status);
   if (expected.pickupAllowed !== undefined) expect(item.pickupAllowed, 'pickupAllowed').toBe(expected.pickupAllowed);
   if (expected.version !== undefined) expect(item.version, 'version').toBe(expected.version);
+  if (expected.cancellationRequested !== undefined) {
+    expect(item.cancellationRequested, 'cancellationRequested').toBe(expected.cancellationRequested);
+  }
   if (expected.previousAttempt !== undefined) {
     expect(item.previousAttempt?.note ?? null, 'previousAttempt.note').toBe(expected.previousAttempt?.note ?? null);
   }

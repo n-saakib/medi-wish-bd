@@ -119,3 +119,7 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 ## Ticket 39
 
 `staffOrders.revise` (the Reduce or remove dialog, notices and errors), `staffOrders.contents` (tabs, Removed chip, totals labels, `{from} → {to}`), `staffOrders.historyEntry.revision`, `agreement`, `reducedChange`, `removedChange` and `changeSeparator` (between a History line's changes), `manualReview.approveContents`, `orders.totalToPay`, `orders.originally`, `orders.lines.removed` and `reduced`, and `customerMessages.events.ORDER_REVISED`.
+
+## Ticket 43
+
+Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the two reasons, the note rules and counter, the status-neutral intro ("The order’s status does not change until you record what actually happens."), the open and Failed hints, the two outcome lines, the coordination note dialog, its own `noteCheckInput` refusal text and notices), `staffOrders.chip.cancelRequested`, `delivery.cancelRequested` and `delivery.cancelRequestedWarning`, and `orders.cancel.requested`.

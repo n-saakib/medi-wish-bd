@@ -122,24 +122,36 @@ export function MarkReadyAction({ order, username, onStart, onOutcome }: ActionP
 
 /**
  * Ticket 41 (§10.1, D19): the header actions of a Failed delivery Order: **Arrange retry** (primary), which asks for the
- * delivery person, and **Record return** (secondary), which asks to confirm the parcel is back at the store.
+ * delivery person, and **Record return** (secondary).
  */
 export function FailedDeliveryActions({ order, username, onStart, onOutcome }: ActionProps) {
   const t = useTranslations('outcome');
-  const [open, setOpen] = useState<'retry' | 'return' | null>(null);
+  const [open, setOpen] = useState(false);
   const retryButton = useRef<HTMLButtonElement>(null);
-  const returnButton = useRef<HTMLButtonElement>(null);
   const focusRetry = useCallback(() => retryButton.current?.focus(), []);
-  const focusReturn = useCallback(() => returnButton.current?.focus(), []);
   return <div className="row">
-    <button ref={retryButton} type="button" className="btn btn-primary" onClick={() => setOpen('retry')}>
+    <button ref={retryButton} type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
       {t('arrangeRetry')}</button>
-    <button ref={returnButton} type="button" className="btn btn-secondary" onClick={() => setOpen('return')}>
-      {t('recordReturn')}</button>
-    {open && <DeliveryPersonDialog mode={open} order={order} username={username}
-      returnFocus={open === 'retry' ? focusRetry : focusReturn}
-      onStart={onStart} onClose={(outcome) => { setOpen(null); if (outcome) onOutcome(outcome); }} />}
+    <RecordReturnAction order={order} username={username} onStart={onStart} onOutcome={onOutcome} />
+    {open && <DeliveryPersonDialog mode="retry" order={order} username={username} returnFocus={focusRetry}
+      onStart={onStart} onClose={(outcome) => { setOpen(false); if (outcome) onOutcome(outcome); }} />}
   </div>;
+}
+
+/**
+ * Ticket 41 (§10.1, D19) and Ticket 43 (§10.1, D7): the secondary **Record return**, which asks to confirm the parcel is
+ * back at the store. Offered on a Failed delivery Order and on an Out for delivery Order with an open Cancellation Request.
+ */
+export function RecordReturnAction({ order, username, onStart, onOutcome }: ActionProps) {
+  const t = useTranslations('outcome');
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const returnFocus = useCallback(() => button.current?.focus(), []);
+  return <>
+    <button ref={button} type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>{t('recordReturn')}</button>
+    {open && <DeliveryPersonDialog mode="return" order={order} username={username} returnFocus={returnFocus}
+      onStart={onStart} onClose={(outcome) => { setOpen(false); if (outcome) onOutcome(outcome); }} />}
+  </>;
 }
 
 /**

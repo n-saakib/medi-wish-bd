@@ -25,3 +25,7 @@ History fixtures carry `byCustomer`; the header and card button lists include **
 ## Ticket 39
 
 The header button lists include **Reduce or remove** before **Cancel order**.
+
+## Ticket 43
+
+C18 pins widened, not weakened: the page buttons on Failed Orders are `['Arrange retry', 'Record return', 'Record cancellation request']`, on Out Orders `['Record cancellation request']`, and on Out with an ineligible assignee the header holds only **Record cancellation request** beside the card's **Record failed attempt**.

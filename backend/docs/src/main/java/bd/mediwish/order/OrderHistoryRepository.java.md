@@ -22,3 +22,5 @@ Ticket 38: `lockOwned(orderId, userId)` and `lockGuest(orderId, credentialVersio
 Ticket 39: `PAGE`, `DETAIL`, `GUEST_DETAIL` and `LINES` read current figures through `RevisionSql` (the latest `order_revisions` row and its `order_revision_lines`): the page and summary `total` is the current payable, the summary also carries `originalTotal`, and each line carries its current `quantity` and `line_total` beside `originalQuantity`. No note, actor or revision number is selected. The lock statements and statement counts are unchanged.
 
 Ticket 35: `detail` builds the view with `CustomerPayment.NONE`; the service attaches the real payment.
+
+Ticket 43 (D9): `DETAIL_COLUMNS` gains an `EXISTS` on `cancellation_requests`, and `find` and `guestDetail` return `Optional<Found>`, a package-private `Found(order, requested)`, so the services can offer `REQUESTED` without a second statement.

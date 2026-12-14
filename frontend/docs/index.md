@@ -1191,6 +1191,34 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
+## Ticket 43 cancellation request acceptance tests
+
+E2E test plan for coordinating cancellation after dispatch and recording the real outcome (`POST /api/staff/orders/{id}/cancellation-request` and `/cancellation-request/notes`, the Record cancellation request dialog and card, the queue chip, the DeliveryPerson card warning, the customer and guest information line, Returned from Out). Cases API-43-01-03, E2E-43-01-06, 12-14, 20, 21 and 30, and N-43-01: [ticket-43-e2e.md](ticket-43-e2e.md). Written test-first on 2026-12-14; `staffOrdersSupport.ts`, `dispatchSupport.ts`, `orderHistorySupport.ts` and their unit tests changed with it.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-43-e2e.md` | [ticket-43-e2e.md](ticket-43-e2e.md) - cases, assumptions, expected red and verification |
+| `src/staffOrders/CancellationRequestAction.tsx` | [CancellationRequestAction](src/staffOrders/CancellationRequestAction.tsx.md) - Record cancellation request action and dialog, the Cancellation request card, coordination notes and outcomes |
+| `src/staffOrders/StaffOrderDetail.tsx`, `DispatchSection.tsx`, `StaffOrderList.tsx` | [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md), [DispatchSection](src/staffOrders/DispatchSection.tsx.md), [StaffOrderList](src/staffOrders/StaffOrderList.tsx.md) - header row at Out and Failed, `RecordReturnAction`, queue chip |
+| `src/delivery/DeliveryOrderList.tsx`, `src/lib/deliveryOrders.ts` | [DeliveryOrderList](src/delivery/DeliveryOrderList.tsx.md), [deliveryOrders](src/lib/deliveryOrders.ts.md) - Cancel requested chip and warning, `cancellationRequested` |
+| `src/orders/CancelOrder.tsx`, `src/lib/orders.ts`, `src/lib/staffOrders.ts` | [CancelOrder](src/orders/CancelOrder.tsx.md), [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md) - `REQUESTED` option, `cancellationRequest`, `recordCancellationRequest`, `addCoordinationNote` |
+| `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) - Ticket 43 copy keys, `.request-card` |
+| `tests/CancellationRequestAction.test.tsx` | [tests/CancellationRequestAction.test.tsx](tests/CancellationRequestAction.test.tsx.md) - U-F2, U-F3 |
+| `tests/cancellationRequestContract.test.ts` | [tests/cancellationRequestContract.test.ts](tests/cancellationRequestContract.test.ts.md) - U-F7 |
+| `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - widened pins |
+| `tests/staffOrders.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts`, `tests/deliveryOrders.test.ts`, `tests/deliveryOutcomeContract.test.ts` | [staffOrders](tests/staffOrders.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md), [deliveryOrders](tests/deliveryOrders.test.ts.md), [deliveryOutcomeContract](tests/deliveryOutcomeContract.test.ts.md) - U-F1, U-F4, U-F5 |
+| `tests/StaffOrderList.test.tsx`, `tests/DeliveryOrderList.test.tsx`, `tests/CancelOrder.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/CollectionSection.test.tsx` | [StaffOrderList](tests/StaffOrderList.test.tsx.md), [DeliveryOrderList](tests/DeliveryOrderList.test.tsx.md), [CancelOrder](tests/CancelOrder.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [CollectionSection](tests/CollectionSection.test.tsx.md) - U-F3 to U-F5 and widened page-button pins |
+| `tests/browser/cancellationRequestSupport.ts` | [tests/browser/cancellationRequestSupport.ts](tests/browser/cancellationRequestSupport.ts.md) - contract, copy keys, API client, SQL reader, R1 fingerprint, builders, matchers and page objects, not a spec |
+| `tests/cancellationRequestSupport.test.ts` | [tests/cancellationRequestSupport.test.ts](tests/cancellationRequestSupport.test.ts.md) - helper units (U-T1) |
+| `tests/fixtures/cancellationRequestContract.json` | [tests/fixtures/cancellationRequestContract.json](tests/fixtures/cancellationRequestContract.json.md) - the C1 examples |
+| `tests/browser/cancellationRequestApi.spec.ts` | [tests/browser/cancellationRequestApi.spec.ts](tests/browser/cancellationRequestApi.spec.ts.md) - API-43-01-03, Chrome only |
+| `tests/browser/cancellationRequestPages.spec.ts` | [tests/browser/cancellationRequestPages.spec.ts](tests/browser/cancellationRequestPages.spec.ts.md) - E2E-43-01-06 |
+| `tests/browser/cancellationRequestRegression.spec.ts` | [tests/browser/cancellationRequestRegression.spec.ts](tests/browser/cancellationRequestRegression.spec.ts.md) - E2E-43-12-14 |
+| `tests/browser/cancellationRequestSmoke.spec.ts` | [tests/browser/cancellationRequestSmoke.spec.ts](tests/browser/cancellationRequestSmoke.spec.ts.md) - E2E-43-20 smoke |
+| `tests/browser/cancellationRequestA11y.spec.ts` | [tests/browser/cancellationRequestA11y.spec.ts](tests/browser/cancellationRequestA11y.spec.ts.md) - E2E-43-21 accessibility and layout |
+| `tests/browser/cancellationRequestDemo.spec.ts` | [tests/browser/cancellationRequestDemo.spec.ts](tests/browser/cancellationRequestDemo.spec.ts.md) - E2E-43-30 demonstration |
+| `tests/cancellationRequest.integration.test.ts` | [tests/cancellationRequest.integration.test.ts](tests/cancellationRequest.integration.test.ts.md) - N-43-01 |
+
 ## Ticket 39 revision acceptance tests
 
 E2E test plan for support-agreed Product removals and quantity reductions (`POST /api/staff/orders/{id}/revise`, the Reduce or remove dialog, Current and Original contents, revision History, customer and guest revised views). Cases API-39-01-03, E2E-39-01-07, 11-15, 20, 21 and 30, and N-39-01: [ticket-39-e2e.md](ticket-39-e2e.md). Written test-first on 2026-12-13; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts`, `fakeApi.ts`, the two contract fixtures and their unit tests changed with them.

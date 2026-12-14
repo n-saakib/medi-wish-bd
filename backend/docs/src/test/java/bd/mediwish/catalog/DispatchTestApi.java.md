@@ -13,3 +13,5 @@ Ticket 40 shared IT helper (e2e plan section 5), built over `ManualReviewTestApi
 Synthetic data only.
 
 Ticket 41: `ITEM_KEYS` ends with `previousAttempt`.
+
+Ticket 43 (test-first): `ITEM_KEYS` ends with `previousAttempt`, `cancellationRequested`; `FORBIDDEN_KEYS` adds `cancellationRequest` and `notes`; `expectDeliveryItem` requires a Boolean flag, `false` at Ready.

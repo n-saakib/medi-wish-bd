@@ -504,3 +504,43 @@ describe('To deliver (Ticket 41 U-F3)', () => {
     expect(cards(view)).toHaveLength(20);
   });
 });
+
+describe('Cancellation requested (Ticket 43 U-F5)', () => {
+  const requested: Item = { ...outFirst, version: 5, cancellationRequested: true };
+  const warning = 'Cancellation requested. Support will call you. Deliver only if they tell you to; otherwise return the parcel.';
+
+  it('replaces the Out chip with Cancel requested, shows the warning and makes Delivered secondary, still sending', async () => {
+    const { view, requests } = await mount({ READY_FOR_DELIVERY: () => [], OUT_FOR_DELIVERY: () => [requested, retried] },
+      () => Response.json({ ...deliveredOf(requested), cancellationRequested: false }), rider, 'out');
+    const [flagged, plain] = cards(view);
+    const chip = requiredElement(flagged, '.card-head .chip');
+    expect([chip.textContent, chip.className]).toEqual(['Cancel requested', 'chip chip-warn']);
+    expect(flagged.textContent).not.toContain('Out for delivery');
+    expect(requiredElement(flagged, '.alert').textContent).toBe(warning);
+    expect(button(flagged, 'Delivered').className).toBe('btn btn-secondary');
+    expect(flagged.querySelectorAll('.btn-primary')).toHaveLength(0);
+    expect(plain.querySelector('.alert-warn')).toBeNull();
+    expect(button(plain, 'Delivered').className).toBe('btn btn-primary');
+    await click(button(flagged, 'Delivered'));
+    await click(button(openDialog(view)!, 'Confirm delivered'));
+    expect(posts(requests)).toEqual([{ path: `/api/delivery/orders/${first.id}/delivered`, method: 'POST', body: '{"version":5}' }]);
+  });
+
+  it('says changed once a request arrives meanwhile, and already updated after staff recorded the return', async () => {
+    for (const [change, copy] of [
+      [(out: Item[]) => out.splice(0, out.length, requested), 'This order changed. Check it and try again.'],
+      [(out: Item[]) => out.splice(0), 'This order was already updated.'],
+    ] as const) {
+      const out = [outFirst];
+      const { view } = await mountPaged([], out, () => { change(out); return apiErrorResponse(409, 'STALE_UPDATE'); }, [], 'out');
+      await deliver(view);
+      expect(polite(view)).toBe(copy);
+      if (out.length > 0) {
+        const [flagged] = cards(view);
+        expect(requiredElement(flagged, '.card-head .chip').textContent).toBe('Cancel requested');
+        expect(requiredElement(flagged, '.alert').textContent).toBe(warning);
+      }
+      await unmountAll();
+    }
+  });
+});

@@ -52,3 +52,7 @@ Merge with Ticket 38 (2026-12-13): `OrderDetail` and `TrackedOrder` carry `cance
 ## Ticket 36
 
 `CustomerPayment` (A4) becomes `{paid, refunded, canRequestRefund, refund}`: `refunded` is the 2-decimal total already returned; `CustomerRefundState` gains `REFUNDED`, and `refund` gains a last key `refundedOn` (a `YYYY-MM-DD` calendar date by the shared `isCalendarDate` of [`discounts.ts`](discounts.ts.md), which refuses month 13 or day 00 without throwing, or null). The projection keeps the Ticket 35 rules and adds, in BigInt minor units: `refunded` above zero needs `paid` and is at most `paid`; `canRequestRefund` needs `paid` above `refunded` and no open request (`refund` null, `REJECTED` or `REFUNDED`); an `APPROVED` amount is at most `paid` less `refunded`; `REFUNDED` holds `refundedOn` (and only it does), an `amount` above zero and at most `refunded`. Account and tracked views share it. Verified by [`tests/orders.test.ts`](../../tests/orders.test.ts.md), [`tests/guestTracking.test.ts`](../../tests/guestTracking.test.ts.md) and [`tests/refundContract.test.ts`](../../tests/refundContract.test.ts.md).
+
+## Ticket 43
+
+Plan section 10.3 (C15). `CancellationOption` gains `REQUESTED`. `cancellationFits` accepts `SELF_SERVICE` or `SUPPORT` before dispatch, `SUPPORT` or `REQUESTED` while Out for delivery or Failed delivery, and `NONE` once finished; the customer and guest projections carry no reason or note. Verified by [`orders.test.ts`](../../tests/orders.test.ts.md) and [`guestTracking.test.ts`](../../tests/guestTracking.test.ts.md) (U-F4).

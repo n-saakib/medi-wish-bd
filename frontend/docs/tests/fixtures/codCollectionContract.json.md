@@ -11,3 +11,7 @@ Ticket 39 (written test-first on 2026-12-13): the example Order detail is widene
 ## Ticket 35
 
 The staff `payment` objects carry the six A7 refund keys (no requests, `refundable` the collected amount).
+
+## Ticket 43
+
+The staff detail carries `"cancellationRequest": null` (before `guestAccess`).

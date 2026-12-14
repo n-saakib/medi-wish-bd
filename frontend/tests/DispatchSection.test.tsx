@@ -248,7 +248,7 @@ describe('Delivery person card (Ticket 40 U-F3)', () => {
       assignments: [{ ...ready.assignments[0], deliveryPerson: null }] };
     const { view } = await mount(server(out, () => Response.json({})));
     expect(card(view)!.textContent).toBe('Delivery personrider.one');
-    expect(pageButtons(view)).toEqual([]);
+    expect(pageButtons(view)).toEqual(['Record cancellation request']);
     expect(history(view).slice(2)).toEqual(['Ready for delivery · 6 Dec 2026, 4:30 pm · mod.one (to a former user)',
       'Out for delivery · 6 Dec 2026, 5:00 pm · rider.one']);
   });
@@ -291,7 +291,7 @@ const setText = (area: HTMLTextAreaElement, value: string) => act(async () => {
 describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
   it('offers Arrange retry as the one primary and Record return beside it on a Failed delivery Order', async () => {
     const { view } = await mount(server(failedOf(), () => Response.json({})));
-    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return']);
+    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return', 'Record cancellation request']);
     expect(button(head(view), 'Arrange retry').className).toBe('btn btn-primary');
     expect(button(head(view), 'Record return').className).toBe('btn btn-secondary');
     expect(head(view).querySelectorAll('.btn-primary')).toHaveLength(1);
@@ -305,7 +305,7 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
     const delivered: Body = { ...outOf(), version: 4, status: 'DELIVERED',
       history: [...outOf().history, entryOf('DELIVERED', 'rider.one', failedAt)] };
     for (const [order, chip, className, buttons] of [[delivered, 'Delivered', 'chip chip-success', ['Record cash collected']],
-      [returnedBy('mod.one'), 'Returned', 'chip', []], [outOf(), 'Out for delivery', 'chip chip-brand', []]] as const) {
+      [returnedBy('mod.one'), 'Returned', 'chip', []], [outOf(), 'Out for delivery', 'chip chip-brand', ['Record cancellation request']]] as const) {
       const { view } = await mount(server(order, () => Response.json({})));
       expect(pageButtons(view)).toEqual(buttons);
       expect([requiredElement(head(view), '.chip').textContent, requiredElement(head(view), '.chip').className]).toEqual([chip, className]);
@@ -330,7 +330,7 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
     expect(openDialog(view)).toBeNull();
     expect(polite(view)).toBe('Order sent out again.');
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
-    expect(pageButtons(view)).toEqual([]);
+    expect(pageButtons(view)).toEqual(['Record cancellation request']);
     expect(requiredElement(head(view), '.chip').textContent).toBe('Out for delivery');
     expect(history(view).slice(-3)).toEqual([
       `Delivery failed · ${formatDateTime(failedAt)} · rider.one — “Nobody home\nCalled twice”`,
@@ -341,7 +341,7 @@ describe('Arrange retry and Record return (Ticket 41 U-F4)', () => {
   it('warns about an assignee who can no longer deliver and does not preselect them', async () => {
     const { view } = await mount(server(failedOf(false), () => Response.json({})));
     expect(card(view)!.textContent).toContain('This person can no longer deliver. Choose someone else.');
-    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return']);
+    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return', 'Record cancellation request']);
     await click(button(head(view), 'Arrange retry'));
     expect(requiredElement<HTMLSelectElement>(openDialog(view)!, 'select').value).toBe('');
   });
@@ -411,12 +411,12 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
     expect(card(view)!.textContent).toContain('This person can no longer deliver.');
     expect(card(view)!.textContent).not.toContain('Choose someone else');
     expect(button(card(view)!, 'Record failed attempt').className).toBe('btn btn-secondary');
-    expect(pageButtons(view)).toEqual(['Record failed attempt']);
-    expect(head(view).querySelector('button')).toBeNull();
+    expect(pageButtons(view)).toEqual(['Record cancellation request', 'Record failed attempt']);
+    expect([...head(view).querySelectorAll('button')].map((candidate) => candidate.textContent)).toEqual(['Record cancellation request']);
     await unmountAll();
     const eligible = await mount(server(outOf(true), () => Response.json({})));
     expect(card(eligible.view)!.textContent).toBe('Delivery personrider.one');
-    expect(pageButtons(eligible.view)).toEqual([]);
+    expect(pageButtons(eligible.view)).toEqual(['Record cancellation request']);
   });
 
   it('asks for a note with the hint, refuses an invalid one inline without a request, and records a valid one', async () => {
@@ -443,7 +443,7 @@ describe('Record failed attempt for an ineligible assignee (Ticket 41 U-F4)', ()
     expect(openDialog(view)).toBeNull();
     expect(polite(view)).toBe('Failed attempt recorded.');
     expect(document.activeElement).toBe(requiredElement(view, 'h1'));
-    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return']);
+    expect(pageButtons(view)).toEqual(['Arrange retry', 'Record return', 'Record cancellation request']);
     expect(card(view)!.textContent).toContain(`Last attempt failed · ${formatDateTime(failedAt)} · “Phone off”`);
   });
 

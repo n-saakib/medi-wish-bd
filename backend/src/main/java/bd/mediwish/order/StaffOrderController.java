@@ -22,7 +22,8 @@ import java.util.UUID;
  * Ticket 42 the Cash to record filter and the COD collection record and void commands (OD1, OD6, OD9).
  * Ticket 52 the failed customer messages filter; Ticket 38 the support cancellation command (D4); Ticket 39 the
  * support-agreed revision command (D1). Ticket 35 the Refunds filter and the refund review command (A3, A5); Ticket 36
- * the Refunds to send filter and the Refund record command (A1).
+ * the Refunds to send filter and the Refund record command (A1). Ticket 43 the Cancellation Request and coordination
+ * note commands for an Order after dispatch (D1, D19).
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -83,6 +84,22 @@ class StaffOrderController {
                                        @PathVariable String orderId, @RequestBody JsonNode body) {
         UUID id = StaffOrderRequests.orderId(orderId);
         return orders.revise(id, StaffOrderRequests.revise(body), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/cancellation-request",
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail requestCancellation(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                                    @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        return orders.recordCancellationRequest(id, StaffOrderRequests.requestCancellation(body), actorId);
+    }
+
+    @PostMapping(value = "/api/staff/orders/{orderId}/cancellation-request/notes",
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail coordinationNote(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                                 @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        return orders.addCoordinationNote(id, StaffOrderRequests.coordinationNote(body), actorId);
     }
 
     @GetMapping("/api/staff/delivery-people")

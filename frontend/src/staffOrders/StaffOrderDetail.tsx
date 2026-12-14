@@ -17,9 +17,12 @@ import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
 import { trapFocus } from '../shell/trapFocus';
 import { CancelOrderAction, type CancelOutcome } from './CancelOrderAction';
+import { CancellationRequestAction, CancellationRequestCard, type RequestOutcome } from './CancellationRequestAction';
 import { PaymentDetails, RecordCollectionAction, type CollectionOutcome } from './CollectionSection';
 import { CustomerMessagesSection, FollowUpAlert, useCustomerMessages } from './CustomerMessages';
-import { DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, type DispatchOutcome } from './DispatchSection';
+import {
+  DeliveryPersonCard, FailedDeliveryActions, MarkReadyAction, RecordReturnAction, type DispatchOutcome,
+} from './DispatchSection';
 import { GuestPasswordSection, type GuestPasswordChange } from './GuestPasswordSection';
 import { ManualReviewSection, type ReviewOutcome } from './ManualReviewSection';
 import { ReviseOrderAction, type ReviseOutcome } from './ReviseOrderAction';
@@ -29,18 +32,21 @@ import { RefundSection, type RefundOutcome } from './RefundSection';
 type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
   | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough' | 'collectionRecorded'
   | 'collectionVoided' | 'cancelled' | 'cancelWentThrough' | 'revised' | 'reviseWentThrough' | 'refundApproved'
-  | 'refundRejected' | 'refundWentThrough' | 'refundRecorded' | 'refundRecordWentThrough';
+  | 'refundRejected' | 'refundWentThrough' | 'refundRecorded' | 'refundRecordWentThrough' | 'requestRecorded'
+  | 'requestWentThrough' | 'noteAdded' | 'noteWentThrough';
 /** Notices told in the page's polite status region while focus moves to the heading. */
 type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded'
   | 'collectionRecorded' | 'collectionVoided' | 'cancelled' | 'revised' | 'refundApproved' | 'refundRejected'
-  | 'refundRecorded';
+  | 'refundRecorded' | 'requestRecorded' | 'noteAdded';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
  * ready for delivery** while it is Confirmed and the **Delivery person** card once it can be or has been assigned
  * (Ticket 40 §10.1), and the **Manual review** card while its review is pending (Ticket 37 D18). Ticket 38 adds the
  * secondary **Cancel order** beside the primary action while the Order is Placed, Confirmed or Ready, and Ticket 39 the
- * secondary **Reduce or remove** before it (hidden once the Order holds 20 revisions). Ticket 52 adds the
+ * secondary **Reduce or remove** before it (hidden once the Order holds 20 revisions). Ticket 43 adds the secondary
+ * **Record cancellation request** (or **Record return** once a request is open) while the Order is Out for delivery or
+ * Failed, and the **Cancellation request** card. Ticket 52 adds the
  * follow-up alert for undelivered customer messages and the collapsed **Customer messages** section. The view is keyed
  * by session and Order id, so an answer for an earlier session or Order is never shown.
  */
@@ -69,6 +75,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const outcomeCopy = useTranslations('outcome');
   const collection = useTranslations('collection');
   const refundCopy = useTranslations('staffOrders.refund');
+  const requestCopy = useTranslations('staffOrders.cancellationRequest');
   const { authenticatedFetch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<StaffOrderDetailResult | null>(null);
@@ -154,6 +161,12 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     setNotice(outcome.notice ?? null);
     if (outcome.order) setResult(outcome.order);
   }
+  /** After a Cancellation Request or coordination note has finished and its dialog closed (Ticket 43 §10.1). */
+  function requested(outcome: RequestOutcome) {
+    setFailure(outcome.failure ?? null);
+    setNotice(outcome.notice ?? null);
+    if (outcome.order) setResult(outcome.order);
+  }
   /** After a refund decision has finished and its dialog closed (Ticket 35 A9): the same rule as a collection command. */
   function refunded(outcome: RefundOutcome) {
     setFailure(outcome.failure ?? null);
@@ -215,6 +228,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
   const assignable = order && (order.status === 'CONFIRMED' || order.deliveryPerson !== null);
   const cancellable = order && !reloading
     && (order.status === 'PLACED' || order.status === 'CONFIRMED' || order.status === 'READY_FOR_DELIVERY');
+  const delivering = order && !reloading && (order.status === 'OUT_FOR_DELIVERY' || order.status === 'FAILED_DELIVERY');
   const breadcrumb = <nav className="breadcrumb storefront-breadcrumb" aria-label={t('breadcrumb')}>
     <Link ref={ordersLink} href="/staff/orders">{t('title')}</Link>
     {order && <><span aria-hidden="true">/</span><span className="mono">{order.trackingNumber}</span></>}
@@ -244,7 +258,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         </div>
         <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
       </div>
-      {(cancellable || (order.status === 'FAILED_DELIVERY' && !reloading)) && <div className="row">
+      {(cancellable || delivering) && <div className="row">
         {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
           onClick={() => { outcomeFocusRef.current = false; dialog.current?.showModal(); }}>{t('confirm')}</button>}
         {order.status === 'CONFIRMED' && !reloading && <MarkReadyAction order={order} username={username}
@@ -255,6 +269,10 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
           onStart={dispatchStarted} onOutcome={revised} />}
         {cancellable && <CancelOrderAction order={order} username={username} onStart={dispatchStarted}
           onOutcome={cancelled} />}
+        {delivering && order.status === 'OUT_FOR_DELIVERY' && order.cancellationRequest !== null
+          && <RecordReturnAction order={order} username={username} onStart={dispatchStarted} onOutcome={dispatched} />}
+        {delivering && order.cancellationRequest === null && <CancellationRequestAction order={order} username={username}
+          onStart={dispatchStarted} onOutcome={requested} />}
       </div>}
       {order.status === 'DELIVERED' && order.payment.state === 'NOT_COLLECTED' && !reloading
         && <RecordCollectionAction order={order} username={username} onStart={dispatchStarted} onOutcome={collected} />}
@@ -273,6 +291,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         : decided === 'cancelled' ? t('cancelOrder.cancelled') : decided === 'revised' ? t('revise.revised')
         : decided === 'refundApproved' ? refundCopy('approved') : decided === 'refundRejected' ? refundCopy('rejected')
         : decided === 'refundRecorded' ? refundCopy('recorded')
+        : decided === 'requestRecorded' ? requestCopy('recorded') : decided === 'noteAdded' ? requestCopy('noteAdded')
         : review(decided)}</p></>}
     </div>
     {notice === 'reviewWentThrough' && <Alert tone="success" urgent focusOnShow>{review('wentThrough')}</Alert>}
@@ -281,8 +300,13 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {notice === 'reviseWentThrough' && <Alert tone="success" urgent focusOnShow>{t('revise.wentThrough')}</Alert>}
     {notice === 'refundWentThrough' && <Alert tone="success" urgent focusOnShow>{refundCopy('wentThrough')}</Alert>}
     {notice === 'refundRecordWentThrough' && <Alert tone="success" urgent focusOnShow>{refundCopy('record.wentThrough')}</Alert>}
+    {notice === 'requestWentThrough' && <Alert tone="success" urgent focusOnShow>{requestCopy('wentThrough')}</Alert>}
+    {notice === 'noteWentThrough' && <Alert tone="success" urgent focusOnShow>{requestCopy('noteWentThrough')}</Alert>}
     <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
       onNotFound={() => setResult({ kind: 'notFound' })} />
+    {order.cancellationRequest && <CancellationRequestCard order={order}
+      request={order.cancellationRequest} username={username} locked={reloading} onStart={dispatchStarted}
+      onOutcome={requested} />}
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} revision={order.revision} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}
@@ -329,7 +353,8 @@ function politeNotice(notice: Notice): notice is PoliteNotice {
   return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed'
     || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded' || notice === 'collectionRecorded'
     || notice === 'collectionVoided' || notice === 'cancelled' || notice === 'revised' || notice === 'refundApproved'
-    || notice === 'refundRejected' || notice === 'refundRecorded';
+    || notice === 'refundRejected' || notice === 'refundRecorded' || notice === 'requestRecorded'
+    || notice === 'noteAdded';
 }
 
 function NotFound() {

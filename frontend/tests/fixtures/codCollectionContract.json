@@ -99,6 +99,7 @@
         "actor": "moderator.m"
       }
     ],
+    "cancellationRequest": null,
     "guestAccess": null
   },
   "paymentNotCollected": {

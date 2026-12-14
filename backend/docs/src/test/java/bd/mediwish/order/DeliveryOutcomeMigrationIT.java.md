@@ -9,3 +9,5 @@ Ticket 38: the upgrade snapshot also drops `order_status_changes.by_customer`, w
 Ticket 39: the row snapshot compares each row as JSON without `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration), so the upgrade check still proves every existing row is unchanged.
 
 Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` (now after 038) adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).
+
+Ticket 43 (test-first): `ck_order_status_changes_transition` now accepts `OUT_FOR_DELIVERY` to `RETURNED` (moved from the refused to the accepted pairs); `OUT_FOR_DELIVERY` and `FAILED_DELIVERY` to `CANCELLED` stay refused.

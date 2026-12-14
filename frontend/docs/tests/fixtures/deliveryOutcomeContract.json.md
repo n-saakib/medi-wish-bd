@@ -16,3 +16,7 @@ Ticket 39 (written test-first on 2026-12-13): the example Order detail is widene
 ## Ticket 35
 
 The staff `payment` carries the six A7 refund keys.
+
+## Ticket 43
+
+The delivery items and answers carry `"cancellationRequested": false` after `previousAttempt`, and the staff detail `"cancellationRequest": null`.

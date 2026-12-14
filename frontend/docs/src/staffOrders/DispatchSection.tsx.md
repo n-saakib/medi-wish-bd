@@ -25,3 +25,7 @@ Ticket 40 staff dispatch controls on `/staff/orders/{id}` (plan §10.1), rendere
 - Lost answers are judged by the reloaded History: the last entry has the target status with this user as actor gives `dispatchWentThrough`; an unchanged version keeps the failure; anything else is `stale`. A `409` reloads with `stale`; a `400` on the failed command keeps its dialog open.
 
 Verified by [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) (U-F4).
+
+## Ticket 43
+
+Plan section 10.1 (C13). **Record return** moves into the exported `RecordReturnAction` (own dialog state and focus return), used by `FailedDeliveryActions` (**Arrange retry**, then **Record return**) and by the staff detail header of an Out for delivery Order that has an open Cancellation Request. Verified by [`DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) (U-F3).

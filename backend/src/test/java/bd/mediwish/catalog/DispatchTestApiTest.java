@@ -64,6 +64,7 @@ class DispatchTestApiTest {
         item.put("lines", List.of(line()));
         item.put("cashToCollect", "67.25");
         item.put("previousAttempt", null);
+        item.put("cancellationRequested", false);
         return item;
     }
 

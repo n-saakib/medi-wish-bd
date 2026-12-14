@@ -8,3 +8,5 @@ Merge with Ticket 38 (2026-12-13): the service takes a mocked `StoreSettingsServ
 
 Ticket 36 U-B5: `completedSum` and `latestVisible` are stubbed to R = 0 by default; `aNewRequestIsForWhatIsLeftAfterTheRecordedRefunds` (C 1040, R 200: a request of 840; R = C: `409`, nothing written) and the open-request case never reads `R`.
 Merge with Ticket 39 (2026-12-14): the expected answer's `Summary` carries `originalTotal` (the total as placed, equal to the total for the unrevised fixture) and its line carries `originalQuantity`.
+
+Ticket 43: the detail stubs return `Found`; a Delivered Order with a stale request flag still answers `cancellation = NONE`.

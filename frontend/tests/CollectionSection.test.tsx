@@ -133,7 +133,7 @@ describe('Record cash collected (Ticket 42 U-F3)', () => {
     expect(pageButtons(collected.view)).toEqual(['Void collection']);
     await unmountAll();
     const out = await mount(server({ ...delivered, status: 'OUT_FOR_DELIVERY' }, () => Response.json({})));
-    expect(pageButtons(out.view)).toEqual([]);
+    expect(pageButtons(out.view)).toEqual(['Record cancellation request']);
   });
 
   it('opens a dialog prefilled with the Order total and the Delivered minute in Bangladesh time', async () => {

@@ -181,9 +181,13 @@ export const staffOrdersCopy = {
 export const paymentCellText = /^\s*(Cash on Delivery|COD)\s*$/;
 
 export const queuePageKeys = ['items', 'page', 'size', 'totalItems'];
-export const queueItemKeys = ['id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber'];
+/** Ticket 43 (impl plan 4.2): `cancellationRequested` joins the queue item, right after `status`. */
+export const queueItemKeys = [
+  'cancellationRequested', 'id', 'orderType', 'paymentMethod', 'placedAt', 'review', 'status', 'total', 'trackingNumber',
+];
+/** Ticket 43 (impl plan 4.2): `cancellationRequest` joins the staff detail, between `assignments` and `guestAccess`. */
 export const staffDetailKeys = [
-  'assignments', 'delivery', 'deliveryPerson', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment',
+  'assignments', 'cancellationRequest', 'delivery', 'deliveryPerson', 'guestAccess', 'history', 'id', 'lines', 'orderType', 'payment',
   'placedAt', 'review', 'reviews', 'revision', 'revisions', 'status', 'summary', 'trackingNumber', 'version',
 ];
 /** Ticket 39 (plan 4.2, C6): `line`, `originalQuantity` and `originalLineTotal` join the staff line. */
@@ -241,6 +245,8 @@ export const forbiddenStaffOrderKeys = [...new Set([
 
 export type QueueItem = {
   id: string; trackingNumber: string; placedAt: string; orderType: OrderType; status: StaffOrderStatus;
+  /** Ticket 43: true only while a Cancellation Request is open (Out or Failed, no outcome yet). */
+  cancellationRequested: boolean;
   review: ReviewState; paymentMethod: 'COD'; total: string;
 };
 export type QueuePage = { items: QueueItem[]; page: number; size: number; totalItems: number };
@@ -271,6 +277,20 @@ export type StaffPayment = {
   refunded?: string; openRefund?: string; refundable?: string; minApproval?: string | null; ownOrder?: boolean;
   refunds?: unknown[];
 };
+/** Ticket 43 (impl plan 4.2): the reasons a Cancellation Request records (OQ1). */
+export const cancellationReasons = ['CUSTOMER_REQUEST', 'STORE_CAUSED'] as const;
+export type CancellationReason = (typeof cancellationReasons)[number];
+/** Ticket 43: the key order of `cancellationRequest` and of one of its `notes`. */
+export const cancellationRequestKeyOrder = ['reason', 'note', 'at', 'actor', 'outcome', 'notes'];
+export const coordinationNoteKeyOrder = ['note', 'at', 'actor'];
+/** Ticket 43: at most 20 coordination notes per request (D19). */
+export const maxCoordinationNotes = 20;
+export type CoordinationNote = { note: string; at: string; actor: string | null };
+/** Ticket 43: `outcome` is null while the request is open, then the real outcome. */
+export type CancellationRequestView = {
+  reason: CancellationReason; note: string; at: string; actor: string | null; outcome: 'DELIVERED' | 'RETURNED' | null;
+  notes: CoordinationNote[];
+};
 export type StaffOrderDetail = {
   id: string; trackingNumber: string; version: number; revision: number; orderType: OrderType; status: StaffOrderStatus;
   review: ReviewState; payment: StaffPayment; placedAt: string; lines: StaffLine[];
@@ -285,6 +305,8 @@ export type StaffOrderDetail = {
   deliveryPerson: { username: string; eligible: boolean } | null;
   /** Ticket 40 (D19): every assignment, oldest first; `[]` before Mark ready. */
   assignments: AssignmentEntry[];
+  /** Ticket 43 (impl plan 4.2): null until a Cancellation Request is recorded; one per Order, ever. */
+  cancellationRequest: CancellationRequestView | null;
   /** Ticket 45 (D9): null for an account Order, exactly `{credentialVersion}` for a guest Order. */
   guestAccess: { credentialVersion: number } | null;
 };
@@ -345,6 +367,13 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
     || options.status === 'CASH_TO_RECORD';
   for (const [index, item] of view.items.entries()) {
     expectKeys(item, queueItemKeys, `item ${index}`);
+    expect(Object.keys(item).indexOf('cancellationRequested'), `item ${index}: cancellationRequested follows status`)
+      .toBe(Object.keys(item).indexOf('status') + 1);
+    expect(typeof item.cancellationRequested, `item ${index} cancellationRequested is a boolean`).toBe('boolean');
+    if (item.cancellationRequested) {
+      expect(['OUT_FOR_DELIVERY', 'FAILED_DELIVERY'].includes(item.status),
+        `item ${index} flags a request only while Out or Failed`).toBe(true);
+    }
     expect(lowerUuid.test(item.id), `item ${index} id is a lower-case UUID`).toBe(true);
     expect(trackingNumberPattern.test(item.trackingNumber), `item ${index} Tracking Number format`).toBe(true);
     expectInstant(item.placedAt, `item ${index} placedAt`);
@@ -394,7 +423,8 @@ const nextStatuses: Record<StaffOrderStatus, readonly StaffOrderStatus[]> = {
   PLACED: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['READY_FOR_DELIVERY', 'CANCELLED'],
   READY_FOR_DELIVERY: ['OUT_FOR_DELIVERY', 'CANCELLED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'FAILED_DELIVERY'],
+  // Ticket 43 (D7): OUT to RETURNED only with a Cancellation Request (checked beside the transitions).
+  OUT_FOR_DELIVERY: ['DELIVERED', 'FAILED_DELIVERY', 'RETURNED'],
   FAILED_DELIVERY: ['OUT_FOR_DELIVERY', 'RETURNED'],
   DELIVERED: [],
   RETURNED: [],
@@ -427,6 +457,14 @@ export type DetailExpectation = {
    * The chain of `revisions` must lead from the placed quantities to `quantities`.
    */
   revised?: { revisions: number; quantities: number[] };
+  /**
+   * Ticket 43: the Cancellation Request the detail must carry. Default: none (`null`). `outcome` defaults to the one the
+   * status implies (`DELIVERED`, `RETURNED`, else open); `notes` is the exact coordination notes expected (default: any
+   * number from 0 to 20, each checked for shape); `note` and `actor` pin the request's own note and username.
+   */
+  cancellationRequest?: {
+    reason: CancellationReason; note?: string; actor?: string; notes?: string[];
+  };
 };
 
 /**
@@ -474,6 +512,9 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   const order = Object.keys(body as object);
   expect(order.indexOf('revision'), 'revision follows version').toBe(order.indexOf('version') + 1);
   expect(order.indexOf('revisions'), 'revisions follows history').toBe(order.indexOf('history') + 1);
+  expect(order.indexOf('cancellationRequest'), 'cancellationRequest follows assignments')
+    .toBe(order.indexOf('assignments') + 1);
+  expect(order.indexOf('guestAccess'), 'guestAccess follows cancellationRequest').toBe(order.indexOf('cancellationRequest') + 1);
   const detail = body as StaffOrderDetail;
   expect(lowerUuid.test(detail.id), 'id is a lower-case UUID').toBe(true);
   if (expected.id !== undefined) expect(detail.id === expected.id, 'the expected Order id').toBe(true);
@@ -552,6 +593,8 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
     at = status;
   }
   expect(at, 'the transitions lead to the status').toBe(detail.status);
+  const outToReturned = statuses.some((status, index) => status === 'RETURNED' && (index === 0 ? 'PLACED' : statuses[index - 1]) === 'OUT_FOR_DELIVERY');
+  if (outToReturned) expect(detail.cancellationRequest !== null, 'OUT to RETURNED needs a Cancellation Request').toBe(true);
   for (const [index, entry] of transitions.entries()) {
     expect(Date.parse(entry.at) >= Date.parse(detail.placedAt), `transition ${index} is not before the placement`).toBe(true);
     if (index > 0) {
@@ -597,6 +640,7 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
 
   expectAssignments(detail, transitions);
   expectRevisions(detail, stored, revised);
+  expectCancellationRequest(detail, transitions, expected.cancellationRequest);
 
   expect(Number.isInteger(detail.version) && detail.version >= 0, 'version is a non-negative integer').toBe(true);
   const cancelledWithoutRejection = statuses.includes('CANCELLED') && rejections.length === 0 ? 1 : 0;
@@ -605,7 +649,8 @@ export function expectStaffOrderDetail(body: unknown, stored: StoredOrder,
   // shares that transition's instant and adds none.
   const standalone = detail.assignments.filter((entry) => !transitions.some((transition) => transition.at === entry.at)).length;
   const derived = statuses.filter((status) => counted.includes(status)).length + detail.reviews.length
-    + cancelledWithoutRejection + standalone + detail.revisions.length;
+    + cancelledWithoutRejection + standalone + detail.revisions.length
+    + (detail.cancellationRequest === null ? 0 : 1 + detail.cancellationRequest.notes.length);
   expect(detail.version, expected.version === undefined ? 'version counts the changes' : 'version is orders.version')
     .toBe(expected.version ?? derived);
   expectNoForbiddenKeys(body);
@@ -652,6 +697,51 @@ function expectRevisions(detail: StaffOrderDetail, stored: StoredOrder, revised:
     expect(current.some((quantity) => quantity > 0), `revision ${index} leaves a line`).toBe(true);
   }
   expect(current, 'the revisions lead to the current quantities').toEqual(revised.quantities);
+}
+
+/**
+ * Ticket 43 (impl plan 4.2): `cancellationRequest` is null unless `expected` names one; then exactly `{reason, note, at,
+ * actor, outcome, notes}` in that order, a known reason, a stored note of 1-500 characters, a UTC instant between the
+ * Out entry and now, a null or non-empty actor, `outcome` null while the status is Out or Failed and `DELIVERED` or
+ * `RETURNED` as the status says, and at most 20 `notes` (each exactly `{note, at, actor}`, oldest first, not before the
+ * request). A request exists only for an Order that went Out. Pure; messages name the field.
+ */
+function expectCancellationRequest(detail: StaffOrderDetail, transitions: HistoryEntry[],
+  expected: DetailExpectation['cancellationRequest']): void {
+  const request = detail.cancellationRequest;
+  if (expected === undefined) {
+    expect(request, 'no Cancellation Request is expected').toBeNull();
+    return;
+  }
+  expect(request !== null, 'the Cancellation Request is present').toBe(true);
+  const view = request!;
+  expect(Object.keys(view), 'cancellationRequest keys and order').toEqual(cancellationRequestKeyOrder);
+  expect(cancellationReasons.includes(view.reason), 'the reason is a known code').toBe(true);
+  expect(view.reason, 'the recorded reason').toBe(expected.reason);
+  expect(isStoredText(view.note), 'the request note is 1-500 characters').toBe(true);
+  if (expected.note !== undefined) expect(view.note === javaStrip(expected.note), 'the request note is the stripped note').toBe(true);
+  expectInstant(view.at, 'cancellationRequest at');
+  const out = transitions.find((entry) => entry.status === 'OUT_FOR_DELIVERY');
+  expect(out !== undefined, 'a request exists only for an Order that went Out').toBe(true);
+  expect(Date.parse(view.at) >= Date.parse(out!.at), 'the request is not before the pickup').toBe(true);
+  expect(view.actor === null || (typeof view.actor === 'string' && view.actor !== ''), 'cancellationRequest actor').toBe(true);
+  if (expected.actor !== undefined) expect(view.actor === expected.actor, 'the request actor').toBe(true);
+  const outcome = detail.status === 'DELIVERED' ? 'DELIVERED' : detail.status === 'RETURNED' ? 'RETURNED' : null;
+  expect(view.outcome, 'the outcome follows the status').toBe(outcome);
+  expect(Array.isArray(view.notes) && view.notes.length <= maxCoordinationNotes, 'at most 20 coordination notes').toBe(true);
+  let previous = Date.parse(view.at);
+  for (const [index, entry] of view.notes.entries()) {
+    expect(Object.keys(entry), `coordination note ${index} keys and order`).toEqual(coordinationNoteKeyOrder);
+    expect(isStoredText(entry.note), `coordination note ${index} is 1-500 characters`).toBe(true);
+    expectInstant(entry.at, `coordination note ${index} at`);
+    expect(Date.parse(entry.at) >= previous, `coordination note ${index} is not older than the one before`).toBe(true);
+    previous = Date.parse(entry.at);
+    expect(entry.actor === null || (typeof entry.actor === 'string' && entry.actor !== ''), `coordination note ${index} actor`)
+      .toBe(true);
+  }
+  if (expected.notes !== undefined) {
+    expect(view.notes.map((entry) => entry.note), 'the coordination notes').toEqual(expected.notes.map(javaStrip));
+  }
 }
 
 /**

@@ -169,6 +169,36 @@ class DeliveryOutcomeRegressionIT {
         assertThat(review.detail(moderator, failed)).containsEntry("status", FAILED);
     }
 
+    // IT-43-10: the delivery reload rule (K11; @cross-41-43)
+    @Test
+    @DisplayName("IT-43-10 A staff Returned on an Out Order with a request leaves the delivery list and stales the "
+            + "assignee's Delivered (@cross-41-43)")
+    void staffReturnOnOutLeavesTheDeliveryList() throws Exception {
+        var requests = new CancellationRequestTestApi(new CancellationTestApi(outcomes));
+        var d1 = dispatch.deliveryPerson();
+        var order = outcomes.outOrder(PLAIN, null, moderator, d1);
+        String id = order.id();
+        String control = outcomes.outOrder(PLAIN, null, moderator, d1).id();
+        requests.requestedOrder(moderator, order, CancellationRequestTestApi.CUSTOMER_REQUEST);
+        assertThat(dispatch.listed(d1.session(), OUT)).as("listed with the request").containsExactlyInAnyOrder(id,
+                control);
+        assertThat(dispatch.item(d1.session(), OUT, id)).containsEntry("cancellationRequested", true);
+
+        long stale = review.version(id);
+        StaffOrderIT.detail(outcomes.returned(moderator, id, stale));
+        assertThat(dispatch.listed(d1.session(), OUT)).as("the returned Order leaves the list")
+                .containsExactly(control);
+        assertThat(dispatch.item(d1.session(), OUT, control)).containsEntry("cancellationRequested", false);
+
+        var before = outcomes.written(id);
+        long current = review.version(id);
+        assertError(outcomes.delivered(d1.session(), id, stale), 409, "STALE_UPDATE");
+        assertError(outcomes.delivered(d1.session(), id, current), 409, "STALE_UPDATE");
+        assertThat(outcomes.written(id)).as("nothing written by the stale Delivered").isEqualTo(before);
+        assertThat(review.detail(moderator, id)).containsEntry("status", RETURNED);
+        assertThat(collectionRows(id)).isZero();
+    }
+
     private List<String> snapshot(String id) {
         try {
             return outcomes.dispatchedSnapshot(id);

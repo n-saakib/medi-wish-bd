@@ -13,3 +13,5 @@ Ticket 40 delivery projection (plan D14, OD9, OD10): only what is needed to hand
 No customer profile, prices per line, review, history or other assignee. Covered by `DeliveryOrderViewsTest` and `DeliveryOrderViewIT`.
 
 Ticket 41: `Item` and `Header` end with `previousAttempt`, `null` or `Attempt(at, note)` of the latest failed attempt, whoever recorded it (D13). `Attempt.toString()` holds only the time (D24).
+
+Ticket 43 (D11): `Item` and `Header` gain a trailing `cancellationRequested` flag (after `previousAttempt`) so the delivery person sees that a cancellation was requested for an Out Order; it carries no reason, note or actor. Covered by `DeliveryOrderViewsTest`.

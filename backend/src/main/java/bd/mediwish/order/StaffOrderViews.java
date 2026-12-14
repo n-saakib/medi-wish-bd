@@ -21,20 +21,24 @@ import static bd.mediwish.order.OrderHistoryViews.money;
  * recorded decisions (a flagged line alone is {@code PENDING}, never {@code APPROVED}); payment (Ticket 42 C4) is Cash
  * on Delivery with figures derived by {@link CodCollectionRules#figures} from the payable total and the one active
  * collection; Ticket 35 adds the refund requests ({@code refund_requests}, the decider's username) and the refund
- * figures. Records keep the JSON key order of contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7). Ticket 36 adds each
- * completed request's Refund evidence and the real completed total (A5).
+ * figures. Ticket 36 adds each completed request's Refund evidence and the real completed total (A5). Ticket 43 adds
+ * the Cancellation Request and its coordination notes ({@code cancellation_requests},
+ * {@code cancellation_request_notes}, with the actors' usernames) and the queue's {@code cancellationRequested} flag.
+ * Records keep the JSON key order of contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7).
  */
 final class StaffOrderViews {
     private StaffOrderViews() {}
 
     record QueuePage(List<QueueItem> items, int page, int size, long totalItems) {}
 
-    record QueueItem(UUID id, String trackingNumber, String placedAt, String orderType, String status, String review,
-                     String paymentMethod, String total) {
+    /** Ticket 43 D10: {@code cancellationRequested} is true only while the Order is Out or Failed with a request. */
+    record QueueItem(UUID id, String trackingNumber, String placedAt, String orderType, String status,
+                     boolean cancellationRequested, String review, String paymentMethod, String total) {
         static QueueItem of(UUID id, String trackingNumber, Instant placedAt, boolean guest, String status,
-                            ReviewState review, String paymentMethod, BigDecimal total) {
-            return new QueueItem(id, trackingNumber, placedAt.toString(), typeOf(guest), status, review.name(),
-                    paymentMethod, money(total));
+                            boolean cancellationRequested, ReviewState review, String paymentMethod,
+                            BigDecimal total) {
+            return new QueueItem(id, trackingNumber, placedAt.toString(), typeOf(guest), status,
+                    cancellationRequested, review.name(), paymentMethod, money(total));
         }
     }
 
@@ -46,7 +50,43 @@ final class StaffOrderViews {
                        String review, Payment payment, String placedAt, List<OrderLine> lines,
                        OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
                        List<HistoryEntry> history, List<Revision> revisions, List<ReviewEntry> reviews,
-                       DeliveryPerson deliveryPerson, List<AssignmentEntry> assignments, GuestAccess guestAccess) {}
+                       DeliveryPerson deliveryPerson, List<AssignmentEntry> assignments,
+                       CancellationRequest cancellationRequest, GuestAccess guestAccess) {}
+
+    /**
+     * Ticket 43 D10: the Order's one Cancellation Request, staff only; {@code reason} is {@code CUSTOMER_REQUEST} or
+     * {@code STORE_CAUSED}, {@code actor} a username ({@code null} once deleted), {@code outcome} {@code null} while Out
+     * or Failed and {@code "DELIVERED"} or {@code "RETURNED"} after (derived from the status, D5) and {@code notes} the
+     * coordination notes oldest first. The text form leaves the note and the notes out (D16).
+     */
+    record CancellationRequest(String reason, String note, String at, String actor, String outcome,
+                               List<CoordinationNoteEntry> notes) {
+        static CancellationRequest of(String reason, String note, Instant at, String actor, String status) {
+            return new CancellationRequest(reason, note, at.toString(), actor, CancellationRules.requestOutcome(status),
+                    List.of());
+        }
+
+        CancellationRequest withNotes(List<CoordinationNoteEntry> notes) {
+            return new CancellationRequest(reason, note, at, actor, outcome, List.copyOf(notes));
+        }
+
+        @Override
+        public String toString() {
+            return "CancellationRequest[reason=" + reason + ", outcome=" + outcome + "]";
+        }
+    }
+
+    /** Ticket 43 D19: one coordination note; {@code actor} is a username, {@code null} once deleted. No text form note. */
+    record CoordinationNoteEntry(String note, String at, String actor) {
+        static CoordinationNoteEntry of(String note, Instant at, String actor) {
+            return new CoordinationNoteEntry(note, at.toString(), actor);
+        }
+
+        @Override
+        public String toString() {
+            return "CoordinationNoteEntry[at=" + at + "]";
+        }
+    }
 
     /**
      * Ticket 39: one support-agreed revision, staff only; {@code actor} is a username, {@code null} once deleted, and
@@ -259,12 +299,20 @@ final class StaffOrderViews {
      * The stored Order columns the detail shows, before its lines, status changes, reviews and assignments are added;
      * {@code deliveryPerson} is {@code null} until the Order is ready; {@code summary} holds the current figures and
      * {@code revision} (Ticket 39) the latest revision number. Ticket 35: {@code customerUserId} ({@code null} for a
-     * guest Order) only decides A7 {@code ownOrder}; it is never serialized and the text form leaves it out.
+     * guest Order) only decides A7 {@code ownOrder}; it is never serialized and the text form leaves it out. Ticket 43:
+     * {@code cancellationRequest} is {@code null} without a request; its notes are added by {@link #withNotes}.
      */
     record Header(UUID id, String trackingNumber, long version, boolean guest, String status, String paymentMethod,
                   Instant placedAt, OrderHistoryViews.Summary summary, OrderHistoryViews.Delivery delivery,
                   int guestCredentialVersion, int contentsRevision, int revision, DeliveryPerson deliveryPerson,
-                  UUID customerUserId) {
+                  UUID customerUserId, CancellationRequest cancellationRequest) {
+        /** The same header with the request's coordination notes; only called when there is a request. */
+        Header withNotes(List<CoordinationNoteEntry> notes) {
+            return new Header(id, trackingNumber, version, guest, status, paymentMethod, placedAt, summary, delivery,
+                    guestCredentialVersion, contentsRevision, revision, deliveryPerson, customerUserId,
+                    cancellationRequest.withNotes(notes));
+        }
+
         @Override
         public String toString() {
             return "Header[status=" + status + ", version=" + version + "]";
@@ -296,7 +344,7 @@ final class StaffOrderViews {
                         excessOpened, header.customerUserId() != null && header.customerUserId().equals(viewerId)),
                 header.placedAt().toString(), List.copyOf(lines), header.summary(), header.delivery(),
                 List.copyOf(history), List.copyOf(revisions), List.copyOf(reviews),
-                header.deliveryPerson(), List.copyOf(assignments),
+                header.deliveryPerson(), List.copyOf(assignments), header.cancellationRequest(),
                 header.guest() ? new GuestAccess(header.guestCredentialVersion()) : null);
     }
 

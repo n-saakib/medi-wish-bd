@@ -9,3 +9,5 @@ Ticket 40 unit test (no application, no database) of the pure parts of `Dispatch
 - **Key walk.** `keys` collects keys at every depth of nested maps and lists; `FORBIDDEN_KEYS` shares no key with `ITEM_KEYS` or `LINE_KEYS`.
 
 Ticket 41: the sample item carries `previousAttempt: null`.
+
+Ticket 43 (test-first): the item builders carry `cancellationRequested: false`.

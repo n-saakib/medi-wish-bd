@@ -339,7 +339,9 @@ class StaffOrderIT {
                 + "o.payment_method, o.original_total::text, "
                 + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'), "
                 + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED' "
-                + "AND r.contents_revision = o.contents_revision) FROM orders o " + where
+                + "AND r.contents_revision = o.contents_revision), "
+                + "o.status IN ('OUT_FOR_DELIVERY', 'FAILED_DELIVERY') AND EXISTS (SELECT 1 FROM cancellation_requests "
+                + "c WHERE c.order_id = o.id) FROM orders o " + where
                 + "ORDER BY o.placed_at " + direction + ", o.id " + direction + " LIMIT 20 OFFSET " + page * 20, row -> {
                     var item = new LinkedHashMap<String, Object>();
                     item.put("id", row.getString(1));
@@ -347,6 +349,7 @@ class StaffOrderIT {
                     item.put("placedAt", row.getObject(3, OffsetDateTime.class).toInstant().toString());
                     item.put("orderType", row.getBoolean(4) ? "GUEST" : "ACCOUNT");
                     item.put("status", row.getString(5));
+                    item.put("cancellationRequested", row.getBoolean(11));
                     item.put("review", !row.getBoolean(6) ? "NOT_REQUIRED" : row.getBoolean(9) ? "REJECTED"
                             : row.getBoolean(10) ? "APPROVED" : "PENDING");
                     item.put("paymentMethod", row.getString(7));
@@ -428,7 +431,10 @@ class StaffOrderIT {
         return entry;
     }
 
-    /** A {@code 200} queue page: exactly the contract keys, each item exactly its eight keys. */
+    /**
+     * A {@code 200} queue page: exactly the contract keys, each item exactly its nine keys (Ticket 43 D10 adds
+     * {@code cancellationRequested} after {@code status}).
+     */
     static Map<String, Object> queue(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("queue status").isEqualTo(200);
         assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
@@ -437,7 +443,8 @@ class StaffOrderIT {
         assertThat(body.keySet()).containsExactly("items", "page", "size", "totalItems");
         for (var item : items(body, "items")) {
             assertThat(item.keySet()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
-                    "review", "paymentMethod", "total");
+                    "cancellationRequested", "review", "paymentMethod", "total");
+            assertThat(item.get("cancellationRequested")).isInstanceOf(Boolean.class);
             assertThat((String) item.get("trackingNumber")).matches(TRACKING);
         }
         return body;
@@ -474,7 +481,7 @@ class StaffOrderIT {
         // Ticket 37 adds reviews (the recorded review decisions); Ticket 40 adds deliveryPerson and assignments.
         assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "revision",
                 "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
-                "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
+                "revisions", "reviews", "deliveryPerson", "assignments", "cancellationRequest", "guestAccess");
         if (body.get("deliveryPerson") != null) {
             assertThat(object(body.get("deliveryPerson")).keySet()).containsExactly("username", "eligible");
             assertThat(object(body.get("deliveryPerson")).get("eligible")).isInstanceOf(Boolean.class);

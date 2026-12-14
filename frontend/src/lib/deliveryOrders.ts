@@ -15,13 +15,15 @@ export type PreviousAttempt = { at: string; note: string };
 /**
  * One assigned Order (Ticket 40 D14, §4.4): only what delivery needs. `pickupAllowed` is false for a Ready Order whose
  * review is not approved (OD10, no review detail) and always once Out for delivery; `cashToCollect` is the Order total
- * (OD9, COD only); `previousAttempt` is null until a delivery attempt has failed (Ticket 41 §4.2). A command answer may
- * carry `DELIVERED` or `FAILED_DELIVERY`; a list item is only Ready or Out.
+ * (OD9, COD only); `previousAttempt` is null until a delivery attempt has failed (Ticket 41 §4.2);
+ * `cancellationRequested` (Ticket 43 D11) is true only for an Out Order with a Cancellation Request, and never in a
+ * command answer for `DELIVERED` or `FAILED_DELIVERY`. A command answer may carry `DELIVERED` or `FAILED_DELIVERY`; a
+ * list item is only Ready or Out.
  */
 export type DeliveryOrder = {
   id: string; trackingNumber: string; version: number; status: DeliveryStatus | OutcomeStatus; pickupAllowed: boolean;
   recipientName: string; mobile: string; addressLine: string; city: string; lines: DeliveryLine[]; cashToCollect: string;
-  previousAttempt: PreviousAttempt | null;
+  previousAttempt: PreviousAttempt | null; cancellationRequested: boolean;
 };
 /** The status a delivery outcome command answers with (Ticket 41 §4.2). */
 export type OutcomeStatus = 'DELIVERED' | 'FAILED_DELIVERY';
@@ -37,7 +39,7 @@ const path = '/api/delivery/orders';
 const maxItemBytes = 64 * 1024;
 const maxPageBytes = 20 * maxItemBytes;
 const itemKeys = ['id', 'trackingNumber', 'version', 'status', 'pickupAllowed', 'recipientName', 'mobile', 'addressLine',
-  'city', 'lines', 'cashToCollect', 'previousAttempt'];
+  'city', 'lines', 'cashToCollect', 'previousAttempt', 'cancellationRequested'];
 
 const isDeliveryStatus = (value: unknown): value is DeliveryStatus => deliveryStatuses.includes(value as DeliveryStatus);
 
@@ -58,9 +60,9 @@ function projectPreviousAttempt(value: unknown): PreviousAttempt | null | undefi
 }
 
 /**
- * A delivery list item (§4.4): exactly the D14 keys and `previousAttempt`, a lower-case id, a delivery status, no
- * pickup once Out for delivery, the Order's own delivery snapshot rules, 1–50 lines of `{name, saleUnit, quantity}`
- * and a 2-decimal cash amount; otherwise undefined.
+ * A delivery list item (§4.4): exactly the D14 keys, `previousAttempt` and `cancellationRequested`, a lower-case id, a
+ * delivery status, no pickup once Out for delivery, a request only while Out, the Order's own delivery snapshot rules,
+ * 1–50 lines of `{name, saleUnit, quantity}` and a 2-decimal cash amount; otherwise undefined.
  */
 export function projectDeliveryOrder(body: unknown): DeliveryOrder | undefined {
   return isRecord(body) && isDeliveryStatus(body.status) ? projectItem(body) : undefined;
@@ -83,6 +85,7 @@ function projectItem(body: Record<string, unknown>): DeliveryOrder | undefined {
   if (!keys(body, itemKeys) || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
     || (body.status !== 'DELIVERED' && body.status !== 'FAILED_DELIVERY' && !isDeliveryStatus(body.status))
     || typeof body.pickupAllowed !== 'boolean' || (body.status !== 'READY_FOR_DELIVERY' && body.pickupAllowed)
+    || typeof body.cancellationRequested !== 'boolean' || (body.cancellationRequested && body.status !== 'OUT_FOR_DELIVERY')
     || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50 || !isMoney(body.cashToCollect)) {
     return undefined;
   }
@@ -95,7 +98,7 @@ function projectItem(body: Record<string, unknown>): DeliveryOrder | undefined {
   return {
     id: body.id, trackingNumber: body.trackingNumber, version: body.version, status: body.status,
     pickupAllowed: body.pickupAllowed, ...contact, lines: lines as DeliveryLine[], cashToCollect: body.cashToCollect,
-    previousAttempt,
+    previousAttempt, cancellationRequested: body.cancellationRequested,
   };
 }
 

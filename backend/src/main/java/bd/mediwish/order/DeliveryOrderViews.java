@@ -14,7 +14,9 @@ import static bd.mediwish.order.OrderHistoryViews.money;
  * {@code cashToCollect} is the Order total (release 1 is COD only). The text forms leave recipient data and contents
  * out. Records keep the JSON key order of contract 4.4. Ticket 41 (D13, OD9) adds {@code previousAttempt}: the time and
  * note of the Order's latest failed attempt, whoever recorded it, or {@code null}; outcome answers may carry
- * {@code DELIVERED} or {@code FAILED_DELIVERY}. The note never appears in a text form (D24).
+ * {@code DELIVERED} or {@code FAILED_DELIVERY}. The note never appears in a text form (D24). Ticket 43 (D11) adds
+ * {@code cancellationRequested}: true only while the Order is Out with a Cancellation Request, so the delivery person
+ * learns to wait for support; the request's reason, note and actor are never shown.
  */
 final class DeliveryOrderViews {
     private DeliveryOrderViews() {}
@@ -23,7 +25,7 @@ final class DeliveryOrderViews {
 
     record Item(UUID id, String trackingNumber, long version, String status, boolean pickupAllowed,
                 String recipientName, String mobile, String addressLine, String city, List<Line> lines,
-                String cashToCollect, Attempt previousAttempt) {
+                String cashToCollect, Attempt previousAttempt, boolean cancellationRequested) {
         @Override
         public String toString() {
             return "Item[id=" + id + ", version=" + version + ", status=" + status + ", pickupAllowed="
@@ -54,7 +56,7 @@ final class DeliveryOrderViews {
     /** The stored Order columns of one item before its lines are added. */
     record Header(UUID id, String trackingNumber, long version, String status, ReviewState review,
                   String recipientName, String mobile, String addressLine, String city, BigDecimal total,
-                  Attempt previousAttempt) {
+                  Attempt previousAttempt, boolean cancellationRequested) {
         @Override
         public String toString() {
             return "Header[id=" + id + ", version=" + version + ", status=" + status + "]";
@@ -66,6 +68,6 @@ final class DeliveryOrderViews {
         return new Item(header.id(), header.trackingNumber(), header.version(), header.status(),
                 DispatchRules.pickupAllowed(header.status(), header.review()), header.recipientName(),
                 header.mobile(), header.addressLine(), header.city(), List.copyOf(lines), money(header.total()),
-                header.previousAttempt());
+                header.previousAttempt(), header.cancellationRequested());
     }
 }

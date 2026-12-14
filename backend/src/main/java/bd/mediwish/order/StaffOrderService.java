@@ -28,7 +28,8 @@ import java.util.UUID;
  * {@link UserRepository#findByIdForShare} (the {@code users} row {@code FOR SHARE}, then its role in a later statement,
  * D7), so the lock order is always {@code orders} then {@code users}; neither consults review (D6) nor writes a notice
  * (OD6, OD7). Ticket 41 adds the staff delivery outcomes (D7, D8, OD3, OD4): retry ({@code FAILED_DELIVERY ->
- * OUT_FOR_DELIVERY} to an eligible person read as in ready), returned ({@code FAILED_DELIVERY -> RETURNED}) and a failed
+ * OUT_FOR_DELIVERY} to an eligible person read as in ready), returned ({@code FAILED_DELIVERY -> RETURNED}; Ticket 43
+ * D7: also {@code OUT_FOR_DELIVERY -> RETURNED} when the Order has a Cancellation Request) and a failed
  * attempt on an Out Order whose assignee is no longer eligible (the assignee read {@code FOR SHARE} after the lock).
  * Each writes the status, one status change, an assignment row only when a retry changes the assignee, and one outbox
  * row at one instant; none writes a collection, refund, payment or stock change (D16), and a retry never rewrites the
@@ -49,7 +50,10 @@ import java.util.UUID;
  * money is sent and the collection never changes. Ticket 36 adds recording the manually completed Refund of the
  * approved request (D1 to D12), under the same lock: the Refund row, the request's completion, the version bump and one
  * {@code REFUND_COMPLETED} intent at one instant; {@code R} (the recorded Refunds) replaces the Ticket 35 constant in
- * review and void.
+ * review and void. Ticket 43 adds the Cancellation Request after dispatch and its coordination notes (D3, D4, D19):
+ * each locks the Order row, reads the request state in a later statement and writes one insert-only row and the version
+ * bump at one instant; no status, line, money, review, assignment or notice is written, so a request is never a
+ * cancellation, return or refund.
  */
 @Service
 class StaffOrderService {
@@ -221,17 +225,19 @@ class StaffOrderService {
 
     /**
      * Ticket 41 D8, OD6: records that the parcel of a {@code FAILED_DELIVERY} Order is back: the status, one status
-     * change and one {@code ORDER_RETURNED} intent. No money, refund or stock is touched. Every refusal is
-     * {@link StaleUpdateException} with nothing written.
+     * change and one {@code ORDER_RETURNED} intent. Ticket 43 D7: an {@code OUT_FOR_DELIVERY} Order with a Cancellation
+     * Request (read in a later statement, only at Out) is accepted the same way, from {@code OUT_FOR_DELIVERY}. No money,
+     * refund or stock is touched. Every refusal is {@link StaleUpdateException} with nothing written.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     StaffOrderViews.OrderDetail returned(UUID orderId, long version, UUID actorId) {
         var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
-        if (DispatchRules.fromFailed(locked.status(), locked.version(), version) != DispatchRules.Outcome.OK)
+        boolean requested = DispatchRules.OUT.equals(locked.status()) && orders.cancellationRequested(orderId);
+        if (DispatchRules.returned(locked.status(), locked.version(), version, requested) != DispatchRules.Outcome.OK)
             throw new StaleUpdateException();
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         orders.markReturned(orderId);
-        orders.insertStatusChange(UUID.randomUUID(), orderId, DispatchRules.FAILED, DispatchRules.RETURNED,
+        orders.insertStatusChange(UUID.randomUUID(), orderId, locked.status(), DispatchRules.RETURNED,
                 version + 1, actorId, now, MDC.get("requestId"), null);
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_RETURNED", now);
         return read(orderId, actorId);
@@ -284,6 +290,47 @@ class StaffOrderService {
         orders.insertRevisionLines(orderId, number, revised.lines());
         orders.markRevised(orderId, revised.material());
         orders.insertOutbox(UUID.randomUUID(), orderId, "ORDER_REVISED", now);
+        return read(orderId, actorId);
+    }
+
+    /**
+     * Ticket 43 D3, D4: records the Cancellation Request of an {@code OUT_FOR_DELIVERY} or {@code FAILED_DELIVERY} Order
+     * at the version the staff member saw: one request row and the version bump at one instant. The status, lines,
+     * money, review, assignment and notices are not written. A version mismatch, another status and a request already
+     * recorded are {@link StaleUpdateException} with nothing written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail recordCancellationRequest(UUID orderId, StaffOrderRequests.RequestCancellation request,
+                                                          UUID actorId) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        // Later statement (Ticket 37 D7): it sees a request committed before the lock was granted.
+        boolean exists = orders.cancellationRequested(orderId);
+        if (CancellationRules.request(locked.status(), locked.version(), request.version(), exists)
+                != DispatchRules.Outcome.OK) throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        orders.insertCancellationRequest(UUID.randomUUID(), orderId, request.reason(), request.note(),
+                request.version() + 1, actorId, now, MDC.get("requestId"));
+        orders.bumpVersion(orderId);
+        return read(orderId, actorId);
+    }
+
+    /**
+     * Ticket 43 D19: appends one delivery-coordination note to the open Cancellation Request at the version the staff
+     * member saw: one note row and the version bump at one instant. A version mismatch, no request, a request already
+     * settled by Delivered or Returned and a 20th note already held are {@link StaleUpdateException} with nothing
+     * written.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    StaffOrderViews.OrderDetail addCoordinationNote(UUID orderId, StaffOrderRequests.CoordinationNote request,
+                                                    UUID actorId) {
+        var locked = orders.lockForReview(orderId).orElseThrow(OrderNotFoundException::new);
+        var state = orders.cancellationNoteState(orderId);
+        if (CancellationRules.note(locked.status(), locked.version(), request.version(), state.requestExists(),
+                state.notes()) != DispatchRules.Outcome.OK) throw new StaleUpdateException();
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        orders.insertCancellationNote(UUID.randomUUID(), orderId, request.note(), request.version() + 1, actorId, now,
+                MDC.get("requestId"));
+        orders.bumpVersion(orderId);
         return read(orderId, actorId);
     }
 
@@ -471,6 +518,8 @@ class StaffOrderService {
      */
     private StaffOrderViews.OrderDetail read(UUID orderId, UUID actorId) {
         var header = orders.header(orderId).orElseThrow(OrderNotFoundException::new);
+        // Ticket 43: the notes are one more statement, only for an Order with a request.
+        if (header.cancellationRequest() != null) header = header.withNotes(orders.cancellationNotes(orderId));
         return StaffOrderViews.detail(header, orders.lines(orderId), orders.history(orderId), orders.reviews(orderId),
                 orders.assignments(orderId), collections.list(orderId), orders.revisions(orderId),
                 refunds.list(orderId), () -> refunds.excessOpenedForActive(orderId), actorId);

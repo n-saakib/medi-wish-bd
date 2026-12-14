@@ -58,7 +58,11 @@ import static org.mockito.Mockito.when;
  * payable total opens a pending excess request unless one is open; a void refuses an approved obligation and withdraws
  * only a pending excess request; a refund review locks, refuses the own Order (OD13), a stale version and no pending
  * request, then the D19 bounds (floor OD23, cap), each with nothing written, and otherwise writes one decision, one
- * bump and one intent at one instant (a rejection may then open the deferred excess request, OD21).
+ * bump and one intent at one instant (a rejection may then open the deferred excess request, OD21). Ticket 43 U-B4: a
+ * Cancellation Request and a coordination note lock, read the request state in a later statement, then the clock, refuse
+ * with nothing written and otherwise write one insert-only row and the version bump (never a status, status change,
+ * outbox row, money, line, review or assignment); Returned from Out reads the request and writes the Returned status
+ * change from Out only with one (Failed reads none); the detail reads the notes only for an Order with a request.
  */
 class StaffOrderServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-08T05:10:02.000001789Z");
@@ -89,8 +93,8 @@ class StaffOrderServiceTest {
     // U-B2
     @Test
     void aQueuePageReadsTheCountThenThePage() {
-        var item = StaffOrderViews.QueueItem.of(id, "MW-7K3Q-92XD", STORED, true, "PLACED", ReviewState.NOT_REQUIRED,
-                "COD", new BigDecimal("67.25"));
+        var item = StaffOrderViews.QueueItem.of(id, "MW-7K3Q-92XD", STORED, true, "PLACED", false,
+                ReviewState.NOT_REQUIRED, "COD", new BigDecimal("67.25"));
         when(orders.count("PLACED", false, false, false, null)).thenReturn(23L);
         when(orders.page("PLACED", false, false, false, null, 20L, 20)).thenReturn(List.of(item));
 
@@ -509,8 +513,228 @@ class StaffOrderServiceTest {
                 eq(9L), eq(actor), eq(STORED), isNull(), isNull());
         order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_RETURNED"), eq(STORED));
         verifyNoMoreInteractions(users);
+        // Ticket 43 U-B4: a Failed return costs no request read.
+        verify(orders, never()).cancellationRequested(any());
         verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
         verify(orders, never()).markRetry(any(), any());
+    }
+
+    // Ticket 43 U-B4 (D7): Out with a request returns from Out, reading the request after the lock, nothing else.
+    @Test
+    void aReturnFromOutWithARequestWritesFromOutAndOneOutboxRowAndNoMoney() {
+        MDC.put("requestId", "req-43");
+        lockAssigned("OUT_FOR_DELIVERY", 8, UUID.randomUUID());
+        when(orders.cancellationRequested(id)).thenReturn(true);
+        stubDetail(9, "RETURNED");
+
+        assertThat(service.returned(id, 8, actor).status()).isEqualTo("RETURNED");
+
+        InOrder order = inOrder(orders);
+        order.verify(orders).lockForReview(id);
+        order.verify(orders).cancellationRequested(id);
+        order.verify(orders).markReturned(id);
+        order.verify(orders).insertStatusChange(any(UUID.class), eq(id), eq("OUT_FOR_DELIVERY"), eq("RETURNED"),
+                eq(9L), eq(actor), eq(STORED), eq("req-43"), isNull());
+        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_RETURNED"), eq(STORED));
+        verifyNoMoreInteractions(users);
+        verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).markRetry(any(), any());
+        verify(orders, never()).insertCancellationRequest(any(), any(), any(), any(), anyLong(), any(), any(), any());
+    }
+
+    // Ticket 43 U-B4 (D7, 41 OD6 kept): Out without a request is refused, and only Out reads the request.
+    @Test
+    void aReturnFromOutWithoutARequestIsStaleAndOnlyOutReadsTheRequest() {
+        lockAssigned("OUT_FOR_DELIVERY", 8, UUID.randomUUID());
+        when(orders.cancellationRequested(id)).thenReturn(false);
+        assertThatThrownBy(() -> service.returned(id, 8, actor)).isInstanceOf(StaleUpdateException.class);
+        // A stale version at Out still reads the request first, then refuses.
+        when(orders.cancellationRequested(id)).thenReturn(true);
+        assertThatThrownBy(() -> service.returned(id, 7, actor)).isInstanceOf(StaleUpdateException.class);
+        verify(orders, times(2)).cancellationRequested(id);
+        verify(orders, never()).markReturned(any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+
+        // Failed and every other status cost no extra statement, even when a request exists.
+        for (String status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED",
+                "RETURNED", "CANCELLED")) {
+            lockAssigned(status, 8, UUID.randomUUID());
+            assertThatThrownBy(() -> service.returned(id, 9, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        verify(orders, times(2)).cancellationRequested(id);
+    }
+
+    // Ticket 43 U-B4 (D3, D4): lock, then the request read, then the clock; one row and one bump, nothing else.
+    @Test
+    void aCancellationRequestWritesOneRowAndTheVersionBumpAndNothingElse() {
+        MDC.put("requestId", "req-43");
+        for (var reason : CancellationRules.Reason.values()) {
+            for (String status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
+                clearInvocations(orders);
+                lockAssigned(status, 8, UUID.randomUUID());
+                when(orders.cancellationRequested(id)).thenReturn(false);
+                stubDetail(9, status);
+
+                var detail = service.recordCancellationRequest(id,
+                        new StaffOrderRequests.RequestCancellation(8, reason, "Customer called 10:05"), actor);
+
+                assertThat(detail.status()).as(status).isEqualTo(status);
+                InOrder order = inOrder(orders);
+                order.verify(orders).lockForReview(id);
+                order.verify(orders).cancellationRequested(id);
+                order.verify(orders).insertCancellationRequest(any(UUID.class), eq(id), eq(reason),
+                        eq("Customer called 10:05"), eq(9L), eq(actor), eq(STORED), eq("req-43"));
+                order.verify(orders).bumpVersion(id);
+                order.verify(orders).header(id);
+                verify(orders, never()).markReturned(any());
+                verify(orders, never()).markFailed(any());
+                verify(orders, never()).markDelivered(any());
+                verify(orders, never()).markCancelled(any());
+                verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(),
+                        any());
+                verify(orders, never()).insertOutbox(any(), any(), any(), any());
+                verify(orders, never()).insertCancellationNote(any(), any(), any(), anyLong(), any(), any(), any());
+            }
+        }
+        verifyNoMoreInteractions(users);
+    }
+
+    // Ticket 43 U-B4 (D3, D19): the lock comes first, then the state read, then the clock, then the writes.
+    @Test
+    void aCancellationRequestAndANoteReadTheClockAfterTheLockAndTheStateRead() {
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW);
+        var timed = new StaffOrderService(orders, collections, refunds, users, clock);
+
+        lockAssigned("OUT_FOR_DELIVERY", 8, UUID.randomUUID());
+        when(orders.cancellationRequested(id)).thenReturn(false);
+        stubDetail(9, "OUT_FOR_DELIVERY");
+        timed.recordCancellationRequest(id,
+                new StaffOrderRequests.RequestCancellation(8, CancellationRules.Reason.STORE_CAUSED, "Note"), actor);
+        InOrder request = inOrder(orders, clock);
+        request.verify(orders).lockForReview(id);
+        request.verify(orders).cancellationRequested(id);
+        request.verify(clock).instant();
+        request.verify(orders).insertCancellationRequest(any(UUID.class), eq(id), any(), eq("Note"), eq(9L),
+                eq(actor), eq(STORED), any());
+
+        clearInvocations(orders, clock);
+        lockAssigned("OUT_FOR_DELIVERY", 10, UUID.randomUUID());
+        when(orders.cancellationNoteState(id)).thenReturn(new StaffOrderRepository.NoteState(true, 1));
+        stubDetail(11, "OUT_FOR_DELIVERY");
+        timed.addCoordinationNote(id, new StaffOrderRequests.CoordinationNote(10, "Note"), actor);
+        InOrder note = inOrder(orders, clock);
+        note.verify(orders).lockForReview(id);
+        note.verify(orders).cancellationNoteState(id);
+        note.verify(clock).instant();
+        note.verify(orders).insertCancellationNote(any(UUID.class), eq(id), eq("Note"), eq(11L), eq(actor),
+                eq(STORED), any());
+    }
+
+    // Ticket 43 U-B4 (D3): every refusal is stale or not found, with nothing written.
+    @Test
+    void everyRefusedCancellationRequestIsStaleOrNotFoundAndNothingIsWritten() {
+        var request = new StaffOrderRequests.RequestCancellation(8, CancellationRules.Reason.STORE_CAUSED, "Note");
+        for (String status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "DELIVERED", "RETURNED",
+                "CANCELLED")) {
+            lockAssigned(status, 8, UUID.randomUUID());
+            when(orders.cancellationRequested(id)).thenReturn(false);
+            assertThatThrownBy(() -> service.recordCancellationRequest(id, request, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        for (String status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
+            lockAssigned(status, 9, UUID.randomUUID());
+            when(orders.cancellationRequested(id)).thenReturn(false);
+            assertThatThrownBy(() -> service.recordCancellationRequest(id, request, actor)).as(status + " stale")
+                    .isInstanceOf(StaleUpdateException.class);
+            lockAssigned(status, 8, UUID.randomUUID());
+            when(orders.cancellationRequested(id)).thenReturn(true);
+            assertThatThrownBy(() -> service.recordCancellationRequest(id, request, actor))
+                    .as(status + " second request").isInstanceOf(StaleUpdateException.class);
+        }
+        verify(orders, never()).insertCancellationRequest(any(), any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).bumpVersion(any());
+        when(orders.lockForReview(id)).thenReturn(Optional.empty());
+        clearInvocations(orders);
+        assertThatThrownBy(() -> service.recordCancellationRequest(id, request, actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        verify(orders).lockForReview(id);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 43 U-B4 (D19): one note row and the bump at the request's open state; the state read follows the lock.
+    @Test
+    void aCoordinationNoteWritesOneRowAndTheVersionBumpAndNothingElse() {
+        MDC.put("requestId", "req-43");
+        for (String status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
+            clearInvocations(orders);
+            lockAssigned(status, 10, UUID.randomUUID());
+            when(orders.cancellationNoteState(id)).thenReturn(new StaffOrderRepository.NoteState(true, 19));
+            stubDetail(11, status);
+
+            service.addCoordinationNote(id, new StaffOrderRequests.CoordinationNote(10, "Called dp.rafiq 10:10"),
+                    actor);
+
+            InOrder order = inOrder(orders);
+            order.verify(orders).lockForReview(id);
+            order.verify(orders).cancellationNoteState(id);
+            order.verify(orders).insertCancellationNote(any(UUID.class), eq(id), eq("Called dp.rafiq 10:10"),
+                    eq(11L), eq(actor), eq(STORED), eq("req-43"));
+            order.verify(orders).bumpVersion(id);
+            verify(orders, never()).insertCancellationRequest(any(), any(), any(), any(), anyLong(), any(), any(),
+                    any());
+            verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(),
+                    any());
+            verify(orders, never()).insertOutbox(any(), any(), any(), any());
+        }
+    }
+
+    // Ticket 43 U-B4 (D19): no request, a settled request, the 21st note and a stale version are refused.
+    @Test
+    void everyRefusedCoordinationNoteIsStaleOrNotFoundAndNothingIsWritten() {
+        var note = new StaffOrderRequests.CoordinationNote(10, "Note");
+        lockAssigned("OUT_FOR_DELIVERY", 10, UUID.randomUUID());
+        when(orders.cancellationNoteState(id)).thenReturn(new StaffOrderRepository.NoteState(false, 0));
+        assertThatThrownBy(() -> service.addCoordinationNote(id, note, actor)).isInstanceOf(StaleUpdateException.class);
+        when(orders.cancellationNoteState(id)).thenReturn(new StaffOrderRepository.NoteState(true, 20));
+        assertThatThrownBy(() -> service.addCoordinationNote(id, note, actor)).isInstanceOf(StaleUpdateException.class);
+        when(orders.cancellationNoteState(id)).thenReturn(new StaffOrderRepository.NoteState(true, 1));
+        assertThatThrownBy(() -> service.addCoordinationNote(id,
+                new StaffOrderRequests.CoordinationNote(9, "Note"), actor)).isInstanceOf(StaleUpdateException.class);
+        for (String status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "DELIVERED", "RETURNED",
+                "CANCELLED")) {
+            lockAssigned(status, 10, UUID.randomUUID());
+            assertThatThrownBy(() -> service.addCoordinationNote(id, note, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        verify(orders, never()).insertCancellationNote(any(), any(), any(), anyLong(), any(), any(), any());
+        verify(orders, never()).bumpVersion(any());
+        when(orders.lockForReview(id)).thenReturn(Optional.empty());
+        clearInvocations(orders);
+        assertThatThrownBy(() -> service.addCoordinationNote(id, note, actor))
+                .isInstanceOf(OrderNotFoundException.class);
+        verify(orders).lockForReview(id);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 43 U-B4 (D10): the notes are one more statement, only for an Order that has a request.
+    @Test
+    void theDetailReadsTheNotesOnlyForAnOrderWithARequest() {
+        stubDetail(9, "OUT_FOR_DELIVERY");
+        assertThat(service.detail(id, actor).cancellationRequest()).isNull();
+        verify(orders, never()).cancellationNotes(any());
+
+        var request = StaffOrderViews.CancellationRequest.of("CUSTOMER_REQUEST", "Customer called", STORED, "mod1",
+                "OUT_FOR_DELIVERY");
+        stubDetail(9, "OUT_FOR_DELIVERY", null, request);
+        var note = StaffOrderViews.CoordinationNoteEntry.of("Called", STORED, "mod1");
+        when(orders.cancellationNotes(id)).thenReturn(List.of(note));
+        var detail = service.detail(id, actor);
+        assertThat(detail.cancellationRequest().notes()).containsExactly(note);
+        assertThat(detail.cancellationRequest().outcome()).isNull();
+        verify(orders, times(1)).cancellationNotes(id);
     }
 
     // Ticket 41 U-B3 (OD3)
@@ -1417,11 +1641,15 @@ class StaffOrderServiceTest {
     }
 
     private void stubDetail(long version, String status, UUID customer) {
+        stubDetail(version, status, customer, null);
+    }
+
+    private void stubDetail(long version, String status, UUID customer, StaffOrderViews.CancellationRequest request) {
         var header = new StaffOrderViews.Header(id, "MW-7K3Q-92XD", version, true, status, "COD", STORED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25"), new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, 1, null,
-                customer);
+                customer, request);
         when(orders.header(id)).thenReturn(Optional.of(header));
         when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of(1, "Napa", null, "Strip", 2,
                 2, new BigDecimal("25.00"), new BigDecimal("50.00"), new BigDecimal("50.00"), false)));

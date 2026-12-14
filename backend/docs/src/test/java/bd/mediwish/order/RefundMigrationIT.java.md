@@ -13,3 +13,5 @@ Merge with Ticket 38 (2026-12-13): changeset 035 now follows `038-cancel-policy`
 Ticket 36 W20: on the full changelog 036 is applied last after 035 and 038, the money tables are `cod_collections`, `refund_requests`, `refunds`, and the rebuilt `uk_outbox_events_order` predicate lists `REFUND_COMPLETED`.
 
 Merge of Ticket 39 into Ticket 36 (2026-12-14): the empty-schema test reads the newest four changesets, 036, 039, 035, 038 (036 runs after 039).
+
+Ticket 43 (test-first): the changelog tail is the newest five changesets (`LIMIT 5`, descending): `043-cancellation-requests`, `036-refund-records`, `039-order-revisions`, `035-refund-requests` and `038-cancel-policy` (`PREVIOUS`).

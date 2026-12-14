@@ -37,7 +37,7 @@ final class OrderRevisionTestApi {
     /** The staff detail's top-level keys: the Ticket 34 to 45 set plus {@code revision} and {@code revisions}. */
     static final List<String> STAFF_KEYS = List.of("id", "trackingNumber", "version", "revision", "orderType", "status",
             "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "revisions", "reviews",
-            "deliveryPerson", "assignments", "guestAccess");
+            "deliveryPerson", "assignments", "cancellationRequest", "guestAccess");
     /** Section 4.2: a staff line. */
     static final List<String> STAFF_LINE_KEYS = List.of("line", "name", "genericName", "saleUnit", "quantity",
             "originalQuantity", "unitPrice", "lineTotal", "originalLineTotal", "requiresReview");

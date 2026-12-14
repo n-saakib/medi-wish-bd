@@ -110,18 +110,21 @@ export function customerStatusText(status: CustomerOrderStatus): string {
     RETURNED: orderHistoryCopy.statusReturned, CANCELLED: orderHistoryCopy.statusCancelled }[status];
 }
 
-/** Ticket 38 (D3, §4.3): what a customer may do about cancelling an Order now. */
-export const cancellationOptions = ['SELF_SERVICE', 'SUPPORT', 'NONE'] as const;
+/**
+ * Ticket 38 (D3, §4.3): what a customer may do about cancelling an Order now. Ticket 43 (D9) adds `REQUESTED`: a
+ * Cancellation Request is open, so support is already working on the parcel.
+ */
+export const cancellationOptions = ['SELF_SERVICE', 'SUPPORT', 'REQUESTED', 'NONE'] as const;
 export type CancellationOption = typeof cancellationOptions[number];
 
 /**
  * The options `status` admits under some cutoff (Ticket 38 §5): Placed is always self-service; Confirmed and Ready
- * depend on the cutoff; Out and Failed are support only; Delivered, Returned and Cancelled offer nothing. Pure.
+ * depend on the cutoff; Out and Failed are support only, or `REQUESTED` while a Cancellation Request is open (Ticket 43); Delivered, Returned and Cancelled offer nothing. Pure.
  */
 export function cancellationOptionsFor(status: CustomerOrderStatus): readonly CancellationOption[] {
   if (status === 'PLACED') return ['SELF_SERVICE'];
   if (status === 'CONFIRMED' || status === 'READY_FOR_DELIVERY') return ['SELF_SERVICE', 'SUPPORT'];
-  if (status === 'OUT_FOR_DELIVERY' || status === 'FAILED_DELIVERY') return ['SUPPORT'];
+  if (status === 'OUT_FOR_DELIVERY' || status === 'FAILED_DELIVERY') return ['SUPPORT', 'REQUESTED'];
   return ['NONE'];
 }
 
