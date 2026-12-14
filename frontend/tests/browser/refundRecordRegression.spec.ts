@@ -6,7 +6,7 @@ import { ApiSession, apiStaff, apiSuperAdmin, changeRole, findUser, readUserRole
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
 import { syntheticRecipient } from './checkoutSupport';
-import { openCollectionDetail } from './codCollectionSupport';
+import { collectionUi, openCollectionDetail } from './codCollectionSupport';
 import { dateOffset, dhakaToday } from './discountSupport';
 import { deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { expectOpened, guestTrackingRoutes, trackingApi } from './guestTrackingSupport';
@@ -108,6 +108,7 @@ test.describe('E2E-36-04 R1 and the void copy', () => {
 
         await test.step('M sees the voiding blocked by the approval, then records 200.00', async () => {
           await openCollectionDetail(m.page, b, approvedPayment(approval));
+          await collectionUi(m.page).openPayment();
           await expect(refund.voidLine).toBeVisible();
           await record.open();
           const answer = await record.record({ reference: firstReference }, '200.00');
@@ -122,6 +123,7 @@ test.describe('E2E-36-04 R1 and the void copy', () => {
           await ui.expectRefundedRow('200.00');
           await expect(ui.requestButton).toBeVisible();
           await openCollectionDetail(m.page, b, recordedPayment(payable, first), { reload: true });
+          await collectionUi(m.page).openPayment();
           await expect(refund.refundedVoidLine).toBeVisible();
           await expect(refund.voidLine, 'the approval line is gone').toHaveCount(0);
           await expect(refund.voidButton).toHaveCount(0);
@@ -405,6 +407,7 @@ test.describe('E2E-36-11 wrong actors and own Order', () => {
               visitor.page.on('request', (request) => {
                 if (new URL(request.url()).pathname.startsWith(staffOrderRoutes.queue)) staffCalls.push(request.method());
               });
+              await expect(visitor.page, `${who} is signed in`).not.toHaveURL(/\/sign-in/);
               await visitor.page.goto(staffOrderRoutes.queuePage);
               await expect(visitor.page, `${who} is sent to the account page`).toHaveURL('/account');
               expect(staffCalls, `no staff request for ${who}`).toEqual([]);

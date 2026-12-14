@@ -10,4 +10,6 @@ A recorded Refund brings back **Request a refund**, blocks the void with the ref
 
 Each test reads Asia/Dhaka today with `dhakaDay()` (which refuses a start within five minutes of Dhaka midnight) and calls `assertSameDay()` last in its `finally`, so a crossing during the run fails as "crossed Asia/Dhaka midnight; rerun" (an environment block) instead of a stale-date assertion. The [`ticket-36-e2e.md`](../../ticket-36-e2e.md) link resolves once T8 records it.
 
-Written test-first on 2026-12-14; not yet run against a server (the feature does not exist yet).
+Void lines live inside the collapsed Payment disclosure, so each check opens it first (`collectionUi(page).openPayment()`). The Customer and DeliveryPerson redirect step first waits until sign-in has settled, as Ticket 35's sibling step does.
+
+Written test-first on 2026-12-14; run against the built API and web server on 2026-12-14 and fixed where the test, not the feature, was wrong.

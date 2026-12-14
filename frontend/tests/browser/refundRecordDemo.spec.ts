@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ApiSession, apiStaff } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
-import { openCollectionDetail } from './codCollectionSupport';
+import { collectionUi, openCollectionDetail } from './codCollectionSupport';
 import { dateOffset } from './discountSupport';
 import { deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { seedDeliveryOutcome } from './notificationFailureSeeds';
@@ -118,6 +118,7 @@ test('E2E-36-30 the recorded refund demo runs end to end', { tag: ['@t36', '@t36
       await openCollectionDetail(m.page, a, recordedPayment(payable, first), { reload: true });
       await expect(mine.evidence('200.00', refundDateLabel(yesterday), m.user.username, reference)).toBeVisible();
       await mine.staff.expectTotals({ completed: '200.00', open: '0.00', refundable: '840.00' });
+      await collectionUi(m.page).openPayment();
       await expect(mine.staff.refundedVoidLine).toBeVisible();
       await expect(mine.staff.voidButton).toHaveCount(0);
       record(5, 'staff-see-totals-evidence-and-refunded-void-line');

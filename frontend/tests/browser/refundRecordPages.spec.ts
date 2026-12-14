@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test';
 import { ApiSession, apiStaff } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
-import { openCollectionDetail } from './codCollectionSupport';
+import { collectionUi, openCollectionDetail } from './codCollectionSupport';
 import { deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import { guestTrackingRoutes, trackingApi, expectOpened } from './guestTrackingSupport';
@@ -120,13 +121,13 @@ test.describe('E2E-36-01 record from Refunds to send', () => {
 
         const recorded = await test.step('the detail shows the Refund: totals, the "Refunded" chip, the evidence line, no button, the Void line', async () => {
           const result = expectedRecord(approval, m.user.username, { amount: '200.00', refundedOn: yesterday, reference });
-          await expectRecordedDetail(record, m.user.username, reference, yesterday);
+          await expectRecordedDetail(m.page, record, m.user.username, reference, yesterday);
           return result;
         });
 
         await test.step('after a reload the same; the Order is gone from Refunds to send', async () => {
           await openCollectionDetail(m.page, a, recordedPayment(payable, recorded), { reload: true });
-          await expectRecordedDetail(record, m.user.username, reference, yesterday);
+          await expectRecordedDetail(m.page, record, m.user.username, reference, yesterday);
           expect(await absentFromRefundsToSend(mSession, a.trackingNumber), 'recorded: A is not under Refunds to send').toBe(true);
         });
 
@@ -164,11 +165,12 @@ test.describe('E2E-36-01 record from Refunds to send', () => {
 });
 
 /** What the staff detail shows once 200.00 is recorded against a 1,040.00 collection: totals, chip, evidence, no button, Void line. */
-async function expectRecordedDetail(record: ReturnType<typeof recordRefundUi>, actor: string, reference: string, refundedOn: string) {
+async function expectRecordedDetail(page: Page, record: ReturnType<typeof recordRefundUi>, actor: string, reference: string, refundedOn: string) {
   await record.staff.expectTotals({ completed: '200.00', open: '0.00', refundable: '840.00' });
   await expect(record.refundedChip).toBeVisible();
   await expect(record.evidence('200.00', refundDateLabel(refundedOn), actor, reference)).toBeVisible();
   await expect(record.anyRecord, 'nothing is left to record').toHaveCount(0);
+  await collectionUi(page).openPayment();
   await expect(record.staff.refundedVoidLine).toBeVisible();
   await expect(record.staff.voidButton, 'a Refund blocks voiding the cash').toHaveCount(0);
 }
@@ -234,6 +236,7 @@ test.describe('E2E-36-02 second cycle', () => {
           await openCollectionDetail(m.page, a, approvedPayment(accountState));
           await record.staff.expectTotals({ completed: '200.00', open: '300.00', refundable: '540.00' });
           await expect(record.staff.earlierRequests(1)).toBeVisible();
+          await collectionUi(m.page).openPayment();
           await expect(record.staff.refundedVoidLine).toBeVisible();
         });
 

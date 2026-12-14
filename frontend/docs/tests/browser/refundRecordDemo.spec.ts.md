@@ -10,4 +10,6 @@ Skipped unless `MEDI_WISH_DEMO_DIR` is an absolute path outside the repository. 
 
 Each test reads Asia/Dhaka today with `dhakaDay()` (which refuses a start within five minutes of Dhaka midnight) and calls `assertSameDay()` last in its `finally`, so a crossing during the run fails as "crossed Asia/Dhaka midnight; rerun" (an environment block) instead of a stale-date assertion. The [`ticket-36-e2e.md`](../../ticket-36-e2e.md) link resolves once T8 records it.
 
+Void lines live inside the collapsed Payment disclosure, so each check opens it first (`collectionUi(page).openPayment()`).
+
 Written test-first on 2026-12-14; not yet run against a server.

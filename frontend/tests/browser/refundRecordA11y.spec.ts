@@ -174,7 +174,7 @@ test.describe('E2E-36-21 keyboard, labels and layouts', () => {
           expect(last.entries.length, 'three completed entries').toBe(3);
           for (const width of widths) {
             await m.page.setViewportSize({ width, height: 900 });
-            await openCollectionDetail(m.page, r2, recordedPayment(payable, last), { reload: true });
+            await openCollectionDetail(m.page, r2, recordedPayment(payable, last));
             await expectNoOverflow(m.page, `the staff detail with three completed entries at ${width} px`);
           }
         });
@@ -209,7 +209,7 @@ test.describe('E2E-36-21 keyboard, labels and layouts', () => {
 
         await test.step('1280 px: the record dialog keeps its layout', async () => {
           await m.page.setViewportSize({ width: 1280, height: 900 });
-          await openCollectionDetail(m.page, r1, approvedPayment(approval1), { reload: true });
+          await openCollectionDetail(m.page, r1, approvedPayment(approval1));
           await record.open();
           await expectNoOverflow(m.page, 'the record dialog at 1280 px');
           await record.closeButton.click();
