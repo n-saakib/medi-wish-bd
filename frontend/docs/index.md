@@ -1027,6 +1027,7 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
 | `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
+| `docs/ticket-36-e2e.md` | [ticket-36-e2e.md](ticket-36-e2e.md) — in-app browser walk-through record of the manual Refund record (Ticket 36) |
 | `tests/browser/refundRecordApi.spec.ts` | [tests/browser/refundRecordApi.spec.ts](tests/browser/refundRecordApi.spec.ts.md) — API-36-01-03 record contract, guest and refusal matrix |
 | `tests/browser/refundRecordPages.spec.ts` | [tests/browser/refundRecordPages.spec.ts](tests/browser/refundRecordPages.spec.ts.md) — E2E-36-01-03 |
 | `tests/browser/refundRecordRegression.spec.ts` | [tests/browser/refundRecordRegression.spec.ts](tests/browser/refundRecordRegression.spec.ts.md) — E2E-36-04, 10-13 |
