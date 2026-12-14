@@ -577,9 +577,14 @@ class GuestPasswordRegenerationIT {
             // Ticket 36: changeset 036 follows 035 and adds the refunds ledger.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
+            // Ticket 38: changeset 038 adds the cancellation_cutoff_changes audit table.
+            // Ticket 39: changeset 039 adds the order_revisions and order_revision_lines ledgers.
+            // Ticket 35: changeset 035 adds the refund_requests table.
+            // Ticket 36: changeset 036 adds the refunds ledger.
             assertThat(tablesAfter).as("only these tables are new").containsExactly(
                     "cancellation_cutoff_changes", "cod_collections", "environment_identity", "guest_password_emails",
-                    TABLE, "order_assignments", "order_reviews", "refund_requests", "refunds", "store_settings");
+                    TABLE, "order_assignments", "order_reviews", "order_revision_lines", "order_revisions",
+                    "refund_requests", "refunds", "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }
@@ -753,13 +758,14 @@ class GuestPasswordRegenerationIT {
      * Every row as text, without Ticket 32's {@code orders.guest_email} (null after the upgrade) and Ticket 37's
      * {@code orders.contents_revision} (1 after the upgrade) and Ticket 40's {@code orders.delivery_person_user_id},
      * {@code dispatched_contents_revision} and {@code dispatched_at} (null after the upgrade), nor Ticket 41's
-     * {@code order_status_changes.note} (null after the upgrade).
+     * {@code order_status_changes.note} (null after the upgrade), nor Ticket 39's {@code orders.revision_number}
+     * (1 after the upgrade).
      */
     /** Ticket 35: also without {@code outbox_events.refund_request_id} (changeset 035 adds it as null). */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision' - 'delivery_person_user_id'"
-                + " - 'dispatched_contents_revision' - 'dispatched_at' - 'note' - 'refund_request_id')::text FROM "
-                + table + " r ORDER BY 1",
+                + " - 'dispatched_contents_revision' - 'dispatched_at' - 'note' - 'refund_request_id'"
+                + " - 'revision_number')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 

@@ -14,4 +14,6 @@ Ticket 41: after `041-delivery-outcomes` a duplicate `ORDER_OUT_FOR_DELIVERY` is
 
 Ticket 38: the snapshot also drops `order_status_changes.by_customer`, which changeset 038 adds as FALSE.
 
+Ticket 39: the `orders` row snapshot also removes `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration).
+
 Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).

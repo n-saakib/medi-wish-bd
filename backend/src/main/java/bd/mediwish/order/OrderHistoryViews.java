@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Ticket 33 Customer projection of an Order (and Ticket 30's guest view of the same projection), built only from the snapshot columns written at placement. Records keep
+ * Ticket 33 Customer projection of an Order (and Ticket 30's guest view of the same projection), built from the
+ * snapshot columns written at placement and, Ticket 39, the latest support-agreed revision's current figures (no note,
+ * actor or revision number). Records keep
  * the JSON key order of contract 4.2 and 4.3; money is a 2-decimal string and {@code placedAt} is
  * {@link Instant#toString()}. Ticket 38 adds {@code cancellation} ({@code SELF_SERVICE}, {@code SUPPORT} or
  * {@code NONE}, D3), computed from the current cutoff by the service; no version, reason, actor or cutoff is shown.
@@ -126,16 +128,26 @@ final class OrderHistoryViews {
         }
     }
 
-    record OrderLine(String name, String saleUnit, int quantity, String unitPrice, String lineTotal) {
-        static OrderLine of(String name, String saleUnit, int quantity, BigDecimal unitPrice, BigDecimal lineTotal) {
-            return new OrderLine(name, saleUnit, quantity, money(unitPrice), money(lineTotal));
+    /**
+     * Ticket 39: {@code quantity} and {@code lineTotal} are the current figures; {@code originalQuantity} is the
+     * accepted one. A removed line stays with quantity 0 and total {@code 0.00}.
+     */
+    record OrderLine(String name, String saleUnit, int quantity, int originalQuantity, String unitPrice,
+                     String lineTotal) {
+        static OrderLine of(String name, String saleUnit, int quantity, int originalQuantity, BigDecimal unitPrice,
+                            BigDecimal lineTotal) {
+            return new OrderLine(name, saleUnit, quantity, originalQuantity, money(unitPrice), money(lineTotal));
         }
     }
 
-    /** The same four totals as the placement answer's {@code summary}. */
-    record Summary(String items, String saving, String deliveryFee, String total) {
-        static Summary of(BigDecimal items, BigDecimal saving, BigDecimal deliveryFee, BigDecimal total) {
-            return new Summary(money(items), money(saving), money(deliveryFee), money(total));
+    /**
+     * Ticket 39: the current totals (the accepted ones until a revision) and, last, the {@code originalTotal} placed;
+     * {@code total} is the payable.
+     */
+    record Summary(String items, String saving, String deliveryFee, String total, String originalTotal) {
+        static Summary of(BigDecimal items, BigDecimal saving, BigDecimal deliveryFee, BigDecimal total,
+                          BigDecimal originalTotal) {
+            return new Summary(money(items), money(saving), money(deliveryFee), money(total), money(originalTotal));
         }
     }
 

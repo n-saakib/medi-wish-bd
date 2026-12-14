@@ -24,8 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ticket 36 IT-36-07 (AC6, C22; implementation plan section 6): changeset {@code 036-refund-records} installs directly
- * after {@code 035-refund-requests} on an empty schema with a no-op rerun; as an upgrade over a populated 035 database
+ * Ticket 36 IT-36-07 (AC6, C22; implementation plan section 6): changeset {@code 036-refund-records} installs last,
+ * directly after Ticket 39's {@code 039-order-revisions} (itself after {@code 035-refund-requests}; dev databases may
+ * already hold 039), on an empty schema with a no-op rerun; as an upgrade over a populated 035 and 039 database
  * (pending, approved, rejected and withdrawn requests of both sources, collections, an outbox row of every type) it
  * keeps every earlier row, adds no Refund and no backfill (R = 0); every CHECK, index and foreign key of the new table
  * and of the rebuilt state, decision, type, refund and Order-index constraints is probed by name with one violating
@@ -36,7 +37,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("IT-36-07 refund record migration")
 class RefundRecordMigrationIT {
     private static final String CHANGESET = "036-refund-records";
-    private static final String PREVIOUS = "035-refund-requests";
+    /** Ticket 39's changeset, which dev databases may already hold, runs between 035 and 036. */
+    private static final String PREVIOUS = "039-order-revisions";
+    private static final String REFUND_REQUESTS = "035-refund-requests";
     private static final String VERIFIER = "'$argon2id$v=19$m=19456,t=2,p=1$synthetic$synthetic'";
     private static final Pattern MONEY_TABLE = Pattern.compile(".*(refund|collection|payment).*");
     private static final Map<String, String> DECIDED = Map.of("decided_at", "now()", "decided_order_version", "6");
@@ -46,9 +49,9 @@ class RefundRecordMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 2",
-                    r -> r.getString(1))).as("036 is applied last, directly after 035")
-                    .containsExactly(CHANGESET, PREVIOUS);
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 3",
+                    r -> r.getString(1))).as("036 is applied last, directly after 039, which follows 035")
+                    .containsExactly(CHANGESET, PREVIOUS, REFUND_REQUESTS);
             assertThat(db.single("SELECT count(*) FROM refunds", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -65,7 +68,7 @@ class RefundRecordMigrationIT {
         }
     }
 
-    // IT-36-07: upgrade from a populated 035 database
+    // IT-36-07: upgrade from a populated 035 (and 039) database
     @Test
     void upgradeKeepsEveryRowAndAddsNoRefund() throws Exception {
         try (var db = TestDatabase.create()) {

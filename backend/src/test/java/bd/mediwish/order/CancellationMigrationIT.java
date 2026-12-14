@@ -198,7 +198,9 @@ class CancellationMigrationIT {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments", "users",
                 "user_roles")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            // Ticket 39: orders without revision_number (changeset 039 adds it as 1).
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM " + table + " r ORDER BY 1",
+                    r -> table + "|" + r.getString(1)));
         }
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM outbox_events r ORDER BY 1",
                 r -> "outbox_events|" + r.getString(1)));

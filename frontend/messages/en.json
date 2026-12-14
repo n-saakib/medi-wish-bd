@@ -818,6 +818,12 @@
     "deliveryAddress": "{addressLine}, {city}",
     "delivery": "Delivery",
     "total": "Total",
+    "totalToPay": "Total to pay",
+    "originally": "Originally {total}",
+    "lines": {
+      "removed": "Removed with your agreement",
+      "reduced": "Reduced from {original} with your agreement"
+    },
     "deliveryAndHistory": "Delivery and history",
     "paid": "Paid (cash on delivery)",
     "refunded": "Refunded",
@@ -980,7 +986,12 @@
       "CANCELLED_BY_CUSTOMER": "Cancelled by the customer · {time}",
       "CANCELLED_NOTE": "Cancelled · {time} · {actor} — “{note}”",
       "APPROVED": "Approved · {time} · {actor}",
-      "REJECTED": "Rejected · {time} · {actor}"
+      "REJECTED": "Rejected · {time} · {actor}",
+      "revision": "Revision v{revision}: {changes} · {time} · {actor}",
+      "reducedChange": "reduced {name} {change}",
+      "changeSeparator": "; ",
+      "removedChange": "removed {name}",
+      "agreement": "Agreement: {note}"
     },
     "formerStaff": "Staff",
     "cancelOrder": {
@@ -999,6 +1010,42 @@
         "tooLong": "Use at most 500 characters.",
         "control": "Remove the control characters from the reason."
       }
+    },
+    "revise": {
+      "button": "Reduce or remove",
+      "title": "Reduce or remove products",
+      "intro": "Only reductions and removals agreed with the customer. To add or replace a product, the customer places a new order. Accepted prices stay the same.",
+      "product": "Product",
+      "now": "Now",
+      "newQuantity": "New qty",
+      "newQuantityLabel": "New quantity for {product}",
+      "noteLabel": "Customer agreement note (required)",
+      "notePlaceholder": "Who agreed, when, and how",
+      "noteCount": "{count}/500",
+      "noteInvalid": {
+        "required": "Enter the agreement note.",
+        "tooLong": "Use at most 500 characters.",
+        "control": "Remove the control characters from the note."
+      },
+      "quantityInvalid": "Enter a whole number from 0 up to the current quantity.",
+      "newTotal": "New total {total} (was {was}).",
+      "reviewAgain": "Flagged product changed: review needed again before dispatch.",
+      "removeAll": "To remove every product, cancel the order instead.",
+      "save": "Save revision v{revision}",
+      "keep": "Keep order",
+      "close": "Close",
+      "revised": "Order revised.",
+      "wentThrough": "Your revision went through.",
+      "checkInput": "Check the quantities and note and try again."
+    },
+    "contents": {
+      "current": "Current (v{revision})",
+      "original": "Original",
+      "originalValue": "Original order value",
+      "deliveryFeeFixed": "Delivery fee (fixed)",
+      "currentTotal": "Current total",
+      "removed": "Removed",
+      "change": "{from} → {to}"
     },
     "confirmed": "Order confirmed.",
     "stale": "This order changed after you opened it. The latest version is shown.",
@@ -1153,6 +1200,7 @@
       "ORDER_DELIVERY_FAILED": "Delivery failed",
       "ORDER_RETURNED": "Returned",
       "ORDER_CANCELLED": "Order cancelled",
+      "ORDER_REVISED": "Order revised",
       "REFUND_REQUESTED": "Refund requested",
       "REFUND_APPROVED": "Refund approved",
       "REFUND_REJECTED": "Refund not approved",
@@ -1187,6 +1235,7 @@
     "heading": "Manual review",
     "text": "This order contains products marked for review. Approve after your manual check, or reject the whole order.",
     "approve": "Approve",
+    "approveContents": "Approve contents v{revision}",
     "reject": "Reject order",
     "approveTitle": "Approve this order?",
     "approveBody": "You have checked the products marked for review. The approval covers the order's current contents; a later change to those products needs a new review.",

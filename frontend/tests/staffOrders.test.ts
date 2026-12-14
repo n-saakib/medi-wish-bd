@@ -6,7 +6,7 @@ import {
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
   collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, recordRefund, referenceProblem,
-  refundAmountProblem, refundRecordProblem, reviewRefund, voidCollection,
+  refundAmountProblem, refundRecordProblem, reviewRefund, voidCollection, maxRevisions, reviseStaffOrder,
   staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
@@ -106,7 +106,7 @@ describe('Staff Order requests (U-F1)', () => {
 
   it('accepts a 50-line detail of maximum-length 3-byte names over 64 KiB and refuses one over 512 KiB', async () => {
     const line = { ...detail.lines[0], name: 'অ'.repeat(160), genericName: 'গ'.repeat(200), saleUnit: 'স'.repeat(80) };
-    const large = { ...detail, lines: Array.from({ length: 50 }, () => line) };
+    const large = { ...detail, lines: Array.from({ length: 50 }, (_, index) => ({ ...line, line: index + 1 })) };
     expect(new TextEncoder().encode(JSON.stringify(large)).length).toBeGreaterThan(64 * 1024);
     await expect(loadStaffOrderDetail(session({ [detailPath]: () => Response.json(large) }), detail.id))
       .resolves.toMatchObject({ kind: 'found' });
@@ -453,7 +453,7 @@ describe('Dispatch client (Ticket 40 U-F1)', () => {
         { deliveryPerson: 'rider.one', at: '2026-12-06T11:30:00Z', actor: 'mod.one' }] }) as StaffOrderDetail;
     expect(staffOrderTimeline(order).map((line) => line.kind === 'assignment' ? `to ${line.entry.deliveryPerson}`
       : line.kind === 'status' ? `${line.entry.status}${line.deliveryPerson === undefined ? '' : ` (${line.deliveryPerson})`}`
-        : line.entry.decision))
+        : line.kind === 'review' ? line.entry.decision : 'REVISION'))
       .toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY (null)', 'to rider.two', 'to rider.one']);
   });
 
@@ -743,6 +743,80 @@ describe('Cash amounts and notes (Ticket 42 U-F1)', () => {
     ['316', '316.00', 'x'.repeat(501), 'tooLong'], ['316', '316.00', 'a\u0007b', 'control'],
   ])('answers %j against %j with note %j: %j', (amount, payable, note, problem) => {
     expect(collectionNoteProblem(amount, payable, note)).toBe(problem);
+  });
+});
+
+describe('Order revisions client (Ticket 39 U-F1)', () => {
+  const at = '2026-12-06T11:00:00.000001Z';
+  const second = { ...detail.lines[0], line: 2, name: 'Second', quantity: 1, originalQuantity: 1, lineTotal: '27.00', originalLineTotal: '27.00' };
+  const two = { ...detail, lines: [detail.lines[0], second],
+    summary: { ...detail.summary, items: '81.00', total: '98.25', originalTotal: '98.25' },
+    payment: { ...detail.payment, payable: '98.25' } };
+  const change = { line: 1, from: 2, to: 1 };
+  const revised = { ...two, version: 1, revision: 2,
+    lines: [{ ...two.lines[0], quantity: 1, lineTotal: '27.00' }, second],
+    summary: { ...two.summary, items: '54.00', total: '71.25' }, payment: { ...two.payment, payable: '71.25' },
+    revisions: [{ revision: 2, at, actor: 'mod.one', note: 'Customer agreed by phone', changes: [change] }] };
+  const removed = { ...revised, lines: [revised.lines[0], { ...second, quantity: 0, lineTotal: '0.00' }],
+    revisions: [{ ...revised.revisions[0], changes: [change, { line: 2, from: 1, to: 0 }] }] };
+  /** `revised` holding `count` revisions, each with a well-formed entry. */
+  const holding = (count: number) => ({ ...revised, revision: count + 1,
+    revisions: Array.from({ length: count }, (_, index) => ({ ...revised.revisions[0], revision: index + 2 })) });
+
+  it('sends only { version, changes, note } to the revise path and returns the revised detail', async () => {
+    const client = session({ [`${detailPath}/revise`]: () => Response.json(revised) });
+    const result = await reviseStaffOrder(client, detail.id, 0, [{ line: 1, quantity: 1 }], 'Customer agreed by phone');
+    expect(result.revision).toBe(2);
+    expect(client.api.requests).toHaveLength(1);
+    expect(client.api.requests[0].method).toBe('POST');
+    expect(new URL(client.api.requests[0].url).pathname).toBe(`${detailPath}/revise`);
+    expect(JSON.parse(await client.api.requests[0].text())).toEqual({
+      version: 0, changes: [{ line: 1, quantity: 1 }], note: 'Customer agreed by phone' });
+  });
+
+  it('reads revision 1 with no revisions and the original total equal to the total', () => {
+    const read = projectStaffOrderDetail(two) as StaffOrderDetail;
+    expect([read.revision, read.revisions, read.summary.originalTotal, read.lines[0].originalLineTotal])
+      .toEqual([1, [], '98.25', '54.00']);
+  });
+
+  it('reads a reduced and a removed line, with their revision entries', () => {
+    const read = projectStaffOrderDetail(removed) as StaffOrderDetail;
+    expect(read.lines.map((line) => [line.quantity, line.originalQuantity, line.lineTotal, line.originalLineTotal]))
+      .toEqual([[1, 2, '27.00', '54.00'], [0, 1, '0.00', '27.00']]);
+    expect(read.revisions[0].changes).toEqual([change, { line: 2, from: 1, to: 0 }]);
+  });
+
+  it.each([
+    ['a missing revision', without(revised, 'revision')],
+    ['a missing revisions list', without(revised, 'revisions')],
+    ['a revision count that disagrees with the list', { ...revised, revision: 3 }],
+    ['21 revisions, one above the cap', holding(21)],
+    ['an original total below the total', { ...revised, summary: { ...revised.summary, originalTotal: '70.00' } }],
+    ['a missing original total', { ...revised, summary: without(revised.summary, 'originalTotal') }],
+    ['a quantity above the original', { ...revised, lines: [{ ...revised.lines[0], quantity: 3 }, second] }],
+    ['a removed line with a line total', { ...removed, lines: [removed.lines[0], { ...removed.lines[1], lineTotal: '27.00' }] }],
+    ['a duplicate line number', { ...revised, lines: [revised.lines[0], { ...second, line: 1 }] }],
+    ['a revision entry with an extra key', { ...revised, revisions: [{ ...revised.revisions[0], extra: 1 }] }],
+    ['a revision entry with the wrong number', { ...revised, revisions: [{ ...revised.revisions[0], revision: 3 }] }],
+    ['a revision entry with an empty note', { ...revised, revisions: [{ ...revised.revisions[0], note: '' }] }],
+    ['a change that raises a quantity', { ...revised, revisions: [{ ...revised.revisions[0], changes: [{ line: 1, from: 1, to: 2 }] }] }],
+    ['a change to a line that does not exist', { ...revised, revisions: [{ ...revised.revisions[0], changes: [{ line: 9, from: 2, to: 1 }] }] }],
+    ['changes out of order', { ...removed, revisions: [{ ...removed.revisions[0], changes: [removed.revisions[0].changes[1], change] }] }],
+    ['no changes', { ...revised, revisions: [{ ...revised.revisions[0], changes: [] }] }],
+    ['a payable that is not the total', { ...revised, payment: { ...revised.payment, payable: '98.25' } }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+
+  it('allows 20 revisions and no more', () => {
+    expect(maxRevisions).toBe(20);
+    expect(projectStaffOrderDetail(holding(20))?.revision).toBe(21);
+  });
+
+  it('places each revision in the History by time, after the status entries of the same time', () => {
+    const order = projectStaffOrderDetail(revised) as StaffOrderDetail;
+    expect(staffOrderTimeline(order).map((line) => line.kind)).toEqual(['status', 'revision']);
   });
 });
 

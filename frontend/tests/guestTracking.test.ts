@@ -200,6 +200,6 @@ function tracked_without_payment() {
 
 /** `body` with 50 long lines: a valid answer over the 16 KiB default read bound and under 64 KiB. */
 function fiftyLines<T extends object>(body: T): T {
-  const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
+  const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, originalQuantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
   return { ...body, lines: Array.from({ length: 50 }, () => line) };
 }

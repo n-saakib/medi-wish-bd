@@ -35,6 +35,11 @@ A rejected Order shows only the **Cancelled** chip (`chip-danger`, via `orderSta
 
 The account view shows the cancel control through [`CancelOrder`](CancelOrder.tsx.md): `OrderSnapshot` takes an optional `action` node (the button or support line, shown right of the header beside the status chip; no wrapper when it is null), a `notices` node (shown below the header row) and `headingRef`, which lets the owner focus the Tracking Number heading once the Order is cancelled. `OrderView` sends `cancelOrder` (no version), reloads with `loadOrderDetail` after a `409` or lost answer, and replaces its Order (or shows Order not found on a `404`).
 
+
+## Ticket 39
+
+`OrderSnapshot` (also used by guest tracking) marks a line with quantity 0 as `.is-removed` with "Removed with your agreement", and a lowered line with "Reduced from {n} with your agreement". Only when the total has dropped below `summary.originalTotal` does the totals block read "Total to pay" and add "Originally ৳ X"; an Order never revised keeps "Total" and no extra line. No note or actor is shown to the customer.
+
 Merge with Ticket 38 (2026-12-13): the found view wraps the snapshot in `CancelOrder` and passes the `RefundPanel` as `refund`; `OrderSnapshot` takes `action`, `notices`, `headingRef` and `refund`. The two never compete: a refundable Order is Delivered (`NONE`, no cancel control), and a cancellable one has no payment.
 
 ## Ticket 36

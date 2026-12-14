@@ -95,7 +95,7 @@ describe('Order history requests (U-F1)', () => {
   });
 
   it('accepts a 50-line detail over 16 KiB (64 KiB bound) and refuses a larger body', async () => {
-    const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
+    const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, originalQuantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
     const large = { ...detail, lines: Array.from({ length: 50 }, () => line) };
     expect(JSON.stringify(large).length).toBeGreaterThan(16 * 1024);
     const client = session({ [`/api/user/me/orders/${detail.id}`]: () => Response.json(large) });
@@ -271,6 +271,29 @@ describe('tracked Order projection (Ticket 30 U-F1)', () => {
   });
 });
 
+describe('Revised Order contents (Ticket 39 U-F2)', () => {
+  const revisedLines = [{ ...detail.lines[0], quantity: 1, originalQuantity: 2, lineTotal: '27.00' }];
+  const revisedSummary = { ...detail.summary, items: '27.00', total: '44.25', originalTotal: '71.25' };
+
+  it('reads a reduced line and a removed line with the original quantity and total', () => {
+    const removed = { ...detail.lines[0], quantity: 0, originalQuantity: 2, lineTotal: '0.00' };
+    const read = projectOrderDetail({ ...detail, lines: [revisedLines[0], removed], summary: revisedSummary });
+    expect(read?.lines.map((line) => [line.quantity, line.originalQuantity, line.lineTotal])).toEqual([[1, 2, '27.00'], [0, 2, '0.00']]);
+    expect(read?.summary.originalTotal).toBe('71.25');
+    expect(projectTrackedOrder(without({ ...detail, lines: revisedLines, summary: revisedSummary }, 'id'))?.summary.total).toBe('44.25');
+  });
+
+  it.each([
+    ['a missing original quantity', { ...detail, lines: [without(detail.lines[0], 'originalQuantity')] }],
+    ['a quantity above the original', { ...detail, lines: [{ ...detail.lines[0], quantity: 3 }] }],
+    ['a removed line with a line total', { ...detail, lines: [{ ...detail.lines[0], quantity: 0 }] }],
+    ['a missing original total', { ...detail, summary: without(detail.summary, 'originalTotal') }],
+    ['an original total below the total', { ...detail, summary: { ...detail.summary, originalTotal: '1.00' } }],
+    ['an extra summary key', { ...detail, summary: { ...detail.summary, refund: '0.00' } }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectOrderDetail(body)).toBeUndefined();
+  });
+});
 describe('Customer payment and refund request (Ticket 35 U-F1, Ticket 36 A4)', () => {
   const refund = (over: Record<string, unknown> = {}) => ({ state: 'REQUESTED', amount: null, reason: 'Box arrived damaged',
     decisionReason: null, requestedAt: '2026-12-14T04:10:00Z', earlierRejectionReason: null, refundedOn: null, ...over });
@@ -403,6 +426,6 @@ describe('Customer payment and refund request (Ticket 35 U-F1, Ticket 36 A4)', (
 
 /** `body` with 50 long lines: a valid answer over the 16 KiB default read bound and under 64 KiB. */
 function fiftyLines<T extends object>(body: T): T {
-  const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
+  const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, originalQuantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
   return { ...body, lines: Array.from({ length: 50 }, () => line) };
 }

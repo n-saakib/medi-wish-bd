@@ -12,4 +12,6 @@ Ticket 38 IT helper (plan section 5), wrapping `DeliveryOutcomeTestApi`. Written
 - **Lock holders.** `holdSettings(value)` and `holdOrder(id)` on their own JDBC connection, `pid`, and the IT-38-06a commit gate `holdCancelCommit(orderId, key)` (a deferred constraint trigger running `pg_advisory_xact_lock`) with `advisoryGate(key)`.
 - **Guest tokens.** `forgedGuestToken` (signed with the synthetic test secret; an expired cookie, with a token issued now as its positive control). The Ticket 45 revocation row uses the delivered staff regeneration route, not SQL.
 
+Ticket 39: the exact staff detail keys gain `revision` and `revisions`; the customer line keys gain `originalQuantity` and the summary keys `originalTotal`.
+
 Merge with Ticket 38 (2026-12-13): `ACCOUNT_KEYS` (and so `TRACKED_KEYS`) end with Ticket 35's `payment`; the customer shape check expects a cancelled Order's payment to be unpaid with no refund action or request.

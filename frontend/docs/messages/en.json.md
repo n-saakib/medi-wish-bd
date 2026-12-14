@@ -115,3 +115,7 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 ## Ticket 36
 
 `orders.refunded` ("Refunded"), `orders.refund.refunded` ("Refunded · {amount}") and `orders.refund.sentOn` ("Sent on {date}"); `staffOrders.tabs`, `caption` and `empty` for `REFUNDS_TO_SEND`; `staffOrders.refund.state.COMPLETED`, `evidence`, `recorded`, the `record.*` dialog copy (including `record.noteHint` "Staff only.", `record.noteHintRequired` "Say why the rest closes. Staff only." and `record.dateOnly` "The date must be {date}." for a single allowed day; `record.dateUpTo` "Choose a date on or before {date}." when there is no active collection; its `400` line `record.badRequest`: "This record wasn't saved. Check the date first, then the amount, reference and note, and try again.") and the reworded `ownOrder` and `approveNote`; `collection.voidUnavailableRefunded`; `customerMessages.events.REFUND_COMPLETED` ("Refund sent").
+
+## Ticket 39
+
+`staffOrders.revise` (the Reduce or remove dialog, notices and errors), `staffOrders.contents` (tabs, Removed chip, totals labels, `{from} → {to}`), `staffOrders.historyEntry.revision`, `agreement`, `reducedChange`, `removedChange` and `changeSeparator` (between a History line's changes), `manualReview.approveContents`, `orders.totalToPay`, `orders.originally`, `orders.lines.removed` and `reduced`, and `customerMessages.events.ORDER_REVISED`.

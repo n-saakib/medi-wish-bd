@@ -15,6 +15,8 @@ Ticket 41 (U-B5): history key sets include `note`; `aFailedEntryCarriesItsNoteOn
 Ticket 42 U-B4: the widened `payment` keys in order (`method, state, payable, collected, excess, collections`) and the entry keys; figures from the active entry only (a voided entry alone stays `NOT_COLLECTED`; 70.50 against 67.25 gives excess 3.25; a short amount gives 0.00); `null` usernames; `Payment` and `CollectionEntry` text forms hold no amount, note, reason or username.
 Ticket 38 U-B7: history entries end with `byCustomer`; a customer `CANCELLED` entry is marked with a null actor and note, a staff one keeps its reason, and `toString` omits both.
 
+Ticket 39 (U-B7): the detail keys gain `revision` and `revisions`, the line keys `line`, `originalQuantity` and `originalLineTotal`, the summary `originalTotal`; a revision's keys and redacted text form; a removed line shows quantity 0 and `0.00` beside its original.
+
 Ticket 35 U-B4: the twelve payment keys; `theRefundFiguresTheFloorAndOwnOrderFollowTheOpenRequest`.
 
 Ticket 36 U-B4: `RefundEntry.of` takes the Refund columns; `minApproval` is now the record floor for an `APPROVED` entry (it was null); `recordedRefundsFormRAndTheFloorsFollowTheUnreturnedExcess` covers R as the sum of the Refunds, the open amount capped at C - R, the unreturned excess floor (148.75 with R 100, 0.01 once R passes the excess, with no excess check asked), the record floor for approvals above and below the excess, the `refund` key last in the entry JSON, exactly for `COMPLETED`, and the redacted text forms.

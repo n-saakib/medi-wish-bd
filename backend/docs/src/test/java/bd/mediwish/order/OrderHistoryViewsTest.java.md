@@ -6,6 +6,8 @@ Ticket 33 U-B4: a page and a detail serialize to exactly the contract 4.2 and 4.
 
 Ticket 38 U-B7: `cancellation` follows `status` in the account detail JSON and in the guest `TrackedOrder` keys for every option; `withLines` keeps it.
 
+Ticket 39 (U-B7): the exact detail JSON carries `originalQuantity` and `originalTotal`, in key order, and nothing else.
+
 Ticket 35 U-B4: the exact JSON gains `payment`; `theCustomerPaymentShowsOnlyWhatEachStateAllows` checks each state's fields and the text forms.
 
 Merge with Ticket 38 (2026-12-13): the Ticket 38 guest-view test builds the detail with `CustomerPayment.NONE` and expects `payment` last.

@@ -40,7 +40,7 @@ export {
  *
  * Since Ticket 41 (amended 2026-12-10) an Order may hold several `ORDER_OUT_FOR_DELIVERY` and `ORDER_DELIVERY_FAILED`
  * events: every item carries `occurrence`, the follow-up names `(event, channel, occurrence)` triples, a read holds at
- * most 397 items and one follow-up at most 200 triples.
+ * most 437 items and one follow-up at most 200 triples.
  */
 
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
@@ -53,10 +53,13 @@ export const failedListQuery = (page = 0) => `?messages=FAILED&page=${page}`;
 export const replayPaths = (orderId: string) => ['resend', 'retry', 'replay', 'send']
   .map((name) => `${customerMessagesPath(orderId)}/${name}`);
 
-/** The twelve event types the follow-up accepts (Ticket 41 added three, Ticket 38 one, Ticket 35 three, Ticket 36 the last). */
+/**
+ * The thirteen event types the follow-up accepts (Ticket 41 added three, Ticket 38 one, Ticket 39 one, Ticket 35 three,
+ * Ticket 36 the last).
+ */
 export const messageEvents = [
   'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
-  'ORDER_RETURNED', 'ORDER_CANCELLED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
+  'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
   'REFUND_COMPLETED',
 ] as const;
 export type MessageEvent = typeof messageEvents[number];
@@ -67,9 +70,10 @@ export const messageReasons = ['NO_CONTACT', 'REFUSED', 'RETRIES_USED', 'NOT_SEN
 export type MessageReason = typeof messageReasons[number];
 /**
  * The most items one read can carry: the largest reachable Order (Order L: 200 History entries, 199 events) has
- * 2 × (1 placed + 99 out + 98 failed) + 1 confirmed = 397 (implementation plan 4.2 "Bounds").
+ * 2 × (1 placed + 99 out + 98 failed) + 1 confirmed = 397 (implementation plan 4.2 "Bounds"), plus 2 × 20 revisions
+ * (Ticket 39 C16) = 437.
  */
-export const maxMessageItems = 397;
+export const maxMessageItems = 437;
 /** The client's byte bound for one read. */
 export const maxMessagesBytes = 256 * 1024;
 /** The highest `occurrence` the client and the follow-up accept. */
@@ -245,7 +249,7 @@ export function openTriples(items: MessageItem[]): MessageTriple[] {
 
 /**
  * Asserts a customer-messages body of implementation plan 4.2 and returns it typed: exactly `items` and `totalItems`
- * (`totalItems === items.length ≤ 397`), each item exactly `event`, `channel`, `occurrence`, `status`, `reason`,
+ * (`totalItems === items.length ≤ 437`), each item exactly `event`, `channel`, `occurrence`, `status`, `reason`,
  * `attempts`, `updatedAt`, `followedUp`; `occurrence` an integer 1–200 and `(event, channel, occurrence)` unique; known
  * enums, a reason only on `FAILED`, a null channel only for a queued event (`PENDING`, 0 attempts), UTC instants newest
  * first, `followedUp` null or exactly `{by, at}`, and none of `forbiddenMessageKeys` anywhere. With `expected`, the

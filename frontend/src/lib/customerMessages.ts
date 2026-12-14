@@ -30,20 +30,20 @@ type Session = Pick<SessionClient, 'authenticatedFetch'>;
  */
 export const knownEvents = [
   'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED',
-  'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
-  'REFUND_COMPLETED',
+  'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED', 'REFUND_REQUESTED', 'REFUND_APPROVED',
+  'REFUND_REJECTED', 'REFUND_COMPLETED',
 ] as const;
 /**
  * The most messages one Order can hold within Ticket 41's 200-entry History bound (plan 4.2 "Bounds"): placed,
- * 99 Out for delivery and 98 Delivery failed events with SMS and EMAIL each, plus the EMAIL-only confirmation. The bound
- * covers History-driven events only: Ticket 35's refund events are no History entries, so an Order near the 200-entry
- * ceiling with refund events can exceed it, and the view is then refused as a load error, as the staff detail already
- * fails to load such an Order.
+ * 99 Out for delivery and 98 Delivery failed events with SMS and EMAIL each, plus the EMAIL-only confirmation, plus
+ * Ticket 39's 20 revisions with SMS and EMAIL each (397 + 40). The bound covers History-driven events and revisions
+ * only: Ticket 35's refund events are no History entries, so an Order near the 200-entry ceiling with refund events
+ * can exceed it, and the view is then refused as a load error, as the staff detail already fails to load such an Order.
  */
-export const maxCustomerMessages = 397;
+export const maxCustomerMessages = 437;
 /** The highest occurrence: one History entry per repeated event, so never more than 200 within that bound. */
 export const maxOccurrence = 200;
-/** The byte bound of one read: 397 items of about 380 bytes at most (the default 16 KiB is too small). */
+/** The byte bound of one read: 437 items of about 380 bytes at most (the default 16 KiB is too small). */
 export const maxCustomerMessagesBytes = 256 * 1024;
 /** The most messages one follow-up names: 200 of the longest triples stay inside the shared 16 KiB request limit. */
 export const maxFollowUp = 200;
@@ -107,7 +107,7 @@ function projectMessage(item: unknown): CustomerMessage | undefined {
 
 /**
  * One Order's customer messages (plan 4.2): exact keys at every level, known enums, an occurrence from 1 to 200, at most
- * 397 items, `totalItems` equal to the items and no repeated `(event, channel, occurrence)` triple. Pure.
+ * 437 items, `totalItems` equal to the items and no repeated `(event, channel, occurrence)` triple. Pure.
  */
 export function projectCustomerMessages(body: unknown): CustomerMessages | undefined {
   if (!keys(body, ['items', 'totalItems']) || !Array.isArray(body.items) || body.items.length > maxCustomerMessages

@@ -17,4 +17,6 @@ Ticket 37 (written test-first on 2026-12-09): `expectTrackedView` checks the sta
 
 Ticket 38 (written test-first on 2026-12-13): the tracked view inherits `cancellation` through `orderDetailKeys`; `expectTrackedOrder(body, stored, {placedAt, cancellation?})` passes the expected option on.
 
+Ticket 39 (written test-first on 2026-12-13): `expectTrackedOrder` accepts `quantities` for a revised guest Order.
+
 Ticket 35: `trackingUi(page).chip` reuses the scoped `detailUi` status chip, so `expectTrackedView` and `expectGuestView` ignore the refund chip.

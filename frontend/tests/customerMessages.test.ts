@@ -63,20 +63,21 @@ describe('Customer messages projection (Ticket 52 plan 4.2, amended after Ticket
     expect(projectCustomerMessages(contract.read)).toEqual(contract.read);
   });
 
-  it('accepts an empty Order, two items differing only in occurrence, occurrence 200 and the 397 items of the largest Order', () => {
+  it('accepts an empty Order, two items differing only in occurrence, occurrence 200 and the 437 items of the largest Order', () => {
     expect(projectCustomerMessages(body([]))).toEqual(body([]));
     const twice = [message({ occurrence: 2 }), message()];
     expect(projectCustomerMessages(body(twice))).toEqual(body(twice));
     expect(projectCustomerMessages(body([message({ occurrence: maxOccurrence })]))?.items[0].occurrence).toBe(200);
     expect(maxCustomerMessages).toBe(contract.bounds.maxItems);
-    expect(projectCustomerMessages(body(repeated(397)))?.totalItems).toBe(397);
+    expect(projectCustomerMessages(body(repeated(437)))?.totalItems).toBe(437);
   });
 
-  it('recomputes the 397-item bound from the 200-entry History bound and the channel rule', () => {
+  it('recomputes the 437-item bound from the 200-entry History bound, the channel rule and 20 revisions', () => {
     // Placed, Confirmed, Ready, Out = 4 History entries; each failed attempt and retry adds 2, so 98 retries reach 200.
     const retries = (contract.bounds.maxHistoryEntries - 4) / 2;
     const smsAndEmailEvents = 1 + (retries + 1) + retries;
-    expect(2 * smsAndEmailEvents + 1).toBe(maxCustomerMessages);
+    // Ticket 39: each of the 20 revisions of an Order adds one ORDER_REVISED notice per channel.
+    expect(2 * smsAndEmailEvents + 1 + 2 * 20).toBe(maxCustomerMessages);
     expect(retries + 1).toBeLessThanOrEqual(maxOccurrence);
   });
 
@@ -84,7 +85,7 @@ describe('Customer messages projection (Ticket 52 plan 4.2, amended after Ticket
     ['an extra body key', body([message()], { page: 0 })],
     ['a missing totalItems', { items: [message()] }],
     ['a totalItems that disagrees', body([message()], { totalItems: 2 })],
-    ['more than 397 items', body(repeated(398))],
+    ['more than 437 items', body(repeated(438))],
     ['an extra item key (the raw outcome)', body([{ ...message(), outcome: 'REJECTED' }])],
     ['a missing item key', body([withoutKey(message(), 'attempts')])],
     ['a missing occurrence (the former pair item)', body([withoutKey(message(), 'occurrence')])],
@@ -170,7 +171,7 @@ describe('Customer messages helpers', () => {
     expect(bytes).toBeLessThanOrEqual(contract.bounds.maxFollowUpBodyBytes);
   });
 
-  it('knows exactly the twelve event types of the contract, each with its own English label', () => {
+  it('knows exactly the thirteen event types of the contract, each with its own English label', () => {
     expect([...knownEvents]).toEqual(contract.events);
     const labels: Record<string, string> = messages.customerMessages.events;
     expect(knownEvents.map(eventLabelKey)).toEqual([...knownEvents]);
@@ -180,6 +181,7 @@ describe('Customer messages helpers', () => {
     expect([labels.ORDER_DELIVERED, labels.ORDER_DELIVERY_FAILED, labels.ORDER_RETURNED])
       .toEqual([history.DELIVERED, history.FAILED_DELIVERY, history.RETURNED].map((entry) => entry.split(' · ')[0]));
     expect(labels.ORDER_CANCELLED).toBe('Order cancelled');
+    expect(labels.ORDER_REVISED).toBe('Order revised');
   });
 
   it('labels the refund events by what the customer reads', () => {
@@ -204,17 +206,17 @@ describe('Customer messages requests', () => {
 
   it('reads an answer of up to 256 KiB and refuses a larger one', async () => {
     expect(maxCustomerMessagesBytes).toBe(contract.bounds.maxResponseBytes);
-    const largest = body(repeated(397));
+    const largest = body(repeated(437));
     const fits = session({ [messagesPath]: () => paddedAnswer(largest, maxCustomerMessagesBytes) });
     await expect(loadCustomerMessages(fits, orderId)).resolves.toEqual(largest);
     const over = session({ [messagesPath]: () => paddedAnswer(body([message()]), maxCustomerMessagesBytes + 1) });
     await expect(loadCustomerMessages(over, orderId)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
-  it('refuses an unreadable messages answer and a 398-item answer', async () => {
+  it('refuses an unreadable messages answer and a 438-item answer', async () => {
     const client = session({ [messagesPath]: () => Response.json(body([message()], { extra: true })) });
     await expect(loadCustomerMessages(client, orderId)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
-    const tooMany = session({ [messagesPath]: () => Response.json(body(repeated(398))) });
+    const tooMany = session({ [messagesPath]: () => Response.json(body(repeated(438))) });
     await expect(loadCustomerMessages(tooMany, orderId)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 

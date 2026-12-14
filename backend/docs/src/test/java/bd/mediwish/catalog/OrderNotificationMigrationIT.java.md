@@ -19,4 +19,6 @@ Ticket 40 (IT-40-08): `rows()` also drops `delivery_person_user_id`, `dispatched
 
 Ticket 52: `052-notification-follow-up` adds a second foreign key on `notification_deliveries` (`followed_up_by` to `users`), so the `NO ACTION` check selects the key that references `outbox_events`.
 
+Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1).
+
 Ticket 35 (W21): `outbox_events` stays payload-free; its column list is the previous one plus `refund_request_id uuid` only. The snapshot strips that column and the upgrade asserts it is NULL on every existing row.

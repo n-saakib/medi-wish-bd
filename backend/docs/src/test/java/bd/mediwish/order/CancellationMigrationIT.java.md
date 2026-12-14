@@ -6,4 +6,6 @@ Ticket 38 IT-38-08 (tags `integration`, `migration`): changeset `038-cancel-poli
 
 Ticket 38 implementation fix (2026-12-13): the `ON DELETE SET NULL` probe deletes only the `users` row (its `user_roles` row cascades); deleting the role first tripped the deferred `user_role_required` trigger.
 
+Ticket 39: the row snapshot compares each row as JSON without `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration), so the upgrade check still proves every existing row is unchanged.
+
 Merge with Ticket 38 (2026-12-13): the `outbox_events` snapshot leaves out `refund_request_id`, which the later changeset `035-refund-requests` adds.

@@ -73,6 +73,11 @@ See [`CollectionSection`](CollectionSection.tsx.md). Verified by [`tests/StaffOr
 
 Shows the secondary **Cancel order** ([`CancelOrderAction`](CancelOrderAction.tsx.md)) beside the primary action while the Order is Placed, Confirmed or Ready for delivery (hidden while a reload runs). Its outcomes add the polite notice `staffOrders.cancelOrder.cancelled` and the notice `staffOrders.cancelOrder.wentThrough`; the stale notice is reused. History shows `CANCELLED_BY_CUSTOMER` ("Cancelled by the customer · time") for a self-service entry and `CANCELLED_NOTE` (time, actor, reason) for a staff cancellation; a rejection's entry keeps `CANCELLED`. The Review pending chip is not shown on a Cancelled Order (D16).
 
+
+## Ticket 39
+
+The header shows the secondary **Reduce or remove** ([`ReviseOrderAction`](ReviseOrderAction.tsx.md)) before **Cancel order** on a Placed, Confirmed or Ready Order that holds fewer than 20 revisions. Its outcomes: "Order revised." in the polite status region, "Your revision went through." as an alert, and the existing stale notice. The Contents card (`ContentsCard`) is unchanged for revision 1; from revision 2 it has **Current (vN)** and **Original** tabs (`role="tablist"`, roving tabindex, Arrow, Home and End keys), a struck-through removed line with a **Removed** chip and "{from} → {to}" on a lowered line, and totals Original order value, Delivery fee (fixed) and Current total. The card is keyed by `revision`, so a new revision shows the Current tab again. History lists each revision as "Revision vN: reduced …; removed … · time · actor" (changes joined by `historyEntry.changeSeparator`) with a separate "Agreement: note" line.
+
 Merge with Ticket 38 (2026-12-13): the notices cover both the cancel (`cancelled`, `cancelWentThrough`) and the refund decisions; the header's **Cancel order** stays secondary, and **Review refund** is primary only on a Delivered or Returned Order with no other primary action, so the page keeps one primary action.
 
 ## Ticket 36

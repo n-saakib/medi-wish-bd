@@ -82,8 +82,9 @@ export const historyItemKeys = ['id', 'placedAt', 'status', 'total', 'trackingNu
 export const orderDetailKeys = [
   'cancellation', 'delivery', 'id', 'lines', 'payment', 'paymentMethod', 'placedAt', 'status', 'summary', 'trackingNumber',
 ];
-export const detailLineKeys = ['lineTotal', 'name', 'quantity', 'saleUnit', 'unitPrice'];
-export const detailSummaryKeys = ['deliveryFee', 'items', 'saving', 'total'];
+/** Ticket 39 (plan 4.3, C6): the customer and guest line gains `originalQuantity`, the summary `originalTotal`. */
+export const detailLineKeys = ['lineTotal', 'name', 'originalQuantity', 'quantity', 'saleUnit', 'unitPrice'];
+export const detailSummaryKeys = ['deliveryFee', 'items', 'originalTotal', 'saving', 'total'];
 export const detailDeliveryKeys = ['addressLine', 'city', 'mobile', 'recipientName'];
 /** Keys that never leave the server in a Customer projection (D6, D8), at any depth. */
 export const forbiddenOrderKeys = [
@@ -126,11 +127,13 @@ export function cancellationOptionsFor(status: CustomerOrderStatus): readonly Ca
 
 export type HistoryItem = { id: string; trackingNumber: string; status: CustomerOrderStatus; placedAt: string; total: string };
 export type HistoryPage = { items: HistoryItem[]; page: number; size: number; totalItems: number };
-export type DetailLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
+export type DetailLine = {
+  name: string; saleUnit: string; quantity: number; originalQuantity: number; unitPrice: string; lineTotal: string;
+};
 export type OrderDetail = {
   id: string; trackingNumber: string; status: CustomerOrderStatus; cancellation: CancellationOption; paymentMethod: 'COD';
   placedAt: string; lines: DetailLine[];
-  summary: { items: string; saving: string; deliveryFee: string; total: string };
+  summary: { items: string; saving: string; deliveryFee: string; total: string; originalTotal: string };
   delivery: { recipientName: string; mobile: string; addressLine: string; city: string };
 };
 
@@ -202,8 +205,47 @@ export function expectHistoryPage(body: unknown, options: { page: number }): His
  * Asserts a detail body of plan §4.3 against the database snapshot `stored` and returns it typed. `StoredOrder` holds
  * neither the Order id nor `placed_at`, so both come from the list item or the placement answer. Pure.
  */
+/**
+ * The figures an Order must show for `quantities` (Ticket 39 plan 3, D5): a line is its accepted `unitPrice` times the
+ * quantity, the items total their sum, the saving is the sum of `unitSaving` times the quantity, and the total is the
+ * items plus the kept delivery fee; `originalTotal` is the placed total. Computed from the accepted snapshot `stored`,
+ * never from the Product's current price. Pure.
+ */
+export type RevisedFigures = {
+  lineTotals: string[]; originalLineTotals: string[]; items: string; saving: string; deliveryFee: string; total: string;
+  originalTotal: string;
+};
+export function revisedFigures(stored: StoredOrder, quantities: number[]): RevisedFigures {
+  const minorOf = (money: string): bigint => BigInt(money.replace('.', ''));
+  const moneyString = (units: bigint): string => `${units / 100n}.${String(units % 100n).padStart(2, '0')}`;
+  expect(quantities.length, 'one quantity per stored line').toBe(stored.lines.length);
+  if (stored.lines.every((line, index) => line.quantity === quantities[index])) {
+    // As placed: the stored figures themselves (the accepted snapshot is the oracle for an Order never revised).
+    return {
+      lineTotals: stored.lines.map((line) => line.lineTotal), originalLineTotals: stored.lines.map((line) => line.lineTotal),
+      items: stored.itemsTotal, saving: stored.savingTotal, deliveryFee: stored.deliveryFee, total: stored.originalTotal,
+      originalTotal: stored.originalTotal,
+    };
+  }
+  let items = 0n;
+  let saving = 0n;
+  const lineTotals: string[] = [];
+  for (const [index, line] of stored.lines.entries()) {
+    const quantity = BigInt(quantities[index]);
+    const total = minorOf(line.unitPrice) * quantity;
+    lineTotals.push(moneyString(total));
+    items += total;
+    saving += minorOf(line.unitSaving) * quantity;
+  }
+  return {
+    lineTotals, originalLineTotals: stored.lines.map((line) => line.lineTotal), items: moneyString(items),
+    saving: moneyString(saving), deliveryFee: stored.deliveryFee,
+    total: moneyString(items + minorOf(stored.deliveryFee)), originalTotal: stored.originalTotal,
+  };
+}
+
 export function expectOrderDetail(body: unknown, stored: StoredOrder,
-  options: { id: string; placedAt: string; cancellation?: CancellationOption }): OrderDetail {
+  options: { id: string; placedAt: string; cancellation?: CancellationOption; quantities?: number[] }): OrderDetail {
   expectKeys(body, orderDetailKeys, 'Order detail');
   const detail = body as OrderDetail;
   expect(detail.id === options.id, 'id').toBe(true);
@@ -216,17 +258,19 @@ export function expectOrderDetail(body: unknown, stored: StoredOrder,
   expect(detail.placedAt, 'placedAt').toBe(options.placedAt);
   expect(Array.isArray(detail.lines), 'lines is an array').toBe(true);
   expect(detail.lines.length, 'one line per stored line').toBe(stored.lines.length);
+  const figures = revisedFigures(stored, options.quantities ?? stored.lines.map((line) => line.quantity));
   for (const [index, line] of detail.lines.entries()) {
     expectKeys(line, detailLineKeys, `line ${index}`);
     const snapshot = stored.lines[index];
     expectSame(line, {
-      name: snapshot.name, saleUnit: snapshot.saleUnit, quantity: snapshot.quantity, unitPrice: snapshot.unitPrice,
-      lineTotal: snapshot.lineTotal,
-    }, `line ${index} is the stored snapshot`);
+      name: snapshot.name, saleUnit: snapshot.saleUnit, quantity: options.quantities?.[index] ?? snapshot.quantity,
+      originalQuantity: snapshot.quantity, unitPrice: snapshot.unitPrice, lineTotal: figures.lineTotals[index],
+    }, `line ${index} is the stored snapshot at the current quantity`);
   }
   expectKeys(detail.summary, detailSummaryKeys, 'summary');
-  expect(detail.summary, 'summary is the stored totals').toEqual({
-    items: stored.itemsTotal, saving: stored.savingTotal, deliveryFee: stored.deliveryFee, total: stored.originalTotal,
+  expect(detail.summary, 'summary is the revised totals').toEqual({
+    items: figures.items, saving: figures.saving, deliveryFee: figures.deliveryFee, total: figures.total,
+    originalTotal: figures.originalTotal,
   });
   expectKeys(detail.delivery, detailDeliveryKeys, 'delivery');
   expectSame(detail.delivery, {
@@ -253,7 +297,7 @@ export async function expectHistoryResponse(response: APIResponse | Response, op
 
 /** A `200` detail response that passes `expectOrderDetail`. */
 export async function expectDetailResponse(response: APIResponse | Response, stored: StoredOrder,
-  options: { id: string; placedAt: string; cancellation?: CancellationOption }): Promise<OrderDetail> {
+  options: { id: string; placedAt: string; cancellation?: CancellationOption; quantities?: number[] }): Promise<OrderDetail> {
   return expectOrderDetail(await expectPrivateJson(response), stored, options);
 }
 

@@ -130,6 +130,8 @@ Ticket 38:
 - `GUEST_ORDER_CANCEL` (`POST /api/guest-orders/current/cancel`) joins `GUEST_ORDER_ROUTES` (public, CSRF required) and the pre-authorization body limit.
 - `STAFF_ORDER_CANCEL` (`POST /api/staff/orders/{id}/cancel`): Moderator and Admin, Bearer command, protected, body limit after authorization.
 
+Ticket 39: `STAFF_ORDER_REVISE` (`POST /api/staff/orders/{orderId}/revise`) is added to `BEARER_COMMAND_ROUTES`, `PROTECTED_ROUTES`, the post-authorization request body limit and the Moderator and Admin matcher. Covered by `StaffOrderSecurityTest` and `OrderRevisionSecurityIT`.
+
 Ticket 35: `USER_ORDER_REFUND` (POST `/api/user/me/orders/{orderId}/refund-request`, any signed-in role) and `STAFF_ORDER_REFUND` (POST `/api/staff/orders/{orderId}/refund/review`, `hasRole("MODERATOR")`) are protected Bearer commands without CSRF; the account route is body-limited before authorization and the staff route after it. `GUEST_ORDER_REFUND` (POST `/api/guest-orders/current/refund-request`) joins `GUEST_ORDER_ROUTES`: public, CSRF required, body-limited before authorization, never reads a Bearer token. Other methods and a trailing slash stay deny-by-default.
 
 Ticket 36: `STAFF_ORDER_REFUND` matches both `POST .../refund/review` and `POST .../refund/record`, so the record route is a Bearer command of Moderator and Admin with the post-authorization body limit, like the review. Other methods, trailing slashes and encoded forms stay denied by default.

@@ -51,12 +51,14 @@ import static org.mockito.Mockito.when;
  * stored as the record time), write nothing on refusal, and otherwise write one row or the void columns and the
  * version bump only. Ticket 38 U-B5: the support cancellation is allowed from Placed, Confirmed and Ready whatever the
  * cutoff (never read), refused from the other five statuses or at another version with nothing written, stores the
- * reason as the note and writes one {@code ORDER_CANCELLED} row at one time. Ticket 35 U-B3: the Refunds filter is
- * passed through; a record above the total opens a pending excess request unless one is open; a void refuses an
- * approved obligation and withdraws only a pending excess request; a refund review locks, refuses the own Order
- * (OD13), a stale version and no pending request, then the D19 bounds (floor OD23, cap), each with nothing written,
- * and otherwise writes one decision, one bump and one intent at one instant (a rejection may then open the deferred
- * excess request, OD21).
+ * reason as the note and writes one {@code ORDER_CANCELLED} row at one time. Ticket 39 U-B5: a revision locks, reads
+ * the clock and then the inputs, refuses a stale state, the cap, a missing Order and a bad change with nothing written,
+ * and otherwise writes one revision, its snapshot, the counters and one {@code ORDER_REVISED} row at one time; the
+ * collection reads its payable after the lock. Ticket 35 U-B3: the Refunds filter is passed through; a record above the
+ * payable total opens a pending excess request unless one is open; a void refuses an approved obligation and withdraws
+ * only a pending excess request; a refund review locks, refuses the own Order (OD13), a stale version and no pending
+ * request, then the D19 bounds (floor OD23, cap), each with nothing written, and otherwise writes one decision, one
+ * bump and one intent at one instant (a rejection may then open the deferred excess request, OD21).
  */
 class StaffOrderServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-08T05:10:02.000001789Z");
@@ -204,6 +206,7 @@ class StaffOrderServiceTest {
         order.verify(orders).history(id);
         order.verify(orders).reviews(id);
         order.verify(orders).assignments(id);
+        order.verify(orders).revisions(id);
         verifyNoMoreInteractions(orders);
     }
 
@@ -277,6 +280,7 @@ class StaffOrderServiceTest {
             order.verify(orders).history(id);
             order.verify(orders).reviews(id);
             order.verify(orders).assignments(id);
+            order.verify(orders).revisions(id);
             verifyNoMoreInteractions(orders);
             clearInvocations(orders);
         }
@@ -307,6 +311,7 @@ class StaffOrderServiceTest {
             order.verify(orders).history(id);
             order.verify(orders).reviews(id);
             order.verify(orders).assignments(id);
+            order.verify(orders).revisions(id);
             verifyNoMoreInteractions(orders);
             clearInvocations(orders);
         }
@@ -645,7 +650,7 @@ class StaffOrderServiceTest {
                 "FAILED_DELIVERY", "RETURNED", "CANCELLED"}) {
             Instant dispatched = status.equals("PLACED") || status.equals("CONFIRMED") ? null : PICKUP;
             when(orders.lockForCollection(id)).thenReturn(Optional.of(
-                    new StaffOrderRepository.CollectionLock(status, 12, dispatched, PAYABLE)));
+                    new StaffOrderRepository.CollectionLock(status, 12, dispatched)));
             when(collections.active(id)).thenReturn(null);
             assertRecordRefused(12, differs, future, StaleUpdateException.class);
         }
@@ -719,12 +724,12 @@ class StaffOrderServiceTest {
         verify(orders, never()).bumpVersion(any());
     }
 
-    // Ticket 42 D18: the collection lock's text form holds the status and version, never the payable total
+    // Ticket 42 D18 as changed by Ticket 39 C4: the lock holds the Order's own columns only, never an amount
     @Test
     void theCollectionLockTextFormHoldsNoAmount() {
-        var lock = new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP, PAYABLE);
-        assertThat(lock.toString()).isEqualTo("CollectionLock[status=DELIVERED, version=12]")
-                .doesNotContain("67.25", "67");
+        var lock = new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP);
+        assertThat(lock.toString()).isEqualTo("CollectionLock[status=DELIVERED, version=12, dispatchedAt=" + PICKUP + "]")
+                .doesNotContain("67.25");
     }
 
     // Ticket 35 U-B3 (A5)
@@ -927,8 +932,8 @@ class StaffOrderServiceTest {
     void theRefundReviewLockTextFormHoldsNoAmountOrCustomer() {
         UUID customer = UUID.randomUUID();
         var lock = new StaffOrderRepository.RefundReviewLock(
-                new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP, PAYABLE), customer);
-        assertThat(lock.toString()).isEqualTo("RefundReviewLock[CollectionLock[status=DELIVERED, version=12]]")
+                new StaffOrderRepository.CollectionLock("DELIVERED", 12, PICKUP), customer);
+        assertThat(lock.toString()).isEqualTo("RefundReviewLock[CollectionLock[status=DELIVERED, version=12, dispatchedAt=" + PICKUP + "]]")
                 .doesNotContain("67.25", customer.toString());
         assertThat(pending(RefundRules.CUSTOMER, "1040.00").toString())
                 .isEqualTo("OpenRequest[source=CUSTOMER, state=PENDING_REVIEW]");
@@ -1137,7 +1142,9 @@ class StaffOrderServiceTest {
 
     private void lockForRefundReview(long version, UUID customer) {
         when(orders.lockForRefundReview(id)).thenReturn(Optional.of(new StaffOrderRepository.RefundReviewLock(
-                new StaffOrderRepository.CollectionLock("DELIVERED", version, PICKUP, PAYABLE), customer)));
+                new StaffOrderRepository.CollectionLock("DELIVERED", version, PICKUP), customer)));
+        // Ticket 39: the payable follows the latest revision and is read after the lock, in its own statement.
+        when(orders.payable(id)).thenReturn(PAYABLE);
     }
 
     private static RefundRequestRepository.OpenRequest pending(String source, String requested) {
@@ -1156,7 +1163,8 @@ class StaffOrderServiceTest {
 
     private void lockForCollection(String status, long version, BigDecimal active) {
         when(orders.lockForCollection(id))
-                .thenReturn(Optional.of(new StaffOrderRepository.CollectionLock(status, version, PICKUP, PAYABLE)));
+                .thenReturn(Optional.of(new StaffOrderRepository.CollectionLock(status, version, PICKUP)));
+        when(orders.payable(id)).thenReturn(PAYABLE);
         when(collections.active(id)).thenReturn(active);
     }
 
@@ -1224,6 +1232,7 @@ class StaffOrderServiceTest {
             order.verify(orders).history(id);
             order.verify(orders).reviews(id);
             order.verify(orders).assignments(id);
+            order.verify(orders).revisions(id);
             verifyNoMoreInteractions(orders);
             verifyNoMoreInteractions(users);
             clearInvocations(orders);
@@ -1259,6 +1268,139 @@ class StaffOrderServiceTest {
         verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
     }
 
+    // Ticket 39 U-B5 (D3, D4): lock, then the clock, then the inputs, then the writes at one time
+    @Test
+    void aRevisionLocksThenReadsTheClockThenTheInputsThenWritesOneRevisionAtOneTime() {
+        MDC.put("requestId", "req-39");
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW);
+        var timed = new StaffOrderService(orders, collections, refunds, users, clock);
+        lockForReview("CONFIRMED", 6, 1, ReviewState.NOT_REQUIRED);
+        inputs(1, line(1, 3, true), line(2, 1, false));
+        stubDetail(7, "CONFIRMED");
+
+        timed.revise(id, new StaffOrderRequests.Revise(6, List.of(new RevisionRules.Change(1, 2)), "Agreed by phone"),
+                actor);
+
+        InOrder order = inOrder(orders, clock);
+        order.verify(orders).lockForReview(id);
+        order.verify(clock).instant();
+        order.verify(orders).revisionInputs(id);
+        var revised = org.mockito.ArgumentCaptor.forClass(RevisionRules.Revised.class);
+        order.verify(orders).insertRevision(any(UUID.class), eq(id), eq(2), eq(7L), revised.capture(),
+                eq("Agreed by phone"), eq(actor), eq(STORED), eq("req-39"));
+        order.verify(orders).insertRevisionLines(eq(id), eq(2), any());
+        order.verify(orders).markRevised(id, true);
+        order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_REVISED"), eq(STORED));
+        order.verify(orders).header(id);
+        assertThat(revised.getValue().total()).isEqualByComparingTo("98.25");
+        verify(orders, never()).markCancelled(any());
+        verify(orders, never()).insertStatusChange(any(), any(), any(), any(), anyLong(), any(), any(), any(), any());
+        verify(orders, never()).bumpVersion(any());
+    }
+
+    // Ticket 39 U-B5 (D9): the flag passed on is the materiality of the change
+    @Test
+    void aRevisionOfOnlyUnflaggedLinesIsNotMaterial() {
+        lockForReview("PLACED", 6, 1, ReviewState.NOT_REQUIRED);
+        inputs(1, line(1, 3, true), line(2, 2, false));
+        stubDetail(7, "PLACED");
+        service.revise(id, new StaffOrderRequests.Revise(6, List.of(new RevisionRules.Change(2, 0)), "Agreed"), actor);
+        verify(orders).markRevised(id, false);
+        verify(orders, times(1)).insertRevision(any(), any(), anyInt(), anyLong(), any(), any(), any(), any(), any());
+        verify(orders, times(1)).insertOutbox(any(), any(), eq("ORDER_REVISED"), any());
+    }
+
+    // Ticket 39 U-B5 (D3, D4): the state check comes before the content checks
+    @Test
+    void aRevisionOutsideTheStateOrVersionIsStaleEvenWithABadChange() {
+        var bad = new StaffOrderRequests.Revise(6, List.of(new RevisionRules.Change(99, 0)), "Agreed");
+        for (var status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED", "CANCELLED")) {
+            lockForReview(status, 6, 1, ReviewState.NOT_REQUIRED);
+            assertThatThrownBy(() -> service.revise(id, bad, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        lockForReview("PLACED", 7, 1, ReviewState.NOT_REQUIRED);
+        assertThatThrownBy(() -> service.revise(id, bad, actor)).isInstanceOf(StaleUpdateException.class);
+        verify(orders, never()).revisionInputs(any());
+        verifyNothingRevised();
+    }
+
+    // Ticket 39 U-B5 (D12): the twenty-first revision is stale, before the content checks
+    @Test
+    void aRevisionAtTheCapIsStaleWithNothingWritten() {
+        lockForReview("PLACED", 6, 1, ReviewState.NOT_REQUIRED);
+        inputs(21, line(1, 3, false));
+        assertThatThrownBy(() -> service.revise(id, new StaffOrderRequests.Revise(6,
+                List.of(new RevisionRules.Change(9, 0)), "Agreed"), actor)).isInstanceOf(StaleUpdateException.class);
+        verifyNothingRevised();
+        inputs(20, line(1, 3, false));
+        stubDetail(7, "PLACED");
+        service.revise(id, new StaffOrderRequests.Revise(6, List.of(new RevisionRules.Change(1, 1)), "Agreed"), actor);
+        verify(orders).insertRevision(any(), eq(id), eq(21), eq(7L), any(), any(), any(), any(), any());
+    }
+
+    // Ticket 39 U-B5: a missing Order is 404 and a bad change is 400, each with nothing written
+    @Test
+    void aMissingOrderIsNotFoundAndABadChangeIsRefusedWithNothingWritten() {
+        when(orders.lockForReview(id)).thenReturn(Optional.empty());
+        var change = new StaffOrderRequests.Revise(6, List.of(new RevisionRules.Change(1, 0)), "Agreed");
+        assertThatThrownBy(() -> service.revise(id, change, actor)).isInstanceOf(OrderNotFoundException.class);
+        verify(orders, never()).revisionInputs(any());
+
+        lockForReview("PLACED", 6, 1, ReviewState.NOT_REQUIRED);
+        inputs(1, line(1, 3, false), line(2, 1, false));
+        for (var bad : List.of(List.of(new RevisionRules.Change(9, 0)), List.of(new RevisionRules.Change(1, 3)),
+                List.of(new RevisionRules.Change(1, 0), new RevisionRules.Change(2, 0)))) {
+            assertThatThrownBy(() -> service.revise(id, new StaffOrderRequests.Revise(6, bad, "Agreed"), actor))
+                    .as(bad.toString()).isInstanceOf(InvalidRequestException.class);
+        }
+        verifyNothingRevised();
+    }
+
+    // Ticket 39 U-B5 (T37-D7, C4): the payable is read after the lock and is what the note rule receives
+    @Test
+    void aCollectionReadsThePayableAfterTheLockAndChecksTheNoteAgainstIt() {
+        lockForCollection("DELIVERED", 12, null);
+        when(orders.payable(id)).thenReturn(new BigDecimal("50.00"));
+        stubDetail(13, "DELIVERED");
+        // 50.00 payable: a short amount needs a note, an exact amount does not.
+        assertThatThrownBy(() -> service.recordCollection(id, 12, new BigDecimal("49.00"), PICKUP.plusSeconds(60),
+                null, actor)).isInstanceOf(InvalidRequestException.class);
+        service.recordCollection(id, 12, new BigDecimal("50.00"), PICKUP.plusSeconds(60), null, actor);
+        InOrder order = inOrder(orders, collections);
+        order.verify(orders).lockForCollection(id);
+        order.verify(collections).active(id);
+        order.verify(orders).payable(id);
+        verify(orders, times(1)).bumpVersion(id);
+    }
+
+    // Ticket 39 U-B5: a stale collection never reads the payable
+    @Test
+    void aStaleCollectionDoesNotReadThePayable() {
+        lockForCollection("DELIVERED", 12, null);
+        assertThatThrownBy(() -> service.recordCollection(id, 11, PAYABLE, PICKUP.plusSeconds(60), null, actor))
+                .isInstanceOf(StaleUpdateException.class);
+        verify(orders, never()).payable(any());
+        verify(orders, never()).bumpVersion(any());
+    }
+
+    private void inputs(int revisionNumber, RevisionRules.CurrentLine... lines) {
+        when(orders.revisionInputs(id)).thenReturn(new StaffOrderRepository.RevisionInputs(List.of(lines),
+                new BigDecimal("17.25"), revisionNumber));
+    }
+
+    private static RevisionRules.CurrentLine line(int line, int quantity, boolean flagged) {
+        return new RevisionRules.CurrentLine(line, quantity, new BigDecimal("27.00"), new BigDecimal("3.00"), flagged);
+    }
+
+    private void verifyNothingRevised() {
+        verify(orders, never()).insertRevision(any(), any(), anyInt(), anyLong(), any(), any(), any(), any(), any());
+        verify(orders, never()).insertRevisionLines(any(), anyInt(), any());
+        verify(orders, never()).markRevised(any(), anyBoolean());
+        verify(orders, never()).insertOutbox(any(), any(), any(), any());
+    }
+
     private void lockForReview(String status, long version, int revision, ReviewState state) {
         when(orders.lockForReview(id))
                 .thenReturn(Optional.of(new StaffOrderRepository.ReviewLock(status, version, revision, null)));
@@ -1277,11 +1419,12 @@ class StaffOrderServiceTest {
     private void stubDetail(long version, String status, UUID customer) {
         var header = new StaffOrderViews.Header(id, "MW-7K3Q-92XD", version, true, status, "COD", STORED,
                 OrderHistoryViews.Summary.of(new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("17.25"),
-                        new BigDecimal("67.25")),
-                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, null, customer);
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Recipient", "01711111111", "House 4", "Dhaka"), 1, 1, 1, null,
+                customer);
         when(orders.header(id)).thenReturn(Optional.of(header));
-        when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of("Napa", null, "Strip", 2,
-                new BigDecimal("25.00"), new BigDecimal("50.00"), false)));
+        when(orders.lines(id)).thenReturn(List.of(StaffOrderViews.OrderLine.of(1, "Napa", null, "Strip", 2,
+                2, new BigDecimal("25.00"), new BigDecimal("50.00"), new BigDecimal("50.00"), false)));
         when(orders.history(id)).thenReturn(List.of());
         when(orders.reviews(id)).thenReturn(List.of());
         when(orders.assignments(id)).thenReturn(List.of());

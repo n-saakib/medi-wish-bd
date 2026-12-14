@@ -165,6 +165,24 @@ class OrderMessagesTest {
         }
     }
 
+    // Ticket 39 U-B9 (A5, OQ3 default): the revision notice carries only the Tracking Number, never the note or changes.
+    @Test
+    void theRevisionNoticeCarriesOnlyTheTrackingNumber() {
+        var order = rejected("Synthetic agreement note", "buyer@example.test");
+        String sms = messages.sms(NotificationEventType.ORDER_REVISED, order);
+        assertThat(sms).isEqualTo("Medi Wish: your order " + TRACKING + " has been changed as agreed with you.")
+                .hasSizeLessThanOrEqualTo(160);
+        assertGsm7(sms);
+        String subject = messages.emailSubject(NotificationEventType.ORDER_REVISED, order);
+        String body = messages.emailBody(NotificationEventType.ORDER_REVISED, order);
+        assertThat(subject).isEqualTo("Your Medi Wish order " + TRACKING + " has been changed");
+        assertThat(body).startsWith(sms);
+        for (String rendered : new String[] {sms, subject, body}) {
+            assertThat(rendered).doesNotContain("Synthetic", "10.00", "Tk", "buyer@example.test", "01700000000")
+                    .doesNotContainIgnoringCase("password").doesNotContainIgnoringCase("refund");
+        }
+    }
+
     // U-B5
     @Test
     void aRejectionNoticeWithoutAReasonThrowsForTheWorkerToRecordAsLocalFailure() {
@@ -183,7 +201,8 @@ class OrderMessagesTest {
                 case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
                 case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
                 case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED,
-                     ORDER_CANCELLED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED, REFUND_COMPLETED ->
+                     ORDER_CANCELLED, ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED,
+                     REFUND_COMPLETED ->
                         new String[] {"sms", "email.subject", "email.body"};
             };
             for (String part : parts) {

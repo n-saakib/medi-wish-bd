@@ -126,7 +126,7 @@ class StaffOrderIT {
                 .containsEntry("review", "PENDING")
                 .containsEntry("payment", notCollected(object(answer.get("summary")).get("total")))
                 .containsEntry("guestAccess", Map.of("credentialVersion", 1))
-                .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", answer.get("summary"))
+                .containsEntry("placedAt", answer.get("placedAt")).containsEntry("summary", withOriginalTotal(answer.get("summary")))
                 .containsEntry("delivery", address)
                 .containsEntry("history", List.of(entry("PLACED", (String) answer.get("placedAt"), null)));
         assertThat(items(shown, "lines")).isEqualTo(storedLines(id));
@@ -355,18 +355,29 @@ class StaffOrderIT {
                 });
     }
 
+    /** Ticket 39: the placement answer's summary has four keys; an unrevised Order's staff summary adds its total. */
+    private static Map<String, Object> withOriginalTotal(Object placed) {
+        var summary = new LinkedHashMap<>(object(placed));
+        summary.put("originalTotal", summary.get("total"));
+        return summary;
+    }
+
+    /** The stored lines as the staff detail shows an unrevised Order's: current equals original. */
     private List<Map<String, Object>> storedLines(String id) throws Exception {
-        return api.database().query("SELECT name, generic_name, sale_unit, quantity, unit_price::text, "
+        return api.database().query("SELECT line_number, name, generic_name, sale_unit, quantity, unit_price::text, "
                 + "line_total::text, require_validation FROM order_lines WHERE order_id = ?::uuid ORDER BY line_number",
                 row -> {
                     var line = new LinkedHashMap<String, Object>();
-                    line.put("name", row.getString(1));
-                    line.put("genericName", row.getString(2));
-                    line.put("saleUnit", row.getString(3));
-                    line.put("quantity", row.getInt(4));
-                    line.put("unitPrice", row.getString(5));
-                    line.put("lineTotal", row.getString(6));
-                    line.put("requiresReview", row.getBoolean(7));
+                    line.put("line", row.getInt(1));
+                    line.put("name", row.getString(2));
+                    line.put("genericName", row.getString(3));
+                    line.put("saleUnit", row.getString(4));
+                    line.put("quantity", row.getInt(5));
+                    line.put("originalQuantity", row.getInt(5));
+                    line.put("unitPrice", row.getString(6));
+                    line.put("lineTotal", row.getString(7));
+                    line.put("originalLineTotal", row.getString(7));
+                    line.put("requiresReview", row.getBoolean(8));
                     return (Map<String, Object>) line;
                 }, id);
     }
@@ -461,9 +472,9 @@ class StaffOrderIT {
         var body = json(response);
         // Ticket 45 adds guestAccess; its position among the keys is the implementation's, so the set is exact.
         // Ticket 37 adds reviews (the recorded review decisions); Ticket 40 adds deliveryPerson and assignments.
-        assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "orderType", "status",
-                "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "reviews", "deliveryPerson",
-                "assignments", "guestAccess");
+        assertThat(body.keySet()).containsExactlyInAnyOrder("id", "trackingNumber", "version", "revision",
+                "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history",
+                "revisions", "reviews", "deliveryPerson", "assignments", "guestAccess");
         if (body.get("deliveryPerson") != null) {
             assertThat(object(body.get("deliveryPerson")).keySet()).containsExactly("username", "eligible");
             assertThat(object(body.get("deliveryPerson")).get("eligible")).isInstanceOf(Boolean.class);
@@ -487,10 +498,11 @@ class StaffOrderIT {
                     "voidedAt", "voidedBy", "voidReason");
         }
         for (var line : items(body, "lines")) {
-            assertThat(line.keySet()).containsExactly("name", "genericName", "saleUnit", "quantity", "unitPrice",
-                    "lineTotal", "requiresReview");
+            assertThat(line.keySet()).containsExactly("line", "name", "genericName", "saleUnit", "quantity",
+                    "originalQuantity", "unitPrice", "lineTotal", "originalLineTotal", "requiresReview");
         }
-        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
+        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total",
+                "originalTotal");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         // Ticket 41 D11: each history entry carries the failed attempt's note, null for every other status but a

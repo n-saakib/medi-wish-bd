@@ -13,7 +13,7 @@ The Ticket 34 staff Order API boundary (plan §4): the queue, one Order's detail
 - `loadStaffOrderDetail(session, orderId)` — a malformed id is `notFound` without a request (`isOrderId` of [`orders.ts`](orders.ts.md)); otherwise `GET /api/staff/orders/{orderId}`. `404` is `notFound` after its body is read through `boundedError`; details for another id are `INVALID_RESPONSE`; other failures keep only code and status. The success body may be up to 128 KiB: fifty lines with maximum-length 3-byte UTF-8 names, generic names and sale units reach about 74 KB.
 - `confirmStaffOrder(session, orderId, version)` — `POST /api/staff/orders/{orderId}/confirm` with `Content-Type: application/json` and exactly `{"version": n}`; the `200` answer is read as a detail of that Order. Refusals keep only code and status (every refused confirm is `409 STALE_UPDATE`, plan D7). Never retried: a lost answer may have committed.
 - `projectStaffOrderPage(body)` — exact page and item keys; at most `size` items; a lower-case UUID, a Tracking Number, an instant, `GUEST`/`ACCOUNT`, `PLACED`/`CONFIRMED`, `PENDING`/`NOT_REQUIRED`, `paymentMethod` `COD` and a 2-decimal total.
-- `projectStaffOrderDetail(body)` — exact keys at every level; a non-negative `version`; payment exactly `{method: COD, state: NOT_COLLECTED}`; 1–50 lines (name ≤ 160, generic name null or ≤ 200, Sale Unit ≤ 80, quantity 1–99, money, boolean `requiresReview`); the summary through `projectSummary` and the delivery snapshot through `projectDelivery`; 1–50 history entries (exact keys, known status, instant, actor null or ≤ 50) starting with `PLACED`. No customer profile field is accepted.
+- `projectStaffOrderDetail(body)` — exact keys at every level; a non-negative `version`; payment exactly `{method: COD, state: NOT_COLLECTED}`; 1–50 lines (name ≤ 160, generic name null or ≤ 200, Sale Unit ≤ 80, quantity 1–99, money, boolean `requiresReview`; Ticket 39 widens the line and summary keys, see below); the summary through `projectSummary` and the delivery snapshot through `projectDelivery`; 1–50 history entries (exact keys, known status, instant, actor null or ≤ 50) starting with `PLACED`. No customer profile field is accepted.
 
 ## Ticket 35
 
@@ -80,6 +80,11 @@ Verified by [`tests/staffOrders.test.ts`](../../../tests/staffOrders.test.ts) (T
 ## Ticket 38
 
 History entries (`StaffOrderEvent`) gain `byCustomer` (exact keys `status, at, actor, note, byCustomer`): true only on a self-service `CANCELLED` entry, which then has no actor and no note. A `note` is now a valid string on a `FAILED_DELIVERY` entry (Ticket 41) and on a staff `CANCELLED` entry (the cancellation reason), null on every other entry (a Ticket 37 rejection's `CANCELLED` stays null). `cancelStaffOrder(session, orderId, version, reason)` is `POST /api/staff/orders/{orderId}/cancel` with exactly `{"version": n, "reason": "…"}` and answers the Cancelled detail (every refusal is `409 STALE_UPDATE`, a bad reason `400`); never retried here. Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).
+
+
+## Ticket 39
+
+`StaffOrderDetail` gains `revision` (1 to 21) and `revisions` (exactly `revision - 1` entries `{revision, at, actor, note, changes[{line, from, to}]}` numbered from 2); each line gains `line` (unique, 1 to 50), `originalQuantity` and `originalLineTotal`; `summary` is a `RevisedSummary`; `payment.payable` still equals `summary.total`. `staffOrderTimeline` merges revisions into History (`kind: 'revision'`, after the other entries of the same time) and `maxRevisions` is 20. `reviseStaffOrder(session, orderId, version, changes, note)` is `POST /api/staff/orders/{orderId}/revise` with exactly `{"version": n, "changes": [{"line": n, "quantity": n}], "note": "…"}` and answers the revised detail; never retried here. `reviewAgrees` keeps its rule because a revision of a flagged line returns the review to Pending on the server (D9). Verified in [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md).
 
 Merge with Ticket 38 (2026-12-13): `cancelStaffOrder` and the Ticket 35 refund client (`refundAmountProblem`, `RefundDecision`, `reviewRefund`) are both kept.
 

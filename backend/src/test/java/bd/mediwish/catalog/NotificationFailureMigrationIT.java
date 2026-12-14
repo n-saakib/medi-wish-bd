@@ -84,8 +84,9 @@ class NotificationFailureMigrationIT {
                     + "ON n.oid = c.connamespace WHERE n.nspname = ? AND c.conname = 'ck_notification_deliveries_follow_up'",
                     String.class, db.schema())).contains("followed_up_by IS NULL").contains("followed_up_at IS NOT NULL");
             // 052 adds no index. Ticket 35's later 035 rebuilds uk_outbox_events_order with the refund types left out
-            // of its predicate (Ticket 36's 036 adds REFUND_COMPLETED to it) and adds uk_outbox_events_refund; every
-            // other index is as at 041.
+            // of its predicate and adds uk_outbox_events_refund; Ticket 39's 039 rebuilds uk_outbox_events_order again
+            // to also leave ORDER_REVISED out and Ticket 36's 036 (applied after 039) adds REFUND_COMPLETED to it;
+            // every other index is as at 041.
             var latest = indexes(db);
             assertThat(latest.stream().filter(index -> !index.contains(" uk_outbox_events_")).toList())
                     .as("no new index").isEqualTo(indexesAt041.stream()
@@ -94,7 +95,7 @@ class NotificationFailureMigrationIT {
                     order -> assertThat(order).startsWith("CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events "
                             + "USING btree (order_id, event_type) WHERE").contains("'ORDER_OUT_FOR_DELIVERY'",
                             "'ORDER_DELIVERY_FAILED'", "'REFUND_REQUESTED'", "'REFUND_APPROVED'", "'REFUND_REJECTED'",
-                            "'REFUND_COMPLETED'"),
+                            "'ORDER_REVISED'", "'REFUND_COMPLETED'"),
                     refund -> assertThat(refund).startsWith("CREATE UNIQUE INDEX uk_outbox_events_refund ON "
                             + "outbox_events USING btree (refund_request_id, event_type) WHERE")
                             .contains("refund_request_id IS NOT NULL"));
@@ -268,15 +269,16 @@ class NotificationFailureMigrationIT {
     }
 
     /**
-     * Delivery rows without the two new columns, then the Order-side rows ({@code outbox_events} without Ticket 35's
-     * {@code refund_request_id}, which changeset 035 adds as null).
+     * Delivery rows without the two new columns, then the Order-side rows ({@code orders} without Ticket 39's
+     * {@code revision_number} and {@code outbox_events} without Ticket 35's {@code refund_request_id}, which changesets
+     * 039 and 035 add as 1 and null).
      */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(d) - 'followed_up_at' - 'followed_up_by')::text "
                 + "FROM notification_deliveries d ORDER BY 1", row -> row.getString(1)));
         for (String table : List.of("orders", "order_lines", "outbox_events", "users")) {
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM " + table + " r ORDER BY 1",
-                    row -> table + "|" + row.getString(1)));
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id')::text FROM " + table
+                    + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
         }
         return rows;
     }

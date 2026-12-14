@@ -16,4 +16,6 @@ Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`.
 
 Ticket 38: `ORDER_CANCELLED` becomes a valid type in changeset 038, so the unknown-type probe uses `ORDER_SHIPPED`; the upgrade snapshot also drops `order_status_changes.by_customer`.
 
+Ticket 39: the `orders` row snapshot also removes `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration).
+
 Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).

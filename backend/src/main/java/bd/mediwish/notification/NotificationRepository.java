@@ -62,7 +62,10 @@ class NotificationRepository {
             RETURNING d.id, d.attempts, d.channel, CAST(d.dedupe_key AS varchar), d.outbox_event_id
             """;
     private static final String MESSAGE_FACTS = """
-            SELECT e.event_type, o.tracking_number, o.original_total, o.payment_method, o.mobile, u.email,
+            SELECT e.event_type, o.tracking_number,
+                CASE WHEN e.event_type = 'ORDER_PLACED' THEN o.original_total
+                    ELSE COALESCE(rev.total, o.original_total) END,
+                o.payment_method, o.mobile, u.email,
                 CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason FROM order_reviews r
                     WHERE r.order_id = o.id AND r.decision = 'REJECTED')
                     WHEN e.event_type = 'REFUND_REJECTED' THEN rr.decision_reason END,
@@ -71,6 +74,7 @@ class NotificationRepository {
                     ELSE rr.approved_amount END
             FROM outbox_events e
             JOIN orders o ON o.id = e.order_id
+            LEFT JOIN order_revisions rev ON rev.order_id = o.id AND rev.revision_number = o.revision_number
             LEFT JOIN users u ON u.id = o.customer_user_id
             LEFT JOIN refund_requests rr ON rr.id = e.refund_request_id
             WHERE e.id = :eventId

@@ -157,9 +157,10 @@ class RefundRecordPerformanceIT {
         assertThat(statements("record, 3 earlier cycles", () -> refunds.recordRefund(moderator, recordThird, "1.00",
                 null))).as("record constant").isEqualTo(record);
         // R3-B01: the record's own cost, not only its growth: lock, open request, active collection, Refund sum,
-        // Refund insert, request completion, Order bump and outbox row, then the staff detail (D5 needs no second read).
+        // Ticket 39's payable read, Refund insert, request completion, Order bump and outbox row, then the staff detail
+        // (D5 needs no second read).
         long detail = statements("staff detail after record", () -> checkout.staffDetail(moderator, recordFresh));
-        assertThat(record).as("eight statements plus the detail").isEqualTo(detail + 8);
+        assertThat(record).as("nine statements plus the detail").isEqualTo(detail + 9);
 
         String submitFresh = refunds.collected(k, moderator, d1).id();
         String submitThird = withCompletedCycles(k, d1, 3);

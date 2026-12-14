@@ -17,6 +17,10 @@ Ticket 37 (cross-33-37): a staff rejection reads back `CANCELLED` in the owner's
 
 Ticket 38: the `detail` key list gains `cancellation` after `status` (the customer's cancellation option; no `version`); list items are unchanged.
 
+Ticket 39: the exact line keys gain `originalQuantity` and the summary keys `originalTotal`.
+
+Ticket 39: the detail summary is compared with the placement answer plus `originalTotal` (equal to `total` for an unrevised Order).
+
 Ticket 35 (W21): `detail` expects `payment` after `delivery`, and the shared `customerPayment` checks its shape: exactly `paid` (null or scale-2), `canRequestRefund` (boolean, false while nothing is paid or a request is open) and `refund` (null or exactly the six A6 keys).
 
 Ticket 36 W20: `customerPayment` pins the keys `paid, refunded, canRequestRefund, refund`, a scale-2 `refunded`, the refund keys ending in `refundedOn`, state `REFUNDED` allowed, `refundedOn` set exactly when `REFUNDED`, a non-null `amount` when `APPROVED`, a scale-2 `amount` no larger than `refunded` when `REFUNDED`, and `canRequestRefund` false only while a request is `REQUESTED` or `APPROVED`.

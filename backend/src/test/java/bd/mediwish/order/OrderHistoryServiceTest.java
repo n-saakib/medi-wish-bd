@@ -104,7 +104,7 @@ class OrderHistoryServiceTest {
     void aFoundOrderReadsTheLinesOfThatOrderOnly() {
         UUID id = UUID.randomUUID();
         var order = order(id, "PLACED");
-        var line = OrderHistoryViews.OrderLine.of("Napa", "Strip", 2, new BigDecimal("27.00"), new BigDecimal("54.00"));
+        var line = OrderHistoryViews.OrderLine.of("Napa", "Strip", 2, 2, new BigDecimal("27.00"), new BigDecimal("54.00"));
         when(orders.find(owner, id)).thenReturn(Optional.of(order));
         when(orders.lines(id)).thenReturn(List.of(line));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
@@ -202,7 +202,7 @@ class OrderHistoryServiceTest {
 
     private static OrderHistoryViews.OrderDetail order(UUID id, String status) {
         return new OrderHistoryViews.OrderDetail(id, "MW-7K3Q-92XD", status, null, "COD", "2026-12-06T09:15:30Z",
-                List.of(), new OrderHistoryViews.Summary("54.00", "0.00", "17.25", "71.25"),
+                List.of(), new OrderHistoryViews.Summary("54.00", "0.00", "17.25", "71.25", "71.25"),
                 new OrderHistoryViews.Delivery("Recipient", "01712345678", "House 12", "Dhaka"),
                 OrderHistoryViews.CustomerPayment.NONE);
     }

@@ -15,23 +15,26 @@ import java.util.UUID;
  * Native SQL Order reads, in the caller's transaction: the signed-in User's own Orders (Ticket 33) and one guest Order
  * (Ticket 30). Account queries hold {@code customer_user_id = :userId}, so a guest Order or another User's Order can
  * never match; guest queries hold {@code customer_user_id IS NULL}, so an account Order can never match. Only snapshot
- * columns of {@code orders} and {@code order_lines} are read; no other table is joined. Ticket 38 adds the
- * cancellation locks, {@code FOR UPDATE} under the same predicates as the reads.
+ * columns of {@code orders} and {@code order_lines} and, Ticket 39, the latest revision's rows of
+ * {@code order_revisions} and {@code order_revision_lines} (current figures only; no note or actor) are read. Ticket 38
+ * adds the cancellation locks, {@code FOR UPDATE} under the same predicates as the reads.
  */
 @Repository
 class OrderHistoryRepository {
     private static final String COUNT = "SELECT count(*) FROM orders WHERE customer_user_id = :userId";
+    /** Ticket 39: the total is the current payable ({@link RevisionSql}); the statements below are fully qualified. */
     private static final String PAGE = """
-            SELECT id, tracking_number, status, placed_at, original_total FROM orders
-            WHERE customer_user_id = :userId ORDER BY placed_at DESC, id DESC LIMIT :limit OFFSET :offset
-            """;
+            SELECT o.id, o.tracking_number, o.status, o.placed_at, %1$s FROM orders o %2$s
+            WHERE o.customer_user_id = :userId ORDER BY o.placed_at DESC, o.id DESC LIMIT :limit OFFSET :offset
+            """.formatted(RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
     private static final String DETAIL_COLUMNS = """
-            SELECT id, tracking_number, status, payment_method, placed_at, recipient_name, mobile, address_line, city,
-                items_total, saving_total, delivery_fee, original_total
-            """;
-    private static final String DETAIL = DETAIL_COLUMNS + "FROM orders WHERE id = :id AND customer_user_id = :userId";
+            SELECT o.id, o.tracking_number, o.status, o.payment_method, o.placed_at, o.recipient_name, o.mobile,
+                o.address_line, o.city, %1$s, %2$s, o.delivery_fee, %3$s, o.original_total
+            FROM orders o %4$s
+            """.formatted(RevisionSql.ITEMS, RevisionSql.SAVING, RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
+    private static final String DETAIL = DETAIL_COLUMNS + "WHERE o.id = :id AND o.customer_user_id = :userId";
     private static final String GUEST_DETAIL = DETAIL_COLUMNS
-            + "FROM orders WHERE id = :id AND customer_user_id IS NULL AND guest_credential_version = :version";
+            + "WHERE o.id = :id AND o.customer_user_id IS NULL AND o.guest_credential_version = :version";
     private static final String LOCK_OWNED = """
             SELECT status, version FROM orders WHERE id = :id AND customer_user_id = :userId FOR UPDATE
             """;
@@ -44,9 +47,9 @@ class OrderHistoryRepository {
             WHERE tracking_number = :trackingNumber AND customer_user_id IS NULL
             """;
     private static final String LINES = """
-            SELECT name, sale_unit, quantity, unit_price, line_total FROM order_lines
-            WHERE order_id = :id ORDER BY line_number
-            """;
+            SELECT ol.name, ol.sale_unit, %1$s, ol.quantity, ol.unit_price, %2$s FROM order_lines ol %3$s
+            WHERE ol.order_id = :id ORDER BY ol.line_number
+            """.formatted(RevisionSql.QUANTITY, RevisionSql.LINE_TOTAL, RevisionSql.LINE_JOIN);
 
     private final EntityManager entities;
 
@@ -111,7 +114,8 @@ class OrderHistoryRepository {
     List<OrderHistoryViews.OrderLine> lines(UUID orderId) {
         List<?> rows = entities.createNativeQuery(LINES).setParameter("id", orderId).getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> OrderHistoryViews.OrderLine.of((String) row[0],
-                (String) row[1], ((Number) row[2]).intValue(), (BigDecimal) row[3], (BigDecimal) row[4])).toList();
+                (String) row[1], ((Number) row[2]).intValue(), ((Number) row[3]).intValue(), (BigDecimal) row[4],
+                (BigDecimal) row[5])).toList();
     }
 
     private static Optional<OrderHistoryViews.OrderDetail> detail(List<?> rows) {
@@ -120,7 +124,7 @@ class OrderHistoryRepository {
         return Optional.of(new OrderHistoryViews.OrderDetail((UUID) row[0], (String) row[1], (String) row[2], null,
                 (String) row[3], instant(row[4]).toString(), List.of(),
                 OrderHistoryViews.Summary.of((BigDecimal) row[9], (BigDecimal) row[10], (BigDecimal) row[11],
-                        (BigDecimal) row[12]),
+                        (BigDecimal) row[12], (BigDecimal) row[13]),
                 new OrderHistoryViews.Delivery((String) row[5], (String) row[6], (String) row[7], (String) row[8]),
                 OrderHistoryViews.CustomerPayment.NONE));
     }

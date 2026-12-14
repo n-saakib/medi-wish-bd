@@ -23,3 +23,8 @@ The design's "Approve contents vN" and "Previous reviews" panel are not built: t
 ## Ticket 40
 
 The detail also renders the card on a pending **Ready for delivery** Order (pickup waits for the approval, OD10). There `primary` is true; on a Confirmed Order it is now false because **Mark ready for delivery** is the header's primary action.
+
+
+## Ticket 39
+
+A `revision` prop: above 1 the card's Approve button reads "Approve contents v{revision}" (D20); the dialog is unchanged.

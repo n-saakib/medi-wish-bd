@@ -265,8 +265,10 @@ class GuestOrderTrackingIT {
                 "placedAt", "lines", "summary", "delivery", "payment");
         assertThat((String) body.get("trackingNumber")).matches(TRACKING);
         for (var line : items(body, "lines"))
-            assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "unitPrice", "lineTotal");
-        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total");
+            assertThat(line.keySet()).containsExactly("name", "saleUnit", "quantity", "originalQuantity", "unitPrice",
+                    "lineTotal");
+        assertThat(object(body.get("summary")).keySet()).containsExactly("items", "saving", "deliveryFee", "total",
+                "originalTotal");
         assertThat(object(body.get("delivery")).keySet())
                 .containsExactly("recipientName", "mobile", "addressLine", "city");
         OrderHistoryIT.customerPayment(body.get("payment"));
@@ -282,6 +284,7 @@ class GuestOrderTrackingIT {
                     stored.put("name", row.getString(1));
                     stored.put("saleUnit", row.getString(2));
                     stored.put("quantity", row.getInt(3));
+                    stored.put("originalQuantity", row.getInt(3));
                     stored.put("unitPrice", row.getString(4));
                     stored.put("lineTotal", row.getString(5));
                     return stored;
@@ -291,9 +294,16 @@ class GuestOrderTrackingIT {
         return tracked.get("trackingNumber").equals(placed.trackingNumber())
                 && "PLACED".equals(tracked.get("status")) && "COD".equals(tracked.get("paymentMethod"))
                 && placedAt.equals(tracked.get("placedAt")) && placed.order().get("placedAt").equals(placedAt)
-                && tracked.get("summary").equals(placed.order().get("summary"))
+                && tracked.get("summary").equals(withOriginalTotal(placed.order().get("summary")))
                 && tracked.get("delivery").equals(placed.address())
                 && !lines.isEmpty() && items(tracked, "lines").equals(lines);
+    }
+
+    /** Ticket 39: the placement answer's four-key summary; an unrevised Order's view adds its original total. */
+    private static Map<String, Object> withOriginalTotal(Object placed) {
+        var summary = new LinkedHashMap<>(object(placed));
+        summary.put("originalTotal", summary.get("total"));
+        return summary;
     }
 
     private List<Long> accountCounts() throws Exception {

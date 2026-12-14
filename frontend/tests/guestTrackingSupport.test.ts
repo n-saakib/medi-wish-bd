@@ -38,8 +38,8 @@ const stored: StoredOrder = {
 const placedAt = '2026-12-08T09:41:12.123456Z';
 const tracked = (overrides: Record<string, unknown> = {}) => ({
   trackingNumber: tn, status: 'PLACED', cancellation: 'SELF_SERVICE', paymentMethod: 'COD', placedAt,
-  lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
-  summary: { items: '54.00', saving: '6.00', deliveryFee: '17.25', total: '71.25' },
+  lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, originalQuantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
+  summary: { items: '54.00', saving: '6.00', deliveryFee: '17.25', total: '71.25', originalTotal: '71.25' },
   delivery: { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'Synthetic House 1, Road 12', city: 'Dhaka' },
   payment: { paid: null, refunded: '0.00', canRequestRefund: false, refund: null },
   ...overrides,

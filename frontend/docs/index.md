@@ -1190,6 +1190,26 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
+## Ticket 39 revision acceptance tests
+
+E2E test plan for support-agreed Product removals and quantity reductions (`POST /api/staff/orders/{id}/revise`, the Reduce or remove dialog, Current and Original contents, revision History, customer and guest revised views). Cases API-39-01-03, E2E-39-01-07, 11-15, 20, 21 and 30, and N-39-01: [ticket-39-e2e.md](ticket-39-e2e.md). Written test-first on 2026-12-13; `staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts`, `fakeApi.ts`, the two contract fixtures and their unit tests changed with them.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-39-e2e.md` | [ticket-39-e2e.md](ticket-39-e2e.md) - cases, assumptions, expected red and verification |
+| `tests/browser/revisionSupport.ts` | [tests/browser/revisionSupport.ts](tests/browser/revisionSupport.ts.md) - contract, copy keys, fixtures, checks, API client, SQL readers, matchers and page objects, not a spec |
+| `tests/revisionSupport.test.ts` | [tests/revisionSupport.test.ts](tests/revisionSupport.test.ts.md) - helper units (U-T1) |
+| `tests/browser/revisionApi.spec.ts` | [tests/browser/revisionApi.spec.ts](tests/browser/revisionApi.spec.ts.md) - API-39-01-03, Chrome only |
+| `tests/browser/revisionPages.spec.ts` | [tests/browser/revisionPages.spec.ts](tests/browser/revisionPages.spec.ts.md) - E2E-39-01-07 |
+| `tests/browser/revisionRegression.spec.ts` | [tests/browser/revisionRegression.spec.ts](tests/browser/revisionRegression.spec.ts.md) - E2E-39-11-15 |
+| `tests/browser/revisionSmoke.spec.ts` | [tests/browser/revisionSmoke.spec.ts](tests/browser/revisionSmoke.spec.ts.md) - E2E-39-20 smoke |
+| `tests/browser/revisionA11y.spec.ts` | [tests/browser/revisionA11y.spec.ts](tests/browser/revisionA11y.spec.ts.md) - E2E-39-21 accessibility and layout |
+| `tests/browser/revisionDemo.spec.ts` | [tests/browser/revisionDemo.spec.ts](tests/browser/revisionDemo.spec.ts.md) - E2E-39-30 opt-in demonstration |
+| `tests/revision.integration.test.ts` | [tests/revision.integration.test.ts](tests/revision.integration.test.ts.md) - N-39-01 anonymous `401`, Customer `403`, Moderator `200` |
+| `tests/browser/staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts` | [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [dispatchSupport](tests/browser/dispatchSupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [cancellationSupport](tests/browser/cancellationSupport.ts.md) - revision keys and `quantities` options |
+| `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - revision fields |
+| `tests/staffOrdersSupport.test.ts`, `orderHistorySupport.test.ts`, `dispatchSupport.test.ts`, `guestTrackingSupport.test.ts` | [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md), [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [dispatchSupport](tests/dispatchSupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md) - Ticket 39 cases |
+
 ## Ticket 38 cancellation implementation
 
 Customer, guest and staff cancellation and the Admin cutoff card (frontend side of plan sections 4 and 10).
@@ -1209,6 +1229,22 @@ Customer, guest and staff cancellation and the Admin cutoff card (frontend side 
 | `tests/StoreSettings.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/OrderDetail.test.tsx`, `tests/GuestTracking.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/ManualReviewSection.test.tsx` | [StoreSettings](tests/StoreSettings.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [OrderDetail](tests/OrderDetail.test.tsx.md), [GuestTracking](tests/GuestTracking.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) — component units |
 | `tests/customerMessages.test.ts`, `tests/notificationFailuresSupport.test.ts`, `tests/browser/notificationFailuresSupport.ts`, `tests/fakeApi.ts`, `tests/fixtures/customerMessagesContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationFailuresSupport.test.ts.md), [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [fakeApi](tests/fakeApi.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) — `ORDER_CANCELLED` and `byCustomer` fixtures |
 
+## Ticket 39 revision implementation
+
+Staff **Reduce or remove**, Current and Original contents, revision History, and the customer and guest revised lines (frontend side of plan sections 4 and 10).
+
+| Project file | Documentation |
+| --- | --- |
+| `src/staffOrders/ReviseOrderAction.tsx` | [ReviseOrderAction](src/staffOrders/ReviseOrderAction.tsx.md) - staff revise action, dialog and outcomes |
+| `src/staffOrders/StaffOrderDetail.tsx`, `src/staffOrders/ManualReviewSection.tsx` | [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md), [ManualReviewSection](src/staffOrders/ManualReviewSection.tsx.md) - contents tabs, revision History, Approve contents |
+| `src/orders/OrderDetail.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md) - removed and reduced lines, Total to pay, Originally |
+| `src/lib/orders.ts`, `src/lib/staffOrders.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [customerMessages](src/lib/customerMessages.ts.md) - revised projections, `reviseStaffOrder`, `ORDER_REVISED` and the 437-item bound |
+| `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) - `staffOrders.revise`, `contents`, `orders.lines`, `.tabs`, `.is-removed` |
+| `tests/ReviseOrderAction.test.tsx` | [ReviseOrderAction](tests/ReviseOrderAction.test.tsx.md) - U-F2 |
+| `tests/orders.test.ts`, `tests/staffOrders.test.ts`, `tests/checkout.test.ts`, `tests/customerMessages.test.ts`, `tests/notificationFailuresSupport.test.ts` | [orders](tests/orders.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [checkout](tests/checkout.test.ts.md), [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationFailuresSupport.test.ts.md) - U-F1, U-F2, U-F5 |
+| `tests/OrderDetail.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/ManualReviewSection.test.tsx` | [OrderDetail](tests/OrderDetail.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) - component units |
+| `tests/browser/notificationFailuresSupport.ts`, `tests/fixtures/customerMessagesContract.json` | [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md) - nine events, 437 items |
+
 ## Merge of Ticket 38 into the Ticket 35 branch
 
 Merge of `dev` (`70146779`, Ticket 38 cancellation) into the Ticket 35 branch, 2026-12-13. Customer and guest Orders carry `cancellation` after `status` and `payment` last; the account and guest views combine the cancel control with the refund panel; the staff detail keeps both notice sets and one primary action; event lists hold eleven types (`ORDER_CANCELLED`, then the three refund types).
@@ -1218,3 +1254,15 @@ Merge of `dev` (`70146779`, Ticket 38 cancellation) into the Ticket 35 branch, 2
 | `src/lib/orders.ts`, `src/lib/staffOrders.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md) — both tickets' fields and commands |
 | `src/orders/OrderDetail.tsx`, `src/orders/GuestTracking.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [GuestTracking](src/orders/GuestTracking.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) — cancel and refund on one page |
 | `tests/RefundPanel.test.tsx`, `tests/RefundSection.test.tsx`, `tests/staffOrders.test.ts` | [RefundPanel](tests/RefundPanel.test.tsx.md), [RefundSection](tests/RefundSection.test.tsx.md), [staffOrders](tests/staffOrders.test.ts.md) — fixtures follow the merged contract |
+
+## Merge of Ticket 35 (dev) into the Ticket 39 branch
+
+Merge of local `dev` (`2cd9cac3`, Ticket 35 refund requests) into `ticket-39-order-revisions`, 2026-12-14. The customer and guest Order carries Ticket 39's `originalQuantity`/`originalTotal` and Ticket 35's `payment`; the staff detail keeps both the **Reduce or remove** action and the refund section with both notice sets; event lists hold twelve types (`ORDER_REVISED` before the three refund types, `maxCustomerMessages` 437).
+
+| File | Purpose |
+| --- | --- |
+| `src/lib/orders.ts`, `src/lib/staffOrders.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [customerMessages](src/lib/customerMessages.ts.md) - both tickets' fields, commands and events |
+| `src/orders/OrderDetail.tsx`, `src/staffOrders/StaffOrderDetail.tsx` | [OrderDetail](src/orders/OrderDetail.tsx.md), [StaffOrderDetail](src/staffOrders/StaffOrderDetail.tsx.md) - revised total with the paid line; revise and refund on one page |
+| `tests/fakeApi.ts`, `tests/refundContract.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts` | [refundContract](tests/refundContract.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md) - fixtures carry `originalQuantity` and `originalTotal` |
+
+Verified (2026-12-14): `npm run typecheck`, `npm run lint` clean; `npx vitest run --project unit` with `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433` (the DB-reader helper tests need them): 128 files, 3669 tests, 0 failures. Playwright was not run.

@@ -102,7 +102,7 @@ class GuestOrderServiceTest {
     @Test
     void currentReadsTheOrderOnlyAtTheTokensExactVersion() {
         var detail = detail();
-        var lines = List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2,
+        var lines = List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2, 2,
                 new java.math.BigDecimal("12.00"), new java.math.BigDecimal("24.00")));
         when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail));
         when(orders.guestDetail(id, 1)).thenReturn(Optional.empty());
@@ -206,7 +206,8 @@ class GuestOrderServiceTest {
     private OrderHistoryViews.OrderDetail detail(String status) {
         return new OrderHistoryViews.OrderDetail(id, TRACKING, status, null, "COD", "2026-12-08T09:41:12.123456Z",
                 List.of(), OrderHistoryViews.Summary.of(new java.math.BigDecimal("24.00"), java.math.BigDecimal.ZERO,
-                        new java.math.BigDecimal("17.25"), new java.math.BigDecimal("41.25")),
+                        new java.math.BigDecimal("17.25"), new java.math.BigDecimal("41.25"),
+                        new java.math.BigDecimal("41.25")),
                 new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1, Road 2", "City"),
                 OrderHistoryViews.CustomerPayment.NONE);
     }

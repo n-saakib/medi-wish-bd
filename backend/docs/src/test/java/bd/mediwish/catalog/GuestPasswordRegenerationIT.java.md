@@ -29,6 +29,12 @@ Ticket 41: the upgrade snapshot reads `order_status_changes` without `note`.
 
 Ticket 42 (W17): the exact new-table list gains `cod_collections`.
 
+Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1). The set of tables new after the upgrade adds `order_revision_lines` and `order_revisions`.
+
+Ticket 39: the upgrade check also expects Ticket 38's `cancellation_cutoff_changes` table in the list of new tables (it was missing from the list), next to `order_revisions` and `order_revision_lines`.
+
 Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). The list of tables added since the stopping point gains `refund_requests`. Ticket 35 and 38 merge: it also gains `cancellation_cutoff_changes` (changeset `038-cancel-policy`, which follows 042 and precedes 035); `dev` had not listed it.
 
 Ticket 36 W20: the exact list of tables new after migration gains `refunds` (changeset 036).
+
+Merge of Ticket 39 into Ticket 36 (2026-12-14): the new-table list holds both `order_revision_lines`, `order_revisions` and `refunds`.

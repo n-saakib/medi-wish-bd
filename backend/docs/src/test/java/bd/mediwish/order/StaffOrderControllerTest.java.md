@@ -17,6 +17,8 @@ Ticket 52: the queue stubs and verifications gain the `failedMessages` argument 
 Ticket 42 U-B5: queue stubs gain `collectionDue`; the detail JSON carries the widened `payment`; the `collection=DUE` queue, record and void answer the detail; bad queries and bodies are `400` before the service without echoing amounts, notes or reasons; `text/plain` is `415`; refusals are `409` and `404` envelopes.
 Ticket 38: the staff detail contract string carries `byCustomer` on each history entry.
 
+Ticket 39 (U-B8): the whole-body detail pin carries `revision`, `revisions`, the new line keys and `originalTotal`; the revise command answers the detail with `no-store`, passes the parsed body and the actor, refuses bad bodies and a non-JSON type before the service, and maps stale, missing and invalid outcomes to `409`, `404` and `400` without echoing the note.
+
 Ticket 35 U-B6: the payment JSON has the twelve keys; the Refunds queue and the review answer the detail; review refusals are bounded and the own-Order `403` equals the wrong-role body apart from the request id.
 
 Ticket 36 U-B6: the queue stubs take the refund string; `theRefundsToSendQueueAndTheRecordRouteAnswerTheDetail` (`refund=APPROVED`, the record route parses the body and answers the detail); `recordRefusalsAreBoundedAndTheOwnOrderRefusalIsTheWrongRoleBody` (bad bodies are `400` before the service with nothing echoed, `415`, a malformed id is `404`, own Order is the wrong-role `403`, stale `409`, bounds `400`); `refund=COMPLETED` and `APPROVED` with another filter are `400`.

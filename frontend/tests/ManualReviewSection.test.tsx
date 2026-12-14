@@ -295,3 +295,19 @@ describe('Manual review card (Ticket 37 U-F3)', () => {
     expect(card(view)).not.toBeNull();
   });
 });
+
+describe('Manual review card after a revision (Ticket 39 D20)', () => {
+  const revised: Body = { ...pending, version: 1, revision: 2,
+    lines: [{ ...pending.lines[0], quantity: 1, lineTotal: '27.00' }],
+    summary: { ...pending.summary, items: '27.00', total: '44.25' }, payment: { ...pending.payment, payable: '44.25' },
+    revisions: [{ revision: 2, at, actor: 'mod.one', note: 'Customer agreed', changes: [{ line: 1, from: 2, to: 1 }] }] };
+
+  it('reads Approve contents v{revision} on the card after a revision, and plain Approve before one', async () => {
+    const { view } = await mount(server(revised, () => Response.json({})));
+    expect(button(card(view)!, 'Approve contents v2').className).toBe('btn btn-secondary');
+    expect(button(card(view)!, 'Approve')).toBeUndefined();
+    await unmountAll();
+    const { view: plain } = await mount(server(pending, () => Response.json({})));
+    expect(button(card(plain)!, 'Approve')).toBeDefined();
+  });
+});

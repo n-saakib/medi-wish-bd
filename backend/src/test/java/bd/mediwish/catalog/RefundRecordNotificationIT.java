@@ -271,6 +271,13 @@ class RefundRecordNotificationIT {
         refunds.rejected(moderator, rejected.id(), REJECTION);
         orders.add(recorded.order());
         orders.add(rejected.order());
+        // Ticket 39 merge: a support-agreed revision of a placed Order writes ORDER_REVISED.
+        var revisions = new OrderRevisionTestApi(cancellations);
+        var products = revisions.revisionProducts();
+        var revised = revisions.threePackOrder(products, k);
+        revisions.revisedOrder(moderator, revised,
+                OrderRevisionTestApi.to(revisions.lineOf(revised.id(), products.pack()), 2));
+        orders.add(revised);
         String ids = String.join(",", orders.stream().map(ManualReviewTestApi.Placed::id).toList());
         notifications.drain();
 
@@ -283,10 +290,10 @@ class RefundRecordNotificationIT {
             types.add(state.substring(0, state.indexOf('|')));
             assertThat(state).as("every delivery is sent").endsWith("|SENT");
         }
-        assertThat(types).as("all twelve event types were written and rendered").containsExactlyInAnyOrder(
+        assertThat(types).as("all thirteen event types were written and rendered").containsExactlyInAnyOrder(
                 "ORDER_PLACED", "ORDER_CONFIRMED", "ORDER_REJECTED", "ORDER_OUT_FOR_DELIVERY", "ORDER_DELIVERED",
-                "ORDER_DELIVERY_FAILED", "ORDER_RETURNED", "ORDER_CANCELLED", "REFUND_REQUESTED", "REFUND_APPROVED",
-                "REFUND_REJECTED", "REFUND_COMPLETED");
+                "ORDER_DELIVERY_FAILED", "ORDER_RETURNED", "ORDER_CANCELLED", "ORDER_REVISED", "REFUND_REQUESTED",
+                "REFUND_APPROVED", "REFUND_REJECTED", "REFUND_COMPLETED");
     }
 
     /** The one {@code REFUND_COMPLETED} event of the Order went out, SENT, on {@code channels}; texts checked when given. */

@@ -7,7 +7,7 @@ import { ApiSession } from './apiSession';
 import { moneyPattern, trackingNumberPattern, type StoredOrder } from './checkoutSupport';
 import type { FixtureOrder } from './manualReviewSupport';
 import { reviewApi } from './manualReviewSupport';
-import { forbiddenOrderKeys } from './orderHistorySupport';
+import { forbiddenOrderKeys, revisedFigures } from './orderHistorySupport';
 import {
   checkedTrackingNumber, expectInstant, expectStaffDetailResponse, expectStaffJson, orderIdSql, orderVersion, staffDetailUi,
   staffOrdersApi, storedOrderOf, type StaffOrderDetail,
@@ -174,6 +174,11 @@ export type DeliveryExpectation = {
   version?: number;
   /** The latest failed attempt (Ticket 41 D13): `null` for none, else its exact note (the instant is only checked as one). */
   previousAttempt?: { note: string } | null;
+  /**
+   * Ticket 39 (D15): the Order was revised, so `quantities` (one per stored line) are the current quantities: the card
+   * lists only lines above 0 and `cashToCollect` is the revised payable. Needs `stored`.
+   */
+  revised?: { quantities: number[] };
 };
 
 /**
@@ -226,9 +231,11 @@ export function expectDeliveryItem(body: unknown, expected: DeliveryExpectation 
     for (const key of ['recipientName', 'mobile', 'addressLine', 'city'] as const) {
       expect(item[key] === stored[key], `the stored ${key}`).toBe(true);
     }
-    expect(item.cashToCollect, 'cashToCollect is the Order total').toBe(stored.originalTotal);
-    const lines = [...stored.lines].sort((a, b) => a.lineNumber - b.lineNumber)
-      .map((line) => ({ name: line.name, saleUnit: line.saleUnit, quantity: line.quantity }));
+    const quantities = expected.revised?.quantities ?? stored.lines.map((line) => line.quantity);
+    expect(item.cashToCollect, 'cashToCollect is the current payable').toBe(revisedFigures(stored, quantities).total);
+    const lines = stored.lines.map((line, index) => ({ line, quantity: quantities[index] }))
+      .sort((a, b) => a.line.lineNumber - b.line.lineNumber).filter((entry) => entry.quantity > 0)
+      .map((entry) => ({ name: entry.line.name, saleUnit: entry.line.saleUnit, quantity: entry.quantity }));
     expect(JSON.stringify(item.lines) === JSON.stringify(lines), 'the stored lines in order').toBe(true);
   }
   return item;
@@ -578,7 +585,8 @@ export async function settledGoto(page: Page, path: string): Promise<void> {
  * returns the checked detail.
  */
 export async function openDispatchDetail(page: Page, order: { orderId: string; trackingNumber: string },
-  expected: { review?: StaffOrderDetail['review'] } = {}): Promise<StaffOrderDetail> {
+  expected: { review?: StaffOrderDetail['review']; revised?: { revisions: number; quantities: number[] } } = {}):
+  Promise<StaffOrderDetail> {
   await page.waitForLoadState('networkidle');
   const answered = page.waitForResponse((response) => response.status() !== 401 && response.request().method() === 'GET'
     && new URL(response.url()).pathname === `/api/staff/orders/${order.orderId}`, responseWait);

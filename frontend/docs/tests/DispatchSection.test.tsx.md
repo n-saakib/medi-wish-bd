@@ -20,3 +20,8 @@ A Delivered Order now offers one page button, **Record cash collected**; Returne
 ## Ticket 38
 
 History fixtures carry `byCustomer`; the header and card button lists include **Cancel order**.
+
+
+## Ticket 39
+
+The header button lists include **Reduce or remove** before **Cancel order**.

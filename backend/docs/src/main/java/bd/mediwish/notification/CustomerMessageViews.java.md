@@ -8,4 +8,6 @@ Ticket 52 staff view of one Order's customer messages (plan 4.2, 4.3). Records `
 
 `message(event, channel, occurrence, …)` builds an item from a stored row: an event without deliveries (`channel == null`) is `PENDING` with 0 attempts; `followedUp` is `null` until `followed_up_at` is set, and `by` is `null` once the account is deleted. Raw states, outcome codes, recipients, text, dedupe keys, schedules and internal ids are never part of the view. Unit test: [`CustomerMessageViewsTest`](../../../../../test/java/bd/mediwish/notification/CustomerMessageViewsTest.java.md).
 
+Ticket 39: the read-bound comment names 437 items (397 within the History bound plus up to 20 `ORDER_REVISED` notices, two channels each). No code change.
+
 Ticket 35: the `CustomerMessages` javadoc says the 397-entry bound covers History-driven events only; refund notices add at most three intents per request.

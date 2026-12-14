@@ -46,9 +46,9 @@ class RefundMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 3",
-                    r -> r.getString(1))).as("035 is applied directly after 038, then Ticket 36's 036 last")
-                    .containsExactly("036-refund-records", CHANGESET, PREVIOUS);
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 4",
+                    r -> r.getString(1))).as("035 directly follows 038; Ticket 39's 039, then Ticket 36's 036 last")
+                    .containsExactly("036-refund-records", "039-order-revisions", CHANGESET, PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM refund_requests", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -290,13 +290,18 @@ class RefundMigrationIT {
         }
     }
 
-    /** Every row of the earlier tables; outbox rows without the new column; refund requests excluded. */
+    /**
+     * Every row of the earlier tables; outbox rows without the new column; refund requests excluded; Orders without
+     * Ticket 39's {@code revision_number}, which the later changeset 039 adds to the same full-changelog upgrade.
+     */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<String>();
-        for (String table : List.of("orders", "order_lines", "order_assignments", "users", "order_status_changes",
+        for (String table : List.of("order_lines", "order_assignments", "users", "order_status_changes",
                 "cod_collections")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM orders r ORDER BY 1",
+                r -> "orders|" + r.getString(1)));
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM outbox_events r ORDER BY 1",
                 r -> "outbox_events|" + r.getString(1)));
         return rows;

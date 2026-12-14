@@ -12,6 +12,10 @@ Used by [`NotificationEventTypeParityTest`](../../java/bd/mediwish/notification/
 
 Ticket 38: `events` ends with `ORDER_CANCELLED`.
 
+Ticket 39: `events` gains `ORDER_REVISED`; `readItems` is 437.
+
 Ticket 35: the event list gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED` after `ORDER_CANCELLED` (eleven events).
 
 Ticket 36: `events` lists `REFUND_COMPLETED` last (twelve events); the other sections are unchanged.
+
+Merge of Ticket 39 into Ticket 36 (2026-12-14): `events` is `..., ORDER_CANCELLED, ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED, REFUND_COMPLETED` (thirteen); `readItems` stays Ticket 39's 437.

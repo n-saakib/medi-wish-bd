@@ -1,13 +1,16 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys } from './addresses';
-import { isMoney, projectSummary, type CheckoutAddress, type OrderSummary } from './checkout';
+import { isMoney, type CheckoutAddress } from './checkout';
 import { dhakaDateValue } from './dateTime';
 import { isCalendarDate } from './discounts';
 import { javaStrip, noteProblem } from './noteText';
 import {
-  isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, projectDelivery, type OrderStatus,
+  isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, moneyMinor, projectDelivery, projectRevisedSummary,
+  revisedQuantityFits, type OrderStatus, type RevisedSummary,
 } from './orders';
 import type { SessionClient } from './session';
+
+export { moneyMinor };
 
 /**
  * A queue tab: `PLACED`, `CONFIRMED`, Ticket 40's `READY_FOR_DELIVERY` or Ticket 41's `FAILED_DELIVERY` (`?status=`),
@@ -29,10 +32,25 @@ export type StaffOrderItem = {
   paymentMethod: 'COD'; total: string;
 };
 export type StaffOrderPage = { items: StaffOrderItem[]; page: number; size: number; totalItems: number };
+/**
+ * One Order line: `line` is its number on the Order (1 to 50), `quantity` and `lineTotal` the current figures (0 and
+ * `0.00` once removed, Ticket 39) and `originalQuantity` and `originalLineTotal` the accepted placement.
+ */
 export type StaffOrderLine = {
-  name: string; genericName: string | null; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string;
-  requiresReview: boolean;
+  line: number; name: string; genericName: string | null; saleUnit: string; quantity: number; originalQuantity: number;
+  unitPrice: string; lineTotal: string; originalLineTotal: string; requiresReview: boolean;
 };
+/** One line a revision lowered: from `from` units to `to` (0 removes the line). */
+export type StaffOrderRevisionChange = { line: number; from: number; to: number };
+/**
+ * One accepted revision (Ticket 39 §4.2): its number (the first is 2; 1 is as placed), when, by whom (`actor` null for a
+ * deleted account), the agreement `note` and the lines it lowered, sorted by line.
+ */
+export type StaffOrderRevision = {
+  revision: number; at: string; actor: string | null; note: string; changes: StaffOrderRevisionChange[];
+};
+/** The lines a revision request lowers: `line` is the Order line's number and `quantity` the new quantity. */
+export type RevisionChange = { line: number; quantity: number };
 /**
  * One status change; `actor` is the staff or delivery username, or null for the placement and a deleted actor. `note`
  * (Ticket 41 D11) is the failed-attempt note, exactly on a `FAILED_DELIVERY` entry; Ticket 38 adds the staff support
@@ -54,12 +72,13 @@ export type StaffOrderAssignment = { deliveryPerson: string | null; at: string; 
 /** Ticket 40 D19: the current assignee; `eligible` is false once the person can no longer deliver. */
 export type StaffDeliveryPerson = { username: string; eligible: boolean };
 /**
- * One History line (Ticket 37 §7.2, Ticket 40 §10.1): a status change, a review decision or a change of delivery
- * person, merged by time. The `READY_FOR_DELIVERY` status line carries the first assignee (`deliveryPerson`, null for a
+ * One History line (Ticket 37 §7.2, Ticket 40 §10.1, Ticket 39): a status change, a review decision, a change of
+ * delivery person or a revision, merged by time. The `READY_FOR_DELIVERY` status line carries the first assignee (`deliveryPerson`, null for a
  * deleted user); every later assignment is its own `assignment` line.
  */
 export type StaffOrderTimelineEntry = { kind: 'status'; entry: StaffOrderEvent; deliveryPerson?: string | null }
-  | { kind: 'review'; entry: StaffOrderReview } | { kind: 'assignment'; entry: StaffOrderAssignment };
+  | { kind: 'review'; entry: StaffOrderReview } | { kind: 'assignment'; entry: StaffOrderAssignment }
+  | { kind: 'revision'; entry: StaffOrderRevision };
 /**
  * One cash collection of the Payment disclosure (Ticket 42 C4): the amount received, when it was received and recorded, by
  * whom, and the optional note. A voided entry also carries when and by whom it was voided and why; `actor` and
@@ -106,9 +125,14 @@ export type StaffPayment = {
   refunds: RefundEntry[];
 };
 export type StaffOrderDetail = {
-  id: string; trackingNumber: string; version: number; orderType: OrderType; status: OrderStatus; review: ReviewState;
-  payment: StaffPayment; placedAt: string; lines: StaffOrderLine[]; summary: OrderSummary;
+  id: string; trackingNumber: string; version: number;
+  /** Ticket 39: 1 as placed, otherwise one more than the number of `revisions`. */
+  revision: number;
+  orderType: OrderType; status: OrderStatus; review: ReviewState;
+  payment: StaffPayment; placedAt: string; lines: StaffOrderLine[]; summary: RevisedSummary;
   delivery: CheckoutAddress; history: StaffOrderEvent[];
+  /** Ticket 39: the accepted revisions, oldest first; empty for an Order never revised. */
+  revisions: StaffOrderRevision[];
   /** Ticket 37: the review decisions, oldest first; empty when none. */
   reviews: StaffOrderReview[];
   /** Ticket 40 D19: null until Mark ready. */
@@ -142,9 +166,10 @@ type Session = Pick<SessionClient, 'authenticatedFetch'>;
 const path = '/api/staff/orders';
 /**
  * Fifty lines whose stored name (160), generic name (200) and sale unit (80) are all 3-byte UTF-8 characters reach
- * about 74 KB; about 100 failed attempts of 500 three-byte characters add about 150 KB (Ticket 41 C14). The detail
- * bound is 512 KiB rather than Ticket 33's 64 KiB. Ticket 35 refund requests add up to about 3.4 KB each (two 500-unit
- * three-byte reasons, ids, instants and names) with no count bound, so the same 512 KiB holds about 85 of them.
+ * about 74 KB; about 100 failed attempts of 500 three-byte characters add about 150 KB (Ticket 41 C14); 20 revisions
+ * with a 500-unit note and 50 changes each add about 60 KB (Ticket 39). The detail bound is 512 KiB rather than
+ * Ticket 33's 64 KiB. Ticket 35 refund requests add up to about 3.4 KB each (two 500-unit three-byte reasons, ids,
+ * instants and names) with no count bound, so the same 512 KiB holds about 85 of them.
  */
 const maxDetailBytes = 512 * 1024;
 /** 200 people at up to about 210 bytes each (a 50-character username of 3-byte characters) is about 42 KB. */
@@ -152,6 +177,8 @@ const maxDeliveryPeopleBytes = 64 * 1024;
 /** Every retry cycle adds up to three entries (Out, Failed, Out), so history is bounded far above the review cap. */
 const maxHistoryEntries = 200;
 const maxReviewEntries = 50;
+/** Ticket 39 D12: an Order holds at most 20 revisions, so `revision` runs from 1 to 21. */
+export const maxRevisions = 20;
 /** Every reassignment adds one; generous so a busy Order still loads within the byte bound. */
 const maxAssignments = 200;
 /** D17: the picker lists at most this many people. */
@@ -159,12 +186,12 @@ const maxDeliveryPeople = 200;
 const deliveryPeoplePath = '/api/staff/delivery-people';
 
 /**
- * The History disclosure's lines (Ticket 37 §7.2, Ticket 40 §10.1): status changes, review decisions and changes of
- * delivery person merged by time, oldest first. The first assignment is told by the `READY_FOR_DELIVERY` line ("to …"),
+ * The History disclosure's lines (Ticket 37 §7.2, Ticket 40 §10.1, Ticket 39): status changes, review decisions, changes
+ * of delivery person and revisions merged by time, oldest first. The first assignment is told by the `READY_FOR_DELIVERY` line ("to …"),
  * so only later assignments get their own line. On an equal time (a rejection and its cancellation share one) the
  * review decision comes first and an assignment follows the status change. Pure.
  */
-export function staffOrderTimeline(order: Pick<StaffOrderDetail, 'history' | 'reviews' | 'assignments'>)
+export function staffOrderTimeline(order: Pick<StaffOrderDetail, 'history' | 'reviews' | 'assignments' | 'revisions'>)
   : StaffOrderTimelineEntry[] {
   const [first, ...changes] = order.assignments;
   const entries: StaffOrderTimelineEntry[] = [
@@ -173,8 +200,9 @@ export function staffOrderTimeline(order: Pick<StaffOrderDetail, 'history' | 're
       ? { kind: 'status' as const, entry, deliveryPerson: first?.deliveryPerson ?? null }
       : { kind: 'status' as const, entry }),
     ...changes.map((entry) => ({ kind: 'assignment' as const, entry })),
+    ...order.revisions.map((entry) => ({ kind: 'revision' as const, entry })),
   ];
-  // A stable sort keeps each list's own order and, on a tie, reviews, then status changes, then assignments.
+  // A stable sort keeps each list's own order and, on a tie, reviews, then status changes, assignments, then revisions.
   return entries.sort((a, b) => compareInstants(a.entry.at, b.entry.at));
 }
 
@@ -236,14 +264,35 @@ export function projectStaffOrderPage(body: unknown): StaffOrderPage | undefined
 }
 
 function projectLine(line: unknown): StaffOrderLine | undefined {
-  if (!keys(line, ['name', 'genericName', 'saleUnit', 'quantity', 'unitPrice', 'lineTotal', 'requiresReview'])
-    || !boundedText(line.name, 160) || (line.genericName !== null && !boundedText(line.genericName, 200))
-    || !boundedText(line.saleUnit, 80) || !isCount(line.quantity, 1) || line.quantity > 99 || !isMoney(line.unitPrice)
-    || !isMoney(line.lineTotal) || typeof line.requiresReview !== 'boolean') return undefined;
+  if (!keys(line, ['line', 'name', 'genericName', 'saleUnit', 'quantity', 'originalQuantity', 'unitPrice', 'lineTotal',
+    'originalLineTotal', 'requiresReview']) || !isCount(line.line, 1) || line.line > 50 || !boundedText(line.name, 160)
+    || (line.genericName !== null && !boundedText(line.genericName, 200)) || !boundedText(line.saleUnit, 80)
+    || !revisedQuantityFits(line.quantity, line.originalQuantity, line.lineTotal) || !isMoney(line.unitPrice)
+    || !isMoney(line.lineTotal) || !isMoney(line.originalLineTotal) || typeof line.requiresReview !== 'boolean') return undefined;
   return {
-    name: line.name, genericName: line.genericName, saleUnit: line.saleUnit, quantity: line.quantity,
-    unitPrice: line.unitPrice, lineTotal: line.lineTotal, requiresReview: line.requiresReview,
+    line: line.line, name: line.name, genericName: line.genericName, saleUnit: line.saleUnit,
+    quantity: line.quantity as number, originalQuantity: line.originalQuantity as number, unitPrice: line.unitPrice,
+    lineTotal: line.lineTotal, originalLineTotal: line.originalLineTotal, requiresReview: line.requiresReview,
   };
+}
+
+/**
+ * A revision entry (Ticket 39 §4.2): exact keys, the expected number, an instant, a bounded actor or null, a note the shared
+ * note check accepts and 1–50 changes of distinct lines that exist on the Order, each lowering its line (`to < from`).
+ */
+function projectRevision(entry: unknown, expected: number, lines: number[]): StaffOrderRevision | undefined {
+  if (!keys(entry, ['revision', 'at', 'actor', 'note', 'changes']) || entry.revision !== expected || !isInstant(entry.at)
+    || (entry.actor !== null && !boundedText(entry.actor, 50)) || typeof entry.note !== 'string'
+    || noteProblem(entry.note) !== null || !Array.isArray(entry.changes) || entry.changes.length < 1
+    || entry.changes.length > 50) return undefined;
+  const changes: StaffOrderRevisionChange[] = [];
+  for (const change of entry.changes) {
+    if (!keys(change, ['line', 'from', 'to']) || !isCount(change.line, 1) || !lines.includes(change.line)
+      || !isCount(change.from, 1) || change.from > 99 || !isCount(change.to) || change.to >= change.from
+      || (changes.length > 0 && change.line <= changes[changes.length - 1].line)) return undefined;
+    changes.push({ line: change.line, from: change.from, to: change.to });
+  }
+  return { revision: expected, at: entry.at, actor: entry.actor as string | null, note: entry.note, changes };
 }
 
 /**
@@ -268,8 +317,8 @@ function projectReview(entry: unknown): StaffOrderReview | undefined {
  * has an approval, and `REJECTED` is a Cancelled Order whose last decision is the rejection.
  */
 function reviewAgrees(review: ReviewState, status: OrderStatus, reviews: StaffOrderReview[]): boolean {
-  // Ticket 39 must revisit this: once revisions can clear the last flagged line, a NOT_REQUIRED Order may carry
-  // earlier decisions, so "NOT_REQUIRED has no decision" will no longer hold.
+  // Review derivation stays on the placement snapshot (Ticket 39 D9): a revision that removes every flagged line leaves
+  // the review PENDING, so a flagged Order never becomes NOT_REQUIRED and "NOT_REQUIRED has no decision" still holds.
   if (review === 'NOT_REQUIRED') return reviews.length === 0;
   if (review === 'APPROVED') return reviews.some((entry) => entry.decision === 'APPROVED');
   if (review === 'REJECTED') return status === 'CANCELLED' && reviews.at(-1)?.decision === 'REJECTED';
@@ -310,12 +359,6 @@ function projectEvent(entry: unknown): StaffOrderEvent | undefined {
   const noted = entry.status === 'FAILED_DELIVERY' || (entry.status === 'CANCELLED' && entry.note !== null);
   if (noted ? typeof entry.note !== 'string' || noteProblem(entry.note) !== null : entry.note !== null) return undefined;
   return { status: entry.status, at: entry.at, actor: entry.actor, note: entry.note as string | null, byCustomer: entry.byCustomer };
-}
-
-/** Whole minor units (paisa) of a 2-decimal money string; BigInt, so no money passes through floating point. */
-export function moneyMinor(money: string): bigint {
-  const [whole, fraction = ''] = money.split('.');
-  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
 }
 
 /** The 2-decimal money string of whole minor units (not negative). */
@@ -486,12 +529,13 @@ function projectPayment(value: unknown): StaffPayment | undefined {
  * with the decisions and status, and Ticket 40's assignee and assignments; otherwise undefined.
  */
 export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undefined {
-  if (!keys(body, ['id', 'trackingNumber', 'version', 'orderType', 'status', 'review', 'payment', 'placedAt', 'lines',
-    'summary', 'delivery', 'history', 'reviews', 'deliveryPerson', 'assignments', 'guestAccess'])
+  if (!keys(body, ['id', 'trackingNumber', 'version', 'revision', 'orderType', 'status', 'review', 'payment', 'placedAt',
+    'lines', 'summary', 'delivery', 'history', 'revisions', 'reviews', 'deliveryPerson', 'assignments', 'guestAccess'])
     || !isOrderId(body.id) || !isTrackingNumber(body.trackingNumber) || !isCount(body.version)
-    || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
+    || !isCount(body.revision, 1) || body.revision > maxRevisions + 1 || !Array.isArray(body.revisions)
+    || body.revisions.length !== body.revision - 1 || !isOrderType(body.orderType) || !isOrderStatus(body.status) || !isReviewState(body.review)
     || !isInstant(body.placedAt) || !Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50
-    || !keys(body.summary, ['items', 'saving', 'deliveryFee', 'total']) || !Array.isArray(body.history)
+    || !Array.isArray(body.history)
     || body.history.length < 1 || body.history.length > maxHistoryEntries || !Array.isArray(body.reviews)
     || body.reviews.length > maxReviewEntries || !Array.isArray(body.assignments)
     || body.assignments.length > maxAssignments) return undefined;
@@ -499,20 +543,23 @@ export function projectStaffOrderDetail(body: unknown): StaffOrderDetail | undef
   const history = body.history.map(projectEvent);
   const reviews = body.reviews.map(projectReview);
   const payment = projectPayment(body.payment);
-  const summary = projectSummary(body.summary);
+  const summary = projectRevisedSummary(body.summary);
   const delivery = projectDelivery(body.delivery);
   const guestAccess = projectGuestAccess(body.guestAccess, body.orderType);
+  const lineNumbers = lines.map((line) => line?.line ?? 0);
+  const revisions = body.revisions.map((entry, index) => projectRevision(entry, index + 2, lineNumbers));
   const assignments = body.assignments.map(projectAssignment);
   const deliveryPerson = projectDeliveryPerson(body.deliveryPerson, body.status, assignments.length);
   if (!payment || payment.payable !== summary?.total || lines.some((line) => !line) || history.some((entry) => !entry) || history[0]?.status !== 'PLACED'
+    || new Set(lineNumbers).size !== lineNumbers.length || revisions.some((entry) => !entry)
     || reviews.some((entry) => !entry) || !summary || !delivery || guestAccess === undefined
     || assignments.some((entry) => !entry) || deliveryPerson === undefined
     || !reviewAgrees(body.review, body.status, reviews as StaffOrderReview[])) return undefined;
   return {
-    id: body.id, trackingNumber: body.trackingNumber, version: body.version, orderType: body.orderType,
-    status: body.status, review: body.review, payment, placedAt: body.placedAt,
+    id: body.id, trackingNumber: body.trackingNumber, version: body.version, revision: body.revision,
+    orderType: body.orderType, status: body.status, review: body.review, payment, placedAt: body.placedAt,
     lines: lines as StaffOrderLine[], summary, delivery, history: history as StaffOrderEvent[],
-    reviews: reviews as StaffOrderReview[], deliveryPerson, assignments: assignments as StaffOrderAssignment[],
+    revisions: revisions as StaffOrderRevision[], reviews: reviews as StaffOrderReview[], deliveryPerson, assignments: assignments as StaffOrderAssignment[],
     guestAccess,
   };
 }
@@ -787,6 +834,21 @@ export function cancelStaffOrder(session: Session, orderId: string, version: num
   : Promise<StaffOrderDetail> {
   return session.authenticatedFetch(`${path}/${orderId}/cancel`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, reason }),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * `POST /api/staff/orders/{orderId}/revise` with exactly `{"version": n, "changes": [{"line", "quantity"}], "note": "…"}`
+ * (Ticket 39 D2): the revised detail, or the bounded error (a stale version, a closed status or a full revision cap is
+ * `409 STALE_UPDATE`; a bad change or note is `400`). `changes` lists only the lowered lines, `note` is the caller's stripped
+ * agreement note that `noteProblem` accepted; the server checks both again. Never retried here: a lost answer may have
+ * committed.
+ */
+export function reviseStaffOrder(session: Session, orderId: string, version: number, changes: RevisionChange[], note: string)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/revise`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, changes: changes.map(({ line, quantity }) => ({ line, quantity })), note }),
   }, (response) => readDetail(response, orderId));
 }
 
