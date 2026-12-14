@@ -56,7 +56,9 @@ async function expectQueueRow(page: Page, session: ApiSession, order: { tracking
   await queue.load(() => settledGoto(page, staffOrderRoutes.queuePage));
   const shown = await queue.showRow(order.trackingNumber, 'ALL');
   expect(shown.pageIndex, 'on the page the API reports').toBe(hit.pageIndex);
-  await expect(queue.statusCell(order.trackingNumber)).toHaveText(staffOrdersCopy.status[status]);
+  // The chip sits in the status cell after the status chip (plan 10.2), so the cell text carries it when flagged.
+  await expect(queue.statusCell(order.trackingNumber))
+    .toHaveText(flagged ? `${staffOrdersCopy.status[status]} ${requestCopy.chip}` : staffOrdersCopy.status[status]);
   await expect(queueRequestChip(page, order.trackingNumber), flagged ? 'the Cancel requested chip' : 'no chip')
     .toHaveCount(flagged ? 1 : 0);
 }
