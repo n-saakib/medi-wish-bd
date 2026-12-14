@@ -535,6 +535,11 @@ describe('Cancellation requested (Ticket 43 U-F5)', () => {
       const { view } = await mountPaged([], out, () => { change(out); return apiErrorResponse(409, 'STALE_UPDATE'); }, [], 'out');
       await deliver(view);
       expect(polite(view)).toBe(copy);
+      if (out.length > 0) {
+        const [flagged] = cards(view);
+        expect(requiredElement(flagged, '.card-head .chip').textContent).toBe('Cancel requested');
+        expect(requiredElement(flagged, '.alert').textContent).toBe(warning);
+      }
       await unmountAll();
     }
   });

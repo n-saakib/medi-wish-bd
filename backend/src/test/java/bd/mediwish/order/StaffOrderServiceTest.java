@@ -506,6 +506,8 @@ class StaffOrderServiceTest {
                 eq(9L), eq(actor), eq(STORED), isNull(), isNull());
         order.verify(orders).insertOutbox(any(UUID.class), eq(id), eq("ORDER_RETURNED"), eq(STORED));
         verifyNoMoreInteractions(users);
+        // Ticket 43 U-B4: a Failed return costs no request read.
+        verify(orders, never()).cancellationRequested(any());
         verify(orders, never()).insertAssignment(any(), any(), any(), anyLong(), any(), any(), any());
         verify(orders, never()).markRetry(any(), any());
     }
@@ -551,11 +553,8 @@ class StaffOrderServiceTest {
         for (String status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED",
                 "RETURNED", "CANCELLED")) {
             lockAssigned(status, 8, UUID.randomUUID());
-            try {
-                service.returned(id, 9, actor);
-            } catch (StaleUpdateException e) {
-                // a stale version is the expected answer here
-            }
+            assertThatThrownBy(() -> service.returned(id, 9, actor)).as(status)
+                    .isInstanceOf(StaleUpdateException.class);
         }
         verify(orders, times(2)).cancellationRequested(id);
     }
@@ -593,6 +592,38 @@ class StaffOrderServiceTest {
             }
         }
         verifyNoMoreInteractions(users);
+    }
+
+    // Ticket 43 U-B4 (D3, D19): the lock comes first, then the state read, then the clock, then the writes.
+    @Test
+    void aCancellationRequestAndANoteReadTheClockAfterTheLockAndTheStateRead() {
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW);
+        var timed = new StaffOrderService(orders, collections, refunds, users, clock);
+
+        lockAssigned("OUT_FOR_DELIVERY", 8, UUID.randomUUID());
+        when(orders.cancellationRequested(id)).thenReturn(false);
+        stubDetail(9, "OUT_FOR_DELIVERY");
+        timed.recordCancellationRequest(id,
+                new StaffOrderRequests.RequestCancellation(8, CancellationRules.Reason.STORE_CAUSED, "Note"), actor);
+        InOrder request = inOrder(orders, clock);
+        request.verify(orders).lockForReview(id);
+        request.verify(orders).cancellationRequested(id);
+        request.verify(clock).instant();
+        request.verify(orders).insertCancellationRequest(any(UUID.class), eq(id), any(), eq("Note"), eq(9L),
+                eq(actor), eq(STORED), any());
+
+        clearInvocations(orders, clock);
+        lockAssigned("OUT_FOR_DELIVERY", 10, UUID.randomUUID());
+        when(orders.cancellationNoteState(id)).thenReturn(new StaffOrderRepository.NoteState(true, 1));
+        stubDetail(11, "OUT_FOR_DELIVERY");
+        timed.addCoordinationNote(id, new StaffOrderRequests.CoordinationNote(10, "Note"), actor);
+        InOrder note = inOrder(orders, clock);
+        note.verify(orders).lockForReview(id);
+        note.verify(orders).cancellationNoteState(id);
+        note.verify(clock).instant();
+        note.verify(orders).insertCancellationNote(any(UUID.class), eq(id), eq("Note"), eq(11L), eq(actor),
+                eq(STORED), any());
     }
 
     // Ticket 43 U-B4 (D3): every refusal is stale or not found, with nothing written.

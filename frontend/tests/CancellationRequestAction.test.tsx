@@ -107,7 +107,7 @@ describe('Record cancellation request (Ticket 43 U-F2)', () => {
     await click(trigger(view));
     const dialog = openDialog(view);
     expect(requiredElement(dialog, 'h2').textContent).toBe('Record cancellation request');
-    expect(dialog.textContent).toContain('This records the request only. The order stays out for delivery until you record what actually happens.');
+    expect(dialog.textContent).toContain('This records the request only. The order’s status does not change until you record what actually happens.');
     expect(requiredElement(dialog, 'legend').textContent).toBe('Who asked?');
     expect([...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((radio) => radio.checked)).toEqual([false, false]);
     expect([...dialog.querySelectorAll('label')].map((label) => label.textContent))
@@ -187,7 +187,18 @@ describe('Record cancellation request (Ticket 43 U-F2)', () => {
     await fill(view);
     await click(save(view));
     expect(view.querySelector('dialog[open]')).toBeNull();
-    expect(requiredElement(view, '[role="alert"]').textContent).not.toBe('');
+    const failure = requiredElement(view, '.cart-error [role="alert"]');
+    expect(failure.textContent).toBe('The request could not be completed.');
+    expect(view.querySelector('dialog')?.contains(failure) ?? false).toBe(false);
+  });
+
+  it.each([['request'], ['note']])('shows Order not found after a 404 on the %s command', async (kind) => {
+    const { view } = await mount(() => Response.json(kind === 'request' ? plain : requested()), () => apiErrorResponse(404, 'NOT_FOUND'));
+    if (kind === 'request') await fill(view);
+    else { await click(button(card(view)!, 'Add coordination note')!); await type(field(view), 'Hold it'); }
+    await click(button(openDialog(view), kind === 'request' ? 'Save request' : 'Save note')!);
+    expect(requiredElement(view, 'h1').textContent).toBe('Order not found');
+    expect(view.querySelector('dialog[open]')).toBeNull();
   });
 
   it.each([
@@ -283,6 +294,8 @@ describe('Cancellation request card and coordination notes (Ticket 43 U-F2, U-F3
     ['a 409 with this user\'s note last', () => requested(adminUser.username, [entry('Hold it')]), 'Your note went through.'],
     ['a 409 with another user\'s note last', () => requested(adminUser.username, [entry('Hold it', 'mod.other')]), 'This order changed after you opened it.'],
     ['a 409 with another note last', () => requested(adminUser.username, [entry('Else')]), 'This order changed after you opened it.'],
+    ['a 409 with this user\'s note followed by another user\'s', () => requested(adminUser.username, [entry('Hold it'), entry('Else', 'mod.other')]),
+      'Your note went through.'],
   ])('reloads once after %s', async (_, reloaded, copy) => {
     let reads = 0;
     const { view, requests } = await mount(() => Response.json(reads++ === 0 ? requested() : reloaded()), () => apiErrorResponse(409, 'STALE_UPDATE'));
@@ -293,9 +306,44 @@ describe('Cancellation request card and coordination notes (Ticket 43 U-F2, U-F3
     expect(view.textContent).toContain(copy);
     expect(view.querySelector('dialog[open]')).toBeNull();
   });
+
+  it('stays open with a message after a 400 on the note and sends nothing else', async () => {
+    const { view, requests } = await mount(() => Response.json(requested()), () => apiErrorResponse(400, 'INVALID_REQUEST'));
+    await click(button(card(view)!, 'Add coordination note')!);
+    await type(field(view), 'Hold it');
+    await click(button(openDialog(view), 'Save note')!);
+    expect(requiredElement(openDialog(view), 'p[role="alert"]').textContent).toBe('Check the reason and note and try again.');
+    expect(document.activeElement).toBe(field(view));
+    expect(commands(requests)).toHaveLength(1);
+  });
+
+  // A lost answer, and a 409, are judged on the notes added since the card was shown, not on an identical earlier note.
+  it.each([
+    ['a lost answer showing this user\'s new note', 'LOST', [] as string[], ['Hold it'], 'Your note went through.'],
+    ['a lost answer with the Order unchanged', 'LOST', [], [], 'The request could not be completed.'],
+    ['a 409 showing only this user\'s earlier identical note', 'STALE', ['Hold it'], ['Hold it'], 'This order changed after you opened it.'],
+  ])('reloads once after %s', async (_, kind, before, after, copy) => {
+    let reads = 0;
+    const earlier = before.map((text) => entry(text));
+    const { view, requests } = await mount(
+      () => Response.json(reads++ === 0 ? requested(adminUser.username, earlier)
+        : { ...requested(adminUser.username, after.map((text) => entry(text))), version: after.length === 0 ? 12 : 13 }),
+      () => { if (kind === 'LOST') throw new TypeError('offline'); return apiErrorResponse(409, 'STALE_UPDATE'); });
+    await click(button(card(view)!, 'Add coordination note')!);
+    await type(field(view), 'Hold it');
+    await click(button(openDialog(view), 'Save note')!);
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
+    expect(view.textContent).toContain(copy);
+    expect(view.querySelector('dialog[open]')).toBeNull();
+  });
 });
 
 describe('Header row with a Cancellation Request (Ticket 43 U-F3)', () => {
+  it('offers Arrange retry and Record return, and no request button, on a Failed Order with an open request', async () => {
+    const { view } = await mount(() => Response.json({ ...requested(), status: 'FAILED_DELIVERY' }));
+    expect([...head(view).querySelectorAll('button')].map((candidate) => candidate.textContent)).toEqual(['Arrange retry', 'Record return']);
+  });
+
   const returnedBody = { ...requested(), version: 13, status: 'RETURNED',
     cancellationRequest: { ...requested().cancellationRequest, outcome: 'RETURNED' },
     history: [...open.history, { status: 'RETURNED', at: '2026-12-10T10:00:00.000001Z', actor: adminUser.username, note: null, byCustomer: false }] };

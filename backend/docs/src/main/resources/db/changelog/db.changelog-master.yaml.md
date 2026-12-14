@@ -181,7 +181,7 @@ Ticket 43 changeset `043-cancellation-requests` (appended last, after `039-order
 
 - `cancellation_requests`: at most one row per Order (`uk_cancellation_requests_order`, FK to `orders`). Columns: `reason` (`CUSTOMER_REQUEST` or `STORE_CAUSED`, `ck`), `note` (1 to 500 after `btrim`, `ck`), `order_version` (the version the request produced, positive), `actor_user_id` (FK to `users`, `ON DELETE SET NULL`), `requested_at` and `request_id`. Insert-only: no column records an outcome, because the outcome is derived from the Order's status.
 - `cancellation_request_notes`: coordination notes, FK `order_id` to `cancellation_requests(order_id)`, unique per `(order_id, order_version)`, `note` 1 to 500 after `btrim`, `noted_at`, `actor_user_id` (`ON DELETE SET NULL`) and `request_id`. The cap of 20 notes per request is an application rule, not a constraint.
-- `ck_order_status_changes_transition` is dropped and re-added with `OUT_FOR_DELIVERY` to `DELIVERED`, `FAILED_DELIVERY` and `RETURNED` (staff Returned from Out when a request exists); every earlier transition is kept.
+- `ck_order_status_changes_transition` is dropped and re-added widened by `OUT_FOR_DELIVERY` to `RETURNED` only (staff Returned from Out when a request exists); the Ticket 41 list is otherwise unchanged.
 - No `orders`, money, line, review, assignment or `outbox_events` column or type changes, and no backfill.
 
 Additive; rollback is a forward fix. Covered by `CancellationRequestMigrationIT`, `RefundMigrationIT`, `CodCollectionMigrationIT` and `DeliveryOutcomeMigrationIT`.

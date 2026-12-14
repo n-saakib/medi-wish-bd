@@ -13,4 +13,4 @@ Ticket 41 (D13, OD9): the list statement adds `previousAttempt` per item with a 
 
 Ticket 39: `cashToCollect` is the current payable (`COALESCE(rev.total, original_total)` through `RevisionSql`), and `LINES` lists the current lines with quantity above zero (a removed line is not delivered). The review sub-selects keep their own `l`/`r` aliases; the keys and statement count are unchanged.
 
-Ticket 43 (D10): `COLUMNS` gains `cancellationRequested`, true only when the Order is `OUT_FOR_DELIVERY` and has a request (an `EXISTS` on `cancellation_requests`, no extra statement); the header builder passes it to `DeliveryOrderViews.Header`. The assignee's Delivered and failed statements are unchanged.
+Ticket 43 (D11): `COLUMNS` gains `cancellationRequested`, true only when the Order is `OUT_FOR_DELIVERY` and has a request (an `EXISTS` on `cancellation_requests`, no extra statement); the header builder passes it to `DeliveryOrderViews.Header`. The assignee's Delivered and failed statements are unchanged.

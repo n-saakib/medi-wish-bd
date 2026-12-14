@@ -119,4 +119,4 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 
 ## Ticket 43
 
-Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the two reasons, the note rules and counter, the open and Failed hints, the two outcome lines, the coordination note dialog and notices), `staffOrders.chip.cancelRequested`, `delivery.cancelRequested` and `delivery.cancelRequestedWarning`, and `orders.cancel.requested`.
+Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the two reasons, the note rules and counter, the status-neutral intro ("The order’s status does not change until you record what actually happens."), the open and Failed hints, the two outcome lines, the coordination note dialog and notices), `staffOrders.chip.cancelRequested`, `delivery.cancelRequested` and `delivery.cancelRequestedWarning`, and `orders.cancel.requested`.

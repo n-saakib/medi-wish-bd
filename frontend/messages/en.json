@@ -1039,7 +1039,7 @@
     "cancellationRequest": {
       "button": "Record cancellation request",
       "title": "Record cancellation request",
-      "intro": "This records the request only. The order stays out for delivery until you record what actually happens.",
+      "intro": "This records the request only. The order’s status does not change until you record what actually happens.",
       "reasonLegend": "Who asked?",
       "reason": {
         "CUSTOMER_REQUEST": "The customer asked to cancel",

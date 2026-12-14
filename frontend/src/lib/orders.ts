@@ -213,7 +213,9 @@ function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
   if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status)
     || (body.cancellation !== 'SELF_SERVICE' && body.cancellation !== 'SUPPORT' && body.cancellation !== 'REQUESTED'
-      && body.cancellation !== 'NONE') || !cancellationFits(body.status, body.cancellation) || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines)
+      && body.cancellation !== 'NONE')
+    || !cancellationFits(body.status, body.cancellation)
+    || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines)
     || body.lines.length < 1 || body.lines.length > 50) return undefined;
   const lines = body.lines.map(projectLine);
   const summary = projectRevisedSummary(body.summary);

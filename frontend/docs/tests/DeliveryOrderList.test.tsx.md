@@ -16,4 +16,4 @@ The helpers open the Ready tab explicitly (the default is To deliver) and Ticket
 
 ## Ticket 43
 
-U-F5: the Cancel requested chip, the warning, **Delivered** secondary and still sending, and the "changed" and "already updated" outcomes after a request or a staff return.
+U-F5: the Cancel requested chip, the warning, **Delivered** secondary and still sending, and the "changed" (the reloaded card shows the chip and warning) and "already updated" outcomes after a request or a staff return.

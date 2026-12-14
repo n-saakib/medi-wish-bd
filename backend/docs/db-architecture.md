@@ -593,5 +593,5 @@ Changeset `043-cancellation-requests` (appended last, after `039-order-revisions
 
 - New table `cancellation_requests`: one row per Order (`uk_cancellation_requests_order`), `reason` in (`CUSTOMER_REQUEST`, `STORE_CAUSED`), non-blank `note` up to 500, `order_version > 0` (the version the request produced), actor `ON DELETE SET NULL`, `requested_at`, `request_id`. Insert-only.
 - New table `cancellation_request_notes`: FK to the request by `order_id`, unique `(order_id, order_version)`, non-blank `note` up to 500, `noted_at`, actor `ON DELETE SET NULL`, `request_id`. The cap of 20 notes is an application rule.
-- `ck_order_status_changes_transition` is widened with `OUT_FOR_DELIVERY` to `DELIVERED`, `FAILED_DELIVERY` and `RETURNED`; no other check, `orders` or `outbox_events` change. Rollback is a forward fix.
+- `ck_order_status_changes_transition` is widened by `OUT_FOR_DELIVERY` to `RETURNED` only (the Ticket 41 list is otherwise unchanged); no other check, `orders` or `outbox_events` change. Rollback is a forward fix.
 - The request outcome is derived from `orders.status`; the application guarantees a request is only inserted while the Order is Out or Failed, under the Order row lock.

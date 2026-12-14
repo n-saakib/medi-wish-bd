@@ -95,8 +95,11 @@ export function CancellationRequestAction({ order, username, onStart, onOutcome 
  * coordination notes (oldest first) and what to do next while the request is open (a warning), or the real outcome once
  * it is recorded. While open and under 20 notes it offers **Add coordination note**.
  */
-export function CancellationRequestCard({ order, username, onStart, onOutcome }: ActionProps & {
-  order: Order & Pick<StaffOrderDetail, 'status'> & { cancellationRequest: CancellationRequest };
+export function CancellationRequestCard({ order, request, username, locked, onStart, onOutcome }: ActionProps & {
+  order: Order & Pick<StaffOrderDetail, 'status'>;
+  request: CancellationRequest;
+  /** True while the page reloads: no command is offered, so a late reload cannot overwrite its answer. */
+  locked: boolean;
 }) {
   const t = useTranslations('staffOrders');
   const c = useTranslations('staffOrders.cancellationRequest');
@@ -105,7 +108,6 @@ export function CancellationRequestCard({ order, username, onStart, onOutcome }:
   const [adding, setAdding] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const returnFocus = useCallback(() => button.current?.focus(), []);
-  const { cancellationRequest: request } = order;
   const open = request.outcome === null;
   const by = (at: string, actor: string | null) => `${formatDateTime(at)} · ${actor ?? t('formerStaff')}`;
 
@@ -113,7 +115,9 @@ export function CancellationRequestCard({ order, username, onStart, onOutcome }:
     onStart();
     const session = { authenticatedFetch };
     return settle(session, order, 'note', () => addCoordinationNote(session, order.id, order.version, note),
-      (found) => found.notes.at(-1)?.actor === username && found.notes.at(-1)?.note === note);
+      // Only notes added since this card was shown count, so an identical earlier note of this user never passes.
+      (found) => found.notes.slice(request.notes.length)
+        .some((entry) => entry.actor === username && entry.note === note));
   };
 
   return <section className={open ? 'alert alert-warn request-card' : 'card card-pad request-card'} aria-labelledby={`${id}-title`}>
@@ -132,7 +136,7 @@ export function CancellationRequestCard({ order, username, onStart, onOutcome }:
       </>}
       <p className="mb-0">{request.outcome === null ? c(order.status === 'OUT_FOR_DELIVERY' ? 'open' : 'openFailed')
         : c(`outcome.${request.outcome}`)}</p>
-      {open && request.notes.length < maxCoordinationNotes && <div>
+      {open && !locked && request.notes.length < maxCoordinationNotes && <div>
         <button ref={button} type="button" className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}>
           {c('addNote')}</button>
       </div>}

@@ -301,8 +301,9 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {notice === 'noteWentThrough' && <Alert tone="success" urgent focusOnShow>{requestCopy('noteWentThrough')}</Alert>}
     <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
       onNotFound={() => setResult({ kind: 'notFound' })} />
-    {order.cancellationRequest && <CancellationRequestCard order={{ ...order, cancellationRequest: order.cancellationRequest }}
-      username={username} onStart={dispatchStarted} onOutcome={requested} />}
+    {order.cancellationRequest && <CancellationRequestCard order={order}
+      request={order.cancellationRequest} username={username} locked={reloading} onStart={dispatchStarted}
+      onOutcome={requested} />}
     {/* Approve is primary only when the header shows no primary action (Confirm order, Mark ready for delivery). */}
     {reviewable(order) && !reloading && <ManualReviewSection order={order} revision={order.revision} username={username}
       primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED'} onOutcome={reviewed} />}

@@ -6,4 +6,4 @@ Ticket 40 unit tests for [`DispatchRules`](../../../../../main/java/bd/mediwish/
 
 Ticket 41 (U-B1): the assigned set, `outcome` in D6 order (visibility before version), `staffFailed` (Out only) and `fromFailed` (Failed only) at the expected version over every status (eligibility is covered by `StaffOrderServiceTest`), and that no rule leaves Delivered or Returned.
 
-Ticket 43 U-B2: `returned` is `OK` from Failed and from Out only with a request, `STALE` otherwise and for the terminal statuses; the assignee's `outcome` and `staffFailed` rules take no request.
+Ticket 43 U-B2: `returned` is `OK` from Failed and from Out only with a request, `STALE` otherwise and for the terminal statuses; the assignee's `outcome` rule takes no request (that case pins only the signature; behaviour is pinned by `DeliveryOrderServiceTest` and IT-43-02).

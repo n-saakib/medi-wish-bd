@@ -14,4 +14,4 @@ No customer profile, prices per line, review, history or other assignee. Covered
 
 Ticket 41: `Item` and `Header` end with `previousAttempt`, `null` or `Attempt(at, note)` of the latest failed attempt, whoever recorded it (D13). `Attempt.toString()` holds only the time (D24).
 
-Ticket 43 (D10): `Item` and `Header` gain a trailing `cancellationRequested` flag (after `previousAttempt`) so the delivery person sees that the store asked to cancel an Out Order; it carries no reason, note or actor. Covered by `DeliveryOrderViewsTest`.
+Ticket 43 (D11): `Item` and `Header` gain a trailing `cancellationRequested` flag (after `previousAttempt`) so the delivery person sees that a cancellation was requested for an Out Order; it carries no reason, note or actor. Covered by `DeliveryOrderViewsTest`.

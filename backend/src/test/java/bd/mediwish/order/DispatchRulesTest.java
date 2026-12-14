@@ -162,7 +162,8 @@ class DispatchRulesTest {
         }
     }
 
-    // Ticket 43 U-B2 (D8, AC4): the assignee's Delivered or failed attempt does not depend on a request.
+    // Ticket 43 U-B2 (D8, AC4): pins only the signature (no request parameter); the behaviour is pinned by
+    // DeliveryOrderServiceTest and IT-43-02, which read no request.
     @Test
     void theAssigneesOutcomeRuleTakesNoRequest() {
         assertThat(DispatchRules.outcome(true, true, "OUT_FOR_DELIVERY", 9, 9)).isEqualTo(OK);
