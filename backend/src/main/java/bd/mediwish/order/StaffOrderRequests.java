@@ -285,8 +285,8 @@ final class StaffOrderRequests {
         if (!value.isString()) throw new InvalidRequestException();
         String text = value.asString().strip();
         if (text.isEmpty() || text.length() > max
-                || text.chars().anyMatch(c -> (lineFeed ? c != '\n' : true) && Character.isISOControl(c))
-                || !lineFeed && text.chars().anyMatch(c -> c == ' ' || c == ' ')
+                || text.chars().anyMatch(c -> (!lineFeed || c != '\n') && Character.isISOControl(c))
+                || !lineFeed && text.chars().anyMatch(c -> c == '\u2028' || c == '\u2029')
                 || text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
             throw new InvalidRequestException();
         return text;

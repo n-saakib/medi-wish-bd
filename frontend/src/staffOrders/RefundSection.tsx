@@ -186,7 +186,7 @@ function Decision({ entry, taka, actor }: { entry: RefundEntry; taka: (amount: s
     <p className="mb-0">{line}</p>
     {entry.decisionReason !== null && <p className="mb-0 review-reason">{entry.decisionReason}</p>}
     {refund && <>
-      <p className="mb-0">{t('evidence', { amount: taka(refund.amount), date: formatDate(refund.refundedOn),
+      <p className="mb-0 review-reason">{t('evidence', { amount: taka(refund.amount), date: formatDate(refund.refundedOn),
         actor: actor(refund.recordedBy), reference: refund.reference })}</p>
       {refund.note !== null && <p className="mb-0 review-reason">{refund.note}</p>}
     </>}
@@ -449,7 +449,10 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
       // A browser may close a modal without a cancel event; keep it open until the record in flight has answered.
       if (flight.current) dialog.showModal(); else close();
     }}>
-    <form className="stack" noValidate onSubmit={(event) => void submit(event)}>
+    {/* A record is final: Enter in a text or date field (a scanner's trailing Enter, say) must not save it; Enter on the
+        focused primary still does. */}
+    <form className="stack" noValidate onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
       <h2 id={`${id}-title`}>{t('record.dialogTitle')}</h2>
       <p id={`${id}-body`} className="mb-0">{t('record.summary', { amount: taka(total),
         actor: approved.decidedBy ?? staff('formerStaff'), time: formatDateTime(approved.decidedAt as string) })}</p>
@@ -472,7 +475,8 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
           aria-invalid={dateValid ? undefined : true} aria-describedby={dateValid ? undefined : `${id}-date-error`}
           onChange={(event) => { setDate(event.target.value); setFailure(null); }} />
         {!dateValid && <p id={`${id}-date-error`} role="alert" className="field-error mb-0">
-          {t('record.dateInvalid', { from: formatDate(earliest ?? latest), to: formatDate(latest) })}</p>}
+          {earliest === undefined || earliest === latest ? t('record.dateOnly', { date: formatDate(latest) })
+            : t('record.dateInvalid', { from: formatDate(earliest), to: formatDate(latest) })}</p>}
       </div>
       <div className="field">
         <label htmlFor={`${id}-reference`}>{t('record.referenceLabel')}</label>
@@ -489,8 +493,9 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
         <label htmlFor={`${id}-note`}>{below ? t('record.noteRequired') : t('record.noteOptional')}</label>
         <textarea id={`${id}-note`} className="input review-reason" rows={3} maxLength={noteMaxLength} value={note} disabled={busy}
           aria-required={below ? true : undefined} aria-invalid={noteError ? true : undefined}
-          aria-describedby={join(below && `${id}-rest`, noteError && `${id}-note-error`)}
+          aria-describedby={join(`${id}-note-hint`, below && `${id}-rest`, noteError && `${id}-note-error`)}
           onChange={(event) => { setNote(event.target.value); setFailure(null); }} />
+        <p id={`${id}-note-hint`} className="hint mb-0">{below ? t('record.noteHintRequired') : t('record.noteHint')}</p>
         {below && <p id={`${id}-rest`} className="hint mb-0">
           {t('record.restCloses', { amount: taka(minorMoney(moneyMinor(total) - (exact as bigint))) })}</p>}
         {noteError && <p id={`${id}-note-error`} role="alert" className="field-error mb-0">{t(`record.noteInvalid.${noteError}`)}</p>}

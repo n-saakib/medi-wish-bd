@@ -511,7 +511,7 @@ class StaffOrderRequestsTest {
                     .isInstanceOf(InvalidRequestException.class);
         }
         assertThat(StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"",
-                "\"r\"", "\"a\\u2028b\""))).note()).as("a note may hold a line separator").isEqualTo("a b");
+                "\"r\"", "\"a\\u2028b\""))).note()).as("a note may hold a line separator").isEqualTo("a\u2028b");
         assertThat(parsed.toString()).isEqualTo("RefundRecordBody[version=9]").doesNotContain("200", "Cash", "2026");
     }
 

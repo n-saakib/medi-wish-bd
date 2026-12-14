@@ -511,7 +511,7 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
       .toEqual(['20.00', today, '2026-12-09', today, 'date']);
     expect([referenceField(dialog).value, referenceField(dialog).maxLength, noteField(dialog).value]).toEqual(['', 100, '']);
     expect(hints(dialog)).toEqual(['Up to ৳20.00', 'At least ৳4.00, the excess cash',
-      'Receipt or voucher number, or who handed the cash back. Staff only.', finalLine]);
+      'Receipt or voucher number, or who handed the cash back. Staff only.', 'Staff only.', finalLine]);
     expect(field(dialog, 'Note (optional)')).toBeDefined();
     expect(primary(dialog).textContent).toBe('Record ৳20.00 sent');
     expect(primary(dialog).disabled).toBe(true);
@@ -535,6 +535,9 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect(field(dialog, 'Note (required)')).toBeDefined();
     expect(field(dialog, 'Note (optional)')).toBeUndefined();
     expect(hints(dialog)).toContain('The remaining ৳10.00 of this approval will close. The customer can ask again.');
+    expect(hints(dialog)).toContain('Say why the rest closes. Staff only.');
+    expect(noteField(dialog).getAttribute('aria-describedby')?.split(' ').map((hint) => dialog.querySelector(`[id="${hint}"]`)?.textContent))
+      .toEqual(['Say why the rest closes. Staff only.', 'The remaining ৳10.00 of this approval will close. The customer can ask again.']);
     expect(primary(dialog).textContent).toBe('Record ৳10.00 sent');
     expect(primary(dialog).disabled).toBe(true);
     expect(alerts(dialog)).toEqual([]);
@@ -598,6 +601,9 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect([dateField(dialog).value, dateField(dialog).min, dateField(dialog).max]).toEqual(['2026-12-09', '2026-12-09', '2026-12-09']);
     await type(referenceField(dialog), 'R-1');
     expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
+    // A single allowed day is named once, not as a range from that day to itself.
+    await type(dateField(dialog), '');
+    expect(alerts(dialog)).toEqual(['The date must be 9 Dec 2026.']);
   });
 
   it('judges the reference after stripping: required without an alert, then too long and special characters with one', async () => {
@@ -664,6 +670,29 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     const lines = [...section(view).querySelectorAll('p')].map((line) => line.textContent);
     expect(lines).toContain(`Refunded ৳10.00 on 13 Dec 2026 by ${adminUser.username} · Ref: Cash receipt 0142`);
     expect(lines).toContain('Customer kept the rest.');
+  });
+
+  it('does not save on Enter in a text or date field of a valid form; Enter on the primary is left to the button', async () => {
+    const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => Response.json(completedOrder())));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'Cash receipt 0142');
+    expect(primary(dialog).disabled).toBe(false);
+    const enter = (target: HTMLElement) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      act(() => { target.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    expect([enter(amountField(dialog)), enter(dateField(dialog)), enter(referenceField(dialog)), enter(noteField(dialog)), enter(primary(dialog))])
+      .toEqual([true, true, true, false, false]);
+    await settle();
+    expect([records(requests), openDialog(view)]).toEqual([[], dialog]);
+  });
+
+  it('wraps a long reference without spaces in the evidence line', async () => {
+    const reference = 'r'.repeat(100);
+    const { view } = await mount(server(completedOrder({ reference }), none));
+    const line = [...section(view).querySelectorAll('p')].find((item) => item.textContent?.endsWith(`Ref: ${reference}`));
+    expect(line?.classList.contains('review-reason')).toBe(true);
   });
 
   it('sends one request for a double press and stays inert while it is in flight', async () => {

@@ -19,4 +19,4 @@ Ticket 38: the `detail` key list gains `cancellation` after `status` (the custom
 
 Ticket 35 (W21): `detail` expects `payment` after `delivery`, and the shared `customerPayment` checks its shape: exactly `paid` (null or scale-2), `canRequestRefund` (boolean, false while nothing is paid or a request is open) and `refund` (null or exactly the six A6 keys).
 
-Ticket 36 W20: `customerPayment` pins the keys `paid, refunded, canRequestRefund, refund`, a scale-2 `refunded`, the refund keys ending in `refundedOn`, state `REFUNDED` allowed, `refundedOn` set exactly when `REFUNDED`, and `canRequestRefund` false only while a request is `REQUESTED` or `APPROVED`.
+Ticket 36 W20: `customerPayment` pins the keys `paid, refunded, canRequestRefund, refund`, a scale-2 `refunded`, the refund keys ending in `refundedOn`, state `REFUNDED` allowed, `refundedOn` set exactly when `REFUNDED`, a non-null `amount` when `APPROVED`, a scale-2 `amount` no larger than `refunded` when `REFUNDED`, and `canRequestRefund` false only while a request is `REQUESTED` or `APPROVED`.

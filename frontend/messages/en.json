@@ -1068,12 +1068,15 @@
         "referenceHint": "Receipt or voucher number, or who handed the cash back. Staff only.",
         "noteOptional": "Note (optional)",
         "noteRequired": "Note (required)",
+        "noteHint": "Staff only.",
+        "noteHintRequired": "Say why the rest closes. Staff only.",
         "recordFull": "Record the full {amount}",
         "restCloses": "The remaining {amount} of this approval will close. The customer can ask again.",
         "final": "A refund record is final. Check the amount, date and reference before saving.",
         "primary": "Record {amount} sent",
         "primaryPlain": "Record",
         "dateInvalid": "Choose a date between {from} and {to}.",
+        "dateOnly": "The date must be {date}.",
         "referenceInvalid": {
           "tooLong": "Shorten the reference to 100 characters or fewer.",
           "control": "Remove tabs and other special characters from the reference."

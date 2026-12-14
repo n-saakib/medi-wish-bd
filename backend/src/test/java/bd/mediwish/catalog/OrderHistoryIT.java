@@ -334,6 +334,15 @@ class OrderHistoryIT {
             if ("REQUESTED".equals(refund.get("state")) || "APPROVED".equals(refund.get("state"))) {
                 assertThat(payment.get("canRequestRefund")).as("a request is open").isEqualTo(false);
             }
+            if ("APPROVED".equals(refund.get("state"))) {
+                assertThat(refund.get("amount")).as("approved amount").isNotNull();
+            }
+            if ("REFUNDED".equals(refund.get("state"))) {
+                assertThat(refund.get("amount")).as("refunded amount").isInstanceOf(String.class).asString()
+                        .matches("\\d+\\.\\d{2}");
+                assertThat(new BigDecimal((String) refund.get("amount"))).as("refund amount within refunded")
+                        .isLessThanOrEqualTo(new BigDecimal((String) payment.get("refunded")));
+            }
         }
     }
 
