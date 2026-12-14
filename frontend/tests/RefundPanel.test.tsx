@@ -149,6 +149,9 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
   it('shows no Refunded row until something was refunded', async () => {
     const { view } = await mount(withPayment({ canRequestRefund: true }), () => Response.json({}));
     expect(requiredElement(view, '.totals').textContent).not.toContain('Refunded');
+    await unmountAll();
+    const padded = await mount(withPayment({ refunded: '00.00', canRequestRefund: true }), () => Response.json({}));
+    expect(requiredElement(padded.view, '.totals').textContent, 'zero written with a padded unit').not.toContain('Refunded');
   });
 
   it('offers Request a refund again beside a rejection and says why it was rejected', async () => {

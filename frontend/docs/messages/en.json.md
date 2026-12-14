@@ -114,4 +114,4 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 
 ## Ticket 36
 
-`orders.refunded` ("Refunded"), `orders.refund.refunded` ("Refunded · {amount}") and `orders.refund.sentOn` ("Sent on {date}"); `staffOrders.tabs`, `caption` and `empty` for `REFUNDS_TO_SEND`; `staffOrders.refund.state.COMPLETED`, `evidence`, `recorded`, the `record.*` dialog copy and the reworded `ownOrder` and `approveNote`; `collection.voidUnavailableRefunded`; `customerMessages.events.REFUND_COMPLETED` ("Refund sent").
+`orders.refunded` ("Refunded"), `orders.refund.refunded` ("Refunded · {amount}") and `orders.refund.sentOn` ("Sent on {date}"); `staffOrders.tabs`, `caption` and `empty` for `REFUNDS_TO_SEND`; `staffOrders.refund.state.COMPLETED`, `evidence`, `recorded`, the `record.*` dialog copy (its `400` line `record.badRequest`: "This record wasn't saved. Check the date first, then the amount, reference and note, and try again.") and the reworded `ownOrder` and `approveNote`; `collection.voidUnavailableRefunded`; `customerMessages.events.REFUND_COMPLETED` ("Refund sent").

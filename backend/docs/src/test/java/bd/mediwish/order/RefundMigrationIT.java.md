@@ -7,3 +7,5 @@ Ticket 35 IT-35-08 (tag `migration`, written test-first): changeset `035-refund-
 PostgreSQL reports the first failing CHECK in name order, so the `source` probe drops `customer_reason`, the `state` probe sets the decision columns, and the `WITHDRAWN`-with-reason probe is a `COLLECTION_EXCESS` row, each failing only its named constraint.
 
 Merge with Ticket 38 (2026-12-13): changeset 035 now follows `038-cancel-policy` (`PREVIOUS`), and the outbox probes also check that `ORDER_CANCELLED` is accepted and stays unique per Order under the recreated `uk_outbox_events_order`.
+
+Ticket 36 W20: on the full changelog 036 is applied last after 035 and 038, the money tables are `cod_collections`, `refund_requests`, `refunds`, and the rebuilt `uk_outbox_events_order` predicate lists `REFUND_COMPLETED`.

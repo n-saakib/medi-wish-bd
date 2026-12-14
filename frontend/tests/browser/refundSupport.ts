@@ -129,9 +129,9 @@ export const refundCopy = {
   recordPrimary: (amount: string) => `Record ${taka(amount)} sent`,
   /**
    * 8.2 / A8: the record dialog's general invalid-input message on a `400` (the dialog stays open, no reload). The plan
-   * names the message, not its wording; this test-first wording follows the review's `badRequest` and T3 settles it.
+   * names the message, not its wording; T3 review settled it to name the date, the usual cause, first.
    */
-  recordBadRequest: 'Check the amount, date, reference and note and try again.',
+  recordBadRequest: "This record wasn't saved. Check the date first, then the amount, reference and note, and try again.",
   /** The staff entry's chip once recorded. */
   chipRefundedStaff: 'Refunded',
   /** The evidence line under a completed entry: `Refunded ৳200.00 on 13 Dec 2026 by mod.rahim · Ref: Cash receipt 0142`. */

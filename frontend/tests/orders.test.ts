@@ -331,6 +331,8 @@ describe('Customer payment and refund request (Ticket 35 U-F1, Ticket 36 A4)', (
     ['refunded while unpaid', () => withPayment(payment({ paid: null, refunded: '200.00', refund: refunded() }))],
     ['a request without refundedOn', () => withPayment(payment({ refund: without(refund(), 'refundedOn') }))],
     ['an impossible refundedOn', () => withPayment(payment({ refunded: '200.00', refund: refunded({ refundedOn: '2026-02-30' }) }))],
+    ['a refundedOn in month 13', () => withPayment(payment({ refunded: '200.00', refund: refunded({ refundedOn: '2026-13-01' }) }))],
+    ['a refundedOn on day 00', () => withPayment(payment({ refunded: '200.00', refund: refunded({ refundedOn: '2026-12-00' }) }))],
     ['a refunded request without refundedOn', () => withPayment(payment({ refunded: '200.00', refund: refunded({ refundedOn: null }) }))],
     ['refundedOn on an approved request', () => withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '200.00',
       refundedOn: '2026-12-13' }) }))],

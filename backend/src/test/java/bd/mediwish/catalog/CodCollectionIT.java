@@ -438,6 +438,7 @@ class CodCollectionIT {
         Map<String, String> before = customerBodies(customer, account, guest);
         var unpaid = new java.util.LinkedHashMap<String, Object>();
         unpaid.put("paid", null);
+        unpaid.put("refunded", "0.00");
         unpaid.put("canRequestRefund", false);
         unpaid.put("refund", null);
         assertThat(payment(checkout.detail(customer, account.id()))).isEqualTo(unpaid);
@@ -451,6 +452,7 @@ class CodCollectionIT {
         assertThat(after).as("customer, guest and search views apart from payment").isEqualTo(before);
         var paid = new java.util.LinkedHashMap<String, Object>();
         paid.put("paid", text(collections.payable(account.id())));
+        paid.put("refunded", "0.00");
         paid.put("canRequestRefund", true);
         paid.put("refund", null);
         assertThat(payment(checkout.detail(customer, account.id()))).as("paid at the total").isEqualTo(paid);
@@ -465,6 +467,7 @@ class CodCollectionIT {
         expected.put("decisionReason", null);
         expected.put("requestedAt", excess.get("requestedAt"));
         expected.put("earlierRejectionReason", null);
+        expected.put("refundedOn", null);
         assertThat(excess).as("the excess request, shown as requested with no reason").isEqualTo(expected);
         var raw = List.of(checkout.detail(customer, account.id()).body(), review.customerView(guest).body());
         for (var bodies : List.of(before.values(), after.values(), raw)) {

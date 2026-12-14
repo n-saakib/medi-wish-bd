@@ -496,6 +496,9 @@ class StaffOrderRequestsTest {
                 refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\tb\"", "null"),
                 refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\u0000b\"", "null"),
                 refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\ud800b\"", "null"),
+                // reference: the Unicode line and paragraph separators (a single line, D8)
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\u2028b\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\u2029b\"", "null"),
                 refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "7", "null"),
                 refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "null", "null"),
                 // note: blank, 501, a carriage return, a lone surrogate, not a string
@@ -507,6 +510,8 @@ class StaffOrderRequestsTest {
             assertThatThrownBy(() -> StaffOrderRequests.refundRecord(JSON.readTree(bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
         }
+        assertThat(StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"",
+                "\"r\"", "\"a\\u2028b\""))).note()).as("a note may hold a line separator").isEqualTo("a b");
         assertThat(parsed.toString()).isEqualTo("RefundRecordBody[version=9]").doesNotContain("200", "Cash", "2026");
     }
 

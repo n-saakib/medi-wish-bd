@@ -394,7 +394,8 @@ class RefundExcessIT {
         assertError(refunds.approve(moderator, f8.id(), version, "3.99", DECISION), 400, "INVALID_REQUEST");
         assertThat(refunds.written(f8.id())).isEqualTo(before);
         var approved = refunds.approved(moderator, f8.id(), "4.00");
-        assertThat(figures(approved).get(3)).isNull();
+        assertThat(figures(approved).get(3)).as("D5 floor of the approved request: min(excess 4.00, approval 4.00)")
+                .isEqualTo("4.00");
         assertThat(refunds.refundRows(f8.id())).hasSize(1);
 
         var f9 = refunds.pendingRequest(k, moderator, d1);

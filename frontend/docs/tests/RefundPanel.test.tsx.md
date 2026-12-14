@@ -8,4 +8,4 @@ Merge with Ticket 38 (2026-12-13): the account and guest fixtures are Delivered 
 
 ## Ticket 36
 
-Fixtures carry `refunded` and `refundedOn`. New cases: the `REFUNDED` chip "Refunded · ৳20.00" with "Sent on 13 Dec 2026" and the Refunded totals row; Request a refund beside a refunded request only while paid cash is left; no Refunded row until something was refunded.
+Fixtures carry `refunded` and `refundedOn`. New cases: the `REFUNDED` chip "Refunded · ৳20.00" with "Sent on 13 Dec 2026" and the Refunded totals row; Request a refund beside a refunded request only while paid cash is left; no Refunded row until something was refunded (also when zero is written `00.00`).

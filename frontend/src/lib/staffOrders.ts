@@ -2,9 +2,10 @@ import { boundedError, boundedText, invalidResponse, readJsonResponse } from './
 import { keys } from './addresses';
 import { isMoney, projectSummary, type CheckoutAddress, type OrderSummary } from './checkout';
 import { dhakaDateValue } from './dateTime';
+import { isCalendarDate } from './discounts';
 import { javaStrip, noteProblem } from './noteText';
 import {
-  isCalendarDate, isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, projectDelivery, type OrderStatus,
+  isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, projectDelivery, type OrderStatus,
 } from './orders';
 import type { SessionClient } from './session';
 
@@ -344,8 +345,8 @@ const reasonOk = (value: unknown): value is string => typeof value === 'string' 
 
 /** The longest reference, in UTF-16 code units after stripping (Ticket 36 D8). */
 export const referenceMaxLength = 100;
-/** Any control character (a reference is one line) and an unpaired surrogate. */
-const referenceControlPattern = /[\u0000-\u001F\u007F-\u009F\uD800-\uDFFF]/u;
+/** Any control character or line/paragraph separator (a reference is one line) and an unpaired surrogate. */
+const referenceControlPattern = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\uD800-\uDFFF]/u;
 
 /** Why a typed reference would be refused (Ticket 36 D8), or null when the server accepts its stripped form. Pure. */
 export function referenceProblem(text: string): 'required' | 'tooLong' | 'control' | null {

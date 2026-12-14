@@ -39,4 +39,4 @@ Merge with Ticket 38 (2026-12-13): the found view wraps the snapshot in `CancelO
 
 ## Ticket 36
 
-`OrderSnapshot` shows a **Refunded** row after the Paid row only when `payment.refunded` is above zero. The guest tracked view shares it. Verified by [`tests/RefundPanel.test.tsx`](../../tests/RefundPanel.test.tsx.md).
+`OrderSnapshot` shows a **Refunded** row after the Paid row only when `payment.refunded` is above zero (a numeric test, so a zero written as `00.00` shows no row). The guest tracked view shares it. Verified by [`tests/RefundPanel.test.tsx`](../../tests/RefundPanel.test.tsx.md).

@@ -312,7 +312,8 @@ class RefundSecurityIT {
                 String.class, guest.id());
         String verifier = api.database().single("SELECT guest_password_verifier FROM orders WHERE id = ?::uuid",
                 String.class, guest.id());
-        var forbidden = Set.of("username", "actor", "decidedBy", "source", "customerUserId", "guestBinding");
+        var forbidden = Set.of("username", "actor", "decidedBy", "source", "customerUserId", "guestBinding",
+                "reference", "note", "recordedBy", "recordedAt");
 
         var accountResponse = checkout.detail(k, account.id());
         var accountBody = accountBody(accountResponse);

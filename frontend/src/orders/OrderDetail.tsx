@@ -139,7 +139,7 @@ export function OrderSnapshot({ order, focusHeading = false, action, notices, he
         <div><span>{t('delivery')}</span><span>{taka(order.summary.deliveryFee)}</span></div>
         <div className="grand"><span>{t('total')}</span><span>{taka(order.summary.total)}</span></div>
         {order.payment.paid !== null && <div><span>{t('paid')}</span><span>{taka(order.payment.paid)}</span></div>}
-        {order.payment.refunded !== '0.00' && <div><span>{t('refunded')}</span><span>{taka(order.payment.refunded)}</span></div>}
+        {Number(order.payment.refunded) > 0 && <div><span>{t('refunded')}</span><span>{taka(order.payment.refunded)}</span></div>}
       </div>
     </section>
     {refund}

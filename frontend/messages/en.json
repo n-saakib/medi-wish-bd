@@ -1082,7 +1082,7 @@
           "tooLong": "Shorten the note to 500 characters or fewer.",
           "control": "Remove tabs and other special characters from the note."
         },
-        "badRequest": "Check the amount, date, reference and note and try again.",
+        "badRequest": "This record wasn't saved. Check the date first, then the amount, reference and note, and try again.",
         "wentThrough": "Your refund record went through."
       }
     },

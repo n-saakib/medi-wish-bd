@@ -1,6 +1,7 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys, safeText } from './addresses';
 import { isMoney, projectSummary, trackingNumberPattern, type CheckoutAddress, type OrderSummary } from './checkout';
+import { isCalendarDate } from './discounts';
 import { noteProblem } from './noteText';
 import { isOrderStatus, type OrderStatus } from './orderStatus';
 import type { SessionClient } from './session';
@@ -133,10 +134,6 @@ const trackedOrderKeys = [
 /** Whole minor units of a 2-decimal money string (already checked by `isMoney`). */
 const minorUnits = (money: string): bigint => BigInt(money.replace('.', ''));
 const refundStates: readonly unknown[] = ['REQUESTED', 'APPROVED', 'REJECTED', 'REFUNDED'];
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar date `YYYY-MM-DD`. */
-export const isCalendarDate = (value: unknown): value is string =>
-  typeof value === 'string' && datePattern.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 /** A stored reason: the shared note rule (1-500 units after strip) and already stripped, as the server stores it. */
 const isReason = (value: unknown): value is string => typeof value === 'string' && noteProblem(value) === null;
 

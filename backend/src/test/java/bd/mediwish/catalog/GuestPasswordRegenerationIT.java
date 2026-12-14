@@ -574,11 +574,12 @@ class GuestPasswordRegenerationIT {
             // Ticket 42: changeset 042 follows 041 and adds the cod_collections ledger.
             // Ticket 38: changeset 038 follows 042 and adds the cancellation_cutoff_changes audit table.
             // Ticket 35: changeset 035 follows 038 and adds the refund_requests ledger.
+            // Ticket 36: changeset 036 follows 035 and adds the refunds ledger.
             var tablesAfter = new java.util.TreeSet<>(tableNames(db));
             tablesAfter.removeAll(tablesBefore);
             assertThat(tablesAfter).as("only these tables are new").containsExactly(
                     "cancellation_cutoff_changes", "cod_collections", "environment_identity", "guest_password_emails",
-                    TABLE, "order_assignments", "order_reviews", "refund_requests", "store_settings");
+                    TABLE, "order_assignments", "order_reviews", "refund_requests", "refunds", "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
         }

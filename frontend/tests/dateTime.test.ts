@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dhakaDateValue, dhakaInputValue, formatDate, formatDateTime, instantFromDhakaInput } from '../src/lib/dateTime';
 
 describe('formatDateTime', () => {
@@ -46,6 +46,15 @@ describe('Asia/Dhaka datetime-local values (Ticket 42 U-F2)', () => {
 });
 
 describe('Asia/Dhaka calendar dates (Ticket 36 U-F2)', () => {
+  // Plan U-F1: a non-Dhaka machine zone, so a local-getter bug fails on a Bangladesh-zone machine too.
+  const zone = process.env.TZ;
+  beforeAll(() => { process.env.TZ = 'America/Los_Angeles'; });
+  afterAll(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+
+  it('runs under a zone where the local date differs from the Dhaka date', () => {
+    expect(new Date('2026-12-10T18:00:00Z').getDate()).toBe(10);
+  });
+
   it.each([
     ['2026-12-10T05:30:45.123456Z', '2026-12-10'],
     ['2026-12-10T17:59:59Z', '2026-12-10'],

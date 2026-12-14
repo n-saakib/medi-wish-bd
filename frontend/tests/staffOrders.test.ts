@@ -841,6 +841,8 @@ describe('Refund client (Ticket 35 U-F1)', () => {
       { refunded: '80.00', refundable: '0.00' }))],
     ['a refunded with no completed entry', () => order(refundFields([], { refunded: '50.00', refundable: '25.25' }))],
     ['an impossible refundedOn', () => order(refundFields([completed({}, { refundedOn: '2026-02-30' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a refundedOn in month 13', () => order(refundFields([completed({}, { refundedOn: '2026-13-01' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a refundedOn on day 00', () => order(refundFields([completed({}, { refundedOn: '2026-12-00' })], { refunded: '50.00', refundable: '25.25' }))],
     ['a refundedOn after the day it was recorded', () => order(refundFields([completed({}, { refundedOn: '2026-12-12' })],
       { refunded: '50.00', refundable: '25.25' }))],
     ['a blank reference', () => order(refundFields([completed({}, { reference: '  ' })], { refunded: '50.00', refundable: '25.25' }))],
@@ -883,7 +885,7 @@ describe('Refund client (Ticket 35 U-F1)', () => {
   it.each([
     ['Cash receipt 0142', null], ['x', null], ['r'.repeat(100), null], ['  padded  ', null], ['', 'required'], [' \t ', 'required'],
     ['r'.repeat(101), 'tooLong'], ['a\u0007b', 'control'], ['a\nb', 'control'], ['a\u007Fb', 'control'], ['a\u0085b', 'control'],
-    ['a\uD800b', 'control'], ['\uD83D\uDE00', null], ['\uD83D', 'control'], ['\u2003a\u2003', null],
+    ['a\uD800b', 'control'], ['\uD83D\uDE00', null], ['\uD83D', 'control'], ['\u2003a\u2003', null], ['a\u2028b', 'control'], ['a\u2029b', 'control'],
   ])('reads the reference %j as %j', (text, problem) => {
     expect(referenceProblem(text)).toBe(problem);
   });

@@ -35,4 +35,4 @@ The customer `payment` (A6): an unpaid Order, a paid one that may ask, every req
 
 ## Ticket 36
 
-A4 cases: `refunded` and `refundedOn` keys and their order, a refunded request with its date, `canRequestRefund` while paid cash is left, and refusals (refunded above paid, while unpaid, a `REFUNDED` request without a date, with another amount or beyond `refunded`, `refundedOn` on another state, an approved amount above what is left).
+A4 cases: `refunded` and `refundedOn` keys and their order, a refunded request with its date, `canRequestRefund` while paid cash is left, and refusals (refunded above paid, while unpaid, a `REFUNDED` request without a date, with another amount or beyond `refunded`, `refundedOn` on another state, a `refundedOn` in month 13 or on day 00, an approved amount above what is left).

@@ -7,7 +7,7 @@ import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { dhakaDateValue, formatDate, formatDateTime } from '../lib/dateTime';
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
-import { isCalendarDate } from '../lib/orders';
+import { isCalendarDate } from '../lib/discounts';
 import {
   collectionAmountMinor, loadStaffOrderDetail, minorMoney, moneyMinor, recordRefund, referenceMaxLength, referenceProblem,
   refundAmountProblem, refundRecordProblem, reviewRefund,
@@ -373,8 +373,10 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
   const [today] = useState(() => dhakaDateValue(new Date()));
   const collectedAt = payment.collections.find((entry) => entry.voidedAt === null)?.collectedAt;
   const earliest = collectedAt ? dhakaDateValue(collectedAt) : undefined;
+  // A browser clock behind the collection day must not leave an empty range; the server judges the real date.
+  const latest = earliest !== undefined && earliest > today ? earliest : today;
   const [amount, setAmount] = useState(total);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(latest);
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
@@ -400,7 +402,7 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
   const amountTyped = amount !== '' && amountProblem !== null && amountProblem !== 'noteRequired';
   const below = amountProblem === null || amountProblem === 'noteRequired' ? (exact as bigint) < moneyMinor(total) : false;
   const floorMinor = moneyMinor(floor);
-  const dateValid = isCalendarDate(date) && date <= today && (earliest === undefined || date >= earliest);
+  const dateValid = isCalendarDate(date) && date <= latest && (earliest === undefined || date >= earliest);
   const referenceFound = referenceProblem(reference);
   const referenceError = referenceFound === 'tooLong' || referenceFound === 'control' ? referenceFound : null;
   const noteFound = javaStrip(note) === '' ? null : noteProblem(note);
@@ -455,7 +457,7 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
         <label htmlFor={`${id}-amount`}>{t('amountLabel')}</label>
         <input ref={amountInput} id={`${id}-amount`} className="input" type="text" inputMode="decimal" autoComplete="off"
           value={amount} disabled={busy} aria-invalid={amountTyped ? true : undefined}
-          aria-describedby={join(upTo, amountHint && `${id}-floor`, amountTyped && `${id}-amount-error`)}
+          aria-describedby={join(upTo, amountHint && `${id}-floor`, below && `${id}-rest`, amountTyped && `${id}-amount-error`)}
           onChange={(event) => { setAmount(event.target.value); setFailure(null); }} />
         <p id={upTo} className="hint mb-0">{t('upTo', { amount: taka(total) })}</p>
         {amountHint && <p id={`${id}-floor`} className="hint mb-0">
@@ -466,11 +468,11 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
       </div>
       <div className="field">
         <label htmlFor={`${id}-date`}>{t('record.dateLabel')}</label>
-        <input id={`${id}-date`} className="input" type="date" value={date} min={earliest} max={today} disabled={busy}
+        <input id={`${id}-date`} className="input" type="date" value={date} min={earliest} max={latest} disabled={busy}
           aria-invalid={dateValid ? undefined : true} aria-describedby={dateValid ? undefined : `${id}-date-error`}
           onChange={(event) => { setDate(event.target.value); setFailure(null); }} />
         {!dateValid && <p id={`${id}-date-error`} role="alert" className="field-error mb-0">
-          {t('record.dateInvalid', { from: earliest ? formatDate(earliest) : formatDate(today), to: formatDate(today) })}</p>}
+          {t('record.dateInvalid', { from: formatDate(earliest ?? latest), to: formatDate(latest) })}</p>}
       </div>
       <div className="field">
         <label htmlFor={`${id}-reference`}>{t('record.referenceLabel')}</label>

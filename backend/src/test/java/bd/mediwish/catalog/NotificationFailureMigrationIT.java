@@ -84,7 +84,8 @@ class NotificationFailureMigrationIT {
                     + "ON n.oid = c.connamespace WHERE n.nspname = ? AND c.conname = 'ck_notification_deliveries_follow_up'",
                     String.class, db.schema())).contains("followed_up_by IS NULL").contains("followed_up_at IS NOT NULL");
             // 052 adds no index. Ticket 35's later 035 rebuilds uk_outbox_events_order with the refund types left out
-            // of its predicate and adds uk_outbox_events_refund; every other index is as at 041.
+            // of its predicate (Ticket 36's 036 adds REFUND_COMPLETED to it) and adds uk_outbox_events_refund; every
+            // other index is as at 041.
             var latest = indexes(db);
             assertThat(latest.stream().filter(index -> !index.contains(" uk_outbox_events_")).toList())
                     .as("no new index").isEqualTo(indexesAt041.stream()
@@ -92,7 +93,8 @@ class NotificationFailureMigrationIT {
             assertThat(latest).filteredOn(index -> index.contains(" uk_outbox_events_")).satisfiesExactly(
                     order -> assertThat(order).startsWith("CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events "
                             + "USING btree (order_id, event_type) WHERE").contains("'ORDER_OUT_FOR_DELIVERY'",
-                            "'ORDER_DELIVERY_FAILED'", "'REFUND_REQUESTED'", "'REFUND_APPROVED'", "'REFUND_REJECTED'"),
+                            "'ORDER_DELIVERY_FAILED'", "'REFUND_REQUESTED'", "'REFUND_APPROVED'", "'REFUND_REJECTED'",
+                            "'REFUND_COMPLETED'"),
                     refund -> assertThat(refund).startsWith("CREATE UNIQUE INDEX uk_outbox_events_refund ON "
                             + "outbox_events USING btree (refund_request_id, event_type) WHERE")
                             .contains("refund_request_id IS NOT NULL"));

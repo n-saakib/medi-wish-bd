@@ -7,3 +7,5 @@ Ticket 42 IT-42-01 (tags `integration`, `contract`; cross-34/40/41/30/33/44): a 
 Implementation note: `theQueueItemAndTheDeliveryItemCarryNoCollection` reads the staff queue item from the All queue instead of `?status=DELIVERED`, which the staff status filter refuses (`400`, as `DeliveryOutcomeIT` asserts; plan C5 leaves the status filter unchanged).
 
 Ticket 35 (W21): row k compares the customer, guest and search views apart from `payment`, which is asserted exactly: unpaid before the record, `paid` with `canRequestRefund` after a record at the total, and a `REQUESTED` excess request with no reason after a record above it; no collection word appears in any raw body. Rows f and i check that a record above the total opens one `COLLECTION_EXCESS PENDING_REVIEW` request of the excess, with no outbox intent and matching staff refund figures, and that none opens at or below it.
+
+Ticket 36 W20: the customer `payment` maps gain `refunded` "0.00" (after `paid`), and the excess request map gains a trailing `refundedOn` null.

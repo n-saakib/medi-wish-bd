@@ -582,6 +582,24 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     }
   });
 
+  it('reads today and the collection day on the Asia/Dhaka calendar, where they differ from UTC', async () => {
+    vi.setSystemTime(new Date('2026-12-14T18:30:00Z'));
+    const order = approvedOrder();
+    const lateCollection = { ...collection, collectedAt: '2026-12-08T18:30:00Z' };
+    const { view } = await mount(server({ ...order, payment: { ...order.payment, collections: [lateCollection] } }, none));
+    const dialog = await openRecord(view);
+    expect([dateField(dialog).value, dateField(dialog).min, dateField(dialog).max]).toEqual(['2026-12-15', '2026-12-09', '2026-12-15']);
+  });
+
+  it('keeps the collection day recordable when the browser clock is behind it', async () => {
+    vi.setSystemTime(new Date('2026-12-08T10:00:00Z'));
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    expect([dateField(dialog).value, dateField(dialog).min, dateField(dialog).max]).toEqual(['2026-12-09', '2026-12-09', '2026-12-09']);
+    await type(referenceField(dialog), 'R-1');
+    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
+  });
+
   it('judges the reference after stripping: required without an alert, then too long and special characters with one', async () => {
     const { view } = await mount(server(approvedOrder(), none));
     const dialog = await openRecord(view);
@@ -687,7 +705,7 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
       await click(primary(dialog));
       expect(openDialog(view), String(status)).toBe(dialog);
       expect(alerts(dialog)).toHaveLength(1);
-      if (status === 400) expect(alerts(dialog)).toEqual(['Check the amount, date, reference and note and try again.']);
+      if (status === 400) expect(alerts(dialog)).toEqual(["This record wasn't saved. Check the date first, then the amount, reference and note, and try again."]);
       expect(referenceField(dialog).value).toBe('R-1');
       expect(primary(dialog).disabled).toBe(false);
       expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST']);

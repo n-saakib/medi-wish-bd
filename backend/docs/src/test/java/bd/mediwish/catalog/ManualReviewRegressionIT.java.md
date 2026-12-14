@@ -12,3 +12,5 @@ Ticket 37 IT-37-04 (R1; tags `integration`, `regression`; C12, C6). The snapshot
 Ticket 42 (W17): the money tables are exactly `cod_collections` and the payment is the full uncollected object.
 
 Ticket 35 (W21): the money tables are exactly `cod_collections` and `refund_requests`; release 1 still has no payment table.
+
+Ticket 36 W20: the exact money-table list gains `refunds`; a rejection still writes no row in any of the three.

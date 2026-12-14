@@ -209,7 +209,7 @@ class RefundRequestIT {
                     .containsEntry("decisionReason", DECISION).containsEntry("decidedBy", moderator.username());
             assertThat(entry.get("decidedAt")).isNotNull();
         });
-        assertThat(figures(shown)).containsExactly("0.00", paid, "0.00", null, false);
+        assertThat(figures(shown)).containsExactly("0.00", paid, "0.00", "0.01", false);
         assertThat(refunds.refundRows(id).getFirst().decidedOrderVersion()).isEqualTo(version + 1);
         assertThat(refunds.version(id)).isEqualTo(version + 1);
         assertThat(refunds.findRefund(moderator, id)).as("leaves the Refunds tab").isNull();
@@ -241,7 +241,7 @@ class RefundRequestIT {
         String part = money(paid.subtract(BigDecimal.TEN));
         var shown = refunds.approved(moderator, a2.id(), part);
         assertThat(figures(shown)).as("approved ≤ C; refundable = C − R − O")
-                .containsExactly("0.00", part, "10.00", null, false);
+                .containsExactly("0.00", part, "10.00", "0.01", false);
 
         long version = refunds.version(a2.id());
         var rows = refunds.refundRows(a2.id());
@@ -402,7 +402,7 @@ class RefundRequestIT {
         StaffOrderIT.queue(refunds.tab(admin, 0));
 
         for (String query : List.of("?refund=PENDING&status=DELIVERED", "?refund=PENDING&review=PENDING",
-                "?refund=PENDING&collection=DUE", "?refund=PENDING&messages=FAILED", "?refund=APPROVED", "?refund=")) {
+                "?refund=PENDING&collection=DUE", "?refund=PENDING&messages=FAILED", "?refund=COMPLETED", "?refund=")) {
             assertError(checkout.staffQueue(moderator, query), 400, "INVALID_REQUEST");
         }
     }

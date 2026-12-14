@@ -247,7 +247,7 @@ final class StaffOrderRequests {
     /**
      * Ticket 36 A2: exactly {@code version} (as confirm), {@code amount} (as the Ticket 42 record amount), {@code
      * refundedOn} (a JSON string {@code YYYY-MM-DD} naming a real date), {@code reference} (required, 1 to 100 UTF-16
-     * units after strip, no control character, D8) and {@code note} ({@code null} or free text under {@link #note}).
+     * units after strip, no control character and no U+2028/U+2029, D8) and {@code note} ({@code null} or free text under {@link #note}).
      * Anything else is 400. The floor, the approval, the note rule and the date bounds need the locked Order and are
      * checked by the service.
      */
@@ -277,12 +277,16 @@ final class StaffOrderRequests {
         return text(value, MAX_REASON, true);
     }
 
-    /** {@link #note}'s rule for any {@code max} length; {@code lineFeed} allows a line feed (a single line otherwise). */
+    /**
+     * {@link #note}'s rule for any {@code max} length; {@code lineFeed} allows a line feed. A single line ({@code
+     * lineFeed} false) also refuses U+2028 and U+2029, the Unicode line and paragraph separators (Ticket 36 D8).
+     */
     private static String text(JsonNode value, int max, boolean lineFeed) {
         if (!value.isString()) throw new InvalidRequestException();
         String text = value.asString().strip();
         if (text.isEmpty() || text.length() > max
                 || text.chars().anyMatch(c -> (lineFeed ? c != '\n' : true) && Character.isISOControl(c))
+                || !lineFeed && text.chars().anyMatch(c -> c == ' ' || c == ' ')
                 || text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
             throw new InvalidRequestException();
         return text;

@@ -7,3 +7,5 @@ Ticket 42 IT-42-04 (tags `integration`, `regression`; cross-25/26/37/41): R1 and
 Implementation note: `noOutcomeWritesACollection` closes the assignee (`CLOSURE_REQUESTED`) before the staff failed attempt, which Ticket 41 OD3 allows only for an ineligible assignee (the test-first version expected `200` for an eligible one and got `409`).
 
 Ticket 35 (W21): test e now expects the record above the total to open a `COLLECTION_EXCESS` request that the void withdraws (`COLLECTION_EXCESS WITHDRAWN 4.00`), and a later record at the total opens none and sends nothing; the table-name check excludes only obligation and payment-attempt tables. Test f's money tables are exactly `cod_collections` and `refund_requests`.
+
+Ticket 36 W20: the exact money-table list is now `cod_collections`, `refund_requests`, `refunds`.
