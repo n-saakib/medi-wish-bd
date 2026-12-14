@@ -146,7 +146,7 @@ class RefundServiceTest {
         when(refunds.lockGuest(order, 2)).thenReturn(Optional.of(7L));
         when(refunds.open(order)).thenReturn(Optional.empty());
         when(collections.active(order)).thenReturn(new BigDecimal("41.25"));
-        when(orders.guestDetail(order, 2)).thenReturn(Optional.of(detail()));
+        when(orders.guestDetail(order, 2)).thenReturn(Optional.of(new OrderHistoryRepository.Found(detail(), false)));
         when(orders.lines(order)).thenReturn(lines());
 
         var tracked = service.submitGuest(new GuestOrderAccess.Grant(order, 2), "Wrong strip");
@@ -157,8 +157,20 @@ class RefundServiceTest {
         assertThat(tracked.toString()).doesNotContain(order.toString());
     }
 
+    // Ticket 43 U-B5 (D9): the Found flag is not status-scoped, so an Order delivered despite a request still has none.
+    @Test
+    void aDeliveredOrderWithAnOldCancellationRequestStillOffersNoCancellation() {
+        when(refunds.lockAccount(order, user)).thenReturn(Optional.of(4L));
+        when(refunds.open(order)).thenReturn(Optional.empty());
+        when(collections.active(order)).thenReturn(new BigDecimal("1040.00"));
+        when(orders.find(user, order)).thenReturn(Optional.of(new OrderHistoryRepository.Found(detail(), true)));
+        when(orders.lines(order)).thenReturn(lines());
+
+        assertThat(service.submitAccount(user, order, "Wrong strip").cancellation()).isEqualTo("NONE");
+    }
+
     private void stubDetail() {
-        when(orders.find(user, order)).thenReturn(Optional.of(detail()));
+        when(orders.find(user, order)).thenReturn(Optional.of(new OrderHistoryRepository.Found(detail(), false)));
         when(orders.lines(order)).thenReturn(lines());
     }
 

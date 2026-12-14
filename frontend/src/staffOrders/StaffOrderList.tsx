@@ -99,7 +99,8 @@ function Queue() {
               <div className="small muted">{formatDateTime(order.placedAt)}</div>
             </td>
             <td>{t(`type.${order.orderType}`)}</td>
-            <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span></td>
+            <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span>
+              {order.cancellationRequested && <> <span className="chip chip-warn">{t('chip.cancelRequested')}</span></>}</td>
             <td>{!(order.review === 'PENDING' && order.status === 'CANCELLED') && <span className={reviewChipClass(order.review)}>
               {t(`review.${order.review}`)}</span>}</td>
             <td>{t('cod')}</td>

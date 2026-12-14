@@ -9,9 +9,10 @@ export { isOrderStatus, type OrderStatus };
 
 /**
  * What the customer may do about cancelling an Order now (Ticket 38 D3): cancel it (`SELF_SERVICE`), contact support
- * (`SUPPORT`, at or past the Admin's cutoff, or after dispatch) or nothing (`NONE`, a finished Order).
+ * (`SUPPORT`, at or past the Admin's cutoff, or after dispatch), wait for the open request to stop the parcel (`REQUESTED`,
+ * Ticket 43) or nothing (`NONE`, a finished Order).
  */
-export type CancellationOption = 'SELF_SERVICE' | 'SUPPORT' | 'NONE';
+export type CancellationOption = 'SELF_SERVICE' | 'SUPPORT' | 'REQUESTED' | 'NONE';
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 /**
@@ -66,12 +67,14 @@ export const isInstant = (value: unknown): value is string =>
 export const isTrackingNumber = (value: unknown): value is string => typeof value === 'string' && trackingNumberPattern.test(value);
 /**
  * Whether `option` fits `status` (Ticket 38 D3): a finished Order offers `NONE`, only a pre-dispatch Order offers
- * `SELF_SERVICE`, and every other Order offers `SUPPORT`.
+ * `SELF_SERVICE`, and every other Order offers `SUPPORT`, or `REQUESTED` (Ticket 43 D9) while a Cancellation Request is open.
  */
 function cancellationFits(status: OrderStatus, option: CancellationOption): boolean {
   if (status === 'DELIVERED' || status === 'RETURNED' || status === 'CANCELLED') return option === 'NONE';
-  if (status === 'PLACED' || status === 'CONFIRMED' || status === 'READY_FOR_DELIVERY') return option !== 'NONE';
-  return option === 'SUPPORT';
+  if (status === 'PLACED' || status === 'CONFIRMED' || status === 'READY_FOR_DELIVERY') {
+    return option === 'SELF_SERVICE' || option === 'SUPPORT';
+  }
+  return option === 'SUPPORT' || option === 'REQUESTED';
 }
 /**
  * The customer status chip class (Ticket 41 D20, OD7): success for Delivered, warn for a failed attempt, danger for a
@@ -209,8 +212,8 @@ function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
  */
 function projectOrderContents(body: Record<string, unknown>): TrackedOrder | undefined {
   if (!isTrackingNumber(body.trackingNumber) || !isOrderStatus(body.status)
-    || (body.cancellation !== 'SELF_SERVICE' && body.cancellation !== 'SUPPORT' && body.cancellation !== 'NONE')
-    || !cancellationFits(body.status, body.cancellation) || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines)
+    || (body.cancellation !== 'SELF_SERVICE' && body.cancellation !== 'SUPPORT' && body.cancellation !== 'REQUESTED'
+      && body.cancellation !== 'NONE') || !cancellationFits(body.status, body.cancellation) || body.paymentMethod !== 'COD' || !isInstant(body.placedAt) || !Array.isArray(body.lines)
     || body.lines.length < 1 || body.lines.length > 50) return undefined;
   const lines = body.lines.map(projectLine);
   const summary = projectRevisedSummary(body.summary);

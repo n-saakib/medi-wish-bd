@@ -98,8 +98,9 @@ class GuestOrderService {
     }
 
     /** The lines, the cancellation option (Ticket 38) and the customer {@code payment} (Ticket 35). */
-    private OrderHistoryViews.OrderDetail complete(OrderHistoryViews.OrderDetail order, Cutoff cutoff) {
+    private OrderHistoryViews.OrderDetail complete(OrderHistoryRepository.Found found, Cutoff cutoff) {
+        var order = found.order();
         return payments.attach(order.withLines(orders.lines(order.id()))
-                .withCancellation(CancellationRules.option(order.status(), cutoff)));
+                .withCancellation(CancellationRules.option(order.status(), cutoff, found.requested())));
     }
 }

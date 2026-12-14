@@ -99,7 +99,7 @@ class OrderHistoryServiceTest {
         UUID id = UUID.randomUUID();
         var order = order(id, "PLACED");
         var line = OrderHistoryViews.OrderLine.of("Napa", "Strip", 2, 2, new BigDecimal("27.00"), new BigDecimal("54.00"));
-        when(orders.find(owner, id)).thenReturn(Optional.of(order));
+        when(orders.find(owner, id)).thenReturn(Optional.of(found(order, false)));
         when(orders.lines(id)).thenReturn(List.of(line));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
         when(collections.active(id)).thenReturn(new BigDecimal("71.25"));
@@ -118,12 +118,32 @@ class OrderHistoryServiceTest {
     @Test
     void theDetailsCancellationFollowsTheCurrentCutoff() {
         UUID id = UUID.randomUUID();
-        when(orders.find(owner, id)).thenReturn(Optional.of(order(id, "CONFIRMED")));
+        when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, "CONFIRMED"), false)));
         when(orders.lines(id)).thenReturn(List.of());
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY, Cutoff.CONFIRMED);
         assertThat(service.detail(owner, id).cancellation()).isEqualTo("SELF_SERVICE");
         assertThat(service.detail(owner, id).cancellation()).isEqualTo("SUPPORT");
         verify(settings, never()).cutoffForCancel();
+    }
+
+    // Ticket 43 U-B5 (D9): REQUESTED only from Found.requested while Out or Failed; other statuses ignore the flag.
+    @Test
+    void anOpenCancellationRequestShowsRequestedOnlyAfterDispatch() {
+        UUID id = UUID.randomUUID();
+        when(orders.lines(id)).thenReturn(List.of());
+        when(settings.cancellationCutoff()).thenReturn(Cutoff.CONFIRMED);
+        for (var status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
+            when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, status), true)));
+            assertThat(service.detail(owner, id).cancellation()).as(status).isEqualTo("REQUESTED");
+            when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, status), false)));
+            assertThat(service.detail(owner, id).cancellation()).as(status + " without a request")
+                    .isEqualTo("SUPPORT");
+        }
+        for (var status : List.of("CONFIRMED", "DELIVERED", "RETURNED", "CANCELLED")) {
+            when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, status), true)));
+            assertThat(service.detail(owner, id).cancellation()).as(status)
+                    .isEqualTo(status.equals("CONFIRMED") ? "SUPPORT" : "NONE");
+        }
     }
 
     // Ticket 38 U-B4
@@ -132,7 +152,7 @@ class OrderHistoryServiceTest {
         UUID id = UUID.randomUUID();
         when(orders.lockOwned(id, owner)).thenReturn(Optional.of(new OrderHistoryViews.Locked("PLACED", 1)));
         when(settings.cutoffForCancel()).thenReturn(Cutoff.CONFIRMED);
-        when(orders.find(owner, id)).thenReturn(Optional.of(order(id, "CANCELLED")));
+        when(orders.find(owner, id)).thenReturn(Optional.of(found(order(id, "CANCELLED"), false)));
         when(orders.lines(id)).thenReturn(List.of());
 
         var detail = service.cancel(owner, id);
@@ -170,6 +190,10 @@ class OrderHistoryServiceTest {
         assertThatThrownBy(() -> service.cancel(owner, foreign)).isInstanceOf(OrderNotFoundException.class);
         verifyNoInteractions(writes);
         verify(orders, never()).find(any(), any());
+    }
+
+    private static OrderHistoryRepository.Found found(OrderHistoryViews.OrderDetail order, boolean requested) {
+        return new OrderHistoryRepository.Found(order, requested);
     }
 
     private static OrderHistoryViews.OrderDetail order(UUID id, String status) {

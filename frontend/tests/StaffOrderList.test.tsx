@@ -283,3 +283,16 @@ describe('Refunds tab (Ticket 35 U-F4)', () => {
     expect(view.querySelector('table')).toBeNull();
   });
 });
+
+describe('Cancel requested chip (Ticket 43 U-F3)', () => {
+  const out = { ...staffOrderItem(staffOrderBody(50)), status: 'OUT_FOR_DELIVERY' };
+
+  it('shows the warning chip beside the status chip only on a flagged row', async () => {
+    const { view } = await mount(queue([{ ...out, cancellationRequested: true }, { ...out, id: placed[1].id, trackingNumber: 'MW-TEST-0051' }]));
+    await click(button(view, 'All'));
+    const [flagged, plain] = [...view.querySelectorAll('tbody tr')];
+    const chips = [...flagged.querySelectorAll('td:nth-child(3) .chip')].map((chip) => [chip.textContent, chip.className]);
+    expect(chips).toEqual([['Out for delivery', 'chip chip-brand'], ['Cancel requested', 'chip chip-warn']]);
+    expect([...plain.querySelectorAll('td:nth-child(3) .chip')].map((chip) => chip.textContent)).toEqual(['Out for delivery']);
+  });
+});

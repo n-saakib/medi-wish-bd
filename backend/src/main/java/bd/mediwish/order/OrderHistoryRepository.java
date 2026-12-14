@@ -17,7 +17,9 @@ import java.util.UUID;
  * never match; guest queries hold {@code customer_user_id IS NULL}, so an account Order can never match. Only snapshot
  * columns of {@code orders} and {@code order_lines} and, Ticket 39, the latest revision's rows of
  * {@code order_revisions} and {@code order_revision_lines} (current figures only; no note or actor) are read. Ticket 38
- * adds the cancellation locks, {@code FOR UPDATE} under the same predicates as the reads.
+ * adds the cancellation locks, {@code FOR UPDATE} under the same predicates as the reads. Ticket 43 (D9) reads in the
+ * detail statement only whether the Order has a Cancellation Request ({@code EXISTS}); its reason, note and actor are
+ * never read.
  */
 @Repository
 class OrderHistoryRepository {
@@ -29,7 +31,8 @@ class OrderHistoryRepository {
             """.formatted(RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
     private static final String DETAIL_COLUMNS = """
             SELECT o.id, o.tracking_number, o.status, o.payment_method, o.placed_at, o.recipient_name, o.mobile,
-                o.address_line, o.city, %1$s, %2$s, o.delivery_fee, %3$s, o.original_total
+                o.address_line, o.city, %1$s, %2$s, o.delivery_fee, %3$s, o.original_total,
+                EXISTS (SELECT 1 FROM cancellation_requests cr WHERE cr.order_id = o.id)
             FROM orders o %4$s
             """.formatted(RevisionSql.ITEMS, RevisionSql.SAVING, RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
     private static final String DETAIL = DETAIL_COLUMNS + "WHERE o.id = :id AND o.customer_user_id = :userId";
@@ -53,6 +56,12 @@ class OrderHistoryRepository {
 
     private final EntityManager entities;
 
+    /**
+     * Ticket 43 D9: the Order detail and whether a Cancellation Request exists for it; not status-scoped, so the caller
+     * derives the customer's option ({@link CancellationRules#option}), which ignores it outside Out and Failed.
+     */
+    record Found(OrderHistoryViews.OrderDetail order, boolean requested) {}
+
     OrderHistoryRepository(EntityManager entities) {
         this.entities = entities;
     }
@@ -74,7 +83,7 @@ class OrderHistoryRepository {
     }
 
     /** The Order only when this User owns it; its lines are read separately and added by the caller. */
-    Optional<OrderHistoryViews.OrderDetail> find(UUID userId, UUID orderId) {
+    Optional<Found> find(UUID userId, UUID orderId) {
         return detail(entities.createNativeQuery(DETAIL).setParameter("id", orderId).setParameter("userId", userId)
                 .getResultList());
     }
@@ -83,7 +92,7 @@ class OrderHistoryRepository {
      * Ticket 30: the guest Order only while it is still a guest Order at this credential version; its lines are read
      * separately and added by the caller.
      */
-    Optional<OrderHistoryViews.OrderDetail> guestDetail(UUID orderId, int version) {
+    Optional<Found> guestDetail(UUID orderId, int version) {
         return detail(entities.createNativeQuery(GUEST_DETAIL).setParameter("id", orderId)
                 .setParameter("version", version).getResultList());
     }
@@ -118,15 +127,15 @@ class OrderHistoryRepository {
                 (BigDecimal) row[5])).toList();
     }
 
-    private static Optional<OrderHistoryViews.OrderDetail> detail(List<?> rows) {
+    private static Optional<Found> detail(List<?> rows) {
         if (rows.isEmpty()) return Optional.empty();
         Object[] row = (Object[]) rows.getFirst();
-        return Optional.of(new OrderHistoryViews.OrderDetail((UUID) row[0], (String) row[1], (String) row[2], null,
+        return Optional.of(new Found(new OrderHistoryViews.OrderDetail((UUID) row[0], (String) row[1], (String) row[2], null,
                 (String) row[3], instant(row[4]).toString(), List.of(),
                 OrderHistoryViews.Summary.of((BigDecimal) row[9], (BigDecimal) row[10], (BigDecimal) row[11],
                         (BigDecimal) row[12], (BigDecimal) row[13]),
                 new OrderHistoryViews.Delivery((String) row[5], (String) row[6], (String) row[7], (String) row[8]),
-                OrderHistoryViews.CustomerPayment.NONE));
+                OrderHistoryViews.CustomerPayment.NONE), (Boolean) row[14]));
     }
 
     private static Optional<OrderHistoryViews.Locked> locked(List<?> rows) {

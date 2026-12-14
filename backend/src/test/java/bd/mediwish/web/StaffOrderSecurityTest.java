@@ -43,7 +43,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * handler (plan V1). Ticket 37 U-B7 adds the approve and reject commands to each of these. Ticket 42 U-B6 adds the
  * collection record and void commands: Moderator and Admin only (a DeliveryPerson is refused, AC4), Bearer without
  * CSRF, bounded after authorization, other methods and path shapes denied. Ticket 38 U-B8 adds the support
- * cancellation. Ticket 39 U-B8 adds the support-agreed revision, with the same actor matrix and body bound.
+ * cancellation. Ticket 39 U-B8 adds the support-agreed revision, with the same actor matrix and body bound. Ticket 43
+ * U-B6 adds the cancellation request and its coordination note: Moderator and Admin only, Bearer without CSRF,
+ * bounded after authorization, other methods and path shapes denied.
  */
 class StaffOrderSecurityTest {
     private static final String ORDERS = "/api/staff/orders";
@@ -53,6 +55,8 @@ class StaffOrderSecurityTest {
     private static final String REJECT = DETAIL + "/reject";
     private static final String CANCEL = DETAIL + "/cancel";
     private static final String REVISE = DETAIL + "/revise";
+    private static final String CANCELLATION_REQUEST = DETAIL + "/cancellation-request";
+    private static final String CANCELLATION_NOTE = CANCELLATION_REQUEST + "/notes";
     private static final String COLLECTION = DETAIL + "/collection";
     private static final String VOID = COLLECTION + "/void";
     private static final String BODY = "{\"version\":0}";
@@ -117,6 +121,28 @@ class StaffOrderSecurityTest {
             assertThat(SecurityConfiguration.STAFF_ORDER_REVISE.matches(new MockHttpServletRequest(other[0], other[1])))
                     .as(other[0] + " " + other[1]).isFalse();
         }
+        // Ticket 43: the request and its note each sit in their own matcher and are Bearer-only commands.
+        var request = new MockHttpServletRequest("POST", CANCELLATION_REQUEST);
+        var note = new MockHttpServletRequest("POST", CANCELLATION_NOTE);
+        assertThat(SecurityConfiguration.STAFF_ORDER_CANCELLATION_REQUEST.matches(request)).isTrue();
+        assertThat(SecurityConfiguration.STAFF_ORDER_CANCELLATION_NOTE.matches(note)).isTrue();
+        assertThat(SecurityConfiguration.STAFF_ORDER_CANCELLATION_REQUEST.matches(note)).isFalse();
+        assertThat(SecurityConfiguration.STAFF_ORDER_CANCELLATION_NOTE.matches(request)).isFalse();
+        for (var route : new MockHttpServletRequest[] {request, note}) {
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(route)).as(route.getRequestURI()).isTrue();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(route)).as(route.getRequestURI()).isTrue();
+            assertThat(SecurityConfiguration.STAFF_ORDER_CANCEL.matches(route)).as(route.getRequestURI()).isFalse();
+            assertThat(SecurityConfiguration.STAFF_ORDER_REVISE.matches(route)).as(route.getRequestURI()).isFalse();
+        }
+        for (String[] other : new String[][] {{"GET", CANCELLATION_REQUEST}, {"POST", CANCELLATION_REQUEST + "/"},
+                {"PUT", CANCELLATION_REQUEST}, {"DELETE", CANCELLATION_REQUEST}, {"POST", ORDERS + "/cancellation-request"},
+                {"GET", CANCELLATION_NOTE}, {"POST", CANCELLATION_NOTE + "/"}, {"PUT", CANCELLATION_NOTE},
+                {"DELETE", CANCELLATION_NOTE}, {"POST", CANCELLATION_REQUEST + "/notes/1"}}) {
+            var shape = new MockHttpServletRequest(other[0], other[1]);
+            assertThat(SecurityConfiguration.STAFF_ORDER_CANCELLATION_REQUEST.matches(shape)
+                    || SecurityConfiguration.STAFF_ORDER_CANCELLATION_NOTE.matches(shape))
+                    .as(other[0] + " " + other[1]).isFalse();
+        }
         // Ticket 45's command sits in its own matcher, not in the reads or the confirm.
         var regenerate = new MockHttpServletRequest("POST", DETAIL + "/guest-password");
         assertThat(SecurityConfiguration.STAFF_GUEST_PASSWORD.matches(regenerate)).isTrue();
@@ -137,7 +163,7 @@ class StaffOrderSecurityTest {
             when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
             for (String[] route : new String[][] {{"GET", ORDERS}, {"GET", DETAIL}, {"POST", CONFIRM},
                     {"POST", APPROVE}, {"POST", REJECT}, {"POST", CANCEL},
-                    {"POST", REVISE}}) {
+                    {"POST", REVISE}, {"POST", CANCELLATION_REQUEST}, {"POST", CANCELLATION_NOTE}}) {
                 for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
                         "ADMIN"}) {
                     var call = request(HttpMethod.valueOf(route[0]), route[1]);
@@ -171,7 +197,8 @@ class StaffOrderSecurityTest {
             MockMvc mvc = mvc(context);
             var users = context.getBean(CurrentUserAuthentication.class);
             String oversized = BODY + " ".repeat(16 * 1024 - BODY.length() + 1);
-            for (String path : new String[] {CONFIRM, APPROVE, REJECT, CANCEL, REVISE}) {
+            for (String path : new String[] {CONFIRM, APPROVE, REJECT, CANCEL, REVISE, CANCELLATION_REQUEST,
+                    CANCELLATION_NOTE}) {
                 when(users.authenticate("actor")).thenReturn(actor("CUSTOMER"));
                 mvc.perform(json(request(HttpMethod.POST, path), oversized).header("Authorization", "Bearer actor"))
                         .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -199,7 +226,9 @@ class StaffOrderSecurityTest {
                     {"POST", DETAIL, "403"}, {"POST", ORDERS, "403"}, {"PUT", CONFIRM, "403"},
                     {"DELETE", DETAIL, "403"}, {"GET", APPROVE, "401"}, {"GET", REJECT, "401"},
                     {"POST", APPROVE + "/", "403"}, {"POST", REJECT + "/", "403"}, {"PUT", APPROVE, "403"},
-                    {"DELETE", REJECT, "403"}}) {
+                    {"DELETE", REJECT, "403"}, {"GET", CANCELLATION_REQUEST, "401"}, {"GET", CANCELLATION_NOTE, "401"},
+                    {"POST", CANCELLATION_REQUEST + "/", "403"}, {"POST", CANCELLATION_NOTE + "/", "403"},
+                    {"PUT", CANCELLATION_REQUEST, "403"}, {"DELETE", CANCELLATION_NOTE, "403"}}) {
                 var call = request(HttpMethod.valueOf(denied[0]), denied[1]).header("Authorization", "Bearer actor");
                 if (!denied[0].equals("GET") && !denied[0].equals("HEAD")) json(call, BODY);
                 mvc.perform(call).andExpect(status().is(Integer.parseInt(denied[2])));
@@ -329,7 +358,8 @@ class StaffOrderSecurityTest {
                 ORDERS + "/{id}/confirm/", ORDERS + "/{id}/approve", ORDERS + "/{id}/approve/",
                 ORDERS + "/{id}/reject", ORDERS + "/{id}/reject/", ORDERS + "/{id}/collection",
                 ORDERS + "/{id}/collection/", ORDERS + "/{id}/collection/void", ORDERS + "/{id}/collection/void/",
-                ORDERS + "/{id}/cancel", ORDERS + "/{id}/revise"})
+                ORDERS + "/{id}/cancel", ORDERS + "/{id}/revise", ORDERS + "/{id}/cancellation-request",
+                ORDERS + "/{id}/cancellation-request/notes"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

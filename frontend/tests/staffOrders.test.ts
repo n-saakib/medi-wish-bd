@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
   approveStaffOrder, arrangeRetry, cancelStaffOrder, changeDeliveryPerson, confirmStaffOrder, loadDeliveryPeople, recordFailedAttempt,
-  recordReturn, markReadyForDelivery,
+  recordReturn, markReadyForDelivery, addCoordinationNote, recordCancellationRequest,
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
   collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, refundAmountProblem, reviewRefund,
   voidCollection, maxRevisions, reviseStaffOrder, staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
+import requestContract from './fixtures/cancellationRequestContract.json';
 
 type Routes = Parameters<typeof apiRoutes>[0];
 
@@ -939,5 +940,92 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     await expect(reviewRefund(other, body.id, 7, { outcome: 'REJECT', reason: 'x' })).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
     const bad = session({ [`/api/staff/orders/${body.id}/refund/review`]: () => Response.json(order(refundFields([], { ownOrder: null }))) });
     await expect(reviewRefund(bad, body.id, 7, { outcome: 'REJECT', reason: 'x' })).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+});
+
+describe('Cancellation request client (Ticket 43 U-F1)', () => {
+  const open = requestContract.staffDetailOpen;
+  const request = open.cancellationRequest;
+  const withRequest = (over: Record<string, unknown>, status = open.status) => ({ ...open, status, cancellationRequest: { ...request, ...over } });
+  const openPath = `/api/staff/orders/${open.id}`;
+
+  it('reads the request with exactly its keys, and null while there is none', () => {
+    expect(Object.keys(projectStaffOrderDetail(open)!.cancellationRequest!)).toEqual(['reason', 'note', 'at', 'actor', 'outcome', 'notes']);
+    expect(Object.keys(projectStaffOrderDetail(open)!.cancellationRequest!.notes[0])).toEqual(['note', 'at', 'actor']);
+    expect(projectStaffOrderDetail({ ...detail })?.cancellationRequest).toBeNull();
+    expect(projectStaffOrderDetail(without(detail, 'cancellationRequest'))).toBeUndefined();
+  });
+
+  it('accepts a former actor, and a request on Out, Failed, Delivered and Returned Orders', () => {
+    expect(projectStaffOrderDetail(withRequest({ actor: null, notes: [{ ...request.notes[0], actor: null }] }))?.cancellationRequest?.actor).toBeNull();
+    expect(projectStaffOrderDetail(withRequest({}, 'FAILED_DELIVERY'))?.cancellationRequest?.outcome).toBeNull();
+    expect(projectStaffOrderDetail(withRequest({ outcome: 'DELIVERED' }, 'DELIVERED'))).toBeDefined();
+    expect(projectStaffOrderDetail(withRequest({ outcome: 'RETURNED' }, 'RETURNED'))).toBeDefined();
+  });
+
+  it.each([
+    ['an extra key', withRequest({ extra: 1 })],
+    ['a missing key', { ...open, cancellationRequest: without(request, 'notes') }],
+    ['an unknown reason', withRequest({ reason: 'OTHER' })],
+    ['a blank note', withRequest({ note: '  ' })],
+    ['a control character in the note', withRequest({ note: 'a\tb' })],
+    ['a 501-character note', withRequest({ note: 'x'.repeat(501) })],
+    ['a bad time', withRequest({ at: 'yesterday' })],
+    ['a 51-character actor', withRequest({ actor: 'a'.repeat(51) })],
+    ['an extra note key', withRequest({ notes: [{ ...request.notes[0], reason: 'x' }] })],
+    ['a bad note time', withRequest({ notes: [{ ...request.notes[0], at: 'yesterday' }] })],
+    ['a blank coordination note', withRequest({ notes: [{ ...request.notes[0], note: ' ' }] })],
+    ['21 coordination notes', withRequest({ notes: Array.from({ length: 21 }, () => request.notes[0]) })],
+    ['an outcome on an Out Order', withRequest({ outcome: 'DELIVERED' })],
+    ['no outcome on a Delivered Order', withRequest({ outcome: null }, 'DELIVERED')],
+    ['a Returned outcome on a Delivered Order', withRequest({ outcome: 'RETURNED' }, 'DELIVERED')],
+    ['a Delivered outcome on a Returned Order', withRequest({ outcome: 'DELIVERED' }, 'RETURNED')],
+    ['a request on a Placed Order', { ...detail, cancellationRequest: request }],
+    ['a request on a Cancelled Order', { ...detail, status: 'CANCELLED', cancellationRequest: request }],
+  ])('refuses a detail with %s', (_, body) => {
+    expect(projectStaffOrderDetail(body)).toBeUndefined();
+  });
+
+  it('keeps 20 coordination notes and flags only Out or Failed queue items', () => {
+    expect(projectStaffOrderDetail(withRequest({ notes: Array.from({ length: 20 }, () => request.notes[0]) }))?.cancellationRequest?.notes)
+      .toHaveLength(20);
+    expect(projectStaffOrderPage(page([requestContract.queueItemOpen]))?.items[0].cancellationRequested).toBe(true);
+    expect(projectStaffOrderPage(page([{ ...requestContract.queueItemOpen, status: 'FAILED_DELIVERY' }]))?.items[0].cancellationRequested).toBe(true);
+    expect(projectStaffOrderPage(page([item]))?.items[0].cancellationRequested).toBe(false);
+  });
+
+  it.each([
+    ['a missing flag', without(requestContract.queueItemOpen, 'cancellationRequested')],
+    ['a non-boolean flag', { ...requestContract.queueItemOpen, cancellationRequested: 'true' }],
+    ['a flag on a Delivered Order', { ...requestContract.queueItemClosed, cancellationRequested: true }],
+    ['a flag on a Placed Order', { ...item, cancellationRequested: true }],
+  ])('refuses a queue item with %s', (_, body) => {
+    expect(projectStaffOrderPage(page([body]))).toBeUndefined();
+  });
+
+  it('sends only { version, reason, note } and { version, note }, reading the detail each answers', async () => {
+    const client = session({ [`${openPath}/cancellation-request`]: () => Response.json(open),
+      [`${openPath}/cancellation-request/notes`]: () => Response.json(open) });
+    expect((await recordCancellationRequest(client, open.id, 9, 'STORE_CAUSED', 'Stock recalled')).cancellationRequest?.reason).toBe('CUSTOMER_REQUEST');
+    await addCoordinationNote(client, open.id, 10, 'Called the rider');
+    const sent = await Promise.all(client.api.requests.filter((one) => one.method === 'POST').map(async (one) =>
+      [new URL(one.url).pathname, one.headers.get('Content-Type'), await one.text()]));
+    expect(sent).toEqual([
+      [`${openPath}/cancellation-request`, 'application/json', '{"version":9,"reason":"STORE_CAUSED","note":"Stock recalled"}'],
+      [`${openPath}/cancellation-request/notes`, 'application/json', '{"version":10,"note":"Called the rider"}'],
+    ]);
+  });
+
+  it('never retries a refusal and reads no detail from an invalid answer', async () => {
+    const refused = session({ [`${openPath}/cancellation-request`]: () => apiErrorResponse(409, 'STALE_UPDATE'),
+      [`${openPath}/cancellation-request/notes`]: () => Response.json({ ...open, extra: 1 }) });
+    await expect(recordCancellationRequest(refused, open.id, 9, 'STORE_CAUSED', 'Stock recalled')).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
+    await expect(addCoordinationNote(refused, open.id, 10, 'Called')).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    expect(refused.api.requests.filter((one) => one.method === 'POST')).toHaveLength(2);
+  });
+
+  it('adds no timeline entry for a request: the timeline is the status history only', () => {
+    const entries = staffOrderTimeline(projectStaffOrderDetail(open)!);
+    expect(entries.map((entry) => entry.kind)).toEqual(open.history.map(() => 'status'));
   });
 });

@@ -48,3 +48,7 @@ The Ticket 33 Order history API boundary (plan §4, D14): the signed-in account'
 `OrderLine` gains `originalQuantity` and `OrderDetail.summary` is a `RevisedSummary` (`OrderSummary` plus `originalTotal`, `total` is never above `originalTotal`). The order-view projections (`projectOrderDetail`, `projectTrackedOrder`) read exactly five summary keys and exact line keys; a line has `quantity` from 0 to `originalQuantity` (1 to 99) and a removed line's `lineTotal` is `0.00` (`revisedQuantityFits`). The placement summary in `checkout.ts` stays the four money keys and ignores any other. `moneyMinor` moved here from `staffOrders.ts` (which re-exports it) so both modules share it.
 
 Merge with Ticket 38 (2026-12-13): `OrderDetail` and `TrackedOrder` carry `cancellation` after `status` and `payment` last; the projection checks both (`trackedOrderKeys` has nine keys), and `cancelOrder` and `requestRefund` sit side by side.
+
+## Ticket 43
+
+Plan section 10.3 (C15). `CancellationOption` gains `REQUESTED`. `cancellationFits` accepts `SELF_SERVICE` or `SUPPORT` before dispatch, `SUPPORT` or `REQUESTED` while Out for delivery or Failed delivery, and `NONE` once finished; the customer and guest projections carry no reason or note. Verified by [`orders.test.ts`](../../tests/orders.test.ts.md) and [`guestTracking.test.ts`](../../tests/guestTracking.test.ts.md) (U-F4).

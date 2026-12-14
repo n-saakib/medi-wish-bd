@@ -97,7 +97,7 @@ class DeliveryOrderControllerTest {
 
     private static DeliveryOrderViews.Item item(String status, long version, DeliveryOrderViews.Attempt attempt) {
         return new DeliveryOrderViews.Item(ID, "MW-7K3Q-92XD", version, status, false, "Rahim Uddin", "01711111111",
-                "House 4, Road 2", "Dhaka", List.of(), "67.25", attempt);
+                "House 4, Road 2", "Dhaka", List.of(), "67.25", attempt, false);
     }
 
     private JsonNode json(RequestBuilder request, int status) throws Exception {

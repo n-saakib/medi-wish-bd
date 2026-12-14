@@ -72,7 +72,7 @@ class DeliveryOrderServiceTest {
     void aPageReadsTheCountThenThePageAndSkipsThePagePastTheEnd() {
         when(users.findById(actor)).thenReturn(Optional.of(user(UserRole.DELIVERY_PERSON, AccountState.ACTIVE)));
         var item = new DeliveryOrderViews.Item(id, "MW-7K3Q-92XD", 3, "OUT_FOR_DELIVERY", false, "R", "017", "A",
-                "Dhaka", List.of(), "67.25", null);
+                "Dhaka", List.of(), "67.25", null, false);
         when(deliveries.count(actor, "OUT_FOR_DELIVERY")).thenReturn(23L);
         when(deliveries.page(actor, "OUT_FOR_DELIVERY", 20L, 20)).thenReturn(List.of(item));
 
@@ -92,7 +92,7 @@ class DeliveryOrderServiceTest {
                 AccountState.ACTIVE)));
         when(orders.reviewState(id, 2)).thenReturn(ReviewState.APPROVED);
         var item = new DeliveryOrderViews.Item(id, "MW-7K3Q-92XD", 8, "OUT_FOR_DELIVERY", false, "R", "017", "A",
-                "Dhaka", List.of(), "67.25", null);
+                "Dhaka", List.of(), "67.25", null, false);
         when(deliveries.item(id)).thenReturn(Optional.of(item));
 
         assertThat(service.pickup(id, 7, actor)).isSameAs(item);
@@ -174,6 +174,21 @@ class DeliveryOrderServiceTest {
         verifyNoMoreInteractions(orders);
     }
 
+    // Ticket 43 U-B5 (D8, AC4): a Cancellation Request never blocks the assignee, and neither command reads it; the
+    // answer is the item the repository builds, so its flag comes from the repository (D11).
+    @Test
+    void deliveredAndFailedAreAcceptedWithoutReadingAnyCancellationRequest() {
+        lock("OUT_FOR_DELIVERY", 8, 2, actor);
+        eligibleCaller();
+        when(deliveries.item(id)).thenReturn(Optional.of(item("DELIVERED", 9)));
+        assertThat(service.delivered(id, 8, actor).status()).isEqualTo("DELIVERED");
+        when(deliveries.item(id)).thenReturn(Optional.of(item("FAILED_DELIVERY", 9)));
+        assertThat(service.failed(id, 8, "Customer cancelled, parcel not accepted.", actor).status())
+                .isEqualTo("FAILED_DELIVERY");
+        verify(orders, never()).cancellationRequested(any(UUID.class));
+        verify(orders, never()).cancellationNoteState(any(UUID.class));
+    }
+
     // Ticket 41 U-B4
     @Test
     void aFailedAttemptStoresTheNoteWithTheAssigneeAsActor() {
@@ -241,7 +256,7 @@ class DeliveryOrderServiceTest {
 
     private DeliveryOrderViews.Item item(String status, long version) {
         return new DeliveryOrderViews.Item(id, "MW-7K3Q-92XD", version, status, false, "R", "017", "A", "Dhaka",
-                List.of(), "67.25", null);
+                List.of(), "67.25", null, false);
     }
 
     private void assertOutcomesNotFound(long version) {

@@ -39,20 +39,20 @@ class StaffOrderViewsTest {
     // U-B3
     @Test
     void theQueueItemDerivesTypeAndReviewAndFormatsMoneyAndTime() {
-        var guest = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED", ReviewState.PENDING,
-                "COD", new BigDecimal("67.25"));
+        var guest = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED", false,
+                ReviewState.PENDING, "COD", new BigDecimal("67.25"));
         assertThat(guest).isEqualTo(new StaffOrderViews.QueueItem(ID, "MW-7K3Q-92XD", "2026-12-08T04:42:10.123456Z",
-                "GUEST", "PLACED", "PENDING", "COD", "67.25"));
-        var account = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CONFIRMED",
+                "GUEST", "PLACED", false, "PENDING", "COD", "67.25"));
+        var account = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CONFIRMED", false,
                 ReviewState.NOT_REQUIRED, "COD", new BigDecimal("100"));
         assertThat(account.orderType()).isEqualTo("ACCOUNT");
         assertThat(account.review()).isEqualTo("NOT_REQUIRED");
         assertThat(account.total()).isEqualTo("100.00");
         assertThatThrownBy(() -> StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "PLACED",
-                ReviewState.NOT_REQUIRED, "COD", new BigDecimal("1.005"))).isInstanceOf(ArithmeticException.class);
+                false, ReviewState.NOT_REQUIRED, "COD", new BigDecimal("1.005"))).isInstanceOf(ArithmeticException.class);
         for (var state : ReviewState.values()) {
-            assertThat(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CANCELLED", state, "COD",
-                    BigDecimal.ONE).review()).isEqualTo(state.name());
+            assertThat(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, false, "CANCELLED", false, state,
+                    "COD", BigDecimal.ONE).review()).isEqualTo(state.name());
         }
     }
 
@@ -290,7 +290,7 @@ class StaffOrderViewsTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25"), new BigDecimal("90.00")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 2,
-                null, null);
+                null, null, null);
         return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), List.of(),
                 revisions, List.of(), () -> false, null);
     }
@@ -298,10 +298,10 @@ class StaffOrderViewsTest {
     // U-B3
     @Test
     void theJsonHoldsExactlyTheContractKeysAndNoCustomerIdentity() {
-        var item = JSON.valueToTree(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED",
+        var item = JSON.valueToTree(StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", PLACED, true, "PLACED", false,
                 ReviewState.NOT_REQUIRED, "COD", new BigDecimal("67.25")));
         assertThat(item.propertyNames()).containsExactly("id", "trackingNumber", "placedAt", "orderType", "status",
-                "review", "paymentMethod", "total");
+                "cancellationRequested", "review", "paymentMethod", "total");
         JsonNode page = JSON.valueToTree(new StaffOrderViews.QueuePage(List.of(), 0, 20, 0));
         assertThat(page.propertyNames()).containsExactly("items", "page", "size", "totalItems");
 
@@ -310,7 +310,8 @@ class StaffOrderViewsTest {
                 List.of(StaffOrderViews.ReviewEntry.of("APPROVED", 1, DECIDED, null, null)), 1));
         assertThat(detail.propertyNames()).containsExactly("id", "trackingNumber", "version", "revision",
                 "orderType", "status", "review", "payment", "placedAt", "lines", "summary", "delivery", "history", "revisions",
-                "reviews", "deliveryPerson", "assignments", "guestAccess");
+                "reviews", "deliveryPerson", "assignments", "cancellationRequest", "guestAccess");
+        assertThat(detail.get("cancellationRequest").isNull()).isTrue();
         assertThat(detail.get("review").asString()).isEqualTo("APPROVED");
         assertThat(detail.get("reviews").get(0).propertyNames()).containsExactly("decision", "contentsRevision", "at",
                 "actor", "reason");
@@ -336,6 +337,93 @@ class StaffOrderViewsTest {
         assertThat(keys(item)).doesNotContainAnyElementsOf(FORBIDDEN);
     }
 
+    // Ticket 43 U-B5 (D5, D10): exact request keys, the outcome from the status, notes carried, oldest first.
+    @Test
+    void theCancellationRequestHoldsExactlyItsKeysAndDerivesTheOutcomeFromTheStatus() {
+        var note = StaffOrderViews.CoordinationNoteEntry.of("Called dp.rafiq", CONFIRMED, "mod1");
+        for (var expected : java.util.Map.of("OUT_FOR_DELIVERY", "open", "FAILED_DELIVERY", "open",
+                "DELIVERED", "DELIVERED", "RETURNED", "RETURNED").entrySet()) {
+            var request = StaffOrderViews.CancellationRequest.of("CUSTOMER_REQUEST", "Customer called", PLACED, null,
+                    expected.getKey());
+            assertThat(request.outcome()).as(expected.getKey())
+                    .isEqualTo(expected.getValue().equals("open") ? null : expected.getValue());
+        }
+        var request = StaffOrderViews.CancellationRequest.of("STORE_CAUSED", "Wrong strip packed", PLACED, "mod1",
+                "OUT_FOR_DELIVERY").withNotes(List.of(note));
+        JsonNode json = JSON.valueToTree(requested("OUT_FOR_DELIVERY", request));
+        assertThat(json.get("cancellationRequest").propertyNames()).containsExactly("reason", "note", "at", "actor",
+                "outcome", "notes");
+        assertThat(json.get("cancellationRequest").get("outcome").isNull()).isTrue();
+        assertThat(json.get("cancellationRequest").get("at").asString()).isEqualTo("2026-12-08T04:42:10.123456Z");
+        assertThat(json.get("cancellationRequest").get("notes").get(0).propertyNames())
+                .containsExactly("note", "at", "actor");
+        assertThat(json.get("cancellationRequest").get("notes").get(0).get("note").asString())
+                .isEqualTo("Called dp.rafiq");
+        // The status stays what it was: a request never changes it (LIFE-TRANSIT).
+        assertThat(json.get("status").asString()).isEqualTo("OUT_FOR_DELIVERY");
+        // A deleted actor reads as null; a request with no notes holds an empty list.
+        var former = StaffOrderViews.CancellationRequest.of("STORE_CAUSED", "Note", PLACED, null, "RETURNED");
+        JsonNode returned = JSON.valueToTree(requested("RETURNED", former));
+        assertThat(returned.get("cancellationRequest").get("actor").isNull()).isTrue();
+        assertThat(returned.get("cancellationRequest").get("outcome").asString()).isEqualTo("RETURNED");
+        assertThat(returned.get("cancellationRequest").get("notes").isEmpty()).isTrue();
+    }
+
+    // Ticket 43 U-B5 (D5): a request on an Order that was never dispatched is an invariant breach, never a value.
+    @Test
+    void aRequestOnANeverDispatchedStatusIsAnInvariantBreach() {
+        for (String status : List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY", "CANCELLED")) {
+            assertThatThrownBy(() -> StaffOrderViews.CancellationRequest.of("STORE_CAUSED", "Note", PLACED, null,
+                    status)).as(status).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    // Ticket 43 U-B5 (D16): no text form holds a request note or a coordination note.
+    @Test
+    void noTextFormHoldsARequestNoteOrACoordinationNote() {
+        var note = StaffOrderViews.CoordinationNoteEntry.of("Secret coordination note", CONFIRMED, "mod1");
+        var request = StaffOrderViews.CancellationRequest.of("CUSTOMER_REQUEST", "Secret request note", PLACED, "mod1",
+                "OUT_FOR_DELIVERY").withNotes(List.of(note));
+        var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 9, false, "OUT_FOR_DELIVERY", "COD", PLACED,
+                OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
+                new StaffOrderViews.DeliveryPerson("dp.rafiq", true), null, request);
+        for (String text : List.of(request.toString(), note.toString(), header.toString(),
+                requested("OUT_FOR_DELIVERY", request).toString())) {
+            assertThat(text).doesNotContain("Secret");
+        }
+        assertThat(request.toString()).contains("CUSTOMER_REQUEST");
+    }
+
+    // Ticket 43 U-B5 (D10): withNotes keeps every other Header field.
+    @Test
+    void theHeaderCarriesTheRequestsNotesAndNothingElseChanges() {
+        var request = StaffOrderViews.CancellationRequest.of("CUSTOMER_REQUEST", "Customer called", PLACED, "mod1",
+                "OUT_FOR_DELIVERY");
+        var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 9, false, "OUT_FOR_DELIVERY", "COD", PLACED,
+                OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
+                new StaffOrderViews.DeliveryPerson("dp.rafiq", true), null, request);
+        var note = StaffOrderViews.CoordinationNoteEntry.of("Called", CONFIRMED, null);
+        var withNotes = header.withNotes(List.of(note));
+        assertThat(withNotes.cancellationRequest().notes()).containsExactly(note);
+        assertThat(withNotes).usingRecursiveComparison().ignoringFields("cancellationRequest")
+                .isEqualTo(header);
+        assertThat(header.cancellationRequest().notes()).isEmpty();
+    }
+
+    private static StaffOrderViews.OrderDetail requested(String status, StaffOrderViews.CancellationRequest request) {
+        var header = new StaffOrderViews.Header(ID, "MW-7K3Q-92XD", 9, false, status, "COD", PLACED,
+                OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
+                        new BigDecimal("67.25"), new BigDecimal("67.25")),
+                new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
+                new StaffOrderViews.DeliveryPerson("dp.rafiq", true), null, request);
+        return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), () -> false, null);
+    }
+
     private static StaffOrderViews.OrderDetail detail(List<StaffOrderViews.OrderLine> lines,
                                                       List<StaffOrderViews.HistoryEntry> changes) {
         return detail(lines, changes, List.of(), 1);
@@ -348,7 +436,7 @@ class StaffOrderViewsTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25"), new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1,
-                revision, 1, null, null);
+                revision, 1, null, null, null);
         return StaffOrderViews.detail(header, lines, changes, reviews, List.of(), List.of(), List.of(), List.of(),
                 () -> false, null);
     }
@@ -369,7 +457,7 @@ class StaffOrderViewsTest {
                 OrderHistoryViews.Summary.of(new BigDecimal("50"), BigDecimal.ZERO, new BigDecimal("17.25"),
                         new BigDecimal("67.25"), new BigDecimal("67.25")),
                 new OrderHistoryViews.Delivery("Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka"), 1, 1, 1,
-                new StaffOrderViews.DeliveryPerson("dp.rafiq", true), customer);
+                new StaffOrderViews.DeliveryPerson("dp.rafiq", true), customer, null);
         return StaffOrderViews.detail(header, List.of(line(false)), List.of(), List.of(), List.of(), collections,
                 List.of(), refunds, excessOpened, viewer);
     }

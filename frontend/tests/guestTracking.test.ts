@@ -203,3 +203,13 @@ function fiftyLines<T extends object>(body: T): T {
   const line = { name: 'N'.repeat(160), saleUnit: 'S'.repeat(80), quantity: 99, originalQuantity: 99, unitPrice: '27.00', lineTotal: '2673.00' };
   return { ...body, lines: Array.from({ length: 50 }, () => line) };
 }
+
+describe('guest tracking with a Cancellation Request (Ticket 43 U-F4)', () => {
+  it('reads REQUESTED on an Out for delivery Order and refuses it on a Placed one', async () => {
+    const requested = { ...tracked, status: 'OUT_FOR_DELIVERY', cancellation: 'REQUESTED' };
+    await expect(loadTrackedOrder(options({ '/api/guest-orders/current': () => Response.json(requested) }).options))
+      .resolves.toEqual({ kind: 'found', order: requested });
+    await expect(loadTrackedOrder(options({ '/api/guest-orders/current': () => Response.json({ ...tracked, cancellation: 'REQUESTED' }) }).options))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});

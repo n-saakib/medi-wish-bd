@@ -18,3 +18,5 @@ Ticket 38 U-B7: history entries end with `byCustomer`; a customer `CANCELLED` en
 Ticket 39 (U-B7): the detail keys gain `revision` and `revisions`, the line keys `line`, `originalQuantity` and `originalLineTotal`, the summary `originalTotal`; a revision's keys and redacted text form; a removed line shows quantity 0 and `0.00` beside its original.
 
 Ticket 35 U-B4: the twelve payment keys; `theRefundFiguresTheFloorAndOwnOrderFollowTheOpenRequest`.
+
+Ticket 43 U-B5: the queue item JSON ends `status`, `cancellationRequested`, `review`; the detail keys have `cancellationRequest` between `assignments` and `guestAccess`. New tests pin the request keys and the derived outcome (open, `DELIVERED`, `RETURNED`), the notes, the invariant breach for a never dispatched status, `withNotes`, and that no text form holds a note.

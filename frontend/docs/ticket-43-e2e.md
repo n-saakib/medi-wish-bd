@@ -26,9 +26,9 @@ Helpers: [`cancellationRequestSupport.ts`](tests/browser/cancellationRequestSupp
 - E2E-43-02 records its request through the `requestedOrder` builder (the UI path is covered by E2E-43-01 and 03). The stale **Delivered** press in E2E-43-12 is expected to answer `409` both times (`delivery.changed` then `delivery.alreadyUpdated`).
 - Every spec opens the staff detail through the one exported `openRequestDetail` (`cancellationRequestSupport.ts`, built on `openStaffDetail`, network idle first, with a `cancellationRequest` expectation) instead of `openDispatchDetail`, which cannot take one; widening it later would replace this helper.
 - E2E-43-14 and the demo go slightly beyond the plan: a markup note for both notes, the reason text and a `requestKeysIn` scan of the customer, guest and delivery answers.
-- The U-F7 production contract test `cancellationRequestContract.test.ts` is not written here: it tests the production projections and belongs to the implementation sub-ticket. Only its fixture is.
+- The U-F7 production contract test [`cancellationRequestContract.test.ts`](tests/cancellationRequestContract.test.ts.md) now exists with the implementation (2026-12-14); the e2e commit shipped only its fixture.
 - Single worker: the fingerprints include global table counts, so cases assume no other test writes those tables meanwhile.
-- Existing specs that read the widened helpers (`queueItemKeys`, `staffDetailKeys`, `deliveryItemKeys`, `cancellationOptionsFor`) go red until the backend and frontend land (plan section 12, C18). `fakeApi.ts` and all production modules are untouched.
+- Existing specs that read the widened helpers (`queueItemKeys`, `staffDetailKeys`, `deliveryItemKeys`, `cancellationOptionsFor`) go red until the backend and frontend land (plan section 12, C18). The frontend implementation widened `fakeApi.ts` and the Ticket 41 and 42 contract fixtures (2026-12-14).
 
 ## Expected red until the feature lands
 
@@ -43,3 +43,7 @@ From `frontend/`: `npx tsc --noEmit`, `npx eslint tests --max-warnings 0`, `TEST
 ## Verification
 
 Written test-first on 2026-12-14 (worktree on `7e024fef` plus uncommitted changes). `npx tsc --noEmit` and `npx eslint tests --max-warnings 0` are clean. The seven focused unit files above: 175 tests, 174 pass; the one failure is the copy-key check, expected red (34 missing keys). `npx playwright test --list --grep @t43` lists 30 tests in 6 files. Not run: the Playwright specs and N-43-01 (they need the packaged jar, PostgreSQL and a built frontend, and the feature does not exist yet; environment, not a test failure).
+
+## Frontend implementation (2026-12-14)
+
+The UI builds to these assumptions: the dialogs are native `<dialog>`s with the reason as a radio group (legend "Who asked?", no default); the card is a `section` (class `alert alert-warn request-card` while open, `card card-pad request-card` once an outcome exists) with the `h2` "Cancellation request", a reason line, a note line, the by-line "{time} · {actor}" ("Staff" for a deleted user) and, when notes exist, an `h3` "Coordination" and a `ul` of `li`; the queue chip is a `chip chip-warn` after the status chip; the DeliveryPerson card replaces its chip with `chip chip-warn` and adds a warn alert. Unit results are in the frontend verification of the implementation ticket; the Playwright specs were not run here (they need the backend; environment, not a test failure).

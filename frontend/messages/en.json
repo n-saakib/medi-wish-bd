@@ -774,6 +774,7 @@
       "close": "Close",
       "confirm": "Cancel order",
       "support": "To cancel now, contact Medi Wish support.",
+      "requested": "We’re trying to stop your parcel. We’ll update you with what actually happens.",
       "cancelled": "Order cancelled.",
       "changed": "This order changed. Check it and try again."
     },
@@ -1032,6 +1033,47 @@
       "wentThrough": "Your revision went through.",
       "checkInput": "Check the quantities and note and try again."
     },
+    "chip": {
+      "cancelRequested": "Cancel requested"
+    },
+    "cancellationRequest": {
+      "button": "Record cancellation request",
+      "title": "Record cancellation request",
+      "intro": "This records the request only. The order stays out for delivery until you record what actually happens.",
+      "reasonLegend": "Who asked?",
+      "reason": {
+        "CUSTOMER_REQUEST": "The customer asked to cancel",
+        "STORE_CAUSED": "The store needs to stop it"
+      },
+      "noteLabel": "Request note (required)",
+      "notePlaceholder": "Who asked, when, and why",
+      "noteCount": "{count}/500",
+      "noteInvalid": {
+        "required": "Enter the note.",
+        "tooLong": "Use at most 500 characters.",
+        "control": "Remove the control characters from the note."
+      },
+      "save": "Save request",
+      "back": "Back",
+      "recorded": "Cancellation request recorded.",
+      "wentThrough": "Your request record went through.",
+      "checkInput": "Check the reason and note and try again.",
+      "cardTitle": "Cancellation request",
+      "open": "Then record what actually happened: delivered or returned.",
+      "openFailed": "Then arrange a retry or record the return.",
+      "outcome": {
+        "DELIVERED": "Delivered despite the request.",
+        "RETURNED": "Parcel returned to the store."
+      },
+      "coordinationTitle": "Coordination",
+      "addNote": "Add coordination note",
+      "noteTitle": "Add coordination note",
+      "coordinationNoteLabel": "Coordination note (required)",
+      "coordinationNotePlaceholder": "What you arranged with the delivery person",
+      "saveNote": "Save note",
+      "noteAdded": "Note added.",
+      "noteWentThrough": "Your note went through."
+    },
     "contents": {
       "current": "Current (v{revision})",
       "original": "Original",
@@ -1276,6 +1318,8 @@
       "OUT_FOR_DELIVERY": "Out for delivery"
     },
     "retryChip": "Retry",
+    "cancelRequested": "Cancel requested",
+    "cancelRequestedWarning": "Cancellation requested. Support will call you. Deliver only if they tell you to; otherwise return the parcel.",
     "previousAttempt": "Previous attempt {time}: “{note}”",
     "deliveredButton": "Delivered",
     "failedButton": "Couldn't deliver",

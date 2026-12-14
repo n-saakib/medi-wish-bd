@@ -590,3 +590,16 @@ Customers and guests ask for their collected cash back; Moderator and Admin appr
 - **Notices.** `REFUND_REQUESTED`, `REFUND_APPROVED` (plain amount) and `REFUND_REJECTED` (reason) use the Order-placed channels; subjects hold only the Tracking Number.
 - **Privacy.** Reasons, amounts and customer ids stay out of logs, `toString()` and error bodies. One new `ApiExceptionHandler` mapping (`OwnOrderRefundReviewException` → `ACCESS_DENIED`); no new log statement or error code.
 - **Guest access boundary (Ticket 30 D13, known).** `DELETE /api/guest-orders/current` only clears the browser's cookie; `GuestOrderAccess.verify` is stateless, so a copy of the token stays valid until `exp` (`app.guest-orders.access-lifetime`, default 30 minutes) or a credential regeneration. Under Ticket 35 such a copy can also submit the Order's one refund request (staff-reviewed, idempotent while one is open). Ticket 35 does not change guest access; a shorter lifetime or server-side revocation would be a new decision.
+
+## Ticket 43 cancellation requests after dispatch
+
+A Moderator or Admin records that a customer (or the store) asked to cancel an Order that is already Out for delivery or Failed, coordinates with the delivery person through short notes, and the real outcome is whatever the Order does next. Same classes as Tickets 40 and 41; `CancellationRules` holds the request rules and `DispatchRules.returned` the widened Returned rule.
+
+- **Request (D3, D4).** `POST /api/staff/orders/{orderId}/cancellation-request` (`{"version", "reason": "CUSTOMER_REQUEST" | "STORE_CAUSED", "note"}`), matcher `STAFF_ORDER_CANCELLATION_REQUEST`. Lock, read whether a request exists, check Out or Failed at the version with no request (else `409`), insert one row at `version + 1`, `bumpVersion`, answer the staff detail. It changes no status, money, line, review or assignment and writes no outbox row, so the customer gets no notice and the assignee's Delivered and failed commands are unchanged (AC4).
+- **Coordination notes (D19).** `POST .../cancellation-request/notes` (`{"version", "note"}`), matcher `STAFF_ORDER_CANCELLATION_NOTE`: only while a request exists and the Order is still Out or Failed, at most 20 notes, each one insert and a version bump.
+- **Outcome derived (D5).** There is no outcome column: `cancellationRequest.outcome` is `null` while Out or Failed, `DELIVERED` or `RETURNED` once the Order reaches that status (`CancellationRules.requestOutcome`).
+- **Returned from Out (D7).** Staff `POST .../returned` now also accepts an Out Order, only when a request exists (the request is read only for an Out Order); the status change is written from `OUT_FOR_DELIVERY`, with the same single `ORDER_RETURNED` outbox row. Collection and refund are untouched (release 1 is COD only).
+- **Views (D9, D10).** The customer and guest `cancellation` option is `REQUESTED` for Out and Failed Orders with a request (replacing `SUPPORT`), with no reason, note or actor. The delivery item gains `cancellationRequested` (Out only). The staff queue item gains `cancellationRequested`; the staff detail gains `cancellationRequest {reason, note, at, actor, outcome, notes}`.
+- **Privacy (D16).** Notes appear to staff only, never in customer views, logs, `toString()` or errors.
+
+No new log statement, error code, message key or `ApiExceptionHandler` mapping.

@@ -37,7 +37,10 @@ import java.util.UUID;
  * from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket 42
  * adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
  * themselves belong to {@link CodCollectionRepository}. Ticket 35 adds the refund review lock and the Refunds filter;
- * {@code refund_requests} rows belong to {@link RefundRequestRepository}.
+ * {@code refund_requests} rows belong to {@link RefundRequestRepository}. Ticket 43 reads and inserts
+ * {@code cancellation_requests} and {@code cancellation_request_notes} (insert-only; the detail joins the request and
+ * the notes read adds one statement only for an Order with a request, the queue page one {@code EXISTS}); the transition
+ * {@code OUT_FOR_DELIVERY -> RETURNED} is the only status write it adds.
  */
 @Repository
 class StaffOrderRepository {
@@ -87,6 +90,8 @@ class StaffOrderRepository {
      */
     private static final String PAGE = """
             SELECT o.id, o.tracking_number, o.placed_at, o.customer_user_id IS NULL, o.status,
+                o.status IN ('OUT_FOR_DELIVERY', 'FAILED_DELIVERY')
+                    AND EXISTS (SELECT 1 FROM cancellation_requests cr WHERE cr.order_id = o.id),
                 EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'),
                 EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED'
@@ -97,16 +102,20 @@ class StaffOrderRepository {
     /**
      * Ticket 40 adds the assignee's username, role and account state (one role per User, S6); Ticket 39 reads the
      * current totals ({@link RevisionSql}), the placed total and the revision number; Ticket 35 the customer's user id,
-     * only for {@code ownOrder} (A7).
+     * only for {@code ownOrder} (A7); Ticket 43 the Order's Cancellation Request (reason, note, time and the actor's
+     * username) when there is one.
      */
     private static final String HEADER = """
             SELECT o.id, o.tracking_number, o.version, o.customer_user_id IS NULL, o.status, o.payment_method,
                 o.placed_at, %1$s, %2$s, o.delivery_fee, %3$s, o.original_total, o.recipient_name, o.mobile,
                 o.address_line, o.city, o.guest_credential_version, o.contents_revision, d.username, dr.role,
-                d.account_state, o.revision_number, o.customer_user_id
+                d.account_state, o.revision_number, o.customer_user_id, cr.reason, cr.note, cr.requested_at,
+                cu.username
             FROM orders o
             LEFT JOIN users d ON d.id = o.delivery_person_user_id
             LEFT JOIN user_roles dr ON dr.user_id = d.id
+            LEFT JOIN cancellation_requests cr ON cr.order_id = o.id
+            LEFT JOIN users cu ON cu.id = cr.actor_user_id
             %4$s
             WHERE o.id = :id
             """.formatted(RevisionSql.ITEMS, RevisionSql.SAVING, RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
@@ -143,6 +152,20 @@ class StaffOrderRepository {
     /** Ticket 42 D9, Ticket 39: the payable total, read after the collection lock. */
     private static final String PAYABLE = "SELECT " + RevisionSql.PAYABLE + " FROM orders o "
             + RevisionSql.REVISION_JOIN + " WHERE o.id = :id";
+    /** Ticket 43 D19: the coordination notes oldest first, by the unique {@code (order_id, order_version)}. */
+    private static final String CANCELLATION_NOTES = """
+            SELECT n.note, n.noted_at, u.username FROM cancellation_request_notes n
+            LEFT JOIN users u ON u.id = n.actor_user_id
+            WHERE n.order_id = :id ORDER BY n.order_version
+            """;
+    /** Ticket 43 D3: whether a request exists; read after the lock, in its own statement. */
+    private static final String CANCELLATION_REQUESTED =
+            "SELECT EXISTS (SELECT 1 FROM cancellation_requests WHERE order_id = :id)";
+    /** Ticket 43 D19: whether a request exists and how many notes it holds, in one statement after the lock. */
+    private static final String CANCELLATION_NOTE_STATE = """
+            SELECT EXISTS (SELECT 1 FROM cancellation_requests WHERE order_id = :id),
+                (SELECT count(*) FROM cancellation_request_notes WHERE order_id = :id)
+            """;
     private static final String HISTORY = """
             SELECT c.to_status, c.occurred_at, u.username, c.note, c.by_customer FROM order_status_changes c
             LEFT JOIN users u ON u.id = c.actor_user_id
@@ -238,6 +261,16 @@ class StaffOrderRepository {
             + "revision_number, line_number, previous_quantity, quantity, line_total) VALUES ";
     private static final String REVISION_LINE_VALUES = "(:orderId, :number, :line%1$d, :previous%1$d, :quantity%1$d, "
             + ":total%1$d)";
+    private static final String INSERT_CANCELLATION_REQUEST = """
+            INSERT INTO cancellation_requests (id, order_id, reason, note, order_version, actor_user_id, requested_at,
+                request_id)
+            VALUES (:id, :orderId, :reason, :note, :version, :actor, :at, CAST(:requestId AS varchar))
+            """;
+    private static final String INSERT_CANCELLATION_NOTE = """
+            INSERT INTO cancellation_request_notes (id, order_id, note, order_version, actor_user_id, noted_at,
+                request_id)
+            VALUES (:id, :orderId, :note, :version, :actor, :at, CAST(:requestId AS varchar))
+            """;
     private static final String INSERT_REVIEW = """
             INSERT INTO order_reviews (id, order_id, decision, contents_revision, order_version, reason, actor_user_id,
                 occurred_at, request_id)
@@ -281,6 +314,9 @@ class StaffOrderRepository {
             return "RevisionInputs[lines=" + lines.size() + "]";
         }
     }
+
+    /** Ticket 43 D19: whether the Order has a Cancellation Request and how many coordination notes it holds. */
+    record NoteState(boolean requestExists, int notes) {}
 
     /**
      * Ticket 35 D18: the collection lock and the Order's customer ({@code null} for a guest Order). The text form holds
@@ -328,8 +364,8 @@ class StaffOrderRepository {
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.QueueItem.of((UUID) row[0],
                 (String) row[1], instant(row[2]), (Boolean) row[3], (String) row[4],
-                ReviewState.of((Boolean) row[5], (Boolean) row[6], (Boolean) row[7]), (String) row[8],
-                (BigDecimal) row[9])).toList();
+                (Boolean) row[5], ReviewState.of((Boolean) row[6], (Boolean) row[7], (Boolean) row[8]),
+                (String) row[9], (BigDecimal) row[10])).toList();
     }
 
     private static String filter(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
@@ -358,7 +394,9 @@ class StaffOrderRepository {
                         (BigDecimal) row[10], (BigDecimal) row[11]),
                 new OrderHistoryViews.Delivery((String) row[12], (String) row[13], (String) row[14],
                         (String) row[15]), ((Number) row[16]).intValue(), ((Number) row[17]).intValue(),
-                ((Number) row[21]).intValue(), deliveryPerson, (UUID) row[22]));
+                ((Number) row[21]).intValue(), deliveryPerson, (UUID) row[22], row[23] == null ? null
+                : StaffOrderViews.CancellationRequest.of((String) row[23], (String) row[24], instant(row[25]),
+                (String) row[26], (String) row[4])));
     }
 
     /** The lines in placement order, with their current and accepted quantity and total (Ticket 39). */
@@ -396,6 +434,26 @@ class StaffOrderRepository {
         List<?> rows = entities.createNativeQuery(HISTORY).setParameter("id", orderId).getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.HistoryEntry.of((String) row[0],
                 instant(row[1]), (String) row[2], (String) row[3], (Boolean) row[4])).toList();
+    }
+
+    /** Ticket 43 D19: the coordination notes oldest first, with the actor's username ({@code null} once deleted). */
+    List<StaffOrderViews.CoordinationNoteEntry> cancellationNotes(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(CANCELLATION_NOTES).setParameter("id", orderId).getResultList();
+        return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.CoordinationNoteEntry.of(
+                (String) row[0], instant(row[1]), (String) row[2])).toList();
+    }
+
+    /** Ticket 43 D3, D7: whether the Order has a Cancellation Request, read after the Order lock. */
+    boolean cancellationRequested(UUID orderId) {
+        return (Boolean) entities.createNativeQuery(CANCELLATION_REQUESTED).setParameter("id", orderId)
+                .getSingleResult();
+    }
+
+    /** Ticket 43 D19: the request's existence and note count, read after the Order lock. */
+    NoteState cancellationNoteState(UUID orderId) {
+        Object[] row = (Object[]) entities.createNativeQuery(CANCELLATION_NOTE_STATE).setParameter("id", orderId)
+                .getSingleResult();
+        return new NoteState((Boolean) row[0], ((Number) row[1]).intValue());
     }
 
     /** The recorded review decisions oldest first, with the actor's username ({@code null} once deleted). */
@@ -503,7 +561,8 @@ class StaffOrderRepository {
     }
 
     /**
-     * Ticket 37 approval, Ticket 42 collection record and void and every Ticket 35 refund state change (D4):
+     * Ticket 37 approval, Ticket 42 collection record and void, every Ticket 35 refund state change (D4) and Ticket 43's
+     * Cancellation Request and coordination note:
      * staff-visible content, so each bumps the version without a transition.
      */
     void bumpVersion(UUID orderId) {
@@ -552,7 +611,10 @@ class StaffOrderRepository {
         assign(MARK_RETRY, orderId, deliveryPersonId);
     }
 
-    /** Ticket 41: {@code FAILED_DELIVERY -> RETURNED}. */
+    /**
+     * Ticket 41: {@code FAILED_DELIVERY -> RETURNED}; Ticket 43 D7: or {@code OUT_FOR_DELIVERY -> RETURNED} for an Order
+     * with a Cancellation Request.
+     */
     void markReturned(UUID orderId) {
         update(MARK_RETURNED, orderId);
     }
@@ -597,6 +659,38 @@ class StaffOrderRepository {
                 .setParameter("requestId", requestId)
                 .setParameter("note", note)
                 .setParameter("byCustomer", byCustomer)
+                .executeUpdate();
+    }
+
+    /**
+     * Ticket 43 D4: the Order's one Cancellation Request; {@code version} is the Order's version after the request and
+     * {@code note} the stripped request note. No status, money or line is written.
+     */
+    void insertCancellationRequest(UUID id, UUID orderId, CancellationRules.Reason reason, String note, long version,
+                                   UUID actor, Instant at, String requestId) {
+        entities.createNativeQuery(INSERT_CANCELLATION_REQUEST)
+                .setParameter("id", id)
+                .setParameter("orderId", orderId)
+                .setParameter("reason", reason.name())
+                .setParameter("note", note)
+                .setParameter("version", version)
+                .setParameter("actor", actor)
+                .setParameter("at", at)
+                .setParameter("requestId", requestId)
+                .executeUpdate();
+    }
+
+    /** Ticket 43 D19: one coordination note; {@code version} is the Order's version after the note. */
+    void insertCancellationNote(UUID id, UUID orderId, String note, long version, UUID actor, Instant at,
+                                String requestId) {
+        entities.createNativeQuery(INSERT_CANCELLATION_NOTE)
+                .setParameter("id", id)
+                .setParameter("orderId", orderId)
+                .setParameter("note", note)
+                .setParameter("version", version)
+                .setParameter("actor", actor)
+                .setParameter("at", at)
+                .setParameter("requestId", requestId)
                 .executeUpdate();
     }
 

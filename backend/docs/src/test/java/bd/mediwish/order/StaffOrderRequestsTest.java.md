@@ -18,3 +18,5 @@ Ticket 38 U-B2: `cancel` body `{version, reason}` with the reason edge cases (em
 Ticket 39 (U-B4): the revise body is exactly `version`, `changes` and `note`; every bad shape (extra, missing or mistyped keys, 0 or 51 changes, line outside 1 to 50, quantity outside 0 to 98 or not an integer, a repeated line, a bad note) is refused; the text forms hold the version only.
 
 Ticket 35 U-B2: the `refund` key takes only `PENDING` and no other filter; the review body is exact per outcome with a required stripped reason.
+
+Ticket 43 U-B3: `requestCancellation` (exact keys, the two reason codes, the shared note rule, version edges, a redacted text form) and `coordinationNote` (exact keys, note rule, version edges, redacted text form).

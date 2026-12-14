@@ -13,3 +13,7 @@ The staff detail example carries the widened payment (`payable` `316.00`, `colle
 ## Ticket 35
 
 The expected staff `payment` carries the six refund keys (nothing completed, open or requested).
+
+## Ticket 43
+
+The key-order pin now ends with `previousAttempt`, then `cancellationRequested`; the fixture items carry the flag.

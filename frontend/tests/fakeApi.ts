@@ -350,6 +350,10 @@ export function staffOrderBody(index: number) {
     reviews: [] as { decision: string; contentsRevision: number; at: string; actor: string | null; reason: string | null }[],
     deliveryPerson: null as { username: string; eligible: boolean } | null,
     assignments: [] as { deliveryPerson: string | null; at: string; actor: string | null }[],
+    cancellationRequest: null as {
+      reason: 'CUSTOMER_REQUEST' | 'STORE_CAUSED'; note: string; at: string; actor: string | null;
+      outcome: 'DELIVERED' | 'RETURNED' | null; notes: { note: string; at: string; actor: string | null }[];
+    } | null,
   };
 }
 
@@ -362,12 +366,12 @@ export function deliveryOrderBody(index: number) {
   return {
     id, trackingNumber, version: 2, status: 'READY_FOR_DELIVERY', pickupAllowed: true, ...delivery,
     lines: [{ name: 'Napa Extra 500', saleUnit: 'Strip of 10 tablets', quantity: 2 }], cashToCollect: '71.25',
-    previousAttempt: null as { at: string; note: string } | null,
+    previousAttempt: null as { at: string; note: string } | null, cancellationRequested: false,
   };
 }
 
 /** The queue item the staff list shows for `order`. */
 export function staffOrderItem(order: ReturnType<typeof staffOrderBody>) {
   const { id, trackingNumber, placedAt, orderType, status, review, summary } = order;
-  return { id, trackingNumber, placedAt, orderType, status, review, paymentMethod: 'COD', total: summary.total };
+  return { id, trackingNumber, placedAt, orderType, status, review, cancellationRequested: false, paymentMethod: 'COD', total: summary.total };
 }

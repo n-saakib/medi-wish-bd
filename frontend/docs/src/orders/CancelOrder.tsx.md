@@ -13,3 +13,7 @@ Ticket 38 (plan section 10.2): the cancel control shared by the account Order de
 ## Verification
 
 [`tests/CancelOrder.test.tsx`](../../tests/CancelOrder.test.tsx.md).
+
+## Ticket 43
+
+Plan section 10.3 (C15). With the option `REQUESTED` the header `action` is null (no Cancel button and no support line) and `notices` shows one information alert, "We're trying to stop your parcel. We'll update you with what actually happens.", below the header row, for both the account details and the guest view. Verified by [`CancelOrder.test.tsx`](../../tests/CancelOrder.test.tsx.md) (U-F4).

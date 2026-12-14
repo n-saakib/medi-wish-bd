@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  deliveryStatuses, loadDeliveryOrders, pickUpDeliveryOrder, projectDeliveryOrder, projectDeliveryOrderPage,
+  deliveryStatuses, loadDeliveryOrders, pickUpDeliveryOrder, projectDeliveryOrder, projectDeliveryOrderPage, projectOutcomeAnswer,
   recordDelivered, recordFailedAttempt,
 } from '../src/lib/deliveryOrders';
 import { apiErrorResponse, apiRoutes, deliveryOrderBody } from './fakeApi';
@@ -41,7 +41,7 @@ describe('Delivery list client (Ticket 40 U-F1)', () => {
     const client = session({ [listPath]: () => Response.json(page([item, { ...item, id: out.id, pickupAllowed: false }])) });
     const loaded = await loadDeliveryOrders(client, 'READY_FOR_DELIVERY', 0);
     expect(loaded.items).toEqual([item, { ...item, id: out.id, pickupAllowed: false }]);
-    expect(Object.keys(loaded.items[0]).sort()).toEqual(['addressLine', 'cashToCollect', 'city', 'id', 'lines', 'mobile',
+    expect(Object.keys(loaded.items[0]).sort()).toEqual(['addressLine', 'cancellationRequested', 'cashToCollect', 'city', 'id', 'lines', 'mobile',
       'pickupAllowed', 'previousAttempt', 'recipientName', 'status', 'trackingNumber', 'version']);
   });
 
@@ -164,4 +164,35 @@ describe('Outcome clients (Ticket 41 U-F3)', () => {
       await expect(recordDelivered(client, out.id, 3)).rejects.toEqual(new ApiError(code, status));
       await expect(recordFailedAttempt(client, out.id, 3, 'x')).rejects.toEqual(new ApiError(code, status));
     });
+});
+
+describe('Cancellation requested flag (Ticket 43 U-F5)', () => {
+  const requested = { ...out, cancellationRequested: true };
+
+  it('reads the flag true on an Out for delivery item and false otherwise', () => {
+    expect(projectDeliveryOrder(requested)?.cancellationRequested).toBe(true);
+    expect(projectDeliveryOrder(out)?.cancellationRequested).toBe(false);
+    expect(projectDeliveryOrder(item)?.cancellationRequested).toBe(false);
+  });
+
+  it.each([
+    ['a missing flag', without(out, 'cancellationRequested')],
+    ['a non-boolean flag', { ...out, cancellationRequested: 'true' }],
+    ['a flag on a Ready item', { ...item, cancellationRequested: true }],
+    ['a flag on a Failed item', { ...out, status: 'FAILED_DELIVERY', cancellationRequested: true }],
+  ])('refuses an item with %s', (_, body) => {
+    expect(projectDeliveryOrder(body)).toBeUndefined();
+  });
+
+  it('accepts the Delivered and Failed answers on a requested Order with the flag false, and refuses it true', () => {
+    expect(projectOutcomeAnswer({ ...out, status: 'DELIVERED', version: 4 }, 'DELIVERED', 3)?.cancellationRequested).toBe(false);
+    expect(projectOutcomeAnswer({ ...out, status: 'FAILED_DELIVERY', version: 4, previousAttempt: { at: '2026-12-09T08:00:00Z', note: 'No answer' } },
+      'FAILED_DELIVERY', 3)?.cancellationRequested).toBe(false);
+    expect(projectOutcomeAnswer({ ...out, status: 'DELIVERED', version: 4, cancellationRequested: true }, 'DELIVERED', 3)).toBeUndefined();
+  });
+
+  it('carries the key, false, in the pickup answer', async () => {
+    const client = session({ [pickupPath]: () => Response.json({ ...out, id: item.id, version: 3 }) });
+    expect((await pickUpDeliveryOrder(client, item.id, 2)).cancellationRequested).toBe(false);
+  });
 });

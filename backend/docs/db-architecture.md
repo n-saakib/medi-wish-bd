@@ -586,3 +586,12 @@ Changeset `039-order-revisions` (appended last, after `035-refund-requests`) rec
 - `ck_outbox_events_type` admits `ORDER_REVISED` beside Ticket 35's three `REFUND_*` types (twelve in all); `uk_outbox_events_order` is recreated as a partial index excluding `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED`, the three `REFUND_*` types and `ORDER_REVISED`, so every revision may write its own notice and the refund `uk_outbox_events_refund` index is untouched.
 - Refund arithmetic after a revision: the collection excess and a refund's cap are measured against the revised payable (`COALESCE(order_revisions.total, orders.original_total)`), not `original_total`; Ticket 35's backfill of excess requests ran before any revision existed, so it is unaffected.
 - Lock order: the revision takes the Order row `FOR UPDATE` first, then reads the inputs in a later statement; the delivery lock and the collection lock take the same row.
+
+## Ticket 43 cancellation requests
+
+Changeset `043-cancellation-requests` (appended last, after `039-order-revisions`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New table `cancellation_requests`: one row per Order (`uk_cancellation_requests_order`), `reason` in (`CUSTOMER_REQUEST`, `STORE_CAUSED`), non-blank `note` up to 500, `order_version > 0` (the version the request produced), actor `ON DELETE SET NULL`, `requested_at`, `request_id`. Insert-only.
+- New table `cancellation_request_notes`: FK to the request by `order_id`, unique `(order_id, order_version)`, non-blank `note` up to 500, `noted_at`, actor `ON DELETE SET NULL`, `request_id`. The cap of 20 notes is an application rule.
+- `ck_order_status_changes_transition` is widened with `OUT_FOR_DELIVERY` to `DELIVERED`, `FAILED_DELIVERY` and `RETURNED`; no other check, `orders` or `outbox_events` change. Rollback is a forward fix.
+- The request outcome is derived from `orders.status`; the application guarantees a request is only inserted while the Order is Out or Failed, under the Order row lock.

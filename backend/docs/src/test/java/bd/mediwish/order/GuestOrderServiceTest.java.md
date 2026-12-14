@@ -11,3 +11,5 @@ Ticket 39: builders take the original quantity and the original total.
 Ticket 35 U-B4: `current` attaches the payment (active collection and latest request, read once and only for a granted Order); the record components end with `payment`.
 
 Merge with Ticket 38 (2026-12-13): the service is built with both tickets' dependencies, and the expected views carry `cancellation` and `payment`.
+
+Ticket 43 U-B5: `guestDetail` stubs return `Found`; a new test shows the guest view's `REQUESTED` and `SUPPORT` for Out and Failed, and `NONE` for Delivered and Returned.

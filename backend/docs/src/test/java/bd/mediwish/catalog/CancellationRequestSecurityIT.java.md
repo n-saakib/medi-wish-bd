@@ -11,3 +11,5 @@ Ticket 43 IT-43-07 (K12, `@cross-03-43`, `@cross-08-43`; tags `integration`, `se
 - Padded body past 16 KiB `400`, `text/plain` and form media `415`, trailing slash `403`, encoded path forms (`%2F`, `..`, `%00`, trailing `%2F`) `400`, on both routes.
 - Markup in a request or note is stored and returned literally to staff only; customer, guest and delivery answers (before and after the assignee records Delivered) carry none of the `NON_STAFF_FORBIDDEN_KEYS`, the notes, request ids, actor usernames or reason code, and the customer and guest option reads `REQUESTED`.
 - The captured log has the `HTTP response status=` line but no note, Tracking Number, guest password, contact, recipient delivery block, line name, cookie, token or Admin id.
+
+Fix on implementation (2026-12-14): the shared read check listed the delivery page without its required `status` filter (`400`, Ticket 40 contract 4.5); it now lists `READY_FOR_DELIVERY` and `OUT_FOR_DELIVERY`.

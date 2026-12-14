@@ -20,3 +20,5 @@ Ticket 38: the staff detail contract string carries `byCustomer` on each history
 Ticket 39 (U-B8): the whole-body detail pin carries `revision`, `revisions`, the new line keys and `originalTotal`; the revise command answers the detail with `no-store`, passes the parsed body and the actor, refuses bad bodies and a non-JSON type before the service, and maps stale, missing and invalid outcomes to `409`, `404` and `400` without echoing the note.
 
 Ticket 35 U-B6: the payment JSON has the twelve keys; the Refunds queue and the review answer the detail; review refusals are bounded and the own-Order `403` equals the wrong-role body apart from the request id.
+
+Ticket 43 U-B6: the queue item and detail contracts carry `cancellationRequested` and `cancellationRequest`; the two new routes answer the detail, pass the parsed body and actor, refuse bad bodies (`400`) and media types (`415`) before the service, and answer `409` and `404` without echoing a note.

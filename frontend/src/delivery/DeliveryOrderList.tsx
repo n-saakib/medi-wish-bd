@@ -271,10 +271,12 @@ function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency
       <span className="mono strong">{item.trackingNumber}</span>
       <span className="row">
         {item.previousAttempt && <span className="chip chip-danger">{t('retryChip')}</span>}
-        <span className="chip chip-brand">{t(`status.${item.status}`)}</span>
+        {item.cancellationRequested ? <span className="chip chip-warn">{t('cancelRequested')}</span>
+          : <span className="chip chip-brand">{t(`status.${item.status}`)}</span>}
       </span>
     </div>
     <div className="card-body stack-s">
+      {item.cancellationRequested && <Alert tone="warn">{t('cancelRequestedWarning')}</Alert>}
       {item.previousAttempt && <p className="muted small mb-0 review-reason">{t('previousAttempt', {
         time: formatDateTime(item.previousAttempt.at), note: item.previousAttempt.note,
       })}</p>}
@@ -301,7 +303,8 @@ function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency
         : <p className="muted mb-0">{t('notReady')}</p>}
     </div>}
     {item.status === 'OUT_FOR_DELIVERY' && <div className="card-foot row">
-      <button id={buttonId('delivered', item.id)} type="button" className="btn btn-primary"
+      <button id={buttonId('delivered', item.id)} type="button"
+        className={item.cancellationRequested ? 'btn btn-secondary' : 'btn btn-primary'}
         onClick={() => onAct('delivered')}><Icon name="check" />{t('deliveredButton')}</button>
       <button id={buttonId('failed', item.id)} type="button" className="btn btn-danger-outline"
         onClick={() => onAct('failed')}>{t('failedButton')}</button>

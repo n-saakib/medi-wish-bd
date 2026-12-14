@@ -37,3 +37,7 @@ Revised contents: a reduced and a removed line with `originalQuantity`, `summary
 ## Ticket 35
 
 The customer `payment` (A6): an unpaid Order, a paid one that may ask, every request state, both `paid: null` shapes, the earlier rejection reason, about twenty refusals (an approved amount of zero included) applied to both the account detail and the tracked Order, the key orders, and `requestRefund` (exact body, the 64 KiB answer bound: a valid 50-line answer over 16 KiB accepted (each line carries `originalQuantity`, Ticket 39) and the same answer padded past 64 KiB refused, no retry on a refusal, another Order's id refused).
+
+## Ticket 43
+
+U-F4: `REQUESTED` is accepted only with Out or Failed (detail and tracking), and refused before dispatch and once finished; no reason or note key.

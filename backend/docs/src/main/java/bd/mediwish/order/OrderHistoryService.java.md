@@ -14,3 +14,5 @@ Ticket 38: `detail` fills `cancellation` from `StoreSettingsService.cancellation
 Ticket 35: the constructor takes `CustomerPayments`; `detail` attaches the customer `payment` after the lines (two more statements; a missing Order skips them).
 
 Merge with Ticket 38 (2026-12-13): the constructor takes Ticket 38's settings and cancellation and Ticket 35's `CustomerPayments`; `complete` adds the lines, the `cancellation` option and then the `payment`, for `detail` and `cancel` alike.
+
+Ticket 43 (D9): `complete` takes the repository's `Found` and calls `CancellationRules.option(status, cutoff, found.requested())`, so an Out or Failed Order with an open request shows `cancellation = "REQUESTED"` instead of `SUPPORT`; every other status ignores the flag. The request reason, note and actor are never part of the customer or guest view.

@@ -272,3 +272,32 @@ describe('Cancel an Order from the guest view (Ticket 38 U-F4)', () => {
     expect(requiredElement(view, '.chip').textContent).toBe('Out for delivery');
   });
 });
+
+describe('Cancellation requested (Ticket 43 U-F4)', () => {
+  const message = 'We’re trying to stop your parcel. We’ll update you with what actually happens.';
+  const requested = { ...placed, status: 'OUT_FOR_DELIVERY', cancellation: 'REQUESTED' };
+
+  it('replaces the support line in the account details with one information alert below the header', async () => {
+    const { view } = await mount(() => Response.json({}), requested);
+    expect([...view.querySelectorAll('button')]).toHaveLength(0);
+    expect(view.textContent).not.toContain('To cancel now, contact Medi Wish support.');
+    expect(requiredElement(view, '.row-between').querySelectorAll(':scope > .row')).toHaveLength(0);
+    const alerts = [...view.querySelectorAll('.alert')].filter((alert) => alert.textContent === message);
+    expect(alerts).toHaveLength(1);
+    expect(requiredElement(view, '.row-between').contains(alerts[0])).toBe(false);
+    expect(view.textContent).not.toMatch(/reason|CUSTOMER_REQUEST|STORE_CAUSED/i);
+  });
+
+  it('shows the same alert in the guest view and leaves SUPPORT with its line', async () => {
+    const guest = Object.fromEntries(Object.entries(requested).filter(([key]) => key !== 'id'));
+    vi.stubGlobal('fetch', apiRoutes({ '/api/guest-orders/current': () => Response.json(guest) }).fetch);
+    const view = await renderWithSession(createElement(TrackedOrderView));
+    await settle();
+    expect(view.textContent).toContain(message);
+    expect(view.textContent).not.toContain('To cancel now, contact Medi Wish support.');
+    expect([...view.querySelectorAll('button')].map((candidate) => candidate.textContent)).not.toContain('Cancel order');
+    const support = await mount(() => Response.json({}), { ...requested, cancellation: 'SUPPORT' });
+    expect(support.view.textContent).toContain('To cancel now, contact Medi Wish support.');
+    expect(support.view.textContent).not.toContain(message);
+  });
+});

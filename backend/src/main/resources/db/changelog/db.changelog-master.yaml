@@ -1394,3 +1394,44 @@ databaseChangeLog:
               CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events (order_id, event_type)
                 WHERE event_type NOT IN ('ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERY_FAILED', 'REFUND_REQUESTED',
                   'REFUND_APPROVED', 'REFUND_REJECTED', 'ORDER_REVISED');
+  - changeSet:
+      id: 043-cancellation-requests
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE cancellation_requests (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                reason VARCHAR(24) NOT NULL,
+                note VARCHAR(500) NOT NULL,
+                order_version BIGINT NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                requested_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                CONSTRAINT uk_cancellation_requests_order UNIQUE (order_id),
+                CONSTRAINT ck_cancellation_requests_reason CHECK (reason IN ('CUSTOMER_REQUEST', 'STORE_CAUSED')),
+                CONSTRAINT ck_cancellation_requests_note CHECK (btrim(note) <> ''),
+                CONSTRAINT ck_cancellation_requests_version CHECK (order_version > 0)
+              );
+              CREATE TABLE cancellation_request_notes (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES cancellation_requests(order_id),
+                note VARCHAR(500) NOT NULL,
+                order_version BIGINT NOT NULL,
+                actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                noted_at TIMESTAMPTZ NOT NULL,
+                request_id VARCHAR(64),
+                CONSTRAINT uk_cancellation_request_notes_version UNIQUE (order_id, order_version),
+                CONSTRAINT ck_cancellation_request_notes_note CHECK (btrim(note) <> ''),
+                CONSTRAINT ck_cancellation_request_notes_version CHECK (order_version > 0)
+              );
+              ALTER TABLE order_status_changes DROP CONSTRAINT ck_order_status_changes_transition;
+              ALTER TABLE order_status_changes ADD CONSTRAINT ck_order_status_changes_transition CHECK (
+                (from_status = 'PLACED' AND to_status = 'CONFIRMED')
+                OR (from_status IN ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY') AND to_status = 'CANCELLED')
+                OR (from_status = 'CONFIRMED' AND to_status = 'READY_FOR_DELIVERY')
+                OR (from_status = 'READY_FOR_DELIVERY' AND to_status = 'OUT_FOR_DELIVERY')
+                OR (from_status = 'OUT_FOR_DELIVERY' AND to_status IN ('DELIVERED', 'FAILED_DELIVERY', 'RETURNED'))
+                OR (from_status = 'FAILED_DELIVERY' AND to_status IN ('OUT_FOR_DELIVERY', 'RETURNED')));

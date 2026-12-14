@@ -32,3 +32,5 @@ Ticket 39: the exact detail keys gain `revision` and `revisions`, the line keys 
 Ticket 35 (W21, test-first): the detail key check and `notCollected(total)` cover the twelve A7 payment keys (`refunded`, `openRefund` and `refundable` `"0.00"`, `minApproval` null, `ownOrder` false, `refunds` empty for staff who did not place the Order); `notCollected` is a `LinkedHashMap`. Until the Ticket 35 implementation lands, this IT and every IT that reuses `StaffOrderIT.detail` fail at that check.
 
 Ticket 43 (test-first): the staff detail pin has `cancellationRequest` before `guestAccess` (a `null` or the exact request object), and the queue item pin has nine keys with the Boolean `cancellationRequested` directly after `status`.
+
+Ticket 43 (implementation): `stored(...)` also selects `cancellationRequested` (Out or Failed with a request row), so the stored queue item equals the answer.

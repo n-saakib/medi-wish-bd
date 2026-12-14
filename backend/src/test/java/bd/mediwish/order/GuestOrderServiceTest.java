@@ -102,7 +102,7 @@ class GuestOrderServiceTest {
         var detail = detail();
         var lines = List.of(OrderHistoryViews.OrderLine.of("Napa 500 mg", "Strip of 10", 2, 2,
                 new java.math.BigDecimal("12.00"), new java.math.BigDecimal("24.00")));
-        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail));
+        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail, false)));
         when(orders.guestDetail(id, 1)).thenReturn(Optional.empty());
         when(orders.lines(id)).thenReturn(lines);
         when(collections.active(id)).thenReturn(new java.math.BigDecimal("41.25"));
@@ -143,11 +143,29 @@ class GuestOrderServiceTest {
     // Ticket 38 U-B4
     @Test
     void theViewsCancellationFollowsTheCurrentCutoff() {
-        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail("CONFIRMED")));
+        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail("CONFIRMED"), false)));
         when(orders.lines(id)).thenReturn(List.of());
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY, Cutoff.CONFIRMED);
         assertThat(service.current(access.issue(id, 2)).cancellation()).isEqualTo("SELF_SERVICE");
         assertThat(service.current(access.issue(id, 2)).cancellation()).isEqualTo("SUPPORT");
+    }
+
+    // Ticket 43 U-B5 (D9): the guest view shows REQUESTED while Out or Failed with a request, and no request detail.
+    @Test
+    void anOpenCancellationRequestShowsRequestedOnlyAfterDispatch() {
+        when(orders.lines(id)).thenReturn(List.of());
+        when(settings.cancellationCutoff()).thenReturn(Cutoff.CONFIRMED);
+        for (var status : List.of("OUT_FOR_DELIVERY", "FAILED_DELIVERY")) {
+            when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail(status), true)));
+            assertThat(service.current(access.issue(id, 2)).cancellation()).as(status).isEqualTo("REQUESTED");
+            when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail(status), false)));
+            assertThat(service.current(access.issue(id, 2)).cancellation()).as(status + " without a request")
+                    .isEqualTo("SUPPORT");
+        }
+        for (var status : List.of("DELIVERED", "RETURNED")) {
+            when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail(status), true)));
+            assertThat(service.current(access.issue(id, 2)).cancellation()).as(status).isEqualTo("NONE");
+        }
     }
 
     // Ticket 38 U-B4
@@ -155,7 +173,7 @@ class GuestOrderServiceTest {
     void aGuestCancellationLocksByGrantThenReadsTheCutoffAndWritesOneCustomerCancellation() {
         when(orders.lockGuest(id, 2)).thenReturn(Optional.of(new OrderHistoryViews.Locked("CONFIRMED", 6)));
         when(settings.cutoffForCancel()).thenReturn(Cutoff.READY_FOR_DELIVERY);
-        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(detail("CANCELLED")));
+        when(orders.guestDetail(id, 2)).thenReturn(Optional.of(found(detail("CANCELLED"), false)));
         when(orders.lines(id)).thenReturn(List.of());
 
         var tracked = service.cancel(access.issue(id, 2));
@@ -193,6 +211,10 @@ class GuestOrderServiceTest {
         verify(orders, times(1)).lockGuest(any(), anyInt());
         verify(settings, never()).cutoffForCancel();
         verifyNoInteractions(writes);
+    }
+
+    private static OrderHistoryRepository.Found found(OrderHistoryViews.OrderDetail order, boolean requested) {
+        return new OrderHistoryRepository.Found(order, requested);
     }
 
     private OrderHistoryViews.OrderDetail detail() {

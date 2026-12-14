@@ -60,3 +60,12 @@ Ticket 35:
 - `reviewRefund(orderId, review, actorId)`: one `READ_COMMITTED` transaction. Lock (`404`), the actor's own Order (`OwnOrderRefundReviewException`, before the version check), version (`409`), a pending request (`409`), then for an approval the bounds `floor <= amount <= C − R` (`400`; the floor is the excess for a `CUSTOMER` request with no excess request opened for the active collection [OD23], otherwise 0.01; `RefundRules.floor` with the excess check as a supplier, the same computation as the view's `minApproval`). The excess and the cap are measured against the revised payable (`orders.payable(orderId)`, one extra statement after the lock; merge with Ticket 39). Approve writes the decision, the bump and one `REFUND_APPROVED` intent; reject writes the decision, the bump and one `REFUND_REJECTED` intent, then opens the deferred excess request when the active collection has an excess and none was opened for it (OD21). All at one instant.
 
 Merge with Ticket 38 (2026-12-13): Ticket 38's `cancel` re-reads the detail through `read(orderId, actorId)`, so its answer carries the refund list and `ownOrder` like every other command.
+
+Ticket 43 (D3, D4, D7, D10, D19), all in one `READ_COMMITTED` transaction each, after `lockForReview` (`404`):
+
+- `recordCancellationRequest(orderId, request, actorId)`: read whether a request exists (a later statement), `CancellationRules.request` (`409 STALE_UPDATE` for any other status, a stale version or a second request), the clock, one `insertCancellationRequest` at `version + 1`, `bumpVersion`, then the re-read. It writes no status, status change, outbox row, money, line, review or assignment.
+- `addCoordinationNote(orderId, note, actorId)`: read the request state and note count, `CancellationRules.note` (`409` with no request, a settled Order, 20 notes or a stale version), one `insertCancellationNote`, `bumpVersion`, re-read.
+- `returned`: for an Out Order it reads `cancellationRequested` (only then) and applies `DispatchRules.returned`; the status change is written from the locked status (`OUT_FOR_DELIVERY` or `FAILED_DELIVERY`) with one `ORDER_RETURNED` outbox row as before. No collection or refund is touched.
+- `read` adds the notes (one extra statement) only for an Order that has a request.
+
+Covered by `StaffOrderServiceTest` and `CancellationRequestIT`.

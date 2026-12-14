@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
  * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body;
  * Ticket 39 the support-agreed revision body. Ticket 35 the {@code refund=PENDING} filter and the refund review body
- * (A3, A5).
+ * (A3, A5). Ticket 43 the Cancellation Request body and the coordination note body (D2, D19).
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
@@ -34,6 +34,8 @@ final class StaffOrderRequests {
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
     private static final Set<String> DISPATCH_KEYS = Set.of("version", "deliveryPersonId");
     private static final Set<String> FAILED_KEYS = Set.of("version", "note");
+    private static final Set<String> COORDINATION_NOTE_KEYS = Set.of("version", "note");
+    private static final Set<String> CANCELLATION_REQUEST_KEYS = Set.of("version", "reason", "note");
     private static final Set<String> COLLECTION_KEYS = Set.of("version", "amount", "collectedAt", "note");
     private static final Set<String> VOID_KEYS = Set.of("version", "reason");
     private static final Set<String> REVISE_KEYS = Set.of("version", "changes", "note");
@@ -83,6 +85,25 @@ final class StaffOrderRequests {
         @Override
         public String toString() {
             return "Reject[version=" + version + "]";
+        }
+    }
+
+    /**
+     * Ticket 43 D2: a Cancellation Request body; the note never appears in the text form (D16). {@code note} is
+     * stripped.
+     */
+    record RequestCancellation(long version, CancellationRules.Reason reason, String note) {
+        @Override
+        public String toString() {
+            return "RequestCancellation[version=" + version + ", reason=" + reason + "]";
+        }
+    }
+
+    /** Ticket 43 D19: a coordination note body; the note never appears in the text form. {@code note} is stripped. */
+    record CoordinationNote(long version, String note) {
+        @Override
+        public String toString() {
+            return "CoordinationNote[version=" + version + "]";
         }
     }
 
@@ -211,6 +232,33 @@ final class StaffOrderRequests {
         Instant collectedAt = instant(body.get("collectedAt"));
         JsonNode note = body.get("note");
         return new Collection(version, amount, collectedAt, note.isNull() ? null : note(note));
+    }
+
+    /**
+     * Ticket 43 D2: exactly {@code version} (as confirm), {@code reason} (a JSON string, exactly {@code CUSTOMER_REQUEST}
+     * or {@code STORE_CAUSED}) and {@code note} under {@link #note}. Anything else, a status, outcome or refund
+     * included, is 400.
+     */
+    static RequestCancellation requestCancellation(JsonNode body) {
+        if (body == null || !body.isObject()
+                || !CANCELLATION_REQUEST_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        JsonNode reason = body.get("reason");
+        if (!reason.isString()) throw new InvalidRequestException();
+        var code = switch (reason.asString()) {
+            case "CUSTOMER_REQUEST" -> CancellationRules.Reason.CUSTOMER_REQUEST;
+            case "STORE_CAUSED" -> CancellationRules.Reason.STORE_CAUSED;
+            default -> throw new InvalidRequestException();
+        };
+        return new RequestCancellation(version, code, note(body.get("note")));
+    }
+
+    /** Ticket 43 D19: exactly {@code version} (as confirm) and {@code note} under {@link #note}; else 400. */
+    static CoordinationNote coordinationNote(JsonNode body) {
+        if (body == null || !body.isObject() || !COORDINATION_NOTE_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        return new CoordinationNote(version(body.get("version")), note(body.get("note")));
     }
 
     /** Ticket 42 C3: exactly {@code version} (as confirm) and a required {@code reason} under {@link #note}. */

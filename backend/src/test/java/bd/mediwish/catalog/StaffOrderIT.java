@@ -339,7 +339,9 @@ class StaffOrderIT {
                 + "o.payment_method, o.original_total::text, "
                 + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'REJECTED'), "
                 + "EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id AND r.decision = 'APPROVED' "
-                + "AND r.contents_revision = o.contents_revision) FROM orders o " + where
+                + "AND r.contents_revision = o.contents_revision), "
+                + "o.status IN ('OUT_FOR_DELIVERY', 'FAILED_DELIVERY') AND EXISTS (SELECT 1 FROM cancellation_requests "
+                + "c WHERE c.order_id = o.id) FROM orders o " + where
                 + "ORDER BY o.placed_at " + direction + ", o.id " + direction + " LIMIT 20 OFFSET " + page * 20, row -> {
                     var item = new LinkedHashMap<String, Object>();
                     item.put("id", row.getString(1));
@@ -347,6 +349,7 @@ class StaffOrderIT {
                     item.put("placedAt", row.getObject(3, OffsetDateTime.class).toInstant().toString());
                     item.put("orderType", row.getBoolean(4) ? "GUEST" : "ACCOUNT");
                     item.put("status", row.getString(5));
+                    item.put("cancellationRequested", row.getBoolean(11));
                     item.put("review", !row.getBoolean(6) ? "NOT_REQUIRED" : row.getBoolean(9) ? "REJECTED"
                             : row.getBoolean(10) ? "APPROVED" : "PENDING");
                     item.put("paymentMethod", row.getString(7));

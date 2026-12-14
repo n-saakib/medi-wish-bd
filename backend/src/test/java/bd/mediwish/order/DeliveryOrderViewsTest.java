@@ -14,7 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 40 D14: the exact delivery item keys in contract order, {@code pickupAllowed} from status and review only,
  * the cash to collect as a two-decimal string, and text forms that leave recipient data and contents out. Ticket 41
  * U-B5: {@code previousAttempt} is the last key, {@code null} or exactly {@code at} and {@code note}, and no text form
- * holds the note.
+ * holds the note. Ticket 43 U-B5: {@code cancellationRequested} follows {@code previousAttempt} and is carried from the
+ * header as stored (the repository decides it).
  */
 class DeliveryOrderViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -26,8 +27,10 @@ class DeliveryOrderViewsTest {
                 List.of(new DeliveryOrderViews.Line("Napa Extra 500 mg", "Strip of 10 tablets", 2))));
         assertThat(item.propertyNames()).containsExactly("id", "trackingNumber", "version", "status",
                 "pickupAllowed", "recipientName", "mobile", "addressLine", "city", "lines", "cashToCollect",
-                "previousAttempt");
+                "previousAttempt", "cancellationRequested");
         assertThat(item.get("previousAttempt").isNull()).isTrue();
+        assertThat(item.get("cancellationRequested").isBoolean()).isTrue();
+        assertThat(item.get("cancellationRequested").booleanValue()).isFalse();
         assertThat(item.get("lines").get(0).propertyNames()).containsExactly("name", "saleUnit", "quantity");
         assertThat(item.get("cashToCollect").asString()).isEqualTo("67.00");
         assertThat(item.get("version").isIntegralNumber()).isTrue();
@@ -58,6 +61,19 @@ class DeliveryOrderViewsTest {
         }
     }
 
+    // Ticket 43 U-B5 (D11): the flag is the header's, whatever the status; the status chip still comes from the status.
+    @Test
+    void theCancellationRequestedFlagIsCarriedFromTheHeader() {
+        var requested = new DeliveryOrderViews.Header(ID, "MW-7K3Q-92XD", 4, "OUT_FOR_DELIVERY", ReviewState.APPROVED,
+                "Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka", new BigDecimal("67"), null, true);
+        var item = DeliveryOrderViews.item(requested, List.of());
+        assertThat(item.cancellationRequested()).isTrue();
+        assertThat(item.status()).isEqualTo("OUT_FOR_DELIVERY");
+        assertThat(JSON.valueToTree(item).get("cancellationRequested").booleanValue()).isTrue();
+        assertThat(DeliveryOrderViews.item(header("OUT_FOR_DELIVERY", ReviewState.APPROVED), List.of())
+                .cancellationRequested()).isFalse();
+    }
+
     @Test
     void pickupIsAllowedOnlyWhileReadyAndPermitted() {
         assertThat(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED), List.of())
@@ -85,6 +101,6 @@ class DeliveryOrderViewsTest {
     private static DeliveryOrderViews.Header header(String status, ReviewState review,
                                                     DeliveryOrderViews.Attempt previousAttempt) {
         return new DeliveryOrderViews.Header(ID, "MW-7K3Q-92XD", 4, status, review, "Rahim Uddin", "01711111111",
-                "House 4, Road 2", "Dhaka", new BigDecimal("67"), previousAttempt);
+                "House 4, Road 2", "Dhaka", new BigDecimal("67"), previousAttempt, false);
     }
 }

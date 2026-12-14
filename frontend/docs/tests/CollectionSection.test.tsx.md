@@ -15,3 +15,7 @@ After the merge with Ticket 38, the `event` history fixture carries `byCustomer:
 ## Ticket 35
 
 `withCollections` carries the refund keys through `refundFields`, and a new test shows the muted "Void isn't available…" line instead of **Void collection** while a refund is approved or completed, and keeps the button for a pending request.
+
+## Ticket 43
+
+The Out for delivery page-button pin is now `['Record cancellation request']`.

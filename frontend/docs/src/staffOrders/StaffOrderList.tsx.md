@@ -46,3 +46,7 @@ The tab list gains **Cash to record** between Failed delivery and Failed message
 ## Ticket 38
 
 The Review cell shows no chip for a Cancelled Order whose review state is Pending (D16).
+
+## Ticket 43
+
+Plan section 10.1 (C13). A row whose item has `cancellationRequested` shows the warning chip **Cancel requested** after the status chip in the Status cell. Verified by [`StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F3).

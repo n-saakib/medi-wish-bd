@@ -461,7 +461,7 @@ class CancellationRequestSecurityIT {
                                   ManualReviewTestApi.Placed guest, DispatchTestApi.Person d1, List<String> strings)
             throws Exception {
         var reads = List.of(checkout.detail(k, account.id()), checkout.history(k, ""),
-                checkout.trackedOrder(cancels.open(guest)), dispatch.deliveryOrders(d1.session(), ""),
+                checkout.trackedOrder(cancels.open(guest)), dispatch.deliveryOrders(d1.session(), "?status=" + DispatchTestApi.READY),
                 dispatch.deliveryOrders(d1.session(), "?status=" + DispatchTestApi.OUT));
         for (var read : reads) {
             assertThat(read.statusCode()).isEqualTo(200);
