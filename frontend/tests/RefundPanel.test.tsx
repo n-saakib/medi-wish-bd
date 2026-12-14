@@ -36,12 +36,12 @@ afterEach(async () => {
 const order = { ...orderDetailBody(7), status: 'DELIVERED', cancellation: 'NONE' };
 const requestedAt = '2026-12-14T04:10:00Z';
 type Refund = { state: string; amount: string | null; reason: string | null; decisionReason: string | null; requestedAt: string;
-  earlierRejectionReason: string | null };
+  earlierRejectionReason: string | null; refundedOn: string | null };
 const refund = (over: Partial<Refund> = {}): Refund => ({ state: 'REQUESTED', amount: null, reason: 'Box arrived damaged',
-  decisionReason: null, requestedAt, earlierRejectionReason: null, ...over });
+  decisionReason: null, requestedAt, earlierRejectionReason: null, refundedOn: null, ...over });
 /** The Order with `payment`: paid in full unless `over` says otherwise. */
-const withPayment = (over: { paid?: string | null; canRequestRefund?: boolean; refund?: Refund | null } = {}) => ({
-  ...order, payment: { paid: '71.25', canRequestRefund: false, refund: null, ...over } });
+const withPayment = (over: { paid?: string | null; refunded?: string; canRequestRefund?: boolean; refund?: Refund | null } = {}) => ({
+  ...order, payment: { paid: '71.25', refunded: '0.00', canRequestRefund: false, refund: null, ...over } });
 const mayAsk = withPayment({ canRequestRefund: true });
 const asked = withPayment({ refund: refund() });
 const stale = 'This record changed after you opened it. Reload and try again.';
@@ -120,6 +120,35 @@ describe('Refund request panel (Ticket 35 U-F2, account)', () => {
     expect([chip.textContent, chip.className]).toEqual([text, className]);
     expect([...(section(view) as HTMLElement).querySelectorAll('p.review-reason')].map((line) => line.textContent)).toEqual(lines);
     expect(pageButtons(view)).not.toContain('Request a refund');
+  });
+
+  it('shows a refunded request as one success chip with the amount and the date, and a Refunded row (Ticket 36 A4)', async () => {
+    const done = refund({ state: 'REFUNDED', amount: '20.00', refundedOn: '2026-12-13' });
+    const { view } = await mount(withPayment({ refunded: '20.00', refund: done }), () => Response.json({}));
+    const chip = requiredElement(section(view) as HTMLElement, '.chip');
+    expect([chip.textContent, chip.className]).toEqual(['Refunded · ৳20.00', 'chip chip-success']);
+    expect([...(section(view) as HTMLElement).querySelectorAll('p.review-reason')].map((line) => line.textContent))
+      .toEqual(['Your reason: Box arrived damaged']);
+    expect(section(view)?.textContent).toContain('Sent on 13 Dec 2026');
+    expect(requiredElement(view, '.totals').textContent).toBe('Delivery৳17.25Total৳71.25Paid (cash on delivery)৳71.25Refunded৳20.00');
+    expect(pageButtons(view)).not.toContain('Request a refund');
+    expect(section(view)?.textContent).not.toContain('not sent yet');
+  });
+
+  it('offers one Request a refund beside a refunded request while paid cash is left, and hides it when none is', async () => {
+    const done = refund({ state: 'REFUNDED', amount: '20.00', refundedOn: '2026-12-13' });
+    const more = await mount(withPayment({ refunded: '20.00', canRequestRefund: true, refund: done }), () => Response.json({}));
+    expect(requiredElement(section(more.view) as HTMLElement, '.chip').textContent).toBe('Refunded · ৳20.00');
+    expect(pageButtons(more.view).filter((name) => name === 'Request a refund')).toHaveLength(1);
+    await unmountAll();
+    const all = refund({ state: 'REFUNDED', amount: '71.25', refundedOn: '2026-12-13' });
+    const none = await mount(withPayment({ refunded: '71.25', refund: all }), () => Response.json({}));
+    expect(pageButtons(none.view)).not.toContain('Request a refund');
+  });
+
+  it('shows no Refunded row until something was refunded', async () => {
+    const { view } = await mount(withPayment({ canRequestRefund: true }), () => Response.json({}));
+    expect(requiredElement(view, '.totals').textContent).not.toContain('Refunded');
   });
 
   it('offers Request a refund again beside a rejection and says why it was rejected', async () => {
@@ -296,8 +325,8 @@ describe('Refund request panel (Ticket 35 U-F2, guest)', () => {
   const tracked = Object.fromEntries(Object.entries({ ...orderDetailBody(4), status: 'DELIVERED', cancellation: 'NONE' })
     .filter(([key]) => key !== 'id')) as Omit<ReturnType<typeof orderDetailBody>, 'id'>;
   const guest = (payment: unknown) => ({ ...tracked, payment });
-  const guestMay = guest({ paid: '71.25', canRequestRefund: true, refund: null });
-  const guestAsked = guest({ paid: '71.25', canRequestRefund: false, refund: refund() });
+  const guestMay = guest({ paid: '71.25', refunded: '0.00', canRequestRefund: true, refund: null });
+  const guestAsked = guest({ paid: '71.25', refunded: '0.00', canRequestRefund: false, refund: refund() });
   let api: ReturnType<typeof apiRoutes>;
   const serve = (routes: Parameters<typeof apiRoutes>[0]) => { api = apiRoutes(routes); vi.stubGlobal('fetch', api.fetch); };
 

@@ -15,19 +15,23 @@ export type CancellationOption = 'SELF_SERVICE' | 'SUPPORT' | 'NONE';
 export type OrderListItem = { id: string; trackingNumber: string; status: OrderStatus; placedAt: string; total: string };
 export type OrderPage = { items: OrderListItem[]; page: number; size: number; totalItems: number };
 export type OrderLine = { name: string; saleUnit: string; quantity: number; unitPrice: string; lineTotal: string };
-/** The customer's view of a refund request (Ticket 35 A6): `REQUESTED` while staff have not decided it. */
-export type CustomerRefundState = 'REQUESTED' | 'APPROVED' | 'REJECTED';
+/** The customer's view of a refund request (Ticket 35 A6): `REQUESTED` while staff have not decided it; Ticket 36 adds `REFUNDED`. */
+export type CustomerRefundState = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED';
 /**
- * The latest visible refund request: `amount` is the approved amount (exactly when `APPROVED`), `reason` the customer's
- * own text (null for an excess-cash request), `decisionReason` the staff reason (exactly when `REJECTED`) and
- * `earlierRejectionReason` the reason of the rejection that opened this excess-cash request (Q22b), otherwise null.
+ * The latest visible refund request: `amount` is the approved amount (exactly when `APPROVED`) or the refunded amount
+ * (when `REFUNDED`), `reason` the customer's own text (null for an excess-cash request), `decisionReason` the staff reason
+ * (exactly when `REJECTED`), `earlierRejectionReason` the reason of the rejection that opened this excess-cash request
+ * (Q22b), otherwise null, and `refundedOn` (Ticket 36 A4) the date the money was handed back, exactly when `REFUNDED`.
  */
 export type CustomerRefund = {
   state: CustomerRefundState; amount: string | null; reason: string | null; decisionReason: string | null;
-  requestedAt: string; earlierRejectionReason: string | null;
+  requestedAt: string; earlierRejectionReason: string | null; refundedOn: string | null;
 };
-/** Ticket 35 A6: what the customer paid in cash, whether a refund may be requested now, and the latest request. */
-export type CustomerPayment = { paid: string | null; canRequestRefund: boolean; refund: CustomerRefund | null };
+/**
+ * Ticket 35 A6 and Ticket 36 A4: what the customer paid in cash, how much of it was refunded (`0.00` when nothing was),
+ * whether a refund may be requested now, and the latest request.
+ */
+export type CustomerPayment = { paid: string | null; refunded: string; canRequestRefund: boolean; refund: CustomerRefund | null };
 export type OrderDetail = {
   id: string; trackingNumber: string; status: OrderStatus; cancellation: CancellationOption; paymentMethod: 'COD';
   placedAt: string; lines: OrderLine[]; summary: OrderSummary; delivery: CheckoutAddress; payment: CustomerPayment;
@@ -128,41 +132,57 @@ const trackedOrderKeys = [
 
 /** Whole minor units of a 2-decimal money string (already checked by `isMoney`). */
 const minorUnits = (money: string): bigint => BigInt(money.replace('.', ''));
-const refundStates: readonly unknown[] = ['REQUESTED', 'APPROVED', 'REJECTED'];
+const refundStates: readonly unknown[] = ['REQUESTED', 'APPROVED', 'REJECTED', 'REFUNDED'];
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar date `YYYY-MM-DD`. */
+export const isCalendarDate = (value: unknown): value is string =>
+  typeof value === 'string' && datePattern.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 /** A stored reason: the shared note rule (1-500 units after strip) and already stripped, as the server stores it. */
 const isReason = (value: unknown): value is string => typeof value === 'string' && noteProblem(value) === null;
 
 function projectRefund(value: unknown): CustomerRefund | undefined {
-  if (!keys(value, ['state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason'])
+  if (!keys(value, ['state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason', 'refundedOn'])
     || !refundStates.includes(value.state) || !isInstant(value.requestedAt)
     || (value.amount !== null && !isMoney(value.amount)) || (value.reason !== null && !isReason(value.reason))
+    || (value.refundedOn !== null && !isCalendarDate(value.refundedOn))
     || (value.decisionReason !== null && !isReason(value.decisionReason))
     || (value.earlierRejectionReason !== null && !isReason(value.earlierRejectionReason))) return undefined;
   const state = value.state as CustomerRefundState;
-  if ((state === 'APPROVED') !== (value.amount !== null) || (state === 'REJECTED') !== (value.decisionReason !== null)
+  if ((state === 'APPROVED' || state === 'REFUNDED') !== (value.amount !== null) || (state === 'REJECTED') !== (value.decisionReason !== null)
+    || (state === 'REFUNDED') !== (value.refundedOn !== null)
     || (value.earlierRejectionReason !== null && (state !== 'REQUESTED' || value.reason !== null))) return undefined;
   return {
     state, amount: value.amount as string | null, reason: value.reason as string | null,
     decisionReason: value.decisionReason as string | null, requestedAt: value.requestedAt,
-    earlierRejectionReason: value.earlierRejectionReason as string | null,
+    earlierRejectionReason: value.earlierRejectionReason as string | null, refundedOn: value.refundedOn as string | null,
   };
 }
 
 /**
- * The customer `payment` (Ticket 35 A6): exact keys and the consistency rules in minor units. `canRequestRefund` needs a
- * paid amount and no open request; an approved amount is above zero and at most `paid`; `paid` may be null beside a `REQUESTED` or
- * `REJECTED` request that outlived a void. Otherwise undefined.
+ * The customer `payment` (Ticket 35 A6, Ticket 36 A4): exact keys and the consistency rules in minor units. `refunded` is a
+ * money string; above zero it needs `paid` and is at most `paid` (a recorded refund keeps the collection active).
+ * `canRequestRefund` needs cash left (`paid` above `refunded`) and no open request (`REJECTED` or `REFUNDED` or none); an
+ * approved amount is above zero and at most `paid` less `refunded`; a refunded amount is at most `refunded`; `paid` may be
+ * null beside a `REQUESTED` or `REJECTED` request that outlived a void. Otherwise undefined.
  */
 function projectCustomerPayment(value: unknown): CustomerPayment | undefined {
-  if (!keys(value, ['paid', 'canRequestRefund', 'refund'])) return undefined;
-  if ((value.paid !== null && !isMoney(value.paid)) || typeof value.canRequestRefund !== 'boolean') return undefined;
+  if (!keys(value, ['paid', 'refunded', 'canRequestRefund', 'refund'])) return undefined;
+  if ((value.paid !== null && !isMoney(value.paid)) || !isMoney(value.refunded) || typeof value.canRequestRefund !== 'boolean') {
+    return undefined;
+  }
   const refund = value.refund === null ? null : projectRefund(value.refund);
   if (refund === undefined) return undefined;
   const paid = value.paid as string | null;
-  if (value.canRequestRefund && (paid === null || (refund !== null && refund.state !== 'REJECTED'))) return undefined;
+  const refunded = minorUnits(value.refunded);
+  if (refunded > 0n && (paid === null || refunded > minorUnits(paid))) return undefined;
+  if (value.canRequestRefund && (paid === null || minorUnits(paid) <= refunded
+    || (refund !== null && refund.state !== 'REJECTED' && refund.state !== 'REFUNDED'))) return undefined;
   if (refund?.state === 'APPROVED' && (paid === null || minorUnits(refund.amount as string) === 0n
-    || minorUnits(refund.amount as string) > minorUnits(paid))) return undefined;
-  return { paid, canRequestRefund: value.canRequestRefund, refund };
+    || minorUnits(refund.amount as string) > minorUnits(paid) - refunded)) return undefined;
+  if (refund?.state === 'REFUNDED' && (minorUnits(refund.amount as string) === 0n || minorUnits(refund.amount as string) > refunded)) {
+    return undefined;
+  }
+  return { paid, refunded: value.refunded, canRequestRefund: value.canRequestRefund, refund };
 }
 
 /**

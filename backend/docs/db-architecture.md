@@ -574,3 +574,12 @@ Changeset `035-refund-requests` (appended last, after Ticket 38's `038-cancel-po
 - Backfill: one pending excess request for each active collection above its Order's original total. Rollback is a forward fix.
 
 Every writer holds the Order row lock `FOR UPDATE` and bumps `orders.version`; refund rows are read in later statements (`READ_COMMITTED`). Completed refunds (R) are 0 until Ticket 36.
+
+## Ticket 36 completed refunds
+
+Changeset `036-refund-records` (appended after `035-refund-requests`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New insert-only table `refunds`: one row per completed request (`uk_refunds_request`), the Order, the amount (`ck_refunds_amount`), the money date `refunded_on` (a DATE on the Asia/Dhaka calendar), the evidence `reference` (1 to 100 units) and optional `note` (1 to 500), the recorder (`ON DELETE SET NULL`), `recorded_at`, the Order version it was written at (`ck_refunds_version`) and the request id. `ix_refunds_order` serves the Order reads. There is no update or delete path.
+- `refund_requests.state` gains `COMPLETED` (`ck_refund_requests_state`); `ck_refund_requests_decision` requires the decision columns for `APPROVED` and `COMPLETED`. New partial index `ix_refund_requests_approved (decided_at, order_id) WHERE state = 'APPROVED'` backs the Refunds to send queue. `uk_refund_requests_open` still covers only `PENDING_REVIEW` and `APPROVED`, so a completed request frees the Order for the next one.
+- `outbox_events`: `ck_outbox_events_type` lists twelve types (`REFUND_COMPLETED`), `ck_outbox_events_refund` requires the request link for the four `REFUND_*` types, `uk_outbox_events_order` excludes `REFUND_COMPLETED`, and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of that type per request.
+- No backfill: `R = 0` for every Order that existed before. The sum of the Refunds of an Order never exceeds its active collection (enforced by the record command under the Order row lock, D6). Rollback is a forward fix.

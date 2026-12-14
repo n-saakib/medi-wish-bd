@@ -7,3 +7,5 @@ Ticket 52 U1 for [`CustomerMessageRequests`](../../../../../main/java/bd/mediwis
 Ticket 38: every event type, now eight with `ORDER_CANCELLED`, is accepted in a follow-up body.
 
 Ticket 35: with the three refund types the event list has eleven types (`hasSize(11)`).
+
+Ticket 36 U-B8: the enum has twelve types (`REFUND_COMPLETED` added), so the accept-every-event-and-channel row builds twelve times two triples.

@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Ticket 35 U-B7 (A1, A4, A10, W11): the three refund routes through the production filter chain, without
+ * Ticket 35 U-B7 (A1, A4, A10, W11), plus Ticket 36 U-B7 (the staff record route): the refund routes through the production filter chain, without
  * PostgreSQL. The account route is a Bearer command of any role, the staff route a Bearer command of Moderator and Admin,
  * and the guest route a public CSRF command that never reads a Bearer token.
  */
@@ -48,6 +48,8 @@ class RefundRouteSecurityTest {
     private static final String ORDER = "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c";
     private static final String ACCOUNT = "/api/user/me/orders/" + ORDER + "/refund-request";
     private static final String STAFF = "/api/staff/orders/" + ORDER + "/refund/review";
+    /** Ticket 36 (A2): the record route shares the staff route's group, role and post-authorization body limit. */
+    private static final String RECORD = "/api/staff/orders/" + ORDER + "/refund/record";
     private static final String GUEST = "/api/guest-orders/current/refund-request";
     private static final String TOKEN = "synthetic-csrf-token";
 
@@ -56,11 +58,13 @@ class RefundRouteSecurityTest {
     void theMatchersPlaceEachRouteInItsGroup() {
         var account = new MockHttpServletRequest("POST", ACCOUNT);
         var staff = new MockHttpServletRequest("POST", STAFF);
+        var record = new MockHttpServletRequest("POST", RECORD);
         var guest = new MockHttpServletRequest("POST", GUEST);
         assertThat(SecurityConfiguration.USER_ORDER_REFUND.matches(account)).isTrue();
         assertThat(SecurityConfiguration.STAFF_ORDER_REFUND.matches(staff)).isTrue();
+        assertThat(SecurityConfiguration.STAFF_ORDER_REFUND.matches(record)).isTrue();
         assertThat(SecurityConfiguration.GUEST_ORDER_REFUND.matches(guest)).isTrue();
-        for (var bearer : new MockHttpServletRequest[] {account, staff}) {
+        for (var bearer : new MockHttpServletRequest[] {account, staff, record}) {
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(bearer)).as(bearer.getRequestURI()).isTrue();
             assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(bearer)).as(bearer.getRequestURI()).isTrue();
             assertThat(SecurityConfiguration.GUEST_ORDER_ROUTES.matches(bearer)).as(bearer.getRequestURI()).isFalse();
@@ -69,7 +73,10 @@ class RefundRouteSecurityTest {
         assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(guest)).isFalse();
         assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(guest)).isFalse();
         for (String[] other : new String[][] {{"GET", ACCOUNT}, {"PUT", ACCOUNT}, {"POST", ACCOUNT + "/"},
-                {"GET", STAFF}, {"POST", STAFF + "/"}, {"GET", GUEST}, {"POST", GUEST + "/"},
+                {"GET", STAFF}, {"POST", STAFF + "/"}, {"GET", RECORD}, {"POST", RECORD + "/"}, {"PUT", RECORD},
+                {"GET", GUEST}, {"POST", GUEST + "/"},
+                {"POST", "/api/staff/orders/" + ORDER + "/refund/records"},
+                {"POST", "/api/staff/orders/" + ORDER + "/refund/record/extra"},
                 {"POST", "/api/user/me/orders/" + ORDER + "/refund"}, {"POST", "/api/staff/orders/" + ORDER + "/refund"}}) {
             var request = new MockHttpServletRequest(other[0], other[1]);
             assertThat(SecurityConfiguration.USER_ORDER_REFUND.matches(request)
@@ -88,7 +95,7 @@ class RefundRouteSecurityTest {
             when(users.authenticate("invalid")).thenThrow(new AuthenticationRequiredException());
             for (String actor : new String[] {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR",
                     "ADMIN"}) {
-                for (String path : new String[] {ACCOUNT, STAFF}) {
+                for (String path : new String[] {ACCOUNT, STAFF, RECORD}) {
                     // No CSRF pair: both are Bearer commands.
                     var command = json(request(HttpMethod.POST, path));
                     if (actor.equals("INVALID")) command.header("Authorization", "Bearer invalid");
@@ -97,7 +104,7 @@ class RefundRouteSecurityTest {
                         command.header("Authorization", "Bearer actor");
                     }
                     boolean anonymous = actor.equals("ANONYMOUS") || actor.equals("INVALID");
-                    boolean staffOnly = path.equals(STAFF) && (actor.equals("CUSTOMER")
+                    boolean staffOnly = !path.equals(ACCOUNT) && (actor.equals("CUSTOMER")
                             || actor.equals("DELIVERY_PERSON"));
                     int expected = anonymous ? 401 : staffOnly ? 403 : 200;
                     var response = mvc.perform(command).andExpect(status().is(expected))
@@ -146,6 +153,12 @@ class RefundRouteSecurityTest {
             mvc.perform(request(HttpMethod.POST, STAFF).header("Authorization", "Bearer actor")
                     .contentType("application/json").content(large))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+            mvc.perform(request(HttpMethod.POST, RECORD).header("Authorization", "Bearer actor")
+                    .contentType("application/json").content(large))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+            when(users.authenticate("actor")).thenReturn(actor("CUSTOMER"));
+            mvc.perform(request(HttpMethod.POST, RECORD).header("Authorization", "Bearer actor")
+                    .contentType("application/json").content(large)).andExpect(status().isForbidden());
         }
     }
 
@@ -157,14 +170,15 @@ class RefundRouteSecurityTest {
             MockMvc mvc = mvc(context);
             when(context.getBean(CurrentUserAuthentication.class).authenticate("actor")).thenReturn(actor("ADMIN"));
             for (String[] denied : new String[][] {{"POST", ACCOUNT + "/", "403"}, {"POST", STAFF + "/", "403"},
-                    {"PUT", ACCOUNT, "403"}, {"PUT", STAFF, "403"}, {"GET", ACCOUNT, "401"}, {"GET", STAFF, "401"}}) {
+                    {"POST", RECORD + "/", "403"}, {"PUT", ACCOUNT, "403"}, {"PUT", STAFF, "403"},
+                    {"PUT", RECORD, "403"}, {"GET", ACCOUNT, "401"}, {"GET", STAFF, "401"}, {"GET", RECORD, "401"}}) {
                 mvc.perform(json(request(HttpMethod.valueOf(denied[0]), denied[1]))
                                 .header("Authorization", "Bearer actor"))
                         .andExpect(status().is(Integer.parseInt(denied[2])));
             }
             mvc.perform(csrf(json(request(HttpMethod.POST, GUEST + "/")))).andExpect(status().isUnauthorized());
             for (String raw : new String[] {"/api/user/me/orders/" + ORDER + "/%2E%2E/refund-request",
-                    "/api/user/me/orders/a%2Fb/refund-request", "/api/staff/orders/" + ORDER + "/refund%2Freview",
+                    "/api/user/me/orders/a%2Fb/refund-request", "/api/staff/orders/" + ORDER + "/refund%2Freview", "/api/staff/orders/" + ORDER + "/refund%2Frecord",
                     "/api/guest-orders/current/refund-request%00"}) {
                 mvc.perform(json(request(HttpMethod.POST, URI.create(raw))).header("Authorization", "Bearer actor"))
                         .andExpect(status().isBadRequest());
@@ -213,7 +227,7 @@ class RefundRouteSecurityTest {
 
     @RestController
     static class ProbeController {
-        @RequestMapping({ACCOUNT, ACCOUNT + "/", STAFF, STAFF + "/", GUEST, GUEST + "/"})
+        @RequestMapping({ACCOUNT, ACCOUNT + "/", STAFF, STAFF + "/", RECORD, RECORD + "/", GUEST, GUEST + "/"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
     }
 }

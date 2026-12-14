@@ -1035,7 +1035,7 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/refundRecordDemo.spec.ts` | [tests/browser/refundRecordDemo.spec.ts](tests/browser/refundRecordDemo.spec.ts.md) — E2E-36-30 opt-in demonstration |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
 | `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
-| `src/staffOrders/RefundSection.tsx` | [Staff Refund section and review dialog](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9 |
+| `src/staffOrders/RefundSection.tsx` | [Staff Refund section, review and record dialogs](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9; Ticket 36 A2, A5, A8 |
 | `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
 | `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |

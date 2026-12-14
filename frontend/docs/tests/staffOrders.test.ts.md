@@ -38,3 +38,7 @@ After the merge of Tickets 38 and 42, the Ticket 42 block's `entryAt` history en
 U-F1 for the refund client: the widened `payment` fixtures; a pending, approved, rejected and withdrawn entry accepted; about thirty refusals (extra or missing keys, two open requests, wrong `openRefund` or `refundable`, a missing or out-of-range `minApproval`, entry fields that disagree with the state or source, bad ids, reasons and deciders); a deleted decider; `refundAmountProblem`; the `?refund=PENDING` query for any status; the exact review bodies; no retry on a `409`; and a refused answer for another Order or with an unreadable `payment`.
 
 Merge with Ticket 38 (2026-12-13): the Ticket 35 block's `entryAt` history entries also carry `byCustomer: false`.
+
+## Ticket 36
+
+U-F2 for A5: a `COMPLETED` entry with its record (exact keys, recorder null, note), the refusals (missing or misplaced `refund`, amounts, dates, references, notes, instants, `refunded` not the sum or above `collected`, wrong approved floor), the D12 floor lowered by what was returned, `refundRecordProblem`, `referenceProblem` (including surrogates and 100 versus 101 UTF-16 units), the `?refund=APPROVED` query and its trust in the server, and `recordRefund` (the five-key body, no retry on any refusal, another Order's answer and an unreadable payment refused).

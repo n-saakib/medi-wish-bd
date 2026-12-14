@@ -271,14 +271,17 @@ describe('tracked Order projection (Ticket 30 U-F1)', () => {
   });
 });
 
-describe('Customer payment and refund request (Ticket 35 U-F1)', () => {
+describe('Customer payment and refund request (Ticket 35 U-F1, Ticket 36 A4)', () => {
   const refund = (over: Record<string, unknown> = {}) => ({ state: 'REQUESTED', amount: null, reason: 'Box arrived damaged',
-    decisionReason: null, requestedAt: '2026-12-14T04:10:00Z', earlierRejectionReason: null, ...over });
-  const payment = (over: Record<string, unknown> = {}) => ({ paid: '1040.00', canRequestRefund: false, refund: refund(), ...over });
+    decisionReason: null, requestedAt: '2026-12-14T04:10:00Z', earlierRejectionReason: null, refundedOn: null, ...over });
+  const payment = (over: Record<string, unknown> = {}) => ({ paid: '1040.00', refunded: '0.00', canRequestRefund: false,
+    refund: refund(), ...over });
+  const refunded = (over: Record<string, unknown> = {}) => refund({ state: 'REFUNDED', amount: '200.00', refundedOn: '2026-12-13',
+    ...over });
   const withPayment = (value: unknown) => ({ ...detail, payment: value });
 
   it('reads an unpaid Order, a paid one that may ask, and every request state', () => {
-    expect(projectOrderDetail(detail)?.payment).toEqual({ paid: null, canRequestRefund: false, refund: null });
+    expect(projectOrderDetail(detail)?.payment).toEqual({ paid: null, refunded: '0.00', canRequestRefund: false, refund: null });
     expect(projectOrderDetail(withPayment(payment({ canRequestRefund: true, refund: null })))?.payment.canRequestRefund).toBe(true);
     expect(projectOrderDetail(withPayment(payment()))?.payment.refund?.state).toBe('REQUESTED');
     expect(projectOrderDetail(withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '200.00' }) })))?.payment.refund)
@@ -322,6 +325,22 @@ describe('Customer payment and refund request (Ticket 35 U-F1)', () => {
     ['a 501-unit reason', () => withPayment(payment({ refund: refund({ reason: 'n'.repeat(501) }) }))],
     ['a reason with a tab', () => withPayment(payment({ refund: refund({ reason: 'a\tb' }) }))],
     ['an unreadable instant', () => withPayment(payment({ refund: refund({ requestedAt: 'yesterday' }) }))],
+    ['a payment without refunded', () => withPayment(without(payment(), 'refunded'))],
+    ['bad money in refunded', () => withPayment(payment({ refunded: '200' }))],
+    ['refunded above paid', () => withPayment(payment({ paid: '100.00', refunded: '100.01', refund: refunded({ amount: '50.00' }) }))],
+    ['refunded while unpaid', () => withPayment(payment({ paid: null, refunded: '200.00', refund: refunded() }))],
+    ['a request without refundedOn', () => withPayment(payment({ refund: without(refund(), 'refundedOn') }))],
+    ['an impossible refundedOn', () => withPayment(payment({ refunded: '200.00', refund: refunded({ refundedOn: '2026-02-30' }) }))],
+    ['a refunded request without refundedOn', () => withPayment(payment({ refunded: '200.00', refund: refunded({ refundedOn: null }) }))],
+    ['refundedOn on an approved request', () => withPayment(payment({ refund: refund({ state: 'APPROVED', amount: '200.00',
+      refundedOn: '2026-12-13' }) }))],
+    ['a refunded request without an amount', () => withPayment(payment({ refunded: '200.00', refund: refunded({ amount: null }) }))],
+    ['a refunded amount above refunded', () => withPayment(payment({ refunded: '100.00', refund: refunded() }))],
+    ['a refunded amount of zero', () => withPayment(payment({ refunded: '200.00', refund: refunded({ amount: '0.00' }) }))],
+    ['an approved amount above what is left', () => withPayment(payment({ refunded: '900.00',
+      refund: refund({ state: 'APPROVED', amount: '200.00' }) }))],
+    ['canRequestRefund with nothing left', () => withPayment(payment({ refunded: '1040.00', canRequestRefund: true,
+      refund: refunded({ amount: '1040.00' }) }))],
   ])('refuses a detail and a tracked Order with %s', (_, build) => {
     const body = build();
     expect(projectOrderDetail(body)).toBeUndefined();
@@ -330,9 +349,20 @@ describe('Customer payment and refund request (Ticket 35 U-F1)', () => {
 
   it('keeps the key order of the payment and of a request', () => {
     const read = projectOrderDetail(withPayment(payment()));
-    expect(Object.keys(read?.payment ?? {})).toEqual(['paid', 'canRequestRefund', 'refund']);
+    expect(Object.keys(read?.payment ?? {})).toEqual(['paid', 'refunded', 'canRequestRefund', 'refund']);
     expect(Object.keys(read?.payment.refund ?? {}))
-      .toEqual(['state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason']);
+      .toEqual(['state', 'amount', 'reason', 'decisionReason', 'requestedAt', 'earlierRejectionReason', 'refundedOn']);
+  });
+
+  it('reads a refunded request with its date, and offers a new request while some paid cash is left (A4)', () => {
+    const done = projectOrderDetail(withPayment(payment({ refunded: '200.00', canRequestRefund: true, refund: refunded() })))?.payment;
+    expect(done).toMatchObject({ refunded: '200.00', canRequestRefund: true,
+      refund: { state: 'REFUNDED', amount: '200.00', refundedOn: '2026-12-13' } });
+    expect(projectOrderDetail(withPayment(payment({ refunded: '200.00', refund: refunded() })))?.payment.canRequestRefund).toBe(false);
+    expect(projectOrderDetail(withPayment(payment({ refunded: '200.00', canRequestRefund: true,
+      refund: refund({ state: 'REJECTED', decisionReason: 'No.' }) })))?.payment.refunded).toBe('200.00');
+    expect(projectTrackedOrder(without(withPayment(payment({ refunded: '200.00', refund: refunded() })), 'id'))?.payment.refund?.refundedOn)
+      .toBe('2026-12-13');
   });
 
   it('posts exactly {"reason"} to the Order, reads the 64 KiB-bounded answer and never retries a refusal', async () => {

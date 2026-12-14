@@ -12,11 +12,12 @@ import java.util.UUID;
  * {@link Instant#toString()}. Ticket 38 adds {@code cancellation} ({@code SELF_SERVICE}, {@code SUPPORT} or
  * {@code NONE}, D3), computed from the current cutoff by the service; no version, reason, actor or cutoff is shown.
  * Ticket 35 adds the customer {@code payment} (A6), read from {@code cod_collections} and {@code refund_requests} by
- * {@link CustomerPayments}.
+ * {@link CustomerPayments}; Ticket 36 adds the completed {@code refunded} total and the Refund's money date (A4).
  */
 final class OrderHistoryViews {
     private static final String REQUESTED = "REQUESTED";
     private static final String REJECTED = "REJECTED";
+    private static final String REFUNDED = "REFUNDED";
 
     private OrderHistoryViews() {}
 
@@ -67,18 +68,19 @@ final class OrderHistoryViews {
     /**
      * Ticket 35 A6: {@code paid} is the active collection's amount or {@code null} [OD8]; {@code canRequestRefund}
      * holds when no request is open (the open one is always the newest visible, D2) and C − R &gt; 0 [OD15];
-     * {@code refund} is the newest non-withdrawn request or {@code null}. No id, actor or source. The text form holds no
-     * amount or reason (D16).
+     * {@code refund} is the newest non-withdrawn request or {@code null}. Ticket 36: {@code refunded} is {@code R}, the
+     * recorded Refunds, always present. No id, actor or source. The text form holds no amount or reason (D16).
      */
-    record CustomerPayment(String paid, boolean canRequestRefund, CustomerRefund refund) {
+    record CustomerPayment(String paid, String refunded, boolean canRequestRefund, CustomerRefund refund) {
         /** An unpaid Order with no request; replaced by {@link #of} before any answer. */
-        static final CustomerPayment NONE = new CustomerPayment(null, false, null);
+        static final CustomerPayment NONE = new CustomerPayment(null, "0.00", false, null);
 
-        static CustomerPayment of(BigDecimal active, CustomerRefund refund) {
+        static CustomerPayment of(BigDecimal active, BigDecimal refunded, CustomerRefund refund) {
             boolean open = refund != null && (REQUESTED.equals(refund.state()) || RefundRules.APPROVED.equals(
                     refund.state()));
-            boolean outstanding = RefundRules.outstanding(active, RefundRules.NO_COMPLETED_REFUNDS).signum() > 0;
-            return new CustomerPayment(active == null ? null : money(active), !open && outstanding, refund);
+            boolean outstanding = RefundRules.outstanding(active, refunded).signum() > 0;
+            return new CustomerPayment(active == null ? null : money(active), money(refunded), !open && outstanding,
+                    refund);
         }
 
         @Override
@@ -88,21 +90,26 @@ final class OrderHistoryViews {
     }
 
     /**
-     * Ticket 35 A6: {@code state} is {@code REQUESTED} (pending), {@code APPROVED} or {@code REJECTED}; {@code amount}
-     * only when approved, {@code reason} the customer's own ({@code null} for an excess request),
+     * Ticket 35 A6: {@code state} is {@code REQUESTED} (pending), {@code APPROVED}, {@code REJECTED} or (Ticket 36, from
+     * the stored {@code COMPLETED}) {@code REFUNDED}; {@code amount} only when approved or, when refunded, the Refund's
+     * amount; {@code refundedOn} the Refund's money date ({@code YYYY-MM-DD}) exactly when refunded; {@code reason} the
+     * customer's own ({@code null} for an excess request),
      * {@code decisionReason} only when rejected, {@code earlierRejectionReason} [OD22] the staff reason of the
      * rejection that opened a pending excess request ({@code null} otherwise; chosen by the repository's statement).
      * The text form holds no amount or reason (D16).
      */
     record CustomerRefund(String state, String amount, String reason, String decisionReason, String requestedAt,
-                          String earlierRejectionReason) {
+                          String earlierRejectionReason, String refundedOn) {
         static CustomerRefund of(String storedState, BigDecimal approvedAmount, String reason, String decisionReason,
-                                 Instant requestedAt, String earlierRejectionReason) {
-            String state = RefundRules.PENDING.equals(storedState) ? REQUESTED : storedState;
+                                 Instant requestedAt, String earlierRejectionReason, BigDecimal refundAmount,
+                                 String refundedOn) {
+            String state = RefundRules.PENDING.equals(storedState) ? REQUESTED
+                    : RefundRules.COMPLETED.equals(storedState) ? REFUNDED : storedState;
             boolean approved = RefundRules.APPROVED.equals(state);
-            return new CustomerRefund(state, approved ? money(approvedAmount) : null, reason,
-                    REJECTED.equals(state) ? decisionReason : null, requestedAt.toString(),
-                    REQUESTED.equals(state) ? earlierRejectionReason : null);
+            boolean refunded = REFUNDED.equals(state);
+            return new CustomerRefund(state, approved ? money(approvedAmount) : refunded ? money(refundAmount) : null,
+                    reason, REJECTED.equals(state) ? decisionReason : null, requestedAt.toString(),
+                    REQUESTED.equals(state) ? earlierRejectionReason : null, refunded ? refundedOn : null);
         }
 
         @Override

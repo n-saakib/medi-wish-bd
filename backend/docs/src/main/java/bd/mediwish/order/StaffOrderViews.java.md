@@ -34,3 +34,5 @@ Ticket 35 (A7):
 - `Payment` gains `refunded`, `openRefund`, `refundable` (section 5.2, scale-2 strings), `minApproval` (the approval floor while a request is pending, else null), `ownOrder` and `refunds` (twelve keys in that order). `Payment.of` passes the excess-opened supplier to `RefundRules.floor`, which calls it only for a pending `CUSTOMER` request with an excess.
 - `RefundEntry`: one request, oldest first; the decider's username; text form without amounts or reasons.
 - `Header` gains `customerUserId` (not serialized); `detail` takes the refund list, the supplier and the viewer.
+
+Ticket 36 (A5): `RefundEntry` gains `refund {amount, refundedOn, reference, note, recordedBy, recordedAt}` last, non-null exactly for `COMPLETED` entries (its text form is `RefundRecord[]`). In `Payment`, `refunded` is the sum of the entries' Refund amounts (`R`) and the excess check uses the unreturned excess [D12]; `minApproval` is non-null exactly while an entry is open: a pending request gives the OD23 floor, an `APPROVED` one gives the record floor, whichever source opened it.

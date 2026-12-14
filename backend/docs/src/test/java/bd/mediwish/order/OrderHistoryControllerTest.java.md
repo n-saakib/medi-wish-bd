@@ -9,3 +9,5 @@ Ticket 38: the `OrderDetail` fixture and the expected JSON carry `cancellation` 
 Ticket 35 U-B6: the detail JSON ends with `payment`; the refund route parses the path id before the body, refuses bad bodies with `400` and `415` before the service, maps an unknown Order to the malformed-id `404` body and passes `409` through, never echoing the reason.
 
 Merge with Ticket 38 (2026-12-13): the refund fixture is a Delivered `OrderDetail` with `cancellation` `NONE`.
+
+Ticket 36: the expected `payment` JSON gains `"refunded":"0.00"`.

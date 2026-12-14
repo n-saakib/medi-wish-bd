@@ -51,3 +51,7 @@ The staff detail's Placed History entry carries `note: null`; `deliveryOrderBody
 ## Ticket 38
 
 `orderDetailBody` carries `cancellation`; `optionFor(status)` gives the option a status has under the default cutoff; the staff History entry carries `byCustomer`.
+
+## Ticket 36
+
+`StaffRefundBody` gains `refund` (the new `StaffRefundRecordBody` or null) and the `COMPLETED` state; `unpaidCustomerPayment` returns `refunded: '0.00'` and a `refund` that may be `REFUNDED` with `refundedOn`.

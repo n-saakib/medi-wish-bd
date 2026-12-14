@@ -11,3 +11,7 @@ The `events` list gains `ORDER_CANCELLED`, as the backend contract file does.
 ## Ticket 35
 
 `events` lists the three refund event types after Ticket 38's `ORDER_CANCELLED` (eleven events).
+
+## Ticket 36
+
+`events` gains `REFUND_COMPLETED`.

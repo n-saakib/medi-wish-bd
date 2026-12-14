@@ -9,3 +9,5 @@ Ticket 38 U-B4: the view follows the cutoff; `cancel` locks the Order before it 
 Ticket 35 U-B4: `current` attaches the payment (active collection and latest request, read once and only for a granted Order); the record components end with `payment`.
 
 Merge with Ticket 38 (2026-12-13): the service is built with both tickets' dependencies, and the expected views carry `cancellation` and `payment`.
+
+Ticket 36: `latestVisible` is stubbed with R = 0; the payment is built with `refunded` `"0.00"`.

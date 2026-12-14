@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dhakaInputValue, formatDate, formatDateTime, instantFromDhakaInput } from '../src/lib/dateTime';
+import { dhakaDateValue, dhakaInputValue, formatDate, formatDateTime, instantFromDhakaInput } from '../src/lib/dateTime';
 
 describe('formatDateTime', () => {
   it.each([
@@ -43,4 +43,22 @@ describe('Asia/Dhaka datetime-local values (Ticket 42 U-F2)', () => {
     'refuses %j', (value) => {
       expect(instantFromDhakaInput(value)).toBeNull();
     });
+});
+
+describe('Asia/Dhaka calendar dates (Ticket 36 U-F2)', () => {
+  it.each([
+    ['2026-12-10T05:30:45.123456Z', '2026-12-10'],
+    ['2026-12-10T17:59:59Z', '2026-12-10'],
+    ['2026-12-10T18:00:00Z', '2026-12-11'],
+    ['2026-12-31T18:00:00Z', '2027-01-01'],
+    ['2026-02-28T18:00:00Z', '2026-03-01'],
+    ['2028-02-28T18:00:00Z', '2028-02-29'],
+  ])('shows %s as the Dhaka date %s, whatever the machine zone', (instant, date) => {
+    expect(dhakaDateValue(instant)).toBe(date);
+  });
+
+  it('reads a Date as well as an instant text', () => {
+    expect(dhakaDateValue(new Date('2026-12-14T17:59:59Z'))).toBe('2026-12-14');
+    expect(dhakaDateValue(new Date('2026-12-14T18:00:00Z'))).toBe('2026-12-15');
+  });
 });

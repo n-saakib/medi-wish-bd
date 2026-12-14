@@ -13,3 +13,7 @@ Knows eight event types, the new `ORDER_CANCELLED` label and its follow-up.
 ## Ticket 35
 
 The contract list is now eleven event types (Ticket 38's `ORDER_CANCELLED`, then the refund events), and a test pins the three refund labels ("Refund requested", "Refund approved", "Refund not approved").
+
+## Ticket 36
+
+The contract list is now twelve events with `REFUND_COMPLETED`, and the refund labels test pins "Refund sent".

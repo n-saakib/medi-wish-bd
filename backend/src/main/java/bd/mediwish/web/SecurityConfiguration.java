@@ -170,8 +170,13 @@ class SecurityConfiguration {
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/collection/void"));
     /** Ticket 38: the staff support cancellation (Admin and Moderator); a Bearer-only JSON command. */
     static final RequestMatcher STAFF_ORDER_CANCEL = route(HttpMethod.POST, "/api/staff/orders/{orderId}/cancel");
-    /** Ticket 35: approving or rejecting an Order's pending refund request (Admin and Moderator); Bearer-only JSON. */
-    static final RequestMatcher STAFF_ORDER_REFUND = route(HttpMethod.POST, "/api/staff/orders/{orderId}/refund/review");
+    /**
+     * Ticket 35: approving or rejecting an Order's pending refund request and (Ticket 36) recording its manually
+     * completed Refund (Admin and Moderator); Bearer-only JSON.
+     */
+    static final RequestMatcher STAFF_ORDER_REFUND = new OrRequestMatcher(
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/refund/review"),
+            route(HttpMethod.POST, "/api/staff/orders/{orderId}/refund/record"));
     /** Ticket 52: one Order's customer messages (Admin and Moderator). */
     static final RequestMatcher STAFF_ORDER_CUSTOMER_MESSAGES =
             route(HttpMethod.GET, "/api/staff/orders/{orderId}/customer-messages");

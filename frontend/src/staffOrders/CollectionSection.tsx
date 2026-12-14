@@ -122,8 +122,10 @@ export function PaymentDetails({ order, username, locked, onStart, onOutcome }: 
   const voided = payment.collections.filter((entry) => entry.voidedAt !== null);
   const collected = moneyMinor(payment.collected);
   const payable = moneyMinor(payment.payable);
-  // Ticket 35 (8.2): an approved refund, or any completed refund, ties the cash, so it can't be voided.
-  const blocked = payment.refunds.some((entry) => entry.state === 'APPROVED') || moneyMinor(payment.refunded) > 0n;
+  // Ticket 35 (8.2): an approved refund, or any completed refund, ties the cash, so it can't be voided. Ticket 36: a recorded
+  // refund names itself, and wins when both apply.
+  const refundedCash = moneyMinor(payment.refunded) > 0n;
+  const blocked = payment.refunds.some((entry) => entry.state === 'APPROVED') || refundedCash;
   const actor = (name: string | null) => name ?? o('formerStaff');
   return <>
     <details className="card card-pad order-more">
@@ -149,7 +151,7 @@ export function PaymentDetails({ order, username, locked, onStart, onOutcome }: 
         </ul>
       </details>}
       {active && !locked && (blocked
-        ? <p className="small muted mb-0 mt-16">{t('voidUnavailable')}</p>
+        ? <p className="small muted mb-0 mt-16">{t(refundedCash ? 'voidUnavailableRefunded' : 'voidUnavailable')}</p>
         : <button ref={button} type="button" className="btn btn-secondary mt-16"
           onClick={() => { decided.current = false; setOpen(true); }}>{t('voidCollection')}</button>)}
     </details>

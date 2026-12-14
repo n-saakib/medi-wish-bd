@@ -18,3 +18,5 @@ Ticket 42 U-B5: queue stubs gain `collectionDue`; the detail JSON carries the wi
 Ticket 38: the staff detail contract string carries `byCustomer` on each history entry.
 
 Ticket 35 U-B6: the payment JSON has the twelve keys; the Refunds queue and the review answer the detail; review refusals are bounded and the own-Order `403` equals the wrong-role body apart from the request id.
+
+Ticket 36 U-B6: the queue stubs take the refund string; `theRefundsToSendQueueAndTheRecordRouteAnswerTheDetail` (`refund=APPROVED`, the record route parses the body and answers the detail); `recordRefusalsAreBoundedAndTheOwnOrderRefusalIsTheWrongRoleBody` (bad bodies are `400` before the service with nothing echoed, `415`, a malformed id is `404`, own Order is the wrong-role `403`, stale `409`, bounds `400`); `refund=COMPLETED` and `APPROVED` with another filter are `400`.

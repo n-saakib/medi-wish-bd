@@ -16,3 +16,7 @@ Ticket 38 (written test-first on 2026-12-13): the tracked fixture carries `cance
 ## Ticket 35
 
 The tracked Order key list and the sample body gain `payment`.
+
+## Ticket 36
+
+The tracked fixture's payment carries `refunded: '0.00'`.

@@ -15,3 +15,7 @@ Amended after Ticket 41 (2026-12-10): seven event types (`ORDER_DELIVERED`, `ORD
 ## Ticket 35
 
 `messageEvents` has the three refund event types after `ORDER_CANCELLED` (eleven events), so `eventLabels` and the follow-up bound generators cover them.
+
+## Ticket 36
+
+`messageEvents` gains `REFUND_COMPLETED` (twelve events).

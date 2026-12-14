@@ -9,3 +9,5 @@ Ticket 38: the `TrackedOrder` fixture and the expected JSON carry `cancellation`
 Ticket 35 U-B6: the tracked Order JSON ends with `payment`; the guest refund route refuses no, two or a forged cookie with `401` before reading the body, then a bad body with `400` or `415`, and passes the stripped reason with the grant.
 
 Merge with Ticket 38 (2026-12-13): the refund fixture is a Delivered `TrackedOrder` with `cancellation` `NONE`.
+
+Ticket 36: the expected tracked `payment` JSON gains `"refunded":"0.00"`.

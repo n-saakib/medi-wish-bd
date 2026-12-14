@@ -820,6 +820,7 @@
     "total": "Total",
     "deliveryAndHistory": "Delivery and history",
     "paid": "Paid (cash on delivery)",
+    "refunded": "Refunded",
     "refund": {
       "label": "Refund",
       "request": "Request a refund",
@@ -830,6 +831,8 @@
       "requested": "Refund requested",
       "approved": "Refund approved · {amount}, not sent yet",
       "rejected": "Refund not approved",
+      "refunded": "Refunded · {amount}",
+      "sentOn": "Sent on {date}",
       "yourReason": "Your reason: {reason}",
       "ourReason": "Our reason: {reason}",
       "earlierRejection": "Your earlier request was not approved: {reason}",
@@ -881,6 +884,7 @@
       "FAILED_DELIVERY": "Failed delivery",
       "CASH_TO_RECORD": "Cash to record",
       "REFUNDS": "Refunds",
+      "REFUNDS_TO_SEND": "Refunds to send",
       "MESSAGES": "Failed messages",
       "ALL": "All"
     },
@@ -892,6 +896,7 @@
       "FAILED_DELIVERY": "Orders whose delivery failed, oldest order first",
       "CASH_TO_RECORD": "Delivered orders with no cash collection recorded, oldest order first",
       "REFUNDS": "Orders with a refund request to review, longest-waiting request first",
+      "REFUNDS_TO_SEND": "Orders with an approved refund not yet recorded, oldest approval first",
       "MESSAGES": "Orders with a customer message to follow up, newest first",
       "ALL": "All orders, newest first"
     },
@@ -934,6 +939,7 @@
       "FAILED_DELIVERY": "No failed deliveries.",
       "CASH_TO_RECORD": "No delivered orders are waiting for a cash record.",
       "REFUNDS": "No refund requests are waiting for a decision.",
+      "REFUNDS_TO_SEND": "No approved refunds are waiting to be recorded.",
       "MESSAGES": "No failed customer messages.",
       "ALL": "No orders yet."
     },
@@ -1006,7 +1012,8 @@
         "PENDING_REVIEW": "To review",
         "APPROVED": "Approved",
         "REJECTED": "Rejected",
-        "WITHDRAWN": "Withdrawn"
+        "WITHDRAWN": "Withdrawn",
+        "COMPLETED": "Refunded"
       },
       "source": {
         "CUSTOMER": "Customer request",
@@ -1023,7 +1030,7 @@
       "earlier": "Earlier requests ({count})",
       "earlierItem": "{state} · {source} · {amount} · {time}",
       "review": "Review refund",
-      "ownOrder": "Another staff member must decide refunds on your own order.",
+      "ownOrder": "Another staff member must handle refunds on your own order.",
       "dialogTitle": "Review refund request",
       "summary": "Requested {amount}",
       "decision": "Decision",
@@ -1040,7 +1047,7 @@
       "reasonLabel": "Reason",
       "reasonHintApprove": "Staff only.",
       "reasonHintReject": "The customer will see this reason.",
-      "approveNote": "An approval is final and blocks voiding this cash until the refund is recorded.",
+      "approveNote": "An approval is final and blocks voiding this cash.",
       "rejectOpensExcess": "Rejecting opens a separate request for the {amount} excess cash.",
       "approveLabel": "Approve {amount}",
       "approvePlain": "Approve",
@@ -1049,7 +1056,35 @@
       "badRequest": "Check the amount and reason and try again.",
       "approved": "Refund approved.",
       "rejected": "Refund request rejected.",
-      "wentThrough": "Your decision went through."
+      "wentThrough": "Your decision went through.",
+      "evidence": "Refunded {amount} on {date} by {actor} · Ref: {reference}",
+      "recorded": "Refund recorded.",
+      "record": {
+        "button": "Record refund sent",
+        "dialogTitle": "Record refund sent",
+        "summary": "Approved {amount} by {actor} · {time}",
+        "dateLabel": "Date the money was handed back",
+        "referenceLabel": "Reference",
+        "referenceHint": "Receipt or voucher number, or who handed the cash back. Staff only.",
+        "noteOptional": "Note (optional)",
+        "noteRequired": "Note (required)",
+        "recordFull": "Record the full {amount}",
+        "restCloses": "The remaining {amount} of this approval will close. The customer can ask again.",
+        "final": "A refund record is final. Check the amount, date and reference before saving.",
+        "primary": "Record {amount} sent",
+        "primaryPlain": "Record",
+        "dateInvalid": "Choose a date between {from} and {to}.",
+        "referenceInvalid": {
+          "tooLong": "Shorten the reference to 100 characters or fewer.",
+          "control": "Remove tabs and other special characters from the reference."
+        },
+        "noteInvalid": {
+          "tooLong": "Shorten the note to 500 characters or fewer.",
+          "control": "Remove tabs and other special characters from the note."
+        },
+        "badRequest": "Check the amount, date, reference and note and try again.",
+        "wentThrough": "Your refund record went through."
+      }
     },
     "notFoundTitle": "Order not found",
     "notFound": "This order can’t be found."
@@ -1094,6 +1129,7 @@
     "voidedEntry": "Voided {voidedAt} by {voidedBy}: “{reason}”",
     "voidCollection": "Void collection",
     "voidUnavailable": "Void isn't available while a refund is approved against this cash.",
+    "voidUnavailableRefunded": "Void isn't available because a refund was recorded against this cash.",
     "voidTitle": "Void this collection?",
     "voidBody": "Use this only to correct a mistake. The record stays in the payment history and no longer counts.",
     "reasonLabel": "Reason"
@@ -1116,6 +1152,7 @@
       "REFUND_REQUESTED": "Refund requested",
       "REFUND_APPROVED": "Refund approved",
       "REFUND_REJECTED": "Refund not approved",
+      "REFUND_COMPLETED": "Refund sent",
       "other": "Customer message"
     },
     "channels": {

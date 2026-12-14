@@ -74,3 +74,7 @@ See [`CollectionSection`](CollectionSection.tsx.md). Verified by [`tests/StaffOr
 Shows the secondary **Cancel order** ([`CancelOrderAction`](CancelOrderAction.tsx.md)) beside the primary action while the Order is Placed, Confirmed or Ready for delivery (hidden while a reload runs). Its outcomes add the polite notice `staffOrders.cancelOrder.cancelled` and the notice `staffOrders.cancelOrder.wentThrough`; the stale notice is reused. History shows `CANCELLED_BY_CUSTOMER` ("Cancelled by the customer · time") for a self-service entry and `CANCELLED_NOTE` (time, actor, reason) for a staff cancellation; a rejection's entry keeps `CANCELLED`. The Review pending chip is not shown on a Cancelled Order (D16).
 
 Merge with Ticket 38 (2026-12-13): the notices cover both the cancel (`cancelled`, `cancelWentThrough`) and the refund decisions; the header's **Cancel order** stays secondary, and **Review refund** is primary only on a Delivered or Returned Order with no other primary action, so the page keeps one primary action.
+
+## Ticket 36
+
+The notices gain `refundRecorded` (polite "Refund recorded.") and `refundRecordWentThrough` (urgent success alert "Your refund record went through.") for the refund record. Verified by [`tests/RefundSection.test.tsx`](../../tests/RefundSection.test.tsx.md).

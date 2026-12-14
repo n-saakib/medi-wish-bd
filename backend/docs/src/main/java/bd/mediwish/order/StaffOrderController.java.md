@@ -34,3 +34,5 @@ Ticket 42 (OD1, OD6, OD9):
 Ticket 38: `POST /api/staff/orders/{orderId}/cancel` (`consumes` JSON): malformed id `404`, then the body (`400`), then `StaffOrderService.cancel`; `200` with the staff `OrderDetail`.
 
 Ticket 35: `POST /api/staff/orders/{orderId}/refund/review` (Moderator and Admin) parses the path id, then `StaffOrderRequests.refundReview`, and answers the staff detail; the own-Order refusal is `403 ACCESS_DENIED` with the wrong-role body [OD13]. The queue takes `refund=PENDING`. `GET /{orderId}` passes the actor so the detail can set `ownOrder`. With Ticket 38's cancel, the staff route inventory is eighteen.
+
+Ticket 36 (A2, A3): `POST /api/staff/orders/{orderId}/refund/record` (JSON only) parses the body with `StaffOrderRequests.refundRecord` and answers the refreshed staff detail; the queue passes the `refund` filter value (`PENDING` or `APPROVED`) instead of a flag.

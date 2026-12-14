@@ -16,3 +16,5 @@ Ticket 42 U-B2: the `Queue` record gains `collectionDue`; the `collection` key t
 Ticket 38 U-B2: `cancel` body `{version, reason}` with the reason edge cases (empty after strip, 500 vs 501 units, tab, lone surrogate, extra or missing key), returned as a `Reject`.
 
 Ticket 35 U-B2: the `refund` key takes only `PENDING` and no other filter; the review body is exact per outcome with a required stripped reason.
+
+Ticket 36 U-B2: `Queue` carries the refund filter as a string; `refund=APPROVED` is accepted (alone, with `page`), still exclusive with every other filter, never repeated or in another case, and `COMPLETED` is refused; `theRefundRecordBodyIsExactWithAStrictDateAndAStrippedSingleLineReference` covers the exact key set, the version range, the amount regex, a strict calendar date (not real, timestamp, padded, other shapes, not a string), reference 1/100/101 units and every control character or lone surrogate, note null versus absent versus bounds, and the redacted text form.

@@ -21,3 +21,7 @@ Adds the guest cancel units (U-F3): `POST /api/guest-orders/current/cancel` with
 ## Ticket 35
 
 `requestTrackedRefund`: the exact `{"reason"}` body with credentials, the CSRF header and no Authorization; a valid answer over 16 KiB accepted (the 64 KiB bound); a `401` as `noAccess`; and the bounded errors for a `409`, `400`, `403`, a network failure and an unreadable, payment-less, inconsistent or oversized (valid but padded past 64 KiB) answer, none retried.
+
+## Ticket 36
+
+The tracked payment fixture carries `refunded` and `refundedOn` (A4).

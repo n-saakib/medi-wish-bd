@@ -147,9 +147,9 @@ describe('guest tracking input shape (U-F2, plan D7)', () => {
 });
 
 describe('guest refund request (Ticket 35 U-F1)', () => {
-  const paid = { paid: '71.25', canRequestRefund: false, refund: {
+  const paid = { paid: '71.25', refunded: '0.00', canRequestRefund: false, refund: {
     state: 'REQUESTED', amount: null, reason: 'Box arrived damaged', decisionReason: null, requestedAt: '2026-12-14T04:10:00Z',
-    earlierRejectionReason: null } };
+    earlierRejectionReason: null, refundedOn: null } };
   const answer = { ...tracked, payment: paid };
 
   it('posts exactly {"reason"} with the CSRF header and credentials, and no Authorization', async () => {

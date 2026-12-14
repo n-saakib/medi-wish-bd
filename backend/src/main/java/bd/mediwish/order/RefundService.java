@@ -16,7 +16,8 @@ import java.util.UUID;
 /**
  * Ticket 35 customer refund requests (implementation plan W9, A4, section 5.1): the account and guest submits. Each runs
  * in one transaction under the Order's row lock (D3), reads the open request and the active collection in later
- * statements and writes everything or nothing: a {@code CUSTOMER} request of C − R, the version bump (D4) and one
+ * statements and writes everything or nothing: a {@code CUSTOMER} request of C − R (Ticket 36 D11: {@code R} is the
+ * sum of the recorded Refunds, read only when no request is open), the version bump (D4) and one
  * {@code REFUND_REQUESTED} intent at one instant. A submit while a request is open answers it and writes nothing
  * (D13); nothing refundable is {@link StaleUpdateException}. The answer is read inside the same transaction, under the
  * lock. The account state is not consulted (D18). The answer carries Ticket 38's {@code cancellation} under the current
@@ -78,14 +79,15 @@ class RefundService {
     private void submit(UUID orderId, long version, String reason) {
         boolean open = refunds.open(orderId).isPresent();
         BigDecimal collected = open ? null : collections.active(orderId);
-        switch (RefundRules.submit(open, collected, RefundRules.NO_COMPLETED_REFUNDS)) {
+        BigDecimal refunded = open ? null : refunds.completedSum(orderId);
+        switch (RefundRules.submit(open, collected, refunded)) {
             case EXISTING -> { }
             case NOTHING -> throw new StaleUpdateException();
             case CREATE -> {
                 var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
                 UUID id = UUID.randomUUID();
-                refunds.insertCustomer(id, orderId, RefundRules.outstanding(collected,
-                        RefundRules.NO_COMPLETED_REFUNDS), reason, now, version + 1, MDC.get("requestId"));
+                refunds.insertCustomer(id, orderId, RefundRules.outstanding(collected, refunded), reason, now,
+                        version + 1, MDC.get("requestId"));
                 staffOrders.bumpVersion(orderId);
                 refunds.insertOutbox(UUID.randomUUID(), orderId, id, REQUESTED_EVENT, now);
             }

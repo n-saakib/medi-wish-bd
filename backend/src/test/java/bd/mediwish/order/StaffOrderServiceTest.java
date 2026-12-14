@@ -7,6 +7,7 @@ import bd.mediwish.user.UserRepository;
 import bd.mediwish.user.UserRole;
 import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.slf4j.MDC;
@@ -72,6 +73,12 @@ class StaffOrderServiceTest {
     private final StaffOrderService service = new StaffOrderService(orders, collections, refunds, users,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
+    /** Ticket 36: no Refund recorded unless a test says so (R = 0). */
+    @BeforeEach
+    void noRefundsRecorded() {
+        when(refunds.completedSum(any())).thenReturn(new BigDecimal("0.00"));
+    }
+
     @AfterEach
     void clearMdc() {
         MDC.remove("requestId");
@@ -82,59 +89,59 @@ class StaffOrderServiceTest {
     void aQueuePageReadsTheCountThenThePage() {
         var item = StaffOrderViews.QueueItem.of(id, "MW-7K3Q-92XD", STORED, true, "PLACED", ReviewState.NOT_REQUIRED,
                 "COD", new BigDecimal("67.25"));
-        when(orders.count("PLACED", false, false, false, false)).thenReturn(23L);
-        when(orders.page("PLACED", false, false, false, false, 20L, 20)).thenReturn(List.of(item));
+        when(orders.count("PLACED", false, false, false, null)).thenReturn(23L);
+        when(orders.page("PLACED", false, false, false, null, 20L, 20)).thenReturn(List.of(item));
 
-        assertThat(service.queue("PLACED", false, false, false, false, 1))
+        assertThat(service.queue("PLACED", false, false, false, null, 1))
                 .isEqualTo(new StaffOrderViews.QueuePage(List.of(item), 1, 20, 23));
-        verify(orders).count("PLACED", false, false, false, false);
-        verify(orders).page("PLACED", false, false, false, false, 20L, 20);
+        verify(orders).count("PLACED", false, false, false, null);
+        verify(orders).page("PLACED", false, false, false, null, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B3
     @Test
     void theReviewQueuePassesTheReviewFilter() {
-        when(orders.count(null, true, false, false, false)).thenReturn(1L);
-        when(orders.page(null, true, false, false, false, 0L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, true, false, false, false, 0).totalItems()).isEqualTo(1);
-        verify(orders).count(null, true, false, false, false);
-        verify(orders).page(null, true, false, false, false, 0L, 20);
+        when(orders.count(null, true, false, false, null)).thenReturn(1L);
+        when(orders.page(null, true, false, false, null, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, true, false, false, null, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, true, false, false, null);
+        verify(orders).page(null, true, false, false, null, 0L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // Ticket 42 U-B3 (D14)
     @Test
     void theCashToRecordQueuePassesTheCollectionFilter() {
-        when(orders.count(null, false, true, false, false)).thenReturn(1L);
-        when(orders.page(null, false, true, false, false, 0L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, false, true, false, false, 0).totalItems()).isEqualTo(1);
-        verify(orders).count(null, false, true, false, false);
-        verify(orders).page(null, false, true, false, false, 0L, 20);
+        when(orders.count(null, false, true, false, null)).thenReturn(1L);
+        when(orders.page(null, false, true, false, null, 0L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, true, false, null, 0).totalItems()).isEqualTo(1);
+        verify(orders).count(null, false, true, false, null);
+        verify(orders).page(null, false, true, false, null, 0L, 20);
     }
 
     // Ticket 52 U1
     @Test
     void theFailedMessagesQueuePassesItsFilter() {
-        when(orders.count(null, false, false, true, false)).thenReturn(21L);
-        when(orders.page(null, false, false, true, false, 20L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, false, false, true, false, 1).totalItems()).isEqualTo(21);
-        verify(orders).count(null, false, false, true, false);
-        verify(orders).page(null, false, false, true, false, 20L, 20);
+        when(orders.count(null, false, false, true, null)).thenReturn(21L);
+        when(orders.page(null, false, false, true, null, 20L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, false, true, null, 1).totalItems()).isEqualTo(21);
+        verify(orders).count(null, false, false, true, null);
+        verify(orders).page(null, false, false, true, null, 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
     // U-B2
     @Test
     void aPagePastTheEndSkipsThePageQueryAndTheLastPageDoesNotOverflow() {
-        when(orders.count(null, false, false, false, false)).thenReturn(20L);
-        assertThat(service.queue(null, false, false, false, false, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
-        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyLong(), anyInt());
+        when(orders.count(null, false, false, false, null)).thenReturn(20L);
+        assertThat(service.queue(null, false, false, false, null, 1)).isEqualTo(new StaffOrderViews.QueuePage(List.of(), 1, 20, 20));
+        verify(orders, never()).page(any(), anyBoolean(), anyBoolean(), anyBoolean(), any(), anyLong(), anyInt());
 
-        when(orders.count("CONFIRMED", false, false, false, false)).thenReturn(20_000_000_000L);
-        when(orders.page("CONFIRMED", false, false, false, false, 19_999_999_980L, 20)).thenReturn(List.of());
-        assertThat(service.queue("CONFIRMED", false, false, false, false, 999_999_999).page()).isEqualTo(999_999_999);
-        verify(orders).page("CONFIRMED", false, false, false, false, 19_999_999_980L, 20);
+        when(orders.count("CONFIRMED", false, false, false, null)).thenReturn(20_000_000_000L);
+        when(orders.page("CONFIRMED", false, false, false, null, 19_999_999_980L, 20)).thenReturn(List.of());
+        assertThat(service.queue("CONFIRMED", false, false, false, null, 999_999_999).page()).isEqualTo(999_999_999);
+        verify(orders).page("CONFIRMED", false, false, false, null, 19_999_999_980L, 20);
     }
 
     // U-B2
@@ -723,11 +730,11 @@ class StaffOrderServiceTest {
     // Ticket 35 U-B3 (A5)
     @Test
     void theRefundsQueuePassesItsFilter() {
-        when(orders.count(null, false, false, false, true)).thenReturn(21L);
-        when(orders.page(null, false, false, false, true, 20L, 20)).thenReturn(List.of());
-        assertThat(service.queue(null, false, false, false, true, 1).totalItems()).isEqualTo(21);
-        verify(orders).count(null, false, false, false, true);
-        verify(orders).page(null, false, false, false, true, 20L, 20);
+        when(orders.count(null, false, false, false, "PENDING")).thenReturn(21L);
+        when(orders.page(null, false, false, false, "PENDING", 20L, 20)).thenReturn(List.of());
+        assertThat(service.queue(null, false, false, false, "PENDING", 1).totalItems()).isEqualTo(21);
+        verify(orders).count(null, false, false, false, "PENDING");
+        verify(orders).page(null, false, false, false, "PENDING", 20L, 20);
         verifyNoMoreInteractions(orders);
     }
 
@@ -926,6 +933,206 @@ class StaffOrderServiceTest {
         assertThat(pending(RefundRules.CUSTOMER, "1040.00").toString())
                 .isEqualTo("OpenRequest[source=CUSTOMER, state=PENDING_REVIEW]");
         assertThat(approve(4, "1040.00").toString()).doesNotContain("1040", "Reason");
+    }
+
+    // ---- Ticket 36 U-B3: the record command (A6, D5, D6, D7, D15)
+
+    /** The collection time of the Order's active collection; 10:30 on 8 Dec in Dhaka, before {@code NOW}. */
+    private static final Instant COLLECTED = Instant.parse("2026-12-08T04:30:00Z");
+    private static final java.time.LocalDate TODAY = java.time.LocalDate.of(2026, 12, 8);
+
+    /** An APPROVED request of {@code approved} on an Order at version 4 whose active collection is {@code collected}. */
+    private UUID stubRecord(String approved, String collected, String recorded) {
+        lockForRefundReview(4, null);
+        UUID requestId = UUID.randomUUID();
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(requestId,
+                RefundRules.CUSTOMER, RefundRules.APPROVED, new BigDecimal("1040.00"), new BigDecimal(approved))));
+        when(collections.activeCollection(id)).thenReturn(new CodCollectionRepository.ActiveCollection(
+                new BigDecimal(collected), COLLECTED));
+        when(refunds.completedSum(id)).thenReturn(new BigDecimal(recorded));
+        stubDetail(5, "DELIVERED");
+        return requestId;
+    }
+
+    private static StaffOrderRequests.RefundRecordBody recordBody(long version, String amount, java.time.LocalDate on,
+                                                                  String note) {
+        return new StaffOrderRequests.RefundRecordBody(version, new BigDecimal(amount), on, "Cash receipt 0142", note);
+    }
+
+    private void verifyNoRecordWritten() {
+        verify(refunds, never()).insertRefund(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                anyLong(), any());
+        verify(refunds, never()).complete(any());
+        verify(orders, never()).bumpVersion(any());
+        verify(refunds, never()).insertOutbox(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void recordingTheFullApprovalWritesTheRefundTheCompletionTheBumpAndTheIntentAtOneInstant() {
+        MDC.put("requestId", "req-36");
+        UUID requestId = stubRecord("200.00", "316.00", "0.00");
+
+        assertThat(service.recordRefund(id, recordBody(4, "200.00", TODAY, null), actor).version()).isEqualTo(5);
+
+        InOrder order = inOrder(orders, collections, refunds);
+        order.verify(orders).lockForRefundReview(id);
+        order.verify(refunds).open(id);
+        order.verify(collections).activeCollection(id);
+        order.verify(refunds).completedSum(id);
+        order.verify(refunds).insertRefund(any(UUID.class), eq(id), eq(requestId), eq(new BigDecimal("200.00")),
+                eq(TODAY), eq("Cash receipt 0142"), isNull(), eq(actor), eq(STORED), eq(5L), eq("req-36"));
+        order.verify(refunds).complete(requestId);
+        order.verify(orders).bumpVersion(id);
+        order.verify(refunds).insertOutbox(any(UUID.class), eq(id), eq(requestId), eq("REFUND_COMPLETED"),
+                eq(STORED));
+        order.verify(orders).header(id);
+        verify(refunds, never()).approve(any(), any(), any(), any(), any(), anyLong());
+        verify(refunds, never()).insertExcess(any(), any(), any(), any(), anyLong(), any());
+        verify(refunds, times(1)).insertOutbox(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aShortAmountWithANoteIsRecordedAndTheDateMayBeAnyDayFromTheCollectionToToday() {
+        UUID requestId = stubRecord("50.00", "67.25", "0.00");
+        for (var on : List.of(TODAY, java.time.LocalDate.of(2026, 12, 8))) {
+            service.recordRefund(id, recordBody(4, "0.01", on, "Customer took the rest as goods"), actor);
+        }
+        verify(refunds, times(2)).insertRefund(any(UUID.class), eq(id), eq(requestId), eq(new BigDecimal("0.01")),
+                eq(TODAY), eq("Cash receipt 0142"), eq("Customer took the rest as goods"), eq(actor), eq(STORED),
+                eq(5L), any());
+        verify(refunds, times(2)).complete(requestId);
+    }
+
+    @Test
+    void theFloorIsTheUnreturnedExcessCappedAtTheApprovalAndAPartialAmountNeedsANote() {
+        // collection 316 against a payable total 67.25: excess 248.75; approval 316 -> floor 248.75
+        stubRecord("316.00", "316.00", "0.00");
+        for (String below : new String[] {"248.74", "0.01"}) {
+            assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, below, TODAY, "Why"), actor)).as(below)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "300.00", TODAY, null), actor))
+                .as("below the approval without a note").isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "316.01", TODAY, "Why"), actor))
+                .as("above the approval").isInstanceOf(InvalidRequestException.class);
+        verifyNoRecordWritten();
+        service.recordRefund(id, recordBody(4, "248.75", TODAY, "Why"), actor);
+        service.recordRefund(id, recordBody(4, "316.00", TODAY, null), actor);
+        verify(refunds, times(2)).complete(any());
+
+        // an approval below the excess must be recorded in full
+        clearInvocations(refunds, orders);
+        stubRecord("100.00", "316.00", "0.00");
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "99.99", TODAY, "Why"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+        service.recordRefund(id, recordBody(4, "100.00", TODAY, null), actor);
+
+        // R counts: 100.00 recorded leaves 148.75 unreturned
+        clearInvocations(refunds, orders);
+        stubRecord("200.00", "316.00", "100.00");
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "148.74", TODAY, "Why"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+        service.recordRefund(id, recordBody(4, "148.75", TODAY, "Why"), actor);
+
+        // R beyond the excess leaves only the 0.01 floor
+        clearInvocations(refunds, orders);
+        stubRecord("200.00", "316.00", "250.00");
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "0.00", TODAY, "Why"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
+    void theMoneyDateIsBetweenTheCollectionDayAndTodayOnTheDhakaCalendar() {
+        stubRecord("50.00", "67.25", "0.00");
+        // the collection was 8 Dec 10:30 and now is 8 Dec 11:10 in Dhaka: only that day is allowed
+        for (var bad : List.of(java.time.LocalDate.of(2026, 12, 7), java.time.LocalDate.of(2026, 12, 9))) {
+            assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "50.00", bad, null), actor)).as("%s", bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        verifyNoRecordWritten();
+        service.recordRefund(id, recordBody(4, "50.00", TODAY, null), actor);
+        verify(refunds).complete(any());
+    }
+
+    @Test
+    void aRecordRefusesTheOwnOrderEvenAtAStaleVersionThenAStaleVersionAndNoApprovedRequest() {
+        when(orders.lockForRefundReview(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "1.00", TODAY, null), actor))
+                .isInstanceOf(OrderNotFoundException.class);
+
+        lockForRefundReview(4, actor);
+        for (long version : new long[] {3, 4}) {
+            assertThatThrownBy(() -> service.recordRefund(id, recordBody(version, "1.00", TODAY, null), actor))
+                    .isInstanceOf(OwnOrderRefundReviewException.class);
+        }
+        verify(refunds, never()).open(any());
+
+        lockForRefundReview(4, UUID.randomUUID());
+        for (long stale : new long[] {3, 5, 0}) {
+            assertThatThrownBy(() -> service.recordRefund(id, recordBody(stale, "1.00", TODAY, null), actor))
+                    .isInstanceOf(StaleUpdateException.class);
+        }
+        verify(refunds, never()).open(any());
+        when(refunds.open(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "1.00", TODAY, null), actor))
+                .isInstanceOf(StaleUpdateException.class);
+        when(refunds.open(id)).thenReturn(Optional.of(pending(RefundRules.CUSTOMER, "316.00")));
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "1.00", TODAY, null), actor))
+                .as("a pending request is not recordable").isInstanceOf(StaleUpdateException.class);
+        verify(collections, never()).activeCollection(any());
+        verifyNoRecordWritten();
+    }
+
+    @Test
+    void anApprovedRequestWithoutAnActiveCollectionIsAnInternalFaultBeforeTheDateIsChecked() {
+        stubRecord("200.00", "67.25", "0.00");
+        when(collections.activeCollection(id)).thenReturn(null);
+        // an invalid amount and date too: the invariant fault wins, with nothing written
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "999.00", java.time.LocalDate.of(2020, 1, 1),
+                null), actor)).isInstanceOf(IllegalStateException.class);
+        verify(refunds, never()).completedSum(any());
+        verifyNoRecordWritten();
+    }
+
+    @Test
+    void theRecordedTotalNeverExceedsTheCollectionEvenWhenTheOtherRulesPass() {
+        // R 300 of C 316 with a 200 approval: the rules allow 200, the sum backstop (D6) refuses it as a fault
+        stubRecord("200.00", "316.00", "300.00");
+        assertThatThrownBy(() -> service.recordRefund(id, recordBody(4, "200.00", TODAY, null), actor))
+                .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("200").hasMessageNotContaining("300");
+        verifyNoRecordWritten();
+        // exactly C is allowed
+        clearInvocations(refunds, orders);
+        stubRecord("216.00", "316.00", "100.00");
+        service.recordRefund(id, recordBody(4, "216.00", TODAY, null), actor);
+        verify(refunds).complete(any());
+    }
+
+    // Ticket 36 D12/D13: the review and void read the real R
+    @Test
+    void anApprovalFloorAndCapUseTheRecordedTotalAndAVoidIsRefusedOnceAnythingIsRecorded() {
+        lockForRefundReview(4, null);
+        var requestId = UUID.randomUUID();
+        when(refunds.open(id)).thenReturn(Optional.of(new RefundRequestRepository.OpenRequest(requestId,
+                RefundRules.CUSTOMER, RefundRules.PENDING, new BigDecimal("1040.00"), null)));
+        when(collections.active(id)).thenReturn(new BigDecimal("316.00"));
+        when(refunds.completedSum(id)).thenReturn(new BigDecimal("100.00"));
+        stubDetail(5, "DELIVERED");
+        // C - R = 216 caps the approval, the unreturned excess 148.75 is its floor
+        assertThatThrownBy(() -> service.reviewRefund(id, approve(4, "216.01"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.reviewRefund(id, approve(4, "148.74"), actor))
+                .isInstanceOf(InvalidRequestException.class);
+        service.reviewRefund(id, approve(4, "148.75"), actor);
+        verify(refunds).approve(requestId, new BigDecimal("148.75"), "Reason", actor, STORED, 5L);
+        service.reviewRefund(id, approve(4, "216.00"), actor);
+        verify(refunds).approve(requestId, new BigDecimal("216.00"), "Reason", actor, STORED, 5L);
+
+        // a void with R > 0 is refused (D13), nothing written
+        lockForCollection("DELIVERED", 4, new BigDecimal("316.00"));
+        assertThatThrownBy(() -> service.voidCollection(id, 4, "Reason", actor))
+                .isInstanceOf(InvalidRequestException.class);
+        verify(collections, never()).voidActive(any(), anyLong(), any(), any(), any());
     }
 
     private void lockForRefundReview(long version, UUID customer) {

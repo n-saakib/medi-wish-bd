@@ -25,3 +25,7 @@ Ticket 38 (written test-first on 2026-12-13): fixtures carry `cancellation`; a n
 ## Ticket 35
 
 The sample detail body gains `payment`.
+
+## Ticket 36
+
+The fixture's payment carries `refunded: '0.00'`.

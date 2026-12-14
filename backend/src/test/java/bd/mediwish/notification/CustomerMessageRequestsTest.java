@@ -45,7 +45,7 @@ class CustomerMessageRequestsTest {
                 expected.add(key(event, channel, 1));
             }
         }
-        assertThat(NotificationEventType.values()).hasSize(11); // Ticket 38 ORDER_CANCELLED, Ticket 35 REFUND_*
+        assertThat(NotificationEventType.values()).hasSize(12); // Ticket 38 ORDER_CANCELLED, Ticket 35 REFUND_*, Ticket 36 REFUND_COMPLETED
         assertThat(parse("{\"messages\":[" + String.join(",", all) + "]}")).containsExactlyElementsOf(expected);
     }
 

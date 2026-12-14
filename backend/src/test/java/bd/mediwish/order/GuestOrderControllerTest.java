@@ -108,7 +108,7 @@ class GuestOrderControllerTest {
                 + "\"Napa 500 mg\",\"saleUnit\":\"Strip of 10\",\"quantity\":2,\"unitPrice\":\"12.00\",\"lineTotal\":"
                 + "\"24.00\"}],\"summary\":{\"items\":\"24.00\",\"saving\":\"0.00\",\"deliveryFee\":\"17.25\","
                 + "\"total\":\"41.25\"},\"delivery\":{\"recipientName\":\"Test Guest\",\"mobile\":\"01711111111\","
-                + "\"addressLine\":\"House 1, Road 2\",\"city\":\"Dhaka\"},\"payment\":{\"paid\":null,"
+                + "\"addressLine\":\"House 1, Road 2\",\"city\":\"Dhaka\"},\"payment\":{\"paid\":null,\"refunded\":\"0.00\","
                 + "\"canRequestRefund\":false,\"refund\":null}}");
     }
 
@@ -122,7 +122,7 @@ class GuestOrderControllerTest {
         var tracked = new OrderHistoryViews.TrackedOrder("MW-7K3Q-92XD", "DELIVERED", "NONE", "COD",
                 "2026-12-08T09:41:12.123456Z", List.of(), new OrderHistoryViews.Summary("24.00", "0.00", "17.25",
                 "41.25"), new OrderHistoryViews.Delivery("Test Guest", "01711111111", "House 1", "Dhaka"),
-                new OrderHistoryViews.CustomerPayment("41.25", false, null));
+                new OrderHistoryViews.CustomerPayment("41.25", "0.00", false, null));
         when(refunds.submitGuest(grant, "Wrong strip")).thenReturn(tracked);
 
         // No cookie, two cookies or a bad token: 401 even with a bad body.

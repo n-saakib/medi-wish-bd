@@ -13,3 +13,7 @@ The event inventory and labels now include `ORDER_CANCELLED` (eight events, as t
 ## Ticket 35
 
 The event list and labels have eleven entries (`ORDER_CANCELLED`, then the three refund events at the end).
+
+## Ticket 36
+
+The event inventory and labels include `REFUND_COMPLETED` ("Refund sent"), twelve in all.

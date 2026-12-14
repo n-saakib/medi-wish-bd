@@ -13,3 +13,5 @@ Ticket 41 adds `ORDER_DELIVERED`, `ORDER_DELIVERY_FAILED` and `ORDER_RETURNED` (
 Ticket 38 adds `ORDER_CANCELLED`, written by the customer and staff cancellations (not by a Ticket 37 rejection, which keeps `ORDER_REJECTED`).
 
 Ticket 35: adds `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED` after Ticket 38's `ORDER_CANCELLED` (eleven types). The database check `ck_outbox_events_type` (changeset `035-refund-requests`) and the frontend contract fixture list the same eleven; `NotificationEventTypeParityTest` ties them.
+
+Ticket 36: the twelfth constant `REFUND_COMPLETED`, last (the enum order is the contract fixture's order). The database list `ck_outbox_events_type` carries it too.

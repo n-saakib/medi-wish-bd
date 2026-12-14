@@ -67,3 +67,5 @@ Ticket 41 adds nine keys: SMS text, email subject and email body for `ORDER_DELI
 Ticket 38: `notification.ORDER_CANCELLED.sms`, `.email.subject` and `.email.body` ("Medi Wish: your order {0} has been cancelled." / "Your Medi Wish order {0} has been cancelled"). They hold no reason; whether the staff reason should appear is owner-pending (plan OQ1), and adding it would change only these keys and `OrderMessages`.
 
 Ticket 35: nine `notification.REFUND_REQUESTED|APPROVED|REJECTED.*` keys (subject, email body, SMS). Subjects take only the Tracking Number; the approval body takes the plain amount, the rejection body the reason. Email bodies equal the SMS texts.
+
+Ticket 36 [D14]: `notification.REFUND_COMPLETED.sms`, `.email.subject` and `.email.body` ("Medi Wish: Tk {1} for order {0} has been refunded to you."; subject "Refund sent for Medi Wish order {0}"). `{1}` is the Refund's amount as a plain scale-2 string; the subject holds the Tracking Number only.
