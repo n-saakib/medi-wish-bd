@@ -59,3 +59,7 @@ Synthetic data seeded by a temporary harness spec (deleted afterwards, never com
 - **Customer:** My orders lists the current totals (৳44.25, ৳97.25). The Order page shows "Reduced from 3 with your agreement", the removed line struck through as "Removed with your agreement", Total to pay ৳44.25 and "Originally ৳117.25". The staff agreement note appears nowhere on the page (OQ1). At 375 px there is no horizontal overflow.
 - **Guest:** `/track` shows "Reduced from 2 with your agreement", Total to pay ৳63.25 and "Originally ৳90.25".
 - **Console and cleanup:** the console had only the expected pre-sign-in 401s. The harness teardown passed, and ports 18115/3115 were free afterwards.
+
+## Post-merge sanity on `dev`, 2026-12-14, `c317a3a5`
+
+The tree is the same as the branch at `2391f1ea`. The jar and the frontend were rebuilt in the main checkout. E2E-39-20 passed on Chrome and Edge (2 tests; `browser.ps1`, label `t39-dev-sanity-smoke`). Node integration (label `t39-dev-sanity-node`): 32 files passed and 1 skipped; 60 tests passed and 6 skipped. `npm run probe` returned `{"liveness":"up","readiness":"up"}`. N-39-01 run alone with the verbose reporter: both tests passed (the bounded 401 without a Bearer token; the Customer's 403 and the Moderator's 3 → 2 at 200).
