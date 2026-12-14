@@ -163,12 +163,13 @@ class RefundPerformanceIT {
         assertThat(rejectCount("reject, plain, 3 earlier", rejectPlain3)).isEqualTo(reject);
 
         // Floor shape (C31): pending CUSTOMER, active excess, no excess request for it: excessOpenedForActive once
-        // each; a reject also inserts the deferred excess request (D14).
+        // each; a reject also reads completedSum (Ticket 36 D12, only with an excess) and inserts the deferred excess
+        // request (D14).
         String floor = floorShape(k, d1);
         assertThat(statements("staff detail, floor", () -> checkout.staffDetail(moderator, floor)))
                 .as("excessOpenedForActive once").isEqualTo(detail + 1);
         assertThat(approveCount("approve, floor", floor, "4.00")).isEqualTo(approve + 1);
-        assertThat(rejectCount("reject, floor", floorShape(k, d1))).isEqualTo(reject + 2);
+        assertThat(rejectCount("reject, floor", floorShape(k, d1))).isEqualTo(reject + 3);
 
         // ownOrder: the Order's own staff customer reads the plain detail at the same cost (Q13).
         var self = api.actor("MODERATOR");

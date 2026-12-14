@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDateTime } from '../src/lib/dateTime';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import {
@@ -38,7 +38,7 @@ const customerId = '6d1f4c52-2a0b-4a1e-8f55-0f5a1b7c9e01';
 const excessId = '0a5b9c7e-3d44-4f10-9b62-7c1d2e3f4a02';
 const request = (over: Partial<StaffRefundBody> = {}): StaffRefundBody => ({ id: customerId, source: 'CUSTOMER', state: 'PENDING_REVIEW',
   requestedAmount: '75.25', customerReason: 'Box arrived damaged', requestedAt, approvedAmount: null, decisionReason: null,
-  decidedBy: null, decidedAt: null, ...over });
+  decidedBy: null, decidedAt: null, refund: null, ...over });
 const excessRequest = (over: Partial<StaffRefundBody> = {}) => request({ id: excessId, source: 'COLLECTION_EXCESS',
   requestedAmount: '4.00', customerReason: null, ...over });
 const approved = (over: Partial<StaffRefundBody> = {}) => request({ state: 'APPROVED', approvedAmount: '20.00',
@@ -62,7 +62,7 @@ const pending = (fields: Partial<Fields> = {}, entry: Partial<StaffRefundBody> =
 const pendingExcess = (fields: Partial<Fields> = {}) =>
   orderWith([excessRequest()], { openRefund: '4.00', refundable: '71.25', minApproval: '0.01', ...fields });
 const approvedOrder = (decidedBy: string | null = 'mod.one', amount = '20.00', version = 8) =>
-  orderWith([approved({ decidedBy, approvedAmount: amount })], { openRefund: amount, minApproval: null,
+  orderWith([approved({ decidedBy, approvedAmount: amount })], { openRefund: amount, minApproval: Math.min(4, Number(amount)).toFixed(2),
     refundable: (75.25 - Number(amount)).toFixed(2) }, version);
 const rejectedOrder = (decidedBy: string | null = 'mod.one', version = 8) =>
   orderWith([rejected({ decidedBy })], { minApproval: null }, version);
@@ -128,7 +128,7 @@ const openReview = async (view: HTMLElement) => {
 const choose = (dialog: HTMLElement, label: string) =>
   click([...dialog.querySelectorAll('label.choice')].find((choice) => choice.textContent === label)!.querySelector('input') as HTMLInputElement);
 const primary = (dialog: HTMLElement) => requiredElement<HTMLButtonElement>(dialog, 'button.btn-primary');
-const approveHints = ['Staff only.', 'An approval is final and blocks voiding this cash until the refund is recorded.'];
+const approveHints = ['Staff only.', 'An approval is final and blocks voiding this cash.'];
 
 describe('Refund section (Ticket 35 U-F4)', () => {
   it('is absent when nothing is collected and no request exists, and shows the totals once cash is collected', async () => {
@@ -183,7 +183,7 @@ describe('Refund section (Ticket 35 U-F4)', () => {
   it('shows the latest decision and the earlier requests behind one disclosure with the short source words', async () => {
     const entries = [excessRequest({ state: 'WITHDRAWN', decidedBy: 'admin.a', decidedAt }),
       rejected({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09' }), approved()];
-    const { view } = await mount(server(orderWith(entries, { openRefund: '20.00', refundable: '55.25', minApproval: null }), none));
+    const { view } = await mount(server(orderWith(entries, { openRefund: '20.00', refundable: '55.25', minApproval: '4.00' }), none));
     const chip = requiredElement(section(view), '.chip');
     expect([chip.textContent, chip.className]).toEqual(['Approved', 'chip chip-info']);
     expect(section(view).textContent).toContain(`Approved ৳20.00 by mod.one · ${formatDateTime(decidedAt)}`);
@@ -207,7 +207,7 @@ describe('Refund section (Ticket 35 U-F4)', () => {
 
   it('tells the Order\'s own customer another staff member must decide, and offers nothing', async () => {
     const { view } = await mount(server(pending({ ownOrder: true }), none));
-    expect(section(view).textContent).toContain('Another staff member must decide refunds on your own order.');
+    expect(section(view).textContent).toContain('Another staff member must handle refunds on your own order.');
     expect(pageButtons(view)).not.toContain('Review refund');
     await unmountAll();
     const decided = await mount(server({ ...rejectedOrder('mod.one', 7), payment: { ...rejectedOrder().payment, ownOrder: true } }, none));
@@ -453,5 +453,391 @@ describe('Review refund dialog (Ticket 35 U-F4)', () => {
     await click(primary(dialog));
     expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST', 'GET']);
     expect(requiredElement(view, '[role="alert"]').textContent).toBe(wentThrough);
+  });
+});
+
+describe('Record refund sent (Ticket 36 U-F4)', () => {
+  const recordPath = `${detailPath}/refund/record`;
+  const recordedAt = '2026-12-14T05:00:00Z';
+  const today = '2026-12-14';
+  const wentThroughRecord = 'Your refund record went through.';
+  const evidence = (over: Partial<NonNullable<StaffRefundBody['refund']>> = {}) => ({ amount: '20.00', refundedOn: '2026-12-13',
+    reference: 'Cash receipt 0142', note: null as string | null, recordedBy: adminUser.username as string | null, recordedAt, ...over });
+  const completed = (over: Partial<StaffRefundBody> = {}, refund: Partial<NonNullable<StaffRefundBody['refund']>> = {}) =>
+    approved({ state: 'COMPLETED', approvedAmount: '20.00', refund: evidence(refund), ...over });
+  const completedOrder = (refund: Partial<NonNullable<StaffRefundBody['refund']>> = {}, version = 9) => {
+    const amount = refund.amount ?? '20.00';
+    return orderWith([completed({ approvedAmount: refund.amount ? '20.00' : amount }, refund)],
+      { refunded: amount, openRefund: '0.00', refundable: (75.25 - Number(amount)).toFixed(2), minApproval: null }, version);
+  };
+  const records = (requests: { path: string; method: string; body?: string }[]) => requests.filter((sent) => sent.path === recordPath);
+  const openRecord = async (view: HTMLElement) => {
+    await click(button(section(view), 'Record refund sent'));
+    return requiredElement<HTMLDialogElement>(view, 'dialog[open]');
+  };
+  const dateField = (dialog: HTMLElement) => field(dialog, 'Date the money was handed back') as HTMLInputElement;
+  const referenceField = (dialog: HTMLElement) => field(dialog, 'Reference') as HTMLInputElement;
+  const noteField = (dialog: HTMLElement) => (field(dialog, 'Note (optional)') ?? field(dialog, 'Note (required)')) as HTMLTextAreaElement;
+  const finalLine = 'A refund record is final. Check the amount, date and reference before saving.';
+  // The dialog reads Dhaka today from the clock, which is 14 Dec 2026 11:00 in Dhaka.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-14T05:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('offers one Record refund sent for an approved request, primary unless the header shows a primary action', async () => {
+    const { view } = await mount(server(approvedOrder(), none));
+    expect([button(section(view), 'Record refund sent').className, pageButtons(view).includes('Review refund')]).toEqual(['btn btn-primary', false]);
+    expect(requiredElement(section(view), '.chip').textContent).toBe('Approved');
+    await unmountAll();
+    const header = await mount(server({ ...approvedOrder(), status: 'CONFIRMED' }, none));
+    expect(button(section(header.view), 'Record refund sent').className).toBe('btn btn-secondary');
+    await unmountAll();
+    const pendingOnly = await mount(server(pending(), none));
+    expect(pageButtons(pendingOnly.view)).not.toContain('Record refund sent');
+  });
+
+  it('tells the Order\'s own customer another staff member must handle it, and offers nothing', async () => {
+    const own = approvedOrder();
+    const { view } = await mount(server({ ...own, payment: { ...own.payment, ownOrder: true } }, none));
+    expect(section(view).textContent).toContain('Another staff member must handle refunds on your own order.');
+    expect(pageButtons(view)).not.toContain('Record refund sent');
+  });
+
+  it('opens with the approval as the amount, today as the date, the date limits, the hints and a disabled primary', async () => {
+    const { view } = await mount(server(approvedOrder('mod.one', '20.00', 8), none));
+    const dialog = await openRecord(view);
+    expect(requiredElement(dialog, 'h2').textContent).toBe('Record refund sent');
+    expect(dialog.textContent).toContain(`Approved ৳20.00 by mod.one · ${formatDateTime(decidedAt)}`);
+    expect([amountField(dialog).value, dateField(dialog).value, dateField(dialog).min, dateField(dialog).max, dateField(dialog).type])
+      .toEqual(['20.00', today, '2026-12-09', today, 'date']);
+    // No maxLength on the reference: an overlong paste shows the alert instead of being cut silently.
+    expect([referenceField(dialog).value, referenceField(dialog).hasAttribute('maxlength'), noteField(dialog).value]).toEqual(['', false, '']);
+    expect(hints(dialog)).toEqual(['Up to ৳20.00', 'At least ৳4.00, the excess cash',
+      'Receipt or voucher number, or who handed the cash back. Staff only.', 'Staff only.', finalLine]);
+    expect(field(dialog, 'Note (optional)')).toBeDefined();
+    expect(primary(dialog).textContent).toBe('Record ৳20.00 sent');
+    expect(primary(dialog).disabled).toBe(true);
+    expect(alerts(dialog)).toEqual([]);
+    expect(dialog.querySelectorAll('.btn-primary')).toHaveLength(1);
+    expect([...dialog.querySelectorAll('button')].map((item) => item.textContent)).toEqual(['Close', 'Record ৳20.00 sent']);
+    await type(referenceField(dialog), 'Cash receipt 0142');
+    expect(primary(dialog).disabled).toBe(false);
+  });
+
+  it('says to record the full amount when the floor equals the approval', async () => {
+    const { view } = await mount(server(approvedOrder('mod.one', '4.00', 8), none));
+    expect(hints(await openRecord(view)).slice(0, 2)).toEqual(['Up to ৳4.00', 'Record the full ৳4.00']);
+  });
+
+  it('requires a note below the approval, names what closes, and keeps the primary label to the amount', async () => {
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    await type(amountField(dialog), '10');
+    expect(field(dialog, 'Note (required)')).toBeDefined();
+    expect(field(dialog, 'Note (optional)')).toBeUndefined();
+    expect(hints(dialog)).toContain('The remaining ৳10.00 of this approval will close. The customer can ask again.');
+    expect(hints(dialog)).toContain('Say why the rest closes. Staff only.');
+    expect(noteField(dialog).getAttribute('aria-describedby')?.split(' ').map((hint) => dialog.querySelector(`[id="${hint}"]`)?.textContent))
+      .toEqual(['The remaining ৳10.00 of this approval will close. The customer can ask again.', 'Say why the rest closes. Staff only.']);
+    // The rest-closes line reads before the hint that refers to it.
+    expect(hints(dialog).indexOf('The remaining ৳10.00 of this approval will close. The customer can ask again.'))
+      .toBeLessThan(hints(dialog).indexOf('Say why the rest closes. Staff only.'));
+    expect(primary(dialog).textContent).toBe('Record ৳10.00 sent');
+    expect(primary(dialog).disabled).toBe(true);
+    expect(alerts(dialog)).toEqual([]);
+    await type(noteField(dialog), '   ');
+    expect(primary(dialog).disabled).toBe(true);
+    await type(noteField(dialog), 'Customer kept the rest.');
+    expect(primary(dialog).disabled).toBe(false);
+    await type(amountField(dialog), '20');
+    expect(field(dialog, 'Note (optional)')).toBeDefined();
+    expect(dialog.textContent).not.toContain('will close');
+  });
+
+  it('judges the amount with a linked alert and a plain label, and leaves the floor and the cap to the primary', async () => {
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    for (const [typed, message] of [['20.01', 'Enter no more than ৳20.00.'], ['3.99', 'Enter at least ৳4.00.'],
+      ['abc', 'Enter an amount such as 316 or 316.50.']] as const) {
+      await type(amountField(dialog), typed);
+      expect(alerts(dialog)).toEqual([message]);
+      const alert = requiredElement(dialog, '[role="alert"]');
+      expect([amountField(dialog).getAttribute('aria-invalid'), amountField(dialog).getAttribute('aria-describedby')?.split(' ').includes(alert.id)])
+        .toEqual(['true', true]);
+      expect(primary(dialog).textContent).toBe('Record');
+      expect(primary(dialog).disabled).toBe(true);
+    }
+    await type(amountField(dialog), '4');
+    expect(alerts(dialog)).toEqual([]);
+  });
+
+  it('limits the date to the collection day through today, with a linked alert and a disabled primary outside them', async () => {
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    for (const date of ['2026-12-08', '2026-12-15', '', '2026-02-30']) {
+      await type(dateField(dialog), date);
+      expect(alerts(dialog), date).toEqual(['Choose a date between 9 Dec 2026 and 14 Dec 2026.']);
+      expect(dateField(dialog).getAttribute('aria-invalid')).toBe('true');
+      expect(dateField(dialog).getAttribute('aria-describedby')).toBe(requiredElement(dialog, '[role="alert"]').id);
+      expect(primary(dialog).disabled, date).toBe(true);
+    }
+    for (const date of ['2026-12-09', '2026-12-14']) {
+      await type(dateField(dialog), date);
+      expect([alerts(dialog), primary(dialog).disabled], date).toEqual([[], false]);
+    }
+  });
+
+  it('reads today and the collection day on the Asia/Dhaka calendar, where they differ from UTC', async () => {
+    vi.setSystemTime(new Date('2026-12-14T18:30:00Z'));
+    const order = approvedOrder();
+    const lateCollection = { ...collection, collectedAt: '2026-12-08T18:30:00Z' };
+    const { view } = await mount(server({ ...order, payment: { ...order.payment, collections: [lateCollection] } }, none));
+    const dialog = await openRecord(view);
+    expect([dateField(dialog).value, dateField(dialog).min, dateField(dialog).max]).toEqual(['2026-12-15', '2026-12-09', '2026-12-15']);
+  });
+
+  it('keeps the collection day recordable when the browser clock is behind it', async () => {
+    vi.setSystemTime(new Date('2026-12-08T10:00:00Z'));
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    expect([dateField(dialog).value, dateField(dialog).min, dateField(dialog).max]).toEqual(['2026-12-09', '2026-12-09', '2026-12-09']);
+    await type(referenceField(dialog), 'R-1');
+    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
+    // A single allowed day is named once, not as a range from that day to itself.
+    await type(dateField(dialog), '');
+    expect(alerts(dialog)).toEqual(['The date must be 9 Dec 2026.']);
+  });
+
+  it('judges the reference after stripping: required without an alert, then too long and special characters with one', async () => {
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), '   ');
+    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], true]);
+    await type(referenceField(dialog), ` ${'r'.repeat(100)} `);
+    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
+    await type(referenceField(dialog), 'r'.repeat(101));
+    expect(alerts(dialog)).toEqual(['Shorten the reference to 100 characters or fewer.']);
+    expect(referenceField(dialog).getAttribute('aria-invalid')).toBe('true');
+    expect(primary(dialog).disabled).toBe(true);
+    await type(referenceField(dialog), 'a\tb');
+    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the reference.']);
+    await type(referenceField(dialog), 'a\u0085b');
+    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the reference.']);
+    await type(referenceField(dialog), 'Cash receipt 0142');
+    expect(alerts(dialog)).toEqual([]);
+  });
+
+  it('judges a note of 501 units or with a special character with an alert', async () => {
+    const { view } = await mount(server(approvedOrder(), none));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    await type(noteField(dialog), 'n'.repeat(501));
+    expect(alerts(dialog)).toEqual(['Shorten the note to 500 characters or fewer.']);
+    expect(primary(dialog).disabled).toBe(true);
+    await type(noteField(dialog), 'a\tb');
+    expect(alerts(dialog)).toEqual(['Remove tabs and other special characters from the note.']);
+    await type(noteField(dialog), 'n'.repeat(500));
+    expect([alerts(dialog), primary(dialog).disabled]).toEqual([[], false]);
+  });
+
+  it('records exactly the five keys, announces it politely, shows the evidence and removes the button', async () => {
+    const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => Response.json(completedOrder())));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), '  Cash receipt 0142  ');
+    await type(dateField(dialog), '2026-12-13');
+    await click(primary(dialog));
+    expect(records(requests)).toEqual([{ path: recordPath, method: 'POST',
+      body: '{"version":8,"amount":"20.00","refundedOn":"2026-12-13","reference":"Cash receipt 0142","note":null}' }]);
+    expect(openDialog(view)).toBeNull();
+    expect(requiredElement(view, '[role="status"]').textContent).toBe('Refund recorded.');
+    const chip = requiredElement(section(view), '.chip');
+    expect([chip.textContent, chip.className]).toEqual(['Refunded', 'chip chip-success']);
+    const lines = [...section(view).querySelectorAll('p')].map((line) => line.textContent);
+    expect(lines).toContain(`Refunded ৳20.00 on 13 Dec 2026 by ${adminUser.username} · Ref: Cash receipt 0142`);
+    expect(lines).toContain(`Approved ৳20.00 by mod.one · ${formatDateTime(decidedAt)}`);
+    expect(requiredElement(section(view), '.totals').textContent).toBe('Completed refunds৳20.00Open refund৳0.00Refundable now৳55.25');
+    expect(pageButtons(view)).not.toContain('Record refund sent');
+  });
+
+  it('sends the typed amount and note below the approval, and shows the note under the evidence', async () => {
+    const answer = completedOrder({ amount: '10.00', note: 'Customer kept the rest.' });
+    const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => Response.json(answer)));
+    const dialog = await openRecord(view);
+    await type(amountField(dialog), '10.0');
+    await type(referenceField(dialog), 'R-1');
+    await type(noteField(dialog), ' Customer kept the rest. ');
+    await click(primary(dialog));
+    expect(records(requests)[0].body)
+      .toBe(`{"version":8,"amount":"10.00","refundedOn":"${today}","reference":"R-1","note":"Customer kept the rest."}`);
+    const lines = [...section(view).querySelectorAll('p')].map((line) => line.textContent);
+    expect(lines).toContain(`Refunded ৳10.00 on 13 Dec 2026 by ${adminUser.username} · Ref: Cash receipt 0142`);
+    expect(lines).toContain('Customer kept the rest.');
+  });
+
+  it('does not save on Enter in a text or date field of a valid form; Enter on the primary is left to the button', async () => {
+    const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => Response.json(completedOrder())));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'Cash receipt 0142');
+    expect(primary(dialog).disabled).toBe(false);
+    const enter = (target: HTMLElement) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      act(() => { target.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    expect([enter(amountField(dialog)), enter(dateField(dialog)), enter(referenceField(dialog)), enter(noteField(dialog)), enter(primary(dialog))])
+      .toEqual([true, true, true, false, false]);
+    await settle();
+    expect([records(requests), openDialog(view)]).toEqual([[], dialog]);
+  });
+
+  it('wraps a long reference without spaces in the evidence line', async () => {
+    const reference = 'r'.repeat(100);
+    const { view } = await mount(server(completedOrder({ reference }), none));
+    const line = [...section(view).querySelectorAll('p')].find((item) => item.textContent?.endsWith(`Ref: ${reference}`));
+    expect(line?.classList.contains('review-reason')).toBe(true);
+  });
+
+  it('sends one request for a double press and stays inert while it is in flight', async () => {
+    const answer = deferred<Response>();
+    const { view, requests } = await mount(server(approvedOrder('mod.one', '20.00', 8), () => answer.promise));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    await click(primary(dialog));
+    await click(primary(dialog));
+    expect(records(requests)).toHaveLength(1);
+    expect([primary(dialog).disabled, amountField(dialog).disabled, referenceField(dialog).disabled, button(dialog, 'Close').disabled])
+      .toEqual([true, true, true, true]);
+    await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    expect(openDialog(view)).toBe(dialog);
+    answer.resolve(Response.json(completedOrder()));
+    await settle();
+    expect(openDialog(view)).toBeNull();
+  });
+
+  it('closes on Close and Escape without sending anything and returns focus to Record refund sent', async () => {
+    const { view, requests } = await mount(server(approvedOrder(), none));
+    let dialog = await openRecord(view);
+    await click(button(dialog, 'Close'));
+    expect(openDialog(view)).toBeNull();
+    expect(document.activeElement).toBe(button(section(view), 'Record refund sent'));
+    dialog = await openRecord(view);
+    await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    await settle();
+    expect(openDialog(view)).toBeNull();
+    expect(document.activeElement).toBe(button(section(view), 'Record refund sent'));
+    expect(records(requests)).toEqual([]);
+  });
+
+  it('keeps the dialog and its inputs after a 400 with the general message, and after a 403', async () => {
+    for (const [status, code] of [[400, 'INVALID_REQUEST'], [403, 'ACCESS_DENIED']] as const) {
+      const { view, requests } = await mount(server(approvedOrder(), () => apiErrorResponse(status, code)));
+      const dialog = await openRecord(view);
+      await type(referenceField(dialog), 'R-1');
+      await click(primary(dialog));
+      expect(openDialog(view), String(status)).toBe(dialog);
+      expect(alerts(dialog)).toHaveLength(1);
+      if (status === 400) expect(alerts(dialog)).toEqual(["This record wasn't saved. Check the date first, then the amount, reference and note, and try again."]);
+      expect(referenceField(dialog).value).toBe('R-1');
+      expect(primary(dialog).disabled).toBe(false);
+      expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST']);
+      await unmountAll();
+    }
+  });
+
+  it('closes on a 409 with the stale notice and on a 404 with the not-found view', async () => {
+    const { view } = await mount(server(approvedOrder(), () => apiErrorResponse(409, 'STALE_UPDATE'), () => completedOrder({}, 9)));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    await click(primary(dialog));
+    expect(openDialog(view)).toBeNull();
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
+    expect(requiredElement(section(view), '.chip').textContent).toBe('Refunded');
+    await unmountAll();
+    const gone = await mount(server(approvedOrder(), () => apiErrorResponse(404, 'NOT_FOUND')));
+    const second = await openRecord(gone.view);
+    await type(referenceField(second), 'R-1');
+    await click(primary(second));
+    expect(gone.view.textContent).toContain('Order not found');
+  });
+
+  it('keeps the dialog when a lost answer\'s reload shows the same version', async () => {
+    const { view, requests } = await mount(server(approvedOrder(), lost, () => approvedOrder()));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'R-1');
+    await click(primary(dialog));
+    expect(openDialog(view)).toBe(dialog);
+    expect(alerts(dialog)).toEqual(['The request could not be completed.']);
+    expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST', 'GET']);
+    expect(primary(dialog).disabled).toBe(false);
+    expect(referenceField(dialog).value).toBe('R-1');
+  });
+
+  it('after a lost answer says it went through only for this user\'s record of that request with the same evidence (A8)', async () => {
+    const cases: [string, Partial<NonNullable<StaffRefundBody['refund']>> & { who?: string | null; id?: string }, string][] = [
+      ['the same record', {}, wentThroughRecord],
+      ['another recorder', { recordedBy: 'mod.one' }, stale],
+      ['a deleted recorder', { recordedBy: null }, stale],
+      ['another amount', { amount: '19.99' }, stale],
+      ['another date', { refundedOn: '2026-12-12' }, stale],
+      ['another reference', { reference: 'R-2' }, stale],
+    ];
+    for (const [what, refund, copy] of cases) {
+      const reloaded = () => orderWith([completed({ approvedAmount: '20.00' }, refund)],
+        { refunded: refund.amount ?? '20.00', openRefund: '0.00', refundable: (75.25 - Number(refund.amount ?? '20.00')).toFixed(2), minApproval: null }, 9);
+      const { view } = await mount(server(approvedOrder(), lost, reloaded));
+      const dialog = await openRecord(view);
+      await type(referenceField(dialog), '  Cash receipt 0142 ');
+      await type(dateField(dialog), '2026-12-13');
+      await click(primary(dialog));
+      expect(openDialog(view), what).toBeNull();
+      expect(requiredElement(view, '[role="alert"]').textContent, what).toBe(copy);
+      await unmountAll();
+    }
+    const other = () => orderWith([completed({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09' })], { refunded: '20.00', refundable: '55.25', minApproval: null }, 9);
+    const { view } = await mount(server(approvedOrder(), lost, other));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'Cash receipt 0142');
+    await type(dateField(dialog), '2026-12-13');
+    await click(primary(dialog));
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(stale);
+  });
+
+  it('reads a 503 as uncertain', async () => {
+    const { view, requests } = await mount(server(approvedOrder(), () => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'), () => completedOrder()));
+    const dialog = await openRecord(view);
+    await type(referenceField(dialog), 'Cash receipt 0142');
+    await type(dateField(dialog), '2026-12-13');
+    await click(primary(dialog));
+    expect(requests.map((sent) => sent.method)).toEqual(['GET', 'POST', 'GET']);
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe(wentThroughRecord);
+  });
+
+  it('shows an earlier completed refund by what was sent, not what was requested', async () => {
+    const earlier = completed({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09', approvedAmount: '15.00' }, { amount: '12.00', recordedBy: null });
+    const next = request({ id: '8b8b8b8b-3d44-4f10-9b62-7c1d2e3f4a08' });
+    const { view } = await mount(server(orderWith([earlier, next], { refunded: '12.00', openRefund: '63.25', refundable: '0.00',
+      minApproval: '0.01' }), none));
+    const item = requiredElement(section(view), 'details li');
+    expect(item.firstChild?.textContent).toBe(`Refunded · Customer · ৳12.00 · ${formatDateTime(requestedAt)}`);
+    expect(item.textContent).toContain('Refunded ৳12.00 on 13 Dec 2026 by Staff · Ref: Cash receipt 0142');
+    expect(item.textContent).toContain(`Approved ৳15.00 by mod.one · ${formatDateTime(decidedAt)}`);
+  });
+
+  it('counts what was refunded against the excess in the review dialog\'s hint (D12)', async () => {
+    const entry = completed({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09' }, { amount: '20.00' });
+    const next = request({ id: '8b8b8b8b-3d44-4f10-9b62-7c1d2e3f4a08' });
+    const fields = { refunded: '20.00', openRefund: '55.25', refundable: '0.00', minApproval: '0.01' };
+    const { view } = await mount(server(orderWith([entry, next], fields), none));
+    const dialog = await openReview(view);
+    await choose(dialog, 'Approve');
+    expect(hints(dialog)).toEqual(['Up to ৳55.25', ...approveHints]);
+    await unmountAll();
+    const partial = completed({ id: '9c9c9c9c-3d44-4f10-9b62-7c1d2e3f4a09', approvedAmount: '2.00' }, { amount: '2.00' });
+    const some = await mount(server(orderWith([partial, next], { refunded: '2.00', openRefund: '73.25', refundable: '0.00', minApproval: '0.01' }), none));
+    const again = await openReview(some.view);
+    await choose(again, 'Approve');
+    expect(hints(again)).toEqual(['Up to ৳73.25', 'Includes ৳2.00 excess cash', ...approveHints]);
   });
 });

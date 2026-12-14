@@ -5,8 +5,9 @@ import {
   recordReturn, markReadyForDelivery,
   projectDeliveryPeople, statusChipClass, loadStaffOrderDetail, loadStaffOrderPage, projectGuestPasswordResult,
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
-  collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, refundAmountProblem, reviewRefund,
-  voidCollection, maxRevisions, reviseStaffOrder, staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
+  collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, recordRefund, referenceProblem,
+  refundAmountProblem, refundRecordProblem, reviewRefund, voidCollection, maxRevisions, reviseStaffOrder,
+  staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
 
@@ -832,11 +833,15 @@ describe('Refund client (Ticket 35 U-F1)', () => {
   const request = (over: Record<string, unknown> = {}) => ({
     id: '6d1f4c52-2a0b-4a1e-8f55-0f5a1b7c9e01', source: 'CUSTOMER', state: 'PENDING_REVIEW', requestedAmount: '75.25',
     customerReason: 'Box arrived damaged', requestedAt: '2026-12-10T10:00:00Z', approvedAmount: null, decisionReason: null,
-    decidedBy: null, decidedAt: null, ...over }) as Record<string, unknown>;
+    decidedBy: null, decidedAt: null, refund: null, ...over }) as Record<string, unknown>;
   const approved = (over: Record<string, unknown> = {}) => request({ state: 'APPROVED', approvedAmount: '20.00',
     decisionReason: 'Damage confirmed.', decidedBy: 'mod.one', decidedAt: '2026-12-10T11:00:00Z', ...over });
   const rejected = (over: Record<string, unknown> = {}) => request({ state: 'REJECTED', decisionReason: 'Seal intact.',
     decidedBy: 'mod.one', decidedAt: '2026-12-10T11:00:00Z', ...over });
+  const record = (over: Record<string, unknown> = {}) => ({ amount: '50.00', refundedOn: '2026-12-11', reference: 'Cash receipt 0142',
+    note: null as string | null, recordedBy: 'mod.one', recordedAt: '2026-12-11T09:00:00Z', ...over });
+  const completed = (over: Record<string, unknown> = {}, refund: Record<string, unknown> = {}) => approved({
+    id: 'c2c2c2c2-2a0b-4a1e-8f55-0f5a1b7c9e04', state: 'COMPLETED', approvedAmount: '50.00', refund: record(refund), ...over });
   const withdrawn = (over: Record<string, unknown> = {}) => request({ source: 'COLLECTION_EXCESS', state: 'WITHDRAWN',
     requestedAmount: '4.00', customerReason: null, decidedBy: 'admin.a', decidedAt: '2026-12-10T11:00:00Z', ...over });
   const refundFields = (refunds: Record<string, unknown>[], over: Record<string, unknown> = {}) => ({
@@ -852,7 +857,7 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     const plain = refundFields([request()], { openRefund: '75.25', refundable: '0.00', minApproval: '0.01' });
     expect(projectStaffOrderDetail(order(plain))?.payment.minApproval).toBe('0.01');
     const open = refundFields([rejected({ id: 'a0a0a0a0-2a0b-4a1e-8f55-0f5a1b7c9e02' }), approved()],
-      { openRefund: '20.00', refundable: '55.25', ownOrder: true });
+      { openRefund: '20.00', refundable: '55.25', minApproval: '4.00', ownOrder: true });
     const read = projectStaffOrderDetail(order(open))?.payment;
     expect(read?.refunds.map((entry) => entry.state)).toEqual(['REJECTED', 'APPROVED']);
     expect(read?.ownOrder).toBe(true);
@@ -860,7 +865,7 @@ describe('Refund client (Ticket 35 U-F1)', () => {
   });
 
   it('reads a completed refund as lowering the cap of a pending request', () => {
-    const capped = refundFields([request()], { refunded: '50.00', openRefund: '25.25', refundable: '0.00', minApproval: '0.01' });
+    const capped = refundFields([completed(), request()], { refunded: '50.00', openRefund: '25.25', refundable: '0.00', minApproval: '0.01' });
     expect(projectStaffOrderDetail(order(capped))?.payment).toMatchObject({ refunded: '50.00', openRefund: '25.25' });
     expect(projectStaffOrderDetail(order({ ...capped, openRefund: '75.25' })), 'the request is not capped').toBeUndefined();
   });
@@ -898,6 +903,33 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     ['a 501-unit reason', () => order(refundFields([rejected({ customerReason: 'n'.repeat(501) })]))],
     ['a reason with a tab', () => order(refundFields([rejected({ decisionReason: 'a\tb' })]))],
     ['an over-long decider', () => order(refundFields([rejected({ decidedBy: 'a'.repeat(51) })]))],
+    ['an entry without the refund key', () => order(refundFields([rejected({ refund: undefined })]))],
+    ['a refund record on an approved entry', () => order(refundFields([approved({ refund: record() })],
+      { openRefund: '20.00', refundable: '55.25', minApproval: '4.00' }))],
+    ['a completed entry without a record', () => order(refundFields([completed({ refund: null })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a record with an extra key', () => order(refundFields([completed({}, { actor: 'x' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a record above its approval', () => order(refundFields([completed({}, { amount: '50.01' })], { refunded: '50.01', refundable: '25.24' }))],
+    ['a record of zero', () => order(refundFields([completed({}, { amount: '0.00' })], { refunded: '0.00' }))],
+    ['a refunded that is not the sum of the records', () => order(refundFields([completed()], { refunded: '40.00', refundable: '35.25' }))],
+    ['a refunded above collected', () => order(refundFields([completed({ approvedAmount: '80.00' }, { amount: '80.00' })],
+      { refunded: '80.00', refundable: '0.00' }))],
+    ['a refunded with no completed entry', () => order(refundFields([], { refunded: '50.00', refundable: '25.25' }))],
+    ['an impossible refundedOn', () => order(refundFields([completed({}, { refundedOn: '2026-02-30' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a refundedOn in month 13', () => order(refundFields([completed({}, { refundedOn: '2026-13-01' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a refundedOn on day 00', () => order(refundFields([completed({}, { refundedOn: '2026-12-00' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a refundedOn after the day it was recorded', () => order(refundFields([completed({}, { refundedOn: '2026-12-12' })],
+      { refunded: '50.00', refundable: '25.25' }))],
+    ['a blank reference', () => order(refundFields([completed({}, { reference: '  ' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a reference with a control character', () => order(refundFields([completed({}, { reference: 'a\u0007b' })],
+      { refunded: '50.00', refundable: '25.25' }))],
+    ['a 101-unit reference', () => order(refundFields([completed({}, { reference: 'r'.repeat(101) })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a record note with a tab', () => order(refundFields([completed({}, { note: 'a\tb' })], { refunded: '50.00', refundable: '25.25' }))],
+    ['a record time that is not an instant', () => order(refundFields([completed({}, { recordedAt: 'today' })],
+      { refunded: '50.00', refundable: '25.25' }))],
+    ['an approved floor that is not the rule', () => order(refundFields([approved()], { openRefund: '20.00', refundable: '55.25', minApproval: '0.01' }))],
+    ['an approved entry without minApproval', () => order(refundFields([approved()], { openRefund: '20.00', refundable: '55.25', minApproval: null }))],
+    ['minApproval with only a completed entry', () => order(refundFields([completed()],
+      { refunded: '50.00', refundable: '25.25', minApproval: '0.01' }))],
   ])('refuses a detail with %s', (_, build) => {
     expect(projectStaffOrderDetail(build())).toBeUndefined();
   });
@@ -905,6 +937,37 @@ describe('Refund client (Ticket 35 U-F1)', () => {
   it('accepts a null decider (a deleted user) and 500-unit reasons', () => {
     const fields = refundFields([rejected({ decidedBy: null, customerReason: 'n'.repeat(500), decisionReason: 'r'.repeat(500) })]);
     expect(projectStaffOrderDetail(order(fields))?.payment.refunds[0]).toMatchObject({ decidedBy: null });
+  });
+
+  it('reads a completed refund with its evidence, a null recorder and a note, and lowers the approved floor by what was returned (D12)', () => {
+    const done = completed({}, { recordedBy: null, note: 'Customer kept the rest.' });
+    const open = approved({ id: 'd3d3d3d3-2a0b-4a1e-8f55-0f5a1b7c9e05' });
+    const fields = refundFields([done, open], { refunded: '50.00', openRefund: '20.00', refundable: '5.25', minApproval: '0.01' });
+    const read = projectStaffOrderDetail(order(fields))?.payment;
+    expect(read?.refunds[0]).toMatchObject({ state: 'COMPLETED', refund: { amount: '50.00', recordedBy: null, note: 'Customer kept the rest.' } });
+    expect(Object.keys(read?.refunds[0].refund ?? {})).toEqual(['amount', 'refundedOn', 'reference', 'note', 'recordedBy', 'recordedAt']);
+    expect(read?.minApproval, 'the 4.00 excess was returned by the 50.00 refund').toBe('0.01');
+    expect(projectStaffOrderDetail(order(refundFields([done], { refunded: '50.00', refundable: '25.25' })))?.payment.minApproval).toBeNull();
+  });
+
+  it('judges a typed record amount against the floor, the approval and the note', () => {
+    expect([['20.00', ''], ['20', ' '], ['4.00', 'Kept the rest.'], ['4.00', ''], ['4.00', '  \t'], ['3.99', 'x'], ['20.01', 'x'], ['', 'x'], ['abc', 'x']]
+      .map(([amount, note]) => refundRecordProblem(amount, '4.00', '20.00', note)))
+      .toEqual([null, null, null, 'noteRequired', 'noteRequired', 'belowFloor', 'aboveCap', 'invalid', 'invalid']);
+  });
+
+  it.each([
+    ['Cash receipt 0142', null], ['x', null], ['r'.repeat(100), null], ['  padded  ', null], ['', 'required'], [' \t ', 'required'],
+    ['r'.repeat(101), 'tooLong'], ['a\u0007b', 'control'], ['a\nb', 'control'], ['a\u007Fb', 'control'], ['a\u0085b', 'control'],
+    ['a\uD800b', 'control'], ['\uD83D\uDE00', null], ['\uD83D', 'control'], ['\u2003a\u2003', null], ['a\u2028b', 'control'], ['a\u2029b', 'control'],
+  ])('reads the reference %j as %j', (text, problem) => {
+    expect(referenceProblem(text)).toBe(problem);
+  });
+
+  it('judges the reference length after stripping, in UTF-16 units', () => {
+    expect(referenceProblem(` ${'r'.repeat(100)} `)).toBeNull();
+    expect(referenceProblem('\uD83D\uDE00'.repeat(50))).toBeNull();
+    expect(referenceProblem('\uD83D\uDE00'.repeat(51))).toBe('tooLong');
   });
 
   it('judges a typed approval amount against the floor and the cap', () => {
@@ -931,6 +994,52 @@ describe('Refund client (Ticket 35 U-F1)', () => {
     const stale = session({ [`/api/staff/orders/${body.id}/refund/review`]: () => apiErrorResponse(409, 'STALE_UPDATE') });
     await expect(reviewRefund(stale, body.id, 7, { outcome: 'REJECT', reason: 'x' })).rejects.toMatchObject({ code: 'STALE_UPDATE', status: 409 });
     expect(stale.api.requests).toHaveLength(1);
+  });
+
+  it('reads Refunds to send as ?refund=APPROVED, with the page kept', async () => {
+    const client = session({ '/api/staff/orders': () => Response.json(page([item], { page: 1, totalItems: 21 })) });
+    await expect(loadStaffOrderPage(client, 'REFUNDS_TO_SEND', 1)).resolves.toMatchObject({ items: [item], page: 1 });
+    expect(client.urls()).toEqual(['/api/staff/orders?refund=APPROVED&page=1']);
+  });
+
+  it('trusts the server for the Refunds to send tab and keeps the others as they were', async () => {
+    const delivered = { ...item, status: 'DELIVERED' };
+    const client = session({ '/api/staff/orders': () => Response.json(page([delivered])) });
+    await expect(loadStaffOrderPage(client, 'REFUNDS_TO_SEND', 0)).resolves.toMatchObject({ items: [delivered] });
+    await expect(loadStaffOrderPage(client, 'PLACED', 0)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+  });
+
+  it('posts the record body with exactly its five keys, reads the detail and never retries a refusal', async () => {
+    const body = order();
+    const path = `/api/staff/orders/${body.id}/refund/record`;
+    const client = session({ [path]: () => Response.json(body) });
+    await expect(recordRefund(client, body.id, 8, { amount: '20.00', refundedOn: '2026-12-13', reference: 'Cash receipt 0142', note: null }))
+      .resolves.toEqual(body);
+    await recordRefund(client, body.id, 9, { amount: '4.00', refundedOn: '2026-12-12', reference: 'R-1', note: 'Kept the rest.' });
+    const [first, second] = client.api.requests;
+    expect(first.method).toBe('POST');
+    expect(first.headers.get('Content-Type')).toBe('application/json');
+    expect(new URL(first.url).pathname).toBe(path);
+    await expect(first.text()).resolves
+      .toBe('{"version":8,"amount":"20.00","refundedOn":"2026-12-13","reference":"Cash receipt 0142","note":null}');
+    await expect(second.text()).resolves
+      .toBe('{"version":9,"amount":"4.00","refundedOn":"2026-12-12","reference":"R-1","note":"Kept the rest."}');
+    for (const [status, code] of [[409, 'STALE_UPDATE'], [404, 'NOT_FOUND'], [400, 'INVALID_REQUEST'], [403, 'ACCESS_DENIED']] as const) {
+      const refused = session({ [path]: () => apiErrorResponse(status, code) });
+      await expect(recordRefund(refused, body.id, 8, { amount: '20.00', refundedOn: '2026-12-13', reference: 'x', note: null }))
+        .rejects.toMatchObject({ code, status });
+      expect(refused.api.requests).toHaveLength(1);
+    }
+  });
+
+  it('refuses a record answer for another Order or with an unreadable payment', async () => {
+    const body = order();
+    const path = `/api/staff/orders/${body.id}/refund/record`;
+    const record = { amount: '20.00', refundedOn: '2026-12-13', reference: 'x', note: null };
+    const other = session({ [path]: () => Response.json({ ...body, id: '00000000-0000-4000-8000-000000000001' }) });
+    await expect(recordRefund(other, body.id, 8, record)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
+    const bad = session({ [path]: () => Response.json(order(refundFields([completed()], { refunded: '10.00' }))) });
+    await expect(recordRefund(bad, body.id, 8, record)).rejects.toEqual(new ApiError('INVALID_RESPONSE', 200));
   });
 
   it('refuses a review answer for another Order or with an unreadable payment', async () => {

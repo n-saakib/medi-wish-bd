@@ -65,6 +65,8 @@ class GuestOrderServiceTest {
                 mock(PlatformTransactionManager.class));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
         when(limiter.tryAcquire(TRACKING, CLIENT)).thenReturn(true);
+        when(refunds.latestVisible(any())).thenReturn(new RefundRequestRepository.Visible(null,
+                new java.math.BigDecimal("0.00")));
     }
 
     // U-B4
@@ -106,11 +108,13 @@ class GuestOrderServiceTest {
         when(orders.guestDetail(id, 1)).thenReturn(Optional.empty());
         when(orders.lines(id)).thenReturn(lines);
         when(collections.active(id)).thenReturn(new java.math.BigDecimal("41.25"));
+        when(refunds.latestVisible(id)).thenReturn(new RefundRequestRepository.Visible(null,
+                new java.math.BigDecimal("0.00")));
 
         var tracked = service.current(access.issue(id, 2));
         assertThat(tracked).isEqualTo(new OrderHistoryViews.TrackedOrder(TRACKING, "PLACED", "SELF_SERVICE", "COD",
                 detail.placedAt(), lines, detail.summary(), detail.delivery(),
-                new OrderHistoryViews.CustomerPayment("41.25", true, null)));
+                new OrderHistoryViews.CustomerPayment("41.25", "0.00", true, null)));
         assertThatThrownBy(() -> service.current(access.issue(id, 1)))
                 .as("a stale version, or no longer a guest Order").isInstanceOf(AuthenticationRequiredException.class);
         verify(orders, times(1)).lines(id);

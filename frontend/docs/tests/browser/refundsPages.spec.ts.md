@@ -11,3 +11,5 @@ A Customer asks and a Moderator approves part of it from the Refunds tab (01); a
 Written test-first on 2026-12-13; not yet run against a server.
 
 Code review round 4: E2E-35-01's polite status must read "Refund request sent.".
+
+Ticket 36 (2026-12-14): the approved step asserts **Record refund sent** is present and "Mark as refunded" absent; the pending step asserts no record control.

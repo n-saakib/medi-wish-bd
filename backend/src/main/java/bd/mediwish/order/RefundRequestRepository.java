@@ -4,7 +4,9 @@ import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,8 +18,10 @@ import static bd.mediwish.order.StaffOrderRepository.instant;
  * (implementation plan D2, D3, D14, D20). Every writer holds the Order row lock (the customer locks here, staff
  * {@link StaffOrderRepository#lockForRefundReview} and {@link StaffOrderRepository#lockForCollection}) and bumps the
  * Order version (D4), and every read is a statement after that lock (Ticket 37 D7). Rows are never deleted: a decision
- * or a withdrawal sets the decision columns once. {@code users} is read only for the decider's username. Within an
- * Order, requests are ordered by {@code order_version}, never by time (D20).
+ * or a withdrawal sets the decision columns once. {@code users} is read only for the decider's and recorder's usernames.
+ * Within an Order, requests are ordered by {@code order_version}, never by time (D20). Ticket 36 adds the insert-only
+ * {@code refunds} rows (D1): {@link #completedSum} is the single {@code R} (D11), {@link #insertRefund} and
+ * {@link #complete} are the record's two writes, and both reads join the Refund so their statement counts stay flat.
  */
 @Repository
 class RefundRequestRepository {
@@ -37,23 +41,44 @@ class RefundRequestRepository {
                 JOIN cod_collections c ON c.order_id = r.order_id AND c.voided_at IS NULL
                 WHERE r.order_id = :orderId AND r.source = 'COLLECTION_EXCESS' AND r.order_version >= c.order_version)
             """;
+    /** Ticket 36 D11: {@code R}, the Refunds recorded for the Order; read under the Order lock. */
+    private static final String COMPLETED_SUM =
+            "SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE order_id = :orderId";
+    /** Ticket 36 D1: one insert-only Refund; {@code order_version} is the Order's version after the record. */
+    private static final String INSERT_REFUND = """
+            INSERT INTO refunds (id, order_id, refund_request_id, amount, refunded_on, reference, note,
+                recorded_by_user_id, recorded_at, order_version, request_id)
+            VALUES (:id, :orderId, :requestId, :amount, :refundedOn, :reference, CAST(:note AS varchar), :actor,
+                :recordedAt, :version, CAST(:correlationId AS varchar))
+            """;
+    /** Ticket 36 D2: the approval's evidence columns stay as decided; only the state changes. */
+    private static final String COMPLETE =
+            "UPDATE refund_requests SET state = 'COMPLETED' WHERE id = :id AND state = 'APPROVED'";
+    /** Ticket 36 A5: the Refund of a {@code COMPLETED} request, its date as {@code YYYY-MM-DD} text, with the recorder. */
     private static final String LIST = """
             SELECT r.id, r.source, r.state, r.requested_amount, r.customer_reason, r.requested_at, r.approved_amount,
-                r.decision_reason, u.username, r.decided_at
+                r.decision_reason, u.username, r.decided_at, f.amount, to_char(f.refunded_on, 'YYYY-MM-DD'),
+                f.reference, f.note, fu.username, f.recorded_at
             FROM refund_requests r
             LEFT JOIN users u ON u.id = r.decided_by_user_id
+            LEFT JOIN refunds f ON f.refund_request_id = r.id
+            LEFT JOIN users fu ON fu.id = f.recorded_by_user_id
             WHERE r.order_id = :orderId ORDER BY r.order_version
             """;
     /**
      * A6: the newest non-withdrawn request; OD22's earlier rejection reason only for a pending excess request, from the
-     * rejection decided at this request's Order version (one statement).
+     * rejection decided at this request's Order version (one statement). Ticket 36 A4 adds the Refund's amount and
+     * money date for a {@code COMPLETED} request and {@code R} for the Order, still one statement.
      */
     private static final String LATEST_VISIBLE = """
             SELECT r.state, r.approved_amount, r.customer_reason, r.decision_reason, r.requested_at,
                 CASE WHEN r.state = 'PENDING_REVIEW' AND r.source = 'COLLECTION_EXCESS' THEN
                     (SELECT p.decision_reason FROM refund_requests p WHERE p.order_id = r.order_id
-                        AND p.state = 'REJECTED' AND p.decided_order_version = r.order_version) END
+                        AND p.state = 'REJECTED' AND p.decided_order_version = r.order_version) END,
+                f.amount, to_char(f.refunded_on, 'YYYY-MM-DD'),
+                (SELECT COALESCE(SUM(s.amount), 0) FROM refunds s WHERE s.order_id = r.order_id)
             FROM refund_requests r
+            LEFT JOIN refunds f ON f.refund_request_id = r.id
             WHERE r.order_id = :orderId AND r.state <> 'WITHDRAWN'
             ORDER BY r.order_version DESC LIMIT 1
             """;
@@ -94,6 +119,10 @@ class RefundRequestRepository {
             return RefundRules.PENDING.equals(state);
         }
 
+        boolean approved() {
+            return RefundRules.APPROVED.equals(state);
+        }
+
         @Override
         public String toString() {
             return "OpenRequest[source=" + source + ", state=" + state + "]";
@@ -127,22 +156,44 @@ class RefundRequestRepository {
                 .getSingleResult();
     }
 
-    /** A7: every request of the Order, oldest first, with the decider's username ({@code null} once deleted). */
+    /**
+     * Ticket 36 D11: {@code R}, the sum of the Order's recorded Refunds (0.00 when none); read after the Order lock. An
+     * approval is never part of it (R1).
+     */
+    BigDecimal completedSum(UUID orderId) {
+        return ((BigDecimal) entities.createNativeQuery(COMPLETED_SUM).setParameter("orderId", orderId)
+                .getSingleResult()).setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    /**
+     * A7: every request of the Order, oldest first, with the decider's username ({@code null} once deleted) and, for a
+     * {@code COMPLETED} request, its Refund (Ticket 36).
+     */
     List<StaffOrderViews.RefundEntry> list(UUID orderId) {
         List<?> rows = entities.createNativeQuery(LIST).setParameter("orderId", orderId).getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.RefundEntry.of((UUID) row[0],
                 (String) row[1], (String) row[2], (BigDecimal) row[3], (String) row[4], instant(row[5]),
-                (BigDecimal) row[6], (String) row[7], (String) row[8], row[9] == null ? null : instant(row[9])))
-                .toList();
+                (BigDecimal) row[6], (String) row[7], (String) row[8], row[9] == null ? null : instant(row[9]),
+                (BigDecimal) row[10], (String) row[11], (String) row[12], (String) row[13], (String) row[14],
+                row[15] == null ? null : instant(row[15]))).toList();
     }
 
-    /** A6: the customer's view of the newest non-withdrawn request, or {@code null}. */
-    OrderHistoryViews.CustomerRefund latestVisible(UUID orderId) {
+    /** The newest non-withdrawn request as the customer sees it, and {@code R}; the text form holds no amount. */
+    record Visible(OrderHistoryViews.CustomerRefund refund, BigDecimal refunded) {
+        @Override
+        public String toString() {
+            return "Visible[]";
+        }
+    }
+
+    /** A6: the customer's view of the newest non-withdrawn request ({@code null} when none) and {@code R}. */
+    Visible latestVisible(UUID orderId) {
         List<?> rows = entities.createNativeQuery(LATEST_VISIBLE).setParameter("orderId", orderId).getResultList();
-        if (rows.isEmpty()) return null;
+        if (rows.isEmpty()) return new Visible(null, new BigDecimal("0.00"));
         Object[] row = (Object[]) rows.getFirst();
-        return OrderHistoryViews.CustomerRefund.of((String) row[0], (BigDecimal) row[1], (String) row[2],
-                (String) row[3], instant(row[4]), (String) row[5]);
+        return new Visible(OrderHistoryViews.CustomerRefund.of((String) row[0], (BigDecimal) row[1], (String) row[2],
+                (String) row[3], instant(row[4]), (String) row[5], (BigDecimal) row[6], (String) row[7]),
+                ((BigDecimal) row[8]).setScale(2, RoundingMode.UNNECESSARY));
     }
 
     /** A pending {@code CUSTOMER} request of {@code amount} (C − R) with the stripped reason; version after the bump. */
@@ -164,6 +215,35 @@ class RefundRequestRepository {
     /** Rejects the pending request {@code id}; {@code version} is the Order's version after the decision. */
     void reject(UUID id, String reason, UUID actor, Instant decidedAt, long version) {
         decide(id, "REJECTED", null, reason, actor, decidedAt, version);
+    }
+
+    /**
+     * Ticket 36 D1: one Refund of {@code amount} on {@code refundedOn} (Asia/Dhaka calendar date) for the approved
+     * request {@code requestId}; {@code reference} and {@code note} are stripped ({@code note} may be {@code null}) and
+     * {@code version} is the Order's version after the record. Never logged.
+     */
+    void insertRefund(UUID id, UUID orderId, UUID requestId, BigDecimal amount, LocalDate refundedOn, String reference,
+                      String note, UUID actor, Instant recordedAt, long version, String correlationId) {
+        int rows = entities.createNativeQuery(INSERT_REFUND)
+                .setParameter("id", id)
+                .setParameter("orderId", orderId)
+                .setParameter("requestId", requestId)
+                .setParameter("amount", amount)
+                .setParameter("refundedOn", refundedOn)
+                .setParameter("reference", reference)
+                .setParameter("note", note)
+                .setParameter("actor", actor)
+                .setParameter("recordedAt", recordedAt)
+                .setParameter("version", version)
+                .setParameter("correlationId", correlationId)
+                .executeUpdate();
+        if (rows != 1) throw new IllegalStateException("Refund was not written");
+    }
+
+    /** Ticket 36 D2: the {@code APPROVED} request {@code id} becomes {@code COMPLETED}, once. */
+    void complete(UUID id) {
+        int rows = entities.createNativeQuery(COMPLETE).setParameter("id", id).executeUpdate();
+        if (rows != 1) throw new IllegalStateException("Refund request was not completed");
     }
 
     /** Section 5.1 void: the pending excess request becomes {@code WITHDRAWN} by the voider at the void's version. */

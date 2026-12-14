@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -20,7 +21,8 @@ import static bd.mediwish.order.OrderHistoryViews.money;
  * recorded decisions (a flagged line alone is {@code PENDING}, never {@code APPROVED}); payment (Ticket 42 C4) is Cash
  * on Delivery with figures derived by {@link CodCollectionRules#figures} from the payable total and the one active
  * collection; Ticket 35 adds the refund requests ({@code refund_requests}, the decider's username) and the refund
- * figures. Records keep the JSON key order of contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7).
+ * figures. Records keep the JSON key order of contract 4.2 and 4.3 (Ticket 42: C4; Ticket 35: A7). Ticket 36 adds each
+ * completed request's Refund evidence and the real completed total (A5).
  */
 final class StaffOrderViews {
     private StaffOrderViews() {}
@@ -102,31 +104,38 @@ final class StaffOrderViews {
      * payable total (Ticket 39: the latest revision's, else {@code original_total}, D11), {@code state},
      * {@code collected} and {@code excess} follow the one active entry of {@code collections} (oldest first, voided
      * ones kept as evidence). Ticket 35 (A7) adds {@code refunded}, {@code openRefund} and {@code refundable}
-     * ({@link RefundRules#balance}), {@code minApproval} (the D19 floor of the pending request, {@code null} without
-     * one), {@code ownOrder} (the viewer is the Order's customer, OD13) and every refund request oldest first. The text
-     * form holds no amount (D18).
+     * ({@link RefundRules#balance}), {@code minApproval} (the D19 floor of the pending request, Ticket 36: the record
+     * floor of the approved one, {@code null} without an open one), {@code ownOrder} (the viewer is the Order's
+     * customer, OD13) and every refund request oldest first. The text form holds no amount (D18).
      */
     record Payment(String method, String state, String payable, String collected, String excess,
                    List<CollectionEntry> collections, String refunded, String openRefund, String refundable,
                    String minApproval, boolean ownOrder, List<RefundEntry> refunds) {
         /**
          * {@code excessOpened} (D14) is asked only when the pending request is {@code CUSTOMER} and the active
-         * collection has an excess, so other shapes read nothing more (A7).
+         * collection has an unreturned excess (Ticket 36 D12), so other shapes read nothing more (A7). {@code R} is the
+         * sum of the entries' Refunds (D11).
          */
         static Payment of(String method, BigDecimal payable, List<CollectionEntry> collections,
                           List<RefundEntry> refunds, BooleanSupplier excessOpened, boolean ownOrder) {
             BigDecimal active = collections.stream().filter(entry -> entry.voidedAt() == null)
                     .map(entry -> new BigDecimal(entry.amount())).findFirst().orElse(null);
             var figures = CodCollectionRules.figures(payable, active);
+            BigDecimal refunded = refunds.stream().map(RefundEntry::refund).filter(Objects::nonNull)
+                    .map(record -> new BigDecimal(record.amount())).reduce(new BigDecimal("0.00"), BigDecimal::add);
+            BigDecimal unreturned = RefundRules.unreturnedExcess(figures.excess(), refunded);
             var open = refunds.stream().filter(entry -> RefundRules.PENDING.equals(entry.state())
                     || RefundRules.APPROVED.equals(entry.state())).findFirst().orElse(null);
-            var balance = open == null ? RefundRules.balance(active, RefundRules.NO_COMPLETED_REFUNDS, null, null)
-                    : RefundRules.balance(active, RefundRules.NO_COMPLETED_REFUNDS, open.state(),
+            var balance = open == null ? RefundRules.balance(active, refunded, null, null)
+                    : RefundRules.balance(active, refunded, open.state(),
                     new BigDecimal(RefundRules.PENDING.equals(open.state()) ? open.requestedAmount()
                             : open.approvedAmount()));
             String minApproval = null;
-            if (open != null && RefundRules.PENDING.equals(open.state()))
-                minApproval = money(RefundRules.floor(open.source(), figures.excess(), excessOpened));
+            if (open != null) {
+                minApproval = money(RefundRules.PENDING.equals(open.state())
+                        ? RefundRules.floor(open.source(), unreturned, excessOpened)
+                        : RefundRules.recordFloor(unreturned, new BigDecimal(open.approvedAmount())));
+            }
             return new Payment(method, figures.state(), money(payable), money(figures.collected()),
                     money(figures.excess()), List.copyOf(collections), money(balance.refunded()),
                     money(balance.openRefund()), money(balance.refundable()), minApproval, ownOrder,
@@ -141,23 +150,40 @@ final class StaffOrderViews {
 
     /**
      * Ticket 35 (A7): one refund request, oldest first by Order version (D20); {@code decidedBy} is the decider's (or,
-     * for {@code WITHDRAWN}, the voider's) username, {@code null} while pending or once that User is deleted. The text
+     * for {@code WITHDRAWN}, the voider's) username, {@code null} while pending or once that User is deleted.
+     * Ticket 36: {@code refund} is the recorded Refund, present exactly when the state is {@code COMPLETED}. The text
      * form holds no amount or reason (D16).
      */
     record RefundEntry(UUID id, String source, String state, String requestedAmount, String customerReason,
                        String requestedAt, String approvedAmount, String decisionReason, String decidedBy,
-                       String decidedAt) {
+                       String decidedAt, RefundRecord refund) {
         static RefundEntry of(UUID id, String source, String state, BigDecimal requestedAmount, String customerReason,
                               Instant requestedAt, BigDecimal approvedAmount, String decisionReason, String decidedBy,
-                              Instant decidedAt) {
+                              Instant decidedAt, BigDecimal refundAmount, String refundedOn, String reference,
+                              String note, String recordedBy, Instant recordedAt) {
             return new RefundEntry(id, source, state, money(requestedAmount), customerReason, requestedAt.toString(),
                     approvedAmount == null ? null : money(approvedAmount), decisionReason, decidedBy,
-                    decidedAt == null ? null : decidedAt.toString());
+                    decidedAt == null ? null : decidedAt.toString(), refundAmount == null ? null
+                    : new RefundRecord(money(refundAmount), refundedOn, reference, note, recordedBy,
+                    recordedAt.toString()));
         }
 
         @Override
         public String toString() {
             return "RefundEntry[source=" + source + ", state=" + state + "]";
+        }
+    }
+
+    /**
+     * Ticket 36 (A5): the Refund recorded for a {@code COMPLETED} request. {@code refundedOn} is the money date
+     * ({@code YYYY-MM-DD}, Asia/Dhaka), {@code recordedAt} the entry instant, {@code recordedBy} a username
+     * ({@code null} once deleted). Staff only; the text form holds none of it (D18).
+     */
+    record RefundRecord(String amount, String refundedOn, String reference, String note, String recordedBy,
+                        String recordedAt) {
+        @Override
+        public String toString() {
+            return "RefundRecord[]";
         }
     }
 

@@ -9,3 +9,7 @@ PostgreSQL reports the first failing CHECK in name order, so the `source` probe 
 Merge with Ticket 39 (2026-12-14): changeset `039-order-revisions` now follows 035, so the empty-schema test expects the last three changesets as 039, 035, 038, and the earlier-rows snapshot compares `orders` without `revision_number`, which the full-changelog upgrade adds.
 
 Merge with Ticket 38 (2026-12-13): changeset 035 now follows `038-cancel-policy` (`PREVIOUS`), and the outbox probes also check that `ORDER_CANCELLED` is accepted and stays unique per Order under the recreated `uk_outbox_events_order`.
+
+Ticket 36 W20: on the full changelog 036 is applied last after 035 and 038, the money tables are `cod_collections`, `refund_requests`, `refunds`, and the rebuilt `uk_outbox_events_order` predicate lists `REFUND_COMPLETED`.
+
+Merge of Ticket 39 into Ticket 36 (2026-12-14): the empty-schema test reads the newest four changesets, 036, 039, 035, 038 (036 runs after 039).

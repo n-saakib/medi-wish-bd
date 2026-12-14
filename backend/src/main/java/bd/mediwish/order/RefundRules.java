@@ -2,24 +2,30 @@ package bd.mediwish.order;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.function.BooleanSupplier;
 
 /**
  * Ticket 35 refund rules (implementation plan section 5), pure: the caller reads the Order under its row lock and acts on
  * the answer; nothing here reads or writes. {@code C} is the active collection amount (0 without one), {@code R} the
- * completed refunds ({@link #NO_COMPLETED_REFUNDS} until Ticket 36) and {@code O} the open obligation of the Order's one
- * open request (D2). Every amount is at scale 2.
+ * completed refunds (Ticket 36 D11: the sum of the recorded Refunds, never an approval) and {@code O} the open
+ * obligation of the Order's one open request (D2). Ticket 36 adds the Refund record bounds (D5, D7, D12). Every amount
+ * is at scale 2.
  */
 final class RefundRules {
-    /** D10: completed refunds; Ticket 36 replaces this constant with a sum. */
-    static final BigDecimal NO_COMPLETED_REFUNDS = new BigDecimal("0.00");
     /** OD20: the smallest approvable amount. */
     static final BigDecimal MIN_APPROVAL = new BigDecimal("0.01");
     static final String PENDING = "PENDING_REVIEW";
     static final String APPROVED = "APPROVED";
     static final String CUSTOMER = "CUSTOMER";
     static final String EXCESS = "COLLECTION_EXCESS";
-    private static final BigDecimal ZERO = new BigDecimal("0.00");
+    /** Ticket 36 D2: the state of a request whose Refund was recorded. */
+    static final String COMPLETED = "COMPLETED";
+    /** Ticket 36 D7: the money date is a calendar date on this zone, never the server's default zone. */
+    static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
+    static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private RefundRules() {}
 
@@ -70,6 +76,38 @@ final class RefundRules {
     /** D19: {@code floor <= amount <= cap}; a cap of 0 leaves only a rejection. */
     static boolean approvable(BigDecimal amount, BigDecimal floor, BigDecimal cap) {
         return amount.compareTo(floor) >= 0 && amount.compareTo(cap) <= 0;
+    }
+
+    /** Ticket 36 D12: the excess cash not yet handed back, never below zero. */
+    static BigDecimal unreturnedExcess(BigDecimal excess, BigDecimal refunded) {
+        return scaled(excess.subtract(refunded).max(ZERO));
+    }
+
+    /**
+     * Ticket 36 D5: the smallest recordable amount, the unreturned excess capped at the approval and never below
+     * {@link #MIN_APPROVAL}, so no short record closes approved money and leaves excess cash unreturned while every
+     * approval stays recordable in full.
+     */
+    static BigDecimal recordFloor(BigDecimal unreturned, BigDecimal approved) {
+        return scaled(unreturned.min(approved).max(MIN_APPROVAL));
+    }
+
+    /**
+     * Ticket 36 D5: {@code floor <= amount <= approved}, and a {@code note} (any non-{@code null}) when the amount is
+     * below the approval, as {@link CodCollectionRules#noteAllowed}.
+     */
+    static boolean recordable(BigDecimal amount, BigDecimal floor, BigDecimal approved, String note) {
+        return amount.compareTo(floor) >= 0 && amount.compareTo(approved) <= 0
+                && (note != null || amount.compareTo(approved) == 0);
+    }
+
+    /**
+     * Ticket 36 D7: the money date lies between the Asia/Dhaka date of the collection and the Asia/Dhaka date of
+     * {@code now}, both inclusive.
+     */
+    static boolean dateAllowed(LocalDate refundedOn, Instant collectedAt, Instant now) {
+        return !refundedOn.isBefore(collectedAt.atZone(DHAKA).toLocalDate())
+                && !refundedOn.isAfter(now.atZone(DHAKA).toLocalDate());
     }
 
     /** Section 5.1: a void needs no approved open amount and no completed refund (one active collection, OD16). */

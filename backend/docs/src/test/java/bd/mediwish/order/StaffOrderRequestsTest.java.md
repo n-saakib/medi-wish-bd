@@ -18,3 +18,5 @@ Ticket 38 U-B2: `cancel` body `{version, reason}` with the reason edge cases (em
 Ticket 39 (U-B4): the revise body is exactly `version`, `changes` and `note`; every bad shape (extra, missing or mistyped keys, 0 or 51 changes, line outside 1 to 50, quantity outside 0 to 98 or not an integer, a repeated line, a bad note) is refused; the text forms hold the version only.
 
 Ticket 35 U-B2: the `refund` key takes only `PENDING` and no other filter; the review body is exact per outcome with a required stripped reason.
+
+Ticket 36 U-B2: `Queue` carries the refund filter as a string; `refund=APPROVED` is accepted (alone, with `page`), still exclusive with every other filter, never repeated or in another case, and `COMPLETED` is refused; `theRefundRecordBodyIsExactWithAStrictDateAndAStrippedSingleLineReference` covers the exact key set, the version range, the amount regex, a strict calendar date (not real, timestamp, padded, other shapes, not a string), reference 1/100/101 units and every control character, U+2028/U+2029 or lone surrogate (a note keeps U+2028), note null versus absent versus bounds, and the redacted text form.

@@ -60,4 +60,6 @@ Ticket 35:
 
 - `HEADER` also selects `o.customer_user_id` (`Header.customerUserId`, never serialized; the text form shows only status and version).
 - `count` and `page` take `refundPending`: `REFUND_PENDING_FILTER` joins the Order's `PENDING_REVIEW` request, and the page is ordered by `rq.requested_at, o.id` (D17). `PAGE`'s second placeholder is now the whole order clause.
-- `lockForRefundReview(orderId)`: `FOR UPDATE` with the status, version, dispatch time and customer id (`RefundReviewLock(CollectionLock, customerUserId)`, text form without amount or customer).
+- `lockForRefundReview(orderId)`: `FOR UPDATE` with the status, version, dispatch time and customer id (`RefundReviewLock(CollectionLock, customerUserId)`, text form without amount or customer); the payable is read afterwards by `payable` (Ticket 39).
+
+Ticket 36 (A3): `count`/`page` take the `refund` filter as a string. `APPROVED` joins `refund_requests` in state `APPROVED` and orders by `decided_at, id` (oldest approval first, the "Refunds to send" queue); `PENDING` is unchanged. The page keeps Ticket 39's revised payable total. `lockForRefundReview` is reused by the record command.

@@ -40,5 +40,10 @@ enum NotificationEventType {
     /** Ticket 35: written by every approval; channels as {@code ORDER_PLACED}, the approved amount read at send time. */
     REFUND_APPROVED,
     /** Ticket 35: written by every rejection; channels as {@code ORDER_PLACED}, the staff reason read at send time. */
-    REFUND_REJECTED
+    REFUND_REJECTED,
+    /**
+     * Ticket 36: written by every recorded Refund, keyed to its request; channels as {@code ORDER_PLACED}, the Tracking
+     * Number and the Refund's amount read at send time, never the reference, note or date.
+     */
+    REFUND_COMPLETED
 }

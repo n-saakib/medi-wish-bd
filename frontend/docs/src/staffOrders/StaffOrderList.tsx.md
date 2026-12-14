@@ -46,3 +46,7 @@ The tab list gains **Cash to record** between Failed delivery and Failed message
 ## Ticket 38
 
 The Review cell shows no chip for a Cancelled Order whose review state is Pending (D16).
+
+## Ticket 36
+
+The tab **Refunds to send** follows Refunds. It reads `?refund=APPROVED`, shows the caption "Orders with an approved refund not yet recorded, oldest approval first" and, when empty, "No approved refunds are waiting to be recorded."; any status is accepted. Verified by [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md).

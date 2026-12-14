@@ -15,3 +15,7 @@ After the merge with Ticket 38, the `event` history fixture carries `byCustomer:
 ## Ticket 35
 
 `withCollections` carries the refund keys through `refundFields`, and a new test shows the muted "Void isn't available…" line instead of **Void collection** while a refund is approved or completed, and keeps the button for a pending request.
+
+## Ticket 36
+
+The refund entry fixture carries `refund: null`; the void line is pinned to "Void isn't available because a refund was recorded against this cash." for a completed refund, which also wins over an approved one.

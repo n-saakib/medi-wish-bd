@@ -19,8 +19,8 @@ import {
   accountSender, collectedMoney, collectedPaymentExpectation, countRefundCommands, expectAccountRefundAnswer, findRefund,
   isRefundReviewRequest, isRefundSubmitRequest, logExcess, logSecretAmount, openCustomerOrder, pendingCustomer,
   refundApi, refundCheck, refundCopy, refundEventCounts, refundRequestUi, refundRoutes, refundRows, refundableOrder,
-  reloadGuestOrder, reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody, submitResponseWhere,
-  syntheticDecisionReason, syntheticRefundReason, trackWithRefund,
+  recordRefundUi, reloadGuestOrder, reviewBody, reviewResponseWhere, showRefundRow, staffRefundUi, submitBody,
+  submitResponseWhere, syntheticDecisionReason, syntheticRefundReason, trackWithRefund,
 } from './refundSupport';
 import {
   expectStaffDetailResponse, expectStaffError, orderEventCounts, orderVersion, queueUi, staffDetailResponseWhere,
@@ -728,7 +728,7 @@ test.describe('E2E-35-15 staff who placed the Order see the line, not the action
           expect(await findRefund(mSession, o.trackingNumber), 'decided: gone from Refunds').toBeNull();
         });
 
-        await test.step('(4) S reloads: the Approved entry by M, no Review refund and no own-Order line (nothing is pending)', async () => {
+        await test.step('(4) S reloads: the Approved entry by M, no Review refund, no Record refund sent and the own-Order line (the approval is still open)', async () => {
           await openCollectionDetail(sPage.page, o, collectedPayment(payable, {
             openRefund: payable, refundable: '0.00', ownOrder: true,
             refunds: [{ source: 'CUSTOMER', state: 'APPROVED', requestedAmount: payable, approvedAmount: payable,
@@ -737,7 +737,9 @@ test.describe('E2E-35-15 staff who placed the Order see the line, not the action
           await expect(sRefund.refundChip(refundCopy.chipApprovedStaff)).toBeVisible();
           await expect(sRefund.main).toContainText(m.user.username);
           await expect(sRefund.anyReview).toHaveCount(0);
-          await expect(sRefund.ownOrderLine).toHaveCount(0);
+          // Ticket 36 [Q3]: the line now covers both commands, so it stays while the approval is open, and S cannot record.
+          await expect(sRefund.ownOrderLine).toBeVisible();
+          await expect(recordRefundUi(sPage.page).anyRecord, 'S cannot record a refund on their own Order').toHaveCount(0);
         });
 
         await test.step('the database holds one APPROVED row by M, one approval notice and unchanged collected money', async () => {

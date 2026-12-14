@@ -14,3 +14,7 @@ Ticket 35 (implementation plan 8.1, A6, A9): the customer's refund block under t
 ## Verification
 
 [`tests/RefundPanel.test.tsx`](../../tests/RefundPanel.test.tsx.md) (Ticket 35 U-F2); browser specs `refunds*.spec.ts` ([ticket-35-e2e.md](../../ticket-35-e2e.md)).
+
+## Ticket 36
+
+A `REFUNDED` request shows one success chip "Refunded · ৳X" (replacing "Refund approved ... not sent yet") and the muted line "Sent on {date}" from `refundedOn`, under the customer's reason. **Request a refund** still follows `canRequestRefund`, so it appears beside a refunded request while paid cash is left. Verified by [`tests/RefundPanel.test.tsx`](../../tests/RefundPanel.test.tsx.md).

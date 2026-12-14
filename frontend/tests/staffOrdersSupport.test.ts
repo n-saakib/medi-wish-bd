@@ -140,14 +140,17 @@ describe('contract', () => {
 
   it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
     expect(queueFilters).toEqual([
-      'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'MESSAGES', 'ALL',
+      'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL',
     ]);
     expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY']);
     expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
     expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
     expect(Object.keys(staffOrdersCopy.tabs)).toEqual([
-      'PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'REFUNDS', 'MESSAGES', 'ALL',
+      'PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL',
     ]);
+    expect(staffOrdersCopy.tabs.REFUNDS_TO_SEND, 'Ticket 36: Refunds to send follows Refunds').toBe('Refunds to send');
+    expect(staffOrdersCopy.caption.REFUNDS_TO_SEND)
+      .toBe('Orders with an approved refund not yet recorded, oldest approval first');
     expect(staffOrdersCopy.tabs.REFUNDS, 'Ticket 35: the Refunds tab follows Cash to record').toBe('Refunds');
     expect(staffOrdersCopy.tabs.CASH_TO_RECORD).toBe('Cash to record');
     expect(staffOrdersCopy.caption.CASH_TO_RECORD)
@@ -181,6 +184,8 @@ describe('contract', () => {
     expect(queueQuery('CASH_TO_RECORD', 2)).toBe('?collection=DUE&page=2');
     expect(queueQuery('REFUNDS')).toBe('?refund=PENDING&page=0');
     expect(queueQuery('REFUNDS', 2)).toBe('?refund=PENDING&page=2');
+    expect(queueQuery('REFUNDS_TO_SEND')).toBe('?refund=APPROVED&page=0');
+    expect(queueQuery('REFUNDS_TO_SEND', 2)).toBe('?refund=APPROVED&page=2');
     expect(queueQuery('MESSAGES')).toBe('?messages=FAILED&page=0');
     expect(queueQuery('MESSAGES', 2)).toBe('?messages=FAILED&page=2');
   });
@@ -666,6 +671,14 @@ describe('answers and queries', () => {
     // Ticket 35: refund=PENDING alone, once.
     expect(expectQueueQuery('?refund=PENDING&page=2')).toEqual({ status: 'REFUNDS', page: 2 });
     expect(expectQueueQuery('?refund=PENDING')).toEqual({ status: 'REFUNDS', page: 0 });
+    // Ticket 36: refund=APPROVED alone, once, is the Refunds to send tab.
+    expect(expectQueueQuery('?refund=APPROVED&page=2')).toEqual({ status: 'REFUNDS_TO_SEND', page: 2 });
+    expect(expectQueueQuery('?refund=APPROVED')).toEqual({ status: 'REFUNDS_TO_SEND', page: 0 });
+    for (const bad of ['?refund=approved', '?refund=APPROVED&status=PLACED', '?refund=APPROVED&review=PENDING',
+      '?refund=APPROVED&collection=DUE', '?refund=APPROVED&messages=FAILED', '?refund=APPROVED&refund=APPROVED',
+      '?refund=APPROVED&refund=PENDING', '?refund=COMPLETED']) {
+      expect(() => expectQueueQuery(bad), bad).toThrow();
+    }
     for (const bad of ['?refund=DECIDED', '?refund=pending', '?refund=', '?refund=PENDING&status=PLACED',
       '?refund=PENDING&review=PENDING', '?refund=PENDING&collection=DUE', '?refund=PENDING&messages=FAILED',
       '?refund=PENDING&refund=PENDING']) {

@@ -37,3 +37,7 @@ Revised contents: a reduced and a removed line with `originalQuantity`, `summary
 ## Ticket 35
 
 The customer `payment` (A6): an unpaid Order, a paid one that may ask, every request state, both `paid: null` shapes, the earlier rejection reason, about twenty refusals (an approved amount of zero included) applied to both the account detail and the tracked Order, the key orders, and `requestRefund` (exact body, the 64 KiB answer bound: a valid 50-line answer over 16 KiB accepted (each line carries `originalQuantity`, Ticket 39) and the same answer padded past 64 KiB refused, no retry on a refusal, another Order's id refused).
+
+## Ticket 36
+
+A4 cases: `refunded` and `refundedOn` keys and their order, a refunded request with its date, `canRequestRefund` while paid cash is left, and refusals (refunded above paid, while unpaid, a `REFUNDED` request without a date, with another amount or beyond `refunded`, `refundedOn` on another state, a `refundedOn` in month 13 or on day 00, an approved amount above what is left).

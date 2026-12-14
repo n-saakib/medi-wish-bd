@@ -17,9 +17,10 @@ import java.util.Locale;
  * {@code ORDER_DELIVERY_FAILED} and {@code ORDER_RETURNED} take the Tracking Number only (no amount, no failure note),
  * as do Ticket 38's {@code ORDER_CANCELLED} and Ticket 39's {@code ORDER_REVISED} (no note, no changes). Ticket 35's
  * {@code REFUND_REQUESTED} takes the Tracking Number, {@code REFUND_APPROVED} the Tracking Number and the approved
- * amount ({@code 1040.00}) and {@code REFUND_REJECTED} the Tracking Number and the staff reason verbatim; every subject
- * takes the Tracking Number only. Nothing rendered is stored. A missing key or an unexpected fact (such as a rejection
- * without a reason) throws, which the worker records as {@code LOCAL_FAILURE}.
+ * amount ({@code 1040.00}) and {@code REFUND_REJECTED} the Tracking Number and the staff reason verbatim; Ticket 36's
+ * {@code REFUND_COMPLETED} the Tracking Number and the recorded Refund's amount (never the reference, note or date).
+ * Every subject takes the Tracking Number only. Nothing rendered is stored. A missing key or an unexpected fact (such
+ * as a rejection without a reason) throws, which the worker records as {@code LOCAL_FAILURE}.
  */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -56,7 +57,7 @@ class OrderMessages {
                 if (order.rejectionReason() == null) throw new IllegalStateException("Missing rejection reason");
                 yield new Object[] {order.trackingNumber(), order.rejectionReason()};
             }
-            case REFUND_APPROVED -> {
+            case REFUND_APPROVED, REFUND_COMPLETED -> {
                 if (order.refundAmount() == null) throw new IllegalStateException("Missing refund amount");
                 // A string, never the BigDecimal, so MessageFormat cannot group or trim it (1040.00, not 1,040).
                 yield new Object[] {order.trackingNumber(),

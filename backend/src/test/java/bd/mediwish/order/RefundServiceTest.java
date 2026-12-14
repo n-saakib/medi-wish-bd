@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -54,6 +55,8 @@ class RefundServiceTest {
     @BeforeEach
     void stubCutoff() {
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
+        when(refunds.completedSum(any())).thenReturn(new BigDecimal("0.00"));
+        when(refunds.latestVisible(any())).thenReturn(new RefundRequestRepository.Visible(null, new BigDecimal("0.00")));
     }
 
     @AfterEach
@@ -92,12 +95,13 @@ class RefundServiceTest {
         stubDetail();
         when(collections.active(order)).thenReturn(new BigDecimal("1040.00"));
         var refund = OrderHistoryViews.CustomerRefund.of(RefundRules.PENDING, null, "Wrong strip", null,
-                MICROS, null);
-        when(refunds.latestVisible(order)).thenReturn(refund);
+                MICROS, null, null, null);
+        when(refunds.latestVisible(order)).thenReturn(new RefundRequestRepository.Visible(refund, new BigDecimal("0.00")));
 
         var detail = service.submitAccount(user, order, "Another reason");
-        assertThat(detail.payment()).isEqualTo(new OrderHistoryViews.CustomerPayment("1040.00", false, refund));
+        assertThat(detail.payment()).isEqualTo(new OrderHistoryViews.CustomerPayment("1040.00", "0.00", false, refund));
         verifyNoWrite();
+        verify(refunds, never()).completedSum(order); // Ticket 36: the open case adds no read
     }
 
     // U-B5: nothing collected (or voided) is 409, nothing written
@@ -110,6 +114,31 @@ class RefundServiceTest {
                 .isInstanceOf(StaleUpdateException.class);
         verifyNoWrite();
         verify(orders, never()).guestDetail(any(), anyInt());
+    }
+
+    // Ticket 36 U-B5 (D11): the request is C - R, and nothing is refundable once R = C
+    @Test
+    void aNewRequestIsForWhatIsLeftAfterTheRecordedRefunds() {
+        when(refunds.lockAccount(order, user)).thenReturn(Optional.of(4L));
+        when(refunds.open(order)).thenReturn(Optional.empty());
+        when(collections.active(order)).thenReturn(new BigDecimal("1040.00"));
+        when(refunds.completedSum(order)).thenReturn(new BigDecimal("200.00"));
+        stubDetail();
+
+        service.submitAccount(user, order, "Wrong strip");
+        InOrder sequence = inOrder(refunds, collections);
+        sequence.verify(refunds).open(order);
+        sequence.verify(collections).active(order);
+        sequence.verify(refunds).completedSum(order);
+        sequence.verify(refunds).insertCustomer(any(), eq(order), eq(new BigDecimal("840.00")), eq("Wrong strip"),
+                eq(MICROS), eq(5L), eq(null));
+
+        clearInvocations(refunds, staffOrders);
+        when(refunds.open(order)).thenReturn(Optional.empty());
+        when(refunds.completedSum(order)).thenReturn(new BigDecimal("1040.00"));
+        assertThatThrownBy(() -> service.submitAccount(user, order, "Wrong strip"))
+                .isInstanceOf(StaleUpdateException.class);
+        verifyNoWrite();
     }
 
     // U-B5: lock, open, collection, insert at version + 1, bump, intent, then the answer, at one instant

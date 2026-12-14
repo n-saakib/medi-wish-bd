@@ -7,3 +7,5 @@ Ticket 35 IT helper (test-first): builds refund fixtures through HTTP and SQL on
 Ticket 35 (W21): `written(orderId)` returns `CodCollectionTestApi.written`, which now carries the `refund_requests` rows, so they are not listed twice.
 
 Merge with Ticket 38 (2026-12-13): `ACCOUNT_DETAIL_KEYS` gains `cancellation` after `status`, and `TRACKED_KEYS` is that list without `id`.
+
+Ticket 36 (test-first): adds the record command helpers (`recordPath`, `recordBody` as the only body builder in contract key order, a default record at the Order's version with today's Dhaka date and a fresh reference), the Refunds to send tab query, `DHAKA`/`dhakaToday`/`withinDhakaDay` so date rows cannot straddle midnight, the `COMPLETED`/`REFUNDED` states, the customer `payment` keys with `refunded` and the `refund` record keys. The staff payment check requires `refund` exactly for `COMPLETED` entries, `refunded` equal to the sum of the Refunds, and `minApproval` equal to the record floor while an entry is `APPROVED`. SQL reads return the `refunds` rows (redacted `RefundRecord`) and the `REFUND_COMPLETED` events.

@@ -168,7 +168,7 @@ Changeset `035-refund-requests` (Ticket 35, appended after Ticket 38's `038-canc
 
 Additive; rollback is a forward fix. Covered by `RefundMigrationIT`.
 
-Ticket 39 changeset `039-order-revisions` (appended last, after `035-refund-requests`; the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`; `splitStatements: true`):
+Ticket 39 changeset `039-order-revisions` (appended after `035-refund-requests`; Ticket 36's `036-refund-records` follows it, so the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `036-refund-records`; `splitStatements: true`):
 
 - `orders.revision_number INTEGER NOT NULL DEFAULT 1` with `ck_orders_revision_number` (1 to 21); existing Orders upgrade as 1.
 - `order_revisions` (one row per revision: number 2 to 21, the `order_version` it produced, the four money columns, the agreement `note` 1 to 500, the actor, time and request id), unique per Order by number and by version.
@@ -176,3 +176,5 @@ Ticket 39 changeset `039-order-revisions` (appended last, after `035-refund-requ
 - `ck_outbox_events_type` widened with `ORDER_REVISED`, so it lists twelve types with Ticket 35's three `REFUND_*` kept; `uk_outbox_events_order` is recreated as a partial unique index that also excludes `ORDER_REVISED` (beside `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED` and the three `REFUND_*` types), so an Order may hold many revision notices.
 
 Covered by `OrderRevisionMigrationIT`.
+
+Ticket 36: changeset `036-refund-records` (appended last, after `039-order-revisions`, because development databases may already hold 039; `splitStatements: true`). It rebuilds `ck_refund_requests_state` (adds `COMPLETED`) and `ck_refund_requests_decision` (the decision columns are required for `APPROVED` and `COMPLETED`, so an approval stays on a completed request), adds `ix_refund_requests_approved (decided_at, order_id) WHERE state = 'APPROVED'` for the Refunds to send queue, and creates the insert-only `refunds` table: `id`, `order_id`, `refund_request_id` (unique, `uk_refunds_request`), `amount` (`ck_refunds_amount`, scale 2), `refunded_on` (DATE, the money date), `reference` (`ck_refunds_reference`, 1 to 100 units), `note` (`ck_refunds_note`, null or 1 to 500), `recorded_by_user_id` (`ON DELETE SET NULL`), `recorded_at`, `order_version` (`ck_refunds_version`) and `request_id`; plus `ix_refunds_order`. It rebuilds `ck_outbox_events_type` (thirteen types: Ticket 39's `ORDER_REVISED` kept, `REFUND_COMPLETED` added), `ck_outbox_events_refund` (the link is required exactly for the four `REFUND_*` types) and `uk_outbox_events_order` (also excludes `ORDER_REVISED` and `REFUND_COMPLETED`). No backfill: R = 0 for every existing Order. Additive; rollback is a forward fix. Covered by `RefundRecordMigrationIT`.

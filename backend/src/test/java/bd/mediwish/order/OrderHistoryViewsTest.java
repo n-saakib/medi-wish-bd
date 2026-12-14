@@ -54,16 +54,17 @@ class OrderHistoryViewsTest {
                 + "\"deliveryFee\":\"17.25\",\"total\":\"206.25\",\"originalTotal\":\"233.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01712345678\","
                 + "\"addressLine\":\"House 12, Road 5\",\"city\":\"Dhaka\"},"
-                + "\"payment\":{\"paid\":null,\"canRequestRefund\":false,\"refund\":null}}");
-        var paid = detail.withPayment(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"),
+                + "\"payment\":{\"paid\":null,\"refunded\":\"0.00\",\"canRequestRefund\":false,\"refund\":null}}");
+        var paid = detail.withPayment(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), new BigDecimal("0.00"),
                 OrderHistoryViews.CustomerRefund.of("PENDING_REVIEW", null, "Wrong strip", null,
-                        Instant.parse("2026-12-06T10:00:00Z"), null)));
-        assertThat(JSON.writeValueAsString(paid.payment())).isEqualTo("{\"paid\":\"316.00\","
+                        Instant.parse("2026-12-06T10:00:00Z"), null, null, null)));
+        assertThat(JSON.writeValueAsString(paid.payment())).isEqualTo("{\"paid\":\"316.00\",\"refunded\":\"0.00\","
                 + "\"canRequestRefund\":false,\"refund\":{\"state\":\"REQUESTED\",\"amount\":null,"
                 + "\"reason\":\"Wrong strip\",\"decisionReason\":null,\"requestedAt\":\"2026-12-06T10:00:00Z\","
-                + "\"earlierRejectionReason\":null}}");
+                + "\"earlierRejectionReason\":null,\"refundedOn\":null}}");
         assertThat(JSON.writeValueAsString(OrderHistoryViews.TrackedOrder.of(paid)))
-                .startsWith("{\"trackingNumber\":").contains(",\"delivery\":{").endsWith("\"earlierRejectionReason\":null}}}")
+                .startsWith("{\"trackingNumber\":").contains(",\"delivery\":{")
+                .endsWith("\"earlierRejectionReason\":null,\"refundedOn\":null}}}")
                 .doesNotContain("3f2a9c1e");
     }
 
@@ -71,34 +72,50 @@ class OrderHistoryViewsTest {
     @Test
     void theCustomerPaymentShowsOnlyWhatEachStateAllows() {
         Instant at = Instant.parse("2026-12-06T10:00:00Z");
-        var none = OrderHistoryViews.CustomerPayment.of(null, null);
-        assertThat(none).isEqualTo(new OrderHistoryViews.CustomerPayment(null, false, null));
-        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("67.25"), null))
-                .isEqualTo(new OrderHistoryViews.CustomerPayment("67.25", true, null));
+        BigDecimal zero = new BigDecimal("0.00");
+        var none = OrderHistoryViews.CustomerPayment.of(null, zero, null);
+        assertThat(none).isEqualTo(new OrderHistoryViews.CustomerPayment(null, "0.00", false, null));
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("67.25"), zero, null))
+                .isEqualTo(new OrderHistoryViews.CustomerPayment("67.25", "0.00", true, null));
 
         var approved = OrderHistoryViews.CustomerRefund.of("APPROVED", new BigDecimal("200"), "Wrong strip",
-                "Cash counted", at, "ignored");
+                "Cash counted", at, "ignored", null, null);
         assertThat(approved).isEqualTo(new OrderHistoryViews.CustomerRefund("APPROVED", "200.00", "Wrong strip", null,
-                "2026-12-06T10:00:00Z", null));
+                "2026-12-06T10:00:00Z", null, null));
         var rejected = OrderHistoryViews.CustomerRefund.of("REJECTED", null, "Wrong strip", "Not eligible", at,
-                "ignored");
+                "ignored", null, null);
         assertThat(rejected).isEqualTo(new OrderHistoryViews.CustomerRefund("REJECTED", null, "Wrong strip",
-                "Not eligible", "2026-12-06T10:00:00Z", null));
-        var excess = OrderHistoryViews.CustomerRefund.of("PENDING_REVIEW", null, null, null, at, "Not eligible");
+                "Not eligible", "2026-12-06T10:00:00Z", null, null));
+        var excess = OrderHistoryViews.CustomerRefund.of("PENDING_REVIEW", null, null, null, at, "Not eligible",
+                null, null);
         assertThat(excess).isEqualTo(new OrderHistoryViews.CustomerRefund("REQUESTED", null, null, null,
-                "2026-12-06T10:00:00Z", "Not eligible"));
+                "2026-12-06T10:00:00Z", "Not eligible", null));
+        // Ticket 36 (A4): COMPLETED reads REFUNDED with the Refund's amount (not the approval) and the money date.
+        var refunded = OrderHistoryViews.CustomerRefund.of("COMPLETED", new BigDecimal("200"), "Wrong strip",
+                "ignored", at, "ignored", new BigDecimal("150"), "2026-12-13");
+        assertThat(refunded).isEqualTo(new OrderHistoryViews.CustomerRefund("REFUNDED", "150.00", "Wrong strip", null,
+                "2026-12-06T10:00:00Z", null, "2026-12-13"));
+        assertThat(refunded.toString()).isEqualTo("CustomerRefund[state=REFUNDED]").doesNotContain("150", "2026");
 
         // Open (requested or approved) hides the button; a rejection shows it again while C - R > 0.
-        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), excess).canRequestRefund()).isFalse();
-        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), approved).canRequestRefund()).isFalse();
-        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), rejected).canRequestRefund()).isTrue();
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), zero, excess).canRequestRefund())
+                .isFalse();
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), zero, approved).canRequestRefund())
+                .isFalse();
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), zero, rejected).canRequestRefund())
+                .isTrue();
         // A request that outlived a void: no paid line and no button.
-        assertThat(OrderHistoryViews.CustomerPayment.of(null, rejected))
-                .isEqualTo(new OrderHistoryViews.CustomerPayment(null, false, rejected));
-        assertThat(OrderHistoryViews.CustomerPayment.of(null, excess).paid()).isNull();
+        assertThat(OrderHistoryViews.CustomerPayment.of(null, zero, rejected))
+                .isEqualTo(new OrderHistoryViews.CustomerPayment(null, "0.00", false, rejected));
+        assertThat(OrderHistoryViews.CustomerPayment.of(null, zero, excess).paid()).isNull();
+        // Ticket 36: R shows as paid minus nothing; the button stays while C - R > 0 and goes at C - R = 0.
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), new BigDecimal("150"), refunded))
+                .isEqualTo(new OrderHistoryViews.CustomerPayment("316.00", "150.00", true, refunded));
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), new BigDecimal("316"), refunded)
+                .canRequestRefund()).isFalse();
 
         assertThat(approved.toString()).isEqualTo("CustomerRefund[state=APPROVED]").doesNotContain("200", "Wrong");
-        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), rejected).toString())
+        assertThat(OrderHistoryViews.CustomerPayment.of(new BigDecimal("316"), zero, rejected).toString())
                 .isEqualTo("CustomerPayment[canRequestRefund=true]").doesNotContain("316", "Not eligible");
     }
 

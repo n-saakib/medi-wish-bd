@@ -18,3 +18,7 @@ While a refund is approved against the active collection, or any refund is compl
 ## Verification
 
 [`tests/CollectionSection.test.tsx`](../../tests/CollectionSection.test.tsx.md) (Ticket 42 U-F3); browser specs `codCollection*.spec.ts` ([ticket-42-e2e.md](../../ticket-42-e2e.md)).
+
+## Ticket 36
+
+When `refunded` is above zero the muted line reads "Void isn't available because a refund was recorded against this cash." (`collection.voidUnavailableRefunded`); it wins over the approved-only line. Verified by [`tests/CollectionSection.test.tsx`](../../tests/CollectionSection.test.tsx.md).

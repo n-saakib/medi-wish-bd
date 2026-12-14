@@ -272,11 +272,15 @@ export type StaffCollectionBody = {
   amount: string; collectedAt: string; recordedAt: string; actor: string | null; note: string | null;
   voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
 };
-/** One entry of the staff detail's `payment.refunds` (Ticket 35 A7). */
+/** The evidence of a recorded Refund on a `COMPLETED` entry (Ticket 36 A5). */
+export type StaffRefundRecordBody = {
+  amount: string; refundedOn: string; reference: string; note: string | null; recordedBy: string | null; recordedAt: string;
+};
+/** One entry of the staff detail's `payment.refunds` (Ticket 35 A7, Ticket 36 A5: `refund` is null unless `COMPLETED`). */
 export type StaffRefundBody = {
-  id: string; source: 'CUSTOMER' | 'COLLECTION_EXCESS'; state: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+  id: string; source: 'CUSTOMER' | 'COLLECTION_EXCESS'; state: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'COMPLETED';
   requestedAmount: string; customerReason: string | null; requestedAt: string; approvedAmount: string | null;
-  decisionReason: string | null; decidedBy: string | null; decidedAt: string | null;
+  decisionReason: string | null; decidedBy: string | null; decidedAt: string | null; refund: StaffRefundRecordBody | null;
 };
 /**
  * The refund half of a staff `payment` (Ticket 35 A7) for an Order with no request: nothing completed or open, everything
@@ -288,12 +292,12 @@ export function refundFields(collected = '0.00') {
     refunds: [] as StaffRefundBody[],
   };
 }
-/** The customer `payment` of an unpaid Order with no request (Ticket 35 A6). */
+/** The customer `payment` of an unpaid Order with no request (Ticket 35 A6, Ticket 36 A4). */
 export const unpaidCustomerPayment = () => ({
-  paid: null as string | null, canRequestRefund: false,
+  paid: null as string | null, refunded: '0.00', canRequestRefund: false,
   refund: null as null | {
-    state: 'REQUESTED' | 'APPROVED' | 'REJECTED'; amount: string | null; reason: string | null; decisionReason: string | null;
-    requestedAt: string; earlierRejectionReason: string | null;
+    state: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'REFUNDED'; amount: string | null; reason: string | null;
+    decisionReason: string | null; requestedAt: string; earlierRejectionReason: string | null; refundedOn: string | null;
   },
 });
 /** A synthetic Order detail body of the Ticket 33 contract (plan §4.3); `index` makes the id and Tracking Number unique. */

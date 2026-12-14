@@ -43,14 +43,16 @@ class CodCollectionMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            // Ticket 38's 038-cancel-policy, Ticket 35's 035-refund-requests and Ticket 39's 039-order-revisions are
-            // appended after 042; 042 still runs once, directly after 052.
+            // Ticket 38's 038-cancel-policy, Ticket 35's 035-refund-requests, Ticket 39's 039-order-revisions and then
+            // Ticket 36's 036-refund-records are appended after 042; 042 still runs once, directly after 052.
             var changesets = db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted", r -> r.getString(1));
             assertThat(changesets).containsOnlyOnce(CHANGESET);
             assertThat(changesets.get(changesets.indexOf(CHANGESET) - 1)).as("042 is applied directly after 052")
                     .isEqualTo(PREVIOUS);
-            assertThat(changesets.subList(changesets.size() - 3, changesets.size())).as("038, then 035, then 039")
-                    .containsExactly("038-cancel-policy", "035-refund-requests", "039-order-revisions");
+            assertThat(changesets.subList(changesets.size() - 4, changesets.size()))
+                    .as("038, then 035, then 039, then 036")
+                    .containsExactly("038-cancel-policy", "035-refund-requests", "039-order-revisions",
+                            "036-refund-records");
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");

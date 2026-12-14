@@ -64,11 +64,12 @@ class ChannelRuleTest {
         }
     }
 
-    // Ticket 35 U-B8 (OD7): the refund notices use the ORDER_PLACED channels, so a guest gets SMS only.
+    // Ticket 35 U-B8 (OD7), Ticket 36 U-B8 (D14): the refund notices use the ORDER_PLACED channels, so a guest gets SMS only.
     @Test
     void theRefundNoticesUseTheOrderPlacedChannels() {
         for (var type : new NotificationEventType[] {NotificationEventType.REFUND_REQUESTED,
-                NotificationEventType.REFUND_APPROVED, NotificationEventType.REFUND_REJECTED}) {
+                NotificationEventType.REFUND_APPROVED, NotificationEventType.REFUND_REJECTED,
+                NotificationEventType.REFUND_COMPLETED}) {
             assertThat(ChannelRule.channels(type, false)).as(type.name()).containsExactly(SMS);
             assertThat(ChannelRule.channels(type, true)).as(type.name()).containsExactly(SMS, EMAIL);
         }
@@ -94,9 +95,10 @@ class ChannelRuleTest {
                 case ORDER_OUT_FOR_DELIVERY -> new boolean[] {false, true}; // every pickup and retry
                 case ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED -> new boolean[] {false, true}; // Ticket 41
                 case ORDER_CANCELLED -> new boolean[] {false, true}; // Ticket 38: every cancellation, guest or account
-                // Ticket 39: every revision, guest or account; Ticket 35: account and guest Orders alike (excess
-                // creation and withdrawal write no row).
-                case ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED -> new boolean[] {false, true};
+                // Ticket 39: every revision, guest or account; Ticket 35 and Ticket 36: account and guest Orders
+                // alike (excess creation and withdrawal write no row).
+                case ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED, REFUND_COMPLETED ->
+                        new boolean[] {false, true};
             };
             for (boolean ownerHasEmail : written) {
                 assertThat(ChannelRule.channels(type, ownerHasEmail)).as(type + " " + ownerHasEmail).isNotEmpty();

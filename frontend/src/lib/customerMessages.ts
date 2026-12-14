@@ -31,7 +31,7 @@ type Session = Pick<SessionClient, 'authenticatedFetch'>;
 export const knownEvents = [
   'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED',
   'ORDER_DELIVERY_FAILED', 'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED', 'REFUND_REQUESTED', 'REFUND_APPROVED',
-  'REFUND_REJECTED',
+  'REFUND_REJECTED', 'REFUND_COMPLETED',
 ] as const;
 /**
  * The most messages one Order can hold within Ticket 41's 200-entry History bound (plan 4.2 "Bounds"): placed,

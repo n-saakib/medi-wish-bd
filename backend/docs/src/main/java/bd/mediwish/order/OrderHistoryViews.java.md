@@ -29,3 +29,5 @@ Ticket 35 (A6):
 - The text forms hold only the request flag or the state, never an amount or a reason.
 
 Merge with Ticket 38 (2026-12-13): `OrderDetail` is `(id, trackingNumber, status, cancellation, paymentMethod, placedAt, lines, summary, delivery, payment)` and `TrackedOrder` the same without `id`; `withLines`, `withCancellation` and `withPayment` each keep the other fields.
+
+Ticket 36 (A4): `CustomerPayment` is `{paid, refunded, canRequestRefund, refund}` (`refunded` is `R`, always present, `"0.00"` for none) and `CustomerRefund` gains `refundedOn` last. A stored `COMPLETED` request is shown as `REFUNDED` with the Refund's amount (not the approval) and its money date (`YYYY-MM-DD`); `refundedOn` is `null` in every other state. `canRequestRefund` holds while no request is open and C - R > 0, so it returns after a partial Refund. The text forms still print nothing but the state and the flag.

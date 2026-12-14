@@ -100,6 +100,6 @@ class RefundRegressionIT {
     // IT-35-03g: the money-table list
     @Test
     void theMoneyTablesIncludeTheRefundRequests() throws Exception {
-        assertThat(review.moneyTables()).contains("cod_collections", "refund_requests");
+        assertThat(review.moneyTables()).contains("cod_collections", "refund_requests", "refunds");
     }
 }

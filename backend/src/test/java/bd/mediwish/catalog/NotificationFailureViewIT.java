@@ -46,8 +46,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 class NotificationFailureViewIT {
     /**
      * The latest {@code ck_outbox_events_type} list (041, widened by Ticket 38's 038, Ticket 35's
-     * {@code 035-refund-requests} and Ticket 39's {@code 039-order-revisions}: every {@code NotificationEventType}),
-     * restored after row k so later tests in the shared schema keep the production rule.
+     * {@code 035-refund-requests}, Ticket 39's {@code 039-order-revisions} and Ticket 36's
+     * {@code 036-refund-records}: every {@code NotificationEventType}), restored after row k so later tests in the
+     * shared schema keep the production rule.
      */
     private static final String EVENT_TYPES = bd.mediwish.notification.NotificationEventTypes.sqlList();
     private static final String OUT = "ORDER_OUT_FOR_DELIVERY";

@@ -100,7 +100,7 @@ function NotFound({ children }: { children: ReactNode }) {
  * arrival. `action` (Ticket 38) is the cancel button or support line, right of the header beside the status chip (none
  * when null), and `notices` shows its outcome below the header; its owner passes `headingRef` to focus the h1 once the
  * Order is cancelled. Ticket 35 adds the Paid row under Total (only once cash is recorded) and the `refund` block below
- * the products.
+ * the products; Ticket 36 adds the Refunded row under Paid (only once something was refunded).
  */
 export function OrderSnapshot({ order, focusHeading = false, action, notices, headingRef, refund }: {
   order: TrackedOrder; focusHeading?: boolean; action?: ReactNode; notices?: ReactNode;
@@ -147,6 +147,7 @@ export function OrderSnapshot({ order, focusHeading = false, action, notices, he
         <div className="grand"><span>{revised ? t('totalToPay') : t('total')}</span><span>{taka(order.summary.total)}</span></div>
         {revised && <div className="muted"><span>{t('originally', { total: taka(order.summary.originalTotal) })}</span></div>}
         {order.payment.paid !== null && <div><span>{t('paid')}</span><span>{taka(order.payment.paid)}</span></div>}
+        {Number(order.payment.refunded) > 0 && <div><span>{t('refunded')}</span><span>{taka(order.payment.refunded)}</span></div>}
       </div>
     </section>
     {refund}

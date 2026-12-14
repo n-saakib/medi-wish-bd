@@ -602,7 +602,7 @@ describe('Payment disclosure (Ticket 42 U-F3)', () => {
   it('replaces Void collection with a muted line while a refund is approved or completed (Ticket 35)', async () => {
     const approvedRefund = { id: '6d1f4c52-2a0b-4a1e-8f55-0f5a1b7c9e01', source: 'CUSTOMER' as const, state: 'APPROVED' as const,
       requestedAmount: '71.25', customerReason: 'Damaged.', requestedAt: '2026-12-09T11:00:00Z', approvedAmount: '20.00',
-      decisionReason: 'Confirmed.', decidedBy: 'mod.one', decidedAt: '2026-12-09T12:00:00Z' };
+      decisionReason: 'Confirmed.', decidedBy: 'mod.one', decidedAt: '2026-12-09T12:00:00Z', refund: null };
     const open = withCollections([entry()]);
     const blockedOrder = { ...open, payment: { ...open.payment, openRefund: '20.00', refundable: '51.25', refunds: [approvedRefund] } };
     const view = await render(blockedOrder, false);
@@ -612,7 +612,13 @@ describe('Payment disclosure (Ticket 42 U-F3)', () => {
     const completed = { ...open, payment: { ...open.payment, refunded: '20.00', refundable: '51.25' } };
     const done = await render(completed, false);
     expect(pageButtons(done)).toEqual([]);
-    expect(done.textContent).toContain('Void isn\'t available');
+    expect(done.textContent).toContain('Void isn\'t available because a refund was recorded against this cash.');
+    expect(done.textContent).not.toContain('while a refund is approved');
+    await unmountAll();
+    const both = { ...completed, payment: { ...completed.payment, openRefund: '10.00', refundable: '41.25', refunds: [approvedRefund] } };
+    const bothView = await render(both, false);
+    expect(bothView.textContent).toContain('because a refund was recorded against this cash.');
+    expect(bothView.textContent).not.toContain('while a refund is approved');
     await unmountAll();
     const pendingOnly = { ...open, payment: { ...open.payment, openRefund: '71.25', refundable: '0.00', minApproval: '0.01',
       refunds: [{ ...approvedRefund, state: 'PENDING_REVIEW' as const, approvedAmount: null, decisionReason: null, decidedBy: null,

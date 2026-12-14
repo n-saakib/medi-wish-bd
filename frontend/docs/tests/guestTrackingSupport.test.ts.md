@@ -18,3 +18,7 @@ Ticket 39 (written test-first on 2026-12-13): cases for `quantities` on a revise
 ## Ticket 35
 
 The tracked Order key list and the sample body gain `payment`.
+
+## Ticket 36
+
+The tracked fixture's payment carries `refunded: '0.00'`.

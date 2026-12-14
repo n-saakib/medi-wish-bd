@@ -11,3 +11,5 @@ Ticket 39: builders take the original quantity and the original total.
 Ticket 35: the service uses a real `CustomerPayments` over mocked repositories; the detail carries the paid amount and `canRequestRefund`.
 
 Merge with Ticket 38 (2026-12-13): the service is built with both tickets' dependencies; the `order()` helper starts from `CustomerPayment.NONE`, and the expected views carry `cancellation` and `payment`.
+
+Ticket 36 U-B4: `latestVisible` is stubbed with R = 0; `aRefundedOrderCarriesTheRecordedTotalAndTheMoneyDate` answers `refunded 250.00`, the `REFUNDED` state and the date, with the button kept while C - R > 0.

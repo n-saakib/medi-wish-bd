@@ -1394,3 +1394,54 @@ databaseChangeLog:
               CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events (order_id, event_type)
                 WHERE event_type NOT IN ('ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERY_FAILED', 'REFUND_REQUESTED',
                   'REFUND_APPROVED', 'REFUND_REJECTED', 'ORDER_REVISED');
+  - changeSet:
+      id: 036-refund-records
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE refund_requests DROP CONSTRAINT ck_refund_requests_state;
+              ALTER TABLE refund_requests ADD CONSTRAINT ck_refund_requests_state
+                CHECK (state IN ('PENDING_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'COMPLETED'));
+              ALTER TABLE refund_requests DROP CONSTRAINT ck_refund_requests_decision;
+              ALTER TABLE refund_requests ADD CONSTRAINT ck_refund_requests_decision CHECK (
+                (state = 'PENDING_REVIEW') = (decided_at IS NULL)
+                AND (decided_at IS NULL) = (decided_order_version IS NULL)
+                AND (decided_at IS NOT NULL OR decided_by_user_id IS NULL)
+                AND (state IN ('APPROVED', 'COMPLETED')) = (approved_amount IS NOT NULL)
+                AND (approved_amount IS NULL OR approved_amount > 0)
+                AND (state IN ('APPROVED', 'REJECTED', 'COMPLETED')) = (decision_reason IS NOT NULL)
+                AND (decision_reason IS NULL OR btrim(decision_reason) <> '')
+                AND (state <> 'WITHDRAWN' OR source = 'COLLECTION_EXCESS')
+                AND (decided_at IS NULL OR decided_order_version > order_version));
+              CREATE INDEX ix_refund_requests_approved ON refund_requests (decided_at, order_id)
+                WHERE state = 'APPROVED';
+              CREATE TABLE refunds (
+                id UUID PRIMARY KEY,
+                order_id UUID NOT NULL REFERENCES orders(id),
+                refund_request_id UUID NOT NULL REFERENCES refund_requests(id),
+                amount NUMERIC(13,2) NOT NULL CONSTRAINT ck_refunds_amount CHECK (amount > 0),
+                refunded_on DATE NOT NULL,
+                reference VARCHAR(100) NOT NULL CONSTRAINT ck_refunds_reference CHECK (btrim(reference) <> ''),
+                note VARCHAR(500) CONSTRAINT ck_refunds_note CHECK (note IS NULL OR btrim(note) <> ''),
+                recorded_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+                recorded_at TIMESTAMPTZ NOT NULL,
+                order_version BIGINT NOT NULL CONSTRAINT ck_refunds_version CHECK (order_version > 0),
+                request_id VARCHAR(64)
+              );
+              CREATE UNIQUE INDEX uk_refunds_request ON refunds (refund_request_id);
+              CREATE INDEX ix_refunds_order ON refunds (order_id);
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_type;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_type CHECK (event_type IN ('ORDER_PLACED',
+                'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
+                'ORDER_RETURNED', 'ORDER_CANCELLED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
+                'ORDER_REVISED', 'REFUND_COMPLETED'));
+              ALTER TABLE outbox_events DROP CONSTRAINT ck_outbox_events_refund;
+              ALTER TABLE outbox_events ADD CONSTRAINT ck_outbox_events_refund CHECK (
+                (event_type IN ('REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED', 'REFUND_COMPLETED'))
+                = (refund_request_id IS NOT NULL));
+              DROP INDEX uk_outbox_events_order;
+              CREATE UNIQUE INDEX uk_outbox_events_order ON outbox_events (order_id, event_type)
+                WHERE event_type NOT IN ('ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERY_FAILED', 'REFUND_REQUESTED',
+                  'REFUND_APPROVED', 'REFUND_REJECTED', 'ORDER_REVISED', 'REFUND_COMPLETED');

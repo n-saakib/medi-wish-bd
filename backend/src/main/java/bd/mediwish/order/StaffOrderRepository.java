@@ -37,7 +37,8 @@ import java.util.UUID;
  * from the line snapshot's {@code require_validation} and the recorded decisions, never from the catalog. Ticket 42
  * adds the collection lock ({@link #lockForCollection}) and the Cash to record filter; {@code cod_collections} rows
  * themselves belong to {@link CodCollectionRepository}. Ticket 35 adds the refund review lock and the Refunds filter;
- * {@code refund_requests} rows belong to {@link RefundRequestRepository}.
+ * {@code refund_requests} rows belong to {@link RefundRequestRepository}. Ticket 36 adds the Refunds to send filter and
+ * orders the record command's lock with the same {@link #lockForRefundReview}.
  */
 @Repository
 class StaffOrderRepository {
@@ -79,6 +80,13 @@ class StaffOrderRepository {
             "JOIN refund_requests rq ON rq.order_id = o.id AND rq.state = 'PENDING_REVIEW'";
     /** D17: the longest-waiting request first. */
     private static final String REFUND_PENDING_ORDER = "rq.requested_at, o.id";
+    /**
+     * Ticket 36 D17 Refunds to send: Orders with an {@code APPROVED} request not yet recorded, driven from
+     * {@code ix_refund_requests_approved}; the oldest approval first.
+     */
+    private static final String REFUND_APPROVED_FILTER =
+            "JOIN refund_requests rq ON rq.order_id = o.id AND rq.state = 'APPROVED'";
+    private static final String REFUND_APPROVED_ORDER = "rq.decided_at, o.id";
     /** {@code %1$s} is the optional filter. */
     private static final String COUNT = "SELECT count(*) FROM orders o %1$s";
     /**
@@ -296,14 +304,13 @@ class StaffOrderRepository {
     /**
      * The Review queue when {@code reviewPending}, Ticket 42's Cash to record when {@code collectionDue}, the Orders
      * with an open failed customer message when {@code failedMessages} (Ticket 52), the Orders with a pending refund
-     * request when {@code refundPending} (Ticket 35), else Orders with {@code status}, or all Orders when it is
-     * {@code null}.
+     * request when {@code refund} is {@code PENDING} (Ticket 35) or an approved, unrecorded one when {@code APPROVED}
+     * (Ticket 36), else Orders with {@code status}, or all Orders when it is {@code null}.
      */
-    long count(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
-               boolean refundPending) {
+    long count(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages, String refund) {
         Query query = entities.createNativeQuery(COUNT.formatted(
-                filter(status, reviewPending, collectionDue, failedMessages, refundPending)));
-        if (byStatus(status, reviewPending, collectionDue, failedMessages, refundPending))
+                filter(status, reviewPending, collectionDue, failedMessages, refund)));
+        if (byStatus(status, reviewPending, collectionDue, failedMessages, refund))
             query.setParameter("status", status);
         return ((Number) query.getSingleResult()).longValue();
     }
@@ -311,19 +318,21 @@ class StaffOrderRepository {
     /**
      * One page: {@code PLACED}, Ticket 41's {@code FAILED_DELIVERY}, the Review queue and Ticket 42's Cash to record
      * oldest first (the longest-waiting Order on top), {@code CONFIRMED}, {@code READY_FOR_DELIVERY}, failed messages
-     * (Ticket 52 D8) and all newest first; Ticket 35's Refunds by the pending request's time, oldest first (D17).
-     * {@code offset} is a {@code long} so the last valid page cannot overflow.
+     * (Ticket 52 D8) and all newest first; Ticket 35's Refunds by the pending request's time and Ticket 36's Refunds to
+     * send by the approval's time, oldest first (D17). {@code offset} is a {@code long} so the last valid page cannot
+     * overflow.
      */
     List<StaffOrderViews.QueueItem> page(String status, boolean reviewPending, boolean collectionDue,
-                                         boolean failedMessages, boolean refundPending, long offset, int limit) {
+                                         boolean failedMessages, String refund, long offset, int limit) {
         String direction = !failedMessages
                 && (reviewPending || collectionDue || "PLACED".equals(status) || DispatchRules.FAILED.equals(status))
                 ? "ASC" : "DESC";
-        String sql = PAGE.formatted(filter(status, reviewPending, collectionDue, failedMessages, refundPending),
-                refundPending ? REFUND_PENDING_ORDER : "o.placed_at " + direction + ", o.id " + direction,
+        String sql = PAGE.formatted(filter(status, reviewPending, collectionDue, failedMessages, refund),
+                refund == null ? "o.placed_at " + direction + ", o.id " + direction
+                        : "APPROVED".equals(refund) ? REFUND_APPROVED_ORDER : REFUND_PENDING_ORDER,
                 RevisionSql.PAYABLE, RevisionSql.REVISION_JOIN);
         Query query = entities.createNativeQuery(sql).setParameter("limit", limit).setParameter("offset", offset);
-        if (byStatus(status, reviewPending, collectionDue, failedMessages, refundPending))
+        if (byStatus(status, reviewPending, collectionDue, failedMessages, refund))
             query.setParameter("status", status);
         List<?> rows = query.getResultList();
         return rows.stream().map(Object[].class::cast).map(row -> StaffOrderViews.QueueItem.of((UUID) row[0],
@@ -333,17 +342,17 @@ class StaffOrderRepository {
     }
 
     private static String filter(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
-                                 boolean refundPending) {
+                                 String refund) {
         if (reviewPending) return PENDING_FILTER;
         if (collectionDue) return COLLECTION_DUE_FILTER;
         if (failedMessages) return FAILED_MESSAGES_FILTER;
-        if (refundPending) return REFUND_PENDING_FILTER;
+        if (refund != null) return "APPROVED".equals(refund) ? REFUND_APPROVED_FILTER : REFUND_PENDING_FILTER;
         return status == null ? "" : STATUS_FILTER;
     }
 
     private static boolean byStatus(String status, boolean reviewPending, boolean collectionDue,
-                                    boolean failedMessages, boolean refundPending) {
-        return status != null && !reviewPending && !collectionDue && !failedMessages && !refundPending;
+                                    boolean failedMessages, String refund) {
+        return status != null && !reviewPending && !collectionDue && !failedMessages && refund == null;
     }
 
     Optional<StaffOrderViews.Header> header(UUID orderId) {

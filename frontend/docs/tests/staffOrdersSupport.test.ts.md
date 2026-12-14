@@ -32,3 +32,5 @@ Ticket 38 (written test-first on 2026-12-13): history fixtures carry `byCustomer
 Ticket 39 (written test-first on 2026-12-13): cases for the revision keys, `expectRevisions` and `DetailExpectation.revised`.
 
 Ticket 35 (written test-first on 2026-12-13): pinned lists gain `REFUNDS` (tab, caption, empty text, `refund=PENDING` query, queue page) and the `expectPayment` fixtures carry the refund keys: one test covers their order and the given check, one the no-request default (including the pending excess request and a refused withdrawn one). The file holds 59 tests.
+
+Ticket 36 (written test-first on 2026-12-14): pinned lists gain `REFUNDS_TO_SEND` (tab, caption, `refund=APPROVED` query and its refusals). The file holds 62 tests.

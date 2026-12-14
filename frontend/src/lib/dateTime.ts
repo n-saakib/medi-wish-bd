@@ -37,3 +37,11 @@ export function instantFromDhakaInput(value: string): string | null {
   if (Number.isNaN(local) || new Date(local).toISOString().slice(0, 16) !== value) return null;
   return new Date(local - dhakaOffsetMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
+
+/**
+ * `instant` as the calendar date `YYYY-MM-DD` on the Asia/Dhaka calendar (Ticket 36 D7): the date input's value, its bounds
+ * and today. Independent of the viewer's timezone.
+ */
+export function dhakaDateValue(instant: string | number | Date): string {
+  return dhakaInputValue(instant).slice(0, 10);
+}

@@ -59,12 +59,13 @@ export type QueueStatusFilter = typeof queueStatusFilters[number];
  * The queue tabs (Ticket 37 V5, Ticket 40 10.2): a status filter, `REVIEW` (`?review=PENDING`, the Pending Approval
  * queue), Ticket 42's `CASH_TO_RECORD` (`?collection=DUE`: Delivered Orders with no active collection, oldest first),
  * Ticket 52's `MESSAGES` (`?messages=FAILED`, Orders with a failed customer message), Ticket 35's `REFUNDS`
- * (`?refund=PENDING`, Orders with a refund request waiting for a decision, longest-waiting request first) or `ALL` (no
+ * (`?refund=PENDING`, Orders with a refund request waiting for a decision, longest-waiting request first), Ticket 36's
+ * `REFUNDS_TO_SEND` (`?refund=APPROVED`, Orders with an approved refund not yet recorded, oldest approval first) or `ALL` (no
  * key). Split from
  * `staffOrderStatuses`, so a test can never ask for a `CANCELLED` tab.
  */
 export const queueFilters = [
-  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'MESSAGES', 'ALL',
+  'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL',
 ] as const;
 export type QueueFilter = typeof queueFilters[number];
 /** The derived Manual Order Review states (Ticket 37 D2, D13). */
@@ -95,7 +96,8 @@ export const staffOrdersCopy = {
    */
   tabs: {
     PLACED: 'Placed', REVIEW: 'Review', CONFIRMED: 'Confirmed', READY_FOR_DELIVERY: 'Ready',
-    FAILED_DELIVERY: 'Failed delivery', CASH_TO_RECORD: 'Cash to record', REFUNDS: 'Refunds', MESSAGES: 'Failed messages',
+    FAILED_DELIVERY: 'Failed delivery', CASH_TO_RECORD: 'Cash to record', REFUNDS: 'Refunds', REFUNDS_TO_SEND: 'Refunds to send',
+    MESSAGES: 'Failed messages',
     ALL: 'All',
   },
   /**
@@ -113,6 +115,8 @@ export const staffOrdersCopy = {
      * test-first proposal T3 aligns with (docs/ticket-35-e2e.md, Deviations); specs do not pin it.
      */
     REFUNDS: 'Orders with a refund request to review, longest-waiting request first',
+    /** Ticket 36 (implementation plan 8.3): oldest approval first. */
+    REFUNDS_TO_SEND: 'Orders with an approved refund not yet recorded, oldest approval first',
     /** Ticket 52 (plan 7.1): the Failed messages tab. */
     MESSAGES: 'Orders with a customer message to follow up, newest first',
   },
@@ -134,6 +138,8 @@ export const staffOrdersCopy = {
     CASH_TO_RECORD: 'No delivered orders are waiting for a cash record.',
     /** Ticket 35: a test-first proposal, like the Refunds caption. */
     REFUNDS: 'No refund requests are waiting for a decision.', MESSAGES: 'No failed customer messages.',
+    /** Ticket 36: the plan does not word it exactly (the implementer's choice); specs do not pin it. */
+    REFUNDS_TO_SEND: 'No approved refunds are waiting to be recorded.',
     ALL: 'No orders yet.',
   },
   retry: 'Try again',
@@ -351,15 +357,17 @@ export function expectQueuePage(body: unknown, options: { page: number; status: 
       expect(item.review, `item ${index} waits for review`).toBe('PENDING');
     } else if (options.status === 'CASH_TO_RECORD') {
       expect(item.status, `item ${index} is Delivered`).toBe('DELIVERED');
-    } else if (options.status !== 'ALL' && options.status !== 'MESSAGES' && options.status !== 'REFUNDS') {
+    } else if (options.status !== 'ALL' && options.status !== 'MESSAGES' && options.status !== 'REFUNDS'
+      && options.status !== 'REFUNDS_TO_SEND') {
       // The Failed messages (Ticket 52) and Refunds (Ticket 35) tabs list any Order status: the filter is the messages or
       // the pending request, not the status.
       expect(item.status, `item ${index} has the tab's status`).toBe(options.status);
     }
     expect(item.paymentMethod, `item ${index} paymentMethod`).toBe('COD');
     expect(moneyPattern.test(item.total), `item ${index} total is a money string`).toBe(true);
-    // The Refunds tab sorts by the pending request's time, which an item does not carry (Ticket 35 D17).
-    if (index === 0 || options.status === 'REFUNDS') continue;
+    // The Refunds tab sorts by the pending request's time and Refunds to send by the approval's time, which an item does
+    // not carry (Ticket 35 D17, Ticket 36 8.3).
+    if (index === 0 || options.status === 'REFUNDS' || options.status === 'REFUNDS_TO_SEND') continue;
     const previous = view.items[index - 1];
     const [before, after] = [Date.parse(previous.placedAt), Date.parse(item.placedAt)];
     expect(ascending ? before <= after : before >= after, `item ${index} placedAt follows item ${index - 1}`).toBe(true);
@@ -898,13 +906,13 @@ export function expectQueueQuery(search: string): { status: QueueFilter; page: n
   expect(messages !== null && (status !== null || review !== null || collection !== null || refund !== null),
     'never messages with status, review, collection or refund').toBe(false);
   if (collection !== null) expect(collection, 'the only collection filter').toBe('DUE');
-  if (refund !== null) expect(refund, 'the only refund filter').toBe('PENDING');
+  if (refund !== null) expect(['PENDING', 'APPROVED'], 'the only refund filters').toContain(refund);
   if (messages !== null) expect(messages, 'the only messages filter').toBe('FAILED');
   if (status !== null) expect(queueStatusFilters.includes(status as QueueStatusFilter), 'a known status').toBe(true);
   if (review !== null) expect(review, 'the only review filter').toBe('PENDING');
   if (page !== null) expect(pagePattern.test(page), 'a page number').toBe(true);
   const filter: QueueFilter = review !== null ? 'REVIEW' : collection !== null ? 'CASH_TO_RECORD'
-    : refund !== null ? 'REFUNDS' : messages !== null ? 'MESSAGES' : (status ?? 'ALL') as QueueFilter;
+    : refund === 'APPROVED' ? 'REFUNDS_TO_SEND' : refund !== null ? 'REFUNDS' : messages !== null ? 'MESSAGES' : (status ?? 'ALL') as QueueFilter;
   return { status: filter, page: page === null ? 0 : Number(page) };
 }
 
@@ -916,6 +924,7 @@ export function queueQuery(status: QueueFilter, page = 0): string {
   if (status === 'ALL') return `?page=${page}`;
   if (status === 'CASH_TO_RECORD') return `?collection=DUE&page=${page}`;
   if (status === 'REFUNDS') return `?refund=PENDING&page=${page}`;
+  if (status === 'REFUNDS_TO_SEND') return `?refund=APPROVED&page=${page}`;
   if (status === 'MESSAGES') return `?messages=FAILED&page=${page}`;
   return status === 'REVIEW' ? `?review=PENDING&page=${page}` : `?status=${status}&page=${page}`;
 }

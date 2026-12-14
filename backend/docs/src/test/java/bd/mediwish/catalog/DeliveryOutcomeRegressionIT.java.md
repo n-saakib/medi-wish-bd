@@ -7,3 +7,5 @@ Ticket 41 IT-41-04 (tags `integration`, `regression`; R1, AC4): a Delivered keep
 Ticket 42 (W17): delivering or returning writes no `cod_collections` row, and the money tables are exactly `cod_collections`.
 
 Ticket 35 (W21): the money tables are exactly `cod_collections` and `refund_requests`, and Returned writes no `refund_requests` row.
+
+Ticket 36 W20: the exact money-table list gains `refunds`.

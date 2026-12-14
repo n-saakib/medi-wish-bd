@@ -112,6 +112,9 @@ Ticket 37 adds `orders.status.CANCELLED` and `staffGuestOrders.status.CANCELLED`
 
 New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close`, `confirm`, `support`, `cancelled`, `changed`; `support` is the single owner-pending support line with no phone number or email); `staffOrders.cancelOrder` (`action`, `dialogTitle`, `dialogBody`, `reasonLabel`, `counter`, `keep`, `confirm`, `cancelled`, `wentThrough`, `invalidReason`, `reasonInvalid.required|tooLong|control`); `staffOrders.historyEntry.CANCELLED_BY_CUSTOMER` and `CANCELLED_NOTE`; `customerMessages.events.ORDER_CANCELLED`; `storeSettings.cutoff` (`title`, `current`, `help`, `option.*`, `optionHint.*`, `default`, `hint`, `save`, `saved`, `history`, `colWhen`, `colOld`, `colNew`, `colAdmin`, `noChanges`).
 
+## Ticket 36
+
+`orders.refunded` ("Refunded"), `orders.refund.refunded` ("Refunded · {amount}") and `orders.refund.sentOn` ("Sent on {date}"); `staffOrders.tabs`, `caption` and `empty` for `REFUNDS_TO_SEND`; `staffOrders.refund.state.COMPLETED`, `evidence`, `recorded`, the `record.*` dialog copy (including `record.noteHint` "Staff only.", `record.noteHintRequired` "Say why the rest closes. Staff only." and `record.dateOnly` "The date must be {date}." for a single allowed day; `record.dateUpTo` "Choose a date on or before {date}." when there is no active collection; its `400` line `record.badRequest`: "This record wasn't saved. Check the date first, then the amount, reference and note, and try again.") and the reworded `ownOrder` and `approveNote`; `collection.voidUnavailableRefunded`; `customerMessages.events.REFUND_COMPLETED` ("Refund sent").
 
 ## Ticket 39
 

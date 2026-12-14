@@ -9,3 +9,5 @@ Implementation note: `noOutcomeWritesACollection` closes the assignee (`CLOSURE_
 Ticket 39 IT-39-04h (`@cross-39-42`, test first): `collectionUsesRevisedPayable` revises an Order, delivers it, and checks `payment.payable` is the revised payable; recording `original_total` without a note is `400` and writes nothing; recording the revised payable without a note is `200` with `excess` `0.00` and one active row.
 
 Ticket 35 (W21): test e now expects the record above the total to open a `COLLECTION_EXCESS` request that the void withdraws (`COLLECTION_EXCESS WITHDRAWN 4.00`), and a later record at the total opens none and sends nothing; the table-name check excludes only obligation and payment-attempt tables. Test f's money tables are exactly `cod_collections` and `refund_requests`.
+
+Ticket 36 W20: the exact money-table list is now `cod_collections`, `refund_requests`, `refunds`.

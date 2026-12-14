@@ -69,7 +69,9 @@ class NotificationRepository {
                 CASE WHEN e.event_type = 'ORDER_REJECTED' THEN (SELECT r.reason FROM order_reviews r
                     WHERE r.order_id = o.id AND r.decision = 'REJECTED')
                     WHEN e.event_type = 'REFUND_REJECTED' THEN rr.decision_reason END,
-                rr.approved_amount
+                CASE WHEN e.event_type = 'REFUND_COMPLETED' THEN
+                    (SELECT f.amount FROM refunds f WHERE f.refund_request_id = e.refund_request_id)
+                    ELSE rr.approved_amount END
             FROM outbox_events e
             JOIN orders o ON o.id = e.order_id
             LEFT JOIN order_revisions rev ON rev.order_id = o.id AND rev.revision_number = o.revision_number

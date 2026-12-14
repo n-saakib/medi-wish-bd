@@ -7,6 +7,7 @@ import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -23,7 +24,7 @@ import java.util.regex.Pattern;
  * Ticket 42 the queue's {@code collection} filter and the collection record and void bodies.
  * Ticket 52 the {@code messages=FAILED} filter; Ticket 38 the support cancellation body, as the rejection body;
  * Ticket 39 the support-agreed revision body. Ticket 35 the {@code refund=PENDING} filter and the refund review body
- * (A3, A5).
+ * (A3, A5); Ticket 36 the {@code refund=APPROVED} filter and the Refund record body (A2, A3).
  */
 final class StaffOrderRequests {
     private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,8}");
@@ -31,6 +32,7 @@ final class StaffOrderRequests {
             "page");
     private static final Set<String> STATUSES = Set.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
             DispatchRules.FAILED);
+    private static final Set<String> REFUND_FILTERS = Set.of("PENDING", "APPROVED");
     private static final Set<String> REJECT_KEYS = Set.of("version", "reason");
     private static final Set<String> DISPATCH_KEYS = Set.of("version", "deliveryPersonId");
     private static final Set<String> FAILED_KEYS = Set.of("version", "note");
@@ -40,14 +42,19 @@ final class StaffOrderRequests {
     private static final Set<String> CHANGE_KEYS = Set.of("line", "quantity");
     private static final Set<String> APPROVE_REFUND_KEYS = Set.of("version", "outcome", "amount", "reason");
     private static final Set<String> REJECT_REFUND_KEYS = Set.of("version", "outcome", "reason");
+    private static final Set<String> RECORD_REFUND_KEYS = Set.of("version", "amount", "refundedOn", "reference", "note");
     /** Ticket 42 C2: canonical digits, at most 11 before and 2 after the point (the {@code NUMERIC(13,2)} column). */
     private static final Pattern AMOUNT = Pattern.compile("(0|[1-9][0-9]{0,10})(\\.[0-9]{1,2})?");
     /** Ticket 42 C2: UTC only, hours 00 to 23, minutes and seconds 00 to 59, at most 6 fraction digits. */
     private static final Pattern INSTANT = Pattern.compile(
             "[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?Z");
+    /** Ticket 36 A2: a calendar date as {@code YYYY-MM-DD}; {@link LocalDate#parse} then refuses a date that is not real. */
+    private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     private static final Pattern USER_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final int MAX_REASON = 500;
+    /** Ticket 36 D8: the longest Refund reference. */
+    private static final int MAX_REFERENCE = 100;
     /** Ticket 39 D2: an Order has at most 50 lines, and a new quantity is below the current one (at most 99). */
     private static final int MAX_LINES = 50;
     private static final int MAX_REVISED_QUANTITY = 98;
@@ -59,10 +66,11 @@ final class StaffOrderRequests {
     /**
      * {@code status} {@code null} means every status; {@code reviewPending} selects the Review queue, (Ticket 42)
      * {@code collectionDue} the Cash to record queue, {@code failedMessages} (Ticket 52) the Orders with an open
-     * failed customer message and {@code refundPending} (Ticket 35) the Orders with a pending refund request instead.
+     * failed customer message and {@code refund} (Ticket 35 {@code PENDING}, Ticket 36 {@code APPROVED}) the Orders with a
+     * pending or an approved, unrecorded refund request instead; {@code refund} is {@code null} without that filter.
      */
-    record Queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages,
-                 boolean refundPending, int page) {}
+    record Queue(String status, boolean reviewPending, boolean collectionDue, boolean failedMessages, String refund,
+                 int page) {}
 
     /** Ticket 35 review outcomes (A3). */
     enum Outcome { APPROVE, REJECT }
@@ -75,6 +83,17 @@ final class StaffOrderRequests {
         @Override
         public String toString() {
             return "Review[version=" + version + ", outcome=" + outcome + "]";
+        }
+    }
+
+    /**
+     * Ticket 36 record body (A2): {@code note} is {@code null} or stripped; whether it may be {@code null} needs the
+     * approval (D5). The amount, date, reference and note never appear in the text form (D18).
+     */
+    record RefundRecordBody(long version, BigDecimal amount, LocalDate refundedOn, String reference, String note) {
+        @Override
+        public String toString() {
+            return "RefundRecordBody[version=" + version + "]";
         }
     }
 
@@ -134,7 +153,7 @@ final class StaffOrderRequests {
      * Only one of {@code status} ({@code PLACED}, {@code CONFIRMED}, {@code READY_FOR_DELIVERY} or
      * {@code FAILED_DELIVERY}; absent means all), {@code review} (only {@code PENDING}, the Review queue), (Ticket 42)
      * {@code collection} (only {@code DUE}, the Cash to record queue), (Ticket 52) {@code messages} (only
-     * {@code FAILED}) and (Ticket 35) {@code refund} (only {@code PENDING}), and {@code page} (0-based, absent means 0).
+     * {@code FAILED}) and (Ticket 35, Ticket 36) {@code refund} ({@code PENDING} or {@code APPROVED}), and {@code page} (0-based, absent means 0).
      * Any other key or value, two filters, a repeated or empty value, or a non-canonical number is 400.
      */
     static Queue queue(MultiValueMap<String, String> query) {
@@ -150,11 +169,11 @@ final class StaffOrderRequests {
         if (messages != null && (!"FAILED".equals(messages) || status != null || review != null || collection != null))
             throw new InvalidRequestException();
         String refund = single(query, "refund");
-        if (refund != null && (!"PENDING".equals(refund) || status != null || review != null || collection != null
-                || messages != null)) throw new InvalidRequestException();
+        if (refund != null && (!REFUND_FILTERS.contains(refund) || status != null || review != null
+                || collection != null || messages != null)) throw new InvalidRequestException();
         String page = single(query, "page");
         if (page != null && !PAGE.matcher(page).matches()) throw new InvalidRequestException();
-        return new Queue(status, review != null, collection != null, messages != null, refund != null,
+        return new Queue(status, review != null, collection != null, messages != null, refund,
                 page == null ? 0 : Integer.parseInt(page));
     }
 
@@ -267,6 +286,24 @@ final class StaffOrderRequests {
         return new Review(version, decided, amount, note(body.get("reason")));
     }
 
+    /**
+     * Ticket 36 A2: exactly {@code version} (as confirm), {@code amount} (as the Ticket 42 record amount), {@code
+     * refundedOn} (a JSON string {@code YYYY-MM-DD} naming a real date), {@code reference} (required, 1 to 100 UTF-16
+     * units after strip, no control character and no U+2028/U+2029, D8) and {@code note} ({@code null} or free text under {@link #note}).
+     * Anything else is 400. The floor, the approval, the note rule and the date bounds need the locked Order and are
+     * checked by the service.
+     */
+    static RefundRecordBody refundRecord(JsonNode body) {
+        if (body == null || !body.isObject() || !RECORD_REFUND_KEYS.equals(Set.copyOf(body.propertyNames())))
+            throw new InvalidRequestException();
+        long version = version(body.get("version"));
+        BigDecimal amount = amount(body.get("amount"));
+        LocalDate refundedOn = date(body.get("refundedOn"));
+        String reference = text(body.get("reference"), MAX_REFERENCE, false);
+        JsonNode note = body.get("note");
+        return new RefundRecordBody(version, amount, refundedOn, reference, note.isNull() ? null : note(note));
+    }
+
     /** Ticket 41 returned: exactly {@code {"version": n}}, as confirm (no note, OD2). */
     static long returnedVersion(JsonNode body) {
         return confirmVersion(body);
@@ -279,10 +316,19 @@ final class StaffOrderRequests {
      * stripped. Anything else is 400.
      */
     static String note(JsonNode value) {
+        return text(value, MAX_REASON, true);
+    }
+
+    /**
+     * {@link #note}'s rule for any {@code max} length; {@code lineFeed} allows a line feed. A single line ({@code
+     * lineFeed} false) also refuses U+2028 and U+2029, the Unicode line and paragraph separators (Ticket 36 D8).
+     */
+    private static String text(JsonNode value, int max, boolean lineFeed) {
         if (!value.isString()) throw new InvalidRequestException();
         String text = value.asString().strip();
-        if (text.isEmpty() || text.length() > MAX_REASON
-                || text.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))
+        if (text.isEmpty() || text.length() > max
+                || text.chars().anyMatch(c -> (!lineFeed || c != '\n') && Character.isISOControl(c))
+                || !lineFeed && text.chars().anyMatch(c -> c == '\u2028' || c == '\u2029')
                 || text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))
             throw new InvalidRequestException();
         return text;
@@ -306,6 +352,15 @@ final class StaffOrderRequests {
         BigDecimal amount = new BigDecimal(value.asString()).setScale(2, RoundingMode.UNNECESSARY);
         if (amount.signum() <= 0) throw new InvalidRequestException();
         return amount;
+    }
+
+    private static LocalDate date(JsonNode value) {
+        if (!value.isString() || !DATE.matcher(value.asString()).matches()) throw new InvalidRequestException();
+        try {
+            return LocalDate.parse(value.asString());
+        } catch (DateTimeParseException e) {
+            throw new InvalidRequestException();
+        }
     }
 
     private static Instant instant(JsonNode value) {
