@@ -152,8 +152,8 @@ class RefundRecordSecurityIT {
         var k = notifications.customer(false).actor();
         for (var self : List.of(api.actor("MODERATOR"), api.actor("ADMIN"))) {
             var other = "ADMIN".equals(self.role()) ? moderator : admin;
-            var order = refunds.collected(self, other, d1);
-            var pending = refunds.pending(order, other);
+            var pending = refunds.pendingRequest(self, other, d1, LOG_TOTAL);
+            var order = pending.order();
             refunds.approve(pending, other, "200.00");
             String id = pending.id();
             var wrongRole = refunds.recordRefund(k, id, validBody(id));

@@ -573,7 +573,7 @@ class RefundRecordIT {
                 dhakaToday().toString(), syntheticRefundReference(), SHORT_NOTE)), 400, "INVALID_REQUEST");
         assertThat(refunds.written(id)).isEqualTo(before);
         var shown = refunds.recordedRefund(moderator, id, "1.00", null);
-        var entry = RefundTestApi.refunds(shown).getFirst();
+        var entry = RefundTestApi.refunds(shown).getLast();
         assertThat(entry).containsEntry("state", COMPLETED).containsEntry("approvedAmount", "1.00");
         assertThat(object(entry.get("refund"))).containsEntry("amount", "1.00").containsEntry("note", null);
         assertThat(figures(shown).get(3)).isNull();

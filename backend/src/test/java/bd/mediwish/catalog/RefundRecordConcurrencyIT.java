@@ -253,7 +253,7 @@ class RefundRecordConcurrencyIT {
         var k = notifications.customer(false).actor();
 
         // Review first: the record is at a stale version.
-        String reviewed = refunds.pendingRequest(k, moderator, d1).id();
+        String reviewed = refunds.pendingRequest(k, moderator, d1, LOG_TOTAL).id();
         long version = refunds.version(reviewed);
         var money = refunds.collectedMoney(reviewed);
         var answers = allBehindOrderLock(reviewed, List.of(
@@ -267,7 +267,7 @@ class RefundRecordConcurrencyIT {
         assertInvariants(reviewed, money);
 
         // Record first: no approved request yet, so 409; the review still succeeds at its version.
-        String recorded = refunds.pendingRequest(k, moderator, d1).id();
+        String recorded = refunds.pendingRequest(k, moderator, d1, LOG_TOTAL).id();
         long recordedVersion = refunds.version(recorded);
         var recordedMoney = refunds.collectedMoney(recorded);
         var other = allBehindOrderLock(recorded, List.of(
