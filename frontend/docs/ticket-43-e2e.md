@@ -44,7 +44,40 @@ From `frontend/`: `npx tsc --noEmit`, `npx eslint tests --max-warnings 0`, `TEST
 
 ## Verification
 
-Written test-first on 2026-12-14 (worktree on `7e024fef` plus uncommitted changes); the red state it recorded (one failing copy-key check, 34 missing keys) ended when the frontend landed. The final verified record (commands, results, counts, date and revision of `npx tsc --noEmit`, `npx eslint`, the unit project and the Playwright specs) is written when Ticket 43 closes; until then no result is claimed for the committed revision. Playwright specs and N-43-01 need the packaged jar, PostgreSQL and a built frontend: not run here (environment, not a test failure).
+Written test-first on 2026-12-14 (worktree on `7e024fef` plus uncommitted changes); the red state it recorded (one failing copy-key check, 34 missing keys) ended when the frontend landed.
+
+### Focused record, 2026-12-14, `7897f8a6` (specs at `faeac7ad`)
+
+Packaged jar, PostgreSQL 18 on 55433, `next start`, port shift 430 (API 18545, frontend 3545) because 18115/3115 were busy; the shift was reverted before commit.
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit`, `npx eslint` | clean |
+| Focused Vitest (unit and integration, 37 files) | 1373 passed |
+| Full unit project (131 files) | 3781 passed |
+| `npx playwright test --grep @t43` (Chrome, Edge) | 25 passed (14 + 11); the first run failed one queue-row assertion, fixed in `faeac7ad` (the chip sits inside the status cell) |
+| N-43-01 | 2 passed |
+| Cumulative `@t41\|@t38\|@t42\|@t35\|@t39` | 149 passed, 25 skipped (Chrome-only cases on Edge), 0 failed |
+| `npm run probe` | liveness and readiness up |
+
+### In-app browser walk-through, 2026-12-14, `faeac7ad`
+
+Synthetic actors and Orders on the same harness. Passed:
+
+- **Moderator, Out for delivery without a request:** only **Record cancellation request** is offered. The dialog has the "Who asked?" radio group with no default, an empty note shows "Enter the note." on blur, and Save stays disabled until the form is valid.
+- **Moderator, recording a request:** the request is recorded and the status stays Out for delivery. The card shows the reason, note, time and actor, and **Record return** appears. A coordination note is listed under Coordination.
+- **Queue:** the All view shows "Cancel requested" on the flagged Order only.
+- **Failed delivery Order:** the header offers Arrange retry, Record return and Record cancellation request (last). After recording, the card reads "Then arrange a retry or record the return."
+- **Delivery person:** the card shows the **Cancel requested** chip instead of Out for delivery, plus the warning. Its **Delivered** button is `btn-secondary`, while an Order without a request keeps `btn-primary`. Confirming delivery reads "Marked delivered."
+- **Moderator, after that delivery:** the card reads "Delivered despite the request.", **Add coordination note** is gone and the notes stay listed.
+- **Guest Order with a store-caused request:** `/track` shows "We’re trying to stop your parcel…" without the staff note. Record return gives Returned, the card reads "Parcel returned to the store." and the dispatched contents are kept. The guest view then shows Returned with no request line.
+- **Customer:**
+  - The Failed Order with an open request shows the same line, with no staff note.
+  - An Out Order without a request keeps "To cancel now, contact Medi Wish support."
+  - The delivered Order shows no request line.
+- **Console:** no errors on the customer pages. The 401 and 403 errors in the staff tab came after an intentional sign-out revoked that session.
+
+Environment block: in the in-app browser pane, a full-page navigation or a token-expiry refresh lost the refresh cookie (`/api/auth/refresh` answered 204 without a cookie), which redirected to sign-in. The same happened on an existing Ticket 38 page, and the same flows pass in Playwright. The walk-through therefore ran with a temporary 30-minute access token in `tests/browser/testApi.ts`, moved only through in-app links, and reverted the edit before commit. A 375 px check was not repeated in the pane; `cancellationRequestA11y.spec.ts` covers it.
 
 ## Frontend implementation (2026-12-14)
 
