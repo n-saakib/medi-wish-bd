@@ -1077,6 +1077,7 @@
         "primaryPlain": "Record",
         "dateInvalid": "Choose a date between {from} and {to}.",
         "dateOnly": "The date must be {date}.",
+        "dateUpTo": "Choose a date on or before {date}.",
         "referenceInvalid": {
           "tooLong": "Shorten the reference to 100 characters or fewer.",
           "control": "Remove tabs and other special characters from the reference."

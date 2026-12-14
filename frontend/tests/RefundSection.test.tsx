@@ -509,7 +509,8 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect(dialog.textContent).toContain(`Approved ৳20.00 by mod.one · ${formatDateTime(decidedAt)}`);
     expect([amountField(dialog).value, dateField(dialog).value, dateField(dialog).min, dateField(dialog).max, dateField(dialog).type])
       .toEqual(['20.00', today, '2026-12-09', today, 'date']);
-    expect([referenceField(dialog).value, referenceField(dialog).maxLength, noteField(dialog).value]).toEqual(['', 100, '']);
+    // No maxLength on the reference: an overlong paste shows the alert instead of being cut silently.
+    expect([referenceField(dialog).value, referenceField(dialog).hasAttribute('maxlength'), noteField(dialog).value]).toEqual(['', false, '']);
     expect(hints(dialog)).toEqual(['Up to ৳20.00', 'At least ৳4.00, the excess cash',
       'Receipt or voucher number, or who handed the cash back. Staff only.', 'Staff only.', finalLine]);
     expect(field(dialog, 'Note (optional)')).toBeDefined();
@@ -537,7 +538,10 @@ describe('Record refund sent (Ticket 36 U-F4)', () => {
     expect(hints(dialog)).toContain('The remaining ৳10.00 of this approval will close. The customer can ask again.');
     expect(hints(dialog)).toContain('Say why the rest closes. Staff only.');
     expect(noteField(dialog).getAttribute('aria-describedby')?.split(' ').map((hint) => dialog.querySelector(`[id="${hint}"]`)?.textContent))
-      .toEqual(['Say why the rest closes. Staff only.', 'The remaining ৳10.00 of this approval will close. The customer can ask again.']);
+      .toEqual(['The remaining ৳10.00 of this approval will close. The customer can ask again.', 'Say why the rest closes. Staff only.']);
+    // The rest-closes line reads before the hint that refers to it.
+    expect(hints(dialog).indexOf('The remaining ৳10.00 of this approval will close. The customer can ask again.'))
+      .toBeLessThan(hints(dialog).indexOf('Say why the rest closes. Staff only.'));
     expect(primary(dialog).textContent).toBe('Record ৳10.00 sent');
     expect(primary(dialog).disabled).toBe(true);
     expect(alerts(dialog)).toEqual([]);

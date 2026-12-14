@@ -113,12 +113,16 @@ test.describe('E2E-36-21 keyboard, labels and layouts', () => {
           expect(commands.sent('record'), 'Escape sends nothing').toBe(0);
         });
 
-        await test.step('375 px keyboard: the reference is typed and the primary pressed with Enter; the result is announced and the state is text', async () => {
+        await test.step('375 px keyboard: the reference is typed, Enter in it sends nothing, and the primary is pressed with Enter; the result is announced and the state is text', async () => {
           await m.page.keyboard.press('Enter');
           await expect(record.heading).toBeVisible();
           await expect(record.amount, 'the dialog opens with the approved amount again').toHaveValue('300.00');
           await tabTo(m.page, record.reference, 12);
           await m.page.keyboard.type(reference);
+          // A record is final: Enter in the reference (a scanner's trailing Enter, say) neither saves nor closes.
+          await m.page.keyboard.press('Enter');
+          await expect(record.heading, 'Enter in the reference keeps the dialog open').toBeVisible();
+          expect(commands.sent('record'), 'Enter in the reference sends nothing').toBe(0);
           await tabTo(m.page, record.primary('300.00'), 12);
           const answered = m.page.waitForResponse((response) => response.url().startsWith(apiUrl) && /\/refund\/record$/.test(new URL(response.url()).pathname));
           await m.page.keyboard.press('Enter');

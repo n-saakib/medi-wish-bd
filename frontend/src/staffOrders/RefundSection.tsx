@@ -9,7 +9,7 @@ import { dhakaDateValue, formatDate, formatDateTime } from '../lib/dateTime';
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import { isCalendarDate } from '../lib/discounts';
 import {
-  collectionAmountMinor, loadStaffOrderDetail, minorMoney, moneyMinor, recordRefund, referenceMaxLength, referenceProblem,
+  collectionAmountMinor, loadStaffOrderDetail, minorMoney, moneyMinor, recordRefund, referenceProblem,
   refundAmountProblem, refundRecordProblem, reviewRefund,
   type RefundDecision, type RefundEntry, type RefundRecordBody, type StaffOrderDetail, type StaffOrderDetailResult,
 } from '../lib/staffOrders';
@@ -475,13 +475,15 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
           aria-invalid={dateValid ? undefined : true} aria-describedby={dateValid ? undefined : `${id}-date-error`}
           onChange={(event) => { setDate(event.target.value); setFailure(null); }} />
         {!dateValid && <p id={`${id}-date-error`} role="alert" className="field-error mb-0">
-          {earliest === undefined || earliest === latest ? t('record.dateOnly', { date: formatDate(latest) })
-            : t('record.dateInvalid', { from: formatDate(earliest), to: formatDate(latest) })}</p>}
+          {earliest === latest ? t('record.dateOnly', { date: formatDate(latest) })
+            : earliest === undefined ? t('record.dateUpTo', { date: formatDate(latest) })
+              : t('record.dateInvalid', { from: formatDate(earliest), to: formatDate(latest) })}</p>}
       </div>
       <div className="field">
         <label htmlFor={`${id}-reference`}>{t('record.referenceLabel')}</label>
+        {/* No maxLength: a pasted reference is audit evidence, so an overlong one shows the alert rather than being cut. */}
         <input id={`${id}-reference`} className="input" type="text" autoComplete="off"
-          maxLength={referenceMaxLength} value={reference} disabled={busy} aria-required="true"
+          value={reference} disabled={busy} aria-required="true"
           aria-invalid={referenceError ? true : undefined}
           aria-describedby={join(`${id}-reference-hint`, referenceError && `${id}-reference-error`)}
           onChange={(event) => { setReference(event.target.value); setFailure(null); }} />
@@ -493,11 +495,11 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
         <label htmlFor={`${id}-note`}>{below ? t('record.noteRequired') : t('record.noteOptional')}</label>
         <textarea id={`${id}-note`} className="input review-reason" rows={3} maxLength={noteMaxLength} value={note} disabled={busy}
           aria-required={below ? true : undefined} aria-invalid={noteError ? true : undefined}
-          aria-describedby={join(`${id}-note-hint`, below && `${id}-rest`, noteError && `${id}-note-error`)}
+          aria-describedby={join(below && `${id}-rest`, `${id}-note-hint`, noteError && `${id}-note-error`)}
           onChange={(event) => { setNote(event.target.value); setFailure(null); }} />
-        <p id={`${id}-note-hint`} className="hint mb-0">{below ? t('record.noteHintRequired') : t('record.noteHint')}</p>
         {below && <p id={`${id}-rest`} className="hint mb-0">
           {t('record.restCloses', { amount: taka(minorMoney(moneyMinor(total) - (exact as bigint))) })}</p>}
+        <p id={`${id}-note-hint`} className="hint mb-0">{below ? t('record.noteHintRequired') : t('record.noteHint')}</p>
         {noteError && <p id={`${id}-note-error`} role="alert" className="field-error mb-0">{t(`record.noteInvalid.${noteError}`)}</p>}
       </div>
       <p className="hint mb-0">{t('record.final')}</p>
