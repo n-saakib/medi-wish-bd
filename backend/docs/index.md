@@ -1154,3 +1154,5 @@ Verified 2026-12-14 at `7897f8a6` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*`
 - The browser specs, N-43-01, the in-app walk-through and the probe passed (record in the frontend's `docs/ticket-43-e2e.md`).
 
 Not run (focused-suite policy): the full IT suite, and the `*PerformanceIT` and `*ConcurrencyIT` classes of earlier tickets.
+
+After merging `dev` (Ticket 36) at `88fd816b`: `./mvnw.cmd -o test` 2068 passed; the focused ITs (Ticket 43 and 36 classes, the migration snapshots and the widened order ITs) 174 passed.

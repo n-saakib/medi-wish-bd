@@ -82,3 +82,11 @@ Environment block: in the in-app browser pane, a full-page navigation or a token
 ## Frontend implementation (2026-12-14)
 
 The UI builds to these assumptions: the dialogs are native `<dialog>`s with the reason as a radio group (legend "Who asked?", no default); the card is a `section` (class `alert alert-warn request-card` while open, `card card-pad request-card` once an outcome exists) with the `h2` "Cancellation request", a reason line, a note line, the by-line "{time} · {actor}" ("Staff" for a deleted user) and, when notes exist, an `h3` "Coordination" and a `ul` of `li`; the queue chip is a `chip chip-warn` after the status chip; the DeliveryPerson card replaces its chip with `chip chip-warn` and adds a warn alert. Unit results are in the frontend verification of the implementation ticket; the Playwright specs were not run here (they need the backend; environment, not a test failure).
+
+### After merging `dev` (Ticket 36), 2026-12-14, `88fd816b`
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit`, `npx eslint src tests` | clean |
+| Unit project (131 files) | 3907 passed, after adding `payment.refunded` to the customer contract fixture |
+| `npx playwright test --grep "@t43\|@t36"` (Chrome, Edge; port shift 430) | 48 passed, 10 skipped, 0 failed |
