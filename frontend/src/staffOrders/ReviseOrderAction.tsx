@@ -63,7 +63,7 @@ export function ReviseOrderAction({ order, username, onStart, onOutcome }: Props
         // Entry `i` is revision `i + 2`, so the entries newer than the page's revision start at `order.revision - 1`.
         const mine = reloaded.order.revisions.slice(order.revision - 1).some((entry) => entry.actor === username
           && entry.note === note && entry.changes.length === changes.length
-          && entry.changes.every((change, index) => change.line === changes[index].line && change.to === changes[index].quantity));
+          && changes.every((sent) => entry.changes.some((change) => change.line === sent.line && change.to === sent.quantity)));
         if (mine) return { order: reloaded, notice: 'reviseWentThrough' };
         if (!stale && reloaded.order.version === order.version) return { order: reloaded, failure: errorMessageKey(failure) };
         return { order: reloaded, notice: 'stale' };
@@ -84,7 +84,7 @@ export function ReviseOrderAction({ order, username, onStart, onOutcome }: Props
 const typedQuantity = (text: string) => (/^[0-9]{1,2}$/.test(text) ? Number(text) : Number.NaN);
 
 /**
- * The revision dialog: one number input per line that still has units (0 to the current quantity, default the current
+ * The revision dialog: one numeric text input per line that still has units (0 to the current quantity, default the current
  * quantity) and the required agreement note. Only lowered lines are sent. The note has no `maxLength`: the counter shows
  * an overflow (e.g. 501/500) and the check refuses it, in UTF-16 code units after Java's strip, as the server does.
  */
@@ -145,6 +145,7 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
     event.preventDefault();
     if (flight.current || !canSave) return;
     flight.current = true;
+    setRefused(false);
     setBusy(true);
     let outcome: ReviseOutcome | 'invalid';
     try {
@@ -188,7 +189,7 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
               <td>{line.name}</td>
               <td className="num">{line.quantity}</td>
               <td className="num">
-                <input ref={index === 0 ? firstQuantity : undefined} type="number" min={0} max={line.quantity} step={1} inputMode="numeric" className="input revise-quantity"
+                <input ref={index === 0 ? firstQuantity : undefined} type="text" inputMode="numeric" autoComplete="off" className="input revise-quantity"
                   aria-label={t('newQuantityLabel', { product: line.name })} value={typed[line.line]} disabled={busy}
                   aria-invalid={valid ? undefined : true} aria-describedby={valid ? undefined : quantityErrorId}
                   onChange={(event) => { setTyped({ ...typed, [line.line]: event.target.value }); setRefused(false); }} />

@@ -107,12 +107,14 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     const open = openDialog(view);
     expect(requiredElement(open, 'h2').textContent).toBe('Reduce or remove products');
     expect(open.textContent).toContain('To add or replace a product, the customer places a new order.');
-    expect([...open.querySelectorAll('input[type="number"]')].map((input) => (input as HTMLInputElement).value)).toEqual(['2', '1']);
+    // Text inputs with a numeric keyboard (as the cart's quantity), so the mouse wheel scrolls the dialog, not a quantity.
+    expect([...open.querySelectorAll('input')].map((input) => [input.type, input.inputMode, input.value]))
+      .toEqual([['text', 'numeric', '2'], ['text', 'numeric', '1']]);
     expect(document.activeElement).toBe(quantity(view, 'Napa Extra 500'));
     // No add or replace control: the number inputs, the note and three buttons only.
     expect([...open.querySelectorAll('button')].map((candidate) => candidate.getAttribute('aria-label') ?? candidate.textContent))
       .toEqual(['Close', 'Keep order', 'Save revision v2']);
-    expect(open.querySelectorAll('input:not([type="number"]), select, a')).toHaveLength(0);
+    expect(open.querySelectorAll('input:not([inputmode="numeric"]), select, a')).toHaveLength(0);
     expect(save(view).disabled).toBe(true);
     await click(button(open, 'Keep order')!);
     expect(view.querySelector('dialog[open]')).toBeNull();
@@ -226,6 +228,24 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     expect(revises(requests)).toHaveLength(1);
   });
 
+  it('clears the 400 message while a repeated Save is sent and tells a second refusal again', async () => {
+    let held = deferred<Response>();
+    const { view } = await mount(() => Response.json(order), () => held.promise);
+    await click(action(view));
+    await type(quantity(view, 'Napa Extra 500'), '1');
+    await type(noteField(view), note);
+    await click(save(view));
+    await act(async () => held.resolve(apiErrorResponse(400, 'INVALID_REQUEST')));
+    await settle();
+    expect(openDialog(view).querySelector('p[role="alert"]')?.textContent).toBe('Check the quantities and note and try again.');
+    held = deferred<Response>();
+    await click(save(view));
+    expect(openDialog(view).querySelector('p[role="alert"]')).toBeNull();
+    await act(async () => held.resolve(apiErrorResponse(400, 'INVALID_REQUEST')));
+    await settle();
+    expect(openDialog(view).querySelector('p[role="alert"]')?.textContent).toBe('Check the quantities and note and try again.');
+  });
+
   it('shows the Current tab again after a revision saved while Original was shown', async () => {
     const third = { ...revisedBy(adminUser.username), version: 2, revision: 3,
       lines: [{ ...order.lines[0], quantity: 0, lineTotal: '0.00' }, flagged],
@@ -256,6 +276,26 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET']);
     expect(view.textContent).toContain(copy);
     expect(view.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('matches the reloaded changes by line, not by position, after a 409', async () => {
+    // Lines listed out of line order: the sent changes follow the page, the reloaded entry is in line order.
+    const listed = { ...order, lines: [flagged, order.lines[0]] };
+    const mine = { ...listed, version: 1, revision: 2, lines: [{ ...flagged, quantity: 0, lineTotal: '0.00' },
+      { ...order.lines[0], quantity: 1, lineTotal: '27.00' }],
+    summary: { items: '27.00', saving: '0.00', deliveryFee: '17.25', total: '44.25', originalTotal: '111.25' },
+    payment: { ...order.payment, payable: '44.25' },
+    revisions: [{ revision: 2, at: '2026-12-06T11:00:00Z', actor: adminUser.username, note,
+      changes: [{ line: 1, from: 2, to: 1 }, { line: 2, from: 1, to: 0 }] }] };
+    let reads = 0;
+    const { view, requests } = await mount(() => Response.json(reads++ === 0 ? listed : mine), () => apiErrorResponse(409, 'STALE_UPDATE'));
+    await click(action(view));
+    await type(quantity(view, 'Flagged Syrup'), '0');
+    await type(quantity(view, 'Napa Extra 500'), '1');
+    await type(noteField(view), note);
+    await click(save(view));
+    expect(JSON.parse(requests.find((request) => request.method === 'POST')!.body!).changes).toEqual([{ line: 2, quantity: 0 }, { line: 1, quantity: 1 }]);
+    expect(view.textContent).toContain('Your revision went through.');
   });
 
   /** This user's revision 2, then another user's revision 3 removing the Syrup. */

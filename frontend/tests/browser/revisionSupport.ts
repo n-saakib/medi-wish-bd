@@ -86,7 +86,8 @@ export const revisionCopyKeys = {
     'revise.newTotal', 'revise.reviewAgain', 'revise.removeAll', 'revise.save', 'revise.keep', 'revise.close',
     'revise.revised', 'revise.wentThrough', 'revise.checkInput', 'contents.current', 'contents.original',
     'contents.originalValue', 'contents.deliveryFeeFixed', 'contents.currentTotal', 'contents.removed', 'contents.change',
-    'historyEntry.revision', 'historyEntry.agreement', 'stale', 'history', 'historyEntry.CANCELLED_NOTE',
+    'historyEntry.revision', 'historyEntry.agreement', 'historyEntry.reducedChange', 'historyEntry.removedChange',
+    'historyEntry.changeSeparator', 'stale', 'history', 'historyEntry.CANCELLED_NOTE',
     'historyEntry.CANCELLED_BY_CUSTOMER',
   ],
   manualReview: ['approveContents'],
@@ -105,6 +106,8 @@ const sampleValues: Record<string, Record<string, string | number>> = {
   'contents.change': { from: 3, to: 2 },
   'historyEntry.revision': { revision: 2, changes: 'x', time: 'x', actor: 'x' },
   'historyEntry.agreement': { note: 'x' },
+  'historyEntry.reducedChange': { name: 'x', change: 'x' },
+  'historyEntry.removedChange': { name: 'x' },
   'historyEntry.CANCELLED_NOTE': { time: 'x', actor: 'x', note: 'x' },
   'historyEntry.CANCELLED_BY_CUSTOMER': { time: 'x' },
   approveContents: { revision: 2 },
@@ -538,10 +541,10 @@ export function reviseUi(page: Page) {
     reviseDialog: dialog,
     reviseHeading: dialog.getByRole('heading', { name: reviseCopy.title, exact: true }),
     intro: dialog.getByText(exactly(reviseCopy.intro)),
-    /** Every quantity input (`type=number`, role `spinbutton`), one per line above 0, in line order. */
-    inputs: dialog.getByRole('spinbutton'),
+    /** Every quantity input (`type=text`, `inputmode=numeric`; the note is a textarea), one per line above 0, in line order. */
+    inputs: dialog.locator('input'),
     /** The input labelled "New quantity for {product}". */
-    input: (product: string) => dialog.getByRole('spinbutton', { name: reviseCopy.newQuantityLabel(product) }),
+    input: (product: string) => dialog.getByRole('textbox', { name: reviseCopy.newQuantityLabel(product), exact: true }),
     note: dialog.getByRole('textbox', { name: reviseCopy.noteLabel }),
     counter: (count: number) => dialog.getByText(exactly(reviseCopy.noteCount(count))),
     /**
