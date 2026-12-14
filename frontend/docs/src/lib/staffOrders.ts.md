@@ -88,6 +88,18 @@ History entries (`StaffOrderEvent`) gain `byCustomer` (exact keys `status, at, a
 
 Merge with Ticket 38 (2026-12-13): `cancelStaffOrder` and the Ticket 35 refund client (`refundAmountProblem`, `RefundDecision`, `reviewRefund`) are both kept.
 
+## Ticket 36
+
+The refund half of the staff payment (A5) now carries recorded Refunds:
+
+- `StaffOrderFilter` gains `REFUNDS_TO_SEND` (the tab "Refunds to send"): the queue request is `?refund=APPROVED&page=n`, and `onTab` trusts the server for it as it does for Refunds.
+- `RefundEntryState` gains `COMPLETED`; `RefundEntry` gains `refund: RefundRecord | null` as its eleventh key, non-null exactly when `COMPLETED`. `RefundRecord` is exactly `{amount, refundedOn, reference, note, recordedBy, recordedAt}` (`projectRefundRecord`): amount above zero (and at most the approval), a calendar date (`isCalendarDate` of [`discounts.ts`](discounts.ts.md)) no later than the Dhaka date of `recordedAt`, a reference that passes `referenceProblem`, a note null or a valid reason, a recorder null (deleted user) or at most 50 units, an instant. `approvedAmount` and `decisionReason` are set for `COMPLETED` as for `APPROVED`.
+- `projectRefunds` requires `refunded` to equal the sum of the record amounts (and be at most `collected`), `minApproval` null exactly when nothing is open, and, with the unreturned excess U = `max(0, excess - refunded)`, for an `APPROVED` entry exactly `max(0.01, min(U, approvedAmount))` (D12); the pending rule uses U in place of the excess.
+- `referenceProblem(text)` judges a reference after Java `strip()`: `required` (blank), `tooLong` (over `referenceMaxLength` = 100 UTF-16 units) or `control` (any control character, U+2028 or U+2029 line/paragraph separator, or unpaired surrogate; notes still accept the separators). `refundRecordProblem(amount, floor, approved, note)` is `refundAmountProblem` with `minApproval` as the floor and the approval as the cap, plus `noteRequired` when the amount is below the approval and the note is blank (D5).
+- `recordRefund(session, orderId, version, record)` posts exactly `{version, amount, refundedOn, reference, note}` to `/refund/record` and reads the detail like every staff command. It is never retried: a lost answer is settled by rereading (A8, [`RefundSection`](../staffOrders/RefundSection.tsx.md)).
+
+Verified by [`tests/staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) and [`tests/refundContract.test.ts`](../../tests/refundContract.test.ts.md).
+
 ## Ticket 43
 
 Plan section 4 (C12). `StaffOrderItem` gains `cancellationRequested` (a boolean right after `status`, true only for Out for delivery or Failed delivery). `StaffOrderDetail` gains `cancellationRequest` (after `assignments`, before `guestAccess`): null, or exactly `{reason, note, at, actor, outcome, notes}` with a known `CancellationReason` (`CUSTOMER_REQUEST` or `STORE_CAUSED`), a note that passes the shared note rule, an instant, a bounded actor or null, `outcome` equal to the status-derived value (null while Out or Failed, `"DELIVERED"` on Delivered, `"RETURNED"` on Returned) and at most `maxCoordinationNotes` (20) entries `{note, at, actor}`; any other status refuses the detail. `recordCancellationRequest` sends `POST .../cancellation-request` with only `{version, reason, note}` and `addCoordinationNote` sends `POST .../cancellation-request/notes` with only `{version, note}`; both read the detail through `readDetail` and are never retried. `staffOrderTimeline` is unchanged: a request is not a History entry. Verified by [`staffOrders.test.ts`](../../tests/staffOrders.test.ts.md) (U-F1) and [`cancellationRequestContract.test.ts`](../../tests/cancellationRequestContract.test.ts.md) (U-F7).

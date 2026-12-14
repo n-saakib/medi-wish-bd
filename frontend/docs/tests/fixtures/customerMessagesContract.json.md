@@ -16,3 +16,7 @@ The `events` list gains `ORDER_CANCELLED`, as the backend contract file does.
 ## Ticket 35
 
 `events` lists the three refund event types after Ticket 38's `ORDER_CANCELLED` (eleven events); merged with Ticket 39 (2026-12-14) `ORDER_REVISED` sits between them, twelve events, and `bounds.maxItems` stays 437.
+
+## Ticket 36
+
+`events` gains `REFUND_COMPLETED` at the end (thirteen events with Ticket 39's `ORDER_REVISED`), matching the backend `contract/customer-messages.json` and the `NotificationEventType` declaration order.

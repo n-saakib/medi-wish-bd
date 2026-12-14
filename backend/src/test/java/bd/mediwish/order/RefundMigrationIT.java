@@ -46,9 +46,10 @@ class RefundMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 4",
-                    r -> r.getString(1))).as("035 directly follows 038; Ticket 39's 039 and Ticket 43's 043 follow")
-                    .containsExactly("043-cancellation-requests", "039-order-revisions", CHANGESET, PREVIOUS);
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 5",
+                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036 and 43's 043")
+                    .containsExactly("043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
+                            PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM refund_requests", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -63,7 +64,7 @@ class RefundMigrationIT {
             assertThat(db.query("SELECT r::text FROM refund_requests r ORDER BY 1", r -> r.getString(1)))
                     .as("a rerun backfills nothing").isEqualTo(requests);
             assertThat(moneyTables(db)).as("the exact money-table list")
-                    .containsExactly("cod_collections", "refund_requests");
+                    .containsExactly("cod_collections", "refund_requests", "refunds");
         }
     }
 
@@ -285,7 +286,7 @@ class RefundMigrationIT {
             assertThat(db.single("SELECT count(*) FROM outbox_events WHERE order_id = " + order
                     + " AND event_type = 'ORDER_OUT_FOR_DELIVERY'", Long.class)).as("Ticket 41 repeats").isEqualTo(2);
             assertThat(indexDef(db, "uk_outbox_events_order")).contains("ORDER_OUT_FOR_DELIVERY",
-                    "ORDER_DELIVERY_FAILED", "REFUND_REQUESTED", "REFUND_APPROVED", "REFUND_REJECTED");
+                    "ORDER_DELIVERY_FAILED", "REFUND_REQUESTED", "REFUND_APPROVED", "REFUND_REJECTED", "REFUND_COMPLETED");
             assertThat(indexDef(db, "uk_outbox_events_refund")).contains("UNIQUE", "(refund_request_id, event_type)");
         }
     }

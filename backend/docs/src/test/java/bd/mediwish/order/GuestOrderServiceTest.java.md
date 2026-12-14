@@ -12,4 +12,6 @@ Ticket 35 U-B4: `current` attaches the payment (active collection and latest req
 
 Merge with Ticket 38 (2026-12-13): the service is built with both tickets' dependencies, and the expected views carry `cancellation` and `payment`.
 
+Ticket 36: `latestVisible` is stubbed with R = 0; the payment is built with `refunded` `"0.00"`.
+
 Ticket 43 U-B5: `guestDetail` stubs return `Found`; a new test shows the guest view's `REQUESTED` and `SUPPORT` for Out and Failed, and `NONE` for Delivered and Returned.

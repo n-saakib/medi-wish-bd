@@ -21,8 +21,9 @@ import java.util.UUID;
  * Ticket 41 the {@code FAILED_DELIVERY} filter and the retry, returned and failed-attempt commands (D4, OD3, OD4);
  * Ticket 42 the Cash to record filter and the COD collection record and void commands (OD1, OD6, OD9).
  * Ticket 52 the failed customer messages filter; Ticket 38 the support cancellation command (D4); Ticket 39 the
- * support-agreed revision command (D1). Ticket 35 the Refunds filter and the refund review command (A3, A5).
- * Ticket 43 the Cancellation Request and coordination note commands for an Order after dispatch (D1, D19).
+ * support-agreed revision command (D1). Ticket 35 the Refunds filter and the refund review command (A3, A5); Ticket 36
+ * the Refunds to send filter and the Refund record command (A1). Ticket 43 the Cancellation Request and coordination
+ * note commands for an Order after dispatch (D1, D19).
  * The Order is named only by its UUID, never by Tracking Number; the actor of every command is the principal.
  */
 @RestController
@@ -38,7 +39,7 @@ class StaffOrderController {
     StaffOrderViews.QueuePage queue(@RequestParam MultiValueMap<String, String> query) {
         var request = StaffOrderRequests.queue(query);
         return orders.queue(request.status(), request.reviewPending(), request.collectionDue(), request.failedMessages(),
-                request.refundPending(), request.page());
+                request.refund(), request.page());
     }
 
     /** Ticket 35: the actor decides A7 {@code ownOrder}. */
@@ -168,5 +169,13 @@ class StaffOrderController {
                                              @PathVariable String orderId, @RequestBody JsonNode body) {
         UUID id = StaffOrderRequests.orderId(orderId);
         return orders.reviewRefund(id, StaffOrderRequests.refundReview(body), actorId);
+    }
+
+    /** Ticket 36 A1, A2: records the manually completed Refund of the Order's one approved request. */
+    @PostMapping(value = "/api/staff/orders/{orderId}/refund/record", consumes = MediaType.APPLICATION_JSON_VALUE)
+    StaffOrderViews.OrderDetail recordRefund(@AuthenticationPrincipal(expression = "userId") UUID actorId,
+                                             @PathVariable String orderId, @RequestBody JsonNode body) {
+        UUID id = StaffOrderRequests.orderId(orderId);
+        return orders.recordRefund(id, StaffOrderRequests.refundRecord(body), actorId);
     }
 }

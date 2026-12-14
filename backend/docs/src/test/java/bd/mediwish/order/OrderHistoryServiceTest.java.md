@@ -12,4 +12,8 @@ Ticket 35: the service uses a real `CustomerPayments` over mocked repositories; 
 
 Merge with Ticket 38 (2026-12-13): the service is built with both tickets' dependencies; the `order()` helper starts from `CustomerPayment.NONE`, and the expected views carry `cancellation` and `payment`.
 
+Ticket 36 U-B4: `latestVisible` is stubbed with R = 0; `aRefundedOrderCarriesTheRecordedTotalAndTheMoneyDate` answers `refunded 250.00`, the `REFUNDED` state and the date, with the button kept while C - R > 0.
+
 Ticket 43 U-B5: `find` stubs return `Found`; a new test shows `REQUESTED` only for Out or Failed with an open request (else `SUPPORT`) and `NONE` for terminal statuses whatever the flag.
+
+Merge with Ticket 36 (2026-12-14): the Ticket 36 refunded-Order test stubs `find` with `found(order, false)`, the Ticket 43 `Found` wrapper with no open request.

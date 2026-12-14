@@ -32,11 +32,11 @@ class StaffOrderRequestsTest {
     // U-B1
     @Test
     void theQueueTakesOnlyAKnownStatusAndACanonicalPage() {
-        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, false, 0));
+        assertThat(StaffOrderRequests.queue(query())).isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, null, 0));
         assertThat(StaffOrderRequests.queue(query("status", "PLACED")))
-                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("PLACED", false, false, false, null, 0));
         assertThat(StaffOrderRequests.queue(query("status", "CONFIRMED", "page", "3")))
-                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, false, false, false, 3));
+                .isEqualTo(new StaffOrderRequests.Queue("CONFIRMED", false, false, false, null, 3));
         assertThat(StaffOrderRequests.queue(query("page", "999999999")).page()).isEqualTo(999_999_999);
 
         for (String[] bad : new String[][] {{"status", "placed"}, {"status", ""}, {"status", "ALL"},
@@ -57,9 +57,9 @@ class StaffOrderRequestsTest {
     @Test
     void theReviewKeyTakesOnlyPendingAndNeverWithAStatus() {
         assertThat(StaffOrderRequests.queue(query("review", "PENDING")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, null, 0));
         assertThat(StaffOrderRequests.queue(query("review", "PENDING", "page", "2")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, false, 2));
+                .isEqualTo(new StaffOrderRequests.Queue(null, true, false, false, null, 2));
 
         for (String[] bad : new String[][] {{"review", "APPROVED"}, {"review", "REJECTED"}, {"review", "NOT_REQUIRED"},
                 {"review", "pending"}, {"review", ""}, {"review", "PENDING", "status", "PLACED"},
@@ -76,9 +76,9 @@ class StaffOrderRequestsTest {
     @Test
     void theMessagesKeyTakesOnlyFailedAndNeverWithAStatusOrReview() {
         assertThat(StaffOrderRequests.queue(query("messages", "FAILED")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, null, 0));
         assertThat(StaffOrderRequests.queue(query("messages", "FAILED", "page", "2")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, false, 2));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, true, null, 2));
         for (String[] bad : new String[][] {{"messages", "SENT"}, {"messages", "failed"}, {"messages", ""},
                 {"messages", "FAILED", "status", "PLACED"}, {"messages", "FAILED", "review", "PENDING"},
                 {"review", "PENDING", "messages", "FAILED"},
@@ -181,7 +181,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheReadyFilter() {
         assertThat(StaffOrderRequests.queue(query("status", "READY_FOR_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("READY_FOR_DELIVERY", false, false, false, null, 0));
         for (String bad : new String[] {"ready_for_delivery", "OUT_FOR_DELIVERY"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
@@ -215,7 +215,7 @@ class StaffOrderRequestsTest {
     @Test
     void theQueueTakesTheFailedFilterButNoOtherOutcomeStatus() {
         assertThat(StaffOrderRequests.queue(query("status", "FAILED_DELIVERY")))
-                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, false, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue("FAILED_DELIVERY", false, false, false, null, 0));
         for (String bad : new String[] {"failed_delivery", "DELIVERED", "RETURNED"}) {
             assertThatThrownBy(() -> StaffOrderRequests.queue(query("status", bad))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);
@@ -446,9 +446,9 @@ class StaffOrderRequestsTest {
     @Test
     void theCollectionKeyTakesOnlyDueAndNeverWithAnotherFilter() {
         assertThat(StaffOrderRequests.queue(query("collection", "DUE")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, false, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, null, 0));
         assertThat(StaffOrderRequests.queue(query("collection", "DUE", "page", "4")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, false, 4));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, true, false, null, 4));
         for (String[] bad : new String[][] {{"collection", "due"}, {"collection", ""}, {"collection", "PAID"},
                 {"collection", "COLLECTED"}, {"collection", "NOT_COLLECTED"}, {"collection", "DUE", "status", "PLACED"},
                 {"status", "FAILED_DELIVERY", "collection", "DUE"}, {"collection", "DUE", "review", "PENDING"},
@@ -556,14 +556,22 @@ class StaffOrderRequestsTest {
         assertThat(parsed.toString()).isEqualTo("VoidCollection[version=8]").doesNotContain("Typed");
     }
 
-    // Ticket 35 U-B2 (A5)
+    // Ticket 35 U-B2 (A5); Ticket 36 A3 adds APPROVED
     @Test
-    void theRefundKeyTakesOnlyPendingAndNeverWithAnotherFilter() {
+    void theRefundKeyTakesOnlyPendingOrApprovedAndNeverWithAnotherFilter() {
         assertThat(StaffOrderRequests.queue(query("refund", "PENDING")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, true, 0));
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, "PENDING", 0));
         assertThat(StaffOrderRequests.queue(query("refund", "PENDING", "page", "3")))
-                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, true, 3));
-        for (String[] bad : new String[][] {{"refund", "pending"}, {"refund", "APPROVED"}, {"refund", ""},
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, "PENDING", 3));
+        assertThat(StaffOrderRequests.queue(query("refund", "APPROVED")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, "APPROVED", 0));
+        assertThat(StaffOrderRequests.queue(query("page", "2", "refund", "APPROVED")))
+                .isEqualTo(new StaffOrderRequests.Queue(null, false, false, false, "APPROVED", 2));
+        for (String[] bad : new String[][] {{"refund", "pending"}, {"refund", "approved"}, {"refund", "COMPLETED"},
+                {"refund", ""}, {"refund", "APPROVED", "status", "DELIVERED"},
+                {"status", "DELIVERED", "refund", "APPROVED"}, {"refund", "APPROVED", "review", "PENDING"},
+                {"refund", "APPROVED", "collection", "DUE"}, {"refund", "APPROVED", "messages", "FAILED"},
+                {"refund", "APPROVED", "page", "-1"},
                 {"refund", "PENDING", "status", "DELIVERED"}, {"status", "DELIVERED", "refund", "PENDING"},
                 {"refund", "PENDING", "review", "PENDING"}, {"refund", "PENDING", "collection", "DUE"},
                 {"refund", "PENDING", "messages", "FAILED"}, {"messages", "FAILED", "refund", "PENDING"},
@@ -574,6 +582,93 @@ class StaffOrderRequestsTest {
         var repeated = new LinkedMultiValueMap<String, String>();
         repeated.put("refund", List.of("PENDING", "PENDING"));
         assertThatThrownBy(() -> StaffOrderRequests.queue(repeated)).isInstanceOf(InvalidRequestException.class);
+        var both = new LinkedMultiValueMap<String, String>();
+        both.put("refund", List.of("PENDING", "APPROVED"));
+        assertThatThrownBy(() -> StaffOrderRequests.queue(both)).isInstanceOf(InvalidRequestException.class);
+    }
+
+    private static String refundRecordBody(String version, String amount, String refundedOn, String reference,
+                                           String note) {
+        return "{\"version\":" + version + ",\"amount\":" + amount + ",\"refundedOn\":" + refundedOn
+                + ",\"reference\":" + reference + ",\"note\":" + note + "}";
+    }
+
+    // Ticket 36 U-B2 (A2)
+    @Test
+    void theRefundRecordBodyIsExactWithAStrictDateAndAStrippedSingleLineReference() {
+        var parsed = StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("9", "\"200\"", "\"2026-12-13\"",
+                "\"  Cash receipt 0142  \"", "null")));
+        assertThat(parsed).isEqualTo(new StaffOrderRequests.RefundRecordBody(9, new BigDecimal("200.00"),
+                java.time.LocalDate.of(2026, 12, 13), "Cash receipt 0142", null));
+        assertThat(parsed.amount().scale()).isEqualTo(2);
+        var noted = StaffOrderRequests.refundRecord(JSON.readTree("{\"note\":\" Counter \\n deal \",\"reference\":\"R\","
+                + "\"refundedOn\":\"2026-02-28\",\"amount\":\"0.01\",\"version\":0}"));
+        assertThat(noted.note()).isEqualTo("Counter \n deal");
+        assertThat(noted.version()).isZero();
+        assertThat(StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("1", "\"1.00\"",
+                "\"2024-02-29\"", "\"" + "r".repeat(100) + "\"", "\"" + "n".repeat(500) + "\""))).note())
+                .hasSize(500);
+        for (String bad : new String[] {"{}", "[]", "null", "\"x\"",
+                // keys: missing, extra, wrong case
+                "{\"version\":1,\"amount\":\"1.00\",\"refundedOn\":\"2026-12-13\",\"reference\":\"r\"}",
+                "{\"version\":1,\"amount\":\"1.00\",\"refundedOn\":\"2026-12-13\",\"note\":null}",
+                "{\"version\":1,\"amount\":\"1.00\",\"reference\":\"r\",\"note\":null}",
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "null").replace("}",
+                        ",\"state\":\"COMPLETED\"}"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "null").replace("refundedOn",
+                        "refundedon"),
+                // version
+                refundRecordBody("-1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("\"1\"", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1.5", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("9007199254740992", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "null"),
+                // amount
+                refundRecordBody("1", "\"0\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"0.00\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.001\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"-1\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1e3\"", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1", "1", "\"2026-12-13\"", "\"r\"", "null"),
+                refundRecordBody("1", "null", "\"2026-12-13\"", "\"r\"", "null"),
+                // date: not real, a timestamp, padded, other shapes, not a string
+                refundRecordBody("1", "\"1.00\"", "\"2026-02-30\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-13-01\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2025-02-29\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-14T00:00\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\" 2026-12-14\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-14 \"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"14-12-2026\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026/12/14\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-1-4\"", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "20261214", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "true", "\"r\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "null", "\"r\"", "null"),
+                // reference: blank, 101, control characters (a line feed too), not a string, null
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"   \"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"" + "r".repeat(101) + "\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\nb\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\rb\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\tb\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\u0000b\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\ud800b\"", "null"),
+                // reference: the Unicode line and paragraph separators (a single line, D8)
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\u2028b\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"a\\u2029b\"", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "7", "null"),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "null", "null"),
+                // note: blank, 501, a carriage return, a lone surrogate, not a string
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "\"   \""),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "\"" + "n".repeat(501) + "\""),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "\"a\\rb\""),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "\"a\\ud800b\""),
+                refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"", "\"r\"", "7")}) {
+            assertThatThrownBy(() -> StaffOrderRequests.refundRecord(JSON.readTree(bad))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThat(StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("1", "\"1.00\"", "\"2026-12-13\"",
+                "\"r\"", "\"a\\u2028b\""))).note()).as("a note may hold a line separator").isEqualTo("a\u2028b");
+        assertThat(parsed.toString()).isEqualTo("RefundRecordBody[version=9]").doesNotContain("200", "Cash", "2026");
     }
 
     // Ticket 35 U-B2 (A3, OD4)

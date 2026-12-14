@@ -32,11 +32,12 @@ import { RefundSection, type RefundOutcome } from './RefundSection';
 type Notice = 'confirmed' | 'stale' | 'wentThrough' | 'guestPasswordStale' | 'approved' | 'rejected' | 'reviewWentThrough'
   | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded' | 'dispatchWentThrough' | 'collectionRecorded'
   | 'collectionVoided' | 'cancelled' | 'cancelWentThrough' | 'revised' | 'reviseWentThrough' | 'refundApproved'
-  | 'refundRejected' | 'refundWentThrough' | 'requestRecorded' | 'requestWentThrough' | 'noteAdded' | 'noteWentThrough';
+  | 'refundRejected' | 'refundWentThrough' | 'refundRecorded' | 'refundRecordWentThrough' | 'requestRecorded'
+  | 'requestWentThrough' | 'noteAdded' | 'noteWentThrough';
 /** Notices told in the page's polite status region while focus moves to the heading. */
 type PoliteNotice = 'approved' | 'rejected' | 'ready' | 'changed' | 'retried' | 'returned' | 'failedRecorded'
   | 'collectionRecorded' | 'collectionVoided' | 'cancelled' | 'revised' | 'refundApproved' | 'refundRejected'
-  | 'requestRecorded' | 'noteAdded';
+  | 'refundRecorded' | 'requestRecorded' | 'noteAdded';
 
 /**
  * `/staff/orders/{orderId}`: one Order for Admins and Moderators, with **Confirm order** while it is Placed, **Mark
@@ -289,6 +290,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
         : decided === 'collectionRecorded' ? collection('recorded') : decided === 'collectionVoided' ? collection('voided')
         : decided === 'cancelled' ? t('cancelOrder.cancelled') : decided === 'revised' ? t('revise.revised')
         : decided === 'refundApproved' ? refundCopy('approved') : decided === 'refundRejected' ? refundCopy('rejected')
+        : decided === 'refundRecorded' ? refundCopy('recorded')
         : decided === 'requestRecorded' ? requestCopy('recorded') : decided === 'noteAdded' ? requestCopy('noteAdded')
         : review(decided)}</p></>}
     </div>
@@ -297,6 +299,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
     {notice === 'cancelWentThrough' && <Alert tone="success" urgent focusOnShow>{t('cancelOrder.wentThrough')}</Alert>}
     {notice === 'reviseWentThrough' && <Alert tone="success" urgent focusOnShow>{t('revise.wentThrough')}</Alert>}
     {notice === 'refundWentThrough' && <Alert tone="success" urgent focusOnShow>{refundCopy('wentThrough')}</Alert>}
+    {notice === 'refundRecordWentThrough' && <Alert tone="success" urgent focusOnShow>{refundCopy('record.wentThrough')}</Alert>}
     {notice === 'requestWentThrough' && <Alert tone="success" urgent focusOnShow>{requestCopy('wentThrough')}</Alert>}
     {notice === 'noteWentThrough' && <Alert tone="success" urgent focusOnShow>{requestCopy('noteWentThrough')}</Alert>}
     <FollowUpAlert messages={messages} orderId={order.id} mobile={order.delivery.mobile} summary={messagesSummary}
@@ -311,7 +314,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
       locked={reloading} onStart={dispatchStarted} onOutcome={dispatched} />}
       payment={<>
         <PaymentDetails order={order} username={username} locked={reloading} onStart={dispatchStarted} onOutcome={collected} />
-        {/* Review refund is primary only when the header (Record cash collected included) and the Manual review card show no
+        {/* Review refund and Record refund sent are primary only when the header (Record cash collected included) and the Manual review card show no
             primary action. */}
         <RefundSection order={order} username={username} locked={reloading} onStart={dispatchStarted} onOutcome={refunded}
           primary={order.status !== 'PLACED' && order.status !== 'CONFIRMED' && order.status !== 'FAILED_DELIVERY'
@@ -350,7 +353,8 @@ function politeNotice(notice: Notice): notice is PoliteNotice {
   return notice === 'approved' || notice === 'rejected' || notice === 'ready' || notice === 'changed'
     || notice === 'retried' || notice === 'returned' || notice === 'failedRecorded' || notice === 'collectionRecorded'
     || notice === 'collectionVoided' || notice === 'cancelled' || notice === 'revised' || notice === 'refundApproved'
-    || notice === 'refundRejected' || notice === 'requestRecorded' || notice === 'noteAdded';
+    || notice === 'refundRejected' || notice === 'refundRecorded' || notice === 'requestRecorded'
+    || notice === 'noteAdded';
 }
 
 function NotFound() {

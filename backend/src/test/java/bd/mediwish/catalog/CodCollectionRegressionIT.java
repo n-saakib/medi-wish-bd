@@ -239,8 +239,8 @@ class CodCollectionRegressionIT {
     // IT-42-04: f The money tables of release 1
     @Test
     void codCollectionsIsTheOnlyMoneyTable() throws Exception {
-        assertThat(review.moneyTables()).as("Ticket 42 adds the first money table, Ticket 35 the refund requests")
-                .containsExactly("cod_collections", "refund_requests");
+        assertThat(review.moneyTables()).as("Ticket 42 adds the first money table, Ticket 35 the refund requests, Ticket 36 the Refunds")
+                .containsExactly("cod_collections", "refund_requests", "refunds");
     }
 
     private void insert(String orderId, long orderVersion, boolean voided) throws SQLException {

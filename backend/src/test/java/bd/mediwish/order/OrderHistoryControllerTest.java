@@ -88,7 +88,7 @@ class OrderHistoryControllerTest {
                 + "\"lineTotal\":\"54.00\"}],\"summary\":{\"items\":\"54.00\",\"saving\":\"0.00\","
                 + "\"deliveryFee\":\"17.25\",\"total\":\"71.25\",\"originalTotal\":\"98.25\"},"
                 + "\"delivery\":{\"recipientName\":\"Rahim Uddin\",\"mobile\":\"01712345678\",\"addressLine\":\"House 12\","
-                + "\"city\":\"Dhaka\"},\"payment\":{\"paid\":null,\"canRequestRefund\":false,\"refund\":null}}");
+                + "\"city\":\"Dhaka\"},\"payment\":{\"paid\":null,\"refunded\":\"0.00\",\"canRequestRefund\":false,\"refund\":null}}");
         // A detail query key is ignored; nothing is read from it.
         ok(perform(get("/api/user/me/orders/" + ID).param("userId", UUID.randomUUID().toString())));
         verify(history, times(2)).detail(owner, ID);
@@ -125,7 +125,7 @@ class OrderHistoryControllerTest {
         var detail = new OrderHistoryViews.OrderDetail(ID, "MW-7K3Q-92XD", "DELIVERED", "NONE", "COD",
                 "2026-12-06T09:15:30.123456Z", List.of(), new OrderHistoryViews.Summary("54.00", "0.00", "17.25",
                 "71.25", "71.25"), new OrderHistoryViews.Delivery("Rahim Uddin", "01712345678", "House 12", "Dhaka"),
-                new OrderHistoryViews.CustomerPayment("71.25", false, null));
+                new OrderHistoryViews.CustomerPayment("71.25", "0.00", false, null));
         when(refunds.submitAccount(owner, ID, "Wrong strip")).thenReturn(detail);
 
         JsonNode answer = ok(perform(post(refundPath(ID)).contentType("application/json")

@@ -47,6 +47,12 @@ class OrderHistoryServiceTest {
             new CustomerCancellation(writes, settings, Clock.fixed(NOW, ZoneOffset.UTC)),
             new CustomerPayments(collections, refunds));
 
+    /** Ticket 36: no Refund recorded and no request unless a test says so. */
+    @org.junit.jupiter.api.BeforeEach
+    void noRefund() {
+        when(refunds.latestVisible(any())).thenReturn(new RefundRequestRepository.Visible(null, new BigDecimal("0.00")));
+    }
+
     // U-B3
     @Test
     void aPageReadsTheOwnersCountThenTheOwnersPage() {
@@ -103,15 +109,37 @@ class OrderHistoryServiceTest {
         when(orders.lines(id)).thenReturn(List.of(line));
         when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
         when(collections.active(id)).thenReturn(new BigDecimal("71.25"));
+        when(refunds.latestVisible(id)).thenReturn(new RefundRequestRepository.Visible(null, new BigDecimal("0.00")));
 
         assertThat(service.detail(owner, id)).isEqualTo(order.withLines(List.of(line))
                 .withCancellation(CancellationRules.Option.SELF_SERVICE)
-                .withPayment(new OrderHistoryViews.CustomerPayment("71.25", true, null)));
+                .withPayment(new OrderHistoryViews.CustomerPayment("71.25", "0.00", true, null)));
         verify(orders).find(owner, id);
         verify(orders).lines(id);
         verify(collections).active(id);
         verify(refunds).latestVisible(id);
         verifyNoMoreInteractions(orders, collections, refunds);
+    }
+
+    // Ticket 36 U-B4 (A4): the recorded total and the money date reach the customer; C - R > 0 keeps the button
+    @Test
+    void aRefundedOrderCarriesTheRecordedTotalAndTheMoneyDate() {
+        UUID id = UUID.randomUUID();
+        var order = order(id, "DELIVERED");
+        when(orders.find(owner, id)).thenReturn(Optional.of(found(order, false)));
+        when(orders.lines(id)).thenReturn(List.of());
+        when(settings.cancellationCutoff()).thenReturn(Cutoff.READY_FOR_DELIVERY);
+        when(collections.active(id)).thenReturn(new BigDecimal("1040.00"));
+        var refund = OrderHistoryViews.CustomerRefund.of(RefundRules.COMPLETED, new BigDecimal("300.00"), "Wrong strip",
+                null, java.time.Instant.parse("2026-12-06T10:00:00Z"), "ignored", new BigDecimal("250.00"),
+                "2026-12-13");
+        when(refunds.latestVisible(id)).thenReturn(new RefundRequestRepository.Visible(refund,
+                new BigDecimal("250.00")));
+
+        var payment = service.detail(owner, id).payment();
+        assertThat(payment).isEqualTo(new OrderHistoryViews.CustomerPayment("1040.00", "250.00", true, refund));
+        assertThat(refund).isEqualTo(new OrderHistoryViews.CustomerRefund("REFUNDED", "250.00", "Wrong strip", null,
+                "2026-12-06T10:00:00Z", null, "2026-12-13"));
     }
 
     // Ticket 38 U-B4

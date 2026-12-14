@@ -31,6 +31,10 @@ Adds the check that a Cancelled Order with a pending review shows no Review pend
 
 The tab order gains **Refunds** after Cash to record (three earlier tab-order tests updated), and a Refunds block (U-F4) checks `?refund=PENDING`, the caption, any status in the list, the kept filter when paging and the empty text.
 
+## Ticket 36
+
+The tab order gains **Refunds to send** after Refunds; its own cases check `?refund=APPROVED`, the caption, any status and the empty text.
+
 ## Ticket 43
 
 U-F3: the **Cancel requested** chip beside the status chip on a flagged row only.

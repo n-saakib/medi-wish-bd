@@ -14,3 +14,7 @@ Ticket 39: the Order-side row snapshot compares each row as JSON without `orders
 Ticket 39: the Order-side row snapshot compares each row as JSON without `orders.revision_number`, and the "no new index" check leaves `uk_outbox_events_order` out of the comparison and asserts instead that it now excludes `ORDER_REVISED` (changeset 039 recreates it).
 
 Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). The "no new index" check compares the indexes outside the `uk_outbox_events_` pair, then pins the latest definitions: `uk_outbox_events_order` on `(order_id, event_type)` excluding the five per-step and refund types, and `uk_outbox_events_refund` on `(refund_request_id, event_type)` where `refund_request_id IS NOT NULL`.
+
+Ticket 36 W20: the rebuilt `uk_outbox_events_order` predicate must also exclude `REFUND_COMPLETED` (changeset 036).
+
+Merge of Ticket 39 into Ticket 36 (2026-12-14): the latest `uk_outbox_events_order` predicate (rebuilt last by 036, after 039) must exclude both `ORDER_REVISED` and `REFUND_COMPLETED`.

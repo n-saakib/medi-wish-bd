@@ -53,10 +53,14 @@ export const failedListQuery = (page = 0) => `?messages=FAILED&page=${page}`;
 export const replayPaths = (orderId: string) => ['resend', 'retry', 'replay', 'send']
   .map((name) => `${customerMessagesPath(orderId)}/${name}`);
 
-/** The twelve event types the follow-up accepts (Ticket 41 added three, Ticket 38 one, Ticket 39 one, Ticket 35 the last three). */
+/**
+ * The thirteen event types the follow-up accepts (Ticket 41 added three, Ticket 38 one, Ticket 39 one, Ticket 35 three,
+ * Ticket 36 the last).
+ */
 export const messageEvents = [
   'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_REJECTED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED', 'ORDER_DELIVERY_FAILED',
   'ORDER_RETURNED', 'ORDER_CANCELLED', 'ORDER_REVISED', 'REFUND_REQUESTED', 'REFUND_APPROVED', 'REFUND_REJECTED',
+  'REFUND_COMPLETED',
 ] as const;
 export type MessageEvent = typeof messageEvents[number];
 export const messageChannels = ['SMS', 'EMAIL'] as const;

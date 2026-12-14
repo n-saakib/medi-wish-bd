@@ -577,19 +577,28 @@ Every writer holds the Order row lock `FOR UPDATE` and bumps `orders.version`; r
 
 ## Ticket 39 order revisions
 
-Changeset `039-order-revisions` (appended last, after `035-refund-requests`) records support-agreed Product removals and quantity reductions as an append-only ledger; the stored placement (`order_lines`, `orders` money columns, `original_total`) is never rewritten.
+Changeset `039-order-revisions` (appended after `035-refund-requests`; Ticket 36's `036-refund-records` follows it) records support-agreed Product removals and quantity reductions as an append-only ledger; the stored placement (`order_lines`, `orders` money columns, `original_total`) is never rewritten.
 
 - `orders.revision_number INTEGER NOT NULL DEFAULT 1` (`ck_orders_revision_number`, 1 to 21): 1 is as placed, so an Order holds at most 20 revisions. A material revision (a change to a placement-snapshot `require_validation` line) also raises `orders.contents_revision`, so earlier approvals no longer count and review is pending again.
 - `order_revisions`: UUID primary key; Order FK; `revision_number` 2 to 21 (`uk_order_revisions_number`); `order_version` (`uk_order_revisions_version`), the Order version the revision produced; `items_total`, `saving_total`, `delivery_fee`, `total` (checks `total = items_total + delivery_fee`); `note` 1 to 500 characters; nullable `actor_user_id` (`SET NULL`), `occurred_at`, `request_id`.
 - `order_revision_lines`: primary key `(order_id, revision_number, line_number)`; the full snapshot of the revision with `previous_quantity`, `quantity` (0 to 99) and `line_total` (`quantity x unit_price`); foreign keys to its revision and to the stored line.
 - The current figures of an Order are the `order_revisions` row whose number equals `orders.revision_number` and its `order_revision_lines`, read through `COALESCE` against the stored columns; a never-revised Order has neither.
-- `ck_outbox_events_type` admits `ORDER_REVISED` beside Ticket 35's three `REFUND_*` types (twelve in all); `uk_outbox_events_order` is recreated as a partial index excluding `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED`, the three `REFUND_*` types and `ORDER_REVISED`, so every revision may write its own notice and the refund `uk_outbox_events_refund` index is untouched.
-- Refund arithmetic after a revision: the collection excess and a refund's cap are measured against the revised payable (`COALESCE(order_revisions.total, orders.original_total)`), not `original_total`; Ticket 35's backfill of excess requests ran before any revision existed, so it is unaffected.
+- `ck_outbox_events_type` admits `ORDER_REVISED` beside Ticket 35's three `REFUND_*` types (twelve at 039); `uk_outbox_events_order` is recreated as a partial index excluding `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERY_FAILED`, the three `REFUND_*` types and `ORDER_REVISED`, so every revision may write its own notice and the refund `uk_outbox_events_refund` index is untouched.
+- Refund arithmetic after a revision: the collection excess and a refund's cap are measured against the revised payable (`COALESCE(order_revisions.total, orders.original_total)`), not `original_total`; Ticket 35's backfill of excess requests ran before any revision existed, so it is unaffected. Ticket 36's Refund record measures the excess the same way.
 - Lock order: the revision takes the Order row `FOR UPDATE` first, then reads the inputs in a later statement; the delivery lock and the collection lock take the same row.
+
+## Ticket 36 completed refunds
+
+Changeset `036-refund-records` (appended last, after `039-order-revisions`, because development databases may already hold 039); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- New insert-only table `refunds`: one row per completed request (`uk_refunds_request`), the Order, the amount (`ck_refunds_amount`), the money date `refunded_on` (a DATE on the Asia/Dhaka calendar), the evidence `reference` (1 to 100 units) and optional `note` (1 to 500), the recorder (`ON DELETE SET NULL`), `recorded_at`, the Order version it was written at (`ck_refunds_version`) and the request id. `ix_refunds_order` serves the Order reads. There is no update or delete path.
+- `refund_requests.state` gains `COMPLETED` (`ck_refund_requests_state`); `ck_refund_requests_decision` requires the decision columns for `APPROVED` and `COMPLETED`. New partial index `ix_refund_requests_approved (decided_at, order_id) WHERE state = 'APPROVED'` backs the Refunds to send queue. `uk_refund_requests_open` still covers only `PENDING_REVIEW` and `APPROVED`, so a completed request frees the Order for the next one.
+- `outbox_events`: `ck_outbox_events_type` lists thirteen types (Ticket 39's `ORDER_REVISED` kept, `REFUND_COMPLETED` added), `ck_outbox_events_refund` requires the request link for the four `REFUND_*` types, `uk_outbox_events_order` excludes `ORDER_REVISED` and `REFUND_COMPLETED` beside the earlier exclusions, and `uk_outbox_events_refund (refund_request_id, event_type)` allows one intent of that type per request.
+- No backfill: `R = 0` for every Order that existed before. The sum of the Refunds of an Order never exceeds its active collection (enforced by the record command under the Order row lock, D6). Rollback is a forward fix.
 
 ## Ticket 43 cancellation requests
 
-Changeset `043-cancellation-requests` (appended last, after `039-order-revisions`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+Changeset `043-cancellation-requests` (appended last, after `036-refund-records`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
 
 - New table `cancellation_requests`: one row per Order (`uk_cancellation_requests_order`), `reason` in (`CUSTOMER_REQUEST`, `STORE_CAUSED`), non-blank `note` up to 500, `order_version > 0` (the version the request produced), actor `ON DELETE SET NULL`, `requested_at`, `request_id`. Insert-only.
 - New table `cancellation_request_notes`: FK to the request by `order_id`, unique `(order_id, order_version)`, non-blank `note` up to 500, `noted_at`, actor `ON DELETE SET NULL`, `request_id`. The cap of 20 notes is an application rule.

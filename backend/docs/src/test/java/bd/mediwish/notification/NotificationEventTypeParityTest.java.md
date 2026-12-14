@@ -9,3 +9,7 @@ Ticket 38: eight event types, with `ORDER_CANCELLED` last, in the enum and the f
 Ticket 39: the enum and the fixture list nine event types, `ORDER_REVISED` last.
 
 Ticket 35: eleven types (`ORDER_CANCELLED`, then the three refund types), matching the contract fixture.
+
+Ticket 36 U-B8: the contract fixture lists twelve events, `REFUND_COMPLETED` last, in the enum order.
+
+Merge of Ticket 39 into Ticket 36 (2026-12-14): thirteen types, `..., ORDER_CANCELLED, ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED, REFUND_COMPLETED`, in the enum and the fixture.

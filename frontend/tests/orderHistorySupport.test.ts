@@ -49,7 +49,7 @@ const detail = (overrides: Record<string, unknown> = {}) => ({
   lines: [{ name: 'Cetrizol', saleUnit: 'Strip of 10', quantity: 2, originalQuantity: 2, unitPrice: '27.00', lineTotal: '54.00' }],
   summary: { items: '189.00', saving: '6.00', deliveryFee: '17.25', total: '206.25', originalTotal: '206.25' },
   delivery: { recipientName: 'Synthetic Name', mobile: '01712345678', addressLine: 'Synthetic House 1, Road 12', city: 'Dhaka' },
-  payment: { paid: null, canRequestRefund: false, refund: null },
+  payment: { paid: null, refunded: '0.00', canRequestRefund: false, refund: null },
   ...overrides,
 });
 const placed = { id: idA, placedAt: '2026-12-06T09:15:30.123Z' };

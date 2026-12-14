@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 
 import { useTranslations } from 'next-intl';
 import { ApiError, errorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
+import { formatDate } from '../lib/dateTime';
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import type { CustomerPayment, TrackedOrder } from '../lib/orders';
 import { Alert } from '../shell/Alert';
@@ -28,10 +29,12 @@ type Props<T extends TrackedOrder> = {
   onGone: (kind: 'notFound' | 'noAccess') => void;
 };
 
+const chipClass = { REQUESTED: 'chip chip-warn', APPROVED: 'chip chip-info', REJECTED: 'chip chip-danger', REFUNDED: 'chip chip-success' };
+
 /**
  * Ticket 35 (plan 8.1): the customer's refund block under the products card. One chip says where the latest request
  * stands, with the customer's reason and, once decided, the store's; **Request a refund** appears only when the server
- * says a request may be made. Its dialog sends one reason (no amount: the whole paid amount is asked for) and the page is
+ * says a request may be made. Ticket 36 adds the **Refunded** chip with the date the money was sent. Its dialog sends one reason (no amount: the whole paid amount is asked for) and the page is
  * then replaced from the answer. An answer that carries another request than the text sent (a stale page meeting an
  * excess-cash or approved request) is not success: the dialog closes and the stale alert says the text was not stored (A9).
  */
@@ -57,14 +60,15 @@ export function RefundPanel<T extends TrackedOrder>({ payment, gateway, onOrder,
     <section className="card card-pad stack-s" aria-label={t('label')}>
       {refund && <div className="stack-s">
         <div className="row">
-          <span ref={chip} tabIndex={-1} className={refund.state === 'REQUESTED' ? 'chip chip-warn'
-            : refund.state === 'APPROVED' ? 'chip chip-info' : 'chip chip-danger'}>
+          <span ref={chip} tabIndex={-1} className={chipClass[refund.state]}>
             {refund.state === 'REQUESTED' ? t('requested')
               : refund.state === 'APPROVED' ? t('approved', { amount: formatTaka(refund.amount as string, currency) })
-                : t('rejected')}</span>
+                : refund.state === 'REFUNDED' ? t('refunded', { amount: formatTaka(refund.amount as string, currency) })
+                  : t('rejected')}</span>
           {refund.earlierRejectionReason !== null
             && <span className="small muted review-reason">{t('earlierRejection', { reason: refund.earlierRejectionReason })}</span>}
         </div>
+        {refund.refundedOn !== null && <p className="small muted mb-0">{t('sentOn', { date: formatDate(refund.refundedOn) })}</p>}
         {refund.reason !== null && <p className="mb-0 review-reason">{t('yourReason', { reason: refund.reason })}</p>}
         {refund.decisionReason !== null && <p className="mb-0 review-reason">{t('ourReason', { reason: refund.decisionReason })}</p>}
       </div>}

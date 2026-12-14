@@ -1027,9 +1027,16 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/browser/refundsA11y.spec.ts` | [tests/browser/refundsA11y.spec.ts](tests/browser/refundsA11y.spec.ts.md) — E2E-35-21 accessibility and layout |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 35: `reviewChip` scoped beside the h1 |
 | `tests/browser/refundsDemo.spec.ts` | [tests/browser/refundsDemo.spec.ts](tests/browser/refundsDemo.spec.ts.md) — E2E-35-30 opt-in demonstration |
+| `docs/ticket-36-e2e.md` | [ticket-36-e2e.md](ticket-36-e2e.md) — in-app browser walk-through record of the manual Refund record (Ticket 36) |
+| `tests/browser/refundRecordApi.spec.ts` | [tests/browser/refundRecordApi.spec.ts](tests/browser/refundRecordApi.spec.ts.md) — API-36-01-03 record contract, guest and refusal matrix |
+| `tests/browser/refundRecordPages.spec.ts` | [tests/browser/refundRecordPages.spec.ts](tests/browser/refundRecordPages.spec.ts.md) — E2E-36-01-03 |
+| `tests/browser/refundRecordRegression.spec.ts` | [tests/browser/refundRecordRegression.spec.ts](tests/browser/refundRecordRegression.spec.ts.md) — E2E-36-04, 10-13 |
+| `tests/browser/refundRecordSmoke.spec.ts` | [tests/browser/refundRecordSmoke.spec.ts](tests/browser/refundRecordSmoke.spec.ts.md) — E2E-36-20 smoke |
+| `tests/browser/refundRecordA11y.spec.ts` | [tests/browser/refundRecordA11y.spec.ts](tests/browser/refundRecordA11y.spec.ts.md) — E2E-36-21 accessibility and layout |
+| `tests/browser/refundRecordDemo.spec.ts` | [tests/browser/refundRecordDemo.spec.ts](tests/browser/refundRecordDemo.spec.ts.md) — E2E-36-30 opt-in demonstration |
 | `tests/refund.integration.test.ts` | [Refund requests against the real API](tests/refund.integration.test.ts.md) — N-35-01 anonymous `401`, Customer `404`/`403`, account request and approval, guest CSRF, excess request and withdrawal |
 | `src/orders/RefundPanel.tsx` | [Customer refund block and request dialog](src/orders/RefundPanel.tsx.md) — Ticket 35 A6, A9 |
-| `src/staffOrders/RefundSection.tsx` | [Staff Refund section and review dialog](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9 |
+| `src/staffOrders/RefundSection.tsx` | [Staff Refund section, review and record dialogs](src/staffOrders/RefundSection.tsx.md) — Ticket 35 A3, A7, A9; Ticket 36 A2, A5, A8 |
 | `tests/RefundPanel.test.tsx` | [Refund panel units](tests/RefundPanel.test.tsx.md) — U-F2 |
 | `tests/RefundSection.test.tsx` | [Refund section units](tests/RefundSection.test.tsx.md) — U-F4 |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 35: `payment` key and the status chip scoped beside the h1 |

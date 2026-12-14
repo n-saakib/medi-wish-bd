@@ -80,6 +80,10 @@ The header shows the secondary **Reduce or remove** ([`ReviseOrderAction`](Revis
 
 Merge with Ticket 38 (2026-12-13): the notices cover both the cancel (`cancelled`, `cancelWentThrough`) and the refund decisions; the header's **Cancel order** stays secondary, and **Review refund** is primary only on a Delivered or Returned Order with no other primary action, so the page keeps one primary action.
 
+## Ticket 36
+
+The notices gain `refundRecorded` (polite "Refund recorded.") and `refundRecordWentThrough` (urgent success alert "Your refund record went through.") for the refund record. Verified by [`tests/RefundSection.test.tsx`](../../tests/RefundSection.test.tsx.md).
+
 ## Ticket 43
 
 Plan section 10.1 (C13). The header row now also shows while the Order is Out for delivery or Failed delivery (and not reloading): **Record cancellation request** ([`CancellationRequestAction`](CancellationRequestAction.tsx.md)) while there is no request (after **Arrange retry** and **Record return** on a Failed Order), and **Record return** alone on an Out Order with a request. The **Cancellation request** card follows the follow-up alert. Polite notices `requestRecorded` and `noteAdded` use the status region and focus the heading; `requestWentThrough` and `noteWentThrough` are urgent success alerts; the stale notice is reused. The card receives `request` as its own prop and `locked={reloading}`, so **Add coordination note** is hidden while a **Try again** reload runs. Verified by [`CancellationRequestAction.test.tsx`](../../tests/CancellationRequestAction.test.tsx.md) (U-F2, U-F3).

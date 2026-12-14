@@ -28,4 +28,8 @@ Ticket 39 (written test-first on 2026-12-13): cases for `revisedFigures`, `quant
 
 The sample detail body gains `payment`.
 
+## Ticket 36
+
+The fixture's payment carries `refunded: '0.00'`.
+
 Ticket 43 (written test-first on 2026-12-14): `cancellationOptionsFor` Out and Failed expect `['SUPPORT','REQUESTED']`.

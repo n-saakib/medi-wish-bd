@@ -9,7 +9,7 @@ import { createSessionClient } from '../src/lib/session';
 import { registerUser } from '../src/lib/user';
 import { grantRole, testSchemaVariable } from './browser/testApi';
 
-// Ticket 35 at the real API in plain Node (N-35-01, Sanity failure path): a refund request on a well-formed random Order id
+// Ticket 36 appends N-36-01 (record route, bottom of this file). Ticket 35 at the real API in plain Node (N-35-01, Sanity failure path): a refund request on a well-formed random Order id
 // without a Bearer token is the bounded 401, a fresh Customer gets the identical 404 for an Order that is not theirs and
 // the 403 on the Refunds tab. Under the harness (three separate cases, so none fails on time alone): an account Order is
 // delivered by a fresh DeliveryPerson and recorded by a Moderator, the Customer submits (a repeat returns the same request),
@@ -25,6 +25,7 @@ const readyPath = (id: string) => `${ordersPath}/${id}/ready`;
 const collectionPath = (id: string) => `${ordersPath}/${id}/collection`;
 const voidPath = (id: string) => `${ordersPath}/${id}/collection/void`;
 const reviewPath = (id: string) => `${ordersPath}/${id}/refund/review`;
+const recordPath = (id: string) => `${ordersPath}/${id}/refund/record`;
 const refundTabPath = `${ordersPath}?refund=PENDING&page=0`;
 const peoplePath = '/api/staff/delivery-people';
 const myOrdersPath = '/api/user/me/orders';
@@ -339,4 +340,55 @@ it.skipIf(!process.env[testSchemaVariable])(
     const closed = await staffDetail(moderator, orderId);
     expect(closed.payment.refunds?.length === 1 && closed.payment.refunds[0].state === 'WITHDRAWN',
       'the excess request is withdrawn').toBe(true);
+  }, 300_000);
+
+// Ticket 36 (N-36-01, Sanity failure path): an approved refund is recorded as sent. The Customer's record is the 403, the
+// Moderator's is accepted (the staff `refunded` is the approved amount), the same body again is the 409 and the Customer
+// reads `refunded` and the REFUNDED state. Failures name the step and never print amounts, references or Tracking Numbers.
+
+/** The Asia/Dhaka calendar date of now (UTC+6 all year), as `YYYY-MM-DD`. */
+function dhakaToday(): string {
+  return new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+}
+
+it.skipIf(!process.env[testSchemaVariable])(
+  'N-36-01 a Moderator records an approved refund as sent; the Customer cannot; a repeat is stale; the Customer reads it refunded',
+  async () => {
+    const baseUrl = apiBase();
+    const customer = syntheticUser('refcust');
+    await registerUser(customer, { baseUrl });
+    await placeAccountOrderFor(baseUrl, customer, await seedPlainProduct(baseUrl));
+    const moderator = syntheticUser('refmod');
+    await registerUser(moderator, { baseUrl });
+    grantRole(moderator.username, 'MODERATOR');
+    const d1 = await freshDeliveryPerson(baseUrl);
+    const orderId = ((await send(myOrdersPath, await accessToken(customer))).body.items as { id: string }[])[0]?.id;
+    if (!orderId) throw new Error('The Customer has no Order');
+    const payable = (await staffDetail(moderator, orderId)).summary.total;
+    await record(moderator, orderId, await deliver(moderator, d1, orderId), payable);
+    const submitted = await send(submitPath(orderId), await accessToken(customer),
+      { method: 'POST', json: { reason: 'Synthetic: box arrived damaged' } });
+    expect(submitted.status, 'the submit').toBe(200);
+    const requested = await staffDetail(moderator, orderId);
+    const approved = await send(reviewPath(orderId), await accessToken(moderator), { method: 'POST',
+      json: { version: requested.version, outcome: 'APPROVE', amount: payable, reason: 'Synthetic: approved in full' } });
+    expect(approved.status, 'the approval').toBe(200);
+    const open = await staffDetail(moderator, orderId);
+    const body = { version: open.version, amount: payable, refundedOn: dhakaToday(), reference: `Synthetic-${randomBytes(4).toString('hex')}`, note: null };
+
+    expectEnvelope(await send(recordPath(orderId), await accessToken(customer), { method: 'POST', json: body }), 403, 'ACCESS_DENIED');
+    expect((await staffDetail(moderator, orderId)).version, 'the refusal changed nothing').toBe(open.version);
+
+    const recorded = await send(recordPath(orderId), await accessToken(moderator), { method: 'POST', json: body });
+    expect(recorded.status, 'the record').toBe(200);
+    expect(recorded.cacheControl).toContain('no-store');
+    const payment = recorded.body.payment as { refunded: string; refunds: { state: string }[] };
+    expect(payment.refunded === payable, 'the staff refunded total is the approved amount').toBe(true);
+    expect(payment.refunds.at(-1)?.state, 'the entry is completed').toBe('COMPLETED');
+
+    expectEnvelope(await send(recordPath(orderId), await accessToken(moderator), { method: 'POST', json: body }), 409, 'STALE_UPDATE');
+    const view = (await send(`${myOrdersPath}/${orderId}`, await accessToken(customer))).body.payment as
+      { paid: string; refunded: string; refund: { state: string } | null };
+    expect(view.refunded === payable && view.refund?.state === 'REFUNDED', 'the Customer reads it refunded').toBe(true);
+    expect((await staffDetail(moderator, orderId)).version, 'the record bumped the version once').toBe(open.version + 1);
   }, 300_000);

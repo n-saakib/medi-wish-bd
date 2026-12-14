@@ -321,24 +321,37 @@ class OrderHistoryIT {
     }
 
     /**
-     * Ticket 35 A6 (W21): the customer {@code payment} shape shared by the account detail and the tracked Order:
-     * exactly {@code paid} (null or a scale-2 amount), {@code canRequestRefund} (a boolean, false while nothing is paid
-     * or a request is open) and {@code refund} (null or exactly the six A6 keys, never an id, actor or source).
+     * Ticket 35 A6 (W21), widened by Ticket 36 A4: the customer {@code payment} shape shared by the account detail and
+     * the tracked Order: exactly {@code paid} (null or a scale-2 amount), {@code refunded} (a scale-2 amount),
+     * {@code canRequestRefund} (a boolean, false while nothing is paid or a request is open) and {@code refund} (null
+     * or exactly the seven A4 keys, never an id, actor or source).
      */
     static void customerPayment(Object value) {
         var payment = object(value);
-        assertThat(payment.keySet()).containsExactly("paid", "canRequestRefund", "refund");
+        assertThat(payment.keySet()).containsExactly("paid", "refunded", "canRequestRefund", "refund");
         Object paid = payment.get("paid");
         if (paid != null) assertThat(paid).isInstanceOf(String.class).asString().matches("\\d+\\.\\d{2}");
+        assertThat(payment.get("refunded")).isInstanceOf(String.class).asString().matches("\\d+\\.\\d{2}");
         assertThat(payment.get("canRequestRefund")).isInstanceOf(Boolean.class);
         if (paid == null) assertThat(payment.get("canRequestRefund")).as("nothing paid").isEqualTo(false);
         if (payment.get("refund") != null) {
             var refund = object(payment.get("refund"));
             assertThat(refund.keySet()).containsExactly("state", "amount", "reason", "decisionReason", "requestedAt",
-                    "earlierRejectionReason");
-            assertThat(refund.get("state")).isIn("REQUESTED", "APPROVED", "REJECTED");
-            if (!"REJECTED".equals(refund.get("state"))) {
+                    "earlierRejectionReason", "refundedOn");
+            assertThat(refund.get("state")).isIn("REQUESTED", "APPROVED", "REJECTED", "REFUNDED");
+            assertThat(refund.get("refundedOn") != null).as("refundedOn exactly when REFUNDED")
+                    .isEqualTo("REFUNDED".equals(refund.get("state")));
+            if ("REQUESTED".equals(refund.get("state")) || "APPROVED".equals(refund.get("state"))) {
                 assertThat(payment.get("canRequestRefund")).as("a request is open").isEqualTo(false);
+            }
+            if ("APPROVED".equals(refund.get("state"))) {
+                assertThat(refund.get("amount")).as("approved amount").isNotNull();
+            }
+            if ("REFUNDED".equals(refund.get("state"))) {
+                assertThat(refund.get("amount")).as("refunded amount").isInstanceOf(String.class).asString()
+                        .matches("\\d+\\.\\d{2}");
+                assertThat(new BigDecimal((String) refund.get("amount"))).as("refund amount within refunded")
+                        .isLessThanOrEqualTo(new BigDecimal((String) payment.get("refunded")));
             }
         }
     }

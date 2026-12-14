@@ -50,6 +50,7 @@ class StaffOrderControllerTest {
     private static final String APPROVE = DETAIL + "/approve";
     private static final String REJECT = DETAIL + "/reject";
     private static final String REFUND_REVIEW = DETAIL + "/refund/review";
+    private static final String REFUND_RECORD = DETAIL + "/refund/record";
     private final UUID actor = UUID.randomUUID();
     private final StaffOrderService orders = mock(StaffOrderService.class);
     private MockMvc mvc;
@@ -74,9 +75,9 @@ class StaffOrderControllerTest {
     void theQueueTheDetailAndTheConfirmAnswerTheContract() throws Exception {
         var item = StaffOrderViews.QueueItem.of(ID, "MW-7K3Q-92XD", Instant.parse("2026-12-08T04:42:10.123456Z"), true,
                 "PLACED", false, ReviewState.PENDING, "COD", new BigDecimal("67.25"));
-        when(orders.queue("PLACED", false, false, false, false, 0))
+        when(orders.queue("PLACED", false, false, false, null, 0))
                 .thenReturn(new StaffOrderViews.QueuePage(List.of(item), 0, 20, 1));
-        when(orders.queue(null, false, false, false, false, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
+        when(orders.queue(null, false, false, false, null, 3)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 3, 20, 1));
         when(orders.detail(ID, actor)).thenReturn(detail("PLACED", 0));
         when(orders.confirm(ID, 0, actor)).thenReturn(detail("CONFIRMED", 1));
 
@@ -114,7 +115,7 @@ class StaffOrderControllerTest {
     // U-B6
     @Test
     void theReviewQueueApproveAndRejectAnswerTheContract() throws Exception {
-        when(orders.queue(null, true, false, false, false, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
+        when(orders.queue(null, true, false, false, null, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 3));
         when(orders.approve(ID, 0, actor)).thenReturn(detail("PLACED", 1, List.of(
                 StaffOrderViews.ReviewEntry.of("APPROVED", 1, Instant.parse("2026-12-08T05:00:00Z"), "moderator.m",
                         null))));
@@ -133,7 +134,7 @@ class StaffOrderControllerTest {
         assertThat(rejected.get("status").asString()).isEqualTo("CANCELLED");
         assertThat(rejected.get("review").asString()).isEqualTo("REJECTED");
         assertThat(rejected.get("reviews").get(0).get("reason").asString()).isEqualTo("Synthetic: needs a check");
-        verify(orders).queue(null, true, false, false, false, 1);
+        verify(orders).queue(null, true, false, false, null, 1);
         verify(orders).approve(ID, 0, actor);
         verify(orders).reject(ID, 1, "Synthetic: needs a check", actor);
         verifyNoMoreInteractions(orders);
@@ -406,7 +407,7 @@ class StaffOrderControllerTest {
         var collected = StaffOrderViews.CollectionEntry.of(new BigDecimal("316.00"),
                 Instant.parse("2026-12-08T05:00:00Z"), Instant.parse("2026-12-08T05:01:00.5Z"), "moderator.m",
                 null, null, null, null);
-        when(orders.queue(null, false, true, false, false, 2)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 2, 20, 41));
+        when(orders.queue(null, false, true, false, null, 2)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 2, 20, 41));
         when(orders.recordCollection(ID, 12, new BigDecimal("316.00"), Instant.parse("2026-12-08T05:00:00Z"), null,
                 actor)).thenReturn(detail("DELIVERED", 13, List.of(), List.of(collected)));
         when(orders.voidCollection(ID, 13, "Typed the wrong amount.", actor))
@@ -428,7 +429,7 @@ class StaffOrderControllerTest {
         var voided = ok(perform(post(DETAIL + "/collection/void").contentType("application/json")
                 .content("{\"version\":13,\"reason\":\"  Typed the wrong amount. \"}")));
         assertThat(voided.get("payment").get("state").asString()).isEqualTo("NOT_COLLECTED");
-        verify(orders).queue(null, false, true, false, false, 2);
+        verify(orders).queue(null, false, true, false, null, 2);
         verify(orders).recordCollection(ID, 12, new BigDecimal("316.00"), Instant.parse("2026-12-08T05:00:00Z"), null,
                 actor);
         verify(orders).voidCollection(ID, 13, "Typed the wrong amount.", actor);
@@ -477,7 +478,7 @@ class StaffOrderControllerTest {
     // Ticket 35 U-B6 (A1, A3, A5)
     @Test
     void theRefundsQueueAndTheRefundReviewAnswerTheDetail() throws Exception {
-        when(orders.queue(null, false, false, false, true, 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20,
+        when(orders.queue(null, false, false, false, "PENDING", 1)).thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20,
                 21));
         var approve = new StaffOrderRequests.Review(14, StaffOrderRequests.Outcome.APPROVE, new BigDecimal("200.00"),
                 "Cash counted.");
@@ -492,7 +493,7 @@ class StaffOrderControllerTest {
                 .asLong()).isEqualTo(15);
         assertThat(ok(perform(post(REFUND_REVIEW).contentType("application/json").content("{\"version\":15,"
                 + "\"outcome\":\"REJECT\",\"reason\":\"Not eligible\"}"))).get("version").asLong()).isEqualTo(16);
-        verify(orders).queue(null, false, false, false, true, 1);
+        verify(orders).queue(null, false, false, false, "PENDING", 1);
         verify(orders).reviewRefund(ID, approve, actor);
         verify(orders).reviewRefund(ID, reject, actor);
         verifyNoMoreInteractions(orders);
@@ -501,7 +502,9 @@ class StaffOrderControllerTest {
     // Ticket 35 U-B6 (A4, D7, OD13)
     @Test
     void refundReviewRefusalsAreBoundedAndTheOwnOrderRefusalIsTheWrongRoleBody() throws Exception {
-        envelope(perform(get("/api/staff/orders").param("refund", "APPROVED")), 400, "INVALID_REQUEST");
+        envelope(perform(get("/api/staff/orders").param("refund", "COMPLETED")), 400, "INVALID_REQUEST");
+        envelope(perform(get("/api/staff/orders").param("refund", "APPROVED").param("status", "DELIVERED")), 400,
+                "INVALID_REQUEST");
         envelope(perform(get("/api/staff/orders").param("refund", "PENDING").param("status", "DELIVERED")), 400,
                 "INVALID_REQUEST");
         for (String bad : new String[] {"{\"version\":1,\"outcome\":\"APPROVE\",\"reason\":\"x\"}",
@@ -535,6 +538,66 @@ class StaffOrderControllerTest {
         assertThat(envelope(perform(post(REFUND_REVIEW).contentType("application/json")
                 .content("{\"version\":3,\"outcome\":\"APPROVE\",\"amount\":\"0.01\",\"reason\":\"Secret reason\"}")),
                 400, "INVALID_REQUEST").toString()).doesNotContain("Secret", "0.01");
+    }
+
+    // Ticket 36 U-B6 (A2, A3): the Refunds-to-send filter and the record route answer the refreshed detail
+    @Test
+    void theRefundsToSendQueueAndTheRecordRouteAnswerTheDetail() throws Exception {
+        when(orders.queue(null, false, false, false, "APPROVED", 1))
+                .thenReturn(new StaffOrderViews.QueuePage(List.of(), 1, 20, 4));
+        var record = new StaffOrderRequests.RefundRecordBody(21, new BigDecimal("200.00"),
+                java.time.LocalDate.of(2026, 12, 13), "Cash receipt 0142", null);
+        when(orders.recordRefund(ID, record, actor)).thenReturn(detail("DELIVERED", 22));
+
+        assertThat(ok(perform(get("/api/staff/orders").param("refund", "APPROVED").param("page", "1"))).toString())
+                .isEqualTo("{\"items\":[],\"page\":1,\"size\":20,\"totalItems\":4}");
+        assertThat(ok(perform(post(REFUND_RECORD).contentType("application/json").content("{\"version\":21,"
+                + "\"amount\":\"200\",\"refundedOn\":\"2026-12-13\",\"reference\":\" Cash receipt 0142 \","
+                + "\"note\":null}"))).get("version").asLong()).isEqualTo(22);
+        verify(orders).queue(null, false, false, false, "APPROVED", 1);
+        verify(orders).recordRefund(ID, record, actor);
+        verifyNoMoreInteractions(orders);
+    }
+
+    // Ticket 36 U-B6 (A2, A6): a bad body is refused before the service; each refusal is bounded and echoes nothing
+    @Test
+    void recordRefusalsAreBoundedAndTheOwnOrderRefusalIsTheWrongRoleBody() throws Exception {
+        for (String bad : new String[] {"{}", "[]",
+                "{\"version\":1,\"amount\":\"9876.00\",\"refundedOn\":\"2026-12-13\",\"note\":null}",
+                "{\"version\":1,\"amount\":\"9876.00\",\"refundedOn\":\"2026-02-30\",\"reference\":\"Secret ref\","
+                        + "\"note\":null}",
+                "{\"version\":1,\"amount\":\"9876.00\",\"refundedOn\":\"2026-12-13\",\"reference\":\"Secret ref\","
+                        + "\"note\":null,\"extra\":1}"}) {
+            JsonNode refused = envelope(perform(post(REFUND_RECORD).contentType("application/json").content(bad)), 400,
+                    "INVALID_REQUEST");
+            assertThat(withoutRequestId(refused)).as(bad).doesNotContain("9876", "Secret");
+        }
+        envelope(perform(post(REFUND_RECORD).contentType("text/plain").content("{}")), 415, "INVALID_REQUEST");
+        envelope(perform(post("/api/staff/orders/NOT-A-UUID/refund/record").contentType("application/json")
+                .content("{\"version\":1,\"amount\":\"1.00\",\"refundedOn\":\"2026-12-13\",\"reference\":\"r\","
+                        + "\"note\":null}")), 404, "NOT_FOUND");
+        verifyNoInteractions(orders);
+
+        String ownJson = "{\"version\":1,\"amount\":\"1.00\",\"refundedOn\":\"2026-12-13\",\"reference\":\"Secret ref\","
+                + "\"note\":null}";
+        String staleJson = ownJson.replace("\"version\":1", "\"version\":2");
+        String boundsJson = ownJson.replace("\"version\":1", "\"version\":3");
+        var date = java.time.LocalDate.of(2026, 12, 13);
+        when(orders.recordRefund(ID, new StaffOrderRequests.RefundRecordBody(1, new BigDecimal("1.00"), date,
+                "Secret ref", null), actor)).thenThrow(new OwnOrderRefundReviewException());
+        when(orders.recordRefund(ID, new StaffOrderRequests.RefundRecordBody(2, new BigDecimal("1.00"), date,
+                "Secret ref", null), actor)).thenThrow(new StaleUpdateException());
+        when(orders.recordRefund(ID, new StaffOrderRequests.RefundRecordBody(3, new BigDecimal("1.00"), date,
+                "Secret ref", null), actor)).thenThrow(new bd.mediwish.auth.InvalidRequestException());
+        when(orders.detail(ID, actor)).thenThrow(new bd.mediwish.catalog.CatalogAccessDeniedException());
+        JsonNode ownBody = envelope(perform(post(REFUND_RECORD).contentType("application/json").content(ownJson)), 403,
+                "ACCESS_DENIED");
+        JsonNode wrongRole = envelope(perform(get(DETAIL)), 403, "ACCESS_DENIED");
+        assertThat(withoutRequestId(ownBody)).isEqualTo(withoutRequestId(wrongRole)).doesNotContain("Secret");
+        assertThat(envelope(perform(post(REFUND_RECORD).contentType("application/json").content(staleJson)), 409,
+                "STALE_UPDATE").toString()).doesNotContain("Secret");
+        assertThat(envelope(perform(post(REFUND_RECORD).contentType("application/json").content(boundsJson)), 400,
+                "INVALID_REQUEST").toString()).doesNotContain("Secret", "1.00");
     }
 
     private static StaffOrderViews.OrderDetail detail(String status, long version) {

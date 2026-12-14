@@ -41,3 +41,7 @@ The account view shows the cancel control through [`CancelOrder`](CancelOrder.ts
 `OrderSnapshot` (also used by guest tracking) marks a line with quantity 0 as `.is-removed` with "Removed with your agreement", and a lowered line with "Reduced from {n} with your agreement". Only when the total has dropped below `summary.originalTotal` does the totals block read "Total to pay" and add "Originally ৳ X"; an Order never revised keeps "Total" and no extra line. No note or actor is shown to the customer.
 
 Merge with Ticket 38 (2026-12-13): the found view wraps the snapshot in `CancelOrder` and passes the `RefundPanel` as `refund`; `OrderSnapshot` takes `action`, `notices`, `headingRef` and `refund`. The two never compete: a refundable Order is Delivered (`NONE`, no cancel control), and a cancellable one has no payment.
+
+## Ticket 36
+
+`OrderSnapshot` shows a **Refunded** row after the Paid row only when `payment.refunded` is above zero (a numeric test, so a zero written as `00.00` shows no row). The guest tracked view shares it. Verified by [`tests/RefundPanel.test.tsx`](../../tests/RefundPanel.test.tsx.md).

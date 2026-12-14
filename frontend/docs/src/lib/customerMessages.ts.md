@@ -29,3 +29,7 @@ Verified by [`tests/customerMessages.test.ts`](../../tests/customerMessages.test
 ## Ticket 35
 
 `knownEvents` gains `REFUND_REQUESTED`, `REFUND_APPROVED` and `REFUND_REJECTED`, so the follow-up list labels them and accepts them in the "mark followed up" body. `maxCustomerMessages` (397 before Ticket 39) bounds History-driven events and revisions only, because refund events are not History entries. Merged with Ticket 39 (2026-12-14) `knownEvents` holds twelve events (`ORDER_REVISED` before the refund three) and `maxCustomerMessages` is 437.
+
+## Ticket 36
+
+`knownEvents` gains `REFUND_COMPLETED` (thirteen events after the merge with Ticket 39, last in the list; the label "Refund sent" in `customerMessages.events`), so the follow-up list labels it and the "mark followed up" body accepts it. The contract fixture and the labels move with it.

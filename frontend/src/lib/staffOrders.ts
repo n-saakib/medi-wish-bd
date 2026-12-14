@@ -1,6 +1,8 @@
 import { boundedError, boundedText, invalidResponse, readJsonResponse } from './api';
 import { keys } from './addresses';
 import { isMoney, type CheckoutAddress } from './checkout';
+import { dhakaDateValue } from './dateTime';
+import { isCalendarDate } from './discounts';
 import { javaStrip, noteProblem } from './noteText';
 import {
   isCount, isInstant, isOrderId, isOrderStatus, isTrackingNumber, moneyMinor, projectDelivery, projectRevisedSummary,
@@ -15,11 +17,12 @@ export { moneyMinor };
  * `REVIEW` (Ticket 37's Pending Approval queue, `?review=PENDING`), Ticket 42's `CASH_TO_RECORD` (Delivered
  * Orders with no cash collection, `?collection=DUE`) or `ALL` (no key). `CANCELLED`, `OUT_FOR_DELIVERY`, `DELIVERED`
  * and `RETURNED` are no status tab: those Orders appear under All (a Delivered one also under Cash to record). Ticket
- * 52 adds `MESSAGES` (`?messages=FAILED`, Orders with a customer message to follow up) and Ticket 35 `REFUNDS`
- * (`?refund=PENDING`, Orders with a refund request to review).
+ * 52 adds `MESSAGES` (`?messages=FAILED`, Orders with a customer message to follow up), Ticket 35 `REFUNDS`
+ * (`?refund=PENDING`, Orders with a refund request to review) and Ticket 36 `REFUNDS_TO_SEND` (`?refund=APPROVED`, Orders
+ * with an approved refund not yet recorded).
  */
 export type StaffOrderFilter = 'PLACED' | 'CONFIRMED' | 'READY_FOR_DELIVERY' | 'FAILED_DELIVERY' | 'REVIEW'
-  | 'CASH_TO_RECORD' | 'REFUNDS' | 'MESSAGES' | 'ALL';
+  | 'CASH_TO_RECORD' | 'REFUNDS' | 'REFUNDS_TO_SEND' | 'MESSAGES' | 'ALL';
 export type OrderType = 'GUEST' | 'ACCOUNT';
 /** Ticket 37 D2: derived by the server from recorded decisions; `PENDING` until the current contents are approved. */
 export type ReviewState = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -104,23 +107,33 @@ export type CollectionEntry = {
 };
 export type PaymentState = 'NOT_COLLECTED' | 'COLLECTED';
 export type RefundSource = 'CUSTOMER' | 'COLLECTION_EXCESS';
-/** A request's state as staff see it: `PENDING_REVIEW` and `APPROVED` are open; `WITHDRAWN` only follows a void of excess cash. */
-export type RefundEntryState = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 /**
- * One refund request of the Refund section (Ticket 35 A7): `customerReason` only for a `CUSTOMER` request; `approvedAmount`
- * exactly when `APPROVED`; `decisionReason` when approved or rejected; `decidedBy` is a staff username, null while pending
- * or once the user is deleted.
+ * A request's state as staff see it: `PENDING_REVIEW` and `APPROVED` are open; `WITHDRAWN` only follows a void of excess
+ * cash; Ticket 36's `COMPLETED` is an approval whose Refund was recorded.
+ */
+export type RefundEntryState = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'COMPLETED';
+/**
+ * The evidence of one recorded Refund (Ticket 36 A5): the amount sent, the calendar date the money was handed back
+ * (Asia/Dhaka), the staff-only reference and optional note, and who recorded it and when (`recordedBy` null once deleted).
+ */
+export type RefundRecord = {
+  amount: string; refundedOn: string; reference: string; note: string | null; recordedBy: string | null; recordedAt: string;
+};
+/**
+ * One refund request of the Refund section (Ticket 35 A7, Ticket 36 A5): `customerReason` only for a `CUSTOMER` request;
+ * `approvedAmount` exactly when `APPROVED` or `COMPLETED`; `decisionReason` when approved, completed or rejected;
+ * `decidedBy` is a staff username, null while pending or once the user is deleted; `refund` exactly when `COMPLETED`.
  */
 export type RefundEntry = {
   id: string; source: RefundSource; state: RefundEntryState; requestedAmount: string; customerReason: string | null;
   requestedAt: string; approvedAmount: string | null; decisionReason: string | null; decidedBy: string | null;
-  decidedAt: string | null;
+  decidedAt: string | null; refund: RefundRecord | null;
 };
 /**
  * The detail's `payment` (Ticket 42 C4, D12): `collected` is the one active entry's amount or `0.00`, `excess` what it
  * exceeds `payable` by, and `collections` every entry oldest first (at most one is active, not voided). Ticket 35 A7 adds
- * `refunded` (completed refunds), `openRefund` and `refundable` (section 5.2), `minApproval` (the lowest amount the
- * pending request may be approved for, null with none pending), `ownOrder` (the viewer placed this Order) and every
+ * `refunded` (completed refunds), `openRefund` and `refundable` (section 5.2), `minApproval` (the lowest amount the open
+ * request may be approved or recorded for, null with none open), `ownOrder` (the viewer placed this Order) and every
  * `refunds` request oldest first.
  */
 export type StaffPayment = {
@@ -417,16 +430,46 @@ function projectCollectionEntry(entry: unknown): CollectionEntry | undefined {
   };
 }
 
-const refundStates: readonly unknown[] = ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN'];
+const refundStates: readonly unknown[] = ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'COMPLETED'];
+
+/** The longest reference, in UTF-16 code units after stripping (Ticket 36 D8). */
+export const referenceMaxLength = 100;
+/** Any control character or line/paragraph separator (a reference is one line) and an unpaired surrogate. */
+const referenceControlPattern = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\uD800-\uDFFF]/u;
+
+/** Why a typed reference would be refused (Ticket 36 D8), or null when the server accepts its stripped form. Pure. */
+export function referenceProblem(text: string): 'required' | 'tooLong' | 'control' | null {
+  const stripped = javaStrip(text);
+  if (stripped === '') return 'required';
+  if (stripped.length > referenceMaxLength) return 'tooLong';
+  return referenceControlPattern.test(stripped) ? 'control' : null;
+}
 
 /**
- * One refund request (Ticket 35 A7): exact keys and fields that agree with `state` and `source` (a reason only on a
- * `CUSTOMER` request, an approved amount exactly when `APPROVED`, a decision reason when decided, `decidedAt` exactly
- * when not pending, `WITHDRAWN` only for excess cash); otherwise undefined.
+ * A recorded Refund (Ticket 36 A5): exact keys, an amount above zero, a calendar date, a stored reference and an optional
+ * note the client checks accept, a bounded recorder and an instant; otherwise undefined.
+ */
+function projectRefundRecord(value: unknown): RefundRecord | undefined {
+  if (!keys(value, ['amount', 'refundedOn', 'reference', 'note', 'recordedBy', 'recordedAt'])
+    || !isMoney(value.amount) || moneyMinor(value.amount) === 0n || !isCalendarDate(value.refundedOn)
+    || typeof value.reference !== 'string' || referenceProblem(value.reference) !== null
+    || (value.note !== null && !reasonOk(value.note)) || (value.recordedBy !== null && !boundedText(value.recordedBy, 50))
+    || !isInstant(value.recordedAt) || value.refundedOn > dhakaDateValue(value.recordedAt)) return undefined;
+  return {
+    amount: value.amount, refundedOn: value.refundedOn, reference: value.reference, note: value.note as string | null,
+    recordedBy: value.recordedBy as string | null, recordedAt: value.recordedAt,
+  };
+}
+
+/**
+ * One refund request (Ticket 35 A7, Ticket 36 A5): exact keys and fields that agree with `state` and `source` (a reason
+ * only on a `CUSTOMER` request, an approved amount exactly when `APPROVED` or `COMPLETED`, a decision reason when approved,
+ * completed or rejected, `decidedAt` exactly when not pending, `WITHDRAWN` only for excess cash, `refund` exactly when
+ * `COMPLETED` and then no larger than the approval); otherwise undefined.
  */
 function projectRefundEntry(entry: unknown): RefundEntry | undefined {
   if (!keys(entry, ['id', 'source', 'state', 'requestedAmount', 'customerReason', 'requestedAt', 'approvedAmount',
-    'decisionReason', 'decidedBy', 'decidedAt']) || !isOrderId(entry.id)
+    'decisionReason', 'decidedBy', 'decidedAt', 'refund']) || !isOrderId(entry.id)
     || (entry.source !== 'CUSTOMER' && entry.source !== 'COLLECTION_EXCESS') || !refundStates.includes(entry.state)
     || !isMoney(entry.requestedAmount) || moneyMinor(entry.requestedAmount) === 0n || !isInstant(entry.requestedAt)
     || (entry.approvedAmount !== null && (!isMoney(entry.approvedAmount) || moneyMinor(entry.approvedAmount) === 0n))
@@ -434,9 +477,14 @@ function projectRefundEntry(entry: unknown): RefundEntry | undefined {
     || (entry.decidedBy !== null && !boundedText(entry.decidedBy, 50))
     || (entry.decidedAt !== null && !isInstant(entry.decidedAt))) return undefined;
   const state = entry.state as RefundEntryState;
+  const refund = entry.refund === null ? null : projectRefundRecord(entry.refund);
+  if (refund === undefined || (state === 'COMPLETED') !== (refund !== null)
+    || (refund !== null && (entry.approvedAmount === null || moneyMinor(refund.amount) > moneyMinor(entry.approvedAmount as string)))) {
+    return undefined;
+  }
   if ((entry.source === 'CUSTOMER' ? !reasonOk(entry.customerReason) : entry.customerReason !== null)
-    || (state === 'APPROVED') !== (entry.approvedAmount !== null)
-    || (state === 'APPROVED' || state === 'REJECTED') !== (entry.decisionReason !== null)
+    || (state === 'APPROVED' || state === 'COMPLETED') !== (entry.approvedAmount !== null)
+    || (state === 'APPROVED' || state === 'REJECTED' || state === 'COMPLETED') !== (entry.decisionReason !== null)
     || (state === 'PENDING_REVIEW') !== (entry.decidedAt === null)
     || (state === 'PENDING_REVIEW' && entry.decidedBy !== null)
     || (state === 'WITHDRAWN' && entry.source !== 'COLLECTION_EXCESS')) return undefined;
@@ -444,16 +492,18 @@ function projectRefundEntry(entry: unknown): RefundEntry | undefined {
     id: entry.id, source: entry.source, state, requestedAmount: entry.requestedAmount,
     customerReason: entry.customerReason as string | null, requestedAt: entry.requestedAt,
     approvedAmount: entry.approvedAmount as string | null, decisionReason: entry.decisionReason as string | null,
-    decidedBy: entry.decidedBy as string | null, decidedAt: entry.decidedAt as string | null,
+    decidedBy: entry.decidedBy as string | null, decidedAt: entry.decidedAt as string | null, refund,
   };
 }
 
 /**
- * The refund half of `payment` (Ticket 35 A7, section 5.2), in minor units: at most one open request; `openRefund` and
- * `refundable` equal what the rules give for `collected` (C) and `refunded` (R), cap = max(0, C - R), open = the approved
- * amount or the smaller of a pending request and the cap; `minApproval` null exactly when nothing is pending, else between
- * one paisa and the larger of one paisa and the cap, and the one paisa unless the pending request is the customer's and it
- * equals `excess`; `ownOrder` a boolean. Otherwise undefined.
+ * The refund half of `payment` (Ticket 35 A7, Ticket 36 A5, section 5.2), in minor units: at most one open request;
+ * `refunded` (R) is the sum of the recorded Refunds and at most `collected` (C); `openRefund` and `refundable` equal what
+ * the rules give, cap = max(0, C - R), open = the approved amount or the smaller of a pending request and the cap;
+ * `minApproval` null exactly when nothing is open, else, with the unreturned excess U = max(0, `excess` - R): for a pending
+ * request between one paisa and the larger of one paisa and the cap, and the one paisa unless the request is the customer's
+ * and it equals U; for an approved one the larger of one paisa and the smaller of U and the approval; `ownOrder` a boolean.
+ * Otherwise undefined.
  */
 function projectRefunds(value: Record<string, unknown>, collected: bigint, excess: bigint)
   : Pick<StaffPayment, 'refunded' | 'openRefund' | 'refundable' | 'minApproval' | 'ownOrder' | 'refunds'> | undefined {
@@ -465,18 +515,27 @@ function projectRefunds(value: Record<string, unknown>, collected: bigint, exces
   const refunds = parsed as RefundEntry[];
   const open = refunds.filter((entry) => entry.state === 'PENDING_REVIEW' || entry.state === 'APPROVED');
   if (open.length > 1) return undefined;
-  const cap = collected > moneyMinor(value.refunded) ? collected - moneyMinor(value.refunded) : 0n;
+  const refunded = refunds.reduce((sum, entry) => sum + (entry.refund ? moneyMinor(entry.refund.amount) : 0n), 0n);
+  if (moneyMinor(value.refunded) !== refunded || refunded > collected) return undefined;
+  const unreturned = excess > refunded ? excess - refunded : 0n;
+  const cap = collected - refunded;
   const [current] = open;
   const owed = !current ? 0n : current.state === 'APPROVED' ? moneyMinor(current.approvedAmount as string)
     : (moneyMinor(current.requestedAmount) < cap ? moneyMinor(current.requestedAmount) : cap);
   if (moneyMinor(value.openRefund) !== owed || moneyMinor(value.refundable) !== (cap > owed ? cap - owed : 0n)) return undefined;
-  if (current?.state === 'PENDING_REVIEW') {
+  if (!current) {
+    if (value.minApproval !== null) return undefined;
+  } else {
     if (value.minApproval === null) return undefined;
     const floor = moneyMinor(value.minApproval);
-    if (floor < 1n || floor > (cap > 1n ? cap : 1n) || (floor !== 1n && (current.source !== 'CUSTOMER' || floor !== excess))) {
+    if (current.state === 'APPROVED') {
+      const approved = moneyMinor(current.approvedAmount as string);
+      const wanted = unreturned < approved ? unreturned : approved;
+      if (floor !== (wanted > 1n ? wanted : 1n)) return undefined;
+    } else if (floor < 1n || floor > (cap > 1n ? cap : 1n) || (floor !== 1n && (current.source !== 'CUSTOMER' || floor !== unreturned))) {
       return undefined;
     }
-  } else if (value.minApproval !== null) return undefined;
+  }
   return {
     refunded: value.refunded, openRefund: value.openRefund, refundable: value.refundable,
     minApproval: value.minApproval, ownOrder: value.ownOrder, refunds,
@@ -593,8 +652,8 @@ export function projectDeliveryPeople(body: unknown): DeliveryPeople | undefined
  * `CASH_TO_RECORD` a Delivered Order (Ticket 42 W9: the tab's name is no status).
  */
 function onTab(item: StaffOrderItem, filter: StaffOrderFilter): boolean {
-  // The list item carries no message or refund state, so the server's `messages=FAILED` and `refund=PENDING` filters are trusted.
-  if (filter === 'ALL' || filter === 'MESSAGES' || filter === 'REFUNDS') return true;
+  // The list item carries no message or refund state, so the server's `messages=FAILED` and `refund` filters are trusted.
+  if (filter === 'ALL' || filter === 'MESSAGES' || filter === 'REFUNDS' || filter === 'REFUNDS_TO_SEND') return true;
   if (filter === 'CASH_TO_RECORD') return item.status === 'DELIVERED';
   if (filter === 'REVIEW') return item.review === 'PENDING' && item.status !== 'CANCELLED';
   return item.status === filter;
@@ -603,14 +662,14 @@ function onTab(item: StaffOrderItem, filter: StaffOrderFilter): boolean {
 /**
  * `GET /api/staff/orders?status={status}&page={page}`, `?review=PENDING&page={page}` for `REVIEW`,
  * `?collection=DUE&page={page}` for `CASH_TO_RECORD`, `?refund=PENDING&page={page}` for `REFUNDS`,
- * `?messages=FAILED&page={page}` for `MESSAGES`, or neither key
+ * `?refund=APPROVED&page={page}` for `REFUNDS_TO_SEND`, `?messages=FAILED&page={page}` for `MESSAGES`, or neither key
  * for `ALL`. The count and the page are read in one snapshot, so the item count must agree with `totalItems`, and a
  * filtered page lists only its tab's Orders.
  */
 export function loadStaffOrderPage(session: Session, filter: StaffOrderFilter, page: number): Promise<StaffOrderPage> {
   const query = filter === 'ALL' ? `?page=${page}`
     : filter === 'REVIEW' ? `?review=PENDING&page=${page}` : filter === 'CASH_TO_RECORD' ? `?collection=DUE&page=${page}`
-      : filter === 'REFUNDS' ? `?refund=PENDING&page=${page}`
+      : filter === 'REFUNDS' ? `?refund=PENDING&page=${page}` : filter === 'REFUNDS_TO_SEND' ? `?refund=APPROVED&page=${page}`
         : filter === 'MESSAGES' ? `?messages=FAILED&page=${page}` : `?status=${filter}&page=${page}`;
   return session.authenticatedFetch(`${path}${query}`, { method: 'GET' }, async (response) => {
     if (response.status !== 200) throw await boundedError(response);
@@ -870,6 +929,35 @@ export function reviewRefund(session: Session, orderId: string, version: number,
     : { version, outcome: decision.outcome, reason: decision.reason };
   return session.authenticatedFetch(`${path}/${orderId}/refund/review`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }, (response) => readDetail(response, orderId));
+}
+
+/**
+ * Why a typed record amount would be refused (Ticket 36 D5): the review's amount rule with `floor` (the open request's
+ * `minApproval`) and `approved` as the cap, then `noteRequired` when the amount is below the approval and the note is
+ * blank (the note says why the rest closes). Pure.
+ */
+export function refundRecordProblem(amount: string, floor: string, approved: string, note: string)
+  : ReturnType<typeof refundAmountProblem> | 'noteRequired' {
+  const problem = refundAmountProblem(amount, floor, approved);
+  if (problem !== null) return problem;
+  return (collectionAmountMinor(amount) as bigint) < moneyMinor(approved) && javaStrip(note) === '' ? 'noteRequired' : null;
+}
+
+/** A Refund to record: `amount` as typed (canonical), `refundedOn` a `YYYY-MM-DD` date, `reference` and `note` stripped (`note` null only for the whole approval). */
+export type RefundRecordBody = { amount: string; refundedOn: string; reference: string; note: string | null };
+
+/**
+ * `POST /api/staff/orders/{orderId}/refund/record` with exactly `{"version", "amount", "refundedOn", "reference", "note"}`
+ * (Ticket 36 A2): the detail with the Refund recorded, or the bounded error (`409 STALE_UPDATE` for a stale version or no
+ * approved request, `403` for the Order's own customer, `400` for a value outside the bounds). Never retried here: a lost
+ * answer may have committed, and the caller rereads the detail (A8).
+ */
+export function recordRefund(session: Session, orderId: string, version: number, record: RefundRecordBody)
+  : Promise<StaffOrderDetail> {
+  return session.authenticatedFetch(`${path}/${orderId}/refund/record`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, amount: record.amount, refundedOn: record.refundedOn, reference: record.reference, note: record.note }),
   }, (response) => readDetail(response, orderId));
 }
 

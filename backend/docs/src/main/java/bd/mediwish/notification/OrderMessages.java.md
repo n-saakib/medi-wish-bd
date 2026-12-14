@@ -15,3 +15,5 @@ Ticket 38: `ORDER_CANCELLED` renders only the Tracking Number, never a reason (p
 Ticket 39: `ORDER_REVISED` joins the Tracking-Number-only group with `ORDER_CONFIRMED` and `ORDER_CANCELLED` (no note, no changes, no amount). Covered by `OrderMessagesTest`.
 
 Ticket 35: `REFUND_REQUESTED` takes the Tracking Number only; `REFUND_APPROVED` also takes the approved amount as a plain scale-2 string (`1040.00`, no grouping), and a missing amount fails like a missing reason; `REFUND_REJECTED` shares the `ORDER_REJECTED` reason check and passes the reason verbatim into the body. Subjects take only the Tracking Number (`{0}`).
+
+Ticket 36: `REFUND_COMPLETED` renders like `REFUND_APPROVED` (`{trackingNumber, amount}`, plain scale-2 string, never grouped); a missing amount is `IllegalStateException`, recorded by the worker as a local failure. The subject uses only `{0}`.

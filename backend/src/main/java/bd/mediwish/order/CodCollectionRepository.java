@@ -32,6 +32,8 @@ class CodCollectionRepository {
             """;
     private static final String ACTIVE =
             "SELECT amount FROM cod_collections WHERE order_id = :orderId AND voided_at IS NULL";
+    private static final String ACTIVE_COLLECTION =
+            "SELECT amount, collected_at FROM cod_collections WHERE order_id = :orderId AND voided_at IS NULL";
     private static final String LIST = """
             SELECT c.amount, c.collected_at, c.recorded_at, a.username, c.note, c.voided_at, v.username, c.void_reason
             FROM cod_collections c
@@ -81,6 +83,22 @@ class CodCollectionRepository {
     BigDecimal active(UUID orderId) {
         List<?> rows = entities.createNativeQuery(ACTIVE).setParameter("orderId", orderId).getResultList();
         return rows.isEmpty() ? null : (BigDecimal) rows.getFirst();
+    }
+
+    /** Ticket 36 D6: the active collection's amount and time, or {@code null}; the text form holds neither. */
+    record ActiveCollection(BigDecimal amount, Instant collectedAt) {
+        @Override
+        public String toString() {
+            return "ActiveCollection[]";
+        }
+    }
+
+    /** Ticket 36 D6, D7: the active collection in one statement after the Order row lock, or {@code null}. */
+    ActiveCollection activeCollection(UUID orderId) {
+        List<?> rows = entities.createNativeQuery(ACTIVE_COLLECTION).setParameter("orderId", orderId).getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] row = (Object[]) rows.getFirst();
+        return new ActiveCollection((BigDecimal) row[0], instant(row[1]));
     }
 
     /** Every collection of the Order, voided ones included, oldest first by the Order version each produced. */

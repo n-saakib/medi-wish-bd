@@ -11,3 +11,5 @@ Ticket 39 (U-B7): the exact detail JSON carries `originalQuantity` and `original
 Ticket 35 U-B4: the exact JSON gains `payment`; `theCustomerPaymentShowsOnlyWhatEachStateAllows` checks each state's fields and the text forms.
 
 Merge with Ticket 38 (2026-12-13): the Ticket 38 guest-view test builds the detail with `CustomerPayment.NONE` and expects `payment` last.
+
+Ticket 36 U-B4: `CustomerPayment` and `CustomerRefund` have the new components; the JSON gains `refunded` and `refundedOn`; `COMPLETED` is shown as `REFUNDED` with the Refund amount and the money date; the button logic uses C - R.

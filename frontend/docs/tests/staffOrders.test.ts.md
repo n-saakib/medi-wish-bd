@@ -44,6 +44,10 @@ U-F1 for the refund client: the widened `payment` fixtures; a pending, approved,
 
 Merge with Ticket 38 (2026-12-13): the Ticket 35 block's `entryAt` history entries also carry `byCustomer: false`.
 
+## Ticket 36
+
+U-F2 for A5: a `COMPLETED` entry with its record (exact keys, recorder null, note), the refusals (missing or misplaced `refund`, amounts, dates (including month 13 and day 00), references, notes, instants, `refunded` not the sum or above `collected`, wrong approved floor), the D12 floor lowered by what was returned, `refundRecordProblem`, `referenceProblem` (including U+2028/U+2029, surrogates and 100 versus 101 UTF-16 units), the `?refund=APPROVED` query and its trust in the server, and `recordRefund` (the five-key body, no retry on any refusal, another Order's answer and an unreadable payment refused).
+
 ## Ticket 43
 
 U-F1 (`Cancellation request client`): exact `cancellationRequest`, note-entry and queue keys; status and outcome consistency refusals; the 20-note cap; `recordCancellationRequest` and `addCoordinationNote` bodies and no retry; the timeline is unchanged.

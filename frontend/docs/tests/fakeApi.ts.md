@@ -54,6 +54,10 @@ The staff detail's Placed History entry carries `note: null`; `deliveryOrderBody
 
 Ticket 39 (written test-first on 2026-12-13): the staff and customer Order fixtures carry the revision fields (`revision`, `revisions`, `line`, `originalQuantity`, `originalLineTotal`, `originalTotal`). Production unit tests that use them are red until the Ticket 39 implementation lands (plan C20).
 
+## Ticket 36
+
+`StaffRefundBody` gains `refund` (the new `StaffRefundRecordBody` or null) and the `COMPLETED` state; `unpaidCustomerPayment` returns `refunded: '0.00'` and a `refund` that may be `REFUNDED` with `refundedOn`.
+
 ## Ticket 43
 
 `staffOrderBody` gains `cancellationRequest: null`, and the queue items and delivery items carry `cancellationRequested: false`.

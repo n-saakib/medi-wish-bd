@@ -10,3 +10,5 @@ Ticket 42 native SQL for `cod_collections`, called by `StaffOrderService` inside
 - `list(orderId)`: every entry oldest first (`ORDER BY order_version`) with the recorder's and voider's usernames by left join (`null` once a User is deleted), as `StaffOrderViews.CollectionEntry`.
 
 No method logs; amounts, notes and reasons stay out of logs (D18).
+
+Ticket 36: `activeCollection(orderId)` returns the active collection's amount and `collected_at` (`ActiveCollection`, redacted `toString`; `null` when none), read by `StaffOrderService.recordRefund` for the D6 sum and the D7 date lower bound.

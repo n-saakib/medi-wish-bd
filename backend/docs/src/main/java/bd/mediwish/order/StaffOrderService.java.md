@@ -61,6 +61,10 @@ Ticket 35:
 
 Merge with Ticket 38 (2026-12-13): Ticket 38's `cancel` re-reads the detail through `read(orderId, actorId)`, so its answer carries the refund list and `ownOrder` like every other command.
 
+Ticket 36 `recordRefund` (`READ_COMMITTED`, one transaction): Order row lock (`404`) -> the actor's own Order (`403`, wrong-role body) -> version (`409`) -> an `APPROVED` request (`409`) -> the active collection (none: `IllegalStateException`, a fault, before any date check) -> `R` and the excess -> floor/amount/note and the D7 date (`400`) -> the D6 sum backstop `R + amount <= collection` (fault) -> insert Refund, complete the request, bump `orders.version`, one `REFUND_COMPLETED` outbox row, all at one microsecond instant [D15]; then the refreshed detail. The unrecorded rest of the approval closes with the request. Review, reject and void now read the real `R`: the approve cap is C - R, the floor and the reject's deferred excess use the unreturned excess [D12], and a void is `400` once `R > 0` [D13]. Extra reads: approve one `completedSum`, reject one only when the raw excess is positive, void one.
+
+Merge with Ticket 39 (2026-12-14): `recordRefund` reads the payable with `orders.payable(orderId)` after the lock and the Refund sum (the refund-review lock no longer selects `original_total`), so the collection excess and the record floor follow the revised payable; the record prepares one more statement.
+
 Ticket 43 (D3, D4, D7, D10, D19), all in one `READ_COMMITTED` transaction each, after `lockForReview` (`404`):
 
 - `recordCancellationRequest(orderId, request, actorId)`: read whether a request exists (a later statement), `CancellationRules.request` (`409 STALE_UPDATE` for any other status, a stale version or a second request), the clock, one `insertCancellationRequest` at `version + 1`, `bumpVersion`, then the re-read. It writes no status, status change, outbox row, money, line, review or assignment.

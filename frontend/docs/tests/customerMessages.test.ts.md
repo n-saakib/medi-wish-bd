@@ -18,3 +18,7 @@ Knows nine event types and the `ORDER_REVISED` label; the item bound is 437 (397
 ## Ticket 35
 
 The contract list is now eleven event types (Ticket 38's `ORDER_CANCELLED`, then the refund events), and a test pins the three refund labels ("Refund requested", "Refund approved", "Refund not approved"). Merged with Ticket 39 (2026-12-14) the contract list is twelve event types: `ORDER_REVISED` follows `ORDER_CANCELLED`, then the three refund events.
+
+## Ticket 36
+
+The contract list is now thirteen events with `REFUND_COMPLETED` last (after Ticket 39's `ORDER_REVISED` and the refund three), and the refund labels test pins "Refund sent".

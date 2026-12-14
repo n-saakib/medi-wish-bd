@@ -168,7 +168,7 @@ Changeset `035-refund-requests` (Ticket 35, appended after Ticket 38's `038-canc
 
 Additive; rollback is a forward fix. Covered by `RefundMigrationIT`.
 
-Ticket 39 changeset `039-order-revisions` (appended last, after `035-refund-requests`; the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`; `splitStatements: true`):
+Ticket 39 changeset `039-order-revisions` (appended after `035-refund-requests`; Ticket 36's `036-refund-records` follows it, so the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `036-refund-records`; `splitStatements: true`):
 
 - `orders.revision_number INTEGER NOT NULL DEFAULT 1` with `ck_orders_revision_number` (1 to 21); existing Orders upgrade as 1.
 - `order_revisions` (one row per revision: number 2 to 21, the `order_version` it produced, the four money columns, the agreement `note` 1 to 500, the actor, time and request id), unique per Order by number and by version.
@@ -177,7 +177,9 @@ Ticket 39 changeset `039-order-revisions` (appended last, after `035-refund-requ
 
 Covered by `OrderRevisionMigrationIT`.
 
-Ticket 43 changeset `043-cancellation-requests` (appended last, after `039-order-revisions`; `splitStatements: true`; the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `043-cancellation-requests`):
+Ticket 36: changeset `036-refund-records` (appended last, after `039-order-revisions`, because development databases may already hold 039; `splitStatements: true`). It rebuilds `ck_refund_requests_state` (adds `COMPLETED`) and `ck_refund_requests_decision` (the decision columns are required for `APPROVED` and `COMPLETED`, so an approval stays on a completed request), adds `ix_refund_requests_approved (decided_at, order_id) WHERE state = 'APPROVED'` for the Refunds to send queue, and creates the insert-only `refunds` table: `id`, `order_id`, `refund_request_id` (unique, `uk_refunds_request`), `amount` (`ck_refunds_amount`, scale 2), `refunded_on` (DATE, the money date), `reference` (`ck_refunds_reference`, 1 to 100 units), `note` (`ck_refunds_note`, null or 1 to 500), `recorded_by_user_id` (`ON DELETE SET NULL`), `recorded_at`, `order_version` (`ck_refunds_version`) and `request_id`; plus `ix_refunds_order`. It rebuilds `ck_outbox_events_type` (thirteen types: Ticket 39's `ORDER_REVISED` kept, `REFUND_COMPLETED` added), `ck_outbox_events_refund` (the link is required exactly for the four `REFUND_*` types) and `uk_outbox_events_order` (also excludes `ORDER_REVISED` and `REFUND_COMPLETED`). No backfill: R = 0 for every existing Order. Additive; rollback is a forward fix. Covered by `RefundRecordMigrationIT`.
+
+Ticket 43 changeset `043-cancellation-requests` (appended last, after `036-refund-records`; `splitStatements: true`; the changelog now ends `042-cod-collections`, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `036-refund-records`, `043-cancellation-requests`):
 
 - `cancellation_requests`: at most one row per Order (`uk_cancellation_requests_order`, FK to `orders`). Columns: `reason` (`CUSTOMER_REQUEST` or `STORE_CAUSED`, `ck`), `note` (1 to 500 after `btrim`, `ck`), `order_version` (the version the request produced, positive), `actor_user_id` (FK to `users`, `ON DELETE SET NULL`), `requested_at` and `request_id`. Insert-only: no column records an outcome, because the outcome is derived from the Order's status.
 - `cancellation_request_notes`: coordination notes, FK `order_id` to `cancellation_requests(order_id)`, unique per `(order_id, order_version)`, `note` 1 to 500 after `btrim`, `noted_at`, `actor_user_id` (`ON DELETE SET NULL`) and `request_id`. The cap of 20 notes per request is an application rule, not a constraint.

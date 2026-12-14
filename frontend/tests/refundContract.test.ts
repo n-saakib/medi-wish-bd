@@ -26,7 +26,7 @@ describe('Ticket 35 contract examples (plan section 4, A2-A7)', () => {
   it.each(Object.entries(paid))('reads the customer payment %s of A6 exactly, in key order', (_, payment) => {
     const order = projectOrderDetail(customerWith(payment));
     expect(order?.payment).toEqual(payment);
-    expect(Object.keys(order?.payment ?? {})).toEqual(['paid', 'canRequestRefund', 'refund']);
+    expect(Object.keys(order?.payment ?? {})).toEqual(['paid', 'refunded', 'canRequestRefund', 'refund']);
     if (payment.refund) expect(Object.keys(order?.payment.refund ?? {})).toEqual(Object.keys(payment.refund));
     const { id, ...tracked } = customerWith(payment);
     expect(id).toBe(customer.id);
@@ -51,14 +51,14 @@ describe('Ticket 35 contract examples (plan section 4, A2-A7)', () => {
     expect(Object.keys(order?.payment ?? {})).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections',
       'refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
     expect(Object.keys(order?.payment.refunds[0] ?? {})).toEqual(['id', 'source', 'state', 'requestedAmount', 'customerReason',
-      'requestedAt', 'approvedAmount', 'decisionReason', 'decidedBy', 'decidedAt']);
+      'requestedAt', 'approvedAmount', 'decisionReason', 'decidedBy', 'decidedAt', 'refund']);
   });
 
   it('keeps the withdrawn entry before the approved one and the viewer flag', () => {
     const payment = projectStaffOrderDetail(staffWith(staff.approvedThenWithdrawn))?.payment;
     expect(payment?.refunds.map((entry) => entry.state)).toEqual(['WITHDRAWN', 'APPROVED']);
     expect(payment?.ownOrder).toBe(true);
-    expect(payment?.minApproval).toBeNull();
+    expect(payment?.minApproval).toBe('0.01');
   });
 
   it('sends exactly the submit body of A2 on the account and the guest route', async () => {

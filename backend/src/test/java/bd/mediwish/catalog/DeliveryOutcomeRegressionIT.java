@@ -93,8 +93,8 @@ class DeliveryOutcomeRegressionIT {
         assertThat(object(review.detail(moderator, id).get("payment"))).containsEntry("state", "NOT_COLLECTED");
         assertThat(review.outboxEvents(id)).noneMatch(type -> type.contains("REFUND"));
         assertThat(collectionRows(id)).as("Ticket 42: Returned writes no cod_collections row").isZero();
-        assertThat(review.moneyTables()).as("Ticket 42's cod_collections and Ticket 35's refund_requests are release "
-                + "1's money tables").containsExactly("cod_collections", "refund_requests");
+        assertThat(review.moneyTables()).as("Ticket 42's cod_collections, Ticket 35's refund_requests and Ticket 36's refunds "
+                + "are release 1's money tables").containsExactly("cod_collections", "refund_requests", "refunds");
         assertThat(api.database().single("SELECT count(*) FROM refund_requests WHERE order_id = ?::uuid", Long.class,
                 id)).as("Ticket 35: Returned writes no refund request").isZero();
     }

@@ -11,3 +11,5 @@ Keyboard-only request, approve and reject (the Refunds tab, the Decision group m
 Written test-first on 2026-12-13; not yet run against a server.
 
 Code review round 4: the Refunds-tab order check filters the page's tab labels to the planned list (Cash to record, Refunds, Failed messages, All in that order), so a misplaced tab fails; the five polite-announcement steps match the exact notice ("Refund request sent.", "Refund approved.", "Refund request rejected.").
+
+Ticket 36 (2026-12-14): the planned tab order now places **Refunds to send** after **Refunds** and before Messages.

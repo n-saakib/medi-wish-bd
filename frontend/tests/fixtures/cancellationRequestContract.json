@@ -529,6 +529,7 @@
     },
     "payment": {
       "paid": null,
+      "refunded": "0.00",
       "canRequestRefund": false,
       "refund": null
     }

@@ -12,4 +12,8 @@ Ticket 39: the row snapshot compares each row as JSON without `revision_number` 
 
 Ticket 35 (W21): the upgrade snapshot reads each `outbox_events` row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent). After the 2026-12-13 merge the empty install also requires the last two executed changesets to be exactly `038-cancel-policy`, then `035-refund-requests`.
 
-Ticket 43 (test-first): the changelog tail is `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `043-cancellation-requests`.
+Ticket 36 W20: the last three applied changesets are 038, 035 and 036.
+
+Merge of Ticket 39 into Ticket 36 (2026-12-14): the last four applied changesets are 038, 035, 039 and 036.
+
+Ticket 43 (test-first): the changelog tail is the last five applied changesets, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `036-refund-records`, `043-cancellation-requests`.

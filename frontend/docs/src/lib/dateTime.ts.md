@@ -27,3 +27,7 @@ formatDate renders a YYYY-MM-DD calendar date as 10 Oct 2026 in UTC so viewer ti
 ## Ticket 42
 
 `dhakaInputValue(instant)` returns the `datetime-local` value `YYYY-MM-DDTHH:mm` of an instant on the Asia/Dhaka wall clock (fixed UTC+06:00), floored to the minute. `instantFromDhakaInput(value)` reads such a value as Dhaka time and returns the UTC instant `YYYY-MM-DDTHH:mm:00Z`, or null for an empty, malformed or impossible value. Both are independent of the viewer's timezone. Verified by [`tests/dateTime.test.ts`](../../tests/dateTime.test.ts.md) (U-F2).
+
+## Ticket 36
+
+`dhakaDateValue(instant)` is the Asia/Dhaka calendar date `YYYY-MM-DD` of an instant, text or `Date` (the first ten characters of `dhakaInputValue`). The Record refund dialog uses it for the date field's `min` (the day the active collection was collected) and `max` (today), and the staff projection uses it to refuse a `refundedOn` after the day the Refund was recorded. Independent of the viewer's timezone. Verified by [`tests/dateTime.test.ts`](../../tests/dateTime.test.ts.md).

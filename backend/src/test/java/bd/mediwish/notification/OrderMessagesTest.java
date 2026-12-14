@@ -201,7 +201,8 @@ class OrderMessagesTest {
                 case ORDER_PLACED -> new String[] {"sms", "email.subject", "email.body"};
                 case ORDER_CONFIRMED -> new String[] {"email.subject", "email.body"};
                 case ORDER_REJECTED, ORDER_OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_DELIVERY_FAILED, ORDER_RETURNED,
-                     ORDER_CANCELLED, ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED ->
+                     ORDER_CANCELLED, ORDER_REVISED, REFUND_REQUESTED, REFUND_APPROVED, REFUND_REJECTED,
+                     REFUND_COMPLETED ->
                         new String[] {"sms", "email.subject", "email.body"};
             };
             for (String part : parts) {
@@ -255,6 +256,25 @@ class OrderMessagesTest {
         assertThatThrownBy(() -> messages.sms(NotificationEventType.REFUND_APPROVED, order("10", null)))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> messages.emailBody(NotificationEventType.REFUND_APPROVED, order("10", "a@b.test")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    // Ticket 36 U-B8 (D14): the Refund's amount is the plain scale-2 string; the subject holds the Tracking Number only
+    @Test
+    void theRefundCompletedNoticeCarriesThePlainRefundedAmount() {
+        String sms = messages.sms(NotificationEventType.REFUND_COMPLETED, approved("1040.00"));
+        assertThat(sms).isEqualTo("Medi Wish: Tk 1040.00 for order " + TRACKING + " has been refunded to you.")
+                .hasSizeLessThanOrEqualTo(160);
+        assertGsm7(sms);
+        assertThat(messages.emailBody(NotificationEventType.REFUND_COMPLETED, approved("1040.00"))).isEqualTo(sms);
+        assertThat(messages.sms(NotificationEventType.REFUND_COMPLETED, approved("200"))).contains("Tk 200.00 ");
+        assertThat(messages.sms(NotificationEventType.REFUND_COMPLETED, approved("99999999999.99")))
+                .contains("Tk 99999999999.99 ").hasSizeLessThanOrEqualTo(160);
+        String subject = messages.emailSubject(NotificationEventType.REFUND_COMPLETED, approved("1040.00"));
+        assertThat(subject).isEqualTo("Refund sent for Medi Wish order " + TRACKING).doesNotContain("1040");
+        assertThatThrownBy(() -> messages.sms(NotificationEventType.REFUND_COMPLETED, order("10", null)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> messages.emailBody(NotificationEventType.REFUND_COMPLETED, order("10", "a@b.test")))
                 .isInstanceOf(IllegalStateException.class);
     }
 
