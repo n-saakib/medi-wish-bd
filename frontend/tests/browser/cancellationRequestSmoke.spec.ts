@@ -3,16 +3,16 @@ import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
 import {
   cancelRequestRows, recordRequestInPage, requestUi, syntheticRequestNote,
+  openRequestDetail,
 } from './cancellationRequestSupport';
 import { outOrder, returnInPage } from './deliveryOutcomeSupport';
 import { deliveryPerson } from './dispatchSupport';
-import { plainOrder, seedReviewProducts, type FixtureOrder } from './manualReviewSupport';
+import { plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { refundRows } from './refundSupport';
 import {
-  expectStaffDetailResponse, orderVersion, staffDetailResponseWhere, staffOrderRoutes, statusEvents, storedOrderOf,
+  expectStaffDetailResponse, orderVersion, statusEvents, storedOrderOf,
 } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
-import type { Page } from '@playwright/test';
 
 /**
  * Ticket 43 T7 smoke (E2E-43-20), part of the post-merge Sanity set with N-43-01 and `npm run probe` (e2e plan section
@@ -23,15 +23,6 @@ import type { Page } from '@playwright/test';
  * Written test-first on 2026-12-14. Before the feature it fails at its first positive control: the staff detail has no
  * **Record cancellation request**.
  */
-async function openDetail(page: Page, order: FixtureOrder, request?: { reason: 'CUSTOMER_REQUEST'; note: string; notes: string[] }):
-  Promise<void> {
-  await page.waitForLoadState('networkidle');
-  const answered = staffDetailResponseWhere(page);
-  await page.goto(staffOrderRoutes.detailPage(order.orderId));
-  await expectStaffDetailResponse(await answered, storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber), ...(request ? { cancellationRequest: request } : {}) });
-}
-
 test('E2E-43-20 a Moderator records a request on an Out Order, then the return, and both survive a reload',
   { tag: ['@t43', '@t43-T7', '@smoke'] }, async ({ browser, actors, api }, testInfo) => {
     test.setTimeout(240_000);
@@ -47,13 +38,13 @@ test('E2E-43-20 a Moderator records a request on an Out Order, then the return, 
       const ui = requestUi(m.page);
       const note = syntheticRequestNote();
       await test.step('M opens the Out Order, records a request and reloads: the open card, still Out for delivery', async () => {
-        await openDetail(m.page, p);
+        await openRequestDetail(m.page, p);
         await expect(ui.statusChip('OUT_FOR_DELIVERY'), 'positive control: the Order is Out for delivery').toBeVisible();
         const answer = await recordRequestInPage(m.page, 'CUSTOMER_REQUEST', note);
         await expectStaffDetailResponse(answer, storedOrderOf(p.trackingNumber), { id: p.orderId,
           version: orderVersion(p.trackingNumber), cancellationRequest: { reason: 'CUSTOMER_REQUEST', note, notes: [] } });
         await expect(ui.recorded).toBeVisible();
-        await openDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note, notes: [] });
+        await openRequestDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note, notes: [] });
         await expect(ui.cardHeading, 'the open card').toBeVisible();
         await expect(ui.openHint).toBeVisible();
         await expect(ui.statusChip('OUT_FOR_DELIVERY'), 'still Out for delivery').toBeVisible();
@@ -65,7 +56,7 @@ test('E2E-43-20 a Moderator records a request on an Out Order, then the return, 
         await expectStaffDetailResponse(answer, storedOrderOf(p.trackingNumber), { id: p.orderId,
           version: orderVersion(p.trackingNumber), cancellationRequest: { reason: 'CUSTOMER_REQUEST', note, notes: [] } });
         await expect(ui.returnRecorded).toBeVisible();
-        await openDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note, notes: [] });
+        await openRequestDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note, notes: [] });
         await expect(ui.statusChip('RETURNED'), 'Returned after the reload').toBeVisible();
         await expect(ui.outcomeLine('RETURNED'), 'the card shows the outcome').toBeVisible();
         await expect(ui.recordReturn, 'no control is left on a Returned Order').toHaveCount(0);

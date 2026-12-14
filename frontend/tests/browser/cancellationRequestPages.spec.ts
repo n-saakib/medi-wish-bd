@@ -7,6 +7,7 @@ import {
   addNoteInPage, byLine, cancelRequestRows, countNoteCalls, countRequestCalls, expectRequestLine, queueRequestChip,
   r1Fingerprint, recordRequestInPage, requestCardUi, requestCopy, requestedOrder, requestKeysIn, requestUi,
   syntheticCoordinationNote, syntheticRequestNote,
+  openRequestDetail,
 } from './cancellationRequestSupport';
 import { expectCancelState, openCustomerOrder, refundWording, staffCancelUi } from './cancellationSupport';
 import { collectedExpectation, collectionApi, collectionRows, deliveredAt, minuteFloor, recordBody } from './codCollectionSupport';
@@ -18,11 +19,11 @@ import { deliveryPerson, readyOrder, settledGoto, userContext } from './dispatch
 import { guestOrderRoutes, guestOrdersUi } from './guestOrdersSupport';
 import { guestTrackingRoutes, trackOrder } from './guestTrackingSupport';
 import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReviewSupport';
-import { holdsAny } from './orderHistorySupport';
+import { holdsAny, orderHistoryCopy } from './orderHistorySupport';
 import { refundRows } from './refundSupport';
 import {
-  expectStaffDetailResponse, expectStaffError, openStaffDetail, orderVersion, queueHit, queueUi, staffOrderRoutes,
-  staffOrdersApi, staffOrdersCopy, statusEvents, storedOrderOf, type DetailExpectation, type StaffOrderDetail,
+  expectStaffDetailResponse, expectStaffError, orderVersion, queueHit, queueUi, staffOrderRoutes,
+  staffOrdersApi, staffOrdersCopy, statusEvents, storedOrderOf,
 } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
 import { frontendUrl } from './testApi';
@@ -31,7 +32,7 @@ import { frontendUrl } from './testApi';
  * Ticket 43 T5 page specs (E2E-43-01…06): coordinating a cancellation after dispatch in the browser against the real
  * jar, PostgreSQL and the built Next server. Staff queues are global, so each test names its Orders by Tracking Number;
  * each DeliveryPerson is fresh, so its list is asserted exactly. No Tracking Number, Order id, password, recipient or
- * note is written to a title or message. No bare `page.reload()` or `page.goto()`: `openStaffDetail` (after the network
+ * note is written to a title or message. No bare `page.reload()` or `page.goto()`: `openRequestDetail` (after the network
  * is idle), `settledGoto`, `deliveryUi` and the guest tracking page objects wait for the network first (e2e plan
  * section 4). Every refusal is paired with an accepted command or read in the same test, and the R1 fingerprint
  * (`r1Fingerprint`) is compared before and after.
@@ -42,14 +43,6 @@ import { frontendUrl } from './testApi';
 const t5 = (...extra: string[]) => ({ tag: ['@t43', '@t43-T5', ...extra] });
 
 const contains = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-
-/** Opens (or reloads) the staff detail of `order` after the network is idle; the answer is checked with the request. */
-async function openDetail(page: Page, order: { orderId: string; trackingNumber: string },
-  cancellationRequest?: DetailExpectation['cancellationRequest']): Promise<StaffOrderDetail> {
-  await page.waitForLoadState('networkidle');
-  return openStaffDetail(page, order.orderId, storedOrderOf(order.trackingNumber),
-    { version: orderVersion(order.trackingNumber), ...(cancellationRequest ? { cancellationRequest } : {}) });
-}
 
 /**
  * Loads the staff queue, shows the All-tab row of `order` on the page the API reports and checks its chip: the queue
@@ -97,7 +90,7 @@ test.describe('E2E-43-01 interception fails: request, coordination, Delivered', 
         });
 
         await test.step('M presses Record cancellation request, picks the customer reason, saves: "Cancellation request recorded."', async () => {
-          await openDetail(m.page, p);
+          await openRequestDetail(m.page, p);
           await expect(staff.statusChip('OUT_FOR_DELIVERY')).toBeVisible();
           await expect(staff.cardHeading, 'no card before a request').toHaveCount(0);
           const answer = await recordRequestInPage(m.page, 'CUSTOMER_REQUEST', requestNote);
@@ -110,7 +103,7 @@ test.describe('E2E-43-01 interception fails: request, coordination, Delivered', 
         });
 
         await test.step('M reloads: the open card shows the reason, the note, the time and actor; no History entry for it', async () => {
-          const detail = await openDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [] });
+          const detail = await openRequestDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [] });
           await expect(staff.statusChip('OUT_FOR_DELIVERY')).toBeVisible();
           await expect(staff.cardHeading).toBeVisible();
           await expect(staff.cardReason('CUSTOMER_REQUEST')).toBeVisible();
@@ -147,6 +140,8 @@ test.describe('E2E-43-01 interception fails: request, coordination, Delivered', 
           expect(holdsAny(text, [requestNote, coordination, d1.user.username, m.user.username]), 'no note or actor on the page')
             .toBe(false);
           expect(refundWording.test(text), 'no refund wording while the request is open').toBe(false);
+          expect(holdsAny(text, [orderHistoryCopy.statusCancelled, orderHistoryCopy.statusReturned]),
+            'no Cancelled or Returned wording before the outcome').toBe(false);
           await kRecorded.settled();
           expect(kRecorded.calls.flatMap((call) => call.method === 'GET' ? requestKeysIn(call.text) : []),
             'no request key in any answer K read').toEqual([]);
@@ -186,7 +181,7 @@ test.describe('E2E-43-01 interception fails: request, coordination, Delivered', 
 
         let total = '';
         await test.step('M reloads: Delivered, "Delivered despite the request.", the controls are gone, the row has no chip', async () => {
-          const detail = await openDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [coordination] });
+          const detail = await openRequestDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [coordination] });
           total = detail.summary.total;
           expect(detail.cancellationRequest?.outcome, 'the outcome is Delivered').toBe('DELIVERED');
           await expect(staff.statusChip('DELIVERED')).toBeVisible();
@@ -265,7 +260,7 @@ test.describe('E2E-43-02 interception succeeds: Returned from Out for a guest Or
         });
 
         await test.step('A opens G1: Record return is there and Record cancellation request is not', async () => {
-          await openDetail(a.page, g1, { reason: requested.reason, note: requestNote, notes: [] });
+          await openRequestDetail(a.page, g1, { reason: requested.reason, note: requestNote, notes: [] });
           await expect(staff.recordReturn).toBeVisible();
           await expect(staff.recordRequest, 'the request already exists').toHaveCount(0);
         });
@@ -286,7 +281,7 @@ test.describe('E2E-43-02 interception succeeds: Returned from Out for a guest Or
         });
 
         await test.step('A reloads: Returned, "Parcel returned to the store.", History Out to Returned by A, no more controls', async () => {
-          const detail = await openDetail(a.page, g1, { reason: requested.reason, note: requestNote, notes: [] });
+          const detail = await openRequestDetail(a.page, g1, { reason: requested.reason, note: requestNote, notes: [] });
           await expect(staff.statusChip('RETURNED')).toBeVisible();
           await expect(staff.outcomeLine('RETURNED')).toBeVisible();
           await staff.open(staff.history);
@@ -353,7 +348,7 @@ test.describe('E2E-43-03 store-caused request on a Failed delivery, then Returne
         let failedAt = '';
 
         await test.step('M opens the Failed Order: Arrange retry, Record return and Record cancellation request are offered', async () => {
-          const detail = await openDetail(m.page, f);
+          const detail = await openRequestDetail(m.page, f);
           failedAt = detail.history.find((entry) => entry.status === 'FAILED_DELIVERY')!.at;
           await expect(staff.statusChip('FAILED_DELIVERY')).toBeVisible();
           await expect(staff.recordRequest).toBeVisible();
@@ -372,7 +367,7 @@ test.describe('E2E-43-03 store-caused request on a Failed delivery, then Returne
         });
 
         await test.step('M reloads: the open card shows the store-caused label and the Failed hint', async () => {
-          await openDetail(m.page, f, { reason: 'STORE_CAUSED', note: requestNote, notes: [] });
+          await openRequestDetail(m.page, f, { reason: 'STORE_CAUSED', note: requestNote, notes: [] });
           await expect(staff.statusChip('FAILED_DELIVERY')).toBeVisible();
           await expect(staff.cardReason('STORE_CAUSED')).toBeVisible();
           await expect(staff.openFailedHint).toBeVisible();
@@ -387,7 +382,7 @@ test.describe('E2E-43-03 store-caused request on a Failed delivery, then Returne
           });
           expect(detail.status, 'Returned').toBe('RETURNED');
           await expect(staff.returnRecorded).toBeVisible();
-          await openDetail(m.page, f, { reason: 'STORE_CAUSED', note: requestNote, notes: [] });
+          await openRequestDetail(m.page, f, { reason: 'STORE_CAUSED', note: requestNote, notes: [] });
           await expect(staff.statusChip('RETURNED')).toBeVisible();
           await expect(staff.outcomeLine('RETURNED')).toBeVisible();
           await expect(staff.arrangeRetry, 'the retry control is gone').toHaveCount(0);
@@ -420,7 +415,7 @@ test.describe('E2E-43-04 a stale staff page is refused', () => {
         let afterDelivered: Record<string, unknown> = {};
 
         await test.step('M opens the dialog on P; D1 records Delivered through the API; M saves: 409', async () => {
-          await openDetail(m.page, p);
+          await openRequestDetail(m.page, p);
           const answer = await recordRequestInPage(m.page, 'CUSTOMER_REQUEST', syntheticRequestNote(), async () => {
             await expectOutcomeResponse(await outcomeApi(d1.session).delivered(p.orderId, orderVersion(p.trackingNumber)),
               { id: p.orderId, status: 'DELIVERED', version: orderVersion(p.trackingNumber) });
@@ -442,7 +437,7 @@ test.describe('E2E-43-04 a stale staff page is refused', () => {
         });
 
         await test.step('positive control: after a reload M records the request on another Out Order', async () => {
-          await openDetail(m.page, other);
+          await openRequestDetail(m.page, other);
           const note = syntheticRequestNote();
           const answer = await recordRequestInPage(m.page, 'STORE_CAUSED', note);
           await expectStaffDetailResponse(answer, storedOrderOf(other.trackingNumber), {
@@ -476,7 +471,7 @@ test.describe('E2E-43-05 invalid input is refused and nothing changes', () => {
         const staff = requestUi(m.page);
 
         await test.step('(1c) a valid note and no reason: no inline error, Save request disabled', async () => {
-          await openDetail(m.page, p);
+          await openRequestDetail(m.page, p);
           await staff.recordRequest.click();
           await expect(staff.requestHeading).toBeVisible();
           await staff.note.fill(valid);
@@ -513,7 +508,7 @@ test.describe('E2E-43-05 invalid input is refused and nothing changes', () => {
         });
 
         await test.step('(2) reload: the version, the request rows and the R1 fingerprint are unchanged', async () => {
-          await openDetail(m.page, p);
+          await openRequestDetail(m.page, p);
           expect(orderVersion(p.trackingNumber), 'the version is unchanged').toBe(startVersion);
           expect(cancelRequestRows(p.trackingNumber), 'no request row').toEqual({ request: null, notes: [] });
           expect(r1Fingerprint(p.trackingNumber), 'the R1 fingerprint is unchanged').toEqual(start);
@@ -548,7 +543,7 @@ test.describe('E2E-43-05 invalid input is refused and nothing changes', () => {
         });
 
         await test.step('(5) reload: the version and the note rows are as after the accepted request', async () => {
-          await openDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note: valid, notes: [] });
+          await openRequestDetail(m.page, p, { reason: 'CUSTOMER_REQUEST', note: valid, notes: [] });
           expect(orderVersion(p.trackingNumber), 'the version is unchanged since the request').toBe(afterRequest.version);
           expect(cancelRequestRows(p.trackingNumber), 'the rows are unchanged since the request').toEqual(afterRequest.rows);
           expect(r1Fingerprint(p.trackingNumber), 'the R1 fingerprint is unchanged since the request').toEqual(afterRequest.r1);
@@ -621,7 +616,7 @@ test.describe('E2E-43-06 wrong actors and wrong statuses see no controls', () =>
         });
 
         await test.step('M on an Out Order without a request: Record cancellation request, and no Record return', async () => {
-          await openDetail(m.page, mOut);
+          await openRequestDetail(m.page, mOut);
           await expect(staff.statusChip('OUT_FOR_DELIVERY')).toBeVisible();
           await expect(staff.recordRequest).toBeVisible();
           await expect(staff.recordReturn).toHaveCount(0);
@@ -629,7 +624,7 @@ test.describe('E2E-43-06 wrong actors and wrong statuses see no controls', () =>
         });
 
         await test.step('M on a Ready Order: Ticket 38 Cancel order and no request control', async () => {
-          await openDetail(m.page, ready);
+          await openRequestDetail(m.page, ready);
           await expect(staff.statusChip('READY_FOR_DELIVERY')).toBeVisible();
           await expect(cancel.cancelAction).toBeVisible();
           await expect(staff.recordRequest).toHaveCount(0);
@@ -637,7 +632,7 @@ test.describe('E2E-43-06 wrong actors and wrong statuses see no controls', () =>
         });
 
         await test.step('M on a Delivered Order: neither Cancel order nor a request control', async () => {
-          await openDetail(m.page, delivered);
+          await openRequestDetail(m.page, delivered);
           await expect(staff.statusChip('DELIVERED')).toBeVisible();
           await expect(cancel.cancelAction).toHaveCount(0);
           await expect(staff.recordRequest).toHaveCount(0);
@@ -645,7 +640,7 @@ test.describe('E2E-43-06 wrong actors and wrong statuses see no controls', () =>
         });
 
         await test.step('positive control: M records the request on the Out Order and Record return appears', async () => {
-          await openDetail(m.page, mOut);
+          await openRequestDetail(m.page, mOut);
           const note = syntheticRequestNote();
           const answer = await recordRequestInPage(m.page, 'CUSTOMER_REQUEST', note);
           await expectStaffDetailResponse(answer, storedOrderOf(mOut.trackingNumber), {

@@ -744,6 +744,8 @@ class CancellationRequestConcurrencyIT {
         assertThat(requests.written(id)).as("nothing written").isEqualTo(before);
         assertThat(review.version(id)).isEqualTo(version);
 
+        // Bounded retry while the pool reconnects through the proxy (the same loop as CancellationConcurrencyIT's
+        // recovery row): the only wait on a condition outside this test's control, so no latch can drive it.
         long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
         HttpResponse<String> recovered;
         do {

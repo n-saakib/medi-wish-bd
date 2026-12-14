@@ -365,9 +365,10 @@ final class CancellationRequestTestApi {
 
     /**
      * C17 {@code tableFingerprint}: products, categories, discounts and the catalog version, every order line, both
-     * revision tables, {@code cod_collections}, {@code refund_requests} (when present) and the outbox rows per Order and
-     * type (a count, because delivery workers move row state). Equal values across a request or note mean none of these
-     * changed.
+     * revision tables, {@code cod_collections}, {@code refund_requests} (Ticket 35, always present) and the outbox rows per
+     * Order and type (a count, because delivery workers move row state). Equal values across a request or note mean none
+     * of these changed. The read is whole-table, so take both readings with no other actor writing: safe only because
+     * the ITs of a class run sequentially on a per-run schema (never around a concurrent test's writes).
      */
     List<String> tableFingerprint() throws SQLException {
         var database = api.database();

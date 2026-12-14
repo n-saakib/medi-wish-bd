@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext } from '@playwright/test';
 import { holdNext, loseFirstResponse, recordPage, storedText } from './accountRecoverySupport';
 import { apiStaff } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
@@ -9,17 +9,18 @@ import {
   addNoteInPage, cancelRequestRows, countNoteCalls, countRequestCalls, deliveryRequestCopy, expectRequestLine,
   isCancelRequestRequest, isCoordinationNoteRequest, r1Fingerprint, recordRequestInPage, requestCardUi, requestCopy,
   requestedOrder, requestKeysIn, requestUi, syntheticCoordinationNote, syntheticRequestNote, type CancellationReason,
+  openRequestDetail,
 } from './cancellationRequestSupport';
 import { syntheticRecipient } from './checkoutSupport';
 import { expectOutcomeResponse, outcomeApi, outOrder } from './deliveryOutcomeSupport';
 import { deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { expectTrackedOrder, guestTrackingRoutes, trackOrder } from './guestTrackingSupport';
-import { guestReviewOrder, plainOrder, seedReviewProducts, type FixtureOrder } from './manualReviewSupport';
+import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { holdsAny } from './orderHistorySupport';
 import { encodedForms } from './profileSupport';
 import {
-  expectStaffDetailResponse, expectStaleAnswer, orderVersion, staffDetailResponseWhere, staffOrderRoutes, staffOrdersApi,
-  statusEvents, storedOrderOf, type StaffOrderDetail,
+  expectStaffDetailResponse, expectStaleAnswer, orderVersion, staffDetailResponseWhere, staffOrdersApi,
+  statusEvents, storedOrderOf,
 } from './staffOrdersSupport';
 import { completeLogLines, hasStatusLog, injection, watchForInjection } from './storefrontSupport';
 import { registerThroughApi } from './support';
@@ -53,18 +54,6 @@ function recordOrderCaching(contexts: BrowserContext[]): { path: string; cacheCo
 }
 
 type OpenRequest = { reason: CancellationReason; note: string; notes: string[] };
-
-/**
- * Opens (or reloads) the staff detail of `order` once the network is idle, with its answer awaited around the
- * navigation and checked against the database, including the open request when `request` is given.
- */
-async function openDetail(page: Page, order: FixtureOrder, request?: OpenRequest): Promise<StaffOrderDetail> {
-  await page.waitForLoadState('networkidle');
-  const answered = staffDetailResponseWhere(page);
-  await page.goto(staffOrderRoutes.detailPage(order.orderId));
-  return expectStaffDetailResponse(await answered, storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber), ...(request ? { cancellationRequest: request } : {}) });
-}
 
 test.describe('E2E-43-12 DeliveryPerson card races with staff', () => {
   test('E2E-43-12 a stale Delivered press is refused and refreshes the card; Delivered then wins; a Returned P2 leaves the list',
@@ -161,7 +150,7 @@ test.describe('E2E-43-13 double submit and lost answers', () => {
         await test.step('(a) a held save: Save request is disabled, a double press sends one request, one request row', async () => {
           const recorded = recordPage(m.page);
           const before = orderVersion(p.trackingNumber);
-          await openDetail(m.page, p);
+          await openRequestDetail(m.page, p);
           await ui.recordRequest.click();
           await expect(ui.requestHeading).toBeVisible();
           await ui.reason('CUSTOMER_REQUEST').check();
@@ -187,7 +176,7 @@ test.describe('E2E-43-13 double submit and lost answers', () => {
           const note = syntheticRequestNote();
           const before = orderVersion(s.trackingNumber);
           const fingerprint = r1Fingerprint(s.trackingNumber);
-          await openDetail(m.page, s);
+          await openRequestDetail(m.page, s);
           const answers = await loseFirstResponse(m.page, isCancelRequestRequest);
           const reread = staffDetailResponseWhere(m.page);
           await ui.recordRequest.click();
@@ -214,7 +203,7 @@ test.describe('E2E-43-13 double submit and lost answers', () => {
           const before = orderVersion(noteOrder.trackingNumber);
           const fingerprint = r1Fingerprint(noteOrder.trackingNumber);
           const open: OpenRequest = { reason: noteOrder.reason, note: noteOrder.note, notes: [] };
-          await openDetail(m.page, noteOrder, open);
+          await openRequestDetail(m.page, noteOrder, open);
           const answers = await loseFirstResponse(m.page, isCoordinationNoteRequest);
           const reread = staffDetailResponseWhere(m.page);
           await ui.addNote.click();
@@ -273,7 +262,7 @@ test.describe('E2E-43-14 the notes and private data stay private', () => {
         await test.step('M records a request and a coordination note on K\'s and G\'s Orders; the notes show as literal text', async () => {
           for (const order of [p, g]) {
             const fingerprint = r1Fingerprint(order.trackingNumber);
-            await openDetail(m.page, order);
+            await openRequestDetail(m.page, order);
             const answer = await recordRequestInPage(m.page, 'CUSTOMER_REQUEST', requestNote);
             requestId = answer.headers()['x-request-id'] ?? requestId;
             expect(answer.headers()['cache-control'], 'the request answer is no-store').toBe('no-store');
@@ -288,11 +277,13 @@ test.describe('E2E-43-14 the notes and private data stay private', () => {
               cancellationRequest: { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [coordinationNote] } });
             await expect(ui.noteAdded).toBeVisible();
             expect(r1Fingerprint(order.trackingNumber), 'the request and the note changed nothing else').toEqual(fingerprint);
-            await openDetail(m.page, order,
+            await openRequestDetail(m.page, order,
               { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [coordinationNote] });
             await expect(ui.card).toContainText(requestNote);
             await expect(ui.card).toContainText(coordinationNote);
-            await expect(ui.card.locator('svg, img, script'), 'the markup is text, not elements').toHaveCount(0);
+            await expect(ui.cardText(requestNote).locator('svg, img, script'), 'the request note is text, not elements')
+              .toHaveCount(0);
+            await expect(ui.notes.locator('svg, img, script'), 'the coordination notes are text, not elements').toHaveCount(0);
             titles.push(await m.page.title());
             stored.push(await storedText(m.page));
           }

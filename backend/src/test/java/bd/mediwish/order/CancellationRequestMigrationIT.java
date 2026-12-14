@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 43 IT-43-08 (K13): changeset {@code 043-cancellation-requests} on an empty schema, applied once by id, with a
- * no-op rerun; as an upgrade from the changeset that precedes it (found by id, {@code 039-order-revisions} today) over
+ * no-op rerun; as an upgrade from the changeset that precedes it (found by id in the changelog) over
  * Orders in every status, Failed Orders with notes, Ticket 38 cancellations, Ticket 39 revisions, Ticket 42
  * collections, Ticket 35 refund requests and outbox rows: every row unchanged and no request or note row. Every new or
  * widened constraint is probed by name with an accepted and a refused row (the DDL is the implementation plan's
@@ -37,11 +37,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("IT-43-08 cancellation request migration")
 class CancellationRequestMigrationIT {
     private static final String CHANGESET = "043-cancellation-requests";
-    /**
-     * The changeset directly before 043 in the changelog, found by id. Ticket 36's {@code 036-refund-records} is not on
-     * this branch; when it is merged ahead of 043 its id joins this list (the changelog order decides, not this test).
-     */
-    private static final List<String> PREVIOUS = List.of("039-order-revisions");
     private static final String VERIFIER = "'$argon2id$v=19$m=19456,t=2,p=1$synthetic$synthetic'";
     private static final List<String> STATUSES = List.of("PLACED", "CONFIRMED", "READY_FOR_DELIVERY",
             "OUT_FOR_DELIVERY", "FAILED_DELIVERY", "DELIVERED", "RETURNED", "CANCELLED");
@@ -94,9 +89,9 @@ class CancellationRequestMigrationIT {
     @DisplayName("IT-43-08 an upgrade keeps every row and writes no request or note")
     void upgradeKeepsEveryRowAndWritesNoRequestOrNote() throws Exception {
         try (var db = TestDatabase.create()) {
-            migrate(db, true);
+            String previous = migrate(db, true);   // the changeset before 043, whichever the changelog order puts there
             assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
-                    .as("the last applied changeset is the one before 043").isIn(PREVIOUS);
+                    .as("the last applied changeset is the one before 043").isEqualTo(previous);
             assertThat(db.single("SELECT count(*) FROM information_schema.tables WHERE table_schema = ? "
                     + "AND table_name IN ('cancellation_requests', 'cancellation_request_notes')", Long.class,
                     db.schema())).isZero();
@@ -205,8 +200,8 @@ class CancellationRequestMigrationIT {
             assertThatThrownBy(() -> insertRequest(db, third, Map.of("note", "'" + "n".repeat(501) + "'")))
                     .as("note over 500 characters").isInstanceOf(SQLException.class)
                     .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo("22001"));
-            failure(() -> insertRequest(db, "'" + UUID.randomUUID() + "'", Map.of()), "23503",
-                    "cancellation_requests_order_id_fkey");
+            failureOn(db, () -> insertRequest(db, "'" + UUID.randomUUID() + "'", Map.of()), "23503",
+                    "cancellation_requests", 'f');                                       // the Order foreign key
             failure(() -> insertRequest(db, third, Map.of("reason", "NULL")), "23502", "reason");
             assertThat(db.single("SELECT count(*) FROM cancellation_requests", Long.class))
                     .as("every refused probe wrote nothing").isEqualTo(3);
@@ -241,10 +236,10 @@ class CancellationRequestMigrationIT {
             String id = "'" + UUID.randomUUID() + "'";
             insertRequest(db, noRequest, Map.of("id", id));
             String keyed = dispatched(db, person, "OUT_FOR_DELIVERY");                   // one fault: the repeated id
-            failure(() -> insertRequest(db, keyed, Map.of("id", id)), "23505", "cancellation_requests_pkey");
+            failureOn(db, () -> insertRequest(db, keyed, Map.of("id", id)), "23505", "cancellation_requests", 'p');
             insertNote(db, noRequest, Map.of("id", id, "order_version", "5"));
-            failure(() -> insertNote(db, noRequest, Map.of("id", id, "order_version", "6")), "23505",
-                    "cancellation_request_notes_pkey");
+            failureOn(db, () -> insertNote(db, noRequest, Map.of("id", id, "order_version", "6")), "23505",
+                    "cancellation_request_notes", 'p');
 
             // Both actor foreign keys keep the record when the User is deleted.
             String actorOrder = dispatched(db, person, "OUT_FOR_DELIVERY");
@@ -469,6 +464,28 @@ class CancellationRequestMigrationIT {
         });
     }
 
+    /**
+     * Like {@link #failure} for a constraint the plan leaves unnamed (PostgreSQL's default name is an implementation
+     * detail): the SQLSTATE must match and the violated constraint, looked up in {@code pg_constraint}, must be of
+     * {@code type} ({@code p} primary key, {@code f} foreign key) on {@code table}.
+     */
+    private static void failureOn(TestDatabase db, Statement statement, String state, String table, char type)
+            throws SQLException {
+        SQLException refused = null;
+        try {
+            statement.run();
+        } catch (SQLException e) {
+            refused = e;
+        }
+        assertThat((Object) refused).as("%s %s probe is refused", table, type).isNotNull();
+        assertThat(refused.getSQLState()).isEqualTo(state);
+        var named = java.util.regex.Pattern.compile("constraint \"([^\"]+)\"").matcher(refused.getMessage());
+        assertThat(named.find()).as("the refusal names its constraint").isTrue();
+        assertThat(db.single("SELECT contype::text FROM pg_constraint WHERE conname = ? AND conrelid = ?::regclass",
+                String.class, named.group(1), db.schema() + "." + table))
+                .as("constraint %s belongs to %s", named.group(1), table).isEqualTo(String.valueOf(type));
+    }
+
     private static String tracking() {
         String alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
         var symbols = new StringBuilder("'MW-");
@@ -487,8 +504,12 @@ class CancellationRequestMigrationIT {
         return id;
     }
 
-    /** {@code beforeChangeset} stops just before 043 by its own id; the changeset before it is one of PREVIOUS. */
-    private static void migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
+    /**
+     * {@code beforeChangeset} stops just before 043 by its own id and returns the id of the changeset before it (found
+     * in the changelog, so a changeset another ticket merges ahead of 043, such as {@code 036-refund-records}, needs no
+     * edit here); otherwise the whole changelog is applied and {@code null} is returned.
+     */
+    private static String migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
             var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
             target.setDefaultSchemaName(db.schema());
@@ -499,9 +520,11 @@ class CancellationRequestMigrationIT {
                     int index = 0;
                     while (index < changes.size() && !changes.get(index).getId().equals(CHANGESET)) index++;
                     assertThat(index).as("changeset %s exists", CHANGESET).isLessThan(changes.size());
-                    assertThat(changes.get(index - 1).getId()).as("the changeset before 043").isIn(PREVIOUS);
                     migrations.update(index, new Contexts(), new LabelExpression());
-                } else migrations.update(new Contexts(), new LabelExpression());
+                    return changes.get(index - 1).getId();
+                }
+                migrations.update(new Contexts(), new LabelExpression());
+                return null;
             }
         }
     }

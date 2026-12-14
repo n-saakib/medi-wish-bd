@@ -14,8 +14,8 @@ import { notificationRowCounts } from './notificationStatus';
 import { refundRows } from './refundSupport';
 import { exactly, revisionRows } from './revisionSupport';
 import {
-  acceptedSnapshot, checkedTrackingNumber, expectStaffDetailResponse, orderIdSql, orderVersion, queueUi, statusEvents,
-  storedOrderOf, type CancellationReason, type DetailExpectation, type StaffOrderDetail,
+  acceptedSnapshot, checkedTrackingNumber, expectStaffDetailResponse, openStaffDetail, orderIdSql, orderVersion, queueUi,
+  statusEvents, storedOrderOf, type CancellationReason, type DetailExpectation, type StaffOrderDetail,
 } from './staffOrdersSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
@@ -349,8 +349,24 @@ export function expectFixtureShape(body: unknown, name: Exclude<keyof Cancellati
   expect(shapeDifferences(body, cancellationFixture()[name]), `the answer has the shape of the ${name} example`).toEqual([]);
 }
 
-/** Keys the customer, guest and delivery answers never hold for a request (D9, D11): checked at any depth. */
-export const forbiddenRequestKeys = ['cancellationRequest', 'reason', 'notes', 'actor', 'requestId'];
+/**
+ * Opens (or reloads) the staff detail of `order` once the network is idle (never a bare `goto`), through
+ * `openStaffDetail`: the answer is awaited around the navigation and checked against the database, including the open
+ * Cancellation Request when `cancellationRequest` is given. The one helper every Ticket 43 spec uses.
+ */
+export async function openRequestDetail(page: Page, order: { orderId: string; trackingNumber: string },
+  cancellationRequest?: DetailExpectation['cancellationRequest']): Promise<StaffOrderDetail> {
+  await page.waitForLoadState('networkidle');
+  return openStaffDetail(page, order.orderId, storedOrderOf(order.trackingNumber),
+    { version: orderVersion(order.trackingNumber), ...(cancellationRequest ? { cancellationRequest } : {}) });
+}
+
+/**
+ * Keys the customer, guest and delivery answers never hold for a request (D9, D11): checked at any depth. `requestId` is
+ * left out because every bounded error body carries it (`{code, message, requestId}`); `note` is left out because a
+ * delivery `previousAttempt.note` is legitimate (the value scans cover notes).
+ */
+export const forbiddenRequestKeys = ['cancellationRequest', 'reason', 'notes', 'actor', 'outcome'];
 
 /** The forbidden request keys at any depth of the JSON `text`; `[]` for non-JSON. Pure. */
 export function requestKeysIn(text: string): string[] {

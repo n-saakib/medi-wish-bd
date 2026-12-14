@@ -215,8 +215,10 @@ class CancellationRequestPerformanceIT {
         var d1 = dispatch.deliveryPerson();
         var failed = requests.failedOrder(null, moderator, d1);
         var out = requests.outOrder(null, moderator, d1);
+        // Both answers are staff details of an Order with a request (one notes read each): only D7's read differs.
+        requests.requestedOrder(moderator, failed, CUSTOMER_REQUEST);
         requests.requestedOrder(moderator, out, CUSTOMER_REQUEST);
-        long fromFailed = statements("Returned from Failed", () -> outcomes.returned(moderator, failed.id(),
+        long fromFailed = statements("Returned from Failed with a request", () -> outcomes.returned(moderator, failed.id(),
                 review.version(failed.id())));
         long fromOut = statements("Returned from Out with a request", () -> outcomes.returned(moderator, out.id(),
                 review.version(out.id())));

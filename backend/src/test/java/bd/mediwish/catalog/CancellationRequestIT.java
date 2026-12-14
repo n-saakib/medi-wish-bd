@@ -185,6 +185,7 @@ class CancellationRequestIT {
             }
             assertThat(requests.cancelRequestRows(id).request()).as(status).isNull();
             assertThat(requests.requestTables()).as(status).isEqualTo(rows);
+            if (status.equals(READY)) cancels.staffCancelled(moderator, id);   // Ticket 38's staff cancel is the route
         }
         requests.requestedOrder(moderator, requests.outOrder(null, moderator, d1), CUSTOMER_REQUEST);   // control
     }
@@ -216,11 +217,15 @@ class CancellationRequestIT {
         var d1 = dispatch.deliveryPerson();
         var order = requests.outOrder(null, moderator, d1);
         long version = review.version(order.id());
-        for (long stale : new long[]{version - 1, version + 1}) {
+        var rows = requests.requestTables();
+        var fingerprint = requests.r1Fingerprint(order.id());
+        for (long stale : new long[]{version - 1, version + 1, 0}) {   // 0 is a valid number, not the current version
             requests.refusedRequest(moderator, order.id(), requestBody(stale, CUSTOMER_REQUEST,
                     syntheticRequestNote()), 409, STALE);
         }
         assertThat(requests.cancelRequestRows(order.id()).request()).isNull();
+        assertThat(requests.requestTables()).as("nothing written").isEqualTo(rows);
+        assertThat(requests.r1Fingerprint(order.id())).isEqualTo(fingerprint);
         requests.requestedOrder(moderator, order, CUSTOMER_REQUEST);
     }
 
@@ -466,6 +471,7 @@ class CancellationRequestIT {
         requests.requestedOrder(moderator, order, CUSTOMER_REQUEST);
         requests.noted(moderator2, id, "Called D1, already at the door");
         assertThat(review.version(id)).isEqualTo(v + 2);
+        assertThat(requests.r1Fingerprint(id)).as("R1 fingerprint unchanged until Delivered").isEqualTo(fingerprint);
 
         // D1's stale Delivered is refused; the reload shows the Order at v + 2 with the flag; the retry is accepted.
         assertError(outcomes.delivered(d1.session(), id, v), 409, STALE);
@@ -491,12 +497,14 @@ class CancellationRequestIT {
 
         // No obligation (release 1 is COD only): no refund_requests row, and nothing was collected.
         assertThat(refundRows(id)).isZero();
-        assertThat(CodCollectionTestApi.expectPayment(collections.detail(moderator, id)))
-                .containsEntry("state", "NOT_COLLECTED").containsEntry("collected", "0.00");
+        var payment = CodCollectionTestApi.expectPayment(collections.detail(moderator, id));
+        assertThat(payment).containsEntry("state", "NOT_COLLECTED").containsEntry("collected", "0.00");
+        var control = cancels.orderIn(DELIVERED, k, moderator, d1);                       // delivered without a request
+        assertThat(requests.requestCount(control.id())).isZero();
+        assertThat(payment).as("the payment block is that of an Order delivered without a request")
+                .isEqualTo(CodCollectionTestApi.expectPayment(collections.detail(moderator, control.id())));
         assertThat(accountDetail(checkout.detail(k, id))).containsEntry("status", DELIVERED);
         assertThat(collections.collectionRows(id)).isEmpty();
-        assertThat(fingerprint).as("the fingerprint moved only by the Delivered transition")
-                .isNotEqualTo(requests.r1Fingerprint(id));
 
         // Variant: D1 records a failed attempt on another requested Out Order; the request stays open.
         var other = requests.outOrder(k, moderator, d1);

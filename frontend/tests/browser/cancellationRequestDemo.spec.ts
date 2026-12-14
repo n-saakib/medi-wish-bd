@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
 import { apiStaff } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
 import { test } from './cartSupport';
@@ -9,6 +8,7 @@ import { expectCancelState } from './cancellationSupport';
 import {
   addNoteInPage, cancelRequestRows, cancellationRequestApi, r1Fingerprint, recordRequestInPage,
   requestCardUi, requestedOrder, requestUi, expectRequestLine, syntheticCoordinationNote, syntheticRequestNote,
+  openRequestDetail,
 } from './cancellationRequestSupport';
 import {
   collectedExpectation, collectionApi, deliveredAt, minuteFloor, recordBody,
@@ -39,21 +39,6 @@ function revision(): string {
   } catch {
     return 'unknown';
   }
-}
-
-/**
- * Opens an Order's staff detail the settled way (network idle, the answer awaited around the navigation) and checks the
- * answer against the database with the Cancellation Request the Order holds. `openDispatchDetail` cannot be used: it
- * expects no request.
- */
-async function openWithRequest(page: Page, order: { orderId: string; trackingNumber: string },
-  request: { reason: 'CUSTOMER_REQUEST' | 'STORE_CAUSED'; note: string; notes?: string[] }): Promise<void> {
-  await page.waitForLoadState('networkidle');
-  const answered = page.waitForResponse((response) => response.status() !== 401 && response.request().method() === 'GET'
-    && new URL(response.url()).pathname === `/api/staff/orders/${order.orderId}`, { timeout: 30_000 });
-  await page.goto(`/staff/orders/${order.orderId}`);
-  await expectStaffDetailResponse(await answered, storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber), cancellationRequest: request });
 }
 
 /**
@@ -137,7 +122,7 @@ test('E2E-43-30 the cancellation request demo runs end to end', { tag: ['@t43', 
       // 4: Delivered despite the request, then the cash collected (Ticket 42); the card names the outcome.
       const outcome = await card.deliver(a.trackingNumber);
       await expectOutcomeResponse(outcome.answer, { id: a.orderId, status: 'DELIVERED', version: orderVersion(a.trackingNumber) });
-      await openWithRequest(m.page, a, { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [coordination] });
+      await openRequestDetail(m.page, a, { reason: 'CUSTOMER_REQUEST', note: requestNote, notes: [coordination] });
       await expect(ui.outcomeLine('DELIVERED')).toBeVisible();
       const payable = storedOrderOf(a.trackingNumber).originalTotal;
       const collected = await collectionApi(mod.session).record(a.orderId, recordBody({ version: orderVersion(a.trackingNumber),
@@ -161,7 +146,7 @@ test('E2E-43-30 the cancellation request demo runs end to end', { tag: ['@t43', 
       expect(await reloadGuestTracking(gPage), 'the guest read after the request').toBe(200);
       await expectGuestView(gPage, 'OUT_FOR_DELIVERY', [guestNote]);
       await expectRequestLine(gPage, true);
-      await openWithRequest(m.page, g, { reason: 'CUSTOMER_REQUEST', note: guestNote, notes: [] });
+      await openRequestDetail(m.page, g, { reason: 'CUSTOMER_REQUEST', note: guestNote, notes: [] });
       await expectStaffDetailResponse(await returnInPage(m.page), storedOrderOf(g.trackingNumber), { id: g.orderId,
         version: orderVersion(g.trackingNumber), cancellationRequest: { reason: 'CUSTOMER_REQUEST', note: guestNote, notes: [] } });
       await expect(ui.outcomeLine('RETURNED')).toBeVisible();

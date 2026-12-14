@@ -7,14 +7,15 @@ import { openCustomerOrder } from './cancellationSupport';
 import {
   cancelRequestResponseWhere, coordinationNoteResponseWhere, countNoteCalls, countRequestCalls, expectRequestLine, notedOrder,
   requestCardUi, requestCopy, requestedOrder, requestUi, syntheticCoordinationNote, syntheticRequestNote,
+  openRequestDetail,
 } from './cancellationRequestSupport';
 import { isReturnedRequest, outOrder, returnedResponseWhere } from './deliveryOutcomeSupport';
 import { deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { guestTrackingRoutes, trackOrder } from './guestTrackingSupport';
-import { guestReviewOrder, plainOrder, seedReviewProducts, type FixtureOrder } from './manualReviewSupport';
+import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { accentColour } from './profileSupport';
 import {
-  expectStaffDetailResponse, orderVersion, staffDetailResponseWhere, staffOrderRoutes, storedOrderOf,
+  expectStaffDetailResponse, orderVersion, storedOrderOf,
 } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
 import { apiUrl, frontendUrl } from './testApi';
@@ -68,17 +69,6 @@ function radioTarget(radio: Locator): Locator {
   return radio.locator('xpath=(ancestor::label[1] | self::*)[1]');
 }
 
-type OpenRequest = { reason: 'CUSTOMER_REQUEST' | 'STORE_CAUSED'; note: string; notes: string[] };
-
-/** Opens (or reloads) the staff detail of `order` once the network is idle, its answer checked, the request included. */
-async function openDetail(page: Page, order: FixtureOrder, request?: OpenRequest): Promise<void> {
-  await page.waitForLoadState('networkidle');
-  const answered = staffDetailResponseWhere(page);
-  await page.goto(staffOrderRoutes.detailPage(order.orderId));
-  await expectStaffDetailResponse(await answered, storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber), ...(request ? { cancellationRequest: request } : {}) });
-}
-
 test.describe('E2E-43-21 keyboard, labels and layouts', () => {
   test('E2E-43-21 the request, the note and the return work by keyboard with labels, announced results, 44 px targets and no overflow',
     { tag: ['@t43', '@t43-T7', '@a11y', '@compat'] }, async ({ page, browser, actors, api, playwright }) => {
@@ -111,7 +101,7 @@ test.describe('E2E-43-21 keyboard, labels and layouts', () => {
           await m.page.setViewportSize({ width: 375, height: 812 });
           accent = await accentColour(m.page);
           expect(accent, 'the accent colour is read from the site').not.toBe('rgb(0, 0, 0)');
-          await openDetail(m.page, dialogOrder);
+          await openRequestDetail(m.page, dialogOrder);
           await ui.recordRequest.click();
           await expect(ui.requestHeading).toBeVisible();
           await expect(ui.reasonGroup, 'the radio group is named by its legend').toBeVisible();
@@ -128,7 +118,7 @@ test.describe('E2E-43-21 keyboard, labels and layouts', () => {
         });
 
         await test.step('375 px: the staff detail with the card and a note has no overflow; the status and the open hint are text', async () => {
-          await openDetail(m.page, cardOrder, { reason: cardOrder.reason, note: cardOrder.note, notes: cardOrder.notes });
+          await openRequestDetail(m.page, cardOrder, { reason: cardOrder.reason, note: cardOrder.note, notes: cardOrder.notes });
           await expect(ui.cardHeading).toBeVisible();
           await expect(ui.statusChip('OUT_FOR_DELIVERY'), 'the status is text').toBeVisible();
           await expect(ui.openHint, 'the open state is text').toBeVisible();
@@ -139,7 +129,7 @@ test.describe('E2E-43-21 keyboard, labels and layouts', () => {
 
         await test.step('1280 px keyboard: Record cancellation request opens a labelled, trapped dialog; Escape and Back return focus and send nothing', async () => {
           await m.page.setViewportSize({ width: 1280, height: 900 });
-          await openDetail(m.page, p);
+          await openRequestDetail(m.page, p);
           await expectNoOverflow(m.page, 'the staff detail');
           await tabTo(m.page, ui.recordRequest);
           expect(await outlineColour(ui.recordRequest), 'amber focus ring on Record cancellation request').toBe(accent);
@@ -277,7 +267,7 @@ test.describe('E2E-43-21 keyboard, labels and layouts', () => {
         });
 
         await test.step('1280 px: the staff detail with the card and a note has no overflow', async () => {
-          await openDetail(m.page, cardOrder, { reason: cardOrder.reason, note: cardOrder.note, notes: cardOrder.notes });
+          await openRequestDetail(m.page, cardOrder, { reason: cardOrder.reason, note: cardOrder.note, notes: cardOrder.notes });
           await expect(ui.cardHeading).toBeVisible();
           await expect(ui.notes).toHaveCount(1);
           await ui.open(ui.history);
