@@ -17,7 +17,7 @@ import { frontendUrl } from './testApi';
 
 /**
  * Ticket 39 T7 accessibility and layout (E2E-39-21): the revision by keyboard only (a dialog that traps focus, one
- * labelled number input per line, a labelled note, linked errors, the new total in a polite live region, the outcome
+ * labelled numeric text input per line, a labelled note, linked errors, the new total in a polite live region, the outcome
  * announced, Escape and the close buttons returning focus to **Reduce or remove** and sending nothing); the Current and
  * Original tabs with arrow keys; removed lines conveyed by text and a strike, not colour; 44 px targets; the amber focus
  * ring; no horizontal overflow at 375 px (customer Order with a removed line, guest view, staff dialog) and at 1280 px
@@ -86,7 +86,7 @@ test.describe('E2E-39-21 keyboard, labels and layouts', () => {
           await openDispatchDetail(m.page, dialogOrder);
           await ui.reduceAction.click();
           await expect(ui.reviseHeading).toBeVisible();
-          await expect(ui.input(products.pack.name), 'a labelled number input per line').toBeVisible();
+          await expect(ui.input(products.pack.name), 'a labelled numeric text input per line').toBeVisible();
           await expect(ui.input(products.plain.name)).toBeVisible();
           await expectTargets([ui.keep, ui.close, ui.input(products.pack.name), ui.input(products.plain.name)]);
           await expectNoOverflow(m.page, 'the staff dialog at 375 px');

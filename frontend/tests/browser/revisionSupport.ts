@@ -527,7 +527,7 @@ function anyNotice(scope: Locator): Locator {
 
 /**
  * The staff detail's revision parts (plan 10.1), extending `staffDetailUi`: the **Reduce or remove** button, the
- * dialog "Reduce or remove products" with one number input per line still above 0, the agreement note and its counter,
+ * dialog "Reduce or remove products" with one numeric text input per line still above 0, the agreement note and its counter,
  * the polite new-total panel and its "review needed again" line, the save and dismiss controls, and the notices.
  */
 export function reviseUi(page: Page) {

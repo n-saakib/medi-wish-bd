@@ -80,8 +80,11 @@ export function ReviseOrderAction({ order, username, onStart, onOutcome }: Props
   </>;
 }
 
-/** A typed quantity as a whole number, or NaN for anything the server would refuse. */
-const typedQuantity = (text: string) => (/^[0-9]{1,2}$/.test(text) ? Number(text) : Number.NaN);
+/** A typed quantity (surrounding spaces ignored, as in the cart) as a whole number, or NaN for anything the server would refuse. */
+const typedQuantity = (text: string) => {
+  const trimmed = text.trim();
+  return /^[0-9]{1,2}$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+};
 
 /**
  * The revision dialog: one numeric text input per line that still has units (0 to the current quantity, default the current

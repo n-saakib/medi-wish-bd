@@ -111,7 +111,7 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     expect([...open.querySelectorAll('input')].map((input) => [input.type, input.inputMode, input.value]))
       .toEqual([['text', 'numeric', '2'], ['text', 'numeric', '1']]);
     expect(document.activeElement).toBe(quantity(view, 'Napa Extra 500'));
-    // No add or replace control: the number inputs, the note and three buttons only.
+    // No add or replace control: the quantity inputs, the note and three buttons only.
     expect([...open.querySelectorAll('button')].map((candidate) => candidate.getAttribute('aria-label') ?? candidate.textContent))
       .toEqual(['Close', 'Keep order', 'Save revision v2']);
     expect(open.querySelectorAll('input:not([inputmode="numeric"]), select, a')).toHaveLength(0);
@@ -154,7 +154,7 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
     expect(save(view).disabled).toBe(true);
   });
 
-  it.each([['3 on 2', '3'], ['a fraction', '2.5'], ['a negative', '-1'], ['empty', '']])(
+  it.each([['3 on 2', '3'], ['a fraction', '2.5'], ['a negative', '-1'], ['letters', '1a'], ['empty', '']])(
     'marks %s invalid and links the message', async (_, value) => {
       const { view } = await mount(() => Response.json(order), () => Response.json({}));
       await click(action(view));
@@ -182,7 +182,7 @@ describe('Reduce or remove (Ticket 39 U-F2)', () => {
   it('sends { version, changes, note } with only the lowered lines, then shows Order revised and the new contents', async () => {
     const { view, requests } = await mount(() => Response.json(order), () => Response.json(revisedBy(adminUser.username)));
     await click(action(view));
-    await type(quantity(view, 'Napa Extra 500'), '1');
+    await type(quantity(view, 'Napa Extra 500'), ' 1 ');
     await type(noteField(view), `  ${note}  `);
     await click(save(view));
     expect(revises(requests)).toEqual([{ path: revisePath, method: 'POST',
