@@ -1,0 +1,549 @@
+package bd.mediwish.catalog;
+
+import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
+
+import static bd.mediwish.catalog.DiscountTestApi.items;
+import static bd.mediwish.catalog.DiscountTestApi.object;
+import static bd.mediwish.testsupport.ApiAssertions.json;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Ticket 46 IT helper (T1): the closure routes, the synthetic Customer with a known password and a refresh token, the
+ * closing fixture of the e2e plan section 5, the R1 fingerprint, and a {@code users}-row gate for the race rows. It
+ * reaches the production code only over HTTP and SQL (the only new production type the Ticket 46 tests name is
+ * {@code OpenOrderWork}, in {@code AccountClosureIT}; {@code AccountClosureConcurrencyIT} also calls the public
+ * {@code ProfileService} and {@code AddressBookService}). Sign-in, refresh, recovery, profile and address calls are raw
+ * HTTP because {@code AuthApi} is package-private to {@code bd.mediwish.auth}. Pure parts are asserted by
+ * {@code AccountClosureTestApiTest}; everything that needs the database is asserted by the ITs that use it.
+ */
+final class AccountClosureTestApi {
+    static final String CLOSURE = "/api/user/me/closure";
+    static final String ACTIVE = "ACTIVE";
+    static final String CLOSING = "CLOSURE_REQUESTED";
+    static final List<String> VIEW_KEYS = List.of("state", "requestedAt", "openItems");
+    static final int MAX_PASSWORD = 128;
+    static final String ORIGIN = "http://127.0.0.1:3000";
+    private static final Pattern REFRESH_COOKIE = Pattern.compile("MW_REFRESH=([A-Za-z0-9_-]+);");
+    private static final String JSON_TYPE = "application/json";
+
+    final DiscountTestApi api;
+    final CheckoutApi checkout;
+    final AccountCartApi carts;
+    final ManualReviewTestApi review;
+    final DispatchTestApi dispatch;
+    final DeliveryOutcomeTestApi outcomes;
+    final CancellationTestApi cancels;
+    final CodCollectionTestApi collections;
+    final RefundTestApi refunds;
+    final CancellationRequestTestApi requests;
+    final CatalogTestApi.Actor moderator;
+    final DispatchTestApi.Person d1;
+
+    AccountClosureTestApi(CheckoutApi checkout) throws Exception {
+        this.checkout = checkout;
+        this.api = checkout.api();
+        this.carts = new AccountCartApi(api);
+        this.review = new ManualReviewTestApi(checkout);
+        this.dispatch = new DispatchTestApi(review);
+        this.outcomes = new DeliveryOutcomeTestApi(dispatch);
+        this.cancels = new CancellationTestApi(outcomes);
+        this.collections = new CodCollectionTestApi(outcomes);
+        this.refunds = new RefundTestApi(collections, outcomes);
+        this.requests = new CancellationRequestTestApi(cancels);
+        this.moderator = api.actor("MODERATOR");
+        this.d1 = dispatch.deliveryPerson();
+    }
+
+    // ---- Pure parts ----
+
+    static Map<String, Object> body(Object currentPassword) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("currentPassword", currentPassword);
+        return body;
+    }
+
+    /** A password of exactly {@code length} characters that no account has. */
+    static String password(int length) { return "p".repeat(length); }
+
+    /** The stored column's precision: PostgreSQL keeps microseconds. */
+    static Instant micros(Instant instant) { return instant.truncatedTo(ChronoUnit.MICROS); }
+
+    /**
+     * The request time exactly as the view carries it, parsed and never truncated here: a production answer that keeps
+     * nanoseconds must not compare equal to the stored microseconds.
+     */
+    static Instant requestedAt(Map<String, Object> view) {
+        return view.get("requestedAt") == null ? null : Instant.parse((String) view.get("requestedAt"));
+    }
+
+    /** The raw {@code requestedAt} text of a view (null while there is no time), for byte-for-byte E1 to E2 checks. */
+    static String rawRequestedAt(Map<String, Object> view) { return (String) view.get("requestedAt"); }
+
+    /** A raw request time already has microsecond precision: parsing and truncating it changes nothing. */
+    static void assertMicrosecondPrecision(String raw) {
+        var parsed = Instant.parse(raw);
+        assertThat(parsed).as("requestedAt %s is truncated to microseconds", raw).isEqualTo(micros(parsed));
+    }
+
+    /** A {@code 200} closure view: exactly the three keys, a known state and a non-negative integer count. */
+    static Map<String, Object> view(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("closure view status").isEqualTo(200);
+        assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
+        assertThat(response.headers().allValues("X-Request-ID")).hasSize(1);
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var body = json(response);
+        assertThat(body.keySet()).containsExactlyInAnyOrderElementsOf(VIEW_KEYS);
+        assertThat(body.get("state")).isIn(ACTIVE, CLOSING);
+        assertThat(body.get("openItems")).isInstanceOf(Integer.class);
+        assertThat((Integer) body.get("openItems")).isNotNegative();
+        if (ACTIVE.equals(body.get("state"))) assertThat(body.get("requestedAt")).isNull();
+        else if (body.get("requestedAt") != null) assertMicrosecondPrecision((String) body.get("requestedAt"));
+        return body;
+    }
+
+    static Map<String, Object> view(HttpResponse<String> response, String state, int openItems) {
+        var view = view(response);
+        assertThat(view).containsEntry("state", state).containsEntry("openItems", openItems);
+        return view;
+    }
+
+    // ---- Sessions ----
+
+    /** A signed-in User: the account (with its password), the access token and the refresh token of the session. */
+    record Session(AccountCartApi.Account account, CatalogTestApi.Actor actor, String refreshToken) {
+        UUID id() { return account.userId(); }
+        String username() { return account.username(); }
+        String password() { return account.password(); }
+    }
+
+    /** A fresh Customer with a chosen mobile, signed in once. */
+    Session customer(String mobile) throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        return signIn(carts.register("CUSTOMER", mobile, "closure." + suffix + "@example.test"));
+    }
+
+    Session customer() throws Exception { return customer(newMobile()); }
+
+    /** A staff member ({@code ADMIN}, {@code MODERATOR} or {@code DELIVERY_PERSON}) with a known password, signed in once. */
+    Session staff(String role) throws Exception { return signIn(carts.register(role)); }
+
+    static String newMobile() { return "019" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000)); }
+
+    /** A new session: raw login, capturing the refresh cookie as {@code AuthApi} cannot be used from this package. */
+    Session signIn(AccountCartApi.Account account) throws Exception {
+        var login = api.application().send("POST", "/api/auth/login", Map.of("Content-Type", JSON_TYPE),
+                PublicCartQuoteIT.encode(Map.of("identifier", account.username(), "password", account.password())));
+        return session(account, login);
+    }
+
+    private Session session(AccountCartApi.Account account, HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("sign-in or refresh status").isEqualTo(200);
+        var body = json(response);
+        String role = (String) object(body.get("user")).get("role");
+        String refresh = null;
+        for (String cookie : response.headers().allValues("Set-Cookie")) {
+            var matcher = REFRESH_COOKIE.matcher(cookie);
+            if (matcher.find()) refresh = matcher.group(1);
+        }
+        assertThat(refresh).as("refresh cookie").isNotNull();
+        return new Session(account, new CatalogTestApi.Actor(account.userId(), account.username(),
+                (String) body.get("accessToken"), role), refresh);
+    }
+
+    private Map<String, String> refreshHeaders(String refreshToken) throws Exception {
+        String csrf = checkout.csrf();
+        var headers = new HashMap<String, String>();
+        headers.put("Cookie", "MW_REFRESH=" + refreshToken + "; XSRF-TOKEN=" + csrf);
+        headers.put("X-XSRF-TOKEN", csrf);
+        headers.put("Origin", ORIGIN);
+        return headers;
+    }
+
+    HttpResponse<String> refresh(Session session) throws Exception {
+        return api.application().send("POST", "/api/auth/refresh", refreshHeaders(session.refreshToken()), null);
+    }
+
+    /** The refreshed session (a new access token and a rotated refresh token). */
+    Session refreshed(Session session) throws Exception { return session(session.account(), refresh(session)); }
+
+    HttpResponse<String> logout(Session session) throws Exception {
+        return api.application().send("POST", "/api/auth/logout", refreshHeaders(session.refreshToken()), null);
+    }
+
+    // ---- The closure routes ----
+
+    /** {@code POST /api/user/me/closure} with {@code {"currentPassword": password}}; no Bearer when {@code actor} is null. */
+    HttpResponse<String> request(CatalogTestApi.Actor actor, String password) throws Exception {
+        return api.send("POST", CLOSURE, actor, body(password));
+    }
+
+    /** The request with a body as given (a Map, or a String sent byte for byte as JSON). */
+    HttpResponse<String> send(CatalogTestApi.Actor actor, Object body) throws Exception {
+        return api.send("POST", CLOSURE, actor, body);
+    }
+
+    /** The request with an explicit media type (none when null) and raw body. */
+    HttpResponse<String> raw(CatalogTestApi.Actor actor, String contentType, String body) throws Exception {
+        var headers = new HashMap<String, String>();
+        if (actor != null) headers.put("Authorization", "Bearer " + actor.token());
+        if (contentType != null) headers.put("Content-Type", contentType);
+        return api.application().send("POST", CLOSURE, headers, body);
+    }
+
+    HttpResponse<String> progress(CatalogTestApi.Actor actor) throws Exception {
+        return api.send("GET", CLOSURE, actor, null);
+    }
+
+    /** The accepted request: asserts {@code 200} and the view, returns it. */
+    Map<String, Object> requested(Session session) throws Exception {
+        var shown = view(request(session.actor(), session.password()));
+        assertThat(shown).containsEntry("state", CLOSING);
+        assertThat(shown.get("requestedAt")).isNotNull();
+        return shown;
+    }
+
+    // ---- SQL ----
+
+    record ClosureState(String accountState, Instant closureRequestedAt) {}
+
+    ClosureState closureState(UUID userId) throws SQLException {
+        return api.database().query("SELECT account_state, closure_requested_at FROM users WHERE id = ?", row -> {
+            var at = row.getObject(2, OffsetDateTime.class);
+            return new ClosureState(row.getString(1), at == null ? null : at.toInstant());
+        }, userId).getFirst();
+    }
+
+    /** The stored request time exactly as PostgreSQL keeps it (microseconds, read back untruncated), or null. */
+    Instant storedRequestTime(UUID userId) throws SQLException { return closureState(userId).closureRequestedAt(); }
+
+    /** Test-only: the closing state set by SQL, with no request time (the Ticket 11 to 36 route precedent). */
+    void closeBySql(UUID userId) throws SQLException {
+        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?", userId))
+                .isOne();
+    }
+
+    long audits(UUID userId, String type) throws SQLException {
+        return api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ? "
+                + "AND event_type = ?", Long.class, userId, type);
+    }
+
+    long auditTotal(UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ?",
+                Long.class, userId);
+    }
+
+    /** The current-password attempt counter of the User; zero when there is none. */
+    int attempts(UUID userId) throws SQLException {
+        var rows = api.database().query("SELECT attempts FROM current_password_attempt_limits WHERE user_id = ?",
+                row -> row.getInt(1), userId);
+        return rows.isEmpty() ? 0 : rows.getFirst();
+    }
+
+    long activeSessions(UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL",
+                Long.class, userId);
+    }
+
+    long outbox(UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM outbox_events WHERE order_id IN "
+                + "(SELECT id FROM orders WHERE customer_user_id = ?)", Long.class, userId);
+    }
+
+    long orderCount(UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM orders WHERE customer_user_id = ?", Long.class, userId);
+    }
+
+    /** Tables that hang off an Order (by {@code order_id}) and may change when work moves. */
+    static final List<String> ORDER_TABLES = List.of("order_lines", "refund_requests", "refunds", "cod_collections",
+            "cancellation_requests", "cancellation_request_notes", "order_status_changes", "order_reviews",
+            "order_assignments", "outbox_events", "order_revisions");
+
+    /**
+     * R1: the User's profile row (without {@code account_state} and {@code closure_requested_at}, the only two columns a
+     * request may change), saved addresses, account cart, Orders with every Order-side table, and the audit count.
+     * Equal fingerprints before and after a request mean nothing but those two columns moved.
+     */
+    List<String> fingerprint(UUID userId) throws Exception {
+        var database = api.database();
+        var rows = new ArrayList<String>(database.query("SELECT 'user|' || (to_jsonb(u) - 'account_state' "
+                + "- 'closure_requested_at')::text FROM users u WHERE id = ?", row -> row.getString(1), userId));
+        rows.addAll(database.query("SELECT 'address|' || r::text FROM saved_addresses r WHERE user_id = ? "
+                + "ORDER BY r::text", row -> row.getString(1), userId));
+        rows.addAll(carts.fingerprint(userId));
+        rows.addAll(orderSide(userId));
+        rows.add("audit|" + auditTotal(userId));
+        return rows;
+    }
+
+    /** The fingerprint without its audit count (a wrong password writes one counted audit row and nothing else). */
+    static List<String> withoutAudit(List<String> fingerprint) {
+        return fingerprint.stream().filter(row -> !row.startsWith("audit|")).toList();
+    }
+
+    /** Only the profile row of the fingerprint (the "no users row touched" check, state and time excluded). */
+    static List<String> userRow(List<String> fingerprint) {
+        return fingerprint.stream().filter(row -> row.startsWith("user|")).toList();
+    }
+
+    /** The User's Orders and every Order-side row, as text. */
+    List<String> orderSide(UUID userId) throws SQLException {
+        var database = api.database();
+        var rows = new ArrayList<String>(database.query("SELECT 'orders|' || r::text FROM orders r "
+                + "WHERE customer_user_id = ? ORDER BY r::text", row -> row.getString(1), userId));
+        for (String table : ORDER_TABLES) {
+            rows.addAll(database.query("SELECT '" + table + "|' || r::text FROM " + table + " r WHERE order_id IN "
+                    + "(SELECT id FROM orders WHERE customer_user_id = ?) ORDER BY r::text",
+                    row -> row.getString(1), userId));
+        }
+        return rows;
+    }
+
+    // ---- The users-row gate ----
+
+    /** A connection holding the User's row {@code FOR UPDATE} (uncommitted), as the Ticket 11 concurrency rows do. */
+    Connection holdUser(UUID userId) throws SQLException {
+        var connection = api.database().connect();
+        connection.setAutoCommit(false);
+        try (var statement = connection.prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE")) {
+            statement.setObject(1, userId);
+            assertThat(statement.executeQuery().next()).isTrue();
+        } catch (SQLException failure) {
+            connection.close();
+            throw failure;
+        }
+        return connection;
+    }
+
+    /** "Closure first": the gate writes the closing state and commits while the command waits behind it. */
+    void closeAndRelease(Connection gate, UUID userId) throws SQLException {
+        try (var statement = gate.prepareStatement("UPDATE users SET account_state = 'CLOSURE_REQUESTED', "
+                + "closure_requested_at = now() WHERE id = ?")) {
+            statement.setObject(1, userId);
+            assertThat(statement.executeUpdate()).isOne();
+        }
+        gate.commit();
+    }
+
+    static int pid(Connection connection) throws SQLException { return CancellationTestApi.pid(connection); }
+
+    // ---- Restricted commands (e2e plan section 7, IT-46-02 a to d) ----
+
+    Map<String, Object> profile(CatalogTestApi.Actor actor) throws Exception {
+        var response = api.send("GET", "/api/user/me/profile", actor, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json(response);
+    }
+
+    private HttpResponse<String> putProfile(CatalogTestApi.Actor actor, Map<String, Object> shown, Object fullName,
+                                            Object mobile, Object password) throws Exception {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("fullName", fullName);
+        body.put("email", shown.get("email"));
+        body.put("mobile", mobile);
+        body.put("dateOfBirth", shown.get("dateOfBirth"));
+        body.put("version", shown.get("version"));
+        if (password != null) body.put("currentPassword", password);
+        return api.send("PUT", "/api/user/me/profile", actor, body);
+    }
+
+    HttpResponse<String> editName(CatalogTestApi.Actor actor) throws Exception { return editName(actor, profile(actor)); }
+
+    /**
+     * A name-only save of an already read profile: one PUT and no read, so a race row can read first and send only the
+     * command while a gate holds the {@code users} row (a GET inside the gated call would wait and then run alone).
+     */
+    HttpResponse<String> editName(CatalogTestApi.Actor actor, Map<String, Object> shown) throws Exception {
+        return putProfile(actor, shown, "Synthetic Name " + UUID.randomUUID().toString().substring(0, 6),
+                shown.get("mobile"), null);
+    }
+
+    HttpResponse<String> editMobile(Session session) throws Exception {
+        var shown = profile(session.actor());
+        return putProfile(session.actor(), shown, shown.get("fullName"), newMobile(), session.password());
+    }
+
+    /** A mobile change confirmed with the given current password (the Ticket 11 route that shares the attempt window). */
+    HttpResponse<String> editMobileWith(CatalogTestApi.Actor actor, String currentPassword) throws Exception {
+        var shown = profile(actor);
+        return putProfile(actor, shown, shown.get("fullName"), newMobile(), currentPassword);
+    }
+
+    Map<String, Object> addressFields(String label, boolean isDefault) {
+        var address = CheckoutApi.address();
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("label", label);
+        fields.put("recipientName", address.get("recipientName"));
+        fields.put("mobile", address.get("mobile"));
+        fields.put("addressLine", address.get("addressLine"));
+        fields.put("city", address.get("city"));
+        fields.put("isDefault", isDefault);
+        return fields;
+    }
+
+    HttpResponse<String> addressCreate(CatalogTestApi.Actor actor, UUID id, boolean isDefault) throws Exception {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("id", id.toString());
+        body.putAll(addressFields("Label " + id.toString().substring(0, 4), isDefault));
+        return api.send("POST", "/api/user/me/addresses", actor, body);
+    }
+
+    List<Map<String, Object>> addresses(CatalogTestApi.Actor actor) throws Exception {
+        var response = api.send("GET", "/api/user/me/addresses", actor, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return items(json(response), "items");
+    }
+
+    HttpResponse<String> addressEdit(CatalogTestApi.Actor actor, Map<String, Object> item, boolean isDefault)
+            throws Exception {
+        var body = addressFields("Edited", isDefault);
+        body.put("version", item.get("version"));
+        return api.send("PUT", "/api/user/me/addresses/" + item.get("id"), actor, body);
+    }
+
+    HttpResponse<String> addressDelete(CatalogTestApi.Actor actor, Map<String, Object> item) throws Exception {
+        return api.send("DELETE", "/api/user/me/addresses/" + item.get("id") + "?version=" + item.get("version"),
+                actor, null);
+    }
+
+    HttpResponse<String> cartMerge(CatalogTestApi.Actor actor, Object productId) throws Exception {
+        return carts.merge(actor, UUID.randomUUID(), List.of(PublicCartQuoteIT.line(productId, 1)));
+    }
+
+    /** A manual-address placement of the given lines under a new placement id. */
+    HttpResponse<String> checkoutTyped(CatalogTestApi.Actor actor, List<Map<String, Object>> lines) throws Exception {
+        return checkout.placeAccount(actor, checkout.body(UUID.randomUUID(), lines));
+    }
+
+    HttpResponse<String> checkoutSaved(CatalogTestApi.Actor actor, List<Map<String, Object>> lines, Object addressId)
+            throws Exception {
+        return checkout.placeAccount(actor, CheckoutApi.withSavedAddress(checkout.body(UUID.randomUUID(), lines),
+                addressId));
+    }
+
+    // ---- The closing fixture (e2e plan section 5) ----
+
+    /**
+     * K and what K owns: Orders (built before any request), a saved cart of two lines, one saved address (two when
+     * extended), and a guest Order {@code guest} placed signed out with K's mobile as the recipient mobile.
+     */
+    record Fixture(Session s1, Session s2, String mobile, ManualReviewTestApi.Placed placed,
+                   ManualReviewTestApi.Placed refundable, ManualReviewTestApi.Placed cancelled,
+                   ManualReviewTestApi.Placed settled, ManualReviewTestApi.Placed placed2,
+                   ManualReviewTestApi.Placed out, ManualReviewTestApi.Placed guest, List<UUID> addressIds,
+                   List<String> cartProducts) {
+        UUID id() { return s1.id(); }
+        CatalogTestApi.Actor k() { return s1.actor(); }
+
+        /** K's own Orders of the fixture, none of them the guest Order. */
+        List<ManualReviewTestApi.Placed> orders() {
+            var all = new ArrayList<ManualReviewTestApi.Placed>(List.of(placed, refundable, cancelled, settled));
+            if (placed2 != null) all.add(placed2);
+            if (out != null) all.add(out);
+            return all;
+        }
+
+        int expectedOpenItems() { return placed2 == null ? 2 : 4; }
+
+        /** The saved cart's lines as a placement body takes them. */
+        List<Map<String, Object>> cartLines() {
+            return cartProducts.stream().map(id -> PublicCartQuoteIT.line(id, 1)).toList();
+        }
+    }
+
+    Fixture closingFixture() throws Exception { return closingFixture(false); }
+
+    /**
+     * {@code closingFixture(extended)}: {@code placed} (inside the cutoff), {@code refundable} (Delivered, collected,
+     * a {@code PENDING_REVIEW} customer request), {@code cancelled} (cancelled before collection) and {@code settled}
+     * (Delivered and collected, no request): {@code openItems = 2}; extended adds {@code placed2} (Placed) and
+     * {@code out} (Out For Delivery): {@code openItems = 4}. The cart is seeded after the Orders because placing an
+     * Order empties it. {@code s2} is a second session signed in before any request.
+     */
+    Fixture closingFixture(boolean extended) throws Exception {
+        String mobile = newMobile();
+        var s1 = customer(mobile);
+        var s2 = signIn(s1.account());
+        var k = s1.actor();
+        var placed = review.plain(k);
+        var refundable = refunds.pendingRequest(k, moderator, d1).order();
+        var cancelled = review.plain(k);
+        assertThat(cancels.customerCancel(k, cancelled.id()).statusCode()).as("cancel before collection").isEqualTo(200);
+        var settled = refunds.collected(k, moderator, d1);
+        ManualReviewTestApi.Placed placed2 = null;
+        ManualReviewTestApi.Placed out = null;
+        if (extended) {
+            placed2 = review.plain(k);
+            out = outcomes.outOrder(DispatchTestApi.Kind.PLAIN, k, moderator, d1);
+        }
+        var addressIds = new ArrayList<UUID>();
+        for (int i = 0; i < (extended ? 2 : 1); i++) {
+            UUID id = UUID.randomUUID();
+            assertThat(addressCreate(k, id, i == 0).statusCode()).as("saved address").isEqualTo(201);
+            addressIds.add(id);
+        }
+        var products = List.of(checkout.product("21.00"), checkout.product("34.00"));
+        carts.seedLines(k, products);
+        var guest = guestOrder(mobile);
+        return new Fixture(s1, s2, mobile, placed, refundable, cancelled, settled, placed2, out, guest, addressIds,
+                products);
+    }
+
+    /** A guest Order placed signed out whose recipient mobile is {@code mobile}. */
+    ManualReviewTestApi.Placed guestOrder(String mobile) throws Exception {
+        var lines = List.of(PublicCartQuoteIT.line(checkout.product("12.50"), 1));
+        var address = CheckoutApi.address();
+        address.put("mobile", mobile);
+        var body = CheckoutApi.body(UUID.randomUUID(), lines, address, checkout.expectedTotal(lines));
+        var answer = CheckoutApi.placed(checkout.placeGuest(checkout.guest(), body), 201, true);
+        String tracking = CheckoutApi.trackingNumber(answer);
+        return new ManualReviewTestApi.Placed(review.orderId(tracking), tracking, (String) answer.get("guestPassword"),
+                null);
+    }
+
+    // ---- Recovery (Ticket 07 routes, raw HTTP) ----
+
+    /** An Admin with a known password, for the recovery check (its own password is the command's confirmation). */
+    record Admin(AccountCartApi.Account account, CatalogTestApi.Actor actor) {}
+
+    Admin recoveryAdmin() throws Exception {
+        var account = carts.register("ADMIN");
+        return new Admin(account, carts.signIn(account));
+    }
+
+    /** The Admin records a VERIFIED check for the User and returns the displayed code. */
+    String recoveryCode(Admin admin, UUID userId) throws Exception {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("commandId", UUID.randomUUID().toString());
+        fields.put("method", "VIDEO_CALL");
+        fields.put("outcome", "VERIFIED");
+        fields.put("password", admin.account().password());
+        var response = api.send("POST", "/api/admin/users/" + userId + "/account-recovery", admin.actor(), fields);
+        assertThat(response.statusCode()).as("recovery check").isEqualTo(200);
+        return (String) json(response).get("recoveryCode");
+    }
+
+    HttpResponse<String> completeRecovery(String username, String code, String newPassword) throws Exception {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("username", username);
+        fields.put("recoveryCode", code);
+        fields.put("newPassword", newPassword);
+        return api.application().send("POST", "/api/auth/account-recovery/complete",
+                Map.of("Content-Type", JSON_TYPE), PublicCartQuoteIT.encode(fields));
+    }
+
+    /** A fresh synthetic new password inside the 6 to 30 character rule. */
+    static String newPassword() { return "recovered-" + UUID.randomUUID().toString().substring(0, 8); }
+}

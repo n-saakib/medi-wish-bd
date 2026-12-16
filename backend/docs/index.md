@@ -1156,3 +1156,19 @@ Verified 2026-12-14 at `7897f8a6` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*`
 Not run (focused-suite policy): the full IT suite, and the `*PerformanceIT` and `*ConcurrencyIT` classes of earlier tickets.
 
 After merging `dev` (Ticket 36) at `88fd816b`: `./mvnw.cmd -o test` 2068 passed; the focused ITs (Ticket 43 and 36 classes, the migration snapshots and the widened order ITs) 174 passed.
+
+## Ticket 46: request account closure while finishing existing transactions (tests first)
+
+Integration tests written first, before any production code (the implementation adds changeset `046-account-closure-requested-at`, `POST` and `GET /api/user/me/closure` and `bd.mediwish.order.OpenOrderWork`). They drive behavior over HTTP and SQL; the only production type they name is `OpenOrderWork`, so the test sources compile only once it exists.
+
+| Area | Mirror |
+| --- | --- |
+| IT helper and its unit tests | [`AccountClosureTestApi.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureTestApi.java.md), [`AccountClosureTestApiTest.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureTestApiTest.java.md) |
+| IT-46-01, IT-46-02, IT-46-08 contract and restrictions | [`AccountClosureIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureIT.java.md) |
+| IT-46-03 concurrency and recovery | [`AccountClosureConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureConcurrencyIT.java.md) |
+| IT-46-04 regression | [`AccountClosureRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureRegressionIT.java.md) |
+| IT-46-05 security | [`AccountClosureSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureSecurityIT.java.md) |
+| IT-46-06 performance | [`AccountClosurePerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/AccountClosurePerformanceIT.java.md) |
+| IT-46-07 migration | [`AccountClosureMigrationIT.java.md`](src/test/java/bd/mediwish/user/AccountClosureMigrationIT.java.md) |
+
+Not yet written (belong to the implementation with the migration): the widened users-snapshot migration ITs, the changelog-tail pins and the `UserProfileIT` route list.
