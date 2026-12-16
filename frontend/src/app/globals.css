@@ -270,7 +270,7 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .page-head p { margin: 4px 0 0; color: var(--muted); }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
 .kpi .label { font-size: .8rem; color: var(--muted); font-weight: 500; }
-.kpi .value { font-size: 1.7rem; font-weight: 700; letter-spacing: -.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.kpi .value { font-size: 1.7rem; font-weight: 700; letter-spacing: -.01em; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .kpi.is-alert { border-color: #f1d9a8; background: var(--warn-50); }
 .grid-3 { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .address-card { min-width: 0; overflow-wrap: anywhere; }
@@ -492,3 +492,14 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .progress-step.is-current { color: var(--brand-700); font-weight: 600; }
 .progress-step.is-current .dot { border-color: var(--brand-600); color: var(--brand-600); box-shadow: 0 0 0 4px var(--brand-50); }
 @media (max-width: 600px) { .progress-step span.lbl { font-size: .7rem; } }
+
+/* Ticket 50 reports: the design's five total tiles and data freshness. */
+.grid-5 { display: grid; gap: 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* On a phone, less padding and smaller figures so that an ordinary negative amount fits one line of a two-column tile. */
+@media (max-width: 480px) { .grid-5 .kpi { padding-inline: 12px; } .grid-5 .kpi .value { font-size: 1.35rem; } }
+.kpi .delta { font-size: .8rem; color: var(--muted); }
+.freshness { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
+.freshness .live { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-50); }
+.freshness.is-stale .live { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-50); }

@@ -1,0 +1,68 @@
+{
+  "requests": {
+    "route": "/api/staff/reports/summary",
+    "presets": ["TODAY", "LAST_7_DAYS", "LAST_30_DAYS"],
+    "queries": {
+      "TODAY": "period=TODAY",
+      "LAST_7_DAYS": "period=LAST_7_DAYS",
+      "LAST_30_DAYS": "period=LAST_30_DAYS",
+      "custom": "from=2026-12-01&to=2026-12-16"
+    },
+    "custom": { "from": "2026-12-01", "to": "2026-12-16" }
+  },
+  "success": {
+    "lastSevenDays": {
+      "period": "LAST_7_DAYS",
+      "from": "2026-12-10",
+      "to": "2026-12-16",
+      "timezone": "Asia/Dhaka",
+      "asOf": "2026-12-16T04:41:07.123456Z",
+      "ordersPlaced": 46,
+      "originalOrderValue": "58420.00",
+      "collected": "41905.00",
+      "refunded": "2140.00",
+      "netCollections": "39765.00"
+    },
+    "custom": {
+      "period": "CUSTOM",
+      "from": "2026-12-01",
+      "to": "2026-12-16",
+      "timezone": "Asia/Dhaka",
+      "asOf": "2026-12-16T04:41:07Z",
+      "ordersPlaced": 212,
+      "originalOrderValue": "301550.50",
+      "collected": "255120.25",
+      "refunded": "6310.00",
+      "netCollections": "248810.25"
+    },
+    "zeroPeriod": {
+      "period": "LAST_30_DAYS",
+      "from": "2026-11-17",
+      "to": "2026-12-16",
+      "timezone": "Asia/Dhaka",
+      "asOf": "2026-12-16T04:41:07.123Z",
+      "ordersPlaced": 0,
+      "originalOrderValue": "0.00",
+      "collected": "0.00",
+      "refunded": "0.00",
+      "netCollections": "0.00"
+    },
+    "negativeNet": {
+      "period": "TODAY",
+      "from": "2026-12-16",
+      "to": "2026-12-16",
+      "timezone": "Asia/Dhaka",
+      "asOf": "2026-12-16T04:41:07.123456789Z",
+      "ordersPlaced": 0,
+      "originalOrderValue": "0.00",
+      "collected": "0.00",
+      "refunded": "1040.00",
+      "netCollections": "-1040.00"
+    }
+  },
+  "errors": {
+    "badRequest": { "status": 400, "body": { "code": "INVALID_REQUEST", "message": "The request is invalid.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f13" } },
+    "unauthenticated": { "status": 401, "body": { "code": "AUTHENTICATION_REQUIRED", "message": "Authentication is required.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f14" } },
+    "denied": { "status": 403, "body": { "code": "ACCESS_DENIED", "message": "Access is denied.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f15" } }
+  }
+}

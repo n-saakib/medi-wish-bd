@@ -568,3 +568,7 @@ A collected COD Order can be asked for a refund by its customer or guest, and st
 - **Staff.** `lib/staffOrders.ts` widens `StaffPayment` with the refund totals, `minApproval`, `ownOrder` and the request list (A7, checked in minor units), adds the `REFUNDS` queue filter (`?refund=PENDING`), `refundAmountProblem` and `reviewRefund`. `staffOrders/RefundSection` sits in the payment slot of `StaffOrderDetail` beside `CollectionSection`; its review dialog settles lost answers by rereading (A9), and `CollectionSection` hides **Void collection** while a refund is approved or completed.
 - **Messages.** `customerMessages` knows the three refund event types; the Refunds tab, section and dialog copy live in `messages/en.json`.
 - **Tests.** `refundContract.json` and `refundContract.test.ts` pin the A2 to A7 examples; `RefundPanel.test.tsx` and `RefundSection.test.tsx` cover the two components; earlier tickets' fixtures and support files gained the new `payment`.
+
+## Ticket 50 dated reports area
+
+`/staff` → **Reports** (after Guest orders, Admin and Moderator) → `/staff/reports`. The `src/reports/` feature holds [`ReportsView`](src/reports/ReportsView.tsx.md), which reads `GET /api/staff/reports/summary` through [`reports.ts`](src/lib/reports.ts.md). The server resolves presets and dates in Asia/Dhaka; the view holds only the chosen period and the last successful answer, reads again every 240 s while visible, sends nothing while hidden and never presents a failed read as fresh.

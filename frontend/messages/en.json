@@ -123,6 +123,48 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…"
   },
+  "staffReports": {
+    "title": "Reports",
+    "intro": "Aggregate order and money totals. No customer details or individual orders.",
+    "loading": "Loading reports…",
+    "dataAsOf": "Data as of {time}",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "period": "Period",
+    "presets": {
+      "TODAY": "Today",
+      "LAST_7_DAYS": "Last 7 days",
+      "LAST_30_DAYS": "Last 30 days",
+      "CUSTOM": "Custom"
+    },
+    "from": "From",
+    "to": "To",
+    "show": "Show",
+    "range": "{from} – {to} · Asia/Dhaka · both dates included",
+    "problems": {
+      "choose": "Choose both dates.",
+      "order": "The start date must be on or before the end date.",
+      "future": "Choose dates up to today.",
+      "length": "Choose at most 366 days."
+    },
+    "datesRejected": "Check the dates and try again.",
+    "loadFailed": "Couldn't load the reports.",
+    "refreshFailed": "Couldn't refresh. Showing data from {time}.",
+    "totals": "Totals",
+    "tiles": {
+      "orders": "Orders placed",
+      "ordersHint": "counted on placement date",
+      "original": "Original order value",
+      "originalHint": "before revisions",
+      "collected": "Collected payments",
+      "collectedHint": "on collection date",
+      "refunded": "Completed refunds",
+      "refundedHint": "on completion date",
+      "net": "Net collections",
+      "netHint": "not profit",
+      "negativeHint": "Refunds exceeded collections in this period (not a loss figure)."
+    }
+  },
   "staffGuestOrders": {
     "title": "Guest orders",
     "intro": "Find a guest's order when they contact support. Finding an order doesn't prove the caller owns it.",
@@ -169,6 +211,7 @@
     "superAdmin": "Super Admin",
     "orders": "Orders",
     "guestOrders": "Guest orders",
+    "reports": "Reports",
     "products": "Products",
     "categories": "Categories",
     "roleNames": {

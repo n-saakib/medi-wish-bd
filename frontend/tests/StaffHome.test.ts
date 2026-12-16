@@ -164,6 +164,16 @@ it.each(['ADMIN', 'MODERATOR'])('lists Orders and Guest orders first for %s, and
   expect(links.some((link) => link.getAttribute('href') === '/admin/users')).toBe(role === 'ADMIN');
   expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Orders');
 });
+it.each(['ADMIN', 'MODERATOR'])('links Reports for %s right after Guest orders (U-50-F3)', async (role) => {
+  const { page } = await renderStaffHome({
+    page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
+  });
+  const links = [...page.querySelectorAll('nav[aria-label="Staff pages"] a')];
+  expect(links[1].textContent).toBe('Guest orders');
+  expect(links[2].getAttribute('href')).toBe('/staff/reports');
+  expect(links[2].textContent).toBe('Reports');
+  expect(links.filter((link) => link.getAttribute('href') === '/staff/reports')).toHaveLength(1);
+});
 it.each(['ADMIN', 'MODERATOR'])('links Store settings only for an Admin (Ticket 32 D13): %s', async (role) => {
   const { page } = await renderStaffHome({
     page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),

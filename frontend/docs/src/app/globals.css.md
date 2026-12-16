@@ -102,3 +102,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 43
 
 `.request-card > div { flex: 1; min-width: 0; }` lets the Cancellation request card's text wrap inside the alert's flex row.
+
+## Ticket 50
+
+`.grid-5` (five total tiles; three columns at 1200 px, two at 700 px), `.kpi .delta`, `.freshness` with its dot and `.is-stale`, ported from the design. The shared `.kpi .value` rule also has `overflow-wrap: anywhere` so a long amount wraps inside its tile, and at 480 px the five tiles have narrower padding and smaller figures so that an ordinary negative amount fits on one line.

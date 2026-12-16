@@ -25,3 +25,7 @@ The second `Staff pages` link is **Guest orders** to `/staff/guest-orders` for A
 ## Ticket 32
 
 **Store settings** to `/admin/settings` is present for Admin and absent for Moderator.
+
+## Ticket 50
+
+U-50-F3: **Reports** to `/staff/reports` follows **Guest orders** for Admin and Moderator. Red until the link exists.

@@ -17,6 +17,7 @@ describe('catalog money display', () => {
     ['999.00', '৳999.00'],
     ['1000.00', '৳1,000.00'],
     ['9999999.99', '৳9,999,999.99'],
+    ['99999999999.00', '৳99,999,999,999.00'],
   ])('formats the API decimal string %s without changing its value', (value, formatted) => {
     expect(formatTaka(value, '৳')).toBe(formatted);
   });
