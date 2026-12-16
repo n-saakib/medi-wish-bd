@@ -1180,3 +1180,5 @@ After merging `dev` (Ticket 36) at `88fd816b`: `./mvnw.cmd -o test` 2068 passed;
 IT-50-10 is a compatibility record with no new class: the ticket adds no changeset (the tail stays `043-cancellation-requests`), so the existing `*MigrationIT` suites must pass unchanged, which they did in the run below.
 
 Verified 2026-12-16 for `ef139c4f` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*` role): backend unit tests 2169 of 2169; integration tests 442 of 442. An earlier run had one failure caused by the test itself (`ReportSecurityIT` took its table snapshot before registering two users). The frontend counts are in the frontend index.
+
+Merged into `dev` as `e856719c` (no backend product change after `ef139c4f`). Post-merge sanity on 2026-12-16: jar rebuilt, E2E-50-20, N-50-01 and `npm run probe` passed; browser, Node and sanity records are in `frontend/docs/ticket-50-e2e.md`. Not run: the full IT suite (focused classes only).
