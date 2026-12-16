@@ -1295,3 +1295,37 @@ Merge of local `dev` (`2cd9cac3`, Ticket 35 refund requests) into `ticket-39-ord
 | `tests/fakeApi.ts`, `tests/refundContract.test.ts`, `tests/orders.test.ts`, `tests/guestTracking.test.ts` | [refundContract](tests/refundContract.test.ts.md), [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md) - fixtures carry `originalQuantity` and `originalTotal` |
 
 Verified (2026-12-14): `npm run typecheck`, `npm run lint` clean; `npx vitest run --project unit` with `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433` (the DB-reader helper tests need them): 128 files, 3669 tests, 0 failures. Playwright was not run.
+
+## Ticket 50 dated report acceptance tests
+
+Test-first cases for the read-only staff report page `/staff/reports` and `GET /api/staff/reports/summary` (Orders placed, original value, collected, refunded and net by Asia/Dhaka dates): [ticket-50-e2e.md](ticket-50-e2e.md). Written test-first on 2026-12-16.
+
+Verified 2026-12-16 at `ef139c4f` plus the browser spec fixes: the Ticket 50 specs on Chrome and Edge 38 passed, 2 skipped (opt-in demo); `reports.integration.test.ts` 6 passed; lint and typecheck clean. Recorded by the ticket session at `ef139c4f`: unit 4087 of 4087, Node 13 of 13, affected browser tags 52 passed and 10 skipped.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-50-e2e.md` | [ticket-50-e2e.md](ticket-50-e2e.md) — cases, assumed interface, isolation rules, commands, deviations and verification record |
+| `tests/reports.test.ts` | [tests/reports.test.ts](tests/reports.test.ts.md) — client, date checks, refresh delay and signed money units |
+| `tests/ReportsView.test.tsx` | [tests/ReportsView.test.tsx](tests/ReportsView.test.tsx.md) — Reports view units |
+| `tests/reportsContract.test.ts` | [tests/reportsContract.test.ts](tests/reportsContract.test.ts.md) — contract example checks |
+| `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — contract examples |
+| `tests/reportsSupport.test.ts` | [tests/reportsSupport.test.ts](tests/reportsSupport.test.ts.md) — helper unit checks |
+| `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-50-01 to 03 against the real API |
+| `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — browser helpers, not a spec |
+| `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-01 to 06 |
+| `tests/browser/reportsRegression.spec.ts` | [tests/browser/reportsRegression.spec.ts](tests/browser/reportsRegression.spec.ts.md) — E2E-50-10 to 16 |
+| `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-50-20 smoke |
+| `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-50-21 and 22 accessibility and layout |
+| `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-50-30 opt-in demonstration |
+| `tests/StaffHome.test.ts` | [tests/StaffHome.test.ts](tests/StaffHome.test.ts.md) — Ticket 50: the Reports link |
+| `tests/catalog.test.ts` | [tests/catalog.test.ts](tests/catalog.test.ts.md) — Ticket 50: an 11-digit amount |
+
+Frontend implementation (Ticket 50):
+
+| Project file | Documentation |
+| --- | --- |
+| `src/app/(staff)/staff/reports/page.tsx` | [`/staff/reports` route](<src/app/(staff)/staff/reports/page.tsx.md>) |
+| `src/reports/ReportsView.tsx` | [Reports view](src/reports/ReportsView.tsx.md) — periods, refresh and visibility rules |
+| `src/lib/reports.ts` | [Report client](src/lib/reports.ts.md) — projection, range check, signed money |
+| `src/staff/StaffHome.tsx`, `src/shell/Icon.tsx` | [StaffHome](src/staff/StaffHome.tsx.md), [Icon](src/shell/Icon.tsx.md) — Reports link and `refresh` glyph |
+| `src/app/globals.css`, `messages/en.json` | [styles](src/app/globals.css.md), [`staffReports` strings](messages/en.json.md) |

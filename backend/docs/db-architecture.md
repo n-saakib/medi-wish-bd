@@ -604,3 +604,7 @@ Changeset `043-cancellation-requests` (appended last, after `036-refund-records`
 - New table `cancellation_request_notes`: FK to the request by `order_id`, unique `(order_id, order_version)`, non-blank `note` up to 500, `noted_at`, actor `ON DELETE SET NULL`, `request_id`. The cap of 20 notes is an application rule.
 - `ck_order_status_changes_transition` is widened by `OUT_FOR_DELIVERY` to `RETURNED` only (the Ticket 41 list is otherwise unchanged); no other check, `orders` or `outbox_events` change. Rollback is a forward fix.
 - The request outcome is derived from `orders.status`; the application guarantees a request is only inserted while the Order is Out or Failed, under the Order row lock.
+
+## Ticket 50 report reads
+
+No changeset. One read-only statement aggregates `orders` (`placed_at`, `original_total`), active `cod_collections` (`collected_at`) and `refunds` (`refunded_on`); every one of these event dates is `NOT NULL`. No index is added: `ix_orders_status_placed` and the current volumes are enough; indexes on `placed_at`, active `collected_at` and `refunded_on` wait for a measured need (a report statement near the datasource `socketTimeout` of 3 s).

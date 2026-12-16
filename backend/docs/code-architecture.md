@@ -616,3 +616,7 @@ A Moderator or Admin records that a customer (or the store) asked to cancel an O
 - **Privacy (D16).** Notes appear to staff only, never in customer views, logs, `toString()` or errors.
 
 No new log statement, error code, message key or `ApiExceptionHandler` mapping.
+
+## Ticket 50 dated reports
+
+New package `bd.mediwish.report`: `ReportController` (`GET /api/staff/reports/summary`) -> `ReportService` -> `ReportRepository`, with `ReportCalendar` (Dhaka today), `ReportPeriod` (query rules and day bounds) and `ReportSummary` (response). It depends on `auth` only for `InvalidRequestException`, reads `orders`, `cod_collections` and `refunds` directly, calls no other feature and writes nothing. `ReportService.period` and `ReportService.summary` are the seam for later report consumers (CSV, dashboard).

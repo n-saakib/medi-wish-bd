@@ -123,3 +123,7 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 ## Ticket 43
 
 Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the two reasons, the note rules and counter, the status-neutral intro ("The order’s status does not change until you record what actually happens."), the open and Failed hints, the two outcome lines, the coordination note dialog, its own `noteCheckInput` refusal text and notices), `staffOrders.chip.cancelRequested`, `delivery.cancelRequested` and `delivery.cancelRequestedWarning`, and `orders.cancel.requested`.
+
+## Ticket 50
+
+`staffReports` (title, intro, period presets and date form, range line and errors, freshness, failure copy, the five tiles with their hints and the negative-net explanation) and `staffHome.reports`.

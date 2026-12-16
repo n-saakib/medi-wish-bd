@@ -1156,3 +1156,27 @@ Verified 2026-12-14 at `7897f8a6` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*`
 Not run (focused-suite policy): the full IT suite, and the `*PerformanceIT` and `*ConcurrencyIT` classes of earlier tickets.
 
 After merging `dev` (Ticket 36) at `88fd816b`: `./mvnw.cmd -o test` 2068 passed; the focused ITs (Ticket 43 and 36 classes, the migration snapshots and the widened order ITs) 174 passed.
+
+## Ticket 50: dated reports
+
+`GET /api/staff/reports/summary` (Admin and Moderator; period preset or Dhaka date range): Orders placed, original order value, collected, refunded and net collections. No changeset and no write. Tests were written first.
+
+| Area | Mirror |
+| --- | --- |
+| Route and period | [`ReportController.java.md`](src/main/java/bd/mediwish/report/ReportController.java.md), [`ReportPeriod.java.md`](src/main/java/bd/mediwish/report/ReportPeriod.java.md), [`ReportCalendar.java.md`](src/main/java/bd/mediwish/report/ReportCalendar.java.md) |
+| Totals | [`ReportService.java.md`](src/main/java/bd/mediwish/report/ReportService.java.md), [`ReportRepository.java.md`](src/main/java/bd/mediwish/report/ReportRepository.java.md), [`ReportSummary.java.md`](src/main/java/bd/mediwish/report/ReportSummary.java.md) |
+| Authorization | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) |
+| Unit tests (U-B1 to U-B4) | [`ReportCalendarTest.java.md`](src/test/java/bd/mediwish/report/ReportCalendarTest.java.md), [`ReportPeriodTest.java.md`](src/test/java/bd/mediwish/report/ReportPeriodTest.java.md), [`ReportServiceTest.java.md`](src/test/java/bd/mediwish/report/ReportServiceTest.java.md), [`ReportControllerTest.java.md`](src/test/java/bd/mediwish/report/ReportControllerTest.java.md), [`ReportSecurityTest.java.md`](src/test/java/bd/mediwish/web/ReportSecurityTest.java.md) |
+| IT helper, its unit tests and the date source | [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md), [`ReportTestApiTest.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApiTest.java.md), [`MovableReportCalendar.java.md`](src/test/java/bd/mediwish/catalog/MovableReportCalendar.java.md) |
+| IT-50-01, IT-50-02 | [`ReportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIT.java.md) |
+| IT-50-03 time zones | [`ReportTimeZoneIT.java.md`](src/test/java/bd/mediwish/catalog/ReportTimeZoneIT.java.md) |
+| IT-50-04 regression | [`ReportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/ReportRegressionIT.java.md) |
+| IT-50-05 security | [`ReportSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/ReportSecurityIT.java.md) |
+| IT-50-06 concurrency | [`ReportConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/ReportConcurrencyIT.java.md) |
+| IT-50-07 recovery | [`ReportRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/ReportRecoveryIT.java.md) |
+| IT-50-08 environment isolation | [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) |
+| IT-50-09 performance | [`ReportPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/ReportPerformanceIT.java.md) |
+
+IT-50-10 is a compatibility record with no new class: the ticket adds no changeset (the tail stays `043-cancellation-requests`), so the existing `*MigrationIT` suites must pass unchanged, which they did in the run below.
+
+Verified 2026-12-16 for `ef139c4f` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*` role): backend unit tests 2169 of 2169; integration tests 442 of 442. An earlier run had one failure caused by the test itself (`ReportSecurityIT` took its table snapshot before registering two users). The frontend counts are in the frontend index.
