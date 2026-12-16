@@ -1302,6 +1302,8 @@ Test-first cases for the read-only staff report page `/staff/reports` and `GET /
 
 Verified 2026-12-16 at `ef139c4f` plus the browser spec fixes: the Ticket 50 specs on Chrome and Edge 38 passed, 2 skipped (opt-in demo); `reports.integration.test.ts` 6 passed; lint and typecheck clean. Recorded by the ticket session at `ef139c4f`: unit 4087 of 4087, Node 13 of 13, affected browser tags 52 passed and 10 skipped.
 
+Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post-merge sanity on 2026-12-16 passed (E2E-50-20 2 passed, N-50-01 2 passed, probe up). Walk-through and not-run suites are recorded in [ticket-50-e2e.md](ticket-50-e2e.md).
+
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-50-e2e.md` | [ticket-50-e2e.md](ticket-50-e2e.md) — cases, assumed interface, isolation rules, commands, deviations and verification record |
