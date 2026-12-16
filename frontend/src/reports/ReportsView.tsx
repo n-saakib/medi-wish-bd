@@ -196,7 +196,7 @@ function Report() {
         <button type="button" aria-pressed={range !== null} onClick={openRange}>{t('presets.CUSTOM')}</button>
       </div>
       {range && <form className="stack-s" noValidate onSubmit={show}>
-        <div className="catalog-filters">
+        <div className="catalog-filters report-range">
           {dateField('from', range)}
           {dateField('to', range)}
           <button type="submit" className="btn btn-primary">{t('show')}</button>

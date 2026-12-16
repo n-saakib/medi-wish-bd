@@ -23,7 +23,7 @@ Uses `useSessionRedirect('staff')` and reads nothing until the session is staff,
 
 ## Design deviations (`staff-reports.html`, plan 8.5)
 
-No Download CSV (Ticket 51), Collections by method, weekly chart, Orders by status or Most Sold. Dates appear only under Custom, with Show, in a `.catalog-filters` row so that Show lines up with the inputs. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
+No Download CSV (Ticket 51), Collections by method, weekly chart, Orders by status or Most Sold. Dates appear only under Custom, with Show, in a `.catalog-filters.report-range` row: compact inputs with Show lined up with them on wide screens, full-width From and To with Show below on a phone. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
 
 ## Verification
 

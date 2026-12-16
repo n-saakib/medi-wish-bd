@@ -503,3 +503,7 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .freshness { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
 .freshness .live { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-50); }
 .freshness.is-stale .live { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-50); }
+/* Custom range: compact date inputs as in the design; on a phone From and To fill their own rows and Show wraps below. */
+.report-range > .field { min-width: 0; flex: 0 0 auto; }
+.report-range .input { width: auto; }
+@media (max-width: 640px) { .report-range > .field { flex-basis: 100%; } .report-range .input { width: 100%; } }
