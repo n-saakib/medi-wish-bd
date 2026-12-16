@@ -1177,6 +1177,6 @@ After merging `dev` (Ticket 36) at `88fd816b`: `./mvnw.cmd -o test` 2068 passed;
 | IT-50-08 environment isolation | [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) |
 | IT-50-09 performance | [`ReportPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/ReportPerformanceIT.java.md) |
 
-IT-50-10 is a compatibility record with no new class: the ticket adds no changeset (the tail stays `043-cancellation-requests`), so the existing `*MigrationIT` suites must pass unchanged. They have not been run for this ticket yet.
+IT-50-10 is a compatibility record with no new class: the ticket adds no changeset (the tail stays `043-cancellation-requests`), so the existing `*MigrationIT` suites must pass unchanged, which they did in the run below.
 
-Verified 2026-12-16 on the branch over `69e4aebe` (uncommitted; PostgreSQL 18 on 55433, throwaway `TEST_DB_*` role): `./mvnw.cmd -o test` 2169 passed; `./mvnw.cmd -o verify` with `-Dit.test='Report*IT,StaffOrderAccessIT,RoleAuthorizationIT,DiagnosticsAccessIT'` 57 run, 56 passed. The one failure is in the test itself: `ReportSecurityIT.onlyAdminAndModeratorMayRead` registers two users after taking its table snapshot, so `users` and `user_roles` differ. With the two registrations moved above the snapshot (applied temporarily, then reverted) `ReportSecurityIT` passed 8 of 8.
+Verified 2026-12-16 for `ef139c4f` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*` role): backend unit tests 2169 of 2169; integration tests 442 of 442. An earlier run had one failure caused by the test itself (`ReportSecurityIT` took its table snapshot before registering two users). The frontend counts are in the frontend index.

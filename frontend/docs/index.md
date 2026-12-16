@@ -1298,7 +1298,9 @@ Verified (2026-12-14): `npm run typecheck`, `npm run lint` clean; `npx vitest ru
 
 ## Ticket 50 dated report acceptance tests
 
-Test-first cases for the read-only staff report page `/staff/reports` and `GET /api/staff/reports/summary` (Orders placed, original value, collected, refunded and net by Asia/Dhaka dates): [ticket-50-e2e.md](ticket-50-e2e.md). Written test-first on 2026-12-16; the browser and API cases have not been run.
+Test-first cases for the read-only staff report page `/staff/reports` and `GET /api/staff/reports/summary` (Orders placed, original value, collected, refunded and net by Asia/Dhaka dates): [ticket-50-e2e.md](ticket-50-e2e.md). Written test-first on 2026-12-16.
+
+Verified 2026-12-16 at `ef139c4f` plus the browser spec fixes: the Ticket 50 specs on Chrome and Edge 38 passed, 2 skipped (opt-in demo); `reports.integration.test.ts` 6 passed; lint and typecheck clean. Recorded by the ticket session at `ef139c4f`: unit 4087 of 4087, Node 13 of 13, affected browser tags 52 passed and 10 skipped.
 
 | Project file | Documentation |
 | --- | --- |

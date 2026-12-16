@@ -17,7 +17,7 @@ import { guestReviewOrder, plainOrder, type FixtureOrder } from './manualReviewS
 import { encodedForms } from './profileSupport';
 import {
   accountSender, approvedRefund, dhakaDay, recordOrderTotal, recordRefundUi, recordedRefund, seedRecordProducts,
-  syntheticRefundReference,
+  refundedPaymentExpectation, syntheticRefundReference,
 } from './refundSupport';
 import {
   captureReports, choosePreset, collectedOn, dhakaInstant, displayFigures, emptyReportDays, expectedDelta, figuresOf, isReportRead,
@@ -87,7 +87,7 @@ test.describe('E2E-50-01 I1 in the browser', () => {
       try {
         const before = await readRanges(reader, ranges);
 
-        const p = await test.step('K places P in the browser', async (): Promise<FixtureOrder> => {
+        const placement = await test.step('K places P in the browser', async (): Promise<FixtureOrder> => {
           const ui = checkoutUi(page);
           await signInWithCart(page, k);
           await loadWithAccountCart(page, () => settledGoto(page, checkoutPath));
@@ -100,11 +100,13 @@ test.describe('E2E-50-01 I1 in the browser', () => {
           return { trackingNumber: placed.order.trackingNumber, orderId: orderIdOf(placed.order.trackingNumber),
             placedAt: placed.order.placedAt };
         });
-        expect(storedOrderOf(p.trackingNumber).originalTotal, 'P is the I1 total').toBe(P);
+        expect(storedOrderOf(placement.trackingNumber).originalTotal, 'P is the I1 total').toBe(P);
+        /** P as the API reports it once it is dated Monday (the refund helpers check `placedAt`). */
+        const p: FixtureOrder = { ...placement, placedAt: dhakaInstant(week.mon, '10:00') };
 
         const delivered = await test.step('M confirms and readies P, D1 delivers it; the Order is dated Monday and Delivered Tuesday', async () => {
           const result = await deliveredOrder(mSession, p, d1);
-          shiftOrderTo(p.trackingNumber, dhakaInstant(week.mon, '10:00'));
+          shiftOrderTo(p.trackingNumber, p.placedAt);
           moveDeliveredTo(p.trackingNumber, dhakaInstant(week.tue, '13:00'));
           return result;
         });
@@ -124,7 +126,8 @@ test.describe('E2E-50-01 I1 in the browser', () => {
           approvedRefund(mSession, m.user.username, accountSender(kSession), p, collected, { amount: P }));
 
         await test.step('M records the Refund in the browser, dated Friday', async () => {
-          await openCollectionDetail(m.page, p);
+          await openCollectionDetail(m.page, p, refundedPaymentExpectation(P, P,
+            { refunded: '0.00', openRefund: P, refundable: '0.00', refunds: approval.entries }, m.user.username));
           const dialog = recordRefundUi(m.page);
           await dialog.open();
           const answer = await dialog.record({ date: week.fri, reference: syntheticRefundReference() }, approval.amount);
@@ -495,7 +498,8 @@ test.describe('E2E-50-06 a negative Net Collections', () => {
         const collected = await collectedOn(mSession, p, d1,
           { placed: dhakaInstant(x, '10:00'), delivered: dhakaInstant(x, '13:00'), collected: dhakaInstant(x, '14:00') },
           { actor: m.user.username });
-        const approval = await approvedRefund(mSession, m.user.username, accountSender(kSession), p, collected, { amount: P });
+        const dated = { ...p, placedAt: dhakaInstant(x, '10:00') };
+        const approval = await approvedRefund(mSession, m.user.username, accountSender(kSession), dated, collected, { amount: P });
         await recordedRefund(mSession, m.user.username, collected, approval,
           { amount: P, refundedOn: y, reference: syntheticRefundReference() });
 

@@ -1,6 +1,6 @@
 # Ticket 50 E2E and higher-level tests
 
-Report dated Orders, collections, Refunds and Net Collections. Worktree `worktrees\ticket-50-dated-reports`, branch `ticket-50-dated-reports`. **Status: the frontend unit, API and browser tests were written test-first on 2026-12-16; the frontend is now implemented and the unit cases pass; no browser or integration case has been run.**
+Report dated Orders, collections, Refunds and Net Collections. Worktree `worktrees\ticket-50-dated-reports`, branch `ticket-50-dated-reports`. **Status: the frontend unit, API and browser tests were written test-first on 2026-12-16; the frontend is implemented and the unit, API and browser cases pass (see Verification).**
 
 **Authority.** Case content, ids, tags and commands are owned by the ticket's `50-e2e-test-plan.md`; the contract (route, body, errors, copy) by `50-implementation-plan.md` (both in `.scratch/launch-reconciliation/ticket-drafts/50 - Report dated Orders, collections, Refunds and Net Collections/`). On any conflict the implementation plan wins and this page is updated. Backend ITs live under `backend/` and are documented there.
 
@@ -53,7 +53,19 @@ Recorded 2026-12-16:
 
 ## Verification
 
-**Test-first authoring check, 2026-12-16, `69e4aebe` plus uncommitted test files.** No browser spec and no integration case has run.
+**Implemented feature, 2026-12-16, `ef139c4f` plus the two browser spec fixes below.** PostgreSQL 18 on 55433, `TEST_DB_HOST=127.0.0.1`.
+
+| Command (from `frontend`) | Result |
+| --- | --- |
+| `npx playwright test --project=chrome --project=msedge "reports[A-Z]"` | 38 passed, 2 skipped (E2E-50-30 on each browser; no `MEDI_WISH_DEMO_DIR`) |
+| `npx vitest run --project integration tests/reports.integration.test.ts` under the `startTestApi` harness | 6 passed |
+| `npm run lint`, `npx tsc --noEmit -p .` | clean |
+
+Recorded by the ticket session at `ef139c4f` and not rerun with the spec fixes: frontend unit 4087 of 4087, Node tests 13 of 13, browser tags of the affected earlier tickets 52 passed and 10 skipped.
+
+The first browser run found three test defects, all fixed without relaxing an assertion: E2E-50-01 and 06 gave `approvedRefund` the placement's `placedAt` after `shiftOrderTo` had moved it; E2E-50-01 then opened the collected, approved Order while expecting `NOT_COLLECTED` (it now states the collected payment and approval); E2E-50-11 did not advance the paused clock for the 0 ms read on returning to the tab (the no-request-while-hidden assertion still precedes it). No product code changed.
+
+**Test-first authoring check, 2026-12-16, `69e4aebe` plus uncommitted test files.** No browser spec and no integration case had run.
 
 | Command (from `frontend`) | Result |
 | --- | --- |

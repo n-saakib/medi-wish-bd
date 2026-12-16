@@ -10,4 +10,4 @@ Ticket 50 at the real API in plain Node (Vitest `integration`). Staff cases need
 - N-50-02: `loadReportSummary` accepts every preset and a custom range, Admin and Moderator agree and the table fingerprints are unchanged.
 - N-50-03: the refusal matrix (single-cause `400`s, the 366/367-day and tomorrow pairs, roles, write methods and other path shapes).
 
-Summary: [`ticket-50-e2e.md`](../ticket-50-e2e.md). Written test-first on 2026-12-16; not run.
+Summary: [`ticket-50-e2e.md`](../ticket-50-e2e.md). Written test-first on 2026-12-16; 6 passed under the harness on 2026-12-16 (`ef139c4f`).

@@ -168,6 +168,7 @@ test.describe('E2E-50-11 polling, hidden tabs and failures', () => {
           seen = capture.answered().length;
           const entries = capture.entries.length;
           await showTab(page);
+          await page.clock.runFor(100); // the return read is a 0 ms timer and the clock is paused
           await awaitReportSettled(page, capture, seen);
           await page.clock.runFor(100);
           expect(countReportReads(capture.entries, entries), 'one read on return').toBe(1);
