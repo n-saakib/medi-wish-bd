@@ -61,3 +61,5 @@ Ticket 30 adds no mapping: guest Order lookups reuse `InvalidRequestException` (
 Ticket 32 maps `PasswordEmailUnavailableException` to `409 PASSWORD_EMAIL_UNAVAILABLE`. The send otherwise reuses `AuthenticationFailedException` (401), `TooManyAttemptsException` (429), `RecoveryCommandConflictException` (`409 ID_CONFLICT`) and `InvalidRequestException` (400).
 
 Ticket 35: `OwnOrderRefundReviewException` maps to `403 ACCESS_DENIED`, the same body as a wrong-role refusal [OD13]. No new code or message key.
+
+Ticket 51: the shared `error(...)` builder sets `Content-Type: application/json` on the envelope. Previously a caller that accepted only `text/csv` (the report export route) could not be answered, because the body could not be written as CSV and the handled error failed negotiation (a `ServletException` in a MockMvc probe). Every other route already sent JSON, so only that case changes. Only errors built by `error(...)` carry the explicit type: `placementConflict` (extra field) and `unsupportedMedia` build their own `ResponseEntity` and leave the type to negotiation, which neither the export nor any other route needs to override.

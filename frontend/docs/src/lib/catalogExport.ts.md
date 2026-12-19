@@ -18,6 +18,10 @@ Ticket 22 HTTP boundary for the staff catalog export: it asks `GET /api/staff/pr
 
 No logging; the search text travels only in the request URL to the API, as for the Products list. The file is held in memory once as a `Blob`; the export has no row cap (accepted decision D3), and backend resource bounds are recorded by the Ticket 22 backend.
 
+## Reuse
+
+`saveFile` is also used by the Ticket 51 report download ([`ReportsView`](../reports/ReportsView.tsx.md)).
+
 ## Verification
 
 `tests/catalogExport.test.ts` (F-1–F-7) covers the path, file name fallback, content-type and error mapping and the delayed revoke. The component flow is covered in `tests/catalogPages.test.ts`; the real API path by the Ticket 22 browser suites ([ticket-22-e2e.md](../../ticket-22-e2e.md)).

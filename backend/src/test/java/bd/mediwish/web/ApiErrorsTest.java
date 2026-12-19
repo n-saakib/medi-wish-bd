@@ -113,4 +113,16 @@ class ApiErrorsTest {
                 .contains(result.getResponse().getHeader("X-Request-ID"))
                 .doesNotContain("PRIVATE_DETAIL", "exception");
     }
+
+    /** Ticket 51 U-B9: the error page is JSON also for a caller that accepts only text/csv (the report export). */
+    @Test
+    void theErrorPageIsJsonForACallerThatAcceptsOnlyCsv() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new ApiErrorController(apiErrors()))
+                .addFilters(new RequestCorrelationFilter()).build();
+
+        mvc.perform(get("/error").accept("text/csv").requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 500))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/json")))
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+    }
 }

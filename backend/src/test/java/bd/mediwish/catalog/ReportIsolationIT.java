@@ -31,8 +31,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * schema with its own report. Activity in TESTING (Orders, a collection, a Refund) never appears in the PRODUCTION
  * report, which is the same before and after it; the TESTING report shows its own activity; and a TESTING application
  * started against the PRODUCTION schema is refused before migration (the Ticket 54 claim), leaves the PRODUCTION report
- * as it was and lets the PRODUCTION instance serve again. The report adds no environment column or filter (the changelog
- * tail stays {@code 043-cancellation-requests}); the full misrouted-start matrix stays with {@code IT-54-03}. Written
+ * as it was and lets the PRODUCTION instance serve again. Ticket 51 adds one assertion to row a: the CSV export of the
+ * same range holds the PRODUCTION activity in the PRODUCTION file and the TESTING activity only in the TESTING file.
+ * The report adds no environment column or filter (the changelog
+ * tail stays {@code 047-account-closed}); the full misrouted-start matrix stays with {@code IT-54-03}. Written
  * test-first.
  */
 @Tag("integration")
@@ -119,6 +121,12 @@ class ReportIsolationIT {
             p.expect(production.stack().admin(), mon.minusDays(30), sun.plusDays(30), productionOwn);
             assertThat(identity(production.api().database())).containsExactly("production");
             assertThat(identity(testing.api().database())).containsExactly("testing");
+
+            // Ticket 51 IT-51-01g (@cross-54-51): the CSV export follows the same isolation as the JSON report
+            assertThat(p.expectExport(production.stack().moderator(), mon, sun).report().figures())
+                    .as("the PRODUCTION file holds no TESTING activity").isEqualTo(productionOwn);
+            assertThat(t.expectExport(testing.stack().admin(), mon, sun).report().figures())
+                    .as("the TESTING file holds its own activity").isEqualTo(testingOwn);
         }
     }
 

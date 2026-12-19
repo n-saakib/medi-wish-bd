@@ -367,7 +367,7 @@ test.describe('E2E-50-04 Admin and Moderator', () => {
 
         const texts: Record<string, Record<string, string>> = {};
         for (const [name, staff] of [['moderator', m], ['admin', a]] as const) {
-          await test.step(`${name} opens Reports on the fresh day; the page holds only range controls and Refresh`, async () => {
+          await test.step(`${name} opens Reports on the fresh day; the page holds only range controls, Refresh and Download CSV`, async () => {
             await settledGoto(staff.page, '/staff');
             await expect(staff.page.getByRole('link', { name: reportCopy.link, exact: true }), 'the staff home links Reports').toBeVisible();
             await openReports(staff.page);
@@ -376,7 +376,8 @@ test.describe('E2E-50-04 Admin and Moderator', () => {
               (control.getAttribute('aria-label') ?? control.textContent ?? '').trim())));
             for (const label of names) {
               expect([reportCopy.presets.TODAY, reportCopy.presets.LAST_7_DAYS, reportCopy.presets.LAST_30_DAYS,
-                reportCopy.presets.custom, reportCopy.refresh], `control "${label}" is a range control or Refresh`).toContain(label);
+                reportCopy.presets.custom, reportCopy.refresh, reportCopy.download],
+              `control "${label}" is a range control, Refresh or Download CSV`).toContain(label);
             }
             await showRange(staff.page, fresh, fresh);
             await ui.expectShows(figuresOf(after), range);

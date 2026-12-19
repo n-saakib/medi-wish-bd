@@ -2,12 +2,13 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import { dhakaToday } from '../src/lib/discounts';
-import { loadReportSummary, projectReportSummary } from '../src/lib/reports';
+import { downloadReportCsv, loadReportSummary, projectReportSummary } from '../src/lib/reports';
 import { createSessionClient } from '../src/lib/session';
 import { registerUser } from '../src/lib/user';
 import { assertAwayFromDhakaMidnight, dateOffset } from './browser/discountSupport';
 import {
-  expectReport, readOnlyExclusions, reportKeyOrder, reportQueryString, reportRoutes, type ReportQuery,
+  expectExportHeaders, expectReport, expectReportCsv, parseReportCsv, readOnlyExclusions, reportCsvHeader,
+  reportExportFileName, reportKeyOrder, reportQueryString, reportRoutes, type ReportBody, type ReportQuery,
 } from './browser/reportsSupport';
 import { grantRole, tableFingerprints, testSchemaVariable } from './browser/testApi';
 import contract from './fixtures/reportsContract.json';
@@ -19,6 +20,14 @@ import contract from './fixtures/reportsContract.json';
 // reads write nothing. N-50-03 is the refusal matrix on the jar. Staff users exist only through the harness's operator SQL
 // (`grantRole`), so those cases are skipped without it. Access tokens live 10 s and Node fetch keeps no refresh cookie, so
 // each phase signs in afresh. Written test-first on 2026-12-16: until the route exists every GET is refused as 401.
+//
+// Ticket 51 adds the export route `GET /api/staff/reports/summary/export`. N-51-01 (Sanity failure path) refuses a caller
+// without a Bearer token and a fresh Customer, and under the harness a fresh Moderator downloads `period=TODAY` (the CSV
+// equals the JSON summary of the same phase) while `from` after `to` and `include=customers` are the bounded 400. N-51-02
+// reads the packaged contract for the three presets and a past week by a Moderator and an Admin, compares the layout with the
+// `export.csv` string of the contract fixture through the same strict parser, proves the downloads write nothing and
+// refuses unsupported queries, write methods and a DeliveryPerson. The client path is `downloadReportCsv` of `src/lib/reports.ts`;
+// `exportCsv` below is the plain fetch that keeps the headers and the unauthenticated or raw-method legs a client cannot send.
 
 const route = reportRoutes.summary;
 const inHarness = Boolean(process.env[testSchemaVariable]);
@@ -69,6 +78,27 @@ async function send(path: string, token: string | null,
 }
 
 const read = (query: string, token: string | null) => send(`${route}${query === '' ? '' : `?${query}`}`, token);
+
+type Download = { status: number; headers: Record<string, string>; bytes: Buffer };
+
+/** The export answer as bytes (the BOM must survive), whatever the status; `query` is the raw query string. */
+async function exportCsv(query: string, token: string | null): Promise<Download> {
+  const headers: Record<string, string> = {};
+  if (token !== null) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(new URL(`${reportRoutes.export}${query === '' ? '' : `?${query}`}`, apiBase()), { headers });
+  return { status: response.status, headers: Object.fromEntries(response.headers), bytes: Buffer.from(await response.arrayBuffer()) };
+}
+
+/** A refused export is the bounded JSON envelope, never a CSV. */
+function expectExportRefused(answer: Download, status: number, code: string): void {
+  expect(answer.status).toBe(status);
+  expect(answer.headers['content-type'] ?? '').toContain('application/json');
+  expect(answer.headers['content-disposition'], 'no attachment on a refusal').toBeUndefined();
+  const body = JSON.parse(answer.bytes.toString('utf8')) as Record<string, unknown>;
+  expect(Object.keys(body).sort()).toEqual(['code', 'message', 'requestId']);
+  expect(body.code).toBe(code);
+  expect(body.requestId).toBe(answer.headers['x-request-id']);
+}
 
 /** The bounded envelope: exactly `code`, `message` and `requestId`, correlated and `no-store`. */
 function expectEnvelope(answer: Answer, status: number, code: string): void {
@@ -262,3 +292,101 @@ it('N-50-03 a refused load is the bounded ApiError, not a figure', async () => {
   const session = await signedIn(customer);
   await expect(loadReportSummary(session, { period: 'TODAY' })).rejects.toEqual(new ApiError('ACCESS_DENIED', 403));
 }, 120_000);
+
+it('N-51-01 the export route refuses a caller without a Bearer token with the bounded 401 and a fresh Customer with the 403', async () => {
+  expectExportRefused(await exportCsv('period=TODAY', null), 401, 'AUTHENTICATION_REQUIRED');
+  expectExportRefused(await exportCsv('', null), 401, 'AUTHENTICATION_REQUIRED');
+  const customer = await freshUser('rptcsvcust');
+  expectExportRefused(await exportCsv('period=TODAY', await accessToken(customer)), 403, 'ACCESS_DENIED');
+  await expect(downloadReportCsv(await signedIn(customer), { period: 'TODAY' })).rejects.toEqual(new ApiError('ACCESS_DENIED', 403));
+}, 120_000);
+
+it.skipIf(!inHarness)('N-51-01 a Moderator downloads Today as a CSV equal to the JSON summary; from after to and include=customers are the bounded 400',
+  async () => {
+    const moderator = await freshUser('rptcsvmod', 'MODERATOR');
+    await withinDhakaDay(async (today) => {
+      const token = await accessToken(moderator);
+      const started = Date.now();
+      const file = await exportCsv('period=TODAY', token);
+      const finished = Date.now();
+      expect(file.status, 'the export is accepted').toBe(200);
+      const name = expectExportHeaders(file.headers, file.bytes);
+      const row = parseReportCsv(file.bytes);
+      const summary = await read('period=TODAY', token);
+      expect(summary.status).toBe(200);
+      expect(name).toBe(reportExportFileName(today, today));
+      expectReportCsv(row, summary.body as unknown as ReportBody, { window: { from: started, to: finished } });
+      expect(row.period).toBe('TODAY');
+
+      // The client path: the same file name and the same figures, a refusal as the bounded ApiError.
+      const session = await signedIn(moderator);
+      const viaClient = await downloadReportCsv(session, { period: 'TODAY' });
+      expect(viaClient.fileName).toBe(name);
+      expect(viaClient.blob.type).toMatch(/^text\/csv/i);
+      expectReportCsv(parseReportCsv(Buffer.from(await viaClient.blob.arrayBuffer())), summary.body as unknown as ReportBody);
+      await expect(downloadReportCsv(session, { from: dateOffset(today, -1), to: dateOffset(today, -2) }))
+        .rejects.toEqual(new ApiError('INVALID_REQUEST', 400));
+
+      expectExportRefused(await exportCsv(`from=${dateOffset(today, -1)}&to=${dateOffset(today, -2)}`, token), 400, 'INVALID_REQUEST');
+      expectExportRefused(await exportCsv('include=customers', token), 400, 'INVALID_REQUEST');
+      expect((await exportCsv('period=TODAY', token)).status, 'positive control after the refusals').toBe(200);
+    });
+  }, 120_000);
+
+it.skipIf(!inHarness)('N-51-02 the packaged contract: M and A download the presets and a past week; each file equals the summary, the layout is the fixture\'s and nothing is written',
+  async () => {
+    const moderator = await freshUser('rptcsvmod', 'MODERATOR');
+    const admin = await freshUser('rptcsvadm', 'ADMIN');
+    const fixtureLines = contract.export.csv.slice(1).split('\r\n');
+    await withinDhakaDay(async (today) => {
+      const week = { from: dateOffset(today, -13), to: dateOffset(today, -7) };
+      const queries: ReportQuery[] = [{ period: 'TODAY' }, { period: 'LAST_7_DAYS' }, { period: 'LAST_30_DAYS' }, week];
+      const before = tableFingerprints(readOnlyExclusions);
+
+      for (const [who, user] of [['a Moderator', moderator], ['an Admin', admin]] as const) {
+        for (const query of queries) {
+          const started = Date.now();
+          const file = await exportCsv(reportQueryString(query), await accessToken(user));
+          const finished = Date.now();
+          expect(file.status, `${who} downloads ${reportQueryString(query)}`).toBe(200);
+          const name = expectExportHeaders(file.headers, file.bytes);
+          const row = parseReportCsv(file.bytes);
+          const session = await signedIn(user);
+          const summary = await loadReportSummary(session, query);
+          expectReportCsv(row, summary, { window: { from: started, to: finished } });
+          const viaClient = await downloadReportCsv(session, query);
+          expect(viaClient.fileName, 'the client reads the server file name').toBe(reportExportFileName(summary.from, summary.to));
+          expectReportCsv(parseReportCsv(Buffer.from(await viaClient.blob.arrayBuffer())), summary);
+          expect(name, 'the attachment is named for the resolved dates').toBe(reportExportFileName(summary.from, summary.to));
+          expect(row.period).toBe('period' in query ? query.period : 'CUSTOM');
+          // One parser for both: the packaged file has the fixture's header row, record count and line endings.
+          const lines = file.bytes.subarray(3).toString('utf8').split('\r\n');
+          expect(file.bytes.subarray(0, 3), 'the BOM').toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
+          expect(lines, 'a header row, one data row and the final CRLF').toHaveLength(fixtureLines.length);
+          expect(lines[0], 'the fixture\'s header row').toBe(fixtureLines[0]);
+          expect(lines[0]).toBe(reportCsvHeader.join(','));
+          expect(lines[2]).toBe('');
+        }
+      }
+      const fixtureRow = parseReportCsv(Buffer.from(contract.export.csv, 'utf8'));
+      expect(Object.keys(fixtureRow), 'the fixture and the file share one layout').toEqual([...reportCsvHeader]);
+
+      const token = await accessToken(moderator);
+      expect((await exportCsv('period=TODAY', token)).status, 'positive control').toBe(200);
+      for (const query of [`from=${dateOffset(today, -1)}&to=${dateOffset(today, -2)}`, 'format=xlsx',
+        'columns=customerName', `period=TODAY&include=orders`]) {
+        expectExportRefused(await exportCsv(query, token), 400, 'INVALID_REQUEST');
+      }
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+        expectEnvelope(await send(reportRoutes.export, await accessToken(moderator), { method }), 403, 'ACCESS_DENIED');
+        const { token: csrfValue, cookie } = await csrf();
+        expectEnvelope(await send(reportRoutes.export, await accessToken(moderator),
+          { method, headers: { 'X-XSRF-TOKEN': csrfValue, Cookie: cookie } }), 401, 'AUTHENTICATION_REQUIRED');
+      }
+      const delivery = await freshUser('rptcsvdp', 'DELIVERY_PERSON');
+      expectExportRefused(await exportCsv('period=TODAY', await accessToken(delivery)), 403, 'ACCESS_DENIED');
+      expect((await exportCsv('period=LAST_7_DAYS', await accessToken(admin))).status, 'positive control after the refusals').toBe(200);
+
+      expect(tableFingerprints(readOnlyExclusions), 'no export changed any table').toEqual(before);
+    });
+  }, 240_000);

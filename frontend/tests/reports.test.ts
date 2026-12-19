@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import {
-  customRangeProblem, formatSignedTaka, loadReportSummary, projectReportSummary, refreshDelay, reportQueryString,
-  reportRefreshMs,
+  customRangeProblem, downloadReportCsv, formatSignedTaka, loadReportSummary, projectReportSummary, refreshDelay,
+  reportExportPath, reportQueryString, reportRefreshMs,
 } from '../src/lib/reports';
 import { apiRoutes } from './fakeApi';
 import contract from './fixtures/reportsContract.json';
 
 // Ticket 50 U-50-F1 and U-50-F2: the report client's query mapping, its strict projection, the echo check, the custom range
 // rules, the refresh schedule and the signed money text. The page's behaviour is in ReportsView.test.tsx.
+// Ticket 51 U-F1: the export path and `downloadReportCsv` (the media-type, file-name and error rules, one request).
 
 const route = '/api/staff/reports/summary';
 const sevenDays = contract.success.lastSevenDays;
@@ -212,5 +213,69 @@ describe('U-50-F2 formatSignedTaka', () => {
       expect(formatted).toBe(text);
       expect(formatted.codePointAt(0)).toBe(0x2212);
       expect(formatted).not.toContain('-');
+    });
+});
+
+describe('U-51-F1 report export client', () => {
+  const exportRoute = '/api/staff/reports/summary/export';
+  const csv = (disposition: string | null, type = 'text/csv; charset=UTF-8') => () => new Response('\uFEFFperiod\r\n', {
+    status: 200, headers: { 'Content-Type': type, ...(disposition === null ? {} : { 'Content-Disposition': disposition }) },
+  });
+  function exporter(answer: () => Response | Promise<Response>) {
+    const api = apiRoutes({ [exportRoute]: answer });
+    return { api, authenticatedFetch: async <T>(path: string, init: RequestInit, read: (response: Response) => Promise<T>) =>
+      read(await api.fetch(new URL(path, 'https://api.example.test'), init)) };
+  }
+
+  it('goes to the export route with exactly the applied query, never extra keys', () => {
+    for (const period of ['TODAY', 'LAST_7_DAYS', 'LAST_30_DAYS'] as const) {
+      expect(reportExportPath({ period })).toBe(`${exportRoute}?${contract.requests.queries[period]}`);
+    }
+    expect(reportExportPath(contract.requests.custom)).toBe(`${exportRoute}?${contract.requests.queries.custom}`);
+  });
+
+  it('resolves the blob and the server\'s file name for text/csv, with one GET and no Accept header', async () => {
+    const { api, authenticatedFetch } = exporter(csv('attachment; filename="medi-wish-report-20261210-20261216.csv"'));
+    const file = await downloadReportCsv({ authenticatedFetch }, { period: 'LAST_7_DAYS' });
+    expect(file.fileName).toBe('medi-wish-report-20261210-20261216.csv');
+    expect([...new Uint8Array(await file.blob.arrayBuffer()).subarray(0, 3)], 'the BOM is kept').toEqual([0xef, 0xbb, 0xbf]);
+    expect(api.requests).toHaveLength(1);
+    expect(api.requests[0].method).toBe('GET');
+    expect(api.requests[0].headers.get('Accept')).toBeNull();
+    expect(new URL(api.requests[0].url).search).toBe('?period=LAST_7_DAYS');
+  });
+
+  it.each([
+    ['no disposition', null], ['a path in the name', 'attachment; filename="../x.csv"'],
+    ['another name', 'attachment; filename="a.csv"'], ['a short date', 'attachment; filename="medi-wish-report-2026-1.csv"'],
+    ['another extension', 'attachment; filename="medi-wish-report-20261210-20261216.xlsx"'],
+  ])('falls back to a fixed name for %s', async (_name, disposition) => {
+    const { authenticatedFetch } = exporter(csv(disposition));
+    expect((await downloadReportCsv({ authenticatedFetch }, { period: 'TODAY' })).fileName).toBe('medi-wish-report.csv');
+  });
+
+  it.each(['application/json', 'text/html', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])(
+    'refuses a 200 that is %s as an invalid response', async (type) => {
+      const { authenticatedFetch } = exporter(csv(null, type));
+      await expect(downloadReportCsv({ authenticatedFetch }, { period: 'TODAY' })).rejects
+        .toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
+    });
+
+  it('maps a body that cannot be read to REQUEST_FAILED, once', async () => {
+    const { api, authenticatedFetch } = exporter(() => {
+      const response = csv('attachment; filename="medi-wish-report-20261210-20261216.csv"')();
+      response.blob = () => Promise.reject(new TypeError('body stream failed'));
+      return response;
+    });
+    await expect(downloadReportCsv({ authenticatedFetch }, { period: 'TODAY' })).rejects
+      .toMatchObject({ code: 'REQUEST_FAILED' });
+    expect(api.requests).toHaveLength(1);
+  });
+
+  it.each([[contract.errors.badRequest], [contract.errors.unauthenticated], [contract.errors.denied], [contract.errors.internal]])(
+    'turns the $status example into a bounded ApiError, once', async ({ status, body }) => {
+      const { api, authenticatedFetch } = exporter(() => Response.json(body, { status }));
+      await expect(downloadReportCsv({ authenticatedFetch }, { period: 'TODAY' })).rejects.toEqual(new ApiError(body.code, status));
+      expect(api.requests).toHaveLength(1);
     });
 });

@@ -43,23 +43,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Ticket 50 U-B3 (implementation plan D12, C1, C4, K11): the report route through the production filter chain, without
  * PostgreSQL. {@code GET} reaches the handler for Admin and Moderator only; the other methods are {@code 403} without a
  * CSRF token and {@code 401} with one whatever the caller; other paths stay denied even for an Admin; and nothing
- * reaches the handler before authorization. Written test-first.
+ * reaches the handler before authorization. Written test-first. Ticket 51 U-B7 (deliberate edit, @cross-50-51): the
+ * export route {@code /summary/export} is held to the same rules, and the probe maps it and its two denied variants.
  */
 class ReportSecurityTest {
     private static final String REPORTS = "/api/staff/reports";
     private static final String SUMMARY = REPORTS + "/summary";
+    private static final String EXPORT = SUMMARY + "/export";
     private static final String TOKEN = "synthetic-csrf-token";
     private static final String[] ACTORS = {"ANONYMOUS", "INVALID", "CUSTOMER", "DELIVERY_PERSON", "MODERATOR", "ADMIN"};
     private static final String[] COMMANDS = {"POST", "PUT", "PATCH", "DELETE"};
 
     @Test
     void onlyTheGetSitsInTheReportMatcher() {
-        var read = new MockHttpServletRequest("GET", SUMMARY);
-        assertThat(SecurityConfiguration.STAFF_REPORT_READS.matches(read)).isTrue();
-        assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(read)).isTrue();
-        assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(read)).isFalse();
+        for (String path : new String[]{SUMMARY, EXPORT}) {
+            var read = new MockHttpServletRequest("GET", path);
+            assertThat(SecurityConfiguration.STAFF_REPORT_READS.matches(read)).as("GET " + path).isTrue();
+            assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(read)).as("GET " + path).isTrue();
+            assertThat(SecurityConfiguration.BEARER_COMMAND_ROUTES.matches(read)).as("GET " + path).isFalse();
+        }
         for (String[] other : new String[][]{{"POST", SUMMARY}, {"PUT", SUMMARY}, {"PATCH", SUMMARY},
-                {"DELETE", SUMMARY}, {"GET", REPORTS}, {"GET", SUMMARY + "/"}, {"GET", SUMMARY + "/x"}}) {
+                {"DELETE", SUMMARY}, {"GET", REPORTS}, {"GET", SUMMARY + "/"}, {"GET", SUMMARY + "/x"},
+                {"POST", EXPORT}, {"PUT", EXPORT}, {"PATCH", EXPORT}, {"DELETE", EXPORT}, {"HEAD", EXPORT},
+                {"GET", EXPORT + "/"}, {"GET", EXPORT + "/x"}}) {
             var call = new MockHttpServletRequest(other[0], other[1]);
             assertThat(SecurityConfiguration.STAFF_REPORT_READS.matches(call)).as(other[0] + " " + other[1]).isFalse();
             assertThat(SecurityConfiguration.PROTECTED_ROUTES.matches(call)).as(other[0] + " " + other[1]).isFalse();
@@ -72,23 +78,25 @@ class ReportSecurityTest {
             MockMvc mvc = mvc(context);
             var users = users(context);
             var probe = context.getBean(ProbeController.class);
-            for (String query : new String[]{"?period=TODAY", "", "?period=nonsense&from=x&from=y"}) {
-                for (String actor : ACTORS) {
-                    int before = probe.calls.get();
-                    var call = as(get(SUMMARY + query), actor, users);
-                    int expected = switch (actor) {
-                        case "ANONYMOUS", "INVALID" -> 401;
-                        case "CUSTOMER", "DELIVERY_PERSON" -> 403;
-                        default -> 200;
-                    };
-                    var response = mvc.perform(call).andExpect(status().is(expected))
-                            .andExpect(header().string("Cache-Control", "no-store"))
-                            .andExpect(header().exists("X-Request-ID"))
-                            .andExpect(header().doesNotExist("Set-Cookie"));
-                    if (expected == 401) response.andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
-                    if (expected == 403) response.andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-                    assertThat(probe.calls.get()).as("%s %s reaches the handler", actor, query)
-                            .isEqualTo(expected == 200 ? before + 1 : before);
+            for (String route : new String[]{SUMMARY, EXPORT}) {
+                for (String query : new String[]{"?period=TODAY", "", "?period=nonsense&from=x&from=y"}) {
+                    for (String actor : ACTORS) {
+                        int before = probe.calls.get();
+                        var call = as(get(route + query), actor, users);
+                        int expected = switch (actor) {
+                            case "ANONYMOUS", "INVALID" -> 401;
+                            case "CUSTOMER", "DELIVERY_PERSON" -> 403;
+                            default -> 200;
+                        };
+                        var response = mvc.perform(call).andExpect(status().is(expected))
+                                .andExpect(header().string("Cache-Control", "no-store"))
+                                .andExpect(header().exists("X-Request-ID"))
+                                .andExpect(header().doesNotExist("Set-Cookie"));
+                        if (expected == 401) response.andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+                        if (expected == 403) response.andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                        assertThat(probe.calls.get()).as("%s %s%s reaches the handler", actor, route, query)
+                                .isEqualTo(expected == 200 ? before + 1 : before);
+                    }
                 }
             }
         }
@@ -100,14 +108,16 @@ class ReportSecurityTest {
             MockMvc mvc = mvc(context);
             var users = users(context);
             var probe = context.getBean(ProbeController.class);
-            for (String method : COMMANDS) {
-                for (String actor : new String[]{"ANONYMOUS", "CUSTOMER", "MODERATOR", "ADMIN"}) {
-                    mvc.perform(as(command(method, SUMMARY), actor, users)).andExpect(status().isForbidden())
-                            .andExpect(header().string("Cache-Control", "no-store"))
-                            .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
-                    mvc.perform(csrf(as(command(method, SUMMARY), actor, users))).andExpect(status().isUnauthorized())
-                            .andExpect(header().string("Cache-Control", "no-store"))
-                            .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+            for (String route : new String[]{SUMMARY, EXPORT}) {
+                for (String method : COMMANDS) {
+                    for (String actor : new String[]{"ANONYMOUS", "CUSTOMER", "MODERATOR", "ADMIN"}) {
+                        mvc.perform(as(command(method, route), actor, users)).andExpect(status().isForbidden())
+                                .andExpect(header().string("Cache-Control", "no-store"))
+                                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                        mvc.perform(csrf(as(command(method, route), actor, users))).andExpect(status().isUnauthorized())
+                                .andExpect(header().string("Cache-Control", "no-store"))
+                                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+                    }
                 }
             }
             assertThat(probe.calls.get()).isZero();
@@ -120,11 +130,16 @@ class ReportSecurityTest {
             MockMvc mvc = mvc(context);
             var users = users(context);
             var probe = context.getBean(ProbeController.class);
-            for (String path : new String[]{REPORTS, SUMMARY + "/", SUMMARY + "/x"}) {
+            for (String path : new String[]{REPORTS, SUMMARY + "/", SUMMARY + "/x", EXPORT + "/", EXPORT + "/x"}) {
                 for (String actor : new String[]{"ANONYMOUS", "MODERATOR", "ADMIN"}) {
                     mvc.perform(as(get(path), actor, users)).andExpect(status().isUnauthorized())
                             .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
                 }
+            }
+            // The matcher is GET-only, so a HEAD is never authorized as a report read.
+            for (String actor : new String[]{"ANONYMOUS", "MODERATOR", "ADMIN"}) {
+                mvc.perform(as(request(HttpMethod.HEAD, EXPORT), actor, users)).andExpect(status().isUnauthorized())
+                        .andExpect(header().string("WWW-Authenticate", "Bearer"));
             }
             assertThat(probe.calls.get()).isZero();
         }
@@ -184,7 +199,7 @@ class ReportSecurityTest {
     static class ProbeController {
         final AtomicInteger calls = new AtomicInteger();
 
-        @RequestMapping({REPORTS, SUMMARY, SUMMARY + "/", SUMMARY + "/x"})
+        @RequestMapping({REPORTS, SUMMARY, SUMMARY + "/", SUMMARY + "/x", EXPORT, EXPORT + "/", EXPORT + "/x"})
         Map<String, Boolean> accepted() {
             calls.incrementAndGet();
             return Map.of("accepted", true);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import { loadReportSummary, projectReportSummary, reportQueryString } from '../src/lib/reports';
+import { parseReportCsv, reportCsvHeader, reportCsvTimePattern } from './browser/reportsSupport';
 import { apiRoutes } from './fakeApi';
 import contract from './fixtures/reportsContract.json';
 
@@ -44,5 +45,42 @@ describe('U-50-F5 contract examples (Impl C2, C3 and C4)', () => {
   ])('turns the $status example into a bounded ApiError', async ({ status, body }) => {
     const { authenticatedFetch } = session(() => Response.json(body, { status }));
     await expect(loadReportSummary({ authenticatedFetch }, { period: 'TODAY' })).rejects.toEqual(new ApiError(body.code, status));
+  });
+});
+
+describe('U-51-F3 the CSV contract example (Impl C3, C5, C7)', () => {
+  const file = contract.export;
+
+  it('starts with the BOM, uses CRLF only, and ends after the one data row', () => {
+    expect(file.csv.startsWith('\uFEFF'), 'a checkout kept the BOM').toBe(true);
+    expect(file.csv.slice(1).replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
+    expect(file.csv.endsWith('\r\n')).toBe(true);
+    expect(file.csv.slice(1).split('\r\n')).toHaveLength(3);
+  });
+
+  it('parses to the C3 header and one row that the summary projection accepts', () => {
+    const row = parseReportCsv(Buffer.from(file.csv, 'utf8'));
+    expect(Object.keys(row)).toEqual([...reportCsvHeader]);
+    expect(row.timezone).toBe('Asia/Dhaka');
+    expect(row.generatedAt).toMatch(reportCsvTimePattern);
+    expect(row.dataAsOf).toMatch(reportCsvTimePattern);
+    // The same measures as the JSON summary: `isNet` and the amount patterns apply to the file's cells.
+    const summary = { period: row.period, from: row.from, to: row.to, timezone: row.timezone,
+      asOf: new Date(row.dataAsOf).toISOString(), ordersPlaced: Number(row.ordersPlaced),
+      originalOrderValue: row.originalOrderValue, collected: row.collected, refunded: row.refunded,
+      netCollections: row.netCollections };
+    expect(projectReportSummary(summary)).toEqual(summary);
+    expect(row.netCollections).toBe(contract.success.negativeNet.netCollections);
+  });
+
+  it('names the file as the client accepts it, on the export route', () => {
+    expect(file.fileName).toMatch(/^medi-wish-report-\d{8}-\d{8}\.csv$/);
+    expect(file.route).toBe(`${contract.requests.route}/export`);
+  });
+
+  it('holds the bounded 500 envelope beside the other error examples', () => {
+    expect(contract.errors.internal.status).toBe(500);
+    expect(Object.keys(contract.errors.internal.body).sort()).toEqual(['code', 'message', 'requestId']);
+    expect(contract.errors.internal.body.code).toBe('INTERNAL_ERROR');
   });
 });

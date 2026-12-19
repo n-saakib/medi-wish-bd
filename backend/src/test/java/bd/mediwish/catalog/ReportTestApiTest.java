@@ -4,12 +4,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,7 +25,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Ticket 50 (e2e plan section 5): the pure parts of {@link ReportTestApi}: the fixture weeks and Dhaka instants, the
  * query builders, the figure arithmetic and the C3 body check, which must accept the plan example and refuse every
- * deviation, since the integration tests rely on it for the shape of every report.
+ * deviation, since the integration tests rely on it for the shape of every report. Ticket 51 (implementation plan U-B8)
+ * adds the CSV oracle: {@code parseCsv} and {@code expectCsv} accept the C3 file and refuse every malformed one. The byte
+ * body of the statement counter ({@code Counted<byte[]>}) needs the running stack, so it is exercised by IT-51-01a and
+ * IT-51-02a (a counted export), not here.
  */
 class ReportTestApiTest {
     private static Map<String, Object> body() {
@@ -172,6 +183,147 @@ class ReportTestApiTest {
             altered.putAll(change);
             assertThatThrownBy(() -> ReportTestApi.expectReport(altered)).as(change.toString())
                     .isInstanceOf(AssertionError.class);
+        }
+    }
+
+    // ---- Ticket 51: the CSV oracle (U-B8) ----
+
+    private static final String HEADER = String.join(",", ReportTestApi.CSV_KEYS);
+    private static final String ROW = "LAST_7_DAYS,2026-12-10,2026-12-16,Asia/Dhaka,2026-12-16T10:41:07+06:00,"
+            + "2026-12-16T10:41:07+06:00,46,58420.00,41905.00,2140.00,39765.00";
+
+    private static byte[] file(String text) {
+        return ("\uFEFF" + text).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] file(String header, String row) {
+        return file(header + "\r\n" + row + "\r\n");
+    }
+
+    private record Answer<T>(int statusCode, HttpHeaders headers, T body) implements HttpResponse<T> {
+        @Override public HttpRequest request() { return null; }
+        @Override public Optional<HttpResponse<T>> previousResponse() { return Optional.empty(); }
+        @Override public Optional<javax.net.ssl.SSLSession> sslSession() { return Optional.empty(); }
+        @Override public URI uri() { return URI.create("http://localhost/"); }
+        @Override public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+    }
+
+    private static Map<String, List<String>> headers(byte[] body, String from, String to) {
+        var headers = new LinkedHashMap<String, List<String>>();
+        headers.put("Content-Type", List.of("text/csv;charset=UTF-8"));
+        headers.put("Content-Disposition", List.of("attachment; filename=\"medi-wish-report-" + from + "-" + to + ".csv\""));
+        headers.put("Content-Length", List.of(Integer.toString(body.length)));
+        headers.put("Cache-Control", List.of("no-store"));
+        headers.put("X-Content-Type-Options", List.of("nosniff"));
+        headers.put("X-Request-ID", List.of("0d1f8c52-6f43-4f6e-9a77-2f3c5d1b7e10"));
+        return headers;
+    }
+
+    private static HttpResponse<byte[]> answer(byte[] body, Map<String, List<String>> headers) {
+        return new Answer<>(200, HttpHeaders.of(headers, (name, value) -> true), body);
+    }
+
+    private static HttpResponse<byte[]> answer(String row) {
+        byte[] body = file(HEADER, row);
+        return answer(body, headers(body, "20261210", "20261216"));
+    }
+
+    @Test
+    void aWellFormedFileIsReadAsOneRowKeyedByTheHeader() {
+        var row = ReportTestApi.parseCsv(file(HEADER, ROW));
+        assertThat(row.keySet()).containsExactlyElementsOf(ReportTestApi.CSV_KEYS);
+        assertThat(row).containsEntry("period", "LAST_7_DAYS").containsEntry("netCollections", "39765.00")
+                .containsEntry("generatedAt", "2026-12-16T10:41:07+06:00");
+    }
+
+    @Test
+    void aMalformedFileIsRefused() {
+        byte[] noBom = (HEADER + "\r\n" + ROW + "\r\n").getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(noBom)).as("no BOM").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + "\n" + ROW + "\n"))).as("LF only")
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + "\r\n" + ROW))).as("no final CRLF")
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER.replace("period", "Period"), ROW)))
+                .as("renamed column").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + ",extra", ROW + ",x"))).as("added column")
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER.replace("from,to", "to,from"), ROW)))
+                .as("reordered header").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + "\r\n"))).as("no data row")
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + "\r\n" + ROW + "\r\n" + ROW + "\r\n")))
+                .as("a second data row").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + "\r\n\r\n" + ROW + "\r\n")))
+                .as("a blank line between the records").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER + "\r\n" + ROW + "\r\n\r\n")))
+                .as("a blank line after the data row").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(file(HEADER, ROW.substring(0, ROW.lastIndexOf(',')))))
+                .as("a short row").isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.parseCsv(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}))
+                .as("only a BOM").isInstanceOf(AssertionError.class);
+    }
+
+    @Test
+    void thePlanExampleFileIsAcceptedWithItsNegativeNetAndNameDates() {
+        var file = ReportTestApi.expectCsv(answer(ROW));
+        assertThat(file.fileName()).isEqualTo("medi-wish-report-20261210-20261216.csv");
+        assertThat(file.report().period()).isEqualTo("LAST_7_DAYS");
+        assertThat(file.report().figures()).isEqualTo(ReportTestApi.Figures.of(46, "58420.00", "41905.00", "2140.00"));
+        assertThat(file.generatedAt().toInstant()).isEqualTo(Instant.parse("2026-12-16T04:41:07Z"));
+        assertThat(file.report().asOf()).as("the summary's asOf is the file's dataAsOf").isEqualTo("2026-12-16T10:41:07+06:00");
+        var negative = ReportTestApi.expectCsv(answer(ROW.replace("41905.00,2140.00,39765.00", "0.00,1040.00,-1040.00")));
+        assertThat(negative.report().netCollections()).isEqualByComparingTo("-1040.00");
+        assertThat(negative.figuresRow()).doesNotContainKeys("generatedAt", "dataAsOf").containsEntry("netCollections",
+                "-1040.00");
+        var asText = new Answer<>(200, answer(ROW).headers(), new String(file(HEADER, ROW), StandardCharsets.UTF_8));
+        assertThat(ReportTestApi.expectCsvText(asText).row()).isEqualTo(file.row());
+    }
+
+    @Test
+    void everyDeviationOfAnExportedFileIsRefused() {
+        for (var wrong : new String[][] {{"LAST_7_DAYS", "last_7_days"}, {"LAST_7_DAYS", "=HYPERLINK"},
+                {"2026-12-10", "2026-12-17"}, {"Asia/Dhaka", "UTC"},
+                {"2026-12-16T10:41:07+06:00,2026-12-16T10:41:07+06:00", "2026-12-16T10:41:07Z,2026-12-16T10:41:07+06:00"},
+                {"2026-12-16T10:41:07+06:00,2026-12-16T10:41:07+06:00",
+                        "2026-12-16T10:41:07.5+06:00,2026-12-16T10:41:07+06:00"},
+                {"2026-12-16T10:41:07+06:00,2026-12-16T10:41:07+06:00",
+                        "2026-12-16T10:41+06:00,2026-12-16T10:41:07+06:00"},
+                {",46,", ",046,"}, {",46,", ",-1,"}, {"58420.00", "58420"}, {"58420.00", "58,420.00"},
+                {"58420.00", "123456789012.00"}, {"41905.00", "-41905.00"}, {"2140.00", "'2140.00"},
+                {"39765.00", "39765.01"}, {"39765.00", "-0.00"}}) {
+            assertThatThrownBy(() -> ReportTestApi.expectCsv(answer(ROW.replace(wrong[0], wrong[1]))))
+                    .as(wrong[1]).isInstanceOf(AssertionError.class);
+        }
+    }
+
+    @Test
+    void everyDeviationOfTheExportHeadersIsRefused() {
+        byte[] body = file(HEADER, ROW);
+        for (var change : new String[][] {{"Content-Type", "text/plain"}, {"Content-Type", "application/json"},
+                {"Content-Disposition", "inline; filename=\"medi-wish-report-20261210-20261216.csv\""},
+                {"Content-Disposition", "attachment; filename=\"medi-wish-report-20261210-20261215.csv\""},
+                {"Content-Disposition", "attachment; filename=\"../x.csv\""}, {"Content-Length", "1"},
+                {"Cache-Control", "max-age=60"}, {"X-Content-Type-Options", "sniff"}, {"X-Request-ID", "abc"},
+                {"Set-Cookie", "a=b"}}) {
+            var headers = headers(body, "20261210", "20261216");
+            headers.put(change[0], List.of(change[1]));
+            assertThatThrownBy(() -> ReportTestApi.expectCsv(answer(body, headers))).as(change[0] + ": " + change[1])
+                    .isInstanceOf(AssertionError.class);
+        }
+        var missing = headers(body, "20261210", "20261216");
+        missing.remove("Content-Disposition");
+        assertThatThrownBy(() -> ReportTestApi.expectCsv(answer(body, missing))).as("no attachment")
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> ReportTestApi.expectCsv(new Answer<>(500, answer(ROW).headers(), body)))
+                .as("not a 200").isInstanceOf(AssertionError.class);
+        byte[] big = file(HEADER, ROW + " ".repeat(1100));
+        assertThatThrownBy(() -> ReportTestApi.expectCsv(answer(big, headers(big, "20261210", "20261216"))))
+                .as("over 1 KB").isInstanceOf(AssertionError.class);
+        for (String type : new String[] {"text/csv; charset=UTF-8", "text/csv;charset=utf-8"}) {
+            var headers = headers(body, "20261210", "20261216");
+            headers.put("Content-Type", List.of(type));
+            assertThat(ReportTestApi.expectCsv(answer(body, headers)).row()).as(type).isNotEmpty();
         }
     }
 }

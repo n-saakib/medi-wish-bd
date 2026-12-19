@@ -1,5 +1,6 @@
 package bd.mediwish.report;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -39,5 +40,13 @@ class ReportCalendarTest {
         } finally {
             TimeZone.setDefault(previous);
         }
+    }
+
+    /** Ticket 51 U-B6: the generation time is the injected clock's instant, not the system clock. */
+    @Test
+    void nowIsTheInstantOfTheInjectedClock() {
+        var instant = Instant.parse("2026-12-16T04:41:07.123456Z");
+
+        assertThat(new ReportCalendar(Clock.fixed(instant, ZoneId.of("Pacific/Kiritimati"))).now()).isEqualTo(instant);
     }
 }

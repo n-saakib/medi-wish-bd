@@ -1,28 +1,40 @@
 package bd.mediwish.catalog;
 
+import de.siegmar.fastcsv.reader.CsvReader;
+import de.siegmar.fastcsv.reader.CsvRecord;
+import de.siegmar.fastcsv.reader.FieldMismatchStrategy;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 50 IT helper (implementation plan W6): the Reports summary route, its exact C3 body check, an independent SQL
+ * Ticket 50 IT helper (implementation plan W6; Ticket 51 adds {@link #export}, {@link #parseCsv} and the CSV checks): the
+ * Reports summary route, its exact C3 body check, an independent SQL
  * oracle, the fixtures that put an Order's placement, Delivered time, collection and Refund on chosen Asia/Dhaka days,
  * the read-only table fingerprint and the whole-request statement count. Everything goes through the real HTTP API and
  * real PostgreSQL; no production type is used, only the test-only {@link MovableReportCalendar}.
@@ -35,6 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 final class ReportTestApi {
     static final String ROUTE = "/api/staff/reports/summary";
+    /** Ticket 51: the CSV export of the same summary (same query, same authority). */
+    static final String EXPORT_ROUTE = ROUTE + "/export";
     static final ZoneId DHAKA = RefundTestApi.DHAKA;
     /** C3: the keys of the {@code 200} body, in order. */
     static final List<String> KEYS = List.of("period", "from", "to", "timezone", "asOf", "ordersPlaced",
@@ -185,6 +199,19 @@ final class ReportTestApi {
         return query.toString();
     }
 
+    /** Ticket 51 C3: the header row of the export, in order: the summary's keys with {@code generatedAt} and {@code dataAsOf}. */
+    static final List<String> CSV_KEYS = List.of("period", "from", "to", "timezone", "generatedAt", "dataAsOf",
+            "ordersPlaced", "originalOrderValue", "collected", "refunded", "netCollections");
+    private static final byte[] BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+    private static final Pattern CSV_TYPE = Pattern.compile("text/csv; ?charset=UTF-8", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CSV_DISPOSITION = Pattern.compile(
+            "attachment; filename=\"medi-wish-report-([0-9]{8})-([0-9]{8})\\.csv\"");
+    private static final Pattern CSV_TIME = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\+06:00");
+    private static final Pattern CSV_COUNT = Pattern.compile("0|[1-9][0-9]*");
+    private static final Pattern CSV_MONEY = Pattern.compile("(0|[1-9][0-9]{0,10})\\.[0-9]{2}");
+    private static final Pattern CSV_NET = Pattern.compile("-?(0|[1-9][0-9]{0,10})\\.[0-9]{2}");
+    private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+
     /** The raw {@code GET}; {@code query} is appended as given ({@code ?period=TODAY}); no Bearer when {@code actor} is null. */
     HttpResponse<String> read(CatalogTestApi.Actor actor, String query) throws Exception {
         return api.send("GET", ROUTE + query, actor, null);
@@ -313,6 +340,149 @@ final class ReportTestApi {
         assertThat(shown.from()).isEqualTo(from);
         assertThat(shown.to()).isEqualTo(to);
         assertThat(shown.figures()).as("report %s to %s", from, to).isEqualTo(figures(from, to));
+    }
+
+    // ---- Ticket 51: the CSV export ----
+
+    /** The raw {@code GET} of the export: status, headers and the unparsed bytes; no Bearer when {@code actor} is null. */
+    HttpResponse<byte[]> export(CatalogTestApi.Actor actor, String query) throws Exception {
+        return api.catalog().download(actor, EXPORT_ROUTE + query);
+    }
+
+    /**
+     * The export answered as text, for refusals: no Bearer when {@code actor} is null, and {@code Accept} only when
+     * given ({@code text/csv} proves an error is JSON for a caller that asks for a file).
+     */
+    HttpResponse<String> exportText(CatalogTestApi.Actor actor, String query, String accept) throws Exception {
+        var headers = new HashMap<String, String>();
+        if (actor != null) headers.put("Authorization", "Bearer " + actor.token());
+        if (accept != null) headers.put("Accept", accept);
+        return api.application().send("GET", EXPORT_ROUTE + query, headers, null);
+    }
+
+    /**
+     * One decoded export: the summary figures ({@code asOf} holds the file's {@code dataAsOf} text), the two file times,
+     * the file name and the raw row keyed by the header.
+     */
+    record Exported(Report report, OffsetDateTime generatedAt, OffsetDateTime dataAsOf, String fileName,
+                    Map<String, String> row) {
+        /** The row without the two times: what two exports of the same data must share. */
+        Map<String, String> figuresRow() {
+            var copy = new LinkedHashMap<>(row);
+            copy.remove("generatedAt");
+            copy.remove("dataAsOf");
+            return copy;
+        }
+    }
+
+    /**
+     * An accepted export (C3, D11): {@code 200}; {@code text/csv; charset=UTF-8} (matched by regex, Tomcat may drop the
+     * space); an attachment named after the file's own {@code from} and {@code to}; {@code Content-Length}, {@code no-store},
+     * {@code nosniff}, a request ID and no cookie; under 1 KB; then {@link #parseCsv} and a per-cell check: preset or
+     * {@code CUSTOM}, real dates, {@code Asia/Dhaka}, whole-second {@code +06:00} times, a plain count, two-decimal money
+     * (a sign only on the net, which equals collected minus refunded).
+     */
+    static Exported expectCsv(HttpResponse<byte[]> response) {
+        return expectCsv(response.statusCode(), response.headers(), response.body());
+    }
+
+    /** The same check for a text answer (a body decoded as UTF-8 re-encodes to the same bytes; the name differs: same erasure). */
+    static Exported expectCsvText(HttpResponse<String> response) {
+        return expectCsv(response.statusCode(), response.headers(), response.body().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Exported expectCsv(int status, HttpHeaders headers, byte[] bytes) {
+        assertThat(status).as("export status").isEqualTo(200);
+        assertThat(headers.allValues("Content-Type")).singleElement().asString().matches(CSV_TYPE);
+        assertThat(headers.allValues("Content-Length")).containsExactly(Integer.toString(bytes.length));
+        assertThat(headers.allValues("Cache-Control")).containsExactly("no-store");
+        assertThat(headers.allValues("X-Content-Type-Options")).containsExactly("nosniff");
+        assertThat(headers.allValues("X-Request-ID")).singleElement().asString()
+                .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+        assertThat(headers.allValues("Set-Cookie")).as("no cookie").isEmpty();
+        assertThat(bytes.length).as("a constant-size body").isLessThan(1024);
+        var row = parseCsv(bytes);
+        String period = row.get("period");
+        assertThat(period).isIn(PRESETS.get(0), PRESETS.get(1), PRESETS.get(2), "CUSTOM");
+        assertThat(row.get("from")).matches(DATE);
+        assertThat(row.get("to")).matches(DATE);
+        LocalDate from = LocalDate.parse(row.get("from"));
+        LocalDate to = LocalDate.parse(row.get("to"));
+        assertThat(from).isBeforeOrEqualTo(to);
+        assertThat(row.get("timezone")).isEqualTo("Asia/Dhaka");
+        assertThat(row.get("generatedAt")).matches(CSV_TIME);
+        assertThat(row.get("dataAsOf")).matches(CSV_TIME);
+        assertThat(row.get("ordersPlaced")).matches(CSV_COUNT);
+        for (String key : List.of("originalOrderValue", "collected", "refunded")) {
+            assertThat(row.get(key)).as(key).matches(CSV_MONEY);
+        }
+        assertThat(row.get("netCollections")).matches(CSV_NET).isNotEqualTo("-0.00");
+        BigDecimal collected = new BigDecimal(row.get("collected"));
+        BigDecimal refunded = new BigDecimal(row.get("refunded"));
+        BigDecimal net = new BigDecimal(row.get("netCollections"));
+        assertThat(net).as("netCollections is collected minus refunded").isEqualByComparingTo(collected.subtract(refunded));
+        var disposition = headers.allValues("Content-Disposition");
+        assertThat(disposition).as("one attachment").hasSize(1);
+        Matcher name = CSV_DISPOSITION.matcher(disposition.getFirst());
+        assertThat(name.matches()).as("attachment name").isTrue();
+        assertThat(name.group(1)).as("name from date").isEqualTo(FILE_DATE.format(from));
+        assertThat(name.group(2)).as("name to date").isEqualTo(FILE_DATE.format(to));
+        var report = new Report(period, from, to, row.get("dataAsOf"), Integer.parseInt(row.get("ordersPlaced")),
+                new BigDecimal(row.get("originalOrderValue")), collected, refunded, net);
+        return new Exported(report, OffsetDateTime.parse(row.get("generatedAt")), OffsetDateTime.parse(row.get("dataAsOf")),
+                "medi-wish-report-" + name.group(1) + "-" + name.group(2) + ".csv", row);
+    }
+
+    /**
+     * The file's bytes as one data row keyed by the header: a UTF-8 BOM first, every record ended by CRLF (never a bare
+     * LF or CR), exactly the header of {@link #CSV_KEYS} and exactly one data row of the same width. Anything else fails
+     * (a missing BOM, an LF-only file, a blank line, a changed or reordered header, a missing or a second row).
+     */
+    static Map<String, String> parseCsv(byte[] bytes) {
+        assertThat(bytes.length).as("a BOM and content").isGreaterThan(BOM.length);
+        assertThat(java.util.Arrays.copyOfRange(bytes, 0, BOM.length)).as("UTF-8 byte-order mark").containsExactly(BOM);
+        String text = new String(bytes, BOM.length, bytes.length - BOM.length, StandardCharsets.UTF_8);
+        assertThat(text).as("every record ends with CRLF").endsWith("\r\n");
+        assertThat(text.replace("\r\n", "")).as("no bare CR or LF").doesNotContain("\r").doesNotContain("\n");
+        var records = new ArrayList<List<String>>();
+        try (var reader = CsvReader.builder().skipEmptyLines(false).extraFieldStrategy(FieldMismatchStrategy.IGNORE)
+                .missingFieldStrategy(FieldMismatchStrategy.IGNORE).ofCsvRecord(text)) {
+            reader.stream().map(CsvRecord::getFields).forEach(records::add);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        assertThat(records).as("a header and one data row").hasSize(2);
+        assertThat(records.getFirst()).as("header").containsExactlyElementsOf(CSV_KEYS);
+        assertThat(records.getLast()).as("data row width").hasSameSizeAs(CSV_KEYS);
+        var row = new LinkedHashMap<String, String>();
+        for (int i = 0; i < CSV_KEYS.size(); i++) row.put(CSV_KEYS.get(i), records.getLast().get(i));
+        return row;
+    }
+
+    /**
+     * An accepted export of {@code query}, held against everything it must equal: the JSON summary of the same query (all
+     * figures and the period), the SQL oracle for the file's own dates, and the time rule (one second of skew):
+     * {@code generatedAt} within the request, {@code dataAsOf} not after {@code generatedAt}. Never {@code 500}.
+     */
+    Exported expectExport(CatalogTestApi.Actor actor, String query) throws Exception {
+        Instant started = Instant.now();
+        var response = export(actor, query);
+        Instant finished = Instant.now();
+        var file = expectCsv(response);
+        assertThat(file.generatedAt().toInstant()).as("generatedAt is the request's time")
+                .isBetween(started.minusSeconds(1), finished.plusSeconds(1));
+        assertThat(file.dataAsOf().toInstant()).as("dataAsOf is not after generatedAt")
+                .isBeforeOrEqualTo(file.generatedAt().toInstant().plusSeconds(1));
+        var summary = report(actor, query);
+        assertThat(file.report().sameAs(summary)).as("the file equals the JSON summary of %s", query).isTrue();
+        assertThat(file.report().netCollections()).isEqualByComparingTo(summary.netCollections());
+        assertThat(file.report().figures()).as("oracle %s to %s", summary.from(), summary.to())
+                .isEqualTo(figures(summary.from(), summary.to()));
+        return file;
+    }
+
+    Exported expectExport(CatalogTestApi.Actor actor, LocalDate from, LocalDate to) throws Exception {
+        return expectExport(actor, range(from, to));
     }
 
     // ---- The oracle: the rule restated in SQL, independent of the production statement ----
@@ -532,22 +702,22 @@ final class ReportTestApi {
     }
 
     /** Prepared statements run while {@code request} is answered; the request itself is asserted {@code 200}. */
-    long statementCount(Callable<HttpResponse<String>> request) throws Exception {
+    <T> long statementCount(Callable<HttpResponse<T>> request) throws Exception {
         var counted = statements(request);
         assertThat(counted.response().statusCode()).as("counted request").isEqualTo(200);
         return counted.statements();
     }
 
-    /** One answer and the prepared statements run while it was produced. */
-    record Counted(HttpResponse<String> response, long statements) {}
+    /** One answer (a text or a byte body) and the prepared statements run while it was produced. */
+    record Counted<T>(HttpResponse<T> response, long statements) {}
 
     /** {@code request} and the prepared statement count of the whole request, whatever its status. */
-    Counted statements(Callable<HttpResponse<String>> request) throws Exception {
+    <T> Counted<T> statements(Callable<HttpResponse<T>> request) throws Exception {
         var statistics = api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         statistics.clear();
         var response = request.call();
-        return new Counted(response, statistics.getPrepareStatementCount());
+        return new Counted<>(response, statistics.getPrepareStatementCount());
     }
 
     /**

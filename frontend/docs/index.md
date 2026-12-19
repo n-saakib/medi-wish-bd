@@ -1352,9 +1352,9 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-50-e2e.md` | [ticket-50-e2e.md](ticket-50-e2e.md) — cases, assumed interface, isolation rules, commands, deviations and verification record |
-| `tests/reports.test.ts` | [tests/reports.test.ts](tests/reports.test.ts.md) — client, date checks, refresh delay and signed money units |
-| `tests/ReportsView.test.tsx` | [tests/ReportsView.test.tsx](tests/ReportsView.test.tsx.md) — Reports view units |
-| `tests/reportsContract.test.ts` | [tests/reportsContract.test.ts](tests/reportsContract.test.ts.md) — contract example checks |
+| `tests/reports.test.ts` | [tests/reports.test.ts](tests/reports.test.ts.md) — client, date checks, refresh delay and signed money units, and the CSV download client |
+| `tests/ReportsView.test.tsx` | [tests/ReportsView.test.tsx](tests/ReportsView.test.tsx.md) — Reports view units, including Download CSV |
+| `tests/reportsContract.test.ts` | [tests/reportsContract.test.ts](tests/reportsContract.test.ts.md) — contract example checks, including the CSV example |
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — contract examples |
 | `tests/reportsSupport.test.ts` | [tests/reportsSupport.test.ts](tests/reportsSupport.test.ts.md) — helper unit checks |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-50-01 to 03 against the real API |
@@ -1372,10 +1372,27 @@ Frontend implementation (Ticket 50):
 | Project file | Documentation |
 | --- | --- |
 | `src/app/(staff)/staff/reports/page.tsx` | [`/staff/reports` route](<src/app/(staff)/staff/reports/page.tsx.md>) |
-| `src/reports/ReportsView.tsx` | [Reports view](src/reports/ReportsView.tsx.md) — periods, refresh and visibility rules |
-| `src/lib/reports.ts` | [Report client](src/lib/reports.ts.md) — projection, range check, signed money |
+| `src/reports/ReportsView.tsx` | [Reports view](src/reports/ReportsView.tsx.md) — periods, refresh and visibility rules, and Ticket 51 Download CSV |
+| `src/lib/reports.ts` | [Report client](src/lib/reports.ts.md) — projection, range check, signed money, and the Ticket 51 CSV download |
 | `src/staff/StaffHome.tsx`, `src/shell/Icon.tsx` | [StaffHome](src/staff/StaffHome.tsx.md), [Icon](src/shell/Icon.tsx.md) — Reports link and `refresh` glyph |
 | `src/app/globals.css`, `messages/en.json` | [styles](src/app/globals.css.md), [`staffReports` strings](messages/en.json.md) |
+
+## Ticket 51 report CSV export acceptance tests
+
+Test-first cases for **Download CSV** on `/staff/reports` and `GET /api/staff/reports/summary/export` (the shown range as a one-row UTF-8 CSV): [ticket-51-e2e.md](ticket-51-e2e.md). Written test-first on 2026-12-20; the route and the button are implemented, the acceptance runs are recorded in the ticket.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-51-e2e.md` | [ticket-51-e2e.md](ticket-51-e2e.md) — cases, assumed interface, isolation rules, commands and status |
+| `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — the `export` and `errors.internal` examples |
+| `tests/reportsSupport.test.ts` | [tests/reportsSupport.test.ts](tests/reportsSupport.test.ts.md) — U-51-F5 export helper checks |
+| `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-51-01 and N-51-02 against the real API |
+| `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — export helpers |
+| `tests/browser/reportsCsv.spec.ts` | [tests/browser/reportsCsv.spec.ts](tests/browser/reportsCsv.spec.ts.md) — E2E-51-01, 03, 05, 10, 11, 12, 14 |
+| `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-04 allows the new control |
+| `tests/browser/reportsSmoke.spec.ts` | [tests/browser/reportsSmoke.spec.ts](tests/browser/reportsSmoke.spec.ts.md) — E2E-51-20 smoke |
+| `tests/browser/reportsA11y.spec.ts` | [tests/browser/reportsA11y.spec.ts](tests/browser/reportsA11y.spec.ts.md) — E2E-51-21 accessibility and layout |
+| `tests/browser/reportsDemo.spec.ts` | [tests/browser/reportsDemo.spec.ts](tests/browser/reportsDemo.spec.ts.md) — E2E-51-30 opt-in demonstration |
 
 ## Ticket 48 work-queue dashboard tests
 

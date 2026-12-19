@@ -71,6 +71,15 @@ flowchart LR
         SC[StaffController<br/>GET /api/staff/me]
     end
 
+    subgraph REPORT[bd.mediwish.report — dated reports]
+        RPC[ReportController<br/>GET /api/staff/reports/summary<br/>and /summary/export]
+        RPS[ReportService<br/>period + summary, read-only]
+        RCSV[ReportCsv<br/>BOM, CRLF, per-cell patterns]
+    end
+    RPC --> RPS
+    RPC --> RCSV
+    RPS --> DB
+
     subgraph WEB[bd.mediwish.web — shared HTTP concerns]
         SEC[SecurityConfiguration<br/>CSRF, credentialed CORS,<br/>PROTECTED_ROUTES,<br/>authorization]
         BF[BearerAccessTokenFilter<br/>CurrentUser principal + authorities]
@@ -627,6 +636,10 @@ A signed-in Customer asks to close the account while existing Orders and refunds
 - **Not changed.** The profile, address, cart and account-checkout guards already refuse a non-`ACTIVE` account with `409 ACCOUNT_CLOSING`; reads, cancel, refund request, sign-in, refresh, recovery and guest routes ignore the state. No session is revoked and no Order, refund or cart row changes. The terminal `CLOSED` state, data removal and completion belong to Ticket 47.
 
 No new error code or message key (`ACCOUNT_CLOSING`, `CURRENT_PASSWORD_INVALID`, `TOO_MANY_ATTEMPTS`, `ACCESS_DENIED` and `INVALID_REQUEST` exist). No log statement; the password is never logged.
+## Ticket 51 report CSV export
+
+`ReportController` gains `GET /api/staff/reports/summary/export` (`STAFF_REPORT_READS` is now an `OrRequestMatcher` of both GETs): it calls `reports.summary(reports.period(query))` once, `ReportCsv.render(summary, ReportCalendar.now())` builds the file in memory (BOM, CRLF, one header row and one data row, each cell checked against a fixed pattern, so a cell outside it is a JSON `500` and never a file), and only then the headers and bytes are written. No new query, table, cache or dependency (FastCSV is already pinned); `report` stays independent of `catalog`. `ApiExceptionHandler.error` and `ApiErrorController` now send `application/json` explicitly so an `Accept: text/csv` caller still gets the envelope.
+
 ## Ticket 50 dated reports
 
 New package `bd.mediwish.report`: `ReportController` (`GET /api/staff/reports/summary`) -> `ReportService` -> `ReportRepository`, with `ReportCalendar` (Dhaka today), `ReportPeriod` (query rules and day bounds) and `ReportSummary` (response). It depends on `auth` only for `InvalidRequestException`, reads `orders`, `cod_collections` and `refunds` directly, calls no other feature and writes nothing. `ReportService.period` and `ReportService.summary` are the seam for later report consumers (CSV, dashboard).
