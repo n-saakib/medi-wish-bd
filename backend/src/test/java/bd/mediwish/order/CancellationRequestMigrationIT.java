@@ -288,7 +288,7 @@ class CancellationRequestMigrationIT {
 
     /** A row as text; {@code users} without Ticket 46's {@code closure_requested_at} (changeset 046 adds it as null). */
     private static String rowText(String table) {
-        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text" : "r::text";
     }
 
     /** Every row of the tables 043 must not change and of its own (empty before 043 is applied or used). */

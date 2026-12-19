@@ -277,7 +277,7 @@ class NotificationFailureMigrationIT {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(d) - 'followed_up_at' - 'followed_up_by')::text "
                 + "FROM notification_deliveries d ORDER BY 1", row -> row.getString(1)));
         for (String table : List.of("orders", "order_lines", "outbox_events", "users")) {
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text FROM " + table
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at' - 'closed_at')::text FROM " + table
                     + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
         }
         return rows;

@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+/** Ticket 47 U-B7 adds the closed-target rows: a {@code CLOSED} account is not found by the detail or a change. */
 @ExtendWith(MockitoExtension.class)
 class RoleAssignmentServiceTest {
     private static final Instant NOW = Instant.parse("2026-10-05T00:00:00Z");
@@ -129,6 +130,53 @@ class RoleAssignmentServiceTest {
         assertThat(result.rolesVersion()).isZero();
         verify(sessions, never()).revokeAllForUser(any(), any());
         verify(changes, never()).save(any());
+    }
+
+    // ---- Ticket 47 U-B7: a closed account is not a role-change target ----
+
+    private void closeTarget() {
+        target.requestClosure(NOW.minusSeconds(3600));
+        target.completeClosure(NOW.minusSeconds(60), false);
+    }
+
+    @Test
+    void theDetailOfAClosedTargetIsNotFound() {
+        closeTarget();
+        when(users.findById(target.id())).thenReturn(java.util.Optional.of(target));
+
+        assertThatThrownBy(() -> roles.detail(target.id(), principal)).isInstanceOf(UserNotFoundException.class);
+
+        verifyNoInteractions(changes, sessions);
+    }
+
+    @Test
+    void aRoleChangeForAClosedTargetIsNotFoundWhateverTheRequestedRoleOrVersion() {
+        closeTarget();
+        lockedActorAndTarget();
+
+        for (UserRole requested : UserRole.values()) {
+            assertThatThrownBy(() -> roles.changeRole(principal, target.id(), requested, 0))
+                    .isInstanceOf(UserNotFoundException.class);
+            assertThatThrownBy(() -> roles.changeRole(principal, target.id(), requested, 99))
+                    .isInstanceOf(UserNotFoundException.class);
+        }
+
+        assertThat(target.role()).isEqualTo(UserRole.CUSTOMER);
+        assertThat(target.rolesVersion()).isZero();
+        verify(changes, never()).save(any());
+        verify(sessions, never()).revokeAllForUser(any(), any());
+        verify(users, never()).flush();
+    }
+
+    @Test
+    void aClosingTargetStillTakesARoleChange() {
+        target.requestClosure(NOW.minusSeconds(60));
+        lockedActorAndTarget();
+
+        var result = roles.changeRole(principal, target.id(), UserRole.MODERATOR, 0);
+
+        assertThat(result.role()).isEqualTo(UserRole.MODERATOR);
+        verify(changes).save(any(UserRoleChange.class));
     }
 
     private void lockedActorAndTarget() {

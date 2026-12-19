@@ -10,3 +10,5 @@ Ticket 43 IT-43-08 (K13; tags `integration`, `migration`): changeset `043-cancel
 - The widened `ck_order_status_changes_transition` accepts exactly Ticket 40's six, Ticket 41's four and Ticket 43's `OUT_FOR_DELIVERY` to `RETURNED`; `OUT_FOR_DELIVERY` to `CANCELLED`, `FAILED_DELIVERY` to `CANCELLED` and the other pairs stay refused; the note rule and `ck_orders_status` are unchanged.
 
 Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.
+
+Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.

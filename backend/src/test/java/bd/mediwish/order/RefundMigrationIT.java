@@ -46,9 +46,9 @@ class RefundMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 6",
-                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036, 43's 043 and 46's 046")
-                    .containsExactly("046-account-closure-requested-at", "043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 7",
+                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036, 43's 043, 46's 046 and 47's 047")
+                    .containsExactly("047-account-closed", "046-account-closure-requested-at", "043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
                             PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM refund_requests", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
@@ -311,7 +311,7 @@ class RefundMigrationIT {
 
     /** A row as text; {@code users} without Ticket 46's {@code closure_requested_at} (changeset 046 adds it as null). */
     private static String rowText(String table) {
-        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text" : "r::text";
     }
 
     private static List<String> moneyTables(TestDatabase db) throws SQLException {

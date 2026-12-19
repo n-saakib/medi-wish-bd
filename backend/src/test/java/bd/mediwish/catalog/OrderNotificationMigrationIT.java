@@ -279,7 +279,7 @@ class OrderNotificationMigrationIT {
         // of these keys.
         return db.query("SELECT (to_jsonb(r) - 'guest_credential_version' - 'version' - 'guest_email' "
                 + "- 'contents_revision' - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at' "
-                + "- 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text AS row FROM "
+                + "- 'revision_number' - 'refund_request_id' - 'closure_requested_at' - 'closed_at')::text AS row FROM "
                 + table
                 + " r ORDER BY row", r -> r.getString(1));
     }

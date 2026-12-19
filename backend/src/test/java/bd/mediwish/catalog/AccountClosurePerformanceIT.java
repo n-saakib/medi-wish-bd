@@ -24,8 +24,9 @@ import static bd.mediwish.catalog.AccountClosureTestApi.view;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 46 IT-46-06 performance (no cross-story tag in the plan): the statement count of the request and of the
- * progress read is constant whatever the number of the Customer's Orders (0, 5 and 50); the progress read of a Customer
+ * Ticket 46 IT-46-06 performance (no cross-story tag in the plan): the statement count of the progress read is constant
+ * whatever the number of the Customer's Orders (0, 5 and 50) and that of the request whatever the number of open
+ * Orders (1, 5 and 50; Ticket 47: a request with none completes at once, so its count is printed, not compared); the progress read of a Customer
  * costs exactly one statement more than the same read refused for a Moderator (the one open-work count: the
  * authentication and the user read are shared, so the difference is the count and nothing per Order); and every
  * restricted refusal and unchanged read costs the same for an account closed by SQL (the state before Ticket 46, and
@@ -67,9 +68,10 @@ class AccountClosurePerformanceIT {
 
     // IT-46-06 a
     @Test
-    @DisplayName("IT-46-06 the request and the progress read cost the same statements for 0, 5 and 50 Orders")
+    @DisplayName("IT-46-06 the progress read costs the same statements for 0, 5 and 50 Orders, the request for 1, 5 and 50")
     void statementsDoNotGrowWithTheNumberOfOrders() throws Exception {
         var none = closure.customer();
+        var one = customerWithOrders(1);                          // Ticket 47: a request with 0 open Orders completes at once
         var few = customerWithOrders(5);
         var many = customerWithOrders(50);
 
@@ -84,11 +86,17 @@ class AccountClosurePerformanceIT {
         assertThat(progressFew).as("progress at 5 Orders").isEqualTo(progressNone);
         assertThat(progressMany).as("progress at 50 Orders").isEqualTo(progressNone);
 
-        long requestNone = statements("request, 0 Orders", 200, () -> closure.request(none.actor(), none.password()));
+        // Ticket 47: the waiting request is the 46 path, so it keeps the like-for-like pin, now from one open Order.
+        long requestOne = statements("request, 1 Order", 200, () -> closure.request(one.actor(), one.password()));
         long requestFew = statements("request, 5 Orders", 200, () -> closure.request(few.actor(), few.password()));
         long requestMany = statements("request, 50 Orders", 200, () -> closure.request(many.actor(), many.password()));
-        assertThat(requestFew).as("request at 5 Orders").isEqualTo(requestNone);
-        assertThat(requestMany).as("request at 50 Orders").isEqualTo(requestNone);
+        assertThat(requestFew).as("request at 5 Orders").isEqualTo(requestOne);
+        assertThat(requestMany).as("request at 50 Orders").isEqualTo(requestOne);
+        // The zero-work request takes the immediate-completion branch (more statements, not comparable): measured and
+        // printed for the record only; IT-47-04 pins the completion statement count.
+        long requestNone = statements("request, 0 Orders (immediate completion)", 200,
+                () -> closure.request(none.actor(), none.password()));
+        assertThat(closure.closedState(none.id()).accountState()).isEqualTo(AccountClosureTestApi.CLOSED);
 
         long closedMany = statements("progress while closing, 50 Orders", 200, () -> closure.progress(many.actor()));
         assertThat(closedMany).isEqualTo(progressMany);
@@ -103,8 +111,8 @@ class AccountClosurePerformanceIT {
 
         var shown = closure.progress(many.actor());
         view(shown, CLOSING, 50);
-        System.out.printf("Ticket 46 IT-46-06 progress payload: %d bytes; statements: progress %d, request %d%n",
-                shown.body().getBytes(StandardCharsets.UTF_8).length, progressNone, requestNone);
+        System.out.printf("Ticket 46 IT-46-06 progress payload: %d bytes; statements: progress %d, request %d (0 Orders: %d)%n",
+                shown.body().getBytes(StandardCharsets.UTF_8).length, progressNone, requestOne, requestNone);
     }
 
     // IT-46-06 b
@@ -116,10 +124,12 @@ class AccountClosurePerformanceIT {
         var sql = closure.customer();
         closure.addressCreate(sql.actor(), UUID.randomUUID(), true);
         closure.carts.seedLines(sql.actor(), List.of(product));
+        closure.review.plain(sql.actor());              // Ticket 47: one open Order each, so the route account stays closing
         closure.closeBySql(sql.id());
         var route = closure.customer();
         closure.addressCreate(route.actor(), UUID.randomUUID(), true);
         closure.carts.seedLines(route.actor(), List.of(product));
+        closure.review.plain(route.actor());
         closure.requested(route);
         var checkoutBody = checkout.body(UUID.randomUUID(), lines);                  // built outside the measured call
 

@@ -70,3 +70,7 @@ This route also gives the API the capture provider and capture directory, which 
 Production defaults are unchanged: the lifetime, cookie, CORS and notification overrides exist only in this process's environment.
 
 Ticket 15 verification uses frontend port3115 because concurrent Ticket12 runs occupy3100. API port18115 isolates Ticket15 from concurrent Ticket16 runs using18080. Both origins are test-only; the frontend build and matching CORS configuration use these constants, with all loopback/test-database guards retained.
+
+## Ticket 47: closure sweep
+
+`closureSweepSettings(value)` (exported, with the variable name `closureSweepVariable` = `MEDI_WISH_TEST_CLOSURE_SWEEP`) decides the account-closure sweep of the jar it starts. Unset or empty, the jar runs with `APP_CLOSURE_SWEEP_ENABLED=false`, whatever the shell holds, so a waiting closure stays waiting and the browser suites never race the worker. A positive ISO-8601 duration (for example `PT1S`) enables it with that interval (`APP_CLOSURE_SWEEP_ENABLED=true`, `APP_CLOSURE_SWEEP_INTERVAL`); zero, negative, non-ISO, over-long or trailing-`T` values are refused with a message before any port, `psql` or child process is touched. `playwright.config.ts` then limits that invocation to `@t47-sweep` tests. Written test-first on 2026-12-19 ([`ticket-47-e2e.md`](../../ticket-47-e2e.md)).

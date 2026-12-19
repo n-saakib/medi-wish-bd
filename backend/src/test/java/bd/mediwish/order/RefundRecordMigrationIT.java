@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Ticket 36 IT-36-07 (AC6, C22; implementation plan section 6): changeset {@code 036-refund-records} installs
  * directly after Ticket 39's {@code 039-order-revisions} (itself after {@code 035-refund-requests}; dev databases may
- * already hold 039), followed only by Ticket 43's {@code 043-cancellation-requests} and Ticket 46's {@code 046-account-closure-requested-at}, on an empty schema with a no-op
+ * already hold 039), followed only by Ticket 43's {@code 043-cancellation-requests}, Ticket 46's {@code 046-account-closure-requested-at} and Ticket 47's {@code 047-account-closed}, on an empty schema with a no-op
  * rerun; as an upgrade over a populated 035 and 039 database (pending, approved, rejected and withdrawn requests of both sources, collections, an outbox row of every type) it
  * keeps every earlier row, adds no Refund and no backfill (R = 0); every CHECK, index and foreign key of the new table
  * and of the rebuilt state, decision, type, refund and Order-index constraints is probed by name with one violating
@@ -49,9 +49,9 @@ class RefundRecordMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 5",
-                    r -> r.getString(1))).as("036 is applied directly after 039, which follows 035; then Ticket 43's 043 and Ticket 46's 046")
-                    .containsExactly("046-account-closure-requested-at", "043-cancellation-requests", CHANGESET, PREVIOUS, REFUND_REQUESTS);
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 6",
+                    r -> r.getString(1))).as("036 is applied directly after 039, which follows 035; then Ticket 43's 043, Ticket 46's 046 and Ticket 47's 047")
+                    .containsExactly("047-account-closed", "046-account-closure-requested-at", "043-cancellation-requests", CHANGESET, PREVIOUS, REFUND_REQUESTS);
             assertThat(db.single("SELECT count(*) FROM refunds", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -297,7 +297,7 @@ class RefundRecordMigrationIT {
 
     /** A row as text; {@code users} without Ticket 46's {@code closure_requested_at} (changeset 046 adds it as null). */
     private static String rowText(String table) {
-        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text" : "r::text";
     }
 
     private static List<String> moneyTables(TestDatabase db) throws SQLException {

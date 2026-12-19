@@ -61,7 +61,7 @@ class AdminProfileMigrationIT {
         });
     }
     private static List<String> rows(TestDatabase db,String table) throws Exception {
-        String row=table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        String row=table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text" : "r::text";
         return db.query("SELECT " + row + " FROM " + table + " r ORDER BY 1",r -> r.getString(1));
     }
     private static UUID user(TestDatabase db,String mobile) throws Exception {

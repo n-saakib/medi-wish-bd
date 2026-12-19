@@ -124,6 +124,39 @@ describe('SessionProvider actions', () => {
     expect(session.current()).toMatchObject({ profile: null, signingOut: false, notice: 'signOutError' });
   });
 
+  it('records accountClosed instead of signedOut when the sign-out is the end of a completed account closure (Ticket 47)', async () => {
+    const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) });
+    const session = await mountProvider(source);
+
+    await act(async () => session.current().signOut({ notice: 'accountClosed' }));
+
+    expect(source.signOut).toHaveBeenCalledOnce();
+    expect(session.current()).toMatchObject({ profile: null, staff: null, signingOut: false, notice: 'accountClosed' });
+  });
+
+  it('still records accountClosed, not signOutError, when the logout call fails: every session is already revoked (Ticket 47)', async () => {
+    const session = await mountProvider(createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
+      signOut: vi.fn().mockRejectedValue(new Error('private failure detail')),
+    }));
+
+    await act(async () => session.current().signOut({ notice: 'accountClosed' }));
+
+    expect(session.current()).toMatchObject({ profile: null, signingOut: false, notice: 'accountClosed' });
+  });
+
+  it('records the ordinary notices again for a later sign-out without the option (Ticket 47)', async () => {
+    const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) });
+    const session = await mountProvider(source);
+    await act(async () => session.current().signOut({ notice: 'accountClosed' }));
+    await act(async () => session.current().signIn('customer@example.test', 'synthetic-password'));
+    await act(async () => session.current().signOut());
+    expect(session.current().notice).toBe('signedOut');
+    await act(async () => session.current().signIn('customer@example.test', 'synthetic-password'));
+    await act(async () => session.current().signOut({}));
+    expect(session.current().notice).toBe('signedOut');
+  });
+
   it('ends the session when a protected request is still unauthorized', async () => {
     const session = await mountProvider(createSessionSource({
       restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
@@ -249,6 +282,19 @@ describe('sessionReducer notice lifetime', () => {
     expect(sessionReducer(accountCreated, { type: 'page-change', pathname: '/register' }).notice).toBeNull();
     // A later visit to the account page then asks for sign-in instead of returning home.
     expect(sessionRedirect('account', { ...leftHome, restoring: false })).toBe('/sign-in');
+  });
+});
+
+describe('sessionReducer accountClosed notice lifetime (Ticket 47)', () => {
+  const closed = sessionReducer(initialSessionState, { type: 'show-notice', notice: 'accountClosed' });
+
+  it('keeps the notice on the home page it is shown on', () => {
+    expect(closed.notice).toBe('accountClosed');
+    expect(sessionReducer(closed, { type: 'page-change', pathname: '/' }).notice).toBe('accountClosed');
+  });
+
+  it.each(['/sign-in', '/account', '/cart', '/register'])('drops it once the visitor moves to %s, so it is not repeated later', (pathname) => {
+    expect(sessionReducer(closed, { type: 'page-change', pathname }).notice).toBeNull();
   });
 });
 
@@ -445,6 +491,22 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
     expectKept();
   });
 
+  it('clears the cart with the search on a completed-closure sign-out too, confirmed or not (Ticket 47)', async () => {
+    for (const signOut of [vi.fn().mockResolvedValue(undefined), vi.fn().mockRejectedValue(new Error('private failure detail'))]) {
+      sessionStorage.clear();
+      resetSearchForTests();
+      resetCartForTests();
+      const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), signOut }));
+      filled();
+      writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+      await act(async () => session.current().signOut({ notice: 'accountClosed' }));
+      expect(readCart()).toEqual([]);
+      expect(sessionStorage.getItem(cartStorageKey)).toBeNull();
+      expect(readSearch()).toEqual(emptySearch);
+      await unmountAll();
+    }
+  });
+
   it('keeps the cart across sign-in', async () => {
     filled();
     const session = await mountProvider(createSessionSource());
@@ -470,6 +532,12 @@ describe('SessionProvider forgets the merge notice when a session ends (T24 U-F4
   it('on sign-out', async () => {
     const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }));
     await act(async () => session.current().signOut());
+    expectCleared();
+  });
+
+  it('on a completed-closure sign-out (Ticket 47)', async () => {
+    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }));
+    await act(async () => session.current().signOut({ notice: 'accountClosed' }));
     expectCleared();
   });
 

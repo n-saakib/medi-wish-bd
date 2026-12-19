@@ -5,7 +5,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { createTranslator } from 'next-intl';
-import { holdNext, type RequestMatch } from './accountRecoverySupport';
+import { holdNext, uuidPattern, type RequestMatch } from './accountRecoverySupport';
 import { ApiSession, apiStaff, errorMessages, type ApiActor } from './apiSession';
 import { AddressApi, expectAddressBook, storedAddresses, syntheticAddress } from './addressSupport';
 import {
@@ -18,14 +18,17 @@ import {
   cartCheckout, checkoutPath, checkoutUi, placementResponseWhere, ready, storedOrders, syntheticRecipient,
 } from './checkoutSupport';
 import { deliveryPerson, answeredWhere, settledGoto, type DeliveryActor } from './dispatchSupport';
-import { outOrder } from './deliveryOutcomeSupport';
+import { deliveredOrder, outOrder } from './deliveryOutcomeSupport';
 import { guestReviewOrder, plainOrder, seedReviewProducts, type FixtureOrder, type ReviewProducts } from './manualReviewSupport';
 import { notificationRowCounts } from './notificationStatus';
 import { expectSame } from './orderHistorySupport';
-import { ProfileApi, storedProfile, syntheticFullName } from './profileSupport';
-import { accountSender, refundableOrder, refundRows, syntheticRefundReason } from './refundSupport';
+import { ProfileApi, setAccountState, storedProfile, syntheticFullName } from './profileSupport';
+import {
+  accountSender, refundableOrder, refundApi, refundRows, reviewBody, syntheticDecisionReason, syntheticRefundReason,
+} from './refundSupport';
 import { copyText } from './searchSupport';
-import { orderEventCounts, orderVersion } from './staffOrdersSupport';
+import { checkedTrackingNumber, orderEventCounts, orderVersion } from './staffOrdersSupport';
+import { seedDeliveryOutcome } from './notificationFailureSeeds';
 import { registerThroughApi, signIn, type Customer } from './support';
 import { apiUrl, checkedTarget, psql } from './testApi';
 
@@ -55,7 +58,8 @@ export const closureRoutes = {
 export const closureViewKeys = ['openItems', 'requestedAt', 'state'];
 /** The bounded error envelope. */
 export const closureErrorKeys = ['code', 'message', 'requestId'];
-export const closureStates = ['ACTIVE', 'CLOSURE_REQUESTED'] as const;
+/** `CLOSED` (Ticket 47) is the terminal state: E1 answers it when nothing was open, and E2 only in a race window. */
+export const closureStates = ['ACTIVE', 'CLOSURE_REQUESTED', 'CLOSED'] as const;
 export type ClosureState = (typeof closureStates)[number];
 export const currentPasswordMaxLength = 128;
 /** The route reads a body of at most 16 KiB (B3): one more byte is `400 INVALID_REQUEST`, even without a token. */
@@ -162,10 +166,12 @@ function translator(namespace: string): Translate {
 export const closureCopyKeys = {
   account: ['closeAccount'],
   closure: [
-    'title', 'loading', 'noNewOrders', 'openWork', 'readOnly', 'password', 'submit', 'submitting', 'passwordRequired',
+    'title', 'loading', 'noNewOrders', 'openWork', 'deletion', 'password', 'submit', 'submitting', 'passwordRequired',
     'passwordInvalid', 'requested', 'viewOpen', 'retry',
   ],
-  errors: ['tooManyAttempts', 'genericError', 'accessDenied', 'accountClosing'],
+  errors: ['tooManyAttempts', 'genericError', 'accessDenied', 'accountClosing', 'authenticationFailed'],
+  home: ['accountClosed'],
+  signIn: ['sessionExpired'],
   cart: ['closing'],
   checkout: ['closing', 'placeOrder'],
   profile: ['fullName', 'saveChanges'],
@@ -177,6 +183,7 @@ export const closureCopyKeys = {
 const sampleValues: Record<string, Record<string, string | number>> = {
   openWork: { count: 2 },
   requested: { count: 2 },
+  deletion: { count: 2 },
 };
 
 /** The keys of `closureCopyKeys` that `messages/en.json` lacks, as `namespace.key` (U-T1). */
@@ -203,7 +210,8 @@ export const closureCopy = {
   get loading() { return closureText()('loading'); },
   get noNewOrders() { return closureText()('noNewOrders'); },
   openWork: (count: number) => closureText()('openWork', { count }),
-  get readOnly() { return closureText()('readOnly'); },
+  /** The third bullet (Ticket 47): `0` reads "straight away", any other count "When they finish …". */
+  deletion: (count: number) => closureText()('deletion', { count }),
   get password() { return closureText()('password'); },
   get submit() { return closureText()('submit'); },
   get submitting() { return closureText()('submitting'); },
@@ -217,6 +225,12 @@ export const closureCopy = {
   get tooManyAttempts() { return translator('errors')('tooManyAttempts'); },
   get genericError() { return translator('errors')('genericError'); },
   get accessDenied() { return translator('errors')('accessDenied'); },
+  /** The sign-in refusal after closure (an unknown account and a closed one answer alike). */
+  get authenticationFailed() { return translator('errors')('authenticationFailed'); },
+  /** The success notice on `/` after an immediate completion (Ticket 47). */
+  get accountClosed() { return translator('home')('accountClosed'); },
+  /** The sign-in page's notice after a deferred completion or a lost answer (the existing expire path). */
+  get sessionExpired() { return translator('signIn')('sessionExpired'); },
   /** The profile and address warning "Your account is closing." (existing). */
   get accountClosing() { return translator('errors')('accountClosing'); },
   get cartClosing() { return translator('cart')('closing'); },
@@ -457,7 +471,9 @@ export function closureUi(page: Page) {
     loading: main.getByText(copyText(closureCopy.loading)),
     noNewOrders: main.getByText(copyText(closureCopy.noNewOrders)),
     openWork: (count: number) => main.getByText(copyText(closureCopy.openWork(count))),
-    readOnly: main.getByText(copyText(closureCopy.readOnly)),
+    deletion: (count: number) => main.getByText(copyText(closureCopy.deletion(count))),
+    /** The closing bullets (`closure.noNewOrders`, `closure.openWork`, `closure.deletion`), read before the form. */
+    bullets: main.locator('ul.closure-points li'),
     password: main.getByLabel(closureCopy.password, { exact: true }),
     submit: main.getByRole('button', {
       name: new RegExp(`^(${escaped(closureCopy.submit)}|${escaped(closureCopy.submitting)})$`),
@@ -637,4 +653,328 @@ export async function submitStaleTabs(tabs: StaleTabs): Promise<number[]> {
   await tabs.address.getByRole('dialog').getByRole('button', { name: closureCopy.address.save, exact: true }).click();
   statuses.push((await added).status());
   return statuses;
+}
+
+// ───────────────────────────────────────────── Ticket 47: completion ─────────────────────────────────────────────
+//
+// Ticket 47 completes the closure: with nothing open E1 answers `CLOSED` at once, otherwise the sweep completes the
+// account when its last open item resolves. After completion the username is `closed:<32 hex of the id>` (C4), which
+// `checkedTarget` refuses and no `WHERE u.username = …` reader can match, so **every reader a case uses after
+// completion is keyed by the User id**, read before the request (`storedProfile(username).id`) and guarded by
+// `uuidPattern`. Privacy: a reader reports presence booleans and counts, never a stored value.
+
+/** This run's schema, checked after `userId` is checked to be a UUID, before any SQL runs; `helper` names the caller. */
+function checkedUserSchema(helper: string, userId: string): string {
+  if (!uuidPattern.test(userId)) throw new Error(`${helper} accepts only a UUID user id`);
+  return checkedTarget(helper);
+}
+
+/** `users.account_state`, `closure_requested_at` and the Ticket 47 `closed_at` (microseconds, UTC) of a User. */
+export type StoredClosureById = StoredClosure & { closedAt: string | null };
+
+/** The id of a synthetic User (read while the username is still the registered one), as the id-keyed readers need it. */
+export function userIdOf(username: string): string {
+  const { id } = storedProfile(username);
+  if (!uuidPattern.test(id)) throw new Error('userIdOf found no UUID id');
+  return id;
+}
+
+/** `closureState` keyed by id (it still answers after the username became `closed:<hex>`), with `closed_at`. */
+export function closureStateById(userId: string): StoredClosureById {
+  const schema = checkedUserSchema('closureStateById', userId);
+  const row = psql(`SELECT json_build_object('accountState', u.account_state, 'closureRequestedAt',`
+    + ` ${instantSql('u.closure_requested_at')}, 'closedAt', ${instantSql('u.closed_at')})`
+    + ` FROM ${schema}.users u WHERE u.id = '${userId}'::uuid;`);
+  if (!row) throw new Error('closureStateById found no User');
+  return JSON.parse(row) as StoredClosureById;
+}
+
+/** `auditCount` keyed by id. */
+export function auditCountById(userId: string): Record<string, number> {
+  const schema = checkedUserSchema('auditCountById', userId);
+  const row = psql(`SELECT coalesce(json_object_agg(t.event_type, t.n), '{}'::json) FROM (SELECT e.event_type, count(*) AS n`
+    + ` FROM ${schema}.security_audit_events e WHERE e.subject_user_id = '${userId}'::uuid GROUP BY e.event_type) t;`);
+  return JSON.parse(row || '{}') as Record<string, number>;
+}
+
+/** `activeSessionCount` keyed by id. */
+export function activeSessionCountById(userId: string): number {
+  const schema = checkedUserSchema('activeSessionCountById', userId);
+  const value = psql(`SELECT count(*) FROM ${schema}.user_sessions s WHERE s.user_id = '${userId}'::uuid`
+    + ' AND s.revoked_at IS NULL;');
+  if (!/^[0-9]+$/.test(value)) throw new Error('activeSessionCountById found no count');
+  return Number(value);
+}
+
+/** `sessionStates` keyed by id: each session's `revoked_reason` (`active` when not revoked), oldest first. */
+export function sessionStatesById(userId: string): string[] {
+  const schema = checkedUserSchema('sessionStatesById', userId);
+  const lines = psql(`SELECT coalesce(s.revoked_reason, 'active') FROM ${schema}.user_sessions s`
+    + ` WHERE s.user_id = '${userId}'::uuid ORDER BY s.created_at, s.id;`);
+  return lines === '' ? [] : lines.split(/\r?\n/);
+}
+
+/** The total `outbox_events` rows of the run: a completion must add none (R4), so compare before and after. */
+export function outboxRowCount(): number {
+  const schema = checkedTarget('outboxRowCount');
+  const value = psql(`SELECT count(*) FROM ${schema}.outbox_events;`);
+  if (!/^[0-9]+$/.test(value)) throw new Error('outboxRowCount found no count');
+  return Number(value);
+}
+
+/**
+ * What completion removes from one User (C4), as presence booleans and counts. After completion every flag is `false`
+ * and every count `0` (`removedAfterCompletion`); `usernameForm` is `pseudonym` for `closed:<32 hex of the id>`, `other`
+ * for any other username (an account with staff history keeps its own, C14).
+ */
+export type RemovedData = {
+  hasMobile: boolean; hasEmail: boolean; hasFullName: boolean; hasDateOfBirth: boolean;
+  usernameForm: 'pseudonym' | 'other'; passwordRetired: boolean;
+  savedAddresses: number; addressChanges: number; attemptLimitRows: number; cartLines: number; cartMerges: number;
+  activeSessions: number; liveRecoveryCodes: number;
+};
+
+/** The `removedData` of a completed account whose username was pseudonymised. */
+export const removedAfterCompletion: RemovedData = {
+  hasMobile: false, hasEmail: false, hasFullName: false, hasDateOfBirth: false, usernameForm: 'pseudonym',
+  passwordRetired: true, savedAddresses: 0, addressChanges: 0, attemptLimitRows: 0, cartLines: 0, cartMerges: 0,
+  activeSessions: 0, liveRecoveryCodes: 0,
+};
+
+/** The SQL of `removedData`; exported so a unit test can check it names every table of C4 and nothing else. */
+export function removedDataSql(schema: string, userId: string): string {
+  const count = (table: string) => `(SELECT count(*) FROM ${schema}.${table} x WHERE x.user_id = u.id)`;
+  return `SELECT json_build_object('hasMobile', u.mobile IS NOT NULL, 'hasEmail', u.email IS NOT NULL,`
+    + ` 'hasFullName', u.full_name IS NOT NULL, 'hasDateOfBirth', u.date_of_birth IS NOT NULL,`
+    + ` 'usernameForm', CASE WHEN u.username = 'closed:' || replace(u.id::text, '-', '') THEN 'pseudonym' ELSE 'other' END,`
+    + ` 'passwordRetired', u.password_hash = '!closed', 'savedAddresses', ${count('saved_addresses')},`
+    + ` 'addressChanges', ${count('saved_address_changes')}, 'attemptLimitRows', ${count('current_password_attempt_limits')},`
+    + ` 'cartLines', ${count('cart_lines')}, 'cartMerges', ${count('cart_merges')},`
+    + ` 'activeSessions', (SELECT count(*) FROM ${schema}.user_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL),`
+    + ` 'liveRecoveryCodes', (SELECT count(*) FROM ${schema}.account_recovery_checks c WHERE c.target_user_id = u.id`
+    + ` AND c.code_hash IS NOT NULL)) FROM ${schema}.users u WHERE u.id = '${userId}'::uuid;`;
+}
+
+/** What completion removes from `userId` (C4), keyed by id. Compare with `removedAfterCompletion`; never prints a value. */
+export function removedData(userId: string): RemovedData {
+  const schema = checkedUserSchema('removedData', userId);
+  const row = psql(removedDataSql(schema, userId));
+  if (!row) throw new Error('removedData found no User');
+  return JSON.parse(row) as RemovedData;
+}
+
+/** One `ACCOUNT_CLOSED` audit row: `hasSession` is false for a completion (no session of its own). */
+export type CompletionAudit = { occurredAt: string; hasSession: boolean };
+
+/** The `ACCOUNT_CLOSED` rows of `userId`, oldest first: exactly one after a completion, however often it is replayed. */
+export function completionAudits(userId: string): CompletionAudit[] {
+  const schema = checkedUserSchema('completionAudits', userId);
+  const rows = psql(`SELECT coalesce(json_agg(json_build_object('occurredAt', ${instantSql('e.occurred_at')},`
+    + ` 'hasSession', e.session_id IS NOT NULL) ORDER BY e.occurred_at, e.id), '[]'::json)`
+    + ` FROM ${schema}.security_audit_events e WHERE e.subject_user_id = '${userId}'::uuid`
+    + ` AND e.event_type = 'ACCOUNT_CLOSED';`);
+  return JSON.parse(rows || '[]') as CompletionAudit[];
+}
+
+/** What `retainedEvidence` reads: `skip` leaves Tracking Numbers out, `deliveries` adds delivery rows, `allowEmpty` accepts none. */
+export type EvidenceOptions = { skip?: string[]; deliveries?: boolean; allowEmpty?: boolean };
+
+/**
+ * The SQL of `retainedEvidence`: one JSON object keyed by Tracking Number whose value holds the Order row, its lines,
+ * revisions, status changes, reviews, assignments, collections, refund requests, refunds, cancellation rows and outbox
+ * rows, and (with `deliveries`) its delivery rows. Every Tracking Number of `skip` is checked before it is quoted.
+ */
+export function retainedEvidenceSql(schema: string, userId: string, options: EvidenceOptions = {}): string {
+  const skipped = (options.skip ?? []).map((trackingNumber) => checkedTrackingNumber('retainedEvidence', trackingNumber));
+  const rows = (table: string, order: string) => `(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY ${order}), '[]'::jsonb)`
+    + ` FROM ${schema}.${table} x WHERE x.order_id = o.id)`;
+  const parts = [
+    `'order', to_jsonb(o)`,
+    `'lines', ${rows('order_lines', 'x.line_number')}`,
+    `'revisions', ${rows('order_revisions', 'x.revision_number')}`,
+    `'revisionLines', ${rows('order_revision_lines', 'x.revision_number, x.line_number')}`,
+    `'statusChanges', ${rows('order_status_changes', 'x.order_version, x.id')}`,
+    `'reviews', ${rows('order_reviews', 'x.order_version, x.id')}`,
+    `'assignments', ${rows('order_assignments', 'x.order_version, x.id')}`,
+    `'collections', ${rows('cod_collections', 'x.recorded_at, x.id')}`,
+    `'refundRequests', ${rows('refund_requests', 'x.requested_at, x.id')}`,
+    `'refunds', ${rows('refunds', 'x.recorded_at, x.id')}`,
+    `'cancellationRequests', ${rows('cancellation_requests', 'x.requested_at, x.id')}`,
+    `'cancellationNotes', ${rows('cancellation_request_notes', 'x.noted_at, x.id')}`,
+    `'outbox', ${rows('outbox_events', 'x.created_at, x.id')}`,
+  ];
+  if (options.deliveries === true) {
+    parts.push(`'deliveries', (SELECT coalesce(jsonb_agg(jsonb_build_object('channel', d.channel, 'state', d.state,`
+      + ` 'outcome', d.outcome) ORDER BY d.channel, d.dedupe_key), '[]'::jsonb) FROM ${schema}.notification_deliveries d`
+      + ` JOIN ${schema}.outbox_events e ON e.id = d.outbox_event_id WHERE e.order_id = o.id)`);
+  }
+  const exclusion = skipped.length === 0 ? '' : ` AND o.tracking_number NOT IN (${skipped.map((n) => `'${n}'`).join(', ')})`;
+  return `SELECT coalesce(jsonb_object_agg(o.tracking_number, jsonb_build_object(${parts.join(', ')})), '{}'::jsonb)`
+    + ` FROM ${schema}.orders o WHERE o.customer_user_id = '${userId}'::uuid${exclusion};`;
+}
+
+/**
+ * The C5 fingerprint of the Orders `userId` placed, keyed by Tracking Number, read by id so it still works after
+ * completion. It **refuses an empty Order set unless `allowEmpty` is set**, so `{}` compared with `{}` cannot pass.
+ * On the jar leave `deliveries` unset (the notification worker writes delivery rows every 0.5 s) and read the "before"
+ * value ahead of the resolving staff action with that Order in `skip` (e2e plan section 5).
+ */
+export function retainedEvidence(userId: string, options: EvidenceOptions = {}): Record<string, unknown> {
+  const schema = checkedUserSchema('retainedEvidence', userId);
+  const evidence = JSON.parse(psql(retainedEvidenceSql(schema, userId, options)) || '{}') as Record<string, unknown>;
+  if (Object.keys(evidence).length === 0 && options.allowEmpty !== true) {
+    throw new Error('retainedEvidence found no Order: an empty comparison proves nothing (pass allowEmpty to accept it)');
+  }
+  return evidence;
+}
+
+/** Waits (polling, never a fixed sleep) until `userId` is `CLOSED`; returns the stored state. The sweep run's trigger. */
+export async function awaitClosed(userId: string, timeout = 90_000): Promise<StoredClosureById> {
+  await expect.poll(() => closureStateById(userId).accountState, { message: 'the account is completed by the sweep', timeout })
+    .toBe('CLOSED');
+  return closureStateById(userId);
+}
+
+/**
+ * The control account of a negative sweep assertion (e2e plan section 4): a fresh Customer K2 closing by SQL with
+ * nothing open, created **after** the trigger and polled to `CLOSED`, which proves a pass ran after the trigger. A
+ * control is created per assertion and never reused. Returns K2's id.
+ */
+export async function controlAccountClosed(context: Pick<FixtureContext, 'api'>): Promise<string> {
+  const k2 = await registerThroughApi(context.api);
+  const id = userIdOf(k2.username);
+  setAccountState(k2.username, 'CLOSURE_REQUESTED');
+  await awaitClosed(id);
+  return id;
+}
+
+/** Asserts the answer of E1 for an immediate completion: `200 {"state":"CLOSED","requestedAt":…,"openItems":0}`. */
+export function expectClosedAnswer(response: APIResponse | Response): Promise<ClosureView> {
+  return expectClosureView(response, { state: 'CLOSED', openItems: 0 });
+}
+
+/**
+ * Asserts a stored completion by id: `CLOSED`, `closed_at` set, `closure_requested_at` kept, every C4 removal done (which
+ * includes no live session) and exactly one `ACCOUNT_CLOSED` audit row. Returns the stored state.
+ */
+export function expectCompleted(userId: string): StoredClosureById {
+  const stored = closureStateById(userId);
+  expect(stored.accountState, 'the stored state is CLOSED').toBe('CLOSED');
+  expect(stored.closedAt !== null && stored.closureRequestedAt !== null, 'closed_at is set and the request time kept').toBe(true);
+  expect(removedData(userId), 'completion removed the profile, addresses, cart and live credentials')
+    .toEqual(removedAfterCompletion);
+  expect(completionAudits(userId).length, 'one ACCOUNT_CLOSED audit row').toBe(1);
+  return stored;
+}
+
+// ───────────────────────────────────────────── Ticket 47: fixtures ─────────────────────────────────────────────
+
+/** The accounts and Orders every Ticket 47 fixture shares (the `closingFixture` base without its Order kinds). */
+type CompletionBase = {
+  k: Customer; userId: string; session: ApiSession; auth: ProfileApi; products: ReviewProducts;
+  mod: ApiActor; d1: DeliveryActor; cartLines: QuoteRequestLine[]; addressIds: string[];
+};
+
+async function completionBase(context: FixtureContext, kind: string): Promise<CompletionBase> {
+  const { api } = context;
+  const products = await seedReviewProducts(await context.actors('admin'), `Closure ${kind}`);
+  const k = await registerThroughApi(api);
+  return {
+    k, userId: userIdOf(k.username), session: await ApiSession.signIn(k), auth: ProfileApi.forUser(api, k), products,
+    mod: await apiStaff(api, 'MODERATOR'), d1: await deliveryPerson(api), cartLines: [], addressIds: [],
+  };
+}
+
+/** Three saved addresses (with change-log rows) and a two-line account cart, seeded after the Orders (a placement empties the cart). */
+async function savedData(context: FixtureContext, base: CompletionBase): Promise<void> {
+  const addresses = AddressApi.forUser(context.api, base.k);
+  let book = await expectAddressBook(await addresses.create(syntheticAddress({ isDefault: true })), 201);
+  book = await expectAddressBook(await addresses.create(syntheticAddress()), 201);
+  book = await expectAddressBook(await addresses.create(syntheticAddress()), 201);
+  base.addressIds = book.items.map((item) => item.id);
+  base.cartLines = [{ productId: base.products.flagged.id, quantity: 1 }, { productId: base.products.plain.id, quantity: 2 }];
+  await accountCartApi(context.api, base.k).seed(base.cartLines);
+}
+
+/** A Delivered and collected Order whose Customer asked for a refund, which staff then rejected (`REJECTED` request). */
+async function rejectedOrder(base: CompletionBase, context: FixtureContext): Promise<FixtureOrder> {
+  const order = await plainOrder(context.api, base.k, base.products);
+  const collected = await refundableOrder(base.mod.session, order, base.d1);
+  const reason = syntheticRefundReason();
+  await accountSender(base.session)(order, reason, {
+    paid: collected.amount, refunded: '0.00', canRequestRefund: false, refund: { state: 'REQUESTED', reason },
+  });
+  const answer = await refundApi(base.mod.session).review(order.orderId,
+    reviewBody({ version: orderVersion(order.trackingNumber), outcome: 'REJECT', reason: syntheticDecisionReason() }));
+  expect(answer.status(), 'staff rejected the refund request').toBe(200);
+  return order;
+}
+
+/**
+ * Ticket 47 fixture of cases that wait (e2e plan section 5): Customer K with `refundable` (Delivered, collected at the
+ * exact total, a `PENDING_REVIEW` refund request), `uncollected` (Delivered, no collection) and the retained `settled`
+ * (Delivered and collected, never resolved by a case): `openItems` is 2. K also has three saved addresses, an account
+ * cart of two lines and a guest Order `gOrder` whose recipient mobile is K's (never counted: the id-keyed lookup
+ * excludes it). `settled` makes the jar-side `retainedEvidence` comparison non-empty. Every Order is built before the
+ * request, because a closing account cannot place.
+ */
+export type FinishingFixture = CompletionBase & {
+  refundable: FixtureOrder; uncollected: FixtureOrder; settled: FixtureOrder;
+  gOrder: FixtureOrder & { password: string }; openItems: 2;
+};
+
+export async function finishingFixture(context: FixtureContext): Promise<FinishingFixture> {
+  const base = await completionBase(context, 'finishing');
+  const refundable = await plainOrder(context.api, base.k, base.products);
+  const collected = await refundableOrder(base.mod.session, refundable, base.d1);
+  const reason = syntheticRefundReason();
+  await accountSender(base.session)(refundable, reason, {
+    paid: collected.amount, refunded: '0.00', canRequestRefund: false, refund: { state: 'REQUESTED', reason },
+  });
+  const uncollected = await deliveredOrder(base.mod.session, await plainOrder(context.api, base.k, base.products), base.d1);
+  const settled = await plainOrder(context.api, base.k, base.products);
+  await refundableOrder(base.mod.session, settled, base.d1);
+  await savedData(context, base);
+  const gOrder = await guestReviewOrder(context.playwright, 'plain', base.products, syntheticRecipient({ mobile: base.k.mobile }));
+  expect(closureStateById(base.userId).accountState, 'K starts ACTIVE').toBe('ACTIVE');
+  return { ...base, refundable, uncollected, settled, gOrder, openItems: 2 };
+}
+
+/** The Order kinds `historyFixture` can build (all count 0: nothing is open, so closure is immediate). */
+export type HistoryKind = 'settled' | 'cancelled' | 'rejected' | 'failedNotice';
+
+/**
+ * Ticket 47 fixture of cases that close at once: `settled` (Delivered and collected), `cancelled` (cancelled before
+ * collection), `rejected` (Delivered and collected, its refund request `REJECTED`) and `failedNotice` (Delivered and
+ * collected; once the jar's capture worker has sent its SMS, `ORDER_PLACED` / `SMS` is set to a terminal failure with
+ * `seedDeliveryOutcome`, the guarded SQL stand-in of Ticket 52), as `kinds` selects (default the first three). The
+ * count is 0, so E1 completes the closure. `guest` adds a guest Order `gOrder` with K's mobile as recipient mobile. K
+ * also has three saved addresses and a two-line account cart.
+ */
+export type HistoryFixture = CompletionBase & {
+  settled: FixtureOrder | null; cancelled: FixtureOrder | null; rejected: FixtureOrder | null;
+  failedNotice: FixtureOrder | null; gOrder: (FixtureOrder & { password: string }) | null; openItems: 0;
+};
+
+export async function historyFixture(context: FixtureContext,
+  options: { kinds?: HistoryKind[]; guest?: boolean } = {}): Promise<HistoryFixture> {
+  const kinds = options.kinds ?? ['settled', 'cancelled', 'rejected'];
+  const base = await completionBase(context, 'history');
+  const built: Record<HistoryKind, FixtureOrder | null> = { settled: null, cancelled: null, rejected: null, failedNotice: null };
+  if (kinds.includes('settled')) {
+    built.settled = await plainOrder(context.api, base.k, base.products);
+    await refundableOrder(base.mod.session, built.settled, base.d1);
+  }
+  if (kinds.includes('cancelled')) built.cancelled = await cancelledOrder(base.auth, await plainOrder(context.api, base.k, base.products));
+  if (kinds.includes('rejected')) built.rejected = await rejectedOrder(base, context);
+  if (kinds.includes('failedNotice')) {
+    built.failedNotice = await plainOrder(context.api, base.k, base.products);
+    await refundableOrder(base.mod.session, built.failedNotice, base.d1);
+    await seedDeliveryOutcome(built.failedNotice.trackingNumber, 'ORDER_PLACED', 'SMS', 'REJECTED');
+  }
+  await savedData(context, base);
+  const gOrder = options.guest === true
+    ? await guestReviewOrder(context.playwright, 'plain', base.products, syntheticRecipient({ mobile: base.k.mobile })) : null;
+  expect(closureStateById(base.userId).accountState, 'K starts ACTIVE').toBe('ACTIVE');
+  return { ...base, ...built, gOrder, openItems: 0 };
 }

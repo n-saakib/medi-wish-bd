@@ -144,16 +144,18 @@ class AccountClosureIT {
     // IT-46-01 c
     @Test
     @Tag("contract")
-    @DisplayName("IT-46-01 c a Customer with no Orders gets openItems 0 and keeps profile and address")
-    void aCustomerWithNoOrdersGetsZeroAndKeepsProfileAndAddress() throws Exception {
+    @DisplayName("IT-46-01 c a Customer with no Orders gets openItems 0 and (Ticket 47) is closed at once")
+    void aCustomerWithNoOrdersIsClosedAtOnce() throws Exception {
+        // Ticket 47 (46 A5/OQ6): a request with no open work completes in the same call, so the 46 outcome (closing,
+        // profile and address kept) no longer exists for a zero count; the zero count is now answered CLOSED.
         var k = closure.customer();
         assertThat(closure.addressCreate(k.actor(), UUID.randomUUID(), true).statusCode()).isEqualTo(201);
 
-        view(closure.request(k.actor(), k.password()), CLOSING, 0);
+        closure.closedView(closure.request(k.actor(), k.password()), k.id());
 
-        var profile = closure.profile(k.actor());
-        assertThat(profile).containsEntry("accountState", CLOSING).containsEntry("username", k.username());
-        assertThat(closure.addresses(k.actor())).hasSize(1);
+        assertThat(closure.closedState(k.id()).accountState()).isEqualTo(AccountClosureTestApi.CLOSED);
+        closure.assertRemoved(k.id());
+        assertError(closure.progress(k.actor()), 401, "AUTHENTICATION_REQUIRED");
         assertThat(closure.orderCount(k.id())).isZero();
     }
 

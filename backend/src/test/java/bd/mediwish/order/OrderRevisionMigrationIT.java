@@ -280,7 +280,7 @@ class OrderRevisionMigrationIT {
 
     /** A row as text; {@code users} without Ticket 46's {@code closure_requested_at} (changeset 046 adds it as null). */
     private static String rowText(String table) {
-        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text" : "r::text";
     }
 
     /** Every row of the Order tables; {@code orders} without {@code revision_number}. */

@@ -7,6 +7,8 @@ describe('address book projection', () => {
 
 it.each([
   { ...book, extra: true }, { ...book, limit: 0 }, { ...book, limit: 0.5 },
+  // Ticket 47 B-UI5: a read that raced a completion may answer CLOSED, which this two-valued projection refuses once.
+  { ...book, accountState: 'CLOSED' },
   { ...book, items: [{ ...book.items[0], extra: true }] },
   { ...book, items: [{ ...book.items[0], id: '1-1-1-1-1' }] },
   { ...book, items: [{ ...book.items[0], id: book.items[0].id.toUpperCase() }] },

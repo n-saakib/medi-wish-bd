@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { apiUrl, frontendUrl } from './tests/browser/testApi';
+import { apiUrl, closureSweepVariable, frontendUrl } from './tests/browser/testApi';
 
 /** Browser checks on the installed stable Chrome and Edge against the locked test environment. */
 export default defineConfig({
@@ -7,6 +7,9 @@ export default defineConfig({
   globalSetup: './tests/browser/testApi.ts',
   workers: 1,
   forbidOnly: true,
+  // Ticket 47: with the closure-sweep opt-in set the jar completes every waiting closure, so only the `@t47-sweep`
+  // specs may run; a command-line `--grep` replaces this value, so the sweep command names it itself.
+  ...(process.env[closureSweepVariable] ? { grep: /@t47-sweep/ } : {}),
   timeout: 120_000,
   reporter: 'list',
   use: { baseURL: frontendUrl, trace: 'off', video: 'off', screenshot: 'off' },
