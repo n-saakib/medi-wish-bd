@@ -3,6 +3,7 @@ package bd.mediwish.report;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -19,5 +20,10 @@ public class ReportCalendar {
 
     public LocalDate today() {
         return LocalDate.now(clock.withZone(ZONE));
+    }
+
+    /** The instant a report file is generated, from the same injected Clock. */
+    public Instant now() {
+        return clock.instant();
     }
 }

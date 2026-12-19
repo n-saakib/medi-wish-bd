@@ -27,3 +27,5 @@ Ticket 12 extends the real advice mapping matrix with five address failures and 
 The existing parameterized privacy and error-envelope assertions now include all three recovery exceptions.
 
 Ticket 21 adds the four import exceptions and the `uk_catalog_imports_creating_file` unique violation (23505 to IMPORT_ALREADY_APPLIED; 23514 stays INTERNAL_ERROR) to the mapping matrix, checks the exact English messages, and asserts that an oversized upload on either import path is `400 INVALID_REQUEST` (the failing probe controller also maps both import paths).
+
+Ticket 51 U-B9: a handled `400`, `403` and persistence-failure `500` keep their status and are `application/json` with the envelope for a caller that accepts only `text/csv`. Without the fix, the response failed content negotiation and the error became an unhandled exception.

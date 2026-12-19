@@ -113,6 +113,18 @@ class ApiExceptionHandlerTest {
                 .andExpect(content().string(not(containsString("PRIVATE_ROW"))));
     }
 
+    /** Ticket 51 U-B9: a caller that accepts only text/csv (the report export) still gets the JSON envelope. */
+    @ParameterizedTest
+    @CsvSource({"invalid-request,400,INVALID_REQUEST", "data-access,500,INTERNAL_ERROR", "catalog-access,403,ACCESS_DENIED"})
+    void anErrorIsJsonEvenForACallerThatAcceptsOnlyCsv(String failure, int status, String code) throws Exception {
+        mvc.perform(post("/fail/" + failure).contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .accept("text/csv"))
+                .andExpect(status().is(status))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.requestId", matchesPattern(UUID_PATTERN)));
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"{\"PRIVATE_BODY\"", "''", "[1,2]"})
     void unreadableJsonIsAnInvalidRequestThatDoesNotEchoTheBody(String body) throws Exception {

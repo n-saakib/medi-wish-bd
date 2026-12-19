@@ -7,8 +7,9 @@ import { dateOffset } from './discountSupport';
 import { accentColour, expectKeyboardOrder } from './profileSupport';
 import { dhakaDay } from './refundSupport';
 import {
-  answeredPreset, displayFigures, failReads, isReportRead, loosely, openReports, reportCopy, reportRoutes, reportUi,
-  stubReports, syntheticReportBody, type ReportFigures,
+  answeredPreset, captureExports, displayFigures, downloadReport, failExports, failReads, isReportExport, isReportRead, loosely, noDownload,
+  openReports, reportCopy, reportRoutes, reportUi, stubReports, syntheticReportBody, tileTexts, type ReportCsvRow,
+  type ReportFigures,
 } from './reportsSupport';
 
 /**
@@ -19,10 +20,15 @@ import {
  * Figures that the shared schema cannot produce on demand (zero, negative, 11 digits) are stubbed bodies that echo the
  * request (Impl C7). No test reads money or customer data into a title or message.
  *
+ * Ticket 51 adds E2E-51-21 below: the same checks for **Download CSV** (disabled before totals, its place in the tab order,
+ * Enter and Space, the accessible name, busy and failure announcements, focus, 44 px and the amber ring, no overflow at 375,
+ * 768 and 1280 px, and the page-head row of Refresh and the button at 1280 px).
+ *
  * Written test-first on 2026-12-16. Before the feature each test fails at its first positive control: the Reports page
  * does not exist.
  */
 const t7 = (...extra: string[]) => ({ tag: ['@t50', '@t50-T7', ...extra] });
+const t51 = (...extra: string[]) => ({ tag: ['@t51', '@t51-T7', ...extra] });
 
 const zero: ReportFigures = {
   ordersPlaced: 0, originalOrderValue: '0.00', collected: '0.00', refunded: '0.00', netCollections: '0.00',
@@ -220,6 +226,123 @@ test.describe('E2E-50-22 narrow and wide layouts', () => {
             await expectFiguresReadable(`200 % text at ${width} px`);
           }
           await stop();
+        });
+      } finally {
+        await m.context.close();
+        today.assertSameDay();
+      }
+    });
+});
+
+/** The figures a parsed export holds, in the form `displayFigures` formats. */
+const rowFigures = (row: ReportCsvRow): ReportFigures => ({
+  ordersPlaced: Number(row.ordersPlaced), originalOrderValue: row.originalOrderValue, collected: row.collected,
+  refunded: row.refunded, netCollections: row.netCollections,
+});
+
+test.describe('E2E-51-21 Download CSV by keyboard, labels, announcements and layout', () => {
+  test('E2E-51-21 the button is disabled before totals, in tab order, operable by Enter and Space, announced, 44 px and never overflows',
+    t51('@a11y'), async ({ browser }) => {
+      test.setTimeout(360_000);
+      const today = dhakaDay();
+      const m = await staffContext(browser, 'moderator');
+      const page = m.page;
+      const ui = reportUi(page);
+      /** Asserts a download equals the tiles on screen: the same figures in the display forms. */
+      const expectTiles = async (row: ReportCsvRow) => expect(await tileTexts(page), 'the file and the tiles agree')
+        .toEqual(displayFigures(rowFigures(row)));
+      try {
+        await test.step('before totals are shown the button is disabled; once they are it is enabled', async () => {
+          const stop = await failReads(page, 503);
+          await settledGoto(page, reportRoutes.page);
+          await expect(ui.alert).toContainText(loosely(reportCopy.loadFailed));
+          await expect(ui.download, 'no totals, no download').toBeDisabled();
+          await stop();
+          await answeredPreset(page, () => ui.retry.click());
+          await expect(ui.download).toBeEnabled();
+        });
+
+        await openReports(page);
+        const accent = await accentColour(page);
+
+        await test.step('the name is Download CSV with a decorative icon; the target is 44 px; the ring is amber', async () => {
+          await expect(ui.download).toHaveAccessibleName(reportCopy.download);
+          const decorative = await ui.download.evaluate((button) => [...button.querySelectorAll('svg, img')]
+            .every((icon) => icon.getAttribute('aria-hidden') === 'true' || icon.getAttribute('alt') === ''));
+          expect(decorative, 'an icon in the button is hidden from assistive technology').toBe(true);
+          await expectTargets([ui.download, ui.refresh]);
+          await tabTo(page, ui.download, 8);
+          expect(await outlineColour(ui.download), 'amber focus ring').toBe(accent);
+        });
+
+        await test.step('Tab from Refresh reaches Download CSV, and one more Tab the first preset; the page walk stays in order', async () => {
+          // The walk assumes a freshly loaded page: the focus ring step left focus on Download CSV, so load the page again.
+          await openReports(page);
+          await expectKeyboardOrder(page);
+          await ui.refresh.focus();
+          await page.keyboard.press('Tab');
+          await expect(ui.download, 'Download CSV follows Refresh').toBeFocused();
+          await page.keyboard.press('Tab');
+          await expect(ui.preset('TODAY'), 'the first preset follows').toBeFocused();
+        });
+
+        await test.step('Enter and Space each download one file equal to the tiles, and focus returns to the button', async () => {
+          for (const key of ['Enter', 'Space']) {
+            await ui.download.focus();
+            const file = await downloadReport(page, () => page.keyboard.press(key));
+            expect(file.fileName).toMatch(/^medi-wish-report-\d{8}-\d{8}\.csv$/);
+            await expectTiles(file.row);
+            await expect(ui.download, `focus is back on the button after ${key}`).toBeFocused();
+          }
+        });
+
+        await test.step('while a download runs the button is disabled and busy', async () => {
+          const release = await holdNext(page, isReportExport);
+          await ui.download.focus();
+          const downloading = page.waitForEvent('download');
+          await page.keyboard.press('Enter');
+          await expect(ui.download).toBeDisabled();
+          await expect(ui.download).toHaveAttribute('aria-busy', 'true');
+          release();
+          await downloading;
+          await expect(ui.download).toBeEnabled();
+          await expect(ui.download).not.toHaveAttribute('aria-busy', 'true');
+        });
+
+        await test.step('a failed download is a danger alert that takes focus', async () => {
+          const exports = captureExports(page);
+          const stop = await failExports(page, 500);
+          await noDownload(page, () => ui.download.click(), () => expect(ui.downloadAlert).toBeVisible());
+          expect(exports.last()?.status, 'the export GET was answered 500').toBe(500);
+          await expect(ui.downloadAlert).toHaveAttribute('role', 'alert');
+          await expect(ui.downloadAlert, 'focus moves to the alert').toBeFocused();
+          await stop();
+        });
+
+        for (const width of [375, 768]) {
+          await test.step(`${width} px: the button, Refresh and the failure alert do not overflow`, async () => {
+            await page.setViewportSize({ width, height: 900 });
+            await openReports(page);
+            await expectNoOverflow(page, `the button and Refresh at ${width} px`);
+            await expect(ui.download).toBeVisible();
+            const stop = await failExports(page, 500);
+            await ui.download.click();
+            await expect(ui.downloadAlert).toBeVisible();
+            await expectNoOverflow(page, `the failure alert at ${width} px`);
+            await stop();
+          });
+        }
+
+        await test.step('1280 px: Refresh and Download CSV share the page-head row, the button on the right', async () => {
+          await page.setViewportSize({ width: 1280, height: 900 });
+          await openReports(page);
+          const refresh = await ui.refresh.boundingBox();
+          const download = await ui.download.boundingBox();
+          if (!refresh || !download) throw new Error('Refresh and Download CSV must both be laid out at 1280 px');
+          const centre = (box: { y: number; height: number }) => box.y + box.height / 2;
+          expect(Math.abs(centre(refresh) - centre(download)), 'the two buttons are on one row').toBeLessThanOrEqual(4);
+          expect(download.x, 'Download CSV is right of Refresh').toBeGreaterThan(refresh.x);
+          await expectNoOverflow(page, 'the page-head row at 1280 px');
         });
       } finally {
         await m.context.close();

@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * parameter shape is closed (every unlisted, repeated, empty or malformed value is {@code 400}, each paired with an
  * accepted read, and no report query runs for it); the other methods are {@code 403} without a CSRF token and {@code 401}
  * with one, never {@code 405}; path variants stay {@code 401} or the firewall's {@code 400}; the handler inventory under
- * {@code /api/staff/reports} is exactly the one {@code GET}; and the logs hold no figure, Tracking Number, name, contact
+ * {@code /api/staff/reports} is exactly the summary {@code GET} and (Ticket 51) the export {@code GET}; and the logs hold no figure, Tracking Number, name, contact
  * or token. The report calendar is pinned to {@link ReportTestApi#FUTURE}. Written test-first.
  */
 @Tag("integration")
@@ -286,7 +286,8 @@ class ReportSecurityIT {
 
     // IT-50-05g: the handler inventory
     @Test
-    @DisplayName("IT-50-05g the handlers under /api/staff/reports are exactly GET /api/staff/reports/summary")
+    @DisplayName("IT-50-05g the handlers under /api/staff/reports are exactly GET /api/staff/reports/summary and its "
+            + "export (@cross-50-51, Ticket 51 edit)")
     void theReportRoutesAreExactlyTheOne() {
         Set<String> routes = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
@@ -295,7 +296,7 @@ class ReportSecurityIT {
                         .flatMap(path -> info.getMethodsCondition().getMethods().stream()
                                 .map(method -> method.name() + " " + path)))
                 .collect(Collectors.toSet());
-        assertThat(routes).containsExactly("GET " + ROUTE);
+        assertThat(routes).containsExactlyInAnyOrder("GET " + ROUTE, "GET " + ReportTestApi.EXPORT_ROUTE);
         Set<String> unrestricted = api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())

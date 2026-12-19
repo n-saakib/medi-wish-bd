@@ -24,3 +24,8 @@ The Ticket 50 dated report boundary: `GET /api/staff/reports/summary` through th
 ## Ticket 48
 
 `asOfPattern` (the UTC instant with 0, 3, 6 or 9 fraction digits) is exported so that [`workQueues.ts`](workQueues.ts.md) checks `asOf` and `oldestSince` the same way.
+
+## Ticket 51
+
+- `reportExportPath(query)`: `/api/staff/reports/summary/export?` plus `reportQueryString(query)`; only the applied period, never other keys.
+- `downloadReportCsv(session, query)`: one `GET` of that path through `authenticatedFetch` (no `Accept` header, never retried). A non-`ok` answer is the bounded `ApiError`; a `200` whose media type is not `text/csv` is `INVALID_RESPONSE`; a failed blob read is `REQUEST_FAILED`. It returns `{ blob, fileName }`, the name taken from `Content-Disposition` only when it matches `medi-wish-report-YYYYMMDD-YYYYMMDD.csv`, otherwise `medi-wish-report.csv`. The file's own dates are authoritative (the server resolves a preset itself). [`saveFile`](catalogExport.ts.md) saves it.

@@ -135,6 +135,10 @@ Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the t
 
 `staffDashboard` (title, intro, freshness and failure copy, the ten queue names, "Oldest {age}" and the age units, the Waiting time table with its ICU day and hour units and the three bucket headings, and the Delivery load summary with its plural, caption, columns, truncation and empty sentence) and `staffHome.dashboard`.
 
+## Ticket 51
+
+`staffReports.download` ("Download CSV"), `downloadFailed` ("Couldn't download the CSV. Try again.") and `csvHint` (the one-line note under the totals).
+
 ## Ticket 49
 
 `storefront.mostSold` ("Most Sold"), `storefront.mostSoldWindow` ("Last 30 days") and `storefront.rankLabel` ("Rank", spoken before the `#n` badge) for the homepage section. `staffReports.mostSold` holds the Reports card: `title`, `subtitle` ("rolling 30 days · nightly · delivered, paid, kept"), `loading`, `freshness` (ICU `{calculatedAt}`, `{from}`, `{to}`), `neverCalculated`, `empty`, `loadFailed`, `retry` and the four `columns` (`rank`, `product`, `saleUnit`, `units`). The access-denied copy of the card is the shared `errors.accessDenied`.

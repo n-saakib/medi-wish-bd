@@ -6,9 +6,10 @@ import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
+import { saveFile } from '../lib/catalogExport';
 import { dhakaDateValue, formatDate, formatDateTime } from '../lib/dateTime';
 import {
-  customRangeProblem, formatSignedTaka, loadReportSummary, refreshDelay, reportRefreshMs,
+  customRangeProblem, downloadReportCsv, formatSignedTaka, loadReportSummary, refreshDelay, reportRefreshMs,
   type ReportPreset, type ReportQuery, type ReportRangeProblem, type ReportSummary,
 } from '../lib/reports';
 import { Alert } from '../shell/Alert';
@@ -49,10 +50,16 @@ function Report() {
   const [summary, setSummary] = useState<ReportSummary | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const [range, setRange] = useState<RangeForm | null>(null);
   const read = useRef<() => void>(() => {});
   const refreshButton = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const downloadButton = useRef<HTMLButtonElement>(null);
+  const refocusDownload = useRef(false);
+  const downloadRunning = useRef(false);
+  const mounted = useRef(true);
   const fromInput = useRef<HTMLInputElement>(null);
   const toInput = useRef<HTMLInputElement>(null);
 
@@ -91,6 +98,8 @@ function Report() {
             stopped = true;
             clearTimeout(timer);
             setSummary(null);
+            // The totals the alert belonged to are gone with them.
+            setDownloadFailed(false);
           }
           setFailure(status === 403 ? 'denied' : status === 400 ? 'dates' : 'failed');
           setBusy(false);
@@ -115,9 +124,21 @@ function Report() {
     if (document.activeElement === document.body) refreshButton.current?.focus();
   }, [busy]);
 
+  useEffect(() => {
+    if (downloading || !refocusDownload.current) return;
+    refocusDownload.current = false;
+    if (document.activeElement === document.body) downloadButton.current?.focus();
+  }, [downloading]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   function choose(query: ReportQuery) {
     setSummary(null);
     setFailure(null);
+    setDownloadFailed(false);
     setApplied({ query });
   }
   function choosePreset(period: ReportPreset) {
@@ -142,6 +163,30 @@ function Report() {
     const toAtFault = (problem === 'choose' && from !== '') || (problem === 'future' && from <= today);
     setRange({ from, to, problem, field: toAtFault ? 'to' : 'from' });
     (toAtFault ? toInput : fromInput).current?.focus();
+  }
+  /**
+   * Downloads the period of the totals on screen, as last applied (never unsubmitted Custom dates). A late answer is saved
+   * under its own file name whatever the screen shows by then. A 403 starts the existing read, which clears the totals.
+   */
+  async function download() {
+    if (!summary || downloadRunning.current) return;
+    downloadRunning.current = true;
+    if (document.activeElement === downloadButton.current) refocusDownload.current = true;
+    setDownloadFailed(false);
+    setDownloading(true);
+    try {
+      const file = await downloadReportCsv({ authenticatedFetch }, applied.query);
+      saveFile(file.blob, file.fileName);
+    } catch (reason) {
+      const status = reason instanceof ApiError ? reason.status : 0;
+      // A 401 ends the session, which unmounts this view.
+      // After unmount a read would only start a polling loop that nothing clears.
+      if (status === 403) { if (mounted.current) read.current(); }
+      else if (status !== 401 && mounted.current) setDownloadFailed(true);
+    } finally {
+      downloadRunning.current = false;
+      if (mounted.current) setDownloading(false);
+    }
   }
   function retry() {
     // Retry goes away when the read succeeds (at once on a first load), so Refresh takes focus when the read ends.
@@ -186,6 +231,10 @@ function Report() {
           aria-busy={busy || undefined} onClick={() => read.current()}>
           <Icon name="refresh" className="icon-s" />{t('refresh')}
         </button>
+        <button ref={downloadButton} type="button" className="btn btn-primary btn-sm" disabled={!summary || downloading}
+          aria-busy={downloading || undefined} onClick={download}>
+          <Icon name="download" className="icon-s" />{t('download')}
+        </button>
       </div>
     </div>
 
@@ -214,13 +263,17 @@ function Report() {
           : <Alert tone="danger" focusOnShow>{t('loadFailed')}</Alert>}
         {retryButton}
       </div>}
-    {tiles ? <section className="grid-5" aria-label={t('totals')}>
-      {tiles.map(([key, value, hint]) => <div className="kpi" key={key}>
-        <div className="label">{t(`tiles.${key}`)}</div>
-        <div className="value">{value}</div>
-        <div className="delta">{t(`tiles.${hint}`)}</div>
-      </div>)}
-    </section> : !failure && <p role="status" className="muted">{t('loading')}</p>}
+    {downloadFailed && <Alert tone="danger" focusOnShow>{t('downloadFailed')}</Alert>}
+    {tiles ? <>
+      <section className="grid-5" aria-label={t('totals')}>
+        {tiles.map(([key, value, hint]) => <div className="kpi" key={key}>
+          <div className="label">{t(`tiles.${key}`)}</div>
+          <div className="value">{value}</div>
+          <div className="delta">{t(`tiles.${hint}`)}</div>
+        </div>)}
+      </section>
+      <p className="hint mt-24">{t('csvHint')}</p>
+    </> : !failure && <p role="status" className="muted">{t('loading')}</p>}
     <MostSoldCard />
   </>;
 }

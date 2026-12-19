@@ -44,6 +44,7 @@ import bd.mediwish.user.InvalidProfileException;
 import bd.mediwish.user.AccountClosingException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.TransactionException;
@@ -260,6 +261,7 @@ class ApiExceptionHandler {
     ResponseEntity<ApiErrors.Body> addressChangeLimit(HttpServletRequest request) { return error(ApiError.ADDRESS_CHANGE_LIMIT_REACHED, request); }
 
     private ResponseEntity<ApiErrors.Body> error(ApiError error, HttpServletRequest request) {
-        return ResponseEntity.status(error.status).body(errors.body(error, request));
+        // Errors built here are JSON whatever the caller accepts: an export asks for text/csv, which an error body cannot be written as.
+        return ResponseEntity.status(error.status).contentType(MediaType.APPLICATION_JSON).body(errors.body(error, request));
     }
 }

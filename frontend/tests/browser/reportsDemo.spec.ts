@@ -13,15 +13,17 @@ import {
   accountSender, approvedRefund, dhakaDay, recordOrderTotal, recordedRefund, seedRecordProducts, syntheticRefundReference,
 } from './refundSupport';
 import {
-  awaitReportSettled, captureReports, choosePreset, collectedOn, dhakaInstant, emptyReportDays, expectedDelta, failReads,
-  figuresOf, hideTab, openReports, presetDates, reportApi, reportCopy, reportRoutes, reportUi, shiftOrderTo, showRange,
-  showTab, textOf, type ReportFigures,
+  awaitReportSettled, captureReports, choosePreset, collectedOn, dhakaInstant, displayFigures, downloadReport, emptyReportDays,
+  exportApi, expectedDelta, expectReportCsv, failReads, figuresOf, hideTab, loosely, noDownload, openReports, presetDates,
+  reportApi, reportCopy, reportExportFileName, reportRoutes, reportUi, shiftOrderTo, showRange, showTab, textOf, tileTexts,
+  type ReportBody, type ReportCsvRow, type ReportFigures,
 } from './reportsSupport';
 import { orderVersion } from './staffOrdersSupport';
 import { registerThroughApi } from './support';
+import { removeRole } from './testApi';
 
-// Only this evidence-producing demo skips; the T5-T7 specs run without an evidence folder.
-test.skip(!process.env.MEDI_WISH_DEMO_DIR, 'Set MEDI_WISH_DEMO_DIR to record the Ticket 50 demonstration');
+// Only these evidence-producing demos skip; the T5-T7 specs run without an evidence folder.
+test.skip(!process.env.MEDI_WISH_DEMO_DIR, 'Set MEDI_WISH_DEMO_DIR to record the Ticket 50 and Ticket 51 demonstrations');
 
 /** The checked-out revision, with a marker when the working tree has changes; `unknown` when git is unavailable. */
 function revision(): string {
@@ -190,6 +192,170 @@ test('E2E-50-30 the reports demonstration runs end to end', { tag: ['@t50', '@t5
       for (const context of contexts.reverse()) await context.close();
       await mSession.dispose();
       await kSession.dispose();
+      today.assertSameDay();
+    }
+  });
+
+/** The figures a parsed export holds, in the form `displayFigures` formats. */
+const rowFigures = (row: ReportCsvRow): ReportFigures => ({
+  ordersPlaced: Number(row.ordersPlaced), originalOrderValue: row.originalOrderValue, collected: row.collected,
+  refunded: row.refunded, netCollections: row.netCollections,
+});
+
+/**
+ * Ticket 51 T8 demonstration (E2E-51-30), written like E2E-50-30 with synthetic users on empty days: Today, a preset and the
+ * I1 week downloaded and equal to the screen and the API, a negative-net day, a stale screen against a fresh file, the
+ * refused `include=customers`, a Moderator whose role is removed getting no file, an Admin's same figures, and a
+ * DeliveryPerson and a Customer refused. `steps.txt` holds the revision and fixed-phrase PASS lines (no identifier, amount,
+ * name or password); screenshots illustrate, not prove.
+ *
+ * Written test-first on 2026-12-16. Before the feature it fails at step 1: there is no **Download CSV**.
+ */
+test('E2E-51-30 the report CSV demonstration runs end to end', { tag: ['@t51', '@t51-T8'] },
+  async ({ browser, actors, api }, testInfo) => {
+    test.setTimeout(900_000);
+    const root = process.env.MEDI_WISH_DEMO_DIR!;
+    expect(path.isAbsolute(root), 'MEDI_WISH_DEMO_DIR must be an absolute path').toBe(true);
+    const fromRepository = path.relative(path.resolve(import.meta.dirname, '../../..'), root);
+    expect(fromRepository.startsWith('..') || path.isAbsolute(fromRepository),
+      'MEDI_WISH_DEMO_DIR must be outside the repository').toBe(true);
+    const project = path.join(root, testInfo.project.name);
+    mkdirSync(project, { recursive: true });
+    const directory = mkdtempSync(path.join(project, 'csv-run-'));
+    const rev = revision();
+    const record = async (page: Page, step: number, observed: string) => {
+      appendFileSync(path.join(directory, 'steps.txt'),
+        `${new Date().toISOString()} revision=${rev} step=${step} result=PASS observed=${observed}\n`, 'utf8');
+      await page.screenshot({ path: path.join(directory, `step-${step}.png`), fullPage: true });
+    };
+    const today = dhakaDay();
+
+    const admin = await actors('admin');
+    const products = await seedRecordProducts(admin, 'Report csv demo');
+    const k = await registerThroughApi(api);
+    const d1 = await deliveryPerson(api);
+    const m = await staffContext(browser, 'moderator');
+    const x = await staffContext(browser, 'admin');
+    const a = await apiStaff(api, 'ADMIN');
+    const m3 = await apiStaff(api, 'MODERATOR');
+    const mSession = await ApiSession.signIn(m.user);
+    const kSession = await ApiSession.signIn(k);
+    const contexts = [m.context, x.context];
+    const reader = reportApi(mSession);
+    try {
+      /** Downloads the shown range and checks the file against the API summary, the tiles and the expected figures. */
+      const downloadAndCompare = async (page: Page, range: { from: string; to: string } | { period: 'TODAY' | 'LAST_7_DAYS' },
+        expected?: ReportFigures, changedAt?: number): Promise<{ row: ReportCsvRow; body: ReportBody }> => {
+        const from = Date.now();
+        const file = await downloadReport(page, () => reportUi(page).download.click());
+        const body = await reader.read(range);
+        expectReportCsv(file.row, body, { window: { from, to: Date.now() }, changedAt });
+        expect(file.fileName).toBe(reportExportFileName(body.from, body.to));
+        if (expected) expect(figuresOf(body)).toEqual(expected);
+        return { row: file.row, body };
+      };
+
+      // 1: the Moderator downloads Today and Last 7 days; each file equals the screen and the API.
+      await openReports(m.page);
+      for (const name of ['TODAY', 'LAST_7_DAYS'] as const) {
+        await choosePreset(m.page, name);
+        const { row } = await downloadAndCompare(m.page, { period: name });
+        expect(await tileTexts(m.page), 'the file equals the screen').toEqual(displayFigures(rowFigures(row)));
+        expect(row.period).toBe(name);
+      }
+      await record(m.page, 1, 'today-and-a-preset-downloaded-and-equal-the-screen-and-the-api');
+
+      const week = await emptyReportDays(mSession, 7);
+      let second = await emptyReportDays(mSession, 7);
+      for (let attempt = 0; attempt < 5 && second.some((date) => week.includes(date)); attempt += 1) {
+        second = await emptyReportDays(mSession, 7);
+      }
+      expect(second.some((date) => week.includes(date)), 'the two weeks do not overlap').toBe(false);
+      const [placedOn, collectedDay, , , refundedDay] = week;
+
+      // 2: the I1 week (placed, collected, refunded) is downloaded and equals the screen and the API.
+      const p = await plainOrder(api, k, products);
+      const collected = await collectedOn(mSession, p, d1, {
+        placed: dhakaInstant(placedOn, '10:00'), delivered: dhakaInstant(collectedDay, '13:00'),
+        collected: dhakaInstant(collectedDay, '14:00'),
+      }, { actor: m.user.username });
+      const approval = await approvedRefund(mSession, m.user.username, accountSender(kSession), p, collected, { amount: P });
+      await recordedRefund(mSession, m.user.username, collected, approval,
+        { amount: P, refundedOn: refundedDay, reference: syntheticRefundReference() });
+      const i1 = { from: placedOn, to: refundedDay };
+      await showRange(m.page, i1.from, i1.to);
+      const week1 = await downloadAndCompare(m.page, i1, expectedDelta({ orders: 1, original: P, collected: P, refunded: P }));
+      expect(await tileTexts(m.page), 'the file equals the screen').toEqual(displayFigures(rowFigures(week1.row)));
+      await record(m.page, 2, 'i1-week-downloaded-and-equals-the-screen-and-the-api');
+
+      // 3: the refund-only day downloads a negative net as plain text.
+      await showRange(m.page, refundedDay, refundedDay);
+      const negative = await downloadAndCompare(m.page, { from: refundedDay, to: refundedDay }, expectedDelta({ refunded: P }));
+      expect(negative.row.netCollections, 'the minus is plain text').toBe(`-${P}`);
+      await record(m.page, 3, 'refund-only-day-downloaded-with-a-negative-net');
+
+      // 4: a stale screen is not reused: the file holds the corrected figures while the tiles stay.
+      const [start, collectionDay, , mistakeDay] = second;
+      const q = await deliveredOrder(mSession, await plainOrder(api, k, products), d1);
+      shiftOrderTo(q.trackingNumber, dhakaInstant(start, '10:00'));
+      const mistaken = await collectionApi(mSession).record(q.orderId, recordBody({
+        version: orderVersion(q.trackingNumber), amount: moneyTimes(P, 10), collectedAt: dhakaInstant(mistakeDay, '09:00'),
+        note: 'Synthetic: typed ten times the amount',
+      }));
+      expect(mistaken.status()).toBe(200);
+      await showRange(m.page, mistakeDay, mistakeDay);
+      const staleTiles = await tileTexts(m.page);
+      const voided = await collectionApi(a.session).void(q.orderId,
+        voidBody({ version: orderVersion(q.trackingNumber), reason: 'Synthetic: typed ten times the amount' }));
+      expect(voided.status()).toBe(200);
+      const corrected = await collectionApi(a.session).record(q.orderId, recordBody({
+        version: orderVersion(q.trackingNumber), amount: P, collectedAt: dhakaInstant(collectionDay, '14:00'),
+      }));
+      expect(corrected.status()).toBe(200);
+      const changedAt = Date.now();
+      const fresh = await downloadAndCompare(m.page, { from: mistakeDay, to: mistakeDay }, expectedDelta({}), changedAt);
+      expect(fresh.row.collected, 'the file holds the corrected day').toBe('0.00');
+      expect(await tileTexts(m.page), 'the tiles stay stale until Refresh').toEqual(staleTiles);
+      await record(m.page, 4, 'stale-screen-not-reused-the-file-holds-the-corrected-figures');
+
+      // 5: an expansion attempt is refused, never ignored.
+      const refused = await exportApi(mSession).download('period=TODAY&include=customers');
+      expect(refused.status, 'include=customers is refused').toBe(400);
+      expect((JSON.parse(refused.bytes.toString('utf8')) as { code: string }).code).toBe('INVALID_REQUEST');
+      await record(m.page, 5, 'expansion-attempt-refused');
+
+      // 6: a Moderator whose role is removed gets access denied and no file.
+      const staff = await userContext(browser, m3.user, '/staff');
+      contexts.push(staff.context);
+      await openReports(staff.page);
+      removeRole(m3.user.username, 'MODERATOR');
+      await noDownload(staff.page, () => reportUi(staff.page).download.click(),
+        () => expect(reportUi(staff.page).alert).toContainText(loosely(reportCopy.denied), { timeout: 30_000 }));
+      await expect(reportUi(staff.page).totals).toHaveCount(0);
+      await record(staff.page, 6, 'role-removed-moderator-gets-access-denied-and-no-file');
+
+      // 7: an Admin downloads the same I1 week; the figures equal the Moderator's.
+      await openReports(x.page);
+      await showRange(x.page, i1.from, i1.to);
+      const adminFile = await downloadAndCompare(x.page, i1, expectedDelta({ orders: 1, original: P, collected: P, refunded: P }));
+      expect(figuresOf(adminFile.body)).toEqual(figuresOf(week1.body));
+      await record(x.page, 7, 'admin-downloads-the-same-figures');
+
+      // 8: a DeliveryPerson and a Customer are refused.
+      for (const session of [d1.session, kSession]) {
+        const answer = await exportApi(session).download({ period: 'TODAY' });
+        expect(answer.status, 'the export is refused').toBe(403);
+        expect(answer.headers['content-disposition'], 'no attachment').toBeUndefined();
+      }
+      const customer = await userContext(browser, k);
+      contexts.push(customer.context);
+      await settledGoto(customer.page, reportRoutes.page);
+      await expect(customer.page).toHaveURL(/\/account(\?|$)/);
+      await expect(reportUi(customer.page).download).toHaveCount(0);
+      await record(customer.page, 8, 'delivery-person-and-customer-refused');
+    } finally {
+      for (const context of contexts.reverse()) await context.close();
+      for (const session of [mSession, kSession, a.session, m3.session, d1.session]) await session.dispose();
       today.assertSameDay();
     }
   });

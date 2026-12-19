@@ -197,8 +197,10 @@ class SecurityConfiguration {
             route(HttpMethod.POST, "/api/staff/orders/{orderId}/customer-messages/follow-up");
     /** Ticket 40: the eligible delivery people for the staff picker (Admin and Moderator). */
     static final RequestMatcher STAFF_DELIVERY_PEOPLE = route(HttpMethod.GET, "/api/staff/delivery-people");
-    /** Ticket 50: the dated money report (Admin and Moderator), a Bearer read. */
-    static final RequestMatcher STAFF_REPORT_READS = route(HttpMethod.GET, "/api/staff/reports/summary");
+    /** Tickets 50 and 51: the dated money report and its CSV file (Admin and Moderator), Bearer reads. */
+    static final RequestMatcher STAFF_REPORT_READS = new OrRequestMatcher(
+            route(HttpMethod.GET, "/api/staff/reports/summary"),
+            route(HttpMethod.GET, "/api/staff/reports/summary/export"));
     /** Ticket 48: current work queues (Admin and Moderator), a Bearer read that takes no parameters. */
     static final RequestMatcher STAFF_WORK_QUEUE_READS = route(HttpMethod.GET, "/api/staff/work-queues");
     /** Ticket 49: the stored Most Sold ranking (Admin and Moderator), a Bearer read that takes no parameters. */

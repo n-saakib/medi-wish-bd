@@ -4,7 +4,7 @@ Source: [source](../../../src/reports/ReportsView.tsx).
 
 ## Purpose
 
-Client view of `/staff/reports` (Ticket 50): Orders placed, Original order value, Collected payments, Completed refunds and Net collections for Today, the last 7 or 30 days, or an inclusive Custom range of Asia/Dhaka dates. Aggregates only; no link or export. The Most Sold card (Ticket 49) is the page's one table.
+Client view of `/staff/reports` (Ticket 50): Orders placed, Original order value, Collected payments, Completed refunds and Net collections for Today, the last 7 or 30 days, or an inclusive Custom range of Asia/Dhaka dates. Aggregates only; no link. Ticket 51 adds **Download CSV** and its hint under the totals. The Most Sold card (Ticket 49) follows the totals and is the page's one table.
 
 ## Export
 
@@ -21,9 +21,16 @@ Uses `useSessionRedirect('staff')` and reads nothing until the session is staff,
 - A server `400` ("Check the dates and try again.") and a `403` (access denied) clear the totals and stop the scheduled reads.
 - A negative net shows a U+2212 minus and says it is not a loss figure.
 
+## Download CSV (Ticket 51)
+
+- **Download CSV** (primary, `download` icon) follows Refresh in the page head. It is always visible and disabled while no totals are shown (first load, after a period change until the read answers, after a `403`, `400` or first-load failure) and while a download runs (`aria-busy`; a ref blocks a second press before React re-renders; focus returns to it when the download ends if it had focus).
+- It sends the applied query (the preset name or the Custom range last Shown, never unsubmitted dates) through [`downloadReportCsv`](../lib/reports.ts.md) and saves the file with [`saveFile`](../lib/catalogExport.ts.md). A late answer is saved under its own file name and leaves the totals alone; after unmount nothing is set and a `403` starts no read (a read after unmount would start a polling loop nothing clears). The file is a fresh read, so its own "data as-of" time says whether data changed since the screen's last refresh; the download does not update the screen or restart the schedule.
+- Its state is separate from the read: a failure (400, 500, network, wrong content type) shows its own danger alert "Couldn't download the CSV. Try again." with focus, directly below the refresh-failure block and above the totals, so it coexists with the refresh warning; the button is the retry. The alert is cleared when the next download starts, so a repeated failure mounts it and takes focus again, by a period change, and by a read that clears the totals (`403` or `400`). A download that fails after the period changed still shows its alert; if the focus was on the button when the period changed, it is not restored (the button is disabled until the new totals arrive; accepted). A `403` starts the existing read, which clears the totals and shows access denied; a `401` ends the session as before.
+- A hint under the totals says the CSV lists the period, Asia/Dhaka timezone, when the file was generated and the data as-of time.
+
 ## Design deviations (`staff-reports.html`, plan 8.5)
 
-No Download CSV (Ticket 51), Collections by method, weekly chart, Orders by status. Dates appear only under Custom, with Show, in a `.catalog-filters.report-range` row: compact inputs with Show lined up with them on wide screens, full-width From and To with Show below on a phone. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
+The Ticket 51 hint drops the design's "values starting with = + − @ are escaped" clause (numbers are deliberately not escaped and it is not user-facing) and says "data as-of time" to match the screen. No Collections by method, weekly chart or Orders by status. Dates appear only under Custom, with Show, in a `.catalog-filters.report-range` row: compact inputs with Show lined up with them on wide screens, full-width From and To with Show below on a phone. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
 
 ## Verification
 

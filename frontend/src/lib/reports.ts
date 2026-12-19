@@ -1,5 +1,5 @@
 import { keys } from './addresses';
-import { boundedError, invalidResponse, readJsonResponse } from './api';
+import { boundedError, invalidResponse, readJsonResponse, requestFailure } from './api';
 import { formatTaka } from './catalog';
 import { isCalendarDate } from './discounts';
 import { isCount, isInstant, moneyMinor } from './orders';
@@ -47,6 +47,29 @@ export function projectReportSummary(body: unknown): ReportSummary | undefined {
 
 export function reportQueryString(query: ReportQuery): string {
   return new URLSearchParams('period' in query ? { period: query.period } : { from: query.from, to: query.to }).toString();
+}
+
+/** The CSV of the same period as the totals; the server resolves a preset itself, so the file names its own dates. */
+export function reportExportPath(query: ReportQuery): string {
+  return `/api/staff/reports/summary/export?${reportQueryString(query)}`;
+}
+
+const exportFileNamePattern = /^medi-wish-report-\d{8}-\d{8}\.csv$/;
+
+/**
+ * Downloads the report file of `query`: the blob and the server's file name when it has the expected form, otherwise a
+ * fixed one. A `200` that is not CSV is an invalid response. One request, never retried here.
+ */
+export function downloadReportCsv(session: Pick<SessionClient, 'authenticatedFetch'>, query: ReportQuery): Promise<{ blob: Blob; fileName: string }> {
+  return session.authenticatedFetch(reportExportPath(query), { method: 'GET' }, async (response) => {
+    if (!response.ok) throw await boundedError(response);
+    const mediaType = (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+    if (mediaType !== 'text/csv') throw invalidResponse(response.status);
+    let blob: Blob;
+    try { blob = await response.blob(); } catch { throw requestFailure(); }
+    const name = /filename="([^"]*)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
+    return { blob, fileName: name && exportFileNamePattern.test(name) ? name : 'medi-wish-report.csv' };
+  });
 }
 
 /** Reads the totals of `query`. An answer for another period or range is an invalid response. */

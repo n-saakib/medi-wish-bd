@@ -168,6 +168,9 @@
       "length": "Choose at most 366 days."
     },
     "datesRejected": "Check the dates and try again.",
+    "download": "Download CSV",
+    "downloadFailed": "Couldn't download the CSV. Try again.",
+    "csvHint": "The CSV lists the period, Asia/Dhaka timezone, when the file was generated and the data as-of time.",
     "loadFailed": "Couldn't load the reports.",
     "refreshFailed": "Couldn't refresh. Showing data from {time}.",
     "totals": "Totals",

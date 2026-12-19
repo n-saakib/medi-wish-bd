@@ -1201,6 +1201,23 @@ Changeset `047-account-closed` adds the terminal state `CLOSED` and `users.close
 | Helpers | [`AccountClosureTestApi.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureTestApi.java.md), [`AccountClosureTestApiTest.java.md`](src/test/java/bd/mediwish/catalog/AccountClosureTestApiTest.java.md), [`NotificationTestApi.java.md`](src/test/java/bd/mediwish/catalog/NotificationTestApi.java.md), [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) |
 | Ticket 46 tests changed by immediate completion | `AccountClosureIT`, `AccountClosurePerformanceIT`, `AccountClosureSecurityIT`, `AccountClosureConcurrencyIT`, `AccountClosureMigrationIT` (stops at 046), `AdminProfileRegressionIT` (three states), the tail pins `CodCollectionMigrationIT`, `RefundMigrationIT`, `RefundRecordMigrationIT` and the `users` snapshot ITs (they also ignore `closed_at`); each page carries a "Ticket 47 change" note |
 
+## Ticket 51: report CSV export
+
+`GET /api/staff/reports/summary/export` (Admin and Moderator): the Ticket 50 summary as one UTF-8 CSV file (BOM, CRLF, one header row and one data row). The test side was written first; the production mirrors follow.
+
+| Area | Mirror |
+| --- | --- |
+| Route and file | [`ReportController.java.md`](src/main/java/bd/mediwish/report/ReportController.java.md), [`ReportCsv.java.md`](src/main/java/bd/mediwish/report/ReportCsv.java.md), [`ReportCalendar.java.md`](src/main/java/bd/mediwish/report/ReportCalendar.java.md) (`now()`) |
+| Authorization and error content type | [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md), [`ApiExceptionHandler.java.md`](src/main/java/bd/mediwish/web/ApiExceptionHandler.java.md), [`ApiErrorController.java.md`](src/main/java/bd/mediwish/web/ApiErrorController.java.md) |
+| Unit tests (U-B1 to U-B9) | [`ReportCsvTest.java.md`](src/test/java/bd/mediwish/report/ReportCsvTest.java.md), [`ReportCalendarTest.java.md`](src/test/java/bd/mediwish/report/ReportCalendarTest.java.md), [`ReportControllerTest.java.md`](src/test/java/bd/mediwish/report/ReportControllerTest.java.md), [`ReportSecurityTest.java.md`](src/test/java/bd/mediwish/web/ReportSecurityTest.java.md), [`ApiExceptionHandlerTest.java.md`](src/test/java/bd/mediwish/web/ApiExceptionHandlerTest.java.md), [`ApiErrorsTest.java.md`](src/test/java/bd/mediwish/web/ApiErrorsTest.java.md) |
+| IT helper and its unit tests | [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md), [`ReportTestApiTest.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApiTest.java.md) |
+| IT-51-01 contract | [`ReportExportIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportIT.java.md) |
+| IT-51-02, IT-51-03 security and privacy | [`ReportExportSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportSecurityIT.java.md) |
+| IT-51-04, IT-51-05 regression and recovery | [`ReportExportRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/ReportExportRegressionIT.java.md) |
+| Cross-ticket edits | [`ReportSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/ReportSecurityIT.java.md) (route inventory), [`ReportIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/ReportIsolationIT.java.md) (export isolation) |
+
+The integration classes are compiled with the unit tests and are run separately against PostgreSQL.
+
 ## Ticket 50: dated reports
 
 `GET /api/staff/reports/summary` (Admin and Moderator; period preset or Dhaka date range): Orders placed, original order value, collected, refunded and net collections. No changeset and no write. Tests were written first.

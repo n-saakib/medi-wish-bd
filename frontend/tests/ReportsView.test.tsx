@@ -13,11 +13,15 @@ import { createSessionSource } from './renderWithSession';
 
 // Ticket 50 U-50-F3 and U-50-F4: the Reports page against a fake authenticated session, with fake timers and a stubbed
 // document.visibilityState (as CartView.test.tsx does). The client rules are in reports.test.ts; the browser journeys
-// are in reportsPages.spec.ts and reportsRegression.spec.ts. Ticket 49 (E2E-49-04) adds the Most Sold card: the fake
-// session routes by pathname, so the summary reads stay in `calls` and the one card read is counted in `mostSoldCalls`.
-// The card's own states are in MostSoldCard.test.tsx.
+// are in reportsPages.spec.ts and reportsRegression.spec.ts. Ticket 51 U-51-F2 adds the Download CSV button (its own
+// state, the applied query, one download at a time, failure, 403 and 401 paths); `saveFile` is replaced, so no file is saved.
+// Ticket 49 (E2E-49-04) adds the Most Sold card: the fake session routes by pathname, so the summary reads stay in `calls`,
+// the CSV reads in `exports` and the one card read is counted in `mostSoldCalls`. The card's own states are in
+// MostSoldCard.test.tsx.
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const files = vi.hoisted(() => ({ saveFile: vi.fn() }));
+vi.mock('../src/lib/catalogExport', () => ({ saveFile: files.saveFile }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/reports' }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
   createElement('a', { href, ...props }, children) }));
@@ -35,9 +39,11 @@ type Figures = typeof figures;
 type Answer = (query: URLSearchParams, call: number) => Response | Promise<Response>;
 
 let calls: { search: string; at: number }[];
+let exports: string[];
 let mostSoldCalls: number;
 let mostSoldAnswer: () => Response | Promise<Response>;
 let answer: Answer;
+let exportAnswer: (query: URLSearchParams) => Response | Promise<Response>;
 let current: Figures;
 let root: Root | undefined;
 let container: HTMLElement;
@@ -57,6 +63,9 @@ function bodyFor(query: URLSearchParams, shown: Figures = current) {
   };
 }
 const ok: Answer = (query) => Response.json(bodyFor(query));
+const csvName = 'medi-wish-report-20261117-20261216.csv';
+const csvFile = (name = csvName) => new Response('\uFEFFperiod\r\n', { status: 200, headers: {
+  'Content-Type': 'text/csv; charset=UTF-8', 'Content-Disposition': `attachment; filename="${name}"` } });
 const failure = (status: number, code = 'INTERNAL_ERROR') => () => Response.json({ code, message: 'x', requestId: 'r' }, { status });
 
 function hidden(state: 'hidden' | 'visible') {
@@ -73,6 +82,9 @@ beforeEach(() => {
   vi.setSystemTime(new Date(startsAt));
   router.replace.mockClear();
   calls = [];
+  exports = [];
+  files.saveFile.mockClear();
+  exportAnswer = () => csvFile();
   mostSoldCalls = 0;
   mostSoldAnswer = () => Response.json(contract.staff.calculated);
   answer = ok;
@@ -109,6 +121,10 @@ async function mount(restored: unknown = restoredStaff) {
     restoreSession: vi.fn().mockResolvedValue(restored),
     authenticatedFetch: async (path, _init, read) => {
       const url = new URL(path, baseUrl);
+      if (url.pathname.endsWith('/export')) {
+        exports.push(url.search);
+        return read(await exportAnswer(url.searchParams));
+      }
       if (url.pathname === '/api/staff/most-sold') {
         mostSoldCalls += 1;
         return read(await mostSoldAnswer());
@@ -192,19 +208,21 @@ describe('U-50-F3 Reports page', () => {
       .map((name) => [name, button(name).getAttribute('aria-pressed')]));
     expect(pressed).toEqual({ Today: 'false', 'Last 7 days': 'false', 'Last 30 days': 'true', Custom: 'false' });
     const names = buttons().map((candidate) => candidate.textContent);
-    expect(names, 'five buttons').toHaveLength(5);
+    expect(names, 'six buttons: Refresh, Download CSV and the four pills').toHaveLength(6);
     expect(names).toContain('Refresh');
-    expect(names.filter((name) => name !== 'Refresh')).toEqual(['Today', 'Last 7 days', 'Last 30 days', 'Custom']);
+    expect(names).toContain('Download CSV');
+    expect(names.filter((name) => name !== 'Refresh' && name !== 'Download CSV'))
+      .toEqual(['Today', 'Last 7 days', 'Last 30 days', 'Custom']);
   });
 
-  it('shows zeros as figures, not an empty state, and no customer, export or breakdown content', async () => {
+  it('shows zeros as figures, not an empty state, and no customer or breakdown content', async () => {
     current = zeroFigures;
     await mount();
     expect(values()).toEqual(['0', '৳0.00', '৳0.00', '৳0.00', '৳0.00']);
     // The Most Sold card (Ticket 49) is a table of its own; the totals section has no link or table.
     expect(container.querySelectorAll('a')).toHaveLength(0);
     expect(container.querySelectorAll('section[aria-label="Totals"] table')).toHaveLength(0);
-    for (const absent of ['Download CSV', 'Collections by method', 'Orders by status']) {
+    for (const absent of ['Collections by method', 'Orders by status']) {
       expect(text().toLowerCase()).not.toContain(absent.toLowerCase());
     }
   });
@@ -718,5 +736,277 @@ describe('U-50-F4 schedule and visibility', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await flush();
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('U-51-F2 Download CSV', () => {
+  const text51 = messages.staffReports;
+  const download = () => button('Download CSV');
+  const downloadAlert = () => [...container.querySelectorAll('[role="alert"]')]
+    .find((alert) => alert.textContent?.includes(text51.downloadFailed)) as HTMLElement | undefined;
+
+  it('is present but disabled before totals and after a first-load failure, and enabled with totals', async () => {
+    const held = deferred<Response>();
+    answer = () => held.promise;
+    await mount();
+    expect(download().disabled, 'no totals yet').toBe(true);
+    await act(async () => held.resolve(Response.json(bodyFor(new URLSearchParams('period=LAST_30_DAYS')))));
+    await flush();
+    expect(download().disabled).toBe(false);
+    expect(download().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('stays disabled when the first load failed, and while another period loads', async () => {
+    answer = failure(503);
+    await mount();
+    expect(download().disabled).toBe(true);
+    answer = ok;
+    await click(button('Retry'));
+    expect(download().disabled).toBe(false);
+    const held = deferred<Response>();
+    answer = () => held.promise;
+    await click(button('Today'));
+    expect(download().disabled, 'the totals of the new period are not shown yet').toBe(true);
+  });
+
+  it('takes its texts from the messages file: the label, the failure alert and the hint', async () => {
+    await mount();
+    expect(download().textContent).toBe(text51.download);
+    expect(text()).toContain(text51.csvHint);
+    expect(container.querySelector('.hint')?.textContent).toBe(text51.csvHint);
+    exportAnswer = failure(500);
+    await click(download());
+    expect(downloadAlert()?.textContent).toBe(text51.downloadFailed);
+  });
+
+  it('exports the applied query, never Custom dates that were typed but not shown', async () => {
+    await mount();
+    await click(button('Custom'));
+    await typeInto(input('From')!, '2026-12-01');
+    await typeInto(input('To')!, '2026-12-02');
+    await click(download());
+    expect(exports).toEqual(['?period=LAST_30_DAYS']);
+    await showRange('2026-12-08', '2026-12-10');
+    await click(download());
+    expect(exports.at(-1)).toBe('?from=2026-12-08&to=2026-12-10');
+  });
+
+  it('saves the file under the server name with the blob, and shows no message and no extra read', async () => {
+    await mount();
+    await click(download());
+    expect(files.saveFile).toHaveBeenCalledTimes(1);
+    const [blob, name] = files.saveFile.mock.calls[0] as [Blob, string];
+    expect(name).toBe(csvName);
+    expect([...new Uint8Array(await blob.arrayBuffer()).subarray(0, 3)], 'the BOM is kept').toEqual([0xef, 0xbb, 0xbf]);
+    expect(downloadAlert()).toBeUndefined();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(searches(), 'the download is not a summary read').toEqual(['?period=LAST_30_DAYS']);
+    expect(values()[0]).toBe('46');
+  });
+
+  it('is disabled and busy while it runs, so a second press sends nothing, then returns focus', async () => {
+    await mount();
+    const held = deferred<Response>();
+    exportAnswer = () => held.promise;
+    const target = download();
+    await click(target);
+    // As in a browser, a disabled button loses focus.
+    await act(async () => target.blur());
+    expect(target.disabled).toBe(true);
+    expect(target.getAttribute('aria-busy')).toBe('true');
+    await act(async () => { target.click(); });
+    await flush();
+    expect(exports).toHaveLength(1);
+    await act(async () => held.resolve(csvFile()));
+    await flush();
+    expect(files.saveFile).toHaveBeenCalledTimes(1);
+    expect(target.disabled).toBe(false);
+    expect(target.getAttribute('aria-busy')).not.toBe('true');
+    expect(document.activeElement, 'focus is back on the button').toBe(target);
+  });
+
+  it('shows its own alert with focus on a failure, keeps the totals and the time, and sends no extra read', async () => {
+    await mount();
+    const before = values();
+    exportAnswer = failure(500);
+    await click(download());
+    const alert = downloadAlert()!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(document.activeElement).toBe(alert);
+    expect(values()).toEqual(before);
+    expect(text()).toContain('Data as of 16 Dec 2026, 10:41 am');
+    expect(searches()).toEqual(['?period=LAST_30_DAYS']);
+    expect(files.saveFile).not.toHaveBeenCalled();
+    expect(download().disabled, 'the button is the retry').toBe(false);
+    expect(buttons().map((candidate) => candidate.textContent)).not.toContain('Retry');
+  });
+
+  it.each([
+    ['a 400', failure(400, 'INVALID_REQUEST')], ['a network failure', () => { throw new ApiError('REQUEST_FAILED', 0); }],
+    ['a non-CSV 200', () => Response.json({}, { status: 200 })],
+  ])('treats %s as the same failure', async (_name, failed) => {
+    await mount();
+    exportAnswer = failed;
+    await click(download());
+    expect(downloadAlert()).toBeDefined();
+    expect(values()[0]).toBe('46');
+  });
+
+  it('shows the alert again, with focus, when a retry fails too, and clears it when the retry starts', async () => {
+    await mount();
+    exportAnswer = failure(500);
+    await click(download());
+    const first = downloadAlert()!;
+    await act(async () => first.blur());
+    const held = deferred<Response>();
+    exportAnswer = () => held.promise;
+    await click(download());
+    expect(downloadAlert(), 'cleared when the next download starts').toBeUndefined();
+    await act(async () => held.resolve(Response.json({ code: 'INTERNAL_ERROR', message: 'x', requestId: 'r' }, { status: 500 })));
+    await flush();
+    const second = downloadAlert()!;
+    expect(second).not.toBe(first);
+    expect(document.activeElement, 'focus moves to the new alert').toBe(second);
+  });
+
+  it('clears the alert on a successful retry and on a period change', async () => {
+    await mount();
+    exportAnswer = failure(500);
+    await click(download());
+    exportAnswer = () => csvFile();
+    await click(download());
+    expect(downloadAlert()).toBeUndefined();
+    exportAnswer = failure(500);
+    await click(download());
+    expect(downloadAlert()).toBeDefined();
+    await click(button('Today'));
+    expect(downloadAlert()).toBeUndefined();
+  });
+
+  it('coexists with the refresh warning: both show and neither replaces the other', async () => {
+    await mount();
+    answer = failure(500);
+    await click(button('Refresh'));
+    exportAnswer = failure(500);
+    await click(download());
+    expect(refreshAlert()?.textContent).toMatch(/Couldn.t refresh\./);
+    expect(downloadAlert()).toBeDefined();
+    expect(buttons().map((candidate) => candidate.textContent)).toContain('Retry');
+  });
+
+  it('a 403 starts the existing read, whose 403 clears the totals and stops polling', async () => {
+    await mount();
+    exportAnswer = () => { throw new ApiError('ACCESS_DENIED', 403); };
+    answer = () => { throw new ApiError('ACCESS_DENIED', 403); };
+    await click(download());
+    expect(calls, 'the existing read ran once more').toHaveLength(2);
+    expect(downloadAlert()).toBeUndefined();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('You don’t have permission to do that.');
+    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
+    expect(download().disabled).toBe(true);
+    await advance(2 * interval + 1000);
+    expect(calls).toHaveLength(2);
+    expect(files.saveFile).not.toHaveBeenCalled();
+  });
+
+  it('a 401 ends the session as in Ticket 50: no download alert, no totals, sign-in', async () => {
+    await mount();
+    exportAnswer = () => { throw new ApiError('AUTHENTICATION_REQUIRED', 401); };
+    await click(download());
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
+    expect(downloadAlert()).toBeUndefined();
+    expect(files.saveFile).not.toHaveBeenCalled();
+  });
+
+  it('an answer after a period change is saved under its own file name and leaves the screen alone', async () => {
+    await mount();
+    const held = deferred<Response>();
+    exportAnswer = () => held.promise;
+    await click(download());
+    await click(button('Today'));
+    expect(searches()).toEqual(['?period=LAST_30_DAYS', '?period=TODAY']);
+    await act(async () => held.resolve(csvFile('medi-wish-report-20261117-20261216.csv')));
+    await flush();
+    expect(files.saveFile).toHaveBeenCalledTimes(1);
+    expect(files.saveFile.mock.calls[0][1]).toBe('medi-wish-report-20261117-20261216.csv');
+    expect(exports).toEqual(['?period=LAST_30_DAYS']);
+    expect(searches(), 'no read was caused by the download').toEqual(['?period=LAST_30_DAYS', '?period=TODAY']);
+    expect(button('Today').getAttribute('aria-pressed')).toBe('true');
+    expect(text()).toContain('16 Dec 2026 – 16 Dec 2026');
+    expect(downloadAlert()).toBeUndefined();
+  });
+
+  it('still saves the file when the answer arrives after unmount', async () => {
+    await mount();
+    const held = deferred<Response>();
+    exportAnswer = () => held.promise;
+    await click(download());
+    await act(async () => root!.unmount());
+    root = undefined;
+    await act(async () => held.resolve(csvFile()));
+    await flush();
+    expect(files.saveFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts no read, and so no polling, when a 403 arrives after unmount', async () => {
+    await mount();
+    const held = deferred<Response>();
+    exportAnswer = () => held.promise;
+    await click(download());
+    await act(async () => root!.unmount());
+    root = undefined;
+    await act(async () => held.resolve(Response.json({ code: 'ACCESS_DENIED', message: 'x', requestId: 'r' }, { status: 403 })));
+    await flush();
+    await advance(3 * interval);
+    expect(calls, 'only the first load').toHaveLength(1);
+    expect(files.saveFile).not.toHaveBeenCalled();
+  });
+
+  it('does not restart the 240 s schedule', async () => {
+    await mount();
+    await advance(100_000);
+    await click(download());
+    expect(files.saveFile).toHaveBeenCalledTimes(1);
+    await advance(interval - 100_000 - 1000);
+    expect(calls).toHaveLength(1);
+    await advance(1000);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].at - calls[0].at).toBe(interval);
+  });
+
+  it('shows a late failure after a period change, and the next period change clears it', async () => {
+    await mount();
+    const held = deferred<Response>();
+    exportAnswer = () => held.promise;
+    await click(download());
+    await click(button('Today'));
+    await act(async () => held.resolve(Response.json({ code: 'INTERNAL_ERROR', message: 'x', requestId: 'r' }, { status: 500 })));
+    await flush();
+    expect(downloadAlert()).toBeDefined();
+    expect(button('Today').getAttribute('aria-pressed')).toBe('true');
+    await click(button('Last 7 days'));
+    expect(downloadAlert()).toBeUndefined();
+  });
+
+  it.each([[403, 'You don’t have permission to do that.'], [400, null]])(
+    'a read that clears the totals with a %s also clears a stale download alert', async (status, message) => {
+      await mount();
+      exportAnswer = failure(500);
+      await click(download());
+      expect(downloadAlert()).toBeDefined();
+      answer = failure(status, status === 403 ? 'ACCESS_DENIED' : 'INVALID_REQUEST');
+      await click(button('Refresh'));
+      expect(container.querySelectorAll('.kpi .value')).toHaveLength(0);
+      expect(downloadAlert()).toBeUndefined();
+      if (message) expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
+    });
+
+  it('puts Download CSV after Refresh in the page head, before the period pills', async () => {
+    await mount();
+    expect(buttons().map((candidate) => candidate.textContent))
+      .toEqual(['Refresh', 'Download CSV', 'Today', 'Last 7 days', 'Last 30 days', 'Custom']);
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+    expect(container.querySelectorAll('section[aria-label="Totals"] table')).toHaveLength(0);
   });
 });

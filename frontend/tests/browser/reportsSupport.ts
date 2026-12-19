@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import type { RequestMatch } from './accountRecoverySupport';
 import type { ApiSession } from './apiSession';
+import { downloadFrom, parseCsv } from './catalogExportSupport';
 import { formatDate, formatDateTime } from '../../src/lib/dateTime';
 import {
   collectedExpectation, collectionApi, expectCollectionAnswer, minuteFloor, recordBody, type CollectedOrder,
@@ -10,6 +11,7 @@ import { answeredWhere, settledGoto, type DeliveryActor } from './dispatchSuppor
 import { dateOffset } from './discountSupport';
 import type { FixtureOrder } from './manualReviewSupport';
 import { revisedFigures } from './orderHistorySupport';
+import { encodedForms } from './profileSupport';
 import { afterRecord, refundCheck } from './refundSupport';
 import { checkedTrackingNumber, orderIdSql, orderVersion, storedOrderOf } from './staffOrdersSupport';
 import { taka } from './storefrontSupport';
@@ -20,12 +22,17 @@ import { apiUrl, checkedTarget, psql } from './testApi';
  * plan section 5): the route, an API client, the exact-shape check of a report body, delta and empty-day helpers, the
  * past-dating SQL, the page object of Reports, request matchers, the settle wait, the response capture, the request
  * counter and the tab-visibility switches. The expected strings come from `messages/en.json` through `reportCopy`.
+ *
+ * Ticket 51 (Export authorized aggregate reports to CSV) adds the export route, the strict one-row CSV reader and its
+ * figure check against the JSON summary, an export API client, the export capture and counter, the download helpers
+ * (`downloadReport`, `noDownload`, `failExports`) and the copy and locators of the **Download CSV** button.
  */
 
 // ───────────────────────────────────────────── Contract ─────────────────────────────────────────────
 
 export const reportRoutes = {
   summary: '/api/staff/reports/summary',
+  export: '/api/staff/reports/summary/export',
   page: '/staff/reports',
 };
 
@@ -303,8 +310,10 @@ export const reportCopy = {
   },
   dataAsOf: (instant: string) => `Data as of ${formatDateTime(instant)}`,
   echo: (from: string, to: string) => `${formatDate(from)} – ${formatDate(to)} · Asia/Dhaka · both dates included`,
-  // Ticket 49 added the Most Sold card to this page, so its name is no longer absent.
-  absent: ['Download CSV', 'Collections by method', 'Orders by status'],
+  download: 'Download CSV',
+  downloadFailed: 'Couldn\'t download the CSV. Try again.',
+  // Ticket 49 added the Most Sold card and Ticket 51 the Download CSV button, so neither name is absent.
+  absent: ['Collections by method', 'Orders by status'],
 };
 
 /** A matcher for `text` that accepts a straight or a curly apostrophe. */
@@ -354,9 +363,16 @@ export function reportUi(page: Page) {
     alert: main.getByRole('alert'),
     /** The warn alert of a failed refresh (a polite `role="status"`). */
     refreshAlert: main.getByRole('status').filter({ hasText: loosely('Couldn\'t refresh.') }),
+    /** Ticket 51: **Download CSV**, always in the page head, disabled until totals are shown and while a download runs. */
+    download: button(reportCopy.download),
+    /**
+     * Ticket 51: the danger alert of a failed download, found by its own copy. `alert` and `awaitReportSettled` treat any
+     * `role="alert"` as the read's own, so a download outcome is awaited and asserted only through this locator.
+     */
+    downloadAlert: main.getByRole('alert').filter({ hasText: loosely(reportCopy.downloadFailed) }),
     /** The inline field errors of the Custom form (linked by `aria-describedby`). */
     problem: (text: string) => main.getByText(text, { exact: true }),
-    /** Every control a reader may use, to prove nothing but range controls and Refresh exist. */
+    /** Every control a reader may use, to prove nothing but range controls, Refresh and Download CSV exist. */
     controls: main.locator('button, a[href], input, select, textarea'),
     /** Chooses Custom, enters `from` and `to` and presses Show. */
     async chooseRange(from: string, to: string): Promise<void> {
@@ -495,7 +511,7 @@ export async function failReads(page: Page, how: 403 | 500 | 503 | 'abort', time
       status: how, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' },
       body: JSON.stringify(how === 403
         ? { code: 'ACCESS_DENIED', message: 'Access is denied.', requestId: 'synthetic-report-failure' }
-        : { code: 'INTERNAL_ERROR', message: 'Something went wrong.', requestId: 'synthetic-report-failure' }),
+        : { code: 'INTERNAL_ERROR', message: 'The request could not be completed.', requestId: 'synthetic-report-failure' }),
     });
   };
   const matcher = (url: URL) => url.origin === apiUrl && url.pathname === reportRoutes.summary;
@@ -609,4 +625,208 @@ function setVisibility(page: Page, state: 'hidden' | 'visible'): Promise<void> {
 /** `locator`'s text, trimmed. */
 export async function textOf(locator: Locator): Promise<string> {
   return (await locator.innerText()).trim();
+}
+
+// ───────────────────────────────────────────── Ticket 51: CSV export ─────────────────────────────────────────────
+
+/** The export's header row (Impl C3): the summary's keys with `generatedAt` and `dataAsOf` in place of `asOf`. */
+export const reportCsvHeader = ['period', 'from', 'to', 'timezone', 'generatedAt', 'dataAsOf', 'ordersPlaced',
+  'originalOrderValue', 'collected', 'refunded', 'netCollections'] as const;
+
+/** The one data row of an export, every cell as the file holds it (text). */
+export type ReportCsvRow = Record<(typeof reportCsvHeader)[number], string>;
+
+/** `medi-wish-report-YYYYMMDD-YYYYMMDD.csv` for the resolved inclusive dates. Pure. */
+export function reportExportFileName(from: string, to: string): string {
+  return `medi-wish-report-${from.replaceAll('-', '')}-${to.replaceAll('-', '')}.csv`;
+}
+
+/** Whole-second Asia/Dhaka offset date-time (`2026-12-16T10:41:07+06:00`), the form of `generatedAt` and `dataAsOf`. */
+export const reportCsvTimePattern = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+06:00$/;
+const csvContentType = /^text\/csv; ?charset=UTF-8$/i;
+const csvDisposition = /^attachment; filename="(medi-wish-report-\d{8}-\d{8}\.csv)"$/;
+
+/**
+ * Reads an export file: the UTF-8 BOM and CRLF records through Ticket 22's `parseCsv`, then exactly one header row equal to
+ * `reportCsvHeader` and exactly one data row, returned keyed by the header. Throws on a missing BOM, a bare LF, a changed,
+ * reordered, missing or extra column, a missing data row or a second one (a label/value layout fails here).
+ */
+export function parseReportCsv(bytes: Buffer): ReportCsvRow {
+  const [header, ...rows] = parseCsv(bytes);
+  if (header === undefined || header.join(',') !== reportCsvHeader.join(',')) {
+    throw new Error(`The report CSV header is not the 11 expected columns in order`);
+  }
+  if (rows.length !== 1) throw new Error(`The report CSV has ${rows.length} data rows, expected exactly one`);
+  return Object.fromEntries(reportCsvHeader.map((name, index) => [name, rows[0][index]])) as ReportCsvRow;
+}
+
+/** The instant of a `generatedAt` or `dataAsOf` cell, in epoch milliseconds. */
+export function reportCsvInstant(text: string): number {
+  expect(reportCsvTimePattern.test(text), 'a whole-second Asia/Dhaka time with +06:00').toBe(true);
+  return Date.parse(text);
+}
+
+/** The request window (epoch ms) a file's `generatedAt` must lie in, and the last change (epoch ms) `dataAsOf` must follow. */
+export type ReportCsvTiming = { window?: { from: number; to: number }; changedAt?: number };
+
+/**
+ * Asserts a parsed export equals the JSON summary of the same query, figure by figure: the period and date echo,
+ * `Asia/Dhaka`, the five measures (the net a plain, possibly negative number) and the times by the shape and window rule of
+ * the e2e plan section 2: `generatedAt` within the request window with 1 s skew, `dataAsOf` not after `generatedAt` + 1 s and,
+ * when `changedAt` is given, not before that change floored to whole seconds (1 s skew). Returns the row.
+ */
+export function expectReportCsv(row: ReportCsvRow, summary: ReportBody, timing: ReportCsvTiming = {}): ReportCsvRow {
+  expect(Object.keys(row), 'the file holds the 11 columns').toEqual([...reportCsvHeader]);
+  expect(row.period, 'the period echo').toBe(summary.period);
+  expect(row.from, 'the from echo').toBe(summary.from);
+  expect(row.to, 'the to echo').toBe(summary.to);
+  expect(row.timezone, 'the timezone').toBe('Asia/Dhaka');
+  expect(row.ordersPlaced, 'ordersPlaced is a plain count').toBe(String(summary.ordersPlaced));
+  for (const key of ['originalOrderValue', 'collected', 'refunded', 'netCollections'] as const) {
+    expect(row[key], `${key} equals the summary`).toBe(summary[key]);
+  }
+  expect(reportUnits(row.netCollections), 'net = collected - refunded').toBe(reportUnits(row.collected) - reportUnits(row.refunded));
+  const generated = reportCsvInstant(row.generatedAt);
+  const dataAsOf = reportCsvInstant(row.dataAsOf);
+  if (timing.window) {
+    expect(generated, 'generatedAt is not before the request').toBeGreaterThanOrEqual(timing.window.from - 1000);
+    expect(generated, 'generatedAt is not after the answer').toBeLessThanOrEqual(timing.window.to + 1000);
+  }
+  expect(dataAsOf, 'dataAsOf is not after generatedAt').toBeLessThanOrEqual(generated + 1000);
+  if (timing.changedAt !== undefined) {
+    expect(dataAsOf, 'dataAsOf follows the last change').toBeGreaterThanOrEqual(Math.floor(timing.changedAt / 1000) * 1000 - 1000);
+  }
+  return row;
+}
+
+/**
+ * Asserts the headers of a `200` export (Impl D11): `text/csv; charset=UTF-8` (Tomcat may drop the space), an attachment
+ * named for the resolved dates, `Content-Length` equal to the body, `no-store`, `nosniff`, a request id and a body under 1 KB.
+ * Returns the attachment's file name.
+ */
+export function expectExportHeaders(headers: Record<string, string>, bytes: Buffer): string {
+  expect(headers['content-type'] ?? '', 'the export is text/csv in UTF-8').toMatch(csvContentType);
+  const name = csvDisposition.exec(headers['content-disposition'] ?? '')?.[1];
+  expect(name, 'an attachment named for the resolved dates').toBeDefined();
+  expect(headers['content-length'], 'the length counts the BOM').toBe(String(bytes.length));
+  expect(headers['cache-control'] ?? '', 'the export is no-store').toBe('no-store');
+  expect(headers['x-content-type-options'] ?? '', 'the export is not sniffed').toBe('nosniff');
+  expect(headers['x-request-id'] ?? '', 'the export carries a request id').not.toBe('');
+  expect(bytes.length, 'the export is under 1 KB').toBeLessThan(1024);
+  return name!;
+}
+
+/** One export answer: the status, headers (names in lower case) and the unparsed body. */
+export type ReportDownload = { status: number; headers: Record<string, string>; bytes: Buffer };
+
+/**
+ * An export client for one signed-in session. `download` takes a query or a raw query string (with or without `?`) and, like
+ * `reportApi.raw`, an explicit token (`null` for none); it never throws on a non-2xx status. `read` is the checked `200`
+ * read: headers, the strict parse and the file name next to the row.
+ */
+export function exportApi(session: ApiSession) {
+  const download = async (query: ReportQuery | string, token?: string | null): Promise<ReportDownload> => {
+    const search = typeof query === 'string' ? query.replace(/^\?/, '') : reportQueryString(query);
+    const response = await session.call('GET', `${reportRoutes.export}${search === '' ? '' : `?${search}`}`,
+      token === undefined ? {} : { token });
+    return { status: response.status(), headers: response.headers(), bytes: await response.body() };
+  };
+  return {
+    download,
+    async read(query: ReportQuery): Promise<{ fileName: string; row: ReportCsvRow }> {
+      const answer = await download(query);
+      expect(answer.status, 'the export is accepted').toBe(200);
+      return { fileName: expectExportHeaders(answer.headers, answer.bytes), row: parseReportCsv(answer.bytes) };
+    },
+  };
+}
+export type ExportApi = ReturnType<typeof exportApi>;
+
+/** A report export GET on the API origin (never the CORS preflight `OPTIONS`). */
+export const isReportExport: RequestMatch = (url, method) => method === 'GET' && url.origin === apiUrl
+  && url.pathname === reportRoutes.export;
+
+/** One export answer the page received. */
+export type CapturedExport = { status: number; query: string; requestId: string; contentType: string; response: Response };
+
+/** Records every export GET the page gets an answer to (a `401` leg included, aborted and unanswered calls excluded). */
+export function captureExports(page: Page) {
+  const entries: CapturedExport[] = [];
+  page.on('response', (response) => {
+    if (!isReportExport(new URL(response.url()), response.request().method())) return;
+    entries.push({
+      status: response.status(), query: new URL(response.url()).search, requestId: response.headers()['x-request-id'] ?? '',
+      contentType: response.headers()['content-type'] ?? '', response,
+    });
+  });
+  return {
+    entries,
+    /** The answers that are not `401`. */
+    answered: () => entries.filter((entry) => entry.status !== 401),
+    /** The last answer that is not `401`. */
+    last: () => entries.filter((entry) => entry.status !== 401).at(-1),
+  };
+}
+export type ExportCapture = ReturnType<typeof captureExports>;
+
+/** The number of logical exports in `entries`: answers with a status other than `401` (a refresh leg is not one). Pure. */
+export function countReportExports(entries: Pick<CapturedExport, 'status'>[], since = 0): number {
+  return entries.slice(since).filter((entry) => entry.status !== 401).length;
+}
+
+/**
+ * Runs `action` (the click) and returns the one download it starts: the suggested file name next to the strictly parsed row.
+ * The name is returned beside the row because the cases assert it.
+ */
+export async function downloadReport(page: Page, action: () => Promise<unknown>): Promise<{ fileName: string; row: ReportCsvRow }> {
+  const { fileName, bytes } = await downloadFrom(page, action);
+  return { fileName, row: parseReportCsv(bytes) };
+}
+
+/**
+ * Proves `action` starts no download: a `download` listener is installed first, `action` runs, `settled` (a fixed signal, such
+ * as the failure alert being visible or the `403` read answered) is awaited and only then is the count read, never a
+ * `waitForEvent` timeout.
+ */
+export async function noDownload(page: Page, action: () => Promise<unknown>, settled: () => Promise<unknown>): Promise<void> {
+  let downloads = 0;
+  const count = () => { downloads += 1; };
+  page.on('download', count);
+  try {
+    await action();
+    await settled();
+  } finally {
+    page.off('download', count);
+  }
+  expect(downloads, 'no file was downloaded').toBe(0);
+}
+
+/**
+ * Fails the next `times` (default 1) export GETs of `page` as a `500` (the bounded envelope, a synthetic request id) or a
+ * network `abort`; the other requests pass. Returns a function that removes the route.
+ */
+export async function failExports(page: Page, how: 500 | 'abort', times = 1): Promise<() => Promise<void>> {
+  let left = times;
+  const handler = async (route: import('@playwright/test').Route) => {
+    if (route.request().method() !== 'GET' || left <= 0) return route.fallback();
+    left -= 1;
+    if (how === 'abort') return route.abort('failed');
+    return route.fulfill({
+      status: how, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' },
+      body: JSON.stringify({ code: 'INTERNAL_ERROR', message: 'The request could not be completed.', requestId: 'synthetic-export-failure' }),
+    });
+  };
+  const matcher = (url: URL) => url.origin === apiUrl && url.pathname === reportRoutes.export;
+  await page.route(matcher, handler);
+  return () => page.unroute(matcher, handler);
+}
+
+/**
+ * Asserts `text` (a file, a page's text) holds none of `secrets` in raw, URL-encoded or plus-encoded form: the privacy check
+ * of the cases that build Orders with distinctive names, mobiles, addresses and Tracking Numbers.
+ */
+export function expectNoneOf(text: string, secrets: readonly string[], what: string): void {
+  for (const secret of secrets) {
+    for (const form of encodedForms(secret)) expect(text, `${what} holds no fixture value`).not.toContain(form);
+  }
 }
