@@ -23,7 +23,7 @@ const dayMs = 86_400_000;
 const periods: unknown[] = ['TODAY', 'LAST_7_DAYS', 'LAST_30_DAYS', 'CUSTOM'];
 const amountPattern = /^(?:0|[1-9]\d{0,10})\.\d{2}$/;
 /** A UTC instant with 0, 3, 6 or 9 fraction digits. */
-const asOfPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(?:\d{3}){1,3})?Z$/;
+export const asOfPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(?:\d{3}){1,3})?Z$/;
 const isAmount = (value: unknown): value is string => typeof value === 'string' && amountPattern.test(value);
 
 /** Whether `net` is the canonical text of collected minus refunded: a `-` exactly when negative, never `-0.00`. */

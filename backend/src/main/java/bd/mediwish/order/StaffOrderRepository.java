@@ -51,7 +51,7 @@ class StaffOrderRepository {
      * {@code READY_FOR_DELIVERY}, a flagged line, no rejection and no approval of the current contents revision. The
      * only SQL copy of {@link ReviewState}'s {@code PENDING} rule.
      */
-    private static final String PENDING_FILTER = """
+    static final String PENDING_FILTER = """
             WHERE o.status IN ('PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY')
               AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.require_validation)
               AND NOT EXISTS (SELECT 1 FROM order_reviews r WHERE r.order_id = o.id
@@ -62,7 +62,7 @@ class StaffOrderRepository {
      * Ticket 42 Cash to record (D14, OD9): {@code DELIVERED} Orders with no active collection. The only SQL copy of the
      * "collection due" rule.
      */
-    private static final String COLLECTION_DUE_FILTER = """
+    static final String COLLECTION_DUE_FILTER = """
             WHERE o.status = 'DELIVERED'
               AND NOT EXISTS (SELECT 1 FROM cod_collections c WHERE c.order_id = o.id AND c.voided_at IS NULL)
             """;
@@ -70,7 +70,7 @@ class StaffOrderRepository {
      * Ticket 52: Orders with at least one {@code FAILED} or {@code UNKNOWN} delivery not yet followed up; each probe
      * goes through {@code ix_outbox_events_order} and {@code uk_notification_deliveries_event_channel}.
      */
-    private static final String FAILED_MESSAGES_FILTER = """
+    static final String FAILED_MESSAGES_FILTER = """
             WHERE EXISTS (SELECT 1 FROM outbox_events e
                 JOIN notification_deliveries d ON d.outbox_event_id = e.id
                 WHERE e.order_id = o.id AND d.state IN ('FAILED', 'UNKNOWN') AND d.followed_up_at IS NULL)
@@ -79,7 +79,7 @@ class StaffOrderRepository {
      * Ticket 35 Refunds (D17, OD9): Orders with a {@code PENDING_REVIEW} request. A join, so the page is driven from the
      * pending requests ({@code ix_refund_requests_pending}); D2 leaves at most one pending row per Order.
      */
-    private static final String REFUND_PENDING_FILTER =
+    static final String REFUND_PENDING_FILTER =
             "JOIN refund_requests rq ON rq.order_id = o.id AND rq.state = 'PENDING_REVIEW'";
     /** D17: the longest-waiting request first. */
     private static final String REFUND_PENDING_ORDER = "rq.requested_at, o.id";
@@ -87,7 +87,7 @@ class StaffOrderRepository {
      * Ticket 36 D17 Refunds to send: Orders with an {@code APPROVED} request not yet recorded, driven from
      * {@code ix_refund_requests_approved}; the oldest approval first.
      */
-    private static final String REFUND_APPROVED_FILTER =
+    static final String REFUND_APPROVED_FILTER =
             "JOIN refund_requests rq ON rq.order_id = o.id AND rq.state = 'APPROVED'";
     private static final String REFUND_APPROVED_ORDER = "rq.decided_at, o.id";
     /** {@code %1$s} is the optional filter. */

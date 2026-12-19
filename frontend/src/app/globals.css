@@ -85,7 +85,8 @@ p { margin: 0 0 .75rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Staff catalog */
-.catalog-heading, .catalog-pager, .catalog-home-links { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.catalog-heading, .catalog-pager, .catalog-home-links, .staff-home-links { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.staff-home-links { justify-content: flex-start; }
 .catalog-filters { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
 .catalog-filters > .field { min-width: 170px; flex: 1 1 170px; }
 .catalog-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; cursor: pointer; font-weight: 500; }
@@ -506,6 +507,16 @@ button.thumb.image-main { border: 2px solid var(--brand-600); }
 .freshness { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
 .freshness .live { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-50); }
 .freshness.is-stale .live { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-50); }
+/* Ticket 48 dashboard: linked tiles keep the tile look, and the Delivery load disclosure reads as a card head. */
+a.kpi { display: block; color: inherit; text-decoration: none; }
+a.kpi:hover { border-color: var(--brand-600); }
+a.kpi:focus-visible { outline-offset: -3px; }
+.dashboard-load > summary { min-height: 44px; padding: 10px 20px; font-weight: 600; cursor: pointer; }
+.dashboard-load[open] > summary { border-bottom: 1px solid var(--line); }
+.dashboard-note { padding: 12px 20px; margin: 0; }
+/* A row header reads as a cell, not as a column heading. */
+.table tbody th[scope="row"] { padding: 12px 14px; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font-size: inherit; letter-spacing: normal; text-transform: none; white-space: normal; }
+.table tbody tr:last-child th[scope="row"] { border-bottom: 0; }
 /* Custom range: compact date inputs as in the design; on a phone From and To fill their own rows and Show wraps below. */
 .report-range > .field { min-width: 0; flex: 0 0 auto; }
 .report-range .input { width: auto; }

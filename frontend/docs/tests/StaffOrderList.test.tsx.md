@@ -38,3 +38,9 @@ The tab order gains **Refunds to send** after Refunds; its own cases check `?ref
 ## Ticket 43
 
 U-F3: the **Cancel requested** chip beside the status chip on a flagged row only.
+
+## Ticket 48 (U-F4, D16)
+
+The `next/navigation` mock gains `useSearchParams`; `mount` takes an optional `initialFilter`. New cases: a tab change replaces the URL with the bare `/staff/orders`, a bare search opens Placed, and the Customer path still goes to `/account`. Red until the `initialFilter` prop exists.
+
+Ticket 48 fix: the Dashboard drill-down `beforeEach` uses a block body, because an arrow that returned the `replaceState` spy made vitest run it as the hook's cleanup.

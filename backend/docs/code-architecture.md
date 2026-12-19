@@ -630,3 +630,7 @@ No new error code or message key (`ACCOUNT_CLOSING`, `CURRENT_PASSWORD_INVALID`,
 ## Ticket 50 dated reports
 
 New package `bd.mediwish.report`: `ReportController` (`GET /api/staff/reports/summary`) -> `ReportService` -> `ReportRepository`, with `ReportCalendar` (Dhaka today), `ReportPeriod` (query rules and day bounds) and `ReportSummary` (response). It depends on `auth` only for `InvalidRequestException`, reads `orders`, `cod_collections` and `refunds` directly, calls no other feature and writes nothing. `ReportService.period` and `ReportService.summary` are the seam for later report consumers (CSV, dashboard).
+
+## Ticket 48 work queues
+
+Inside `bd.mediwish.order`: `WorkQueueController` (`GET /api/staff/work-queues`, no parameters) -> `WorkQueueService.read()` (one repeatable-read snapshot) -> `WorkQueueRepository` (the queue statement and the delivery-load statement), with `WorkQueueViews` (response), `WorkQueueProperties` (`app.work-queues.aging-boundaries`) and `WorkQueueConfiguration`. It lives in `order` because every queue predicate is a `StaffOrderRepository` constant (package-private since this ticket) that the repository embeds verbatim, so a dashboard count and the matching queue tab's total cannot diverge. The feature writes nothing, calls no other service and logs nothing.

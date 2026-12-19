@@ -659,6 +659,17 @@ function onTab(item: StaffOrderItem, filter: StaffOrderFilter): boolean {
   return item.status === filter;
 }
 
+const queueFilters: readonly string[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD',
+  'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL'];
+
+/**
+ * The tab a `/staff/orders?tab=` address names (Ticket 48 D16): the value only when it is exactly one upper-case filter name, else
+ * `PLACED`. An array (a repeated parameter), an unknown, lower-case or empty value is not a tab.
+ */
+export function staffOrderFilterParam(value: string | string[] | undefined): StaffOrderFilter {
+  return typeof value === 'string' && queueFilters.includes(value) ? value as StaffOrderFilter : 'PLACED';
+}
+
 /**
  * `GET /api/staff/orders?status={status}&page={page}`, `?review=PENDING&page={page}` for `REVIEW`,
  * `?collection=DUE&page={page}` for `CASH_TO_RECORD`, `?refund=PENDING&page={page}` for `REFUNDS`,

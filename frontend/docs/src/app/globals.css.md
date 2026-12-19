@@ -109,3 +109,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 50
 
 `.grid-5` (five total tiles; three columns at 1200 px, two at 700 px), `.kpi .delta`, `.freshness` with its dot and `.is-stale`, ported from the design. The shared `.kpi .value` rule also has `overflow-wrap: anywhere` so a long amount wraps inside its tile, and at 480 px the five tiles have narrower padding and smaller figures so that an ordinary negative amount fits on one line. `.report-range` (added to the Custom form's `.catalog-filters` row, which keeps Show bottom-aligned) makes From and To compact as in the design; at 640 px and below each takes a full row, so they are equally wide and Show wraps below. Catalog filters are unchanged.
+
+## Ticket 48
+
+`.staff-home-links` joins the shared flex rule of `.catalog-heading, .catalog-pager, .catalog-home-links` and then start-aligns (`justify-content: flex-start`), so the staff home links keep their gap and wrapping without being spread across the row; `.catalog-home-links` is unchanged. `a.kpi` (a linked dashboard tile: inherited colour, no underline, brand border on hover, inset amber `:focus-visible` ring), `.dashboard-load` (the Delivery load `details`: 44 px `summary`, a rule under it when open), `.dashboard-note` (padding for a note or empty sentence inside a card) and `.table tbody th[scope="row"]` (a row header reads as a cell, not as an uppercase column heading). `.grid-5`, `.kpi`, `.kpi.is-alert` and `.freshness` already existed.
