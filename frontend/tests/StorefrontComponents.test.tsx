@@ -84,6 +84,18 @@ describe('storefront cards and prices', () => {
     expect(view.textContent).not.toMatch(/stock|availab|add to cart/i);
   });
 
+  it('E2E-49-04 shows a rank badge "#n", spoken as "Rank #n", only when the card is given a rank', async () => {
+    const plain = await render(createElement(ProductCard, { product: card }));
+    expect(plain.querySelector('.product-card .rank')).toBeNull();
+    const ranked = await render(createElement(ProductCard, { product: card, rank: 7 }));
+    const badge = requiredElement(ranked, '.product-card .rank');
+    expect((badge.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe('Rank #7');
+    expect(requiredElement(badge, '.sr-only').textContent?.trim()).toBe('Rank');
+    expect(ranked.querySelectorAll('.product-card')).toHaveLength(1);
+    expect(Array.from(ranked.querySelectorAll('button'), (button) => button.getAttribute('aria-label')))
+      .toEqual(['Add Paracetin 500 to cart']);
+  });
+
   it('uses the existing image placeholder when a card has no main image', async () => {
     const view = await render(createElement(ProductCard, { product: { ...card, image: null } }));
     expect(view.querySelector('.product-card img')).toBeNull();

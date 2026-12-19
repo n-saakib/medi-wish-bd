@@ -12,3 +12,5 @@ Ticket 20 T6 regression and privacy cases, in file order (not Playwright `serial
 - **E2E-20-24**: no new API log line exposes ids, names, `cv=`, `/api/` or `Bearer`; the site writes only the E9 WARN, once. Any Next `Failed to set fetch cache` line (which prints the URL and key) is attached as `next-fetch-cache-set-failures.txt`, not failed.
 
 Tags: `@t20 @t20-T6 @regression @regression-r1-20`. Needs port 3118 free.
+
+Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). Titles and the comment say "five" cached reads; the allowed kinds and "every cached read is keyed" include `mostSold`.

@@ -15,3 +15,5 @@ Ticket 20 T5 page cases, in file order (not Playwright `serial`, so one red case
 - **E2E-20-15**: client-side navigation after an edit shows the new data. It returns to its Category through the bar when the API lists it among the first eight, otherwise through All categories and the tile (annotated), and deactivates the Category in a `finally`. After the edit it counts only the edited Product's reads (adapter `path`): the JavaScript-on Offers cards on `/` prefetch every offered Product of the shared database (U7), each a miss under the new version.
 
 The counting pattern is: warm the page, a reload with no edit reads the Product (or list) 0 more times, and the first reload after an edit reads it once. Tags: `@t20 @t20-T5 @t20-ui` plus cross-story tags. Needs port 3118 free.
+
+Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). After the offers read-count assertion a load makes exactly one `mostSold` read (an addition beyond the plan's list).

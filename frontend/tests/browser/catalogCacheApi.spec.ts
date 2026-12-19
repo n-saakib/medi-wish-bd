@@ -208,7 +208,7 @@ test('E2E-20-04 replays, no-ops and refused commands leave the version unchanged
     }, 0, 'all-unchanged import');
   });
 
-test('E2E-20-05 the four reads ignore cv, including malformed values', t5(['@cross-17-20', '@cross-18-20']),
+test('E2E-20-05 the five reads ignore cv, including malformed values', t5(['@cross-17-20', '@cross-18-20']),
   async ({ actors, api }) => {
     const version = await catalogVersion(api);
     const valid = `${version.generation}.${version.version}.${version.businessDate}`;
@@ -217,7 +217,8 @@ test('E2E-20-05 the four reads ignore cv, including malformed values', t5(['@cro
     const admin = await actors('admin');
     const c = await createCategory(admin);
     const p = await activeProduct(admin, medicineDraft(c.id), '75.00');
-    const paths = ['/api/categories', `/api/categories/${c.id}/products`, `/api/products/${p.id}`, '/api/discounted-products'];
+    const paths = ['/api/categories', `/api/categories/${c.id}/products`, `/api/products/${p.id}`, '/api/discounted-products',
+      '/api/most-sold-products'];
     const joined = (path: string, query: string) => `${path}${path.includes('?') ? '&' : '?'}${query}`;
     for (const path of paths) {
       const plain = await api.get(path);

@@ -9,3 +9,5 @@ Category pages and details run in read-only `REPEATABLE_READ` transactions so Pr
 ## Ticket 19
 
 `card(Product, ProductImage, EffectivePrice)` is package-private so `PublicSearchService` builds search results from the same Ticket 17 card projection. Nothing else changed.
+
+`mostSoldProducts` (Ticket 49) reads `MostSoldRanking.top()` (listed Products only, rank order), loads those Products with `findAllById`, one main-image read and `CurrentPrices.forProducts`, and builds the same `card(...)` cards as the Offers and category pages; a Product without a current price is dropped as in `categoryPage`. An empty ranking returns `{"items":[]}` without further reads. It runs in one repeatable-read read-only transaction, so a run that commits meanwhile cannot mix two rankings. The constructor gains the `MostSoldRanking` dependency.

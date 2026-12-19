@@ -393,7 +393,7 @@ export function malformedIds(validId: string): Record<string, string> {
 
 export type ServerHtml = {
   status: number; title: string; canonical: string | null; metaDescription: string | null; robots: string | null;
-  h1: string[]; mainText: string; cardNames: string[]; html: string; links: string[];
+  h1: string[]; mainText: string; cardNames: string[]; offerCardNames: string[]; mostSoldCardNames: string[]; html: string; links: string[];
 };
 
 /**
@@ -419,6 +419,11 @@ export async function serverHtml(browser: Browser, path: string): Promise<Server
       // No waiting: a page without `main` (for example a framework 404) must fail on the caller's status check at once.
       mainText: normalizedText((await page.locator('main').allInnerTexts()).join(' ')),
       cardNames: (await page.locator('main article a[href^="/products/"]').allInnerTexts()).map(normalizedText)
+        .filter((name) => name.length > 0),
+      // Ticket 49: the homepage holds two card rows, so each row has its own list; `cardNames` stays every card in `main`.
+      offerCardNames: (await page.locator('main #offers article a[href^="/products/"]').allInnerTexts()).map(normalizedText)
+        .filter((name) => name.length > 0),
+      mostSoldCardNames: (await page.locator('main #most-sold article a[href^="/products/"]').allInnerTexts()).map(normalizedText)
         .filter((name) => name.length > 0),
       html,
       links: await page.locator('main a[href]').evaluateAll((anchors) =>

@@ -38,6 +38,9 @@ describe('classifyApiPath', () => {
     expect(classifyApiPath(`/api/categories/${uuid}/products`)).toBe('categoryPage');
     expect(classifyApiPath(`/api/products/${uuid}`)).toBe('product');
     expect(classifyApiPath('/api/discounted-products')).toBe('offers');
+    expect(classifyApiPath('/api/most-sold-products')).toBe('mostSold');
+    expect(classifyApiPath('/api/most-sold-products/x')).toBe('other');
+    expect(classifyApiPath('/api/staff/most-sold')).toBe('other');
     expect(classifyApiPath(`/api/products/${uuid}/price`)).toBe('price');
     expect(classifyApiPath('/api/products/search')).toBe('search');
     expect(classifyApiPath(`/api/public/product-images/${uuid}.png`)).toBe('image');

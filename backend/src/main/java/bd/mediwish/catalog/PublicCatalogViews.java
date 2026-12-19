@@ -53,3 +53,7 @@ record PublicProductDetails(UUID id, String name, String brandName, String gener
 record PublicDiscountedProducts(List<PublicProductCard> items) {
     PublicDiscountedProducts { items = List.copyOf(items); }
 }
+
+record PublicMostSoldProducts(List<PublicProductCard> items) {
+    PublicMostSoldProducts { items = List.copyOf(items); }
+}

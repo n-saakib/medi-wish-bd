@@ -56,3 +56,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 47 closure sweep
 
 `applicationProperties()` also sets `app.closure.sweep-enabled=false` beside the notification worker switch: integration tests drive `ClosureSweep.runOnce()` explicitly, so closing accounts that older tests set by SQL are never completed behind a test's back. Only `AccountClosureCompletionSweepIT` restarts the application with the sweep on.
+
+## Ticket 49 Most Sold worker off
+
+`applicationProperties()` also sets `app.most-sold.worker-enabled=false`, so the nightly poll never runs in tests; ITs call `MostSoldJob.runIfDue(asOf)` with explicit instants through `MostSoldTestApi`, and the few cases that need the poll restart the application with the worker on.

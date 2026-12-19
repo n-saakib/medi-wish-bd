@@ -26,14 +26,16 @@ class PublicCatalogService {
     private final ProductImageRepository images;
     private final CurrentPrices currentPrices;
     private final DiscountCalendar calendar;
+    private final MostSoldRanking mostSold;
 
     PublicCatalogService(CategoryRepository categories, ProductRepository products, ProductImageRepository images,
-            CurrentPrices currentPrices, DiscountCalendar calendar) {
+            CurrentPrices currentPrices, DiscountCalendar calendar, MostSoldRanking mostSold) {
         this.categories = categories;
         this.products = products;
         this.images = images;
         this.currentPrices = currentPrices;
         this.calendar = calendar;
+        this.mostSold = mostSold;
     }
 
     @Transactional(readOnly = true)
@@ -86,6 +88,24 @@ class PublicCatalogService {
                 .forEach(image -> mainImages.put(image.productId(), image));
         return new PublicDiscountedProducts(top.stream()
                 .map(product -> card(product, mainImages.get(product.id()), prices.get(product.id())))
+                .toList());
+    }
+
+    /** The stored Most Sold ranking as cards in rank order: listed Products only, none when no run has happened. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    PublicMostSoldProducts mostSoldProducts() {
+        List<UUID> ranked = mostSold.top().stream().map(MostSoldRanking.Row::productId).toList();
+        if (ranked.isEmpty()) return new PublicMostSoldProducts(List.of());
+
+        Map<UUID, Product> byId = new HashMap<>();
+        products.findAllById(ranked).forEach(product -> byId.put(product.id(), product));
+        List<Product> listed = ranked.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
+        Map<UUID, ProductImage> mainImages = new HashMap<>();
+        images.findMainImages(ranked).forEach(image -> mainImages.put(image.productId(), image));
+        Map<UUID, EffectivePrice> prices = currentPrices.forProducts(listed);
+        return new PublicMostSoldProducts(listed.stream()
+                .map(product -> card(product, mainImages.get(product.id()), prices.get(product.id())))
+                .filter(java.util.Objects::nonNull)
                 .toList());
     }
 

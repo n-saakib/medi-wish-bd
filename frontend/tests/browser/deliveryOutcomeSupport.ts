@@ -181,8 +181,10 @@ export type FailedOrder = OutcomeOrder & { note: string };
  * `OUT_FOR_DELIVERY` at the version `orderVersion` holds. Takes a placed fixture, any kind (`approve` for a flagged one).
  */
 export async function outOrder(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor,
-  options: { approve?: boolean } = {}): Promise<OutcomeOrder> {
-  const ready = await readyOrder(staff, order, assignee, options);
+  options: { approve?: boolean; alreadyReady?: boolean } = {}): Promise<OutcomeOrder> {
+  // `alreadyReady` (Ticket 49): the caller readied `order` and revised it while Ready, so only the pickup is left.
+  const ready = options.alreadyReady ? { ...order, version: orderVersion(order.trackingNumber) }
+    : await readyOrder(staff, order, assignee, options);
   const picked = await expectDeliveryItemResponse(await dispatchApi(assignee.session).pickup(order.orderId, ready.version),
     { id: order.orderId, status: 'OUT_FOR_DELIVERY', version: orderVersion(order.trackingNumber) });
   return { ...order, version: picked.version };
@@ -203,7 +205,7 @@ export async function failedOrder(staff: ApiSession, order: FixtureOrder, assign
 
 /** `outOrder` plus the assignee's Delivered. Asserts the end state: `DELIVERED` at the version `orderVersion` holds. */
 export async function deliveredOrder(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor,
-  options: { approve?: boolean } = {}): Promise<OutcomeOrder> {
+  options: { approve?: boolean; alreadyReady?: boolean } = {}): Promise<OutcomeOrder> {
   const out = await outOrder(staff, order, assignee, options);
   const delivered = await expectOutcomeResponse(await outcomeApi(assignee.session).delivered(order.orderId, out.version),
     { id: order.orderId, status: 'DELIVERED', version: orderVersion(order.trackingNumber) });
