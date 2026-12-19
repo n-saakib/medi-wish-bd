@@ -55,10 +55,11 @@ const cachedReadPaths = [
   new RegExp(`^/api/categories/${idSegment}/products$`),
   new RegExp(`^/api/products/${idSegment}$`),
   /^\/api\/discounted-products$/,
+  /^\/api\/most-sold-products$/,
 ];
 
 /**
- * Keeps anything private out of the shared server data cache: a cached read must be one of the four public catalog
+ * Keeps anything private out of the shared server data cache: a cached read must be one of the five public catalog
  * paths, without credentials, `Authorization` or `Cookie`. Throws in every environment; it is a programming error.
  */
 export function assertPublicCatalogRead(url: URL, init: RequestInit): void {
@@ -95,6 +96,16 @@ export function projectPublicDiscountedProducts(value: unknown): PublicCard[] | 
   if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 5) return undefined;
   const items = value.items.map(projectCard);
   return items.every((item) => item !== undefined && item.price.discount !== null) ? items as PublicCard[] : undefined;
+}
+
+/**
+ * Ticket 49 Most Sold: at most twelve public cards in rank order; a longer list is invalid, not trimmed. Unknown keys on a
+ * card are dropped by `projectCard`; the body's privacy is proved at the API.
+ */
+export function projectPublicMostSoldProducts(value: unknown): PublicCard[] | undefined {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 12) return undefined;
+  const items = value.items.map(projectCard);
+  return items.every((item) => item !== undefined) ? items as PublicCard[] : undefined;
 }
 
 export function projectPublicProduct(value: unknown): PublicProductDetails | undefined {
@@ -152,8 +163,9 @@ async function readPublicResponse<T>(response: Response, project: (body: unknown
 }
 
 /**
- * The public catalog reads. With a `cacheKey` (from `GET /api/catalog/version`) the four reads are kept in Next's
- * server data cache under a URL carrying `cv={cacheKey}`; without one they are uncached, as are all other calls.
+ * The public catalog reads. With a `cacheKey` (from `GET /api/catalog/version`) the five reads (categories, a category
+ * page, a Product, the offers and Most Sold) are kept in Next's server data cache under a URL carrying `cv={cacheKey}`;
+ * without one they are uncached, as are all other calls.
  */
 export function createStorefrontClient(options: { baseUrl?: string; fetch?: ApiFetch; cacheKey?: string } = {}) {
   const baseUrl = options.baseUrl ?? serverApiBaseUrl();
@@ -207,5 +219,6 @@ export function createStorefrontClient(options: { baseUrl?: string; fetch?: ApiF
       return product?.id === id ? product : undefined;
     }),
     discountedProducts: () => get('/api/discounted-products', projectPublicDiscountedProducts),
+    mostSoldProducts: () => get('/api/most-sold-products', projectPublicMostSoldProducts),
   };
 }

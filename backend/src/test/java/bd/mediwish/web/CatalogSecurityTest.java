@@ -110,7 +110,7 @@ class CatalogSecurityTest {
         try (var context = context()) {
             var mvc = mvc(context);
             for (String path : new String[]{"/api/categories", "/api/categories/" + ID + "/products",
-                    "/api/products/" + ID, "/api/discounted-products"}) {
+                    "/api/products/" + ID, "/api/discounted-products", "/api/most-sold-products"}) {
                 for (String bearer : new String[]{"", "Bearer invalid"}) {
                     var command = request(HttpMethod.GET, path);
                     if (!bearer.isEmpty()) command.header("Authorization", bearer);
@@ -387,7 +387,7 @@ class CatalogSecurityTest {
                 "/api/staff/products/{id}", "/api/staff/products/{id}/pricing", "/api/staff/products/{id}/images",
                 "/api/staff/products/{id}/images/{imageId}", "/api/staff/products/{id}/image-order", "/api/public/product-images/{fileName}",
                 "/api/categories", "/api/categories/{id}/products", "/api/products/{id}", "/api/discounted-products",
-                "/api/staff/catalog-imports/preview", "/api/staff/catalog-imports", "/api/catalog/version",
+                "/api/most-sold-products", "/api/staff/catalog-imports/preview", "/api/staff/catalog-imports", "/api/catalog/version",
                 "/api/catalog/other", "/api/catalog/version/x"})
         Map<String, Boolean> accepted() { return Map.of("accepted", true); }
 

@@ -9,3 +9,5 @@ Ticket 18 T7 accessibility and layout checks. One `beforeAll` resets offers and 
 - **E2E-18-18**: at 320, 375, 768 and 1280 px, no horizontal page scroll, only the category bar scrolls, every card fits, and the first row has 2, 2, 3 and 5 columns.
 
 Tags: `@t18`, `@t18-T7`, `@t18-ui`. Written test-first.
+
+Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). E2E-18-17 allows one more `H2 Most Sold` after the Offers heading when the shared schema holds a ranking; the five Offers headings and their order are unchanged.

@@ -46,9 +46,9 @@ class RefundMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 7",
-                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036, 43's 043, 46's 046 and 47's 047")
-                    .containsExactly("047-account-closed", "046-account-closure-requested-at", "043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 8",
+                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036, 43's 043, 46's 046, 47's 047 and 49's 049")
+                    .containsExactly("049-most-sold", "047-account-closed", "046-account-closure-requested-at", "043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
                             PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM refund_requests", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);

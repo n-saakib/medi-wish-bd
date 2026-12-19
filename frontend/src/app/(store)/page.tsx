@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { connection } from 'next/server';
 import { SignOutNotice } from '../../auth/SignOutNotice';
 import { HomeCategories } from '../../storefront/HomeCategories';
+import { HomeMostSold } from '../../storefront/HomeMostSold';
 import { HomeOffers } from '../../storefront/HomeOffers';
 import { canonicalUrl } from '../../lib/storefrontView';
 
@@ -23,6 +24,7 @@ export default async function HomePage() {
       </section>
       <HomeCategories />
       <HomeOffers />
+      <HomeMostSold />
     </main>
   );
 }

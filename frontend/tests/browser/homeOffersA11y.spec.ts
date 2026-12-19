@@ -113,9 +113,11 @@ test('E2E-18-17 one h1, headings in order, a labelled Offers region, image names
   await expect(offers.cards).toHaveCount(5);
 
   await expect(page.locator('h1')).toHaveCount(1);
-  expect(await view.main.locator('h1, h2, h3, h4, h5, h6').evaluateAll((headings) =>
-    headings.map((heading) => `${heading.tagName} ${heading.textContent?.trim()}`)))
-    .toEqual(['H1 Medi Wish', 'H2 Categories', 'H2 Offers']);
+  // Ticket 49: a Most Sold row (one more H2 after Offers) exists whenever the shared schema holds a ranking.
+  const headings = await view.main.locator('h1, h2, h3, h4, h5, h6').evaluateAll((elements) =>
+    elements.map((heading) => `${heading.tagName} ${heading.textContent?.trim()}`));
+  expect(headings.filter((heading) => heading !== 'H2 Most Sold')).toEqual(['H1 Medi Wish', 'H2 Categories', 'H2 Offers']);
+  expect(headings.slice(3).every((heading) => heading === 'H2 Most Sold'), 'only Most Sold may follow Offers').toBe(true);
   await expect(offers.region).toHaveCount(1);
   expect(await offers.region.getAttribute('id')).toBe('offers');
 

@@ -8,11 +8,14 @@ import { SessionProvider } from '../src/auth/SessionProvider';
 import { ApiError } from '../src/lib/api';
 import { ReportsView } from '../src/reports/ReportsView';
 import { deferred, restoredCustomer, restoredStaff } from './fakeApi';
+import contract from './fixtures/mostSoldContract.json';
 import { createSessionSource } from './renderWithSession';
 
 // Ticket 50 U-50-F3 and U-50-F4: the Reports page against a fake authenticated session, with fake timers and a stubbed
 // document.visibilityState (as CartView.test.tsx does). The client rules are in reports.test.ts; the browser journeys
-// are in reportsPages.spec.ts and reportsRegression.spec.ts.
+// are in reportsPages.spec.ts and reportsRegression.spec.ts. Ticket 49 (E2E-49-04) adds the Most Sold card: the fake
+// session routes by pathname, so the summary reads stay in `calls` and the one card read is counted in `mostSoldCalls`.
+// The card's own states are in MostSoldCard.test.tsx.
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/reports' }));
@@ -32,6 +35,8 @@ type Figures = typeof figures;
 type Answer = (query: URLSearchParams, call: number) => Response | Promise<Response>;
 
 let calls: { search: string; at: number }[];
+let mostSoldCalls: number;
+let mostSoldAnswer: () => Response | Promise<Response>;
 let answer: Answer;
 let current: Figures;
 let root: Root | undefined;
@@ -68,6 +73,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(startsAt));
   router.replace.mockClear();
   calls = [];
+  mostSoldCalls = 0;
+  mostSoldAnswer = () => Response.json(contract.staff.calculated);
   answer = ok;
   current = figures;
   hidden('visible');
@@ -102,6 +109,11 @@ async function mount(restored: unknown = restoredStaff) {
     restoreSession: vi.fn().mockResolvedValue(restored),
     authenticatedFetch: async (path, _init, read) => {
       const url = new URL(path, baseUrl);
+      if (url.pathname === '/api/staff/most-sold') {
+        mostSoldCalls += 1;
+        return read(await mostSoldAnswer());
+      }
+      expect(url.pathname).toBe('/api/staff/reports/summary');
       calls.push({ search: url.search, at: Date.now() });
       return read(await answer(url.searchParams, calls.length));
     },
@@ -189,8 +201,10 @@ describe('U-50-F3 Reports page', () => {
     current = zeroFigures;
     await mount();
     expect(values()).toEqual(['0', '৳0.00', '৳0.00', '৳0.00', '৳0.00']);
-    expect(container.querySelectorAll('a, table')).toHaveLength(0);
-    for (const absent of ['Download CSV', 'Most sold', 'Collections by method', 'Orders by status']) {
+    // The Most Sold card (Ticket 49) is a table of its own; the totals section has no link or table.
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+    expect(container.querySelectorAll('section[aria-label="Totals"] table')).toHaveLength(0);
+    for (const absent of ['Download CSV', 'Collections by method', 'Orders by status']) {
       expect(text().toLowerCase()).not.toContain(absent.toLowerCase());
     }
   });
@@ -435,6 +449,94 @@ describe('U-50-F3 period changes', () => {
     await click(button('Today'));
     expect(text()).not.toContain('Check the dates and try again.');
     expect(value('Orders placed')).toBe('46');
+  });
+});
+
+describe('E2E-49-04 Most Sold card on the Reports page', () => {
+  const card = () => container.querySelector('section[aria-labelledby="most-sold-title"]') as HTMLElement | null;
+  const cardText = () => card()?.textContent ?? '';
+
+  it('is read once on mount, after the staff session, with one GET and no query string', async () => {
+    await mount();
+    expect(mostSoldCalls).toBe(1);
+    expect(card()).not.toBeNull();
+    expect(card()?.querySelector('h2')?.textContent).toBe('Most Sold');
+    expect(cardText()).toContain('rolling 30 days · nightly · delivered, paid, kept');
+    expect(cardText()).toContain('Calculated 20 Dec 2026, 3:00 am · orders placed 20 Nov 2026 – 19 Dec 2026 · Asia/Dhaka');
+    const rows = [...card()!.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));
+    expect(rows).toEqual([['1', 'Paracetin 500', 'Strip of 10', '1,242'], ['2', 'Salbutamol Syrup', 'Bottle 100 ml', '42'],
+      ['3', 'Oral Saline', 'Pack of 20', '42']]);
+    expect([...card()!.querySelectorAll('th[scope="col"]')].map((cell) => cell.textContent)).toEqual(['#', 'Product', 'Sale unit', 'Units']);
+    expect(searches()).toEqual(['?period=LAST_30_DAYS']);
+  });
+
+  it('is not read for a Customer, who is sent away before any staff read', async () => {
+    await mount(restoredCustomer);
+    expect(mostSoldCalls).toBe(0);
+    expect(card()).toBeNull();
+  });
+
+  it('is not part of the 240 s refresh: the summary reads again while the card is read once', async () => {
+    await mount();
+    await advance(interval);
+    await advance(interval);
+    expect(calls).toHaveLength(3);
+    expect(mostSoldCalls).toBe(1);
+  });
+
+  it('is not read again by Refresh or by changing the period', async () => {
+    await mount();
+    await click(button('Refresh'));
+    await click(button('Last 7 days'));
+    expect(calls.length).toBeGreaterThan(1);
+    expect(mostSoldCalls).toBe(1);
+  });
+
+  it('shows the never-calculated message with no table', async () => {
+    mostSoldAnswer = () => Response.json(contract.staff.neverCalculated);
+    await mount();
+    expect(cardText()).toContain('Not calculated yet. Most Sold is calculated nightly.');
+    expect(card()!.querySelectorAll('table')).toHaveLength(0);
+    expect(cardText()).not.toContain('Calculated ');
+  });
+
+  it('shows the empty message with the freshness line and no table', async () => {
+    mostSoldAnswer = () => Response.json(contract.staff.empty);
+    await mount();
+    expect(cardText()).toContain('No paid, delivered sales in this period.');
+    expect(cardText()).toContain('orders placed 20 Nov 2026 – 19 Dec 2026');
+    expect(card()!.querySelectorAll('table')).toHaveLength(0);
+  });
+
+  it('shows a failure in the card only, keeps the totals, takes no focus and retries once per press', async () => {
+    mostSoldAnswer = failure(500);
+    await mount();
+    expect(values()).toEqual(['46', '৳58,420.00', '৳41,905.00', '৳2,140.00', '৳39,765.00']);
+    const alert = card()!.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain("Couldn't load Most Sold.");
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(document.activeElement).not.toBe(alert);
+    expect(card()!.querySelectorAll('table')).toHaveLength(0);
+    mostSoldAnswer = () => Response.json(contract.staff.calculated);
+    await click(card()!.querySelector('button') as HTMLButtonElement);
+    expect(mostSoldCalls).toBe(2);
+    expect(card()!.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(card()!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows the access-denied message in the card for a 403, with the totals still shown', async () => {
+    mostSoldAnswer = failure(403, 'ACCESS_DENIED');
+    await mount();
+    expect(cardText()).toContain(messages.errors.accessDenied);
+    expect(cardText()).not.toContain('ACCESS_DENIED');
+    expect(value('Orders placed')).toBe('46');
+  });
+
+  it('treats a body that fails the projection as a failure in the card', async () => {
+    mostSoldAnswer = () => Response.json({ ...contract.staff.calculated, items: contract.staff.calculated.items.slice().reverse() });
+    await mount();
+    expect(card()!.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load Most Sold.");
+    expect(card()!.querySelectorAll('table')).toHaveLength(0);
   });
 });
 

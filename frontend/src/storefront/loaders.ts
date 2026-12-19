@@ -32,3 +32,12 @@ export async function discountedProductsOrNull() {
     return null;
   }
 }
+
+/** The homepage Most Sold ranking, or null when the read fails; like the offers, the homepage is its only consumer. */
+export async function mostSoldProductsOrNull() {
+  try {
+    return await (await catalogClient()).mostSoldProducts();
+  } catch {
+    return null;
+  }
+}

@@ -5,3 +5,5 @@ Mounted storefront component coverage for public card links, image placeholders,
 Ticket 19: the root not-found page's header now contains the search box, which calls `useRouter`, so the `next/navigation` mock gains a `useRouter` stub. No assertion changed.
 
 Ticket 23 changes one assertion: the Product card's only button is now "Add {name} to cart" (it was no button), and it still has no input or stock/"add to cart" wording.
+
+Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../ticket-49-e2e.md). New test **E2E-49-04**: a `ProductCard` given `rank: 7` shows a `.rank` badge that reads "Rank #7" (the word "Rank" is `.sr-only`), and shows none without the prop.

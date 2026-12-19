@@ -52,6 +52,8 @@ export const homeOffersOutagePort = 3117 + shift;
 /** Ticket 20's cached second site; the API's CORS list includes it. */
 export const cachedSitePort = 3118 + shift;
 export const cachedSiteUrl = `http://127.0.0.1:${cachedSitePort}`;
+/** Ticket 49's Most Sold outage site: a second `next start` reading a stand-in API (`mostSoldOutage.spec.ts`). */
+export const mostSoldOutagePort = 3119 + shift;
 export const accessTokenLifetimeMs = 10_000;
 /**
  * Ticket 25's unmistakably illustrative Delivery Fee (user decision O8, 2026-12-06), set as `APP_CHECKOUT_DELIVERY_FEE`
@@ -71,8 +73,11 @@ export const testStorageVariable = 'MEDI_WISH_TEST_STORAGE_DIR';
  * exposed to Playwright workers through this variable (the API gets it as `APP_NOTIFICATIONS_CAPTURE_DIRECTORY`).
  */
 export const testNotificationCaptureVariable = 'MEDI_WISH_TEST_NOTIFICATION_CAPTURE_DIR';
-/** The API's notification worker writes this table asynchronously, after any Order, so no fingerprint can hold it. */
-const asynchronousTables = ['notification_deliveries'];
+/**
+ * The API's notification worker writes `notification_deliveries` asynchronously, after any Order, and Ticket 49's nightly
+ * Most Sold run rewrites `most_sold_runs` and `most_sold_products` on its own clock, so no fingerprint can hold them.
+ */
+const asynchronousTables = ['notification_deliveries', 'most_sold_runs', 'most_sold_products'];
 
 const database = 'medi_wish_test';
 const jarPath = path.join(import.meta.dirname, '../../../backend/target/medi-wish.jar');
@@ -347,6 +352,10 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_GUEST_ORDERS_LOOKUP_PER_CLIENT: '1000',
         // Ticket 47: the closure sweep is off unless the opt-in names a positive interval (`closureSweepSettings`).
         ...closureSweep,
+        // Ticket 49 (E2E-49-03): the nightly Most Sold run is due at 00:00 and checked every second, so a test that sets
+        // the stored business date back one day (`awaitMostSoldRun`) sees a run within a second or two.
+        APP_MOST_SOLD_RUN_AT: '00:00',
+        APP_MOST_SOLD_CHECK_INTERVAL: 'PT1S',
       },
       stdio: ['ignore', log, log],
     });

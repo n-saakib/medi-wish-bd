@@ -308,6 +308,9 @@ describe('startTestApi', () => {
     expect(env?.APP_CHECKOUT_DELIVERY_FEE).toBe(illustrativeDeliveryFee);
     // Ticket 30: the run's one client address shares the guest lookup limiter, so its per-client bucket is raised.
     expect(env?.APP_GUEST_ORDERS_LOOKUP_PER_CLIENT).toBe('1000');
+    // Ticket 49: the Most Sold run is due at midnight and checked every second, so a back-dated run is seen at once.
+    expect(env?.APP_MOST_SOLD_RUN_AT).toBe('00:00');
+    expect(env?.APP_MOST_SOLD_CHECK_INTERVAL).toBe('PT1S');
     expect(directory).toBe(path.join(String(env?.APP_STORAGE_LOCAL_ROOT), String(env?.APP_STORAGE_NAMESPACE)));
     expect(env?.[testStorageVariable]).toBeUndefined();
     const capture = process.env[testNotificationCaptureVariable];
@@ -725,6 +728,17 @@ describe('the other SQL helpers', () => {
       const fingerprints = sqlSent()[1];
       expect(fingerprints).toContain(`FROM ${schema}.orders x`);
       expect(fingerprints).not.toContain('notification_deliveries');
+    });
+
+    it('always leaves out the Most Sold tables, which the nightly run rewrites on its own clock (Ticket 49)', () => {
+      psql.mockReturnValueOnce('most_sold_products\nmost_sold_runs\norders\n').mockReturnValueOnce('{"orders":"1:abc"}');
+
+      expect(tableFingerprints([])).toEqual({ orders: '1:abc' });
+
+      const fingerprints = sqlSent()[1];
+      expect(fingerprints).toContain(`FROM ${schema}.orders x`);
+      expect(fingerprints).not.toContain('most_sold_runs');
+      expect(fingerprints).not.toContain('most_sold_products');
     });
 
     it('fails when every table is excluded', () => {

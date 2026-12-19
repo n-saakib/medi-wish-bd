@@ -149,6 +149,7 @@ async function repeatViews(page: Page, c: Category, p1: Product, api: APIRequest
   }
   expect(adapter.reads('categories')).toBe(1);
   expect(adapter.reads('offers')).toBe(1);
+  expect(adapter.reads('mostSold'), 'Ticket 49: the Most Sold read is cached like the offers').toBe(1);
   expect(adapter.reads('categoryPage')).toBe(1);
   await expectCredentialsStopAtSite(probe, adapter, 'repeat views');
 }

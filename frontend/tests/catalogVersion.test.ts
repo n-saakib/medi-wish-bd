@@ -25,6 +25,7 @@ import { catalogVersionUnavailableWarning } from '../src/storefront/catalogVersi
 let loadCatalogKey: typeof import('../src/storefront/catalogVersion').loadCatalogKey;
 let categoriesOrNull: typeof import('../src/storefront/loaders').categoriesOrNull;
 let discountedProductsOrNull: typeof import('../src/storefront/loaders').discountedProductsOrNull;
+let mostSoldProductsOrNull: typeof import('../src/storefront/loaders').mostSoldProductsOrNull;
 let loadProduct: typeof import('../src/storefront/loaders').loadProduct;
 
 const generation = '7c0e6a52-3f0b-4d55-9a51-1b2f0c3d4e5f';
@@ -51,6 +52,7 @@ const fetchMock = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>(asyn
   }
   if (url.pathname === '/api/categories') return Response.json({ categories: [] });
   if (url.pathname === '/api/discounted-products') return Response.json({ items: [] });
+  if (url.pathname === '/api/most-sold-products') return Response.json({ items: [] });
   return Response.json(product);
 });
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -65,7 +67,7 @@ beforeEach(async () => {
   vi.resetModules();
   requestCaches.length = 0;
   ({ loadCatalogKey } = await import('../src/storefront/catalogVersion'));
-  ({ categoriesOrNull, discountedProductsOrNull, loadProduct } = await import('../src/storefront/loaders'));
+  ({ categoriesOrNull, discountedProductsOrNull, mostSoldProductsOrNull, loadProduct } = await import('../src/storefront/loaders'));
   vi.stubGlobal('fetch', fetchMock);
   nextRequest();
   fetchMock.mockClear();
@@ -82,12 +84,13 @@ describe('loadCatalogKey', () => {
     await expect(loadCatalogKey()).resolves.toBe(`${generation}.42.2026-12-04`);
   });
 
-  it('shares one version read across metadata, layout, page and offers in one document request', async () => {
-    // generateMetadata and the page both load the Product; the layout loads categories; the homepage loads offers.
-    await Promise.all([loadProduct(productId), categoriesOrNull(), loadProduct(productId), discountedProductsOrNull()]);
+  it('shares one version read across metadata, layout, page, offers and Most Sold in one document request', async () => {
+    // generateMetadata and the page both load the Product; the layout loads categories; the homepage loads offers and Most Sold.
+    await Promise.all([loadProduct(productId), categoriesOrNull(), loadProduct(productId), discountedProductsOrNull(),
+      mostSoldProductsOrNull()]);
     expect(versionReads()).toBe(1);
     const keyed = fetchMock.mock.calls.filter(([url]) => url.pathname !== '/api/catalog/version');
-    expect(keyed.length).toBe(3);
+    expect(keyed.length).toBe(4);
     for (const [url] of keyed) expect(url.searchParams.get('cv')).toBe(`${generation}.42.2026-12-04`);
   });
 

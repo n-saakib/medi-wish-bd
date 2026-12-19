@@ -26,4 +26,6 @@ Ticket 18 (U1-12) adds `GET /api/discounted-products` as the fourth public catal
 
 Ticket 21 (`catalogImportMatchersAreProtectedAndExact`): both catalog import POST routes match `STAFF_CATALOG_IMPORT`, `PROTECTED_ROUTES` and `BEARER_COMMAND_ROUTES`; GET on them and `POST /api/staff/catalog-imports/x` or `/x/y` match neither.
 
+Ticket 49 extends the public catalog matcher case (now `...TheirFiveGetRoutes...`): `GET /api/most-sold-products` matches `PUBLIC_CATALOG_READS` and never requires Bearer, while `/api/most-sold-products/extra` does not match.
+
 Ticket 22 asserts that the CORS configuration exposes exactly `Content-Disposition`. Verified 2026-11-30 on working changes over `00accb4`: `.\mvnw.cmd -o test`, with the ticket `pom.xml` and no dependency pins, passed all 1,100 unit tests (61 for Ticket 22; 0 failures, errors or skips); focused catalog integration `CatalogRegressionIT,StaffCatalogIT` passed 8 tests with the export service in the application context before the review fixes.

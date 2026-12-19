@@ -29,9 +29,10 @@ spring:
   task:
     scheduling:
       pool:
-        # The notification worker, the operational monitor and the closure sweep each get a thread: a hung pass cannot
-        # silence the check. The Hikari pool stays at 4: with all three holding a connection one is left for HTTP.
-        size: 3
+        # The notification worker, the operational monitor, the closure sweep and the Most Sold job each get a thread: a
+        # hung pass cannot silence the check. The Hikari pool stays at 4: the Most Sold job runs once a night, so in practice
+        # at most the other three hold a connection together and one is left for HTTP.
+        size: 4
 
 management:
   endpoints:
@@ -124,6 +125,13 @@ app:
     # Ticket 48: the two age-bucket edges of the staff dashboard (under the first, first to second, second or more),
     # whole hours, first < second. Presentation only; they promise no service level.
     aging-boundaries: PT24H,PT72H
+  most-sold:
+    # Ticket 49. The nightly ranking runs once per Asia/Dhaka business date, at or after RUN_AT (whole minutes), and a
+    # missed or failed run is retried at every check. WORKER_ENABLED=false stops only this process's scheduled poll.
+    worker-enabled: ${APP_MOST_SOLD_WORKER_ENABLED:true}
+    run-at: ${APP_MOST_SOLD_RUN_AT:03:00}
+    # At most PT1H; a run-at later than midnight minus this is refused (no poll could land before midnight).
+    check-interval: ${APP_MOST_SOLD_CHECK_INTERVAL:PT5M}
   guest-orders:
     # How long a successful Tracking Number + password lookup grants access to that one guest Order.
     access-lifetime: ${APP_GUEST_ORDERS_ACCESS_LIFETIME:PT30M}

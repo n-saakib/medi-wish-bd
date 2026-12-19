@@ -206,3 +206,12 @@ Ticket 47 changeset `047-account-closed` (appended last, after `046-account-clos
 - No data change: accounts already `CLOSURE_REQUESTED` are completed at runtime by `ClosureSweep` with the same code. Rollback is a forward fix; re-adding `NOT NULL` on `mobile` would first need the closed rows handled.
 
 Covered by `AccountClosureCompletionMigrationIT`; the tail pins and the `users` snapshots (which also ignore `closed_at`) of the older migration ITs name this changeset.
+
+## Ticket 49 Most Sold (049)
+
+Changeset `049-most-sold` (appended last, after `047-account-closed`; `splitStatements: true`) adds two tables and changes no existing data:
+
+- `most_sold_runs`: a singleton run record. `id SMALLINT PRIMARY KEY` with `ck_most_sold_runs_singleton CHECK (id = 1)`; `business_date DATE`, `window_start`, `window_end` and `computed_at` (`TIMESTAMPTZ`), all null until the first run. `ck_most_sold_runs_complete` requires all four null or all four set, and `ck_most_sold_runs_window` requires `window_start < window_end`. The changeset inserts row 1 with the four columns null (never calculated).
+- `most_sold_products`: the stored ranking. `product_id UUID PRIMARY KEY` and `units BIGINT NOT NULL` with `ck_most_sold_products_units CHECK (units > 0)`. No foreign key (as `order_lines.item_id` has none); readers join `products`.
+
+No extra index: the placed-time range uses the existing `ix_orders_status_placed (status, placed_at, id)` and the job runs once a night. Rollback is a forward fix; the ranking is derived and rebuilt every night. Covered by `MostSoldMigrationIT`.

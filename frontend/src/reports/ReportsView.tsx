@@ -13,6 +13,7 @@ import {
 } from '../lib/reports';
 import { Alert } from '../shell/Alert';
 import { Icon } from '../shell/Icon';
+import { MostSoldCard } from './MostSoldCard';
 
 const presets: ReportPreset[] = ['TODAY', 'LAST_7_DAYS', 'LAST_30_DAYS'];
 
@@ -220,5 +221,6 @@ function Report() {
         <div className="delta">{t(`tiles.${hint}`)}</div>
       </div>)}
     </section> : !failure && <p role="status" className="muted">{t('loading')}</p>}
+    <MostSoldCard />
   </>;
 }

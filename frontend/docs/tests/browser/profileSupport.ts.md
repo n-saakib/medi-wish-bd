@@ -45,7 +45,7 @@ Moved here from the removed recovery helpers, for the profile page's layout test
 
 - **`expectLayout(page, scope)`** expects no horizontal page scroll, a label on every input in `scope`, targets of at least 44 px, and, when `scope` is a dialog, content that fits inside the viewport without sideways scrolling.
 - **`accentColour(page)`** returns the computed amber `--accent` colour.
-- **`expectKeyboardOrder(page)`** presses Tab from a fresh page and expects every visible, enabled control in page order (a date input's segments count once), each with the amber focus ring.
+- **`expectKeyboardOrder(page)`** presses Tab from a fresh page and expects every visible, enabled control in page order (a link with `tabindex="-1"`, such as a product card's image link, is not a Tab stop) (a date input's segments count once), each with the amber focus ring.
 
 ## Database state helpers
 

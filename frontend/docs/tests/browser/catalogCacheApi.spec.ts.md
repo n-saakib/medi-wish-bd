@@ -12,3 +12,5 @@ Ticket 20 T5 API cases against the run's API (no page).
 - **E2E-20-06**: concurrent commands each bump once; a refused or no-op twin bumps nothing; reads racing an edit see the version before or after it, and reads issued after the edit's 200 see it.
 
 Tags: `@t20 @t20-T5 @t20-api` plus cross-story tags. Before Ticket 20 every case fails on the version read (`401 AUTHENTICATION_REQUIRED`).
+
+Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). E2E-20-05 now covers five reads; `paths` gains `/api/most-sold-products`.

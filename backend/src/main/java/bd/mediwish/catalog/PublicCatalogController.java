@@ -41,6 +41,12 @@ class PublicCatalogController {
         return catalog.discountedProducts();
     }
 
+    /** Ignores the query string, like the other cached reads: the frontend appends the catalog version. */
+    @GetMapping("/api/most-sold-products")
+    PublicMostSoldProducts mostSoldProducts() {
+        return catalog.mostSoldProducts();
+    }
+
     private static UUID id(String raw) {
         try { return CatalogRequests.uuid(raw); }
         catch (InvalidCatalogException invalid) { throw new CatalogNotFoundException(); }

@@ -287,9 +287,9 @@ export async function collectedOrder(staff: ApiSession, order: FixtureOrder, ass
 
 /** A `200` record or void answer: the staff detail, with the bounded envelope checked by `expectStaffJson`. */
 export async function expectCollectionAnswer(response: APIResponse | Response, order: FixtureOrder,
-  payment: PaymentExpectation): Promise<StaffOrderDetail> {
+  payment: PaymentExpectation, revised?: { revisions: number; quantities: number[] }): Promise<StaffOrderDetail> {
   return expectStaffDetailResponse(response, storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber), payment });
+    { id: order.orderId, version: orderVersion(order.trackingNumber), payment, ...(revised ? { revised } : {}) });
 }
 
 /** The bounded answers of a refused or accepted staff command, re-exported for the collection specs. */

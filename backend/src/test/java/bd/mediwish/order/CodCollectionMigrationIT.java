@@ -45,17 +45,17 @@ class CodCollectionMigrationIT {
             migrate(db, false);
             // Ticket 38's 038-cancel-policy, Ticket 35's 035-refund-requests, Ticket 39's 039-order-revisions, Ticket
             // 36's 036-refund-records, Ticket 43's 043-cancellation-requests, Ticket 46's
-            // 046-account-closure-requested-at and Ticket 47's 047-account-closed are appended after 042; 042 still
-            // runs once, directly after 052.
+            // 046-account-closure-requested-at, Ticket 47's 047-account-closed and Ticket 49's 049-most-sold are appended
+            // after 042; 042 still runs once, directly after 052.
             var changesets = db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted", r -> r.getString(1));
             assertThat(changesets).containsOnlyOnce(CHANGESET);
             assertThat(changesets.get(changesets.indexOf(CHANGESET) - 1)).as("042 is applied directly after 052")
                     .isEqualTo(PREVIOUS);
-            assertThat(changesets.subList(changesets.size() - 7, changesets.size()))
-                    .as("038, then 035, then 039, then 036, then 043, then 046, then 047")
+            assertThat(changesets.subList(changesets.size() - 8, changesets.size()))
+                    .as("038, then 035, then 039, then 036, then 043, then 046, then 047, then 049")
                     .containsExactly("038-cancel-policy", "035-refund-requests", "039-order-revisions",
                             "036-refund-records", "043-cancellation-requests", "046-account-closure-requested-at",
-                            "047-account-closed");
+                            "047-account-closed", "049-most-sold");
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");

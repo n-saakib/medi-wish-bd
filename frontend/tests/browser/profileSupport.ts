@@ -388,7 +388,7 @@ export function accentColour(page: Page): Promise<string> {
  */
 export async function expectKeyboardOrder(page: Page): Promise<void> {
   const accent = await accentColour(page);
-  const selector = 'a[href], button:not([disabled]), input:not([disabled])';
+  const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled])';
   const expected = await page.locator(selector).evaluateAll((elements) =>
     elements.filter((element) => element.getClientRects().length > 0).length);
   const visited: { position: number; ring: boolean }[] = [];

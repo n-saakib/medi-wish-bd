@@ -10,4 +10,6 @@ Merge with Ticket 43 (2026-12-14): `043-cancellation-requests` now follows 036, 
 
 Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened. The changelog tail is now the newest five changesets (`LIMIT 5`, descending), starting with `046-account-closure-requested-at`.
 
-Ticket 47 change: the changelog-tail pin gains `047-account-closed` first (last six changesets, newest first). Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.
+Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.
+
+Ticket 47 and 49 changelog-tail pin: the newest seven changesets (`LIMIT 7`, descending), starting with `049-most-sold`, then `047-account-closed`, then `046-account-closure-requested-at`.

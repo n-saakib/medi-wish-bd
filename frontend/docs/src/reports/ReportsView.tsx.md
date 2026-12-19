@@ -4,7 +4,7 @@ Source: [source](../../../src/reports/ReportsView.tsx).
 
 ## Purpose
 
-Client view of `/staff/reports` (Ticket 50): Orders placed, Original order value, Collected payments, Completed refunds and Net collections for Today, the last 7 or 30 days, or an inclusive Custom range of Asia/Dhaka dates. Aggregates only; no link, table or export.
+Client view of `/staff/reports` (Ticket 50): Orders placed, Original order value, Collected payments, Completed refunds and Net collections for Today, the last 7 or 30 days, or an inclusive Custom range of Asia/Dhaka dates. Aggregates only; no link or export. The Most Sold card (Ticket 49) is the page's one table.
 
 ## Export
 
@@ -23,8 +23,12 @@ Uses `useSessionRedirect('staff')` and reads nothing until the session is staff,
 
 ## Design deviations (`staff-reports.html`, plan 8.5)
 
-No Download CSV (Ticket 51), Collections by method, weekly chart, Orders by status or Most Sold. Dates appear only under Custom, with Show, in a `.catalog-filters.report-range` row: compact inputs with Show lined up with them on wide screens, full-width From and To with Show below on a phone. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
+No Download CSV (Ticket 51), Collections by method, weekly chart, Orders by status. Dates appear only under Custom, with Show, in a `.catalog-filters.report-range` row: compact inputs with Show lined up with them on wide screens, full-width From and To with Show below on a phone. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
 
 ## Verification
 
 [`tests/ReportsView.test.tsx`](../../tests/ReportsView.test.tsx.md) and the Ticket 50 browser specs ([ticket-50-e2e.md](../../ticket-50-e2e.md)).
+
+## Ticket 49 Most Sold card
+
+The view renders [`MostSoldCard`](MostSoldCard.tsx.md) below the totals. The card reads `GET /api/staff/most-sold` once when the Report mounts (so once per session generation) and by its own Retry; the 240 s refresh, **Refresh**, the period and a custom range never read it, and its alerts are inside the card and take no focus, so the Report's own alerts keep it. A failed or denied card read does not change the totals, and the card renders even if the summary read fails. This replaces the Most Sold omission under "Design deviations".

@@ -582,10 +582,12 @@ class GuestPasswordRegenerationIT {
             // Ticket 35: changeset 035 adds the refund_requests table.
             // Ticket 36: changeset 036 adds the refunds ledger.
             // Ticket 43: changeset 043 adds the cancellation_requests and cancellation_request_notes tables.
+            // Ticket 49: changeset 049 adds the most_sold_products list and the most_sold_runs row.
             assertThat(tablesAfter).as("only these tables are new").containsExactly(
                     "cancellation_cutoff_changes", "cancellation_request_notes", "cancellation_requests",
                     "cod_collections", "environment_identity", "guest_password_emails",
-                    TABLE, "order_assignments", "order_reviews", "order_revision_lines", "order_revisions",
+                    TABLE, "most_sold_products", "most_sold_runs", "order_assignments", "order_reviews",
+                    "order_revision_lines", "order_revisions",
                     "refund_requests", "refunds", "store_settings");
             assertThat(db.query("SELECT guest_credential_version FROM orders WHERE customer_user_id IS NULL",
                     r -> r.getInt(1))).containsExactly(1);
