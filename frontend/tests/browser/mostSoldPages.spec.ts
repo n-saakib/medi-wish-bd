@@ -4,7 +4,7 @@ import { expect, staffContext } from './catalogSupport';
 import { cartCopy, cartUi, expectHeaderCount, openCart, test } from './cartSupport';
 import { deliveredOrder, returnedOrder } from './deliveryOutcomeSupport';
 import { cancelledOrder } from './cancellationSupport';
-import { settledGoto, userContext } from './dispatchSupport';
+import { readyOrder, settledGoto, userContext } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import {
   closeDesk, awaitMostSoldRun, checkPublicBody, cleanupSales, expectParity, homeMostSold, mostSoldApi, mostSoldCopy,
@@ -148,8 +148,10 @@ test('E2E-49-41 a refunded Order and a revised line count; unpaid, returned, can
       });
       await test.step('Y2: ordered 99, revised down to 50 before it went out, then delivered and paid', async () => {
         const order = await placeUnits(desk, y2, 99);
-        await revisedOrder(desk.staff, order, { 1: 50 });
-        await collectedOn(desk.staff, order, desk.courier, when);
+        // an Order is revised while Ready for delivery (before it goes out), then picked up, delivered and paid
+        await readyOrder(desk.staff, order, desk.courier);
+        const revised = await revisedOrder(desk.staff, order, { 1: 50 });
+        await collectedOn(desk.staff, order, desk.courier, when, { revised });
       });
       // Y3, Y4 and Y5 are 99 units each and moved to the window (D−1) after their status is reached: the status or the
       // missing payment is then the only reason they do not count, and a job that counted one would show 99 units
@@ -235,7 +237,7 @@ test('E2E-49-44 Moderator and Admin read the card, other roles are turned away, 
       }
 
       await test.step('the Reports totals are what the report route reads, with or without the card', async () => {
-        const body = await reportApi(mSession).read({ period: 'TODAY' });
+        const body = await reportApi(mSession).read({ period: 'LAST_30_DAYS' });
         const ui = reportUi(moderator.page);
         await openReports(moderator.page);
         await awaitReportSettled(moderator.page);
@@ -246,7 +248,7 @@ test('E2E-49-44 Moderator and Admin read the card, other roles are turned away, 
         await expect(ui.tiles.collected.value).toHaveText(shown.collected);
         await expect(ui.tiles.refunded.value).toHaveText(shown.refunded);
         await expect(ui.tiles.net.value).toHaveText(shown.net);
-        expect(await reportApi(mSession).read({ period: 'TODAY' }), 'the read did not move while the page was open')
+        expect(await reportApi(mSession).read({ period: 'LAST_30_DAYS' }), 'the read did not move while the page was open')
           .toMatchObject(figuresOf(body));
       });
 
@@ -277,9 +279,10 @@ test('E2E-49-44 Moderator and Admin read the card, other roles are turned away, 
         const html = await serverHtml(browser, '/');
         expect(html.mostSoldCardNames).toContain(x1.name);
         // the shared card already renders `<span class="unit">` (the Sale Unit), so the raw HTML is checked for the JSON
-        // key (also as it appears escaped inside a script payload) and the rendered text below for the word
+        // key with a number (also as it appears escaped inside a script payload) and the rendered text below for the word;
+        // the staff card's column title `"units":"Units"` ships in the shared message bundle and is copy, not data
         const row = html.html.slice(html.html.indexOf('id="most-sold"'));
-        expect(row, 'no units key in the row or its script payload').not.toMatch(/\\*"units\\*"/);
+        expect(row, 'no units key in the row or its script payload').not.toMatch(/\\*"units\\*":\d/);
         for (const secret of [desk.customer.username, desk.customer.email, desk.tracked[0]]) {
           if (secret !== '') expect(html.html, 'no customer or Order data in the page').not.toContain(secret);
         }

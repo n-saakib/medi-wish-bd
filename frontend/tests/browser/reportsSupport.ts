@@ -9,6 +9,7 @@ import { deliveredOrder } from './deliveryOutcomeSupport';
 import { answeredWhere, settledGoto, type DeliveryActor } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import type { FixtureOrder } from './manualReviewSupport';
+import { revisedFigures } from './orderHistorySupport';
 import { afterRecord, refundCheck } from './refundSupport';
 import { checkedTrackingNumber, orderIdSql, orderVersion, storedOrderOf } from './staffOrdersSupport';
 import { taka } from './storefrontSupport';
@@ -245,11 +246,14 @@ export function moveDeliveredTo(trackingNumber: string, instant: string): void {
  */
 export async function collectedOn(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor,
   when: { placed: string; delivered?: string; collected: string },
-  options: { amount?: string; note?: string | null; actor?: string } = {}): Promise<CollectedOrder> {
-  const delivered = await deliveredOrder(staff, order, assignee);
+  options: { amount?: string; note?: string | null; actor?: string; revised?: { revisions: number; quantities: number[] } } = {},
+): Promise<CollectedOrder> {
+  // `revised` (Ticket 49): `order` was readied and revised while Ready; the collection is due on the revised total.
+  const delivered = await deliveredOrder(staff, order, assignee, { alreadyReady: options.revised !== undefined });
   shiftOrderTo(order.trackingNumber, when.placed);
   if (when.delivered !== undefined) moveDeliveredTo(order.trackingNumber, when.delivered);
-  const payable = storedOrderOf(order.trackingNumber).originalTotal;
+  const stored = storedOrderOf(order.trackingNumber);
+  const payable = options.revised ? revisedFigures(stored, options.revised.quantities).total : stored.originalTotal;
   const amount = options.amount ?? payable;
   const note = options.note ?? null;
   expect(amount === payable || (note !== null && note.trim() !== ''), 'an amount that differs from the total carries a note')
@@ -259,7 +263,8 @@ export async function collectedOn(staff: ApiSession, order: FixtureOrder, assign
   const answer = await collectionApi(staff).record(order.orderId,
     recordBody({ version, amount, collectedAt: when.collected, note }));
   const detail = await expectCollectionAnswer(answer, order,
-    collectedExpectation(payable, amount, { actor: options.actor, note, refund: refundCheck(afterRecord(payable, amount)) }));
+    collectedExpectation(payable, amount, { actor: options.actor, note, refund: refundCheck(afterRecord(payable, amount)) }),
+    options.revised);
   expect(detail.status, 'positive control: the Order stays Delivered').toBe('DELIVERED');
   return { ...delivered, version: detail.version, amount, collectedAt: when.collected, note };
 }

@@ -6,7 +6,7 @@ import { ApiSession } from './apiSession';
 import { expect, staffContext } from './catalogSupport';
 import { deactivateProduct, test } from './cartSupport';
 import { returnedOrder } from './deliveryOutcomeSupport';
-import { settledGoto, userContext } from './dispatchSupport';
+import { readyOrder, settledGoto, userContext } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import {
   awaitMostSoldRun, cleanupSales, closeDesk, homeMostSold, mostSoldApi, mostSoldProducts, mostSoldRoutes, openDesk, outrank,
@@ -71,8 +71,9 @@ test('E2E-49-60 the Most Sold demonstration runs end to end', { tag: ['@t49', '@
     try {
       await soldPaid(desk, kept, 2, when);
       const reducedOrder = await placeUnits(desk, reduced, 3);
-      await revisedOrder(desk.staff, reducedOrder, { 1: 2 });
-      await collectedOn(desk.staff, reducedOrder, desk.courier, when);
+      await readyOrder(desk.staff, reducedOrder, desk.courier);
+      const revised = await revisedOrder(desk.staff, reducedOrder, { 1: 2 });
+      await collectedOn(desk.staff, reducedOrder, desk.courier, when, { revised });
       // the returned parcel lies inside the window (moved after it is returned), so only its status keeps it out
       const returnedParcel = await placeUnits(desk, returned, 99);
       await returnedOrder(desk.staff, returnedParcel, desk.courier);
