@@ -142,6 +142,7 @@ test('E2E-49-45 a failed run keeps the last good list and says so in the log; th
 test('E2E-49-46 the card is read once on the Reports page and never again by its refresh; the Dashboard never reads it',
   t6('@regression', '@cross-48-49', '@cross-50-49'), async ({ browser }) => {
     test.setTimeout(360_000);
+    const today = dhakaDay();
     const board = await staffContext(browser, 'moderator');
     const reports = await staffContext(browser, 'moderator');
     try {
@@ -176,6 +177,8 @@ test('E2E-49-46 the card is read once on the Reports page and never again by its
         expect(cardReads(), 'and not the card').toBe(1);
       });
 
+      // a Dhaka midnight during the case starts a real run of its own: an environment block, not a failure of the pages
+      today.assertSameDay();
       expect(readMostSoldRun(), 'neither page changed the stored run').toEqual(run);
     } finally {
       await board.context.close();

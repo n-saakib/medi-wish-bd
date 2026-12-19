@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 50,000 Order lines; the staff read costs the authentication statements plus exactly two; the public read costs the
  * same for one listed Product as for ten (the count is printed so the first green run can pin it); both bodies hold at
  * most ten items in under 8 KB; reads never run the job; the report and work-queue reads cost what they cost before.
- * At 50,000 Orders (a spread of Delivered, collected Orders inside the window) the {@code EXPLAIN (ANALYZE, BUFFERS)}
+ * At 100,000 Orders (K12; a spread of Delivered, collected Orders inside the window) the {@code EXPLAIN (ANALYZE, BUFFERS)}
  * of {@code MostSoldJob.CALCULATE} and {@code MostSoldRanking.TOP} is printed against {@code socketTimeout=3}, not
  * asserted. Bulk rows are SQL clones of one real Order (new identifiers), so the ranking is still checked by hand.
  * Written test-first.
@@ -189,8 +189,10 @@ class MostSoldPerformanceIT {
 
     @Test
     @Order(6)
-    @DisplayName("E2E-49-20f the plans and times of the run and of the ranking statement at 50,000 Orders are printed as evidence")
+    @DisplayName("E2E-49-20f the plans and times of the run and of the ranking statement at 100,000 Orders are printed as evidence")
     void thePlansAreRecordedAsEvidence() throws Exception {
+        // 50,000 Orders so far (20b) plus 50,000 more inside the window: the K12 volume of about 30 days of Delivered Orders
+        stack.reports().bulkSales(50_000, placed(1).plus(Duration.ofSeconds(60_000)));
         most.resetDateBefore(at(5));
         explainCalculate();
         explainTop();
@@ -213,7 +215,7 @@ class MostSoldPerformanceIT {
                 entities.createNativeQuery("DELETE FROM most_sold_products").executeUpdate();
                 var plan = entities.createNativeQuery("EXPLAIN (ANALYZE, BUFFERS) " + calculate)
                         .setParameter("start", W_START).setParameter("end", W_END).getResultList();
-                System.out.println("Ticket 49 E2E-49-20 plan of CALCULATE over 50,000 Orders (socketTimeout=3):");
+                System.out.println("Ticket 49 E2E-49-20 plan of CALCULATE over 100,000 Orders (socketTimeout=3):");
                 plan.forEach(line -> System.out.println("  " + line));
             } finally {
                 entities.getTransaction().rollback();

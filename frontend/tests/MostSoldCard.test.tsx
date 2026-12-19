@@ -72,7 +72,8 @@ describe('E2E-49-04 MostSoldCard', () => {
     const { view, paths } = await mount(() => answer());
     const alert = requiredElement<HTMLElement>(view, '[role="alert"]');
     expect(spoken(alert)).toContain("Couldn't load Most Sold.");
-    expect(alert.tabIndex).not.toBe(-1);
+    // an element with no tabindex attribute reports tabIndex -1 in jsdom, so the attribute itself is the proof
+    expect(alert.hasAttribute('tabindex')).toBe(false);
     expect(document.activeElement).not.toBe(alert);
     expect(view.querySelector('table')).toBeNull();
     answer = () => Response.json(body);

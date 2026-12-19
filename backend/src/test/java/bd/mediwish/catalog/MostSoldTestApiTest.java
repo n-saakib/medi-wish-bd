@@ -12,13 +12,15 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 /**
  * Ticket 49 (e2e plan section 6.1, E2E-49-05): the pure parts of {@link MostSoldTestApi}. The fixed instants agree with
  * each other and lie in the real past, the two contract checkers accept the plan's bodies and refuse every deviation
  * (the integration tests rely on them for the shape of every read), and a hand-built three-Order state yields the
- * hand-computed ranking. The run driver's refusals (a repeated or too-early {@code asOf}, the date reset) need the
- * application and are proved by {@code MostSoldScheduleIT}.
+ * hand-computed ranking. The run driver's own refusals (a too-early or repeated {@code asOf}) are decided before the
+ * application is touched, so they are proved here over a stack with no application; the date reset and its
+ * all-null no-op need the database and are proved by {@code MostSoldScheduleIT}.
  */
 class MostSoldTestApiTest {
     private static Map<String, Object> card(String id) {
@@ -65,8 +67,8 @@ class MostSoldTestApiTest {
         for (int i = 0; i < unitCounts.length; i++) items.add(entry("p" + i, unitCounts[i]));
         var body = new LinkedHashMap<String, Object>();
         body.put("calculatedAt", "2026-12-12T21:30:00Z");
-        body.put("windowStart", "2026-11-12T18:00:00Z");
-        body.put("windowEnd", "2026-12-12T18:00:00Z");
+        body.put("windowStart", "2026-11-13");
+        body.put("windowEnd", "2026-12-12");
         body.put("items", items);
         return body;
     }
@@ -142,12 +144,17 @@ class MostSoldTestApiTest {
         itemsWithoutRun.put("items", List.of(entry("p0", 1)));
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(itemsWithoutRun)).isInstanceOf(AssertionError.class);
         var shortWindow = staffBody(1);
-        shortWindow.put("windowEnd", "2026-12-11T18:00:00Z");
+        shortWindow.put("windowEnd", "2026-12-11");
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(shortWindow)).as("a span of 29 days").isInstanceOf(AssertionError.class);
         var reversed = staffBody(1);
-        reversed.put("windowStart", "2026-12-12T18:00:00Z");
-        reversed.put("windowEnd", "2026-11-12T18:00:00Z");
+        reversed.put("windowStart", "2026-12-12");
+        reversed.put("windowEnd", "2026-11-13");
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(reversed)).isInstanceOf(AssertionError.class);
+        var instants = staffBody(1);
+        instants.put("windowStart", "2026-11-12T18:00:00Z");
+        instants.put("windowEnd", "2026-12-12T18:00:00Z");
+        assertThatThrownBy(() -> MostSoldTestApi.expectStaff(instants)).as("C2 windows are dates, not instants")
+                .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(staffBody(1, 2))).as("increasing units").isInstanceOf(AssertionError.class);
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(staffBody(0))).as("zero units").isInstanceOf(AssertionError.class);
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(staffBody(-3))).isInstanceOf(AssertionError.class);
@@ -164,6 +171,39 @@ class MostSoldTestApiTest {
         var extraItemKey = staffBody(1);
         items(extraItemKey).getFirst().put("orderId", "x");
         assertThatThrownBy(() -> MostSoldTestApi.expectStaff(extraItemKey)).isInstanceOf(AssertionError.class);
+    }
+
+    private static MostSoldTestApi driverWithoutApplication() {
+        return new MostSoldTestApi(mock(ReportTestApi.Stack.class));
+    }
+
+    @Test
+    void theRunDriverRefusesAnAsOfBeforeRunAtBeforeTouchingTheApplication() {
+        var driver = driverWithoutApplication();
+        var early = MostSoldTestApi.T0.minus(Duration.ofMinutes(31)); // 02:59 Dhaka on D
+        assertThatThrownBy(() -> driver.runAt(early)).as("02:59 is before run-at").isInstanceOf(AssertionError.class)
+                .hasMessageContaining("at or after run-at");
+        // a refused asOf is not recorded: the same refusal repeats instead of turning into a "used" refusal
+        assertThatThrownBy(() -> driver.runAt(early)).isInstanceOf(AssertionError.class)
+                .hasMessageContaining("at or after run-at");
+    }
+
+    @Test
+    void theRunDriverRefusesARepeatedAsOfEvenAfterAnUnguardedRun() {
+        var driver = driverWithoutApplication();
+        var once = MostSoldTestApi.at(1);
+        // the first attempt is accepted by the guard and only then fails for want of an application
+        assertThatThrownBy(() -> driver.runAt(once)).isNotInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> driver.runAt(once)).as("repeat of runAt").isInstanceOf(AssertionError.class)
+                .hasMessageContaining("already used");
+        assertThatThrownBy(() -> driver.countedRunAt(once)).as("repeat through the counted driver")
+                .isInstanceOf(AssertionError.class).hasMessageContaining("already used");
+        var raw = MostSoldTestApi.at(2);
+        assertThatThrownBy(() -> driver.runIfDueRaw(raw)).isNotInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> driver.runAt(raw)).as("runIfDueRaw records its asOf").isInstanceOf(AssertionError.class)
+                .hasMessageContaining("already used");
+        assertThatThrownBy(() -> driver.runIfDueRaw(raw)).as("the raw driver never refuses a repeat")
+                .isNotInstanceOf(AssertionError.class);
     }
 
     @Test

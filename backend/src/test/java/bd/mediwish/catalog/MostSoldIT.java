@@ -22,11 +22,8 @@ import java.util.Map;
 import java.util.TimeZone;
 
 import static bd.mediwish.catalog.MostSoldSeed.placed;
-import static bd.mediwish.catalog.MostSoldTestApi.D;
 import static bd.mediwish.catalog.MostSoldTestApi.Run;
 import static bd.mediwish.catalog.MostSoldTestApi.T0;
-import static bd.mediwish.catalog.MostSoldTestApi.W_END;
-import static bd.mediwish.catalog.MostSoldTestApi.W_START;
 import static bd.mediwish.catalog.MostSoldTestApi.at;
 import static bd.mediwish.catalog.MostSoldTestApi.item;
 import static bd.mediwish.testsupport.ApiAssertions.json;
@@ -127,8 +124,8 @@ class MostSoldIT {
         var body = most.staffRead();
         assertThat(body.get("items")).isEqualTo(List.of());
         assertThat(instant(body.get("calculatedAt"))).isEqualTo(T0);
-        assertThat(instant(body.get("windowStart"))).isEqualTo(W_START);
-        assertThat(instant(body.get("windowEnd"))).isEqualTo(W_END);
+        assertThat(body.get("windowStart")).as("D - 30 as an inclusive Dhaka date").isEqualTo("2026-11-13");
+        assertThat(body.get("windowEnd")).as("D - 1 as an inclusive Dhaka date").isEqualTo("2026-12-12");
         assertThat(api.database().single("SELECT count(*) FROM order_reviews WHERE decision = 'REJECTED'", Long.class))
                 .as("the review rejection exists").isOne();
     }
@@ -269,7 +266,9 @@ class MostSoldIT {
         assertThat(most.runRow().businessDate()).isEqualTo(java.time.LocalDate.of(2027, 1, 13));
         assertThat(most.ranking()).isEmpty();
         assertThat(most.publicRead()).isEmpty();
-        assertThat(most.staffItems()).isEmpty();
-        assertThat(D).isEqualTo(java.time.LocalDate.of(2026, 12, 13));
+        var staff = most.staffRead();
+        assertThat(staff.get("items")).isEqualTo(List.of());
+        assertThat(staff.get("windowStart")).as("the window moved with the run").isEqualTo("2026-12-14");
+        assertThat(staff.get("windowEnd")).isEqualTo("2027-01-12");
     }
 }

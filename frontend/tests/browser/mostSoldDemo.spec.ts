@@ -10,7 +10,7 @@ import { settledGoto, userContext } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import {
   awaitMostSoldRun, cleanupSales, closeDesk, homeMostSold, mostSoldApi, mostSoldProducts, mostSoldRoutes, openDesk, outrank,
-  placeUnits, reportsMostSold, soldOnDay, soldPaid, type Sale,
+  placeInsideWindow, placeUnits, reportsMostSold, soldOnDay, soldPaid, type Sale,
 } from './mostSoldSupport';
 import { accountSender, approvedRefund, dhakaDay, recordedRefund, syntheticRefundReference } from './refundSupport';
 import { collectedOn, openReports } from './reportsSupport';
@@ -73,7 +73,10 @@ test('E2E-49-60 the Most Sold demonstration runs end to end', { tag: ['@t49', '@
       const reducedOrder = await placeUnits(desk, reduced, 3);
       await revisedOrder(desk.staff, reducedOrder, { 1: 2 });
       await collectedOn(desk.staff, reducedOrder, desk.courier, when);
-      await returnedOrder(desk.staff, await placeUnits(desk, returned, 2), desk.courier);
+      // the returned parcel lies inside the window (moved after it is returned), so only its status keeps it out
+      const returnedParcel = await placeUnits(desk, returned, 99);
+      await returnedOrder(desk.staff, returnedParcel, desk.courier);
+      placeInsideWindow(returnedParcel.trackingNumber, when.placed, dateOffset(today.today, -1));
       await soldPaid(desk, inactive, 2, when);
       const refundOrder = await placeUnits(desk, refunded, 2);
       const refundCollected = await collectedOn(desk.staff, refundOrder, desk.courier, when);

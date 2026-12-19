@@ -220,11 +220,15 @@ test('E2E-18-09 with no offers the section is gone and category browsing still w
     expect((await page.reload())?.status()).toBe(200);
     await expect(offers.section).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Offers', exact: true })).toHaveCount(0);
-    await expect(view.main.getByRole('article')).toHaveCount(0);
+    // The shared schema may hold a Most Sold ranking (Ticket 49), whose cards are articles too: only Offers cards are counted.
+    expect(await view.main.evaluate((main) => Array.from(main.querySelectorAll('article'))
+      .filter((article) => !article.closest('#most-sold')).length)).toBe(0);
     await expect(view.emptyTitle).toHaveCount(0);
     await expect(view.errorTitle).toHaveCount(0);
-    // Category tile names are other tests' data and may contain "Offers"; every other part of main may not.
-    expect(await view.main.evaluate((main) => Array.from(main.children).filter((child) => !child.querySelector('.cat-tile'))
+    // Category tile names are other tests' data and may contain "Offers", and Most Sold card names are too; every other
+    // part of main may not.
+    expect(await view.main.evaluate((main) => Array.from(main.children)
+      .filter((child) => child.id !== 'most-sold' && !child.querySelector('.cat-tile'))
       .map((child) => child.textContent ?? '').join(' '))).not.toMatch(/offer/i);
     await expect(view.heading).toHaveText('Medi Wish');
     await expect(view.main.getByText('Our online store is being prepared. Please check back soon.')).toBeVisible();

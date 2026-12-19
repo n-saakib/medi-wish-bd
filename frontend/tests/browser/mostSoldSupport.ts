@@ -10,6 +10,7 @@ import { deliveryPerson, type DeliveryActor } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import type { FixtureOrder } from './manualReviewSupport';
 import { collectedOn, dhakaInstant, shiftOrderTo } from './reportsSupport';
+import { checkedTrackingNumber } from './staffOrdersSupport';
 import { expectPublicCard, expectPublicJson, type PublicCard } from './storefrontSupport';
 import { apiUrl, checkedTarget, psql } from './testApi';
 import { registerThroughApi, type Customer } from './support';
@@ -157,6 +158,27 @@ export function storedMostSoldIds(): string[] {
   const schema = checkedTarget('storedMostSoldIds');
   const rows = psql(`SELECT product_id FROM ${schema}.most_sold_products ORDER BY product_id;`);
   return rows === '' ? [] : rows.split(/\r?\n/);
+}
+
+/**
+ * The Dhaka date (`YYYY-MM-DD`) an Order was placed on, read from the schema. A positive control for fixtures that must lie
+ * inside the window (D−30 … D−1): an Order left on D, or one a shift did not reach, would show here.
+ */
+export function placedDhakaDateOf(trackingNumber: string): string {
+  const schema = checkedTarget('placedDhakaDateOf');
+  const tracking = checkedTrackingNumber('placedDhakaDateOf', trackingNumber);
+  return psql(`SELECT to_char(placed_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') FROM ${schema}.orders`
+    + ` WHERE tracking_number = '${tracking}';`);
+}
+
+/**
+ * Moves an Order that never counts (delivered unpaid, returned, cancelled) to `placed` inside the window, so only its
+ * status or payment keeps it out of the ranking, and asserts it now lies on `expectedDate`. Without the move such an Order
+ * sits on D, outside the window whatever its status, and the case would prove nothing.
+ */
+export function placeInsideWindow(trackingNumber: string, placed: string, expectedDate: string): void {
+  shiftOrderTo(trackingNumber, placed);
+  expect(placedDhakaDateOf(trackingNumber), `Order ${trackingNumber} is placed inside the window`).toBe(expectedDate);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

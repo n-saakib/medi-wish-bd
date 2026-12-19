@@ -127,7 +127,8 @@ final class MostSoldTestApi {
         /** The run row a run at {@code asOf} must leave. */
         static Run of(Instant asOf) {
             var date = dhakaDate(asOf);
-            return new Run(date, windowStart(date), windowEnd(date), asOf.truncatedTo(ChronoUnit.MICROS));
+            return new Run(date, MostSoldTestApi.windowStart(date), MostSoldTestApi.windowEnd(date),
+                    asOf.truncatedTo(ChronoUnit.MICROS));
         }
     }
 
@@ -157,9 +158,10 @@ final class MostSoldTestApi {
     }
 
     /**
-     * The staff contract (C2): the keys in order, the three dates all null (never calculated, no items) or all set
-     * with a span of exactly 30 days, at most ten items with the item keys in order, positive integer units that never
-     * increase. Returns the items.
+     * The staff contract (C2): the keys in order, the three fields all null (never calculated, no items) or all set
+     * ({@code calculatedAt} an instant, {@code windowStart} and {@code windowEnd} the inclusive Dhaka dates {@code D-30}
+     * and {@code D-1}, so {@code windowEnd == windowStart + 29 days}), at most ten items with the item keys in order,
+     * positive integer units that never increase. Returns the items.
      */
     @SuppressWarnings("unchecked")
     static List<Map<String, Object>> expectStaff(Map<String, Object> body) {
@@ -169,9 +171,9 @@ final class MostSoldTestApi {
         assertThat(body.get("windowStart") != null).as("window start set with calculatedAt").isEqualTo(calculated);
         assertThat(body.get("windowEnd") != null).as("window end set with calculatedAt").isEqualTo(calculated);
         if (calculated) {
-            var start = instant(body.get("windowStart"));
-            var end = instant(body.get("windowEnd"));
-            assertThat(Duration.between(start, end)).isEqualTo(Duration.ofDays(30));
+            var start = LocalDate.parse((String) body.get("windowStart"));
+            var end = LocalDate.parse((String) body.get("windowEnd"));
+            assertThat(end).as("inclusive window dates D-1 and D-30").isEqualTo(start.plusDays(29));
             instant(body.get("calculatedAt"));
         } else assertThat(items).isEmpty();
         assertThat(items).hasSizeLessThanOrEqualTo(SIZE);
@@ -199,9 +201,8 @@ final class MostSoldTestApi {
      * {@code run-at}.
      */
     void runAt(Instant asOf) throws Exception {
-        assertThat(ReportTestApi.dhakaDate(asOf)).isNotNull();
         assertThat(asOf.atZone(ReportTestApi.DHAKA).toLocalTime()).as("asOf is at or after run-at")
-                .isGreaterThanOrEqualTo(RUN_AT);
+                .isAfterOrEqualTo(RUN_AT);
         assertThat(used.add(asOf)).as("each run needs its own asOf (%s already used)", asOf).isTrue();
         resetDateBefore(asOf);
         assertThat(job().runIfDue(asOf)).as("the run at %s", asOf).isTrue();
@@ -354,6 +355,11 @@ final class MostSoldTestApi {
         return (String) product(saleUnit, price, true).get("id");
     }
 
+    /** Uploads a small PNG with alt text, so the Product's card carries an image object (the others carry null). */
+    void image(String product) throws Exception {
+        PublicCatalogIT.image(api, stack.admin(), product, ProductImageTestApi.png(3, 2), "Most Sold pack " + product);
+    }
+
     String name(String product) throws Exception { return (String) api.get(stack.admin(), product).get("name"); }
 
     void deactivate(String product) throws Exception {
@@ -424,6 +430,11 @@ final class MostSoldTestApi {
     void moveTo(ManualReviewTestApi.Placed order, Instant placed, Instant deliveredAt) throws SQLException {
         reports.shiftOrderTo(order.id(), placed);
         if (deliveredAt != null) reports.moveDeliveredTo(order.id(), deliveredAt);
+    }
+
+    /** Moves only the Delivered change to {@code deliveredAt}; the placed time and the history stay as they are. */
+    void moveDelivered(ManualReviewTestApi.Placed order, Instant deliveredAt) throws SQLException {
+        reports.moveDeliveredTo(order.id(), deliveredAt);
     }
 
     /** Collects the payable amount at {@code collectedAt} (real past). */

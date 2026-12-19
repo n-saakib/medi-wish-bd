@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -34,8 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Assumptions, each living only in {@link #view} and the field declarations: {@code StaffMostSoldController(
  * StaffMostSoldService)} with a handler taking the {@code HttpServletRequest}, {@code StaffMostSoldService.read()}
- * returning {@code MostSoldViews.Staff(Instant calculatedAt, Instant windowStart, Instant windowEnd,
- * List<Item> items)} with {@code Item(UUID productId, String name, String saleUnit, long units)}. Written test-first.
+ * returning {@code MostSoldViews.Staff(Instant calculatedAt, LocalDate windowStart, LocalDate windowEnd,
+ * List<Item> items)} (the window fields are the inclusive Dhaka dates {@code D-30} and {@code D-1}, C2) with {@code Item(UUID productId, String name, String saleUnit, long units)}. Written test-first.
  */
 @DisplayName("UT-49-03 Staff Most Sold controller")
 class StaffMostSoldControllerTest {
@@ -44,7 +45,7 @@ class StaffMostSoldControllerTest {
     private final StaffMostSoldService service = mock(StaffMostSoldService.class);
     private final MockMvc mvc = WebTestFixtures.catalogMvc(new StaffMostSoldController(service));
 
-    private static MostSoldViews.Staff view(Instant calculatedAt, Instant start, Instant end,
+    private static MostSoldViews.Staff view(Instant calculatedAt, LocalDate start, LocalDate end,
                                             List<MostSoldViews.Item> items) {
         return new MostSoldViews.Staff(calculatedAt, start, end, items);
     }
@@ -54,7 +55,7 @@ class StaffMostSoldControllerTest {
         var first = UUID.fromString("00000000-0000-4000-8000-000000000001");
         var second = UUID.fromString("00000000-0000-4000-8000-000000000002");
         when(service.read()).thenReturn(view(Instant.parse("2026-12-18T21:00:03.512Z"),
-                Instant.parse("2026-11-17T18:00:00Z"), Instant.parse("2026-12-17T18:00:00Z"),
+                LocalDate.of(2026, 11, 19), LocalDate.of(2026, 12, 18),
                 List.of(new MostSoldViews.Item(first, "Synthetic Tablet", "Strip", 120),
                         new MostSoldViews.Item(second, "Synthetic Syrup", "Bottle", 45))));
 
@@ -62,8 +63,8 @@ class StaffMostSoldControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store")).andExpect(header().exists("X-Request-ID"))
                 .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(jsonPath("$.calculatedAt").value("2026-12-18T21:00:03.512Z"))
-                .andExpect(jsonPath("$.windowStart").value("2026-11-17T18:00:00Z"))
-                .andExpect(jsonPath("$.windowEnd").value("2026-12-17T18:00:00Z"))
+                .andExpect(jsonPath("$.windowStart").value("2026-11-19"))
+                .andExpect(jsonPath("$.windowEnd").value("2026-12-18"))
                 .andExpect(jsonPath("$.items[0].productId").value(first.toString()))
                 .andExpect(jsonPath("$.items[0].units").value(120))
                 .andExpect(jsonPath("$.items[1].name").value("Synthetic Syrup"))

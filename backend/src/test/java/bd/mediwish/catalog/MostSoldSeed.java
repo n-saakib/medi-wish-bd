@@ -52,6 +52,9 @@ final class MostSoldSeed {
         pc = m.plain("Strip of 10", "83.00");
         pf = m.plain("Bottle 100 ml", "89.00");
         pj = m.plain("Pack of 20", "97.00");
+        // plan 11e: the cards carry price and image; two Products have an image, the others none (image null)
+        m.image(pa);
+        m.image(pb);
     }
 
     /** The k-th distinct placement instant, in the open range between {@code W_END - 20 d} and {@code W_END - 2 d}. */

@@ -131,6 +131,9 @@ class MostSoldSecurityIT {
         var signedOut = stack.dispatch().person("MODERATOR");
         assertThat(api.database().update("UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'logout' "
                 + "WHERE user_id = ? AND revoked_at IS NULL", signedOut.id())).isPositive();
+        var expired = stack.dispatch().person("MODERATOR");
+        assertThat(api.database().update("UPDATE user_sessions SET expires_at = now() - interval '1 day' "
+                + "WHERE user_id = ?", expired.id())).as("one session expired").isPositive();
         var refused = List.of(api.actor("CUSTOMER"), owner.actor(), stack.assignee().session(),
                 stack.dispatch().deliveryPerson().session());
         var tables = stack.reports().tableHashes();
@@ -139,6 +142,7 @@ class MostSoldSecurityIT {
         assertError(anonymous.response(), 401, "AUTHENTICATION_REQUIRED");
         assertThat(anonymous.statements()).as("no query before authentication").isZero();
         assertError(most.staffResponse(signedOut.session(), ""), 401, "AUTHENTICATION_REQUIRED");
+        assertError(most.staffResponse(expired.session(), ""), 401, "AUTHENTICATION_REQUIRED");
         for (var caller : refused) assertError(most.staffResponse(caller, ""), 403, "ACCESS_DENIED");
         for (var allowed : List.of(moderator, admin)) most.staffRead(allowed);
         assertThat(stack.reports().tableHashes()).as("no refused read wrote anything").isEqualTo(tables);

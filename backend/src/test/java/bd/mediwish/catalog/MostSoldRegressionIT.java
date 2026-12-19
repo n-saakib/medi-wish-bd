@@ -183,9 +183,9 @@ class MostSoldRegressionIT {
     @DisplayName("E2E-49-14a Returned, Failed and Out Orders count 0; an Order Delivered despite a request counts")
     void returnedFailedAndOutCountZeroAndDeliveredDespiteARequestCounts() throws Exception {
         String afterRequest = most.plain();
-        most.returnedAt(customer, nextPlaced(), true, item(afterRequest, 3));
+        var returnedAfterRequest = most.returnedAt(customer, nextPlaced(), true, item(afterRequest, 3));
         String afterFailure = most.plain();
-        most.returnedAt(customer, nextPlaced(), false, item(afterFailure, 4));
+        var returnedAfterFailure = most.returnedAt(customer, nextPlaced(), false, item(afterFailure, 4));
         String failed = most.plain();
         most.failedAt(customer, nextPlaced(), item(failed, 5));
         String stillOut = most.plain();
@@ -203,7 +203,10 @@ class MostSoldRegressionIT {
         assertThat(most.stored(failed)).isZero();
         assertThat(most.stored(stillOut)).as("Out with a request").isZero();
         assertThat(most.stored(despite)).as("Delivered despite a Cancellation Request").isEqualTo(7);
-        assertThat(stack.refunds().version(order.id())).isPositive();
+        for (var untouched : List.of(returnedAfterRequest, returnedAfterFailure, order)) {
+            assertThat(api.database().single("SELECT count(*) FROM refund_requests WHERE order_id = ?::uuid", Long.class,
+                    untouched.id())).as("no Refund request for %s", untouched.tracking()).isZero();
+        }
     }
 
     // E2E-49-14b

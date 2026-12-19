@@ -1,6 +1,5 @@
 package bd.mediwish.catalog;
 
-import bd.mediwish.order.MostSoldJob;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -104,8 +103,6 @@ class MostSoldConcurrencyIT {
     @AfterEach
     void drain() throws Exception { stack.notifications().drain(); }
 
-    private MostSoldJob job() { return api.application().bean(MostSoldJob.class); }
-
     @Test
     @Order(1)
     @DisplayName("E2E-49-17a two simultaneous calls give exactly one run and the same rows as one call")
@@ -115,7 +112,7 @@ class MostSoldConcurrencyIT {
         Callable<Boolean> call = () -> {
             ready.countDown();
             assertThat(go.await(10, TimeUnit.SECONDS)).isTrue();
-            return job().runIfDue(at(1));
+            return most.runIfDueRaw(at(1));
         };
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(call);
@@ -142,7 +139,7 @@ class MostSoldConcurrencyIT {
             long started = System.nanoTime();
             assertThat(most.runIfDueRaw(at(2))).as("the row is held by another run").isFalse();
             assertThat(Duration.ofNanos(System.nanoTime() - started)).as("it did not wait for the lock")
-                    .isLessThan(Duration.ofSeconds(5));
+                    .isLessThan(Duration.ofSeconds(2)); // well under socketTimeout=3: a wait would hit the timeout
             assertThat(blocker.pid()).isPositive();
         }
         assertThat(most.runRow()).isEqualTo(row);
@@ -176,9 +173,12 @@ class MostSoldConcurrencyIT {
                 while (!stop.get()) observed.add(pair(most.staffRead()));
                 return null;
             });
-            var running = executor.submit(() -> job().runIfDue(at(3)));
+            var running = executor.submit(() -> most.runIfDueRaw(at(3)));
             ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
-            for (int i = 0; i < 20; i++) {
+            // the hold must be released within socketTimeout=3: at most 10 read pairs and about 1.5 s of work inside it
+            // (the poller adds the volume of reads); the run row and the committed pair are checked after
+            long holdBudget = System.nanoTime() + Duration.ofMillis(1_500).toNanos();
+            for (int i = 0; i < 10 && (i < 3 || System.nanoTime() < holdBudget); i++) {
                 assertThat(pair(most.staffRead())).as("staff read %d during the run", i).isEqualTo(oldPair);
                 assertThat(MostSoldTestApi.ids(most.publicRead())).isEqualTo(MostSoldTestApi.ids(oldPublic));
             }
@@ -205,15 +205,17 @@ class MostSoldConcurrencyIT {
     @DisplayName("E2E-49-17c an Order delivered while the run waits is counted exactly once by the run after")
     void anOrderDeliveredDuringARunIsCountedOnce() throws Exception {
         String pd = most.plain();
-        var order = most.out(customer, item(pd, 4));
+        // placed inside the window and Out for delivery before the hold: only Deliver and Collect run inside it, so
+        // the Order is absent from the held run for one reason only (its INSERT ran before the Order was Delivered)
+        var order = most.outAt(customer, placed(3), item(pd, 4));
         most.resetDateBefore(at(4));
 
         try (var blocker = lock("SELECT version FROM catalog_version WHERE id = 1 FOR UPDATE");
              var executor = Executors.newSingleThreadExecutor()) {
-            var running = executor.submit(() -> job().runIfDue(at(4)));
+            var running = executor.submit(() -> most.runIfDueRaw(at(4)));
             ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
             most.deliver(order);
-            most.moveTo(order, placed(3), placed(3).plus(Duration.ofHours(1)));
+            most.moveDelivered(order, placed(3).plus(Duration.ofHours(1)));
             most.collect(order, placed(3).plus(Duration.ofHours(2)));
             blocker.release();
             assertThat(running.get(30, TimeUnit.SECONDS)).isTrue();
@@ -232,14 +234,20 @@ class MostSoldConcurrencyIT {
     void aDeactivationDuringTheHoldLeavesTheReads() throws Exception {
         String pe = most.plain();
         most.paid(customer, placed(4), item(pe, 2));
+        // six more Products of one unit each, so eleven are stored and rank 11 can back-fill the list
+        for (int i = 0; i < 6; i++) most.paid(customer, placed(5 + i), item(most.plain(), 1));
         most.runAt(at(6));
-        assertThat(MostSoldTestApi.ids(most.publicRead())).contains(pe);
+        assertThat(MostSoldTestApi.ids(most.publicRead())).hasSize(10).contains(pe);
+        var rankedBefore = new ArrayList<>(most.ranking().keySet());
+        assertThat(rankedBefore).as("eleven stored Products").hasSize(11);
+        String eleventh = rankedBefore.get(10);
+        assertThat(MostSoldTestApi.ids(most.publicRead())).as("rank 11 is not listed yet").doesNotContain(eleventh);
         most.resetDateBefore(at(7));
 
         // the deactivation also calls markChanged(), so it queues behind the held run and is sent asynchronously
         try (var blocker = lock("SELECT version FROM catalog_version WHERE id = 1 FOR UPDATE");
              var executor = Executors.newFixedThreadPool(2)) {
-            var running = executor.submit(() -> job().runIfDue(at(7)));
+            var running = executor.submit(() -> most.runIfDueRaw(at(7)));
             ConcurrentDiscountIT.awaitBlocked(api.database(), blocker.pid(), 1);
             var deactivating = executor.submit(() -> {
                 most.deactivate(pe);
@@ -253,8 +261,8 @@ class MostSoldConcurrencyIT {
         }
 
         assertThat(most.runRow()).isEqualTo(Run.of(at(7)));
-        assertThat(MostSoldTestApi.ids(most.publicRead())).doesNotContain(pe);
-        assertThat(MostSoldTestApi.productIds(most.staffItems())).doesNotContain(pe);
+        assertThat(MostSoldTestApi.ids(most.publicRead())).doesNotContain(pe).hasSize(10).contains(eleventh);
+        assertThat(MostSoldTestApi.productIds(most.staffItems())).doesNotContain(pe).hasSize(10).contains(eleventh);
         assertThat(most.stored(pe)).as("the row stays until the next run").isEqualTo(2);
         most.assertParity();
     }

@@ -8,7 +8,8 @@ import { settledGoto, userContext } from './dispatchSupport';
 import { dateOffset } from './discountSupport';
 import {
   closeDesk, awaitMostSoldRun, checkPublicBody, cleanupSales, expectParity, homeMostSold, mostSoldApi, mostSoldCopy,
-  mostSoldFailure as failure, mostSoldProducts, mostSoldRoutes, openDesk, outrank, placeUnits, reportsMostSold, soldOnDay, soldPaid,
+  mostSoldFailure as failure, mostSoldProducts, mostSoldRoutes, openDesk, outrank, placeInsideWindow, placeUnits, reportsMostSold,
+  soldOnDay, soldPaid,
   storedMostSoldIds, stubMostSold, type Sale,
 } from './mostSoldSupport';
 import { accountSender, approvedRefund, dhakaDay, recordedRefund, syntheticRefundReference } from './refundSupport';
@@ -17,7 +18,7 @@ import { openStorefront, serverHtml, storefront } from './storefrontSupport';
 import { registerThroughApi } from './support';
 import { apiUrl, frontendUrl } from './testApi';
 import {
-  awaitReportSettled, collectedOn, dhakaInstant, failReads, figuresOf, openReports, reportApi, reportUi,
+  awaitReportSettled, collectedOn, dhakaInstant, displayFigures, failReads, figuresOf, openReports, reportApi, reportUi,
 } from './reportsSupport';
 
 /**
@@ -150,12 +151,21 @@ test('E2E-49-41 a refunded Order and a revised line count; unpaid, returned, can
         await revisedOrder(desk.staff, order, { 1: 50 });
         await collectedOn(desk.staff, order, desk.courier, when);
       });
+      // Y3, Y4 and Y5 are 99 units each and moved to the window (D−1) after their status is reached: the status or the
+      // missing payment is then the only reason they do not count, and a job that counted one would show 99 units
+      const yesterday = dateOffset(today.today, -1);
       await test.step('Y3 delivered unpaid, Y4 returned, Y5 cancelled, Y6 placed 31 days ago and paid now', async () => {
-        await deliveredOrder(desk.staff, await placeUnits(desk, y3, 20), desk.courier);
-        await returnedOrder(desk.staff, await placeUnits(desk, y4, 20), desk.courier);
-        await cancelledOrder(desk.staff, await placeUnits(desk, y5, 20));
+        const unpaid = await placeUnits(desk, y3, 99);
+        await deliveredOrder(desk.staff, unpaid, desk.courier);
+        placeInsideWindow(unpaid.trackingNumber, when.placed, yesterday);
+        const returned = await placeUnits(desk, y4, 99);
+        await returnedOrder(desk.staff, returned, desk.courier);
+        placeInsideWindow(returned.trackingNumber, when.placed, yesterday);
+        const cancelled = await placeUnits(desk, y5, 99);
+        await cancelledOrder(desk.staff, cancelled);
+        placeInsideWindow(cancelled.trackingNumber, when.placed, yesterday);
         const now = minutesAgo(2);
-        await collectedOn(desk.staff, await placeUnits(desk, y6, 20), desk.courier,
+        await collectedOn(desk.staff, await placeUnits(desk, y6, 99), desk.courier,
           { placed: dhakaInstant(dateOffset(today.today, -31), '10:00'), delivered: now, collected: now });
       });
       await test.step('Y7: placed yesterday, delivered and collected now', async () => {
@@ -230,7 +240,14 @@ test('E2E-49-44 Moderator and Admin read the card, other roles are turned away, 
         await openReports(moderator.page);
         await awaitReportSettled(moderator.page);
         await expect(ui.totals).toBeVisible();
-        expect(figuresOf(body).ordersPlaced).toBeGreaterThanOrEqual(0);
+        const shown = displayFigures(figuresOf(body));
+        await expect(ui.tiles.orders.value).toHaveText(shown.orders);
+        await expect(ui.tiles.original.value).toHaveText(shown.original);
+        await expect(ui.tiles.collected.value).toHaveText(shown.collected);
+        await expect(ui.tiles.refunded.value).toHaveText(shown.refunded);
+        await expect(ui.tiles.net.value).toHaveText(shown.net);
+        expect(await reportApi(mSession).read({ period: 'TODAY' }), 'the read did not move while the page was open')
+          .toMatchObject(figuresOf(body));
       });
 
       const customer = await registerThroughApi(api);
@@ -259,8 +276,10 @@ test('E2E-49-44 Moderator and Admin read the card, other roles are turned away, 
       await test.step('the anonymous homepage carries no units, ids or customer data, and no staff or authorized request', async () => {
         const html = await serverHtml(browser, '/');
         expect(html.mostSoldCardNames).toContain(x1.name);
+        // the shared card already renders `<span class="unit">` (the Sale Unit), so the raw HTML is checked for the JSON
+        // key (also as it appears escaped inside a script payload) and the rendered text below for the word
         const row = html.html.slice(html.html.indexOf('id="most-sold"'));
-        expect(row, 'no unit counts in the row').not.toMatch(/\bunits?\b/i);
+        expect(row, 'no units key in the row or its script payload').not.toMatch(/\\*"units\\*"/);
         for (const secret of [desk.customer.username, desk.customer.email, desk.tracked[0]]) {
           if (secret !== '') expect(html.html, 'no customer or Order data in the page').not.toContain(secret);
         }
@@ -270,6 +289,9 @@ test('E2E-49-44 Moderator and Admin read the card, other roles are turned away, 
         const watch = watchRequests(page);
         await openStorefront(page, '/');
         await expect(homeMostSold(page).heading).toBeVisible();
+        const renderedRow = await homeMostSold(page).section.innerText();
+        expect(renderedRow, 'the rendered row names the Products').toContain(x1.name);
+        expect(renderedRow, 'the rendered row shows no unit counts').not.toMatch(/\bunits?\b/i);
         const seen = await watch.settled();
         expect(seen.filter((entry) => entry.url.pathname.startsWith('/api/staff')), 'no staff request').toEqual([]);
         expect(seen.filter((entry) => entry.authorized), 'no request carried an Authorization header').toEqual([]);
