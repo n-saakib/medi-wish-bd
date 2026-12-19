@@ -162,7 +162,7 @@ class MostSoldSecurityIT {
         for (var actor : List.of(moderator, admin)) {
             var good = stack.reports().statements(() -> most.staffResponse(actor, ""));
             assertThat(good.response().statusCode()).isEqualTo(200);
-            for (String query : List.of("?", "?x=1", "?period=TODAY", "?limit=1", "?x=1&x=2", "?debug", "?cv=",
+            for (String query : List.of("?x=1", "?period=TODAY", "?limit=1", "?x=1&x=2", "?debug", "?cv=",
                     "?q=" + "A".repeat(10 * 1024))) {
                 var counted = stack.reports().statements(() -> most.staffResponse(actor, query));
                 assertError(counted.response(), 400, "INVALID_REQUEST");
@@ -171,6 +171,10 @@ class MostSoldSecurityIT {
                 assertThat(counted.response().body()).doesNotContain(product).doesNotContain("units");
                 assertThat(most.staffResponse(actor, "").statusCode()).as("the next read").isEqualTo(200);
             }
+            var bare = most.staffBareQuery(actor);
+            assertThat(bare.status()).as("a bare ? is refused").isEqualTo(400);
+            assertThat(bare.body()).contains("INVALID_REQUEST").doesNotContain(product).doesNotContain("units");
+            assertThat(most.staffResponse(actor, "").statusCode()).as("the next read").isEqualTo(200);
         }
     }
 

@@ -1,6 +1,6 @@
 # Ticket 49 frontend tests
 
-Show the Most Sold ranking: the homepage `section#most-sold` (public `GET /api/most-sold-products`) and the staff card on `/staff/reports` (`GET /api/staff/most-sold`). Worktree `worktrees\ticket-49-most-sold`, branch `ticket-49-most-sold`. **Status: the tests were written test-first on 2026-12-19; the production modules do not exist yet. The Vitest helper checks (`mostSoldSupport.test.ts`, `testApi.test.ts`, `catalogCacheSupport.test.ts`) pass; the other new unit files fail on missing modules, and Playwright and the integration project have not been run.** All changes are uncommitted.
+Show the Most Sold ranking: the homepage `section#most-sold` (public `GET /api/most-sold-products`) and the staff card on `/staff/reports` (`GET /api/staff/most-sold`). Worktree `worktrees\ticket-49-most-sold`, branch `ticket-49-most-sold`. **Status: the tests were written test-first on 2026-12-19 and the frontend production modules were added the same day (see the record below). Playwright and the integration project have not been run.** All changes are uncommitted.
 
 **Authority.** Case content, ids, tags and commands are owned by the ticket's `49-e2e-test-plan.md`; behavior, copy and names by `49-implementation-plan.md` (both in `.scratch/launch-reconciliation/ticket-drafts/`, folder of Ticket 49). The backend tests are documented under the backend docs.
 
@@ -22,7 +22,7 @@ Show the Most Sold ranking: the homepage `section#most-sold` (public `GET /api/m
 
 Existing specs changed for the new row: [`homeOffersPages`](tests/browser/homeOffersPages.spec.ts.md) (E2E-18-06 and the offer card lists), [`homeOffersA11y`](tests/browser/homeOffersA11y.spec.ts.md) (E2E-18-17), [`catalogCacheRegression`](tests/browser/catalogCacheRegression.spec.ts.md), [`catalogCacheApi`](tests/browser/catalogCacheApi.spec.ts.md) and [`catalogCachePages`](tests/browser/catalogCachePages.spec.ts.md) (five cached reads), [`reportsSupport`](tests/browser/reportsSupport.ts.md) (the Reports page's "absent" list), [`storefrontSupport`](tests/browser/storefrontSupport.ts.md) and [`testApi`](tests/browser/testApi.ts.md).
 
-## Assumed production interface
+## Production interface (as built; the tests' assumptions held)
 
 `src/lib/storefront.ts` exports `projectPublicMostSoldProducts(value)` (0, 1 or 10 cards, 12 accepted and 13 refused, extra card keys dropped), the client gains `mostSoldProducts()`, and the cached-read guard has a fifth path `/api/most-sold-products`. `src/storefront/loaders.ts` exports `mostSoldProductsOrNull()`. `src/lib/mostSold.ts` exports `loadStaffMostSold(session)` and `projectStaffMostSold(value)` (refuses more than 12 items, non-positive or non-integer units, increasing units, a partial null set, `windowEnd` before `windowStart` and a window that is not exactly 30 inclusive days). `src/storefront/HomeMostSold.tsx` is an async server component that renders nothing when the ranking is empty or failed. `ProductCard` takes an optional `rank?: number`. `src/reports/MostSoldCard.tsx` uses `useSession()`. `messages/en.json` gains `staffReports.mostSold.*` and `storefront.mostSold`, `mostSoldWindow` and `rankLabel`. The card copy the plan gives is used as written; the loading text "Loading Most Sold…" (not a `role="status"`), the failure text "Couldn't load Most Sold." and the button "Retry" are assumptions. These names are the tests' assumptions where the plan does not pin them.
 
@@ -57,5 +57,6 @@ npx playwright test --grep "E2E-49-47"
 
 - `npx vitest run --project unit tests/mostSoldSupport.test.ts tests/testApi.test.ts tests/catalogCacheSupport.test.ts`: 3 files, 144 tests passed.
 - `npx playwright test --list tests/browser/mostSold`: 42 tests in 6 files (both projects) parse; the edited catalog and storefront specs list too.
-- `npx tsc --noEmit`: errors only for production code that does not exist yet (`src/lib/mostSold`, `HomeMostSold`, `MostSoldCard`, `mostSoldProductsOrNull`, `projectPublicMostSoldProducts`, the client's `mostSoldProducts`, the `rank` prop and the new message keys).
-- Not run: the other new unit files (they fail until the modules exist), the integration project and every Playwright case.
+- After the production code (2026-12-19, uncommitted on `d32eff15`): `npx vitest run --project unit` on `mostSold`, `mostSoldContract`, `storefront`, `catalogVersion`, `HomeMostSold`, `MostSoldCard`, `ReportsView`, `StorefrontComponents`, `mostSoldSupport`, `testApi`, `catalogCacheSupport`: 11 files passed. `npx tsc --noEmit` and `npm run lint` are clean. The full unit project has 8 files of older browser-support helper tests failing only because `TEST_DB_HOST`/`TEST_DB_PORT` are not set (environment block, not Ticket 49).
+- Test correction: `mostSoldContract.test.ts` gained `vi.mock('server-only', () => ({}))`, as the other tests that import `storefront.ts` have, so it can load.
+- Not run: the integration project and every Playwright case (they need the backend).

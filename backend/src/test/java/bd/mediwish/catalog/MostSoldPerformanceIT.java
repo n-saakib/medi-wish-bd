@@ -141,7 +141,7 @@ class MostSoldPerformanceIT {
         System.out.printf("Ticket 49 E2E-49-20 reads with 1 listed Product: staff %d, public %d statements%n",
                 staffOne, publicOne);
         assertThat(staffOne).as("authentication plus RUN and TOP").isEqualTo(authentication + STAFF_READ_STATEMENTS);
-        assertThat(publicOne).as("a non-zero positive control; pin after the first green run").isPositive();
+        assertThat(publicOne).as("TOP, findAllById, main images and prices (measured 2026-12-19)").isEqualTo(5);
 
         for (int i = 0; i < 9; i++) {
             most.paid(customer, placed(3 + i), item(most.plain(), 1 + i));

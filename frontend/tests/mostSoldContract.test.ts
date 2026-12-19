@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/lib/api';
 import { loadStaffMostSold, projectStaffMostSold } from '../src/lib/mostSold';
 import { projectPublicMostSoldProducts } from '../src/lib/storefront';
 import { apiRoutes } from './fakeApi';
 import contract from './fixtures/mostSoldContract.json';
+
+vi.mock('server-only', () => ({}));
 
 // Ticket 49 U-F1 contract examples (impl C1 to C4): the fixture's bodies are accepted unchanged by the planned production
 // projections, keep their key orders and agree element by element (parity). The fixture is read only by the frontend tests,

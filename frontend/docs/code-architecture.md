@@ -231,7 +231,7 @@ flowchart TD
 ```
 
 `layout.tsx`, the route-group layouts, the page files, `request.ts` and message
-loading run on the server side of the Next.js boundary, with store routes rendered at request time through `connection()` (their HTML is never cached; since Ticket 20 the four public catalog reads behind them are, see [Ticket 20 catalog data cache](#ticket-20-catalog-data-cache)); auth and staff entry shells are statically generated, and UUID detail routes remain dynamic. `AuthHeader` and `Logo` have no client directive and
+loading run on the server side of the Next.js boundary, with store routes rendered at request time through `connection()` (their HTML is never cached; since Ticket 20 the public catalog reads behind them (five with Ticket 49) are, see [Ticket 20 catalog data cache](#ticket-20-catalog-data-cache)); auth and staff entry shells are statically generated, and UUID detail routes remain dynamic. `AuthHeader` and `Logo` have no client directive and
 render on the server inside the auth layout. `SessionProvider`, the forms,
 `SignOutNotice`, `AccountSummary`, `SiteHeader`,
 `StaffHome`, `StaffHeader`, `ProductList`, `ProductEditor`, `CategoryManager` and `Alert` are client components
@@ -321,7 +321,7 @@ calls the API.
 `src/lib/session.ts` is the only browser holder of access credentials. It
 keeps the access JWT in module memory, never in storage, URLs or logs, and
 reaches the API through `src/lib/api.ts`, which gives every request
-`no-store` (only the storefront's four cached catalog reads opt out, Ticket 20),
+`no-store` (only the storefront's five cached catalog reads opt out, Ticket 20; Ticket 49 added the fifth),
 `redirect: 'error'`, a 10-second operation timeout and a bounded
 `ApiError` (code and status only). Sign-in, refresh and logout hold one
 same-origin exclusive Web Lock from the CSRF bootstrap until the response is
@@ -418,7 +418,7 @@ One in-flight marker excludes competing profile commands. The provider publishes
   WARN `catalog version unavailable; serving uncached` (a constant, one per
   available-to-unavailable transition, never per request); a new log line must
   likewise carry no URL, query, cache key, id, search text, token or error detail.
-- Only the four public catalog reads may use Next's shared data cache, and only
+- Only the five public catalog reads (Ticket 49 added Most Sold) may use Next's shared data cache, and only
   through `createStorefrontClient({ cacheKey })`; never cache an authenticated,
   account, staff, search, price or version call.
 
@@ -468,11 +468,11 @@ Nothing is in the URL (accepted decision S1): the text is a medicine search, so 
 
 Store pages stay dynamic (`connection()`, `private, no-cache, no-store` HTML); only their **data** is cached, in Next's server data cache with the previous caching model (`fetch(url, { next: { revalidate: 600 } })`; no Cache Components, `'use cache'`, `unstable_cache`, tags, route handlers or CDN headers).
 
-Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.md) (React `cache()`, one uncached `GET /api/catalog/version` per document request, 2 s timeout) → `createStorefrontClient({ cacheKey })` → the four reads with `?cv={generation}.{version}.{businessDate}`. Every committed catalog command increments the version in its own transaction and the Dhaka business date is in the key, so an edit, deactivation, Discount, image or Category change is visible on the next page request and a Discount starting at midnight on the first request after it. Each link prefetch of a Product page runs `generateMetadata` and so adds one version read and one cached data read (accepted, U7).
+Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.md) (React `cache()`, one uncached `GET /api/catalog/version` per document request, 2 s timeout) → `createStorefrontClient({ cacheKey })` → the five reads with `?cv={generation}.{version}.{businessDate}`. Every committed catalog command increments the version in its own transaction and the Dhaka business date is in the key, so an edit, deactivation, Discount, image or Category change is visible on the next page request and a Discount starting at midnight on the first request after it. Each link prefetch of a Product page runs `generateMetadata` and so adds one version read and one cached data read (accepted, U7).
 
 | Class | Calls | Cached |
 | --- | --- | --- |
-| Public catalog data | `GET /api/categories`, `/api/categories/{id}/products?page=`, `/api/products/{id}`, `/api/discounted-products` | Next server data cache, memory only, versioned key, 600 s backstop |
+| Public catalog data | `GET /api/categories`, `/api/categories/{id}/products?page=`, `/api/products/{id}`, `/api/discounted-products`, `/api/most-sold-products` (Ticket 49) | Next server data cache, memory only, versioned key, 600 s backstop |
 | Public, always fresh | `GET /api/catalog/version`, `POST /api/products/search`, `GET /api/products/{id}/price`, `POST /api/cart/quote` (Ticket 23, sent from the browser), `GET /api/checkout/delivery-fee` (Ticket 25, sent from the browser) | No (`no-store`) |
 | Public image | `/api/public/product-images/*` | Existing `public, max-age=60` and the image optimizer (unchanged) |
 | Private | `/api/auth/*`, `/api/user/*`, `/api/staff/*`, `/api/admin/*`, `/api/checkout/guest-binding` and `/api/checkout/guest-orders` (Ticket 25, CSRF and the binding cookie); `/api/user/me/orders*` (Ticket 33, read in the browser); `/api/guest-orders/*` (Ticket 30, CSRF and the access cookie) | No (`no-store`) |
@@ -482,7 +482,7 @@ Flow: a store loader → [`loadCatalogKey()`](src/storefront/catalogVersion.ts.m
 
 **Memory only (U5).** `next.config.ts` sets `experimental.isrFlushToDisk: false`, an experimental flag that is undocumented in Next 16.3.6 (only `config-schema.js` accepts it). Entries live in the per-process LRU (`cacheMaxMemorySize`, default 50 MB, counted as JSON with a base64 body) and a restart empties it. Old-version entries leave only when the LRU is full, so resident memory grows toward the 50 MB limit and stays there by design; that is not a leak. An entry larger than the limit is skipped with a Next warning. Each instance has its own cache (more misses, never stale).
 
-**Exact init and guard.** Next's fetch-cache key covers URL, method, every header except trace headers, `mode`, `redirect`, `credentials` and `cache`, so the cached init is fixed (`Accept` only, `redirect: 'error'`, `credentials: 'omit'`, no `cache`) and `no-store` is never combined with `revalidate` (Next would ignore both). Next would cache a fetch carrying `Authorization` or `Cookie`, so `assertPublicCatalogRead` throws in every environment unless the read is anonymous and one of the four paths (E7). A cached 200 replays its stored headers, including an old `X-Request-ID`; nothing may rely on it.
+**Exact init and guard.** Next's fetch-cache key covers URL, method, every header except trace headers, `mode`, `redirect`, `credentials` and `cache`, so the cached init is fixed (`Accept` only, `redirect: 'error'`, `credentials: 'omit'`, no `cache`) and `no-store` is never combined with `revalidate` (Next would ignore both). Next would cache a fetch carrying `Authorization` or `Cookie`, so `assertPublicCatalogRead` throws in every environment unless the read is anonymous and one of the five paths (E7). A cached 200 replays its stored headers, including an old `X-Request-ID`; nothing may rely on it.
 
 **Failure semantics.**
 - Next stores only status 200, so a 404 (e.g. a deactivated Product) or 5xx is never reused.
@@ -579,3 +579,7 @@ A Customer requests closure from `/account/closure` ([route](src/app/(store)/acc
 ## Ticket 48 work-queue dashboard area
 
 `/staff` → **Dashboard** (first link, Admin and Moderator) → `/staff/dashboard`. The `src/dashboard/` feature holds [`DashboardView`](src/dashboard/DashboardView.tsx.md), which reads `GET /api/staff/work-queues` through [`workQueues.ts`](src/lib/workQueues.ts.md): ten current queue counts with ages, a Waiting time table and a Delivery load disclosure, read again every 30 s while visible and never while hidden. Tiles and Waiting time rows link to `/staff/orders?tab=…`, which [`StaffOrderList`](src/staffOrders/StaffOrderList.tsx.md) reads once as its first tab.
+
+## Ticket 49 Most Sold
+
+Two reads of one nightly ranking (the backend job recalculates it at 03:00 Asia/Dhaka and bumps the catalog version). **Homepage:** `/` renders [`HomeMostSold`](src/storefront/HomeMostSold.tsx.md) after `HomeOffers`; it is a server component that calls `mostSoldProductsOrNull()` (the fifth cached public read, `GET /api/most-sold-products`, up to ten cards in rank order) and renders `section#most-sold` with the shared `ProductCard` plus a `rank` badge, or nothing when the ranking is empty or the read fails, so Categories and Offers stay and no substitute row appears. **Staff:** `/staff/reports` renders [`MostSoldCard`](src/reports/MostSoldCard.tsx.md) inside `ReportsView`; it reads `GET /api/staff/most-sold` through [`mostSold.ts`](src/lib/mostSold.ts.md) once when the page opens and by its own Retry, outside the 240 s Reports refresh and the 30 s dashboard read. Its alerts are in the card and take no focus. Both reads show the same Products in the same order; only the staff body carries units and the freshness line.

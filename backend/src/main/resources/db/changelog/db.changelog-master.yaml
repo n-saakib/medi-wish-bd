@@ -1496,3 +1496,29 @@ databaseChangeLog:
               ALTER TABLE users ADD COLUMN closure_requested_at TIMESTAMPTZ;
               ALTER TABLE users ADD CONSTRAINT ck_users_closure_requested
                 CHECK (closure_requested_at IS NULL OR account_state <> 'ACTIVE');
+  - changeSet:
+      id: 049-most-sold
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              CREATE TABLE most_sold_runs (
+                id SMALLINT PRIMARY KEY,
+                business_date DATE,
+                window_start TIMESTAMPTZ,
+                window_end TIMESTAMPTZ,
+                computed_at TIMESTAMPTZ,
+                CONSTRAINT ck_most_sold_runs_singleton CHECK (id = 1),
+                CONSTRAINT ck_most_sold_runs_complete CHECK (
+                  (business_date IS NULL AND window_start IS NULL AND window_end IS NULL AND computed_at IS NULL)
+                  OR (business_date IS NOT NULL AND window_start IS NOT NULL AND window_end IS NOT NULL
+                    AND computed_at IS NOT NULL)),
+                CONSTRAINT ck_most_sold_runs_window CHECK (window_start < window_end)
+              );
+              INSERT INTO most_sold_runs (id) VALUES (1);
+              CREATE TABLE most_sold_products (
+                product_id UUID PRIMARY KEY,
+                units BIGINT NOT NULL,
+                CONSTRAINT ck_most_sold_products_units CHECK (units > 0)
+              );

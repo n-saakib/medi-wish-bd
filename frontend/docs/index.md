@@ -505,7 +505,7 @@ The export gains five `derived.*` price and Discount columns that the import ign
 
 ## Ticket 20 catalog data cache implementation
 
-The four public catalog reads (categories, category pages, Product details, homepage offers) are kept in Next's in-memory server data cache under a key carrying the catalog version and Dhaka business date, read once per document request from `GET /api/catalog/version`; a failed version read renders uncached with one WARN per transition. Store HTML stays dynamic; search, price, version and every private call stay `no-store`. No UI or message change. See [architecture](code-architecture.md#ticket-20-catalog-data-cache).
+The public catalog reads (categories, category pages, Product details, homepage offers and, since Ticket 49, Most Sold) are kept in Next's in-memory server data cache under a key carrying the catalog version and Dhaka business date, read once per document request from `GET /api/catalog/version`; a failed version read renders uncached with one WARN per transition. Store HTML stays dynamic; search, price, version and every private call stay `no-store`. No UI or message change. See [architecture](code-architecture.md#ticket-20-catalog-data-cache).
 
 | Source | Documentation |
 | --- | --- |
@@ -1390,12 +1390,16 @@ Frontend implementation (Ticket 48):
 | `src/app/globals.css`, `messages/en.json` | [styles](src/app/globals.css.md), [`staffDashboard` strings](messages/en.json.md) |
 
 
-## Ticket 49 Most Sold tests
+## Ticket 49 Most Sold
 
-Test-first cases for the homepage `section#most-sold` and the staff Most Sold card on `/staff/reports` (the nightly ranking, `GET /api/most-sold-products` and `GET /api/staff/most-sold`): [ticket-49-e2e.md](ticket-49-e2e.md). Written test-first on 2026-12-19; the production code does not exist yet.
+The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports` (the nightly ranking, `GET /api/most-sold-products` and `GET /api/staff/most-sold`), with their tests ([ticket-49-e2e.md](ticket-49-e2e.md)). Tests were written first on 2026-12-19; the production code followed the same day.
 
 | Project file | Documentation |
 | --- | --- |
+| `src/storefront/HomeMostSold.tsx` | [Home Most Sold](src/storefront/HomeMostSold.tsx.md) — ranked section, nothing when empty or failed |
+| `src/reports/MostSoldCard.tsx` | [Most Sold card](src/reports/MostSoldCard.tsx.md) — staff table, states, Retry, no focus |
+| `src/lib/mostSold.ts` | [Staff Most Sold client](src/lib/mostSold.ts.md) — strict projection, one GET |
+| `src/lib/storefront.ts`, `src/storefront/loaders.ts`, `src/storefront/ProductCard.tsx`, `src/app/(store)/page.tsx`, `src/reports/ReportsView.tsx`, `src/app/globals.css`, `messages/en.json` | Ticket 49 sections of [storefront.ts](src/lib/storefront.ts.md), [loaders.ts](src/storefront/loaders.ts.md), [ProductCard](src/storefront/ProductCard.tsx.md), [page](src/app/(store)/page.tsx.md), [ReportsView](src/reports/ReportsView.tsx.md), [styles](src/app/globals.css.md), [messages](messages/en.json.md) |
 | `docs/ticket-49-e2e.md` | [ticket-49-e2e.md](ticket-49-e2e.md) — cases, assumed interface, isolation rules and commands |
 | `tests/mostSold.test.ts` | [tests/mostSold.test.ts](tests/mostSold.test.ts.md) — U-F2 staff client |
 | `tests/mostSoldContract.test.ts` | [tests/mostSoldContract.test.ts](tests/mostSoldContract.test.ts.md) — contract example checks |

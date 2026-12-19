@@ -4,7 +4,11 @@ import bd.mediwish.order.MostSoldJob;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 
+import java.io.IOException;
+import java.net.Socket;
+import java.net.URI;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -293,6 +297,27 @@ final class MostSoldTestApi {
 
     HttpResponse<String> staffResponse(CatalogTestApi.Actor actor, String query) throws Exception {
         return api.send("GET", STAFF_ROUTE + query, actor, null);
+    }
+
+    /** A status and a body written and read on a socket. */
+    record Bare(int status, String body) {}
+
+    /**
+     * {@code GET} of the staff route with a bare trailing {@code ?}, written to the socket exactly so, because the HTTP
+     * client would drop the {@code ?} and send the plain route.
+     */
+    Bare staffBareQuery(CatalogTestApi.Actor actor) throws IOException {
+        URI base = api.application().uri("/");
+        try (var socket = new Socket(base.getHost(), base.getPort())) {
+            socket.setSoTimeout(10_000);
+            String request = "GET " + STAFF_ROUTE + "? HTTP/1.1\r\nHost: " + base.getHost() + ":" + base.getPort()
+                    + "\r\nConnection: close\r\nAuthorization: Bearer " + actor.token() + "\r\n\r\n";
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            String text = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            int split = text.indexOf("\r\n\r\n");
+            return new Bare(Integer.parseInt(text.split(" ", 3)[1]), split < 0 ? "" : text.substring(split + 4));
+        }
     }
 
     HttpResponse<String> publicResponse(CatalogTestApi.Actor actor, String query) throws Exception {

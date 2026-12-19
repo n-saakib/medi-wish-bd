@@ -22,6 +22,9 @@
     "categories": "Categories",
     "seeAll": "See all",
     "offers": "Offers",
+    "mostSold": "Most Sold",
+    "mostSoldWindow": "Last 30 days",
+    "rankLabel": "Rank",
     "allCategories": "All categories",
     "categoryNav": "Categories",
     "home": "Home",
@@ -179,6 +182,22 @@
       "net": "Net collections",
       "netHint": "not profit",
       "negativeHint": "Refunds exceeded collections in this period (not a loss figure)."
+    },
+    "mostSold": {
+      "title": "Most Sold",
+      "subtitle": "rolling 30 days · nightly · delivered, paid, kept",
+      "loading": "Loading Most Sold…",
+      "freshness": "Calculated {calculatedAt} · orders placed {from} – {to} · Asia/Dhaka",
+      "neverCalculated": "Not calculated yet. Most Sold is calculated nightly.",
+      "empty": "No paid, delivered sales in this period.",
+      "loadFailed": "Couldn't load Most Sold.",
+      "retry": "Retry",
+      "columns": {
+        "rank": "#",
+        "product": "Product",
+        "saleUnit": "Sale unit",
+        "units": "Units"
+      }
     }
   },
   "staffDashboard": {

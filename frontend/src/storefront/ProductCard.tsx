@@ -9,12 +9,14 @@ import { PriceBlock } from './PriceBlock';
 
 const publicImageApiUrl = process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://127.0.0.1:8080';
 
-export function ProductCard({ product }: { product: PublicCard }) {
+/** A Product card; `rank` (Most Sold) adds a "#n" badge that a screen reader hears as "Rank #n". */
+export function ProductCard({ product, rank }: { product: PublicCard; rank?: number }) {
   const t = useTranslations('storefront');
   const tImages = useTranslations('productImages');
   const safeImage = product.image && productImageSrc(product.image.url, publicImageApiUrl) ? product.image : null;
   return (
     <article className="product-card">
+      {rank !== undefined && <span className="rank"><span className="sr-only">{t('rankLabel')} </span>#{rank}</span>}
       {product.price.discount && (
         <span className="badge-sale">
           {product.price.discount.kind === 'PERCENTAGE'

@@ -33,8 +33,9 @@ class PublicCatalogServiceTest {
     private final ProductImageRepository images = mock(ProductImageRepository.class);
     private final CurrentPrices prices = mock(CurrentPrices.class);
     private final DiscountCalendar calendar = mock(DiscountCalendar.class);
+    private final MostSoldRanking mostSold = mock(MostSoldRanking.class);
     private final PublicCatalogService service = new PublicCatalogService(categories, products, images, prices,
-            calendar);
+            calendar, mostSold);
 
     @Test
     void categoriesPreservesRepositoryOrderAndMapsOnlyPublicFields() {

@@ -113,7 +113,8 @@ class SecurityConfiguration {
             route(HttpMethod.GET, "/api/categories"),
             route(HttpMethod.GET, "/api/categories/*/products"),
             route(HttpMethod.GET, "/api/products/*"),
-            route(HttpMethod.GET, "/api/discounted-products"));
+            route(HttpMethod.GET, "/api/discounted-products"),
+            route(HttpMethod.GET, "/api/most-sold-products"));
     /** Anonymous catalog version read: always fresh, kept apart from the cacheable catalog reads above. */
     static final RequestMatcher PUBLIC_CATALOG_VERSION = route(HttpMethod.GET, "/api/catalog/version");
     /** Anonymous Product search: the query travels only in the JSON body; no session or Bearer token is read. */
@@ -200,6 +201,8 @@ class SecurityConfiguration {
     static final RequestMatcher STAFF_REPORT_READS = route(HttpMethod.GET, "/api/staff/reports/summary");
     /** Ticket 48: current work queues (Admin and Moderator), a Bearer read that takes no parameters. */
     static final RequestMatcher STAFF_WORK_QUEUE_READS = route(HttpMethod.GET, "/api/staff/work-queues");
+    /** Ticket 49: the stored Most Sold ranking (Admin and Moderator), a Bearer read that takes no parameters. */
+    static final RequestMatcher STAFF_MOST_SOLD_READS = route(HttpMethod.GET, "/api/staff/most-sold");
     /** Ticket 40: the caller's own assigned Orders (DeliveryPerson and higher, TEST-32). */
     static final RequestMatcher DELIVERY_ORDER_READS = route(HttpMethod.GET, "/api/delivery/orders");
     /** Ticket 40: the assignee's pickup; a Bearer-only JSON command. */
@@ -251,7 +254,7 @@ class SecurityConfiguration {
             DELIVERY_ORDER_READS, DELIVERY_ORDER_PICKUP, DELIVERY_ORDER_OUTCOMES, STAFF_ORDER_CUSTOMER_MESSAGES,
             STAFF_ORDER_MESSAGE_FOLLOW_UP, USER_ORDER_CANCEL, STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE,
             USER_ORDER_REFUND, STAFF_ORDER_REFUND, STAFF_ORDER_CANCELLATION_REQUEST, STAFF_ORDER_CANCELLATION_NOTE,
-            STAFF_REPORT_READS, STAFF_WORK_QUEUE_READS);
+            STAFF_REPORT_READS, STAFF_WORK_QUEUE_READS, STAFF_MOST_SOLD_READS);
     /**
      * Registration, sign-in and account-recovery completion: public, exempt from CSRF (no session exists yet) and
      * body-limited.
@@ -363,7 +366,7 @@ class SecurityConfiguration {
                                 STAFF_ORDER_CANCEL, STAFF_ORDER_REVISE, STAFF_ORDER_REFUND,
                                 STAFF_ORDER_CANCELLATION_REQUEST, STAFF_ORDER_CANCELLATION_NOTE)
                         .hasRole("MODERATOR")
-                        .requestMatchers(STAFF_REPORT_READS, STAFF_WORK_QUEUE_READS).hasRole("MODERATOR")
+                        .requestMatchers(STAFF_REPORT_READS, STAFF_WORK_QUEUE_READS, STAFF_MOST_SOLD_READS).hasRole("MODERATOR")
                         // Ticket 52: Admin and Moderator read and follow up customer messages; no resend route exists.
                         .requestMatchers(STAFF_ORDER_CUSTOMER_MESSAGES, STAFF_ORDER_MESSAGE_FOLLOW_UP).hasRole("MODERATOR")
                         // Ticket 40: DeliveryPerson, and Moderator and Admin through the hierarchy (TEST-32); the

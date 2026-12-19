@@ -113,3 +113,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 48
 
 `.staff-home-links` joins the shared flex rule of `.catalog-heading, .catalog-pager, .catalog-home-links` and then start-aligns (`justify-content: flex-start`), so the staff home links keep their gap and wrapping without being spread across the row; `.catalog-home-links` is unchanged. `a.kpi` (a linked dashboard tile: inherited colour, no underline, brand border on hover, inset amber `:focus-visible` ring), `.dashboard-load` (the Delivery load `details`: 44 px `summary`, a rule under it when open), `.dashboard-note` (padding for a note or empty sentence inside a card) and `.table tbody th[scope="row"]` (a row header reads as a cell, not as an uppercase column heading). `.grid-5`, `.kpi`, `.kpi.is-alert` and `.freshness` already existed.
+
+## Ticket 49
+
+`.product-card .rank` (the Most Sold rank badge: top-right of the card, dark brand background, white bold small text) is ported from the design's `styles.css`, mirroring `.badge-sale` on the left. The Reports card reuses `.card`, `.card-head`, `.table-wrap`, `.table` (with its `.num` column), `.cart-error`, `.small` and `.muted`; the homepage section reuses `.section-title` and `.product-grid`.
