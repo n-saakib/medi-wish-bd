@@ -112,7 +112,7 @@ function ClosureRequest() {
       {view?.state === 'CLOSURE_REQUESTED' &&
         <Alert tone="warn" icon="clock" focusOnShow>
           {t('requested', { count: view.openItems })}
-          {view.openItems > 0 && <> <Link href="/account/orders">{t('viewOpen')}</Link></>}
+          {view.openItems > 0 && <> <Link className="closure-open-link" href="/account/orders">{t('viewOpen')}</Link></>}
         </Alert>}
       {view?.state === 'ACTIVE' && <>
         <ul className="stack-s closure-points">

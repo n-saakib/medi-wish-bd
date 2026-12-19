@@ -105,7 +105,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 
 ## Ticket 46
 
-`.closure-points` gives the closure page's bullet list its 18 px left padding (the design's inline style).
+`.closure-points` gives the closure page's bullet list its 18 px left padding (the design's inline style). `.closure-open-link` makes the closing warning's **View them** link an inline-flex, at least 44 px high target (as `.cart-prompt a`).
 ## Ticket 50
 
 `.grid-5` (five total tiles; three columns at 1200 px, two at 700 px), `.kpi .delta`, `.freshness` with its dot and `.is-stale`, ported from the design. The shared `.kpi .value` rule also has `overflow-wrap: anywhere` so a long amount wraps inside its tile, and at 480 px the five tiles have narrower padding and smaller figures so that an ordinary negative amount fits on one line. `.report-range` (added to the Custom form's `.catalog-filters` row, which keeps Show bottom-aligned) makes From and To compact as in the design; at 640 px and below each takes a full row, so they are equally wide and Show wraps below. Catalog filters are unchanged.

@@ -111,6 +111,7 @@ describe('AccountClosure form (U-F2)', () => {
     expect(alert.className).toBe('alert alert-warn');
     expect(document.activeElement).toBe(alert);
     expect(requiredElement(alert, 'a').getAttribute('href')).toBe('/account/orders');
+    expect(requiredElement(alert, 'a').className).toBe('closure-open-link');
     expect(view.querySelector('form')).toBeNull();
     expect(view.querySelector('ul')).toBeNull();
     expect(view.textContent).not.toContain(' Synthetic Pass ');
