@@ -34,10 +34,30 @@ The jar starts with the closure sweep off. Tests that need the worker (`@t47-swe
 
 ## Implementation state
 
-Test-first: the production code for Ticket 47 (backend completion, the `CLOSED` view, `closure.deletion`, `home.accountClosed`, the `accountClosed` sign-out notice) did not exist when these tests were written, so the production-dependent units are red by design.
+The feature is built (backend completion and sweep, the `CLOSED` view, `closure.deletion`, `home.accountClosed`, the `accountClosed` sign-out notice). The specs written test-first now run green against it (see Verification).
 
 ## Verification
 
-On 2026-12-19, base `8709145c` plus the uncommitted Ticket 47 test changes: `npx vitest run --project unit tests/testApi.test.ts` 123 passed; `tests/accountClosureSupport.test.ts` 40 passed and 2 red until `messages/en.json` has `closure.deletion` and `home.accountClosed`; `tests/accountClosure.test.ts`, `tests/AccountClosure.test.tsx`, `tests/SessionProvider.test.ts`, `tests/sessionRedirect.test.ts` and `tests/SignOutNotice.test.tsx` fail only on the Ticket 47 expectations; `tests/addresses.test.ts` and `tests/profile.test.ts` pass. `npx tsc --noEmit -p .` reports only the ten missing-production errors (`signOut({ notice })` and the `accountClosed` notice type).
+Results of 2026-12-19 at revision `1ff29e5a` (focused runs; cluster `127.0.0.1:55433`).
 
-**Not run:** every Playwright spec and N-47-01 (they cannot pass before the production code exists), `npm run verify`.
+| Check | Result |
+|---|---|
+| Playwright Chrome `@t47`, non-sweep (`--grep-invert "@t47-sweep"`) | 11 passed |
+| Playwright Chrome `@t47-sweep` (`MEDI_WISH_TEST_CLOSURE_SWEEP=PT1S`) | 4 passed, 1 skipped (E2E-47-30 demo) |
+| Playwright Chrome `@t46` | 16 passed, 1 skipped |
+| Affected suites (Chrome) | 388 passed, 4 skipped |
+| Playwright Edge `@t47` / sweep | 9 passed, 2 skipped / 3 passed, 2 skipped |
+| Frontend unit `npx vitest run --project unit` | 140 files, 4252 passed |
+| N-47-01 | 2 passed |
+| Backend unit | 2275 passed |
+| Backend ITs | green after 6 test fixes (commit `1ff29e5a`) |
+
+**Built-in browser walk-through** (packaged jar with `APP_CLOSURE_SWEEP_ENABLED=true`, interval `PT3S`; site and API on ports shifted by 47 (3162/18162); synthetic Customers, a Moderator, a DeliveryPerson and an Admin):
+
+- Customer with one open COD Order: `/account/closure` showed the new third bullet ("When they finish, we delete your profile, addresses and cart."); with the right password the page showed "Closing when 1 open item finishes." and **View them**. After staff delivered the Order and recorded the collection, the sweep completed the account within seconds (`CLOSED`, username `closed:<id>`); reloading `/account/closure` went to `/sign-in` with "Your session has expired.", and signing in with the old credentials showed the generic "Those details don't match an account."
+- Customer with nothing open: the form showed the "straight away" bullets; pressing **Close my account** with the keyboard (Tab to the button, Enter) signed out at once to `/` and focus landed on the `role="status"` notice "Your account is closed. We deleted your profile, addresses and cart." At 375 px: no horizontal overflow, the button is 44 px high and the field 46 px.
+- Staff: the retained Order is in the Moderator's **All** list and opens in the detail view (Delivered, COD collected, items, totals, delivery person) with no Customer username or profile field; the Admin's `/admin/users/<closed id>` shows "This user could not be found." (`GET /api/admin/users/<id>` answered `404`).
+- Network and logs: no password, token or mobile in any URL; the API log (210 lines) has no walk-through username, mobile or email and no `closure.sweep.failed` line. Console errors were only the expected `401`s (the closed Customer's old session; B's first closure `POST` after the 10-second access token expired, then refresh and `200`) and the Admin `404`.
+- No defect found.
+
+**Not run:** the T8-only story-close suites, E2E-47-30 (demo; needs `MEDI_WISH_DEMO_DIR`), and the full cumulative suites (focused suites only, per the owner's loop rule).
