@@ -2,7 +2,7 @@
 
 Request account closure while finishing existing transactions. Worktree `worktrees\ticket-46-closure-request`.
 
-**Authority.** Case content, ids, tags and commands are owned by the ticket's `46-e2e-test-plan.md`; the behavior contract (routes, payloads, error order, copy, UI) by `46-implementation-plan.md` (both in `.scratch/launch-reconciliation/ticket-drafts/46 - Request Account Closure while finishing existing transactions/`, git-ignored). This page records what the files implement, the assumptions made where the plans are silent and the verification state. No results are recorded yet.
+**Authority.** Case content, ids, tags and commands are owned by the ticket's `46-e2e-test-plan.md`; the behavior contract (routes, payloads, error order, copy, UI) by `46-implementation-plan.md` (both in `.scratch/launch-reconciliation/ticket-drafts/46 - Request Account Closure while finishing existing transactions/`, git-ignored). This page records what the files implement, the assumptions made where the plans are silent and the verification results (implemented feature, 2026-12-19).
 
 ## Cases and specs
 
@@ -30,11 +30,9 @@ Helpers: [`accountClosureSupport.ts`](tests/browser/accountClosureSupport.ts.md)
 - E2E-46-12(b) follows B-UI2: after the lost answer the form stays, the field shows `errors.genericError`, the password is kept and the button is enabled, so the Customer can press again, and (d) assumes the first read of `/account/closure` is the only closure `GET` before **Try again**.
 - Single worker: the fingerprints include global table counts, so cases assume no other test writes those tables meanwhile.
 
-## Expected red before the feature lands
+## Implementation state
 
-- Every browser spec fails at its first positive control: `/account` has no **Close account** link and `/account/closure` does not exist.
-- N-46-01 half 1 fails until `GET /api/user/me/closure` answers `401`; half 2 fails at the closure request.
-- `accountClosureSupport.test.ts`: "finds every messages/en.json key" fails with the missing Ticket 46 keys (`account.closeAccount` and `closure.*`) until they exist. All other cases in that file pass.
+The feature is built: `/account` has the **Close account** link, `/account/closure` shows the closure form and the closing warning, and the profile, address book, cart and checkout are read-only for a closing account (`409 ACCOUNT_CLOSING` surfaces as a message). The specs above ran green against it (see Verification); the former test-first red state no longer applies.
 
 ## Commands
 
@@ -42,11 +40,25 @@ From `frontend/`: `npx tsc --noEmit -p .`, `npx eslint tests`, `TEST_DB_HOST=127
 
 ## Verification
 
-Written test-first on 2026-12-16 (worktree on `69e4aebe` plus uncommitted changes).
+Results of 2026-12-19 at revision `1b4f6c41` (`e20ff05d` changed only a test). Cluster `127.0.0.1:55433`, ports 18115/3115.
 
 | Check | Result |
 |---|---|
-| `npx tsc --noEmit -p .` | clean |
-| `npx eslint tests` | clean |
-| `npx vitest run --project unit tests/accountClosureSupport.test.ts` | 11 passed, 1 failed as expected (the missing Ticket 46 copy keys) |
-| Playwright and N-46-01 | not run: the closure routes and pages do not exist yet (environment, not a test failure) |
+| Backend unit `mvnw -o test` | 2200 passed |
+| Backend focused ITs (e2e plan section 14 command) | failsafe summary 209 completed, 0 failures or errors (36 classes) |
+| Frontend unit `npx vitest run --project unit` | 138 files, 4146 passed |
+| Playwright chrome, grep `@t46\|@t11\|@t12\|@t24\|@t25\|@t33\|@t07\|@t13\|@t35\|@t36\|@t38\|@t43\|@t30\|@t44\|@smoke` | 458 passed, 11 skipped, 1 failed: E2E-46-10 was a test bug (`expectedTotal` 45.00 against the real 64.00 cart total); fixed in `e20ff05d`, then 4/4 on chrome |
+| Playwright msedge, same grep | 444 passed, 26 skipped, 0 failed |
+| E2E-46-10 on msedge after the fix | 1 passed |
+| staffRoles and privacy specs | 120 passed |
+| N-46-01 | 2 passed |
+| E2E-46-30 demo | not run: needs `MEDI_WISH_DEMO_DIR` (environment, not a failure) |
+
+Manual built-in-browser walk-through (synthetic Customer with one open COD Order and one cart line; synthetic Moderator), chrome-class browser at 1024 px and 375 px:
+
+- `/account` shows **Close account**; `/account/closure` lists the no-new-orders, open-work ("1 open order or refund") and read-only-profile points. The open-work count's **View them** link and the closing date are not on the form: **View them** appears with the requested state (`closure.viewOpen`), and `requestedAt` is not rendered (assumption above).
+- An empty password shows "Enter your password." and sends no `POST`; a wrong password shows "That password isn't correct."; the right one shows "Closing when 1 open item finishes." with **View them**.
+- Afterwards `/checkout` says the account is closing and **Place order** is disabled; `/cart` and the category page say "Your account is closing, so your cart can't be changed." (Add refused with that message); the profile shows "Your account is closing." with **Save changes** disabled; `/account/orders` still lists the Order.
+- A Moderator has no **Close account** link and `/account/closure` shows "You don't have permission to do that."
+- At 375 px there is no horizontal overflow and the **View them** link is 44 px high. Console errors were only an expected `403` (Moderator on the closure read) and a `401` from the check's own cross-origin script request.
+- No defect found. Not checked in the walk-through: the Orders detail page of a closing account and the rendering of the cart note on the closure form itself (the cart note shows on `/cart` and product listings).
