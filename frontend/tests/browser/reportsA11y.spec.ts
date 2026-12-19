@@ -276,6 +276,8 @@ test.describe('E2E-51-21 Download CSV by keyboard, labels, announcements and lay
         });
 
         await test.step('Tab from Refresh reaches Download CSV, and one more Tab the first preset; the page walk stays in order', async () => {
+          // The walk assumes a freshly loaded page: the focus ring step left focus on Download CSV, so load the page again.
+          await openReports(page);
           await expectKeyboardOrder(page);
           await ui.refresh.focus();
           await page.keyboard.press('Tab');

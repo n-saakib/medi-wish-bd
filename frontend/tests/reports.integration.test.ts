@@ -337,6 +337,8 @@ it.skipIf(!inHarness)('N-51-02 the packaged contract: M and A download the prese
   async () => {
     const moderator = await freshUser('rptcsvmod', 'MODERATOR');
     const admin = await freshUser('rptcsvadm', 'ADMIN');
+    // Created before the baseline: a new user is a write to users and user_roles, which the no-write oracle must not see.
+    const delivery = await freshUser('rptcsvdp', 'DELIVERY_PERSON');
     const fixtureLines = contract.export.csv.slice(1).split('\r\n');
     await withinDhakaDay(async (today) => {
       const week = { from: dateOffset(today, -13), to: dateOffset(today, -7) };
@@ -383,7 +385,6 @@ it.skipIf(!inHarness)('N-51-02 the packaged contract: M and A download the prese
         expectEnvelope(await send(reportRoutes.export, await accessToken(moderator),
           { method, headers: { 'X-XSRF-TOKEN': csrfValue, Cookie: cookie } }), 401, 'AUTHENTICATION_REQUIRED');
       }
-      const delivery = await freshUser('rptcsvdp', 'DELIVERY_PERSON');
       expectExportRefused(await exportCsv('period=TODAY', await accessToken(delivery)), 403, 'ACCESS_DENIED');
       expect((await exportCsv('period=LAST_7_DAYS', await accessToken(admin))).status, 'positive control after the refusals').toBe(200);
 

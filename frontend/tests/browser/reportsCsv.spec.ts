@@ -189,7 +189,9 @@ test.describe('E2E-51-01 I1 in the browser', () => {
           const shownFigures = displayFigures(figuresOf(api));
           expect(tiles, 'the file and the tiles share one set of figures').toEqual(shownFigures);
           expect(await tileTexts(m.page), 'the download left the tiles unchanged').toEqual(tiles);
-          expect(file.row.netCollections, 'the net is collected minus refunded').toBe('0.00');
+          // P is collected and refunded in full, so the net of the range is its baseline; the schema is shared with the other
+          // @t51 specs, which leave their own net in this week, so the absolute figure is never asserted.
+          expect(file.row.netCollections, 'P adds nothing to the net: collected minus refunded is the baseline').toBe(before.get(keyOf(weekRange))!.netCollections);
         });
 
         await test.step('To is edited without Show: Download CSV exports the APPLIED Monday to Friday, never the edit', async () => {

@@ -135,6 +135,7 @@ class ReportExportSecurityIT {
     @DisplayName("IT-51-02c no Bearer or an expired or signed-out token is 401, Customer and DeliveryPerson 403, and no report statement runs")
     void onlyAdminAndModeratorMayExport() throws Exception {
         var customer = api.actor("CUSTOMER");
+        var otherCustomer = api.actor("CUSTOMER");
         var deliveryPerson = stack.dispatch().deliveryPerson();
         var signedOut = stack.dispatch().person("MODERATOR");
         assertThat(api.database().update("UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'logout' "
@@ -163,7 +164,7 @@ class ReportExportSecurityIT {
         var control = new CatalogTestApi.Actor(live.id(), live.username(), fresh, "MODERATOR");
         assertThat(reports.read(control, VALID).statusCode()).as("positive control for the forged token").isEqualTo(200);
 
-        for (var caller : List.of(customer, api.actor("CUSTOMER"), deliveryPerson.session())) {
+        for (var caller : List.of(customer, otherCustomer, deliveryPerson.session())) {
             // one warm-up call, then every shape costs the same: the authentication statements of this caller and nothing
             // more. A VALID shape that reached the summary query would cost more than the invalid ones, which the
             // validation would stop before any query, so equal counts mean no report statement runs for any shape.
