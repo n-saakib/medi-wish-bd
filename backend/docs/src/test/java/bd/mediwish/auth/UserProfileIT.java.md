@@ -17,3 +17,5 @@ Captured logs must omit tracked profile values and credentials. The class owns i
 Ticket 38 adds `POST /api/user/me/orders/{orderId}/cancel`, the owner's cancel, to the exact `/api/user/me` route inventory.
 
 Ticket 35 (W21): the `/api/user/me` route inventory gains `POST /api/user/me/orders/{orderId}/refund-request`.
+
+Ticket 46: the exact list of `/api/user/me*` handler mappings gains `GET /api/user/me/closure` and `POST /api/user/me/closure` (under a Ticket 46 comment).

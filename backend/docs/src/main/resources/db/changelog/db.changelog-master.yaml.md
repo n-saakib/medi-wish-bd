@@ -187,3 +187,11 @@ Ticket 43 changeset `043-cancellation-requests` (appended last, after `036-refun
 - No `orders`, money, line, review, assignment or `outbox_events` column or type changes, and no backfill.
 
 Additive; rollback is a forward fix. Covered by `CancellationRequestMigrationIT`, `RefundMigrationIT`, `CodCollectionMigrationIT` and `DeliveryOutcomeMigrationIT`.
+
+Ticket 46 changeset `046-account-closure-requested-at` (appended last, after `043-cancellation-requests`; `splitStatements: true`):
+
+- `users.closure_requested_at TIMESTAMPTZ`, nullable: when Account Closure was requested. No backfill and no new table.
+- `ck_users_closure_requested`: `closure_requested_at IS NULL OR account_state <> 'ACTIVE'`, so a request time on an `ACTIVE` account is impossible. The reverse is allowed (a closing account set by SQL has a null time), so older fixtures stay valid.
+- `ck_users_account_state` and changeset `012-user-profile` are untouched.
+
+Additive; rollback is a forward fix. Covered by `AccountClosureMigrationIT` and the users-snapshot migration ITs, which compare `users` without this column.

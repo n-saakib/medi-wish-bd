@@ -1191,6 +1191,30 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
+## Ticket 46 account closure
+
+Implementation (the `/account/closure` page and client) and the E2E test plan for requesting account closure while existing transactions finish (`POST` and `GET /api/user/me/closure`, the Close account link and `/account/closure` page, the closing warning, the read-only profile, address book, cart and checkout, and the guest, staff and recovery paths that stay unchanged), written test-first on 2026-12-16 and implemented; results of 2026-12-19 at `1b4f6c41`/`e20ff05d` (backend 2200 unit and 209 IT checks, frontend 4146 units, Playwright chrome 458 passed and msedge 444 passed with no open failures, N-46-01 2 passed, demo not run) and the post-merge sanity on `dev` `49df1453` (passed) are in [ticket-46-e2e.md](ticket-46-e2e.md#verification).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-46-e2e.md` | [ticket-46-e2e.md](ticket-46-e2e.md) - cases, assumptions, implementation state and verification results |
+| `tests/browser/accountClosureSupport.ts` | [tests/browser/accountClosureSupport.ts](tests/browser/accountClosureSupport.ts.md) - contract, copy keys, API client, SQL readers, R1 fingerprint, fixtures, matchers and page objects, not a spec |
+| `tests/accountClosureSupport.test.ts` | [tests/accountClosureSupport.test.ts](tests/accountClosureSupport.test.ts.md) - helper units (U-T1) |
+| `tests/browser/accountClosureApi.spec.ts` | [tests/browser/accountClosureApi.spec.ts](tests/browser/accountClosureApi.spec.ts.md) - API-46-01-03, Chrome only |
+| `tests/browser/accountClosurePages.spec.ts` | [tests/browser/accountClosurePages.spec.ts](tests/browser/accountClosurePages.spec.ts.md) - E2E-46-01-06 |
+| `tests/browser/accountClosureRegression.spec.ts` | [tests/browser/accountClosureRegression.spec.ts](tests/browser/accountClosureRegression.spec.ts.md) - E2E-46-10-13 |
+| `tests/browser/accountClosureSmoke.spec.ts` | [tests/browser/accountClosureSmoke.spec.ts](tests/browser/accountClosureSmoke.spec.ts.md) - E2E-46-20 smoke |
+| `tests/browser/accountClosureA11y.spec.ts` | [tests/browser/accountClosureA11y.spec.ts](tests/browser/accountClosureA11y.spec.ts.md) - E2E-46-21 accessibility and layout |
+| `tests/browser/accountClosureDemo.spec.ts` | [tests/browser/accountClosureDemo.spec.ts](tests/browser/accountClosureDemo.spec.ts.md) - E2E-46-30 demonstration |
+| `tests/accountClosure.integration.test.ts` | [tests/accountClosure.integration.test.ts](tests/accountClosure.integration.test.ts.md) - N-46-01 |
+| `src/lib/accountClosure.ts` | [src/lib/accountClosure.ts](src/lib/accountClosure.ts.md) - closure view projection, `loadClosure`, `requestClosure` |
+| `src/account/AccountClosure.tsx` | [src/account/AccountClosure.tsx](src/account/AccountClosure.tsx.md) - the closure form and closing warning |
+| `src/app/(store)/account/closure/page.tsx` | [src/app/(store)/account/closure/page.tsx](src/app/(store)/account/closure/page.tsx.md) - the `/account/closure` route |
+| `src/account/AccountSummary.tsx`, `messages/en.json`, `src/app/globals.css`, `tests/fakeApi.ts` | [AccountSummary](src/account/AccountSummary.tsx.md), [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md), [fakeApi](tests/fakeApi.ts.md) - Close account link, `closure` copy, `.closure-points`, `closureBody` |
+| `tests/accountClosure.test.ts` | [tests/accountClosure.test.ts](tests/accountClosure.test.ts.md) - U-F1 |
+| `tests/AccountClosure.test.tsx` | [tests/AccountClosure.test.tsx](tests/AccountClosure.test.tsx.md) - U-F2 |
+| `tests/AccountSummary.test.ts` | [tests/AccountSummary.test.ts](tests/AccountSummary.test.ts.md) - U-F3 |
+
 ## Ticket 43 cancellation request acceptance tests
 
 E2E test plan for coordinating cancellation after dispatch and recording the real outcome (`POST /api/staff/orders/{id}/cancellation-request` and `/cancellation-request/notes`, the Record cancellation request dialog and card, the queue chip, the DeliveryPerson card warning, the customer and guest information line, Returned from Out). Cases API-43-01-03, E2E-43-01-06, 12-14, 20, 21 and 30, and N-43-01: [ticket-43-e2e.md](ticket-43-e2e.md). Written test-first on 2026-12-14; `staffOrdersSupport.ts`, `dispatchSupport.ts`, `orderHistorySupport.ts` and their unit tests changed with it.

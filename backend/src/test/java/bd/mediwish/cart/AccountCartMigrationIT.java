@@ -125,7 +125,7 @@ class AccountCartMigrationIT {
     }
 
     private static List<String> snapshot(TestDatabase database, UUID user, UUID session, UUID product) throws Exception {
-        return List.of(database.single("SELECT to_jsonb(u)::text FROM users u WHERE id = ?", String.class, user),
+        return List.of(database.single("SELECT (to_jsonb(u) - 'closure_requested_at')::text FROM users u WHERE id = ?", String.class, user),
                 database.single("SELECT string_agg(to_jsonb(r)::text, ',') FROM user_roles r WHERE user_id = ?",
                         String.class, user),
                 database.single("SELECT to_jsonb(s)::text FROM user_sessions s WHERE id = ?", String.class, session),

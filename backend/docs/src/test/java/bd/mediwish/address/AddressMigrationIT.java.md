@@ -8,3 +8,5 @@ Runs the real complete Liquibase changelog and an upgrade located by changeset i
 
 
 The upgrade compares every pre-existing User and session field through JSONB snapshots.
+
+Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.

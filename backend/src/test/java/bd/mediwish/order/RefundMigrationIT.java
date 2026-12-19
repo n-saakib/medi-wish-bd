@@ -46,9 +46,9 @@ class RefundMigrationIT {
     void theCompleteChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
-            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 5",
-                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036 and 43's 043")
-                    .containsExactly("043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
+            assertThat(db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 6",
+                    r -> r.getString(1))).as("035 directly follows 038; then Ticket 39's 039, 36's 036, 43's 043 and 46's 046")
+                    .containsExactly("046-account-closure-requested-at", "043-cancellation-requests", "036-refund-records", "039-order-revisions", CHANGESET,
                             PREVIOUS);
             assertThat(db.single("SELECT count(*) FROM refund_requests", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
@@ -299,13 +299,19 @@ class RefundMigrationIT {
         var rows = new ArrayList<String>();
         for (String table : List.of("order_lines", "order_assignments", "users", "order_status_changes",
                 "cod_collections")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            rows.addAll(db.query("SELECT " + rowText(table) + " FROM " + table + " r ORDER BY 1",
+                    r -> table + "|" + r.getString(1)));
         }
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM orders r ORDER BY 1",
                 r -> "orders|" + r.getString(1)));
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM outbox_events r ORDER BY 1",
                 r -> "outbox_events|" + r.getString(1)));
         return rows;
+    }
+
+    /** A row as text; {@code users} without Ticket 46's {@code closure_requested_at} (changeset 046 adds it as null). */
+    private static String rowText(String table) {
+        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
     }
 
     private static List<String> moneyTables(TestDatabase db) throws SQLException {

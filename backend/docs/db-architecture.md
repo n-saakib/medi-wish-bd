@@ -605,6 +605,13 @@ Changeset `043-cancellation-requests` (appended last, after `036-refund-records`
 - `ck_order_status_changes_transition` is widened by `OUT_FOR_DELIVERY` to `RETURNED` only (the Ticket 41 list is otherwise unchanged); no other check, `orders` or `outbox_events` change. Rollback is a forward fix.
 - The request outcome is derived from `orders.status`; the application guarantees a request is only inserted while the Order is Out or Failed, under the Order row lock.
 
+## Ticket 46 account closure request
+
+Changeset `046-account-closure-requested-at` (appended last, after `043-cancellation-requests`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `users.closure_requested_at TIMESTAMPTZ`, nullable, written together with `account_state = 'CLOSURE_REQUESTED'` by `User.requestClosure`. No new table, no session or request id and no `security_audit_events` row for the request.
+- `ck_users_closure_requested`: `closure_requested_at IS NULL OR account_state <> 'ACTIVE'`. A closing account set by SQL (older fixtures) has a null time; SQL that resets an account really closed through the request back to `ACTIVE` violates the check, so Ticket 46 tests use fresh users.
+- `ck_users_account_state` is unchanged; Ticket 47 widens it and adds its own completion column. Rollback is a forward fix.
 ## Ticket 50 report reads
 
 No changeset. One read-only statement aggregates `orders` (`placed_at`, `original_total`), active `cod_collections` (`collected_at`) and `refunds` (`refunded_on`); every one of these event dates is `NOT NULL`. No index is added: `ix_orders_status_placed` and the current volumes are enough; indexes on `placed_at`, active `collected_at` and `refunded_on` wait for a measured need (a report statement near the datasource `socketTimeout` of 3 s).
