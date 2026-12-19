@@ -1388,3 +1388,28 @@ Frontend implementation (Ticket 48):
 | `src/lib/reports.ts` | [Report client](src/lib/reports.ts.md) — `asOfPattern` exported |
 | `src/staff/StaffHome.tsx`, `src/shell/StaffHeader.tsx` | [StaffHome](src/staff/StaffHome.tsx.md), [StaffHeader](src/shell/StaffHeader.tsx.md) — Dashboard link first |
 | `src/app/globals.css`, `messages/en.json` | [styles](src/app/globals.css.md), [`staffDashboard` strings](messages/en.json.md) |
+
+
+## Ticket 49 Most Sold tests
+
+Test-first cases for the homepage `section#most-sold` and the staff Most Sold card on `/staff/reports` (the nightly ranking, `GET /api/most-sold-products` and `GET /api/staff/most-sold`): [ticket-49-e2e.md](ticket-49-e2e.md). Written test-first on 2026-12-19; the production code does not exist yet.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-49-e2e.md` | [ticket-49-e2e.md](ticket-49-e2e.md) — cases, assumed interface, isolation rules and commands |
+| `tests/mostSold.test.ts` | [tests/mostSold.test.ts](tests/mostSold.test.ts.md) — U-F2 staff client |
+| `tests/mostSoldContract.test.ts` | [tests/mostSoldContract.test.ts](tests/mostSoldContract.test.ts.md) — contract example checks |
+| `tests/fixtures/mostSoldContract.json` | [tests/fixtures/mostSoldContract.json](tests/fixtures/mostSoldContract.json.md) — contract examples |
+| `tests/HomeMostSold.test.tsx` | [tests/HomeMostSold.test.tsx](tests/HomeMostSold.test.tsx.md) — homepage row |
+| `tests/MostSoldCard.test.tsx` | [tests/MostSoldCard.test.tsx](tests/MostSoldCard.test.tsx.md) — Reports card |
+| `tests/mostSold.integration.test.ts` | [tests/mostSold.integration.test.ts](tests/mostSold.integration.test.ts.md) — E2E-49-30, 31 |
+| `tests/mostSoldSupport.test.ts` | [tests/mostSoldSupport.test.ts](tests/mostSoldSupport.test.ts.md) — helper checks |
+| `tests/browser/mostSoldSupport.ts` | [tests/browser/mostSoldSupport.ts](tests/browser/mostSoldSupport.ts.md) — helpers, run control, sales desk, page objects, adapter |
+| `tests/browser/mostSoldPages.spec.ts` | [tests/browser/mostSoldPages.spec.ts](tests/browser/mostSoldPages.spec.ts.md) — E2E-49-40, 41, 44, 49, 50 |
+| `tests/browser/mostSoldRegression.spec.ts` | [tests/browser/mostSoldRegression.spec.ts](tests/browser/mostSoldRegression.spec.ts.md) — E2E-49-43, 45, 46 |
+| `tests/browser/mostSoldOutage.spec.ts` | [tests/browser/mostSoldOutage.spec.ts](tests/browser/mostSoldOutage.spec.ts.md) — E2E-49-42 |
+| `tests/browser/mostSoldSmoke.spec.ts` | [tests/browser/mostSoldSmoke.spec.ts](tests/browser/mostSoldSmoke.spec.ts.md) — E2E-49-47 |
+| `tests/browser/mostSoldA11y.spec.ts` | [tests/browser/mostSoldA11y.spec.ts](tests/browser/mostSoldA11y.spec.ts.md) — E2E-49-48 |
+| `tests/browser/mostSoldDemo.spec.ts` | [tests/browser/mostSoldDemo.spec.ts](tests/browser/mostSoldDemo.spec.ts.md) — E2E-49-60 |
+| `tests/storefront.test.ts`, `tests/catalogVersion.test.ts`, `tests/catalogCacheSupport.test.ts`, `tests/ReportsView.test.tsx`, `tests/StorefrontComponents.test.tsx`, `tests/testApi.test.ts` | Ticket 49 sections of their pages: public projection and fifth cached read, Reports card, rank badge, the two API settings |
+| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `homeOffersPages.spec.ts`, `homeOffersA11y.spec.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |

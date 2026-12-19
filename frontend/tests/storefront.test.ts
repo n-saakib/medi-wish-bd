@@ -10,6 +10,7 @@ import {
   projectPublicCategories,
   projectPublicCategoryPage,
   projectPublicDiscountedProducts,
+  projectPublicMostSoldProducts,
   projectPublicProduct,
   publicCatalogMaxJsonBytes,
   serverApiBaseUrl,
@@ -263,6 +264,62 @@ describe('discounted Products (Ticket 18)', () => {
   });
 });
 
+describe('most sold Products (Ticket 49 U-F1)', () => {
+  const mostSold = (count: number) => Array.from({ length: count }, (_, index) => offerCard((index % 9) + 1))
+    .map((item, index) => ({ ...item, id: `${productId.slice(0, -2)}${String(index).padStart(2, '0')}`, name: `Seller ${index}` }));
+
+  it('projects 0, 1 and 10 cards in API order, with and without a discount', () => {
+    expect(projectPublicMostSoldProducts({ items: [] })).toEqual([]);
+    const plain = { ...card, price: { ...price, discount: null } };
+    expect(projectPublicMostSoldProducts({ items: [plain] })).toEqual([plain]);
+    expect(projectPublicMostSoldProducts({ items: [card] })).toEqual([card]);
+    expect(projectPublicMostSoldProducts({ items: mostSold(10) })).toEqual(mostSold(10));
+  });
+
+  it('accepts ten cards and twelve at most, and refuses 13 instead of trimming them', () => {
+    expect(projectPublicMostSoldProducts({ items: mostSold(12) })).toHaveLength(12);
+    expect(projectPublicMostSoldProducts({ items: mostSold(13) })).toBeUndefined();
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['an object without items', {}],
+    ['non-array items', { items: 'x' }],
+    ['a card without a name', { items: [{ ...card, name: undefined }] }],
+    ['an incomplete price', { items: [{ ...card, price: { sellingPrice: '12.00' } }] }],
+    ['a card that is not an object', { items: ['x'] }],
+  ])('refuses a malformed most-sold body: %s', (_name, body) => {
+    expect(projectPublicMostSoldProducts(body)).toBeUndefined();
+  });
+
+  it('drops an extra key on a card (units, an Order, a tracking number or a User) instead of refusing it', () => {
+    const extra = { ...card, units: 42, orderId: 'o', trackingNumber: 'MW-XXXX-XXXX', userId: 'u' };
+    const projected = projectPublicMostSoldProducts({ items: [extra], units: 1 });
+    expect(projected).toEqual([card]);
+    expect(Object.keys(projected![0]).sort()).toEqual(Object.keys(card).sort());
+  });
+
+  it('reads the route anonymously and rejects failures like the other public reads', async () => {
+    const fetcher = vi.fn<ApiFetch>(async () => Response.json({ items: [card] }));
+    const client = createStorefrontClient({ baseUrl: 'https://api.example.test', fetch: fetcher });
+    await expect(client.mostSoldProducts()).resolves.toEqual([card]);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url.toString()).toBe('https://api.example.test/api/most-sold-products');
+    expect(init).toMatchObject({ method: 'GET', credentials: 'omit', cache: 'no-store' });
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+    const failing = createStorefrontClient({
+      baseUrl: 'https://api.example.test',
+      fetch: async () => Response.json({ code: 'REQUEST_FAILED', message: 'not surfaced' }, { status: 500 }),
+    });
+    await expect(failing.mostSoldProducts()).rejects.toMatchObject({ name: 'ApiError', status: 500 });
+    const malformed = createStorefrontClient({
+      baseUrl: 'https://api.example.test', fetch: async () => Response.json({ items: 'x' }),
+    });
+    await expect(malformed.mostSoldProducts()).rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 200 });
+  });
+});
+
 const generation = '7c0e6a52-3f0b-4d55-9a51-1b2f0c3d4e5f';
 const versionBody = { generation, version: '42', businessDate: '2026-12-04' };
 const catalogKey = `${generation}.42.2026-12-04`;
@@ -279,6 +336,7 @@ function catalogAnswer(url: URL): Response {
   if (url.pathname === '/api/categories') return Response.json({ categories: [category] });
   if (url.pathname.endsWith('/products')) return Response.json({ ...categoryPage, page: Number(url.searchParams.get('page')) });
   if (url.pathname === '/api/discounted-products') return Response.json({ items: [offerCard(1)] });
+  if (url.pathname === '/api/most-sold-products') return Response.json({ items: [offerCard(1)] });
   return Response.json(productDetails);
 }
 
@@ -296,6 +354,8 @@ describe('catalog cache classification (Ticket 20 U1)', () => {
       `/api/products/${productDetails.id}?cv=${catalogKey}`],
     ['homepage offers', (c: ReturnType<typeof createStorefrontClient>) => c.discountedProducts(),
       `/api/discounted-products?cv=${catalogKey}`],
+    ['homepage most sold', (c: ReturnType<typeof createStorefrontClient>) => c.mostSoldProducts(),
+      `/api/most-sold-products?cv=${catalogKey}`],
   ] as const;
 
   it.each(cachedReads)('keys and caches %s with exactly the fixed init and no cache option', async (_name, read, path) => {
@@ -428,13 +488,16 @@ describe('catalog cache classification (Ticket 20 U1)', () => {
     ['the search path', new URL('/api/products/search', baseUrl), publicInit],
     ['a non-UUID Product id', new URL('/api/products/abc', baseUrl), publicInit],
     ['a staff path', new URL('/api/staff/products', baseUrl), publicInit],
+    ['the staff most-sold path', new URL('/api/staff/most-sold', baseUrl), publicInit],
+    ['a segment after the most-sold path', new URL('/api/most-sold-products/x', baseUrl), publicInit],
+    ['a trailing slash on the most-sold path', new URL('/api/most-sold-products/', baseUrl), publicInit],
   ] as const)('the private-exclusion guard throws for %s', (_name, url, init) => {
     expect(() => assertPublicCatalogRead(url, init as RequestInit)).toThrow(Error);
   });
 
-  it('the guard accepts the four public catalog reads', () => {
+  it('the guard accepts the five public catalog reads', () => {
     for (const path of ['/api/categories', `/api/categories/${categoryId}/products`, `/api/products/${productId}`,
-      '/api/discounted-products']) {
+      '/api/discounted-products', '/api/most-sold-products']) {
       expect(() => assertPublicCatalogRead(new URL(`${path}?cv=${catalogKey}`, baseUrl), publicInit)).not.toThrow();
     }
   });

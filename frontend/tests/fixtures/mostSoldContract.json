@@ -1,0 +1,61 @@
+{
+  "routes": {
+    "public": "/api/most-sold-products",
+    "staff": "/api/staff/most-sold"
+  },
+  "public": {
+    "calculated": {
+      "items": [
+        {
+          "id": "7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e01",
+          "name": "Paracetin 500",
+          "genericName": "Paracetamol 500 mg",
+          "saleUnit": "Strip of 10",
+          "image": { "url": "/api/public/product-images/2e7a9c11-5b3d-4f8e-a0c2-9d8e7f6a5b01.jpg", "altText": null, "width": 600, "height": 600 },
+          "price": { "sellingPrice": "50.00", "mrp": "55.00", "price": "50.00", "saving": "0.00", "discount": null }
+        },
+        {
+          "id": "7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e02",
+          "name": "Salbutamol Syrup",
+          "genericName": "Salbutamol 2 mg",
+          "saleUnit": "Bottle 100 ml",
+          "image": null,
+          "price": { "sellingPrice": "120.00", "mrp": null, "price": "108.00", "saving": "12.00", "discount": { "targetType": "PRODUCT", "kind": "PERCENTAGE", "value": "10" } }
+        },
+        {
+          "id": "7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e03",
+          "name": "Oral Saline",
+          "genericName": null,
+          "saleUnit": "Pack of 20",
+          "image": null,
+          "price": { "sellingPrice": "80.00", "mrp": null, "price": "80.00", "saving": "0.00", "discount": null }
+        }
+      ]
+    },
+    "empty": { "items": [] }
+  },
+  "staff": {
+    "calculated": {
+      "calculatedAt": "2026-12-19T21:00:04.123456Z",
+      "windowStart": "2026-11-20",
+      "windowEnd": "2026-12-19",
+      "items": [
+        { "productId": "7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e01", "name": "Paracetin 500", "saleUnit": "Strip of 10", "units": 1242 },
+        { "productId": "7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e02", "name": "Salbutamol Syrup", "saleUnit": "Bottle 100 ml", "units": 42 },
+        { "productId": "7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e03", "name": "Oral Saline", "saleUnit": "Pack of 20", "units": 42 }
+      ]
+    },
+    "empty": {
+      "calculatedAt": "2026-12-19T21:00:04.123Z",
+      "windowStart": "2026-11-20",
+      "windowEnd": "2026-12-19",
+      "items": []
+    },
+    "neverCalculated": { "calculatedAt": null, "windowStart": null, "windowEnd": null, "items": [] }
+  },
+  "errors": {
+    "badRequest": { "status": 400, "body": { "code": "INVALID_REQUEST", "message": "The request is invalid.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f23" } },
+    "unauthenticated": { "status": 401, "body": { "code": "AUTHENTICATION_REQUIRED", "message": "Authentication is required.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f24" } },
+    "denied": { "status": 403, "body": { "code": "ACCESS_DENIED", "message": "Access is denied.", "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f25" } }
+  }
+}

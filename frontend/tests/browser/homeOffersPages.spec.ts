@@ -99,15 +99,21 @@ test('E2E-18-06 a Category Discount lists that Category\'s Products, server-rend
     const html = await serverHtml(browser, '/');
     expect(html.status).toBe(200);
     expect(html.html).toContain('id="offers"');
-    expect(html.cardNames).toEqual([aa.name, ab.name]);
+    // Ticket 49: a Most Sold row may follow Offers (other specs' Orders), so the Offers cards are read inside `#offers`.
+    expect(html.offerCardNames).toEqual([aa.name, ab.name]);
     expect(html.mainText).toContain('৳90.00');
     expect(html.mainText).toContain('25% OFF');
 
     await expect(offers.section.getByRole('link', { name: 'See all', exact: true })).toHaveCount(0);
     await expect(view.seeAll).toHaveCount(1);
-    await expect(page.locator('#most-sold')).toHaveCount(0);
-    expect(await view.main.innerText()).not.toMatch(/featured|most sold|best ?sell|trending|recommended|see today/i);
-    await expect(view.main.locator('section')).toHaveCount(3);
+    // Ticket 49 adds one Most Sold row, after Offers, whenever the shared schema holds a ranking: no other promotional row.
+    const mostSold = await page.locator('main section#most-sold').count();
+    expect(mostSold).toBeLessThanOrEqual(1);
+    expect(await view.main.innerText()).not.toMatch(/featured|best ?sell|trending|recommended|see today/i);
+    await expect(view.main.locator('section')).toHaveCount(3 + mostSold);
+    if (mostSold === 1) {
+      expect(await page.locator('main section#offers + section#most-sold').count(), 'Most Sold follows Offers').toBe(1);
+    }
 
     await updateCategory(admin, (await findCategory(admin, shelf.category.id))!, { active: false });
     expect((await page.reload())?.status()).toBe(200);
@@ -233,7 +239,7 @@ test('E2E-18-09 with no offers the section is gone and category browsing still w
     const html = await serverHtml(browser, '/');
     expect(html.status).toBe(200);
     expect(html.html).not.toContain('id="offers"');
-    expect(html.cardNames).toEqual([]);
+    expect(html.offerCardNames).toEqual([]);
 
     await openStorefront(page, '/');
     expect((await page.reload())?.status()).toBe(200);

@@ -130,12 +130,13 @@ export function expectSiteLog(output: string, warnings: 0 | 1, label: string): v
 /** A lower-case canonical UUID path segment (`lowerUuid` without its anchors). */
 const idSegment = lowerUuid.source.slice(1, -1);
 
-/** The four cached reads, by pathname. */
+/** The five cached reads (Ticket 49 adds Most Sold to the four of Tickets 17 and 18), by pathname. */
 const cachedReadPatterns = {
   categories: /^\/api\/categories$/,
   categoryPage: new RegExp(`^/api/categories/${idSegment}/products$`),
   product: new RegExp(`^/api/products/${idSegment}$`),
   offers: /^\/api\/discounted-products$/,
+  mostSold: /^\/api\/most-sold-products$/,
 } as const;
 
 /**
@@ -155,8 +156,8 @@ export function expectPrivate(response: APIResponse | Response, label: string): 
   expect(isPrivateCacheControl(value), `${label}: ${value}`).toBe(true);
 }
 
-export type ApiPathKind = 'version' | 'categories' | 'categoryPage' | 'product' | 'offers' | 'price' | 'search' | 'image'
-  | 'other';
+export type ApiPathKind = 'version' | 'categories' | 'categoryPage' | 'product' | 'offers' | 'mostSold' | 'price' | 'search'
+  | 'image' | 'other';
 
 /** The kind of an API pathname, as the adapter counts it. Upper-case ids are `other` (the site never sends them). */
 export function classifyApiPath(pathname: string): ApiPathKind {

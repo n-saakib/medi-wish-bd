@@ -298,7 +298,8 @@ export const reportCopy = {
   },
   dataAsOf: (instant: string) => `Data as of ${formatDateTime(instant)}`,
   echo: (from: string, to: string) => `${formatDate(from)} – ${formatDate(to)} · Asia/Dhaka · both dates included`,
-  absent: ['Download CSV', 'Most sold', 'Most Sold', 'Collections by method', 'Orders by status'],
+  // Ticket 49 added the Most Sold card to this page, so its name is no longer absent.
+  absent: ['Download CSV', 'Collections by method', 'Orders by status'],
 };
 
 /** A matcher for `text` that accepts a straight or a curly apostrophe. */

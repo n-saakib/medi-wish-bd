@@ -21,7 +21,7 @@ import { frontendUrl, grantRole } from './testApi';
 /**
  * Ticket 20 T6 regression and privacy cases (E2E-20-19…24), in file order. E2E-20-19 and 22 use the main site (3115); 20, 21,
  * 23 and 24 use the cached site on 3118 behind the counting adapter. Nothing private or HTML is ever shareable, no
- * signed-in data reaches a guest, only the four public reads are cache-keyed, the key comes only from the API, and no
+ * signed-in data reaches a guest, only the five public reads are cache-keyed, the key comes only from the API, and no
  * new log line exposes keys, URLs or catalog text.
  */
 const t6 = (cross: string[] = []) => ({ tag: ['@t20', '@t20-T6', '@regression', '@regression-r1-20', ...cross] });
@@ -207,7 +207,7 @@ test('E2E-20-20 R1: a guest never receives a signed-in person\'s data from a cac
     }
   });
 
-test('E2E-20-21 R1: only the four public reads are cache-keyed, and the cache never touches disk', t6(),
+test('E2E-20-21 R1: only the five public reads are cache-keyed, and the cache never touches disk', t6(),
   async ({ actors, api, browser }, testInfo) => {
     test.setTimeout(180_000);
     adapter.mode('pass');
@@ -220,7 +220,7 @@ test('E2E-20-21 R1: only the four public reads are cache-keyed, and the cache ne
     const { generation } = await catalogVersion(api);
     // `cvPresent` is the raw query check, so a malformed `cv` (which `parseCv` turns into null) still counts here.
     for (const request of adapter.seen().filter((entry) => entry.cvPresent)) {
-      expect(['categories', 'categoryPage', 'product', 'offers'], `${request.kind} may carry cv`).toContain(request.kind);
+      expect(['categories', 'categoryPage', 'product', 'offers', 'mostSold'], `${request.kind} may carry cv`).toContain(request.kind);
       expect(request.cv, `${request.kind} carries a well-formed cv`).not.toBeNull();
       expect(request.cv!.generation).toBe(generation);
     }
@@ -266,7 +266,7 @@ test('E2E-20-23 malformed or hostile cv from a browser cannot poison the site\'s
     const version = await catalogVersion(api);
     for (const key of keys) expect(key, 'the key comes only from the API').toEqual(version);
     expect(adapter.seen().filter((request) => request.kind === 'product' || request.kind === 'categories'
-      || request.kind === 'offers').every((request) => request.cv !== null), 'every cached read is keyed').toBe(true);
+      || request.kind === 'offers' || request.kind === 'mostSold').every((request) => request.cv !== null), 'every cached read is keyed').toBe(true);
 
     // A well-formed hostile key: the next version the API will hand out. If the site used it, the entry it filled now
     // would be served after the next edit. The bump first makes the current key cold: with working caching, the warm
