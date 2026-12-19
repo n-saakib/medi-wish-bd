@@ -86,6 +86,16 @@ class AccountClosureServiceTest {
     }
 
     @Test
+    void aClosingStaffAccountIsRefusedAsForbiddenBeforeTheClosingConflict() {
+        user.replaceRole(UserRole.MODERATOR);
+        ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
+
+        assertThatThrownBy(() -> service.request(current, "secret")).isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(currentPassword, openWork);
+    }
+
+    @Test
     void aClosingAccountIsRefusedBeforeThePasswordIsCheckedOrCounted() {
         user.requestClosure(MICROS);
 

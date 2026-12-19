@@ -20,8 +20,8 @@ import java.util.UUID;
 
 /**
  * Account Closure request (Ticket 46). Only a Customer may request it, once. The command locks the User row first
- * (the order checkout, profile, address and cart commands use), so those commands see the state at once, then checks the
- * role and the state, confirms the current password and records the state and the request time in one update. No
+ * (the same lock the checkout, profile, address and cart commands take), so those commands see the state at once, then
+ * checks the role and the state, confirms the current password and records the state and the request time in one update. No
  * session is revoked and no Order, refund or cart row changes. Never logs the password.
  */
 @Service

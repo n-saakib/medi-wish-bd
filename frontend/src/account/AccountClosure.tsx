@@ -127,7 +127,7 @@ function ClosureRequest() {
               maxLength={passwordMaxLength} value={password} readOnly={busy} aria-invalid={fieldError ? true : undefined}
               aria-describedby={fieldError ? 'closure-password-error' : undefined}
               onChange={(event) => { setPassword(event.target.value); setFieldError(null); }} />
-            {fieldError && <span id="closure-password-error" className="profile-field-error">{fieldError}</span>}
+            {fieldError && <span id="closure-password-error" role="alert" className="profile-field-error">{fieldError}</span>}
           </div>
           <div><button className="btn btn-danger" type="submit" disabled={busy}>{busy ? t('submitting') : t('submit')}</button></div>
         </form>

@@ -150,7 +150,7 @@ describe('AccountClosure failures (U-F2)', () => {
     expect(document.activeElement).toBe(input(view));
     expect(input(view).value).toBe('Synthetic-wrong');
     expect(submitButton(view).disabled).toBe(false);
-    expect(view.querySelector('[role="alert"]')).toBeNull();
+    expect(requiredElement(view, '[role="alert"]').id).toBe('closure-password-error');
     setInputValue(view, '#closure-password', 'Synthetic-wrong2');
     expect(fieldError(view)).toBeNull();
     expect(cart.reload).not.toHaveBeenCalled();
@@ -171,7 +171,7 @@ describe('AccountClosure failures (U-F2)', () => {
     expect(fieldError(view)).toBe(text);
     expect(input(view).value).toBe('Synthetic-Pass-1');
     expect(submitButton(view).disabled).toBe(false);
-    expect(view.querySelector('[role="alert"]')).toBeNull();
+    expect(requiredElement(view, '[role="alert"]').id).toBe('closure-password-error');
   });
 
   it('hands a 401 after a failed refresh to the session, which expires and sends the visitor to sign in', async () => {
