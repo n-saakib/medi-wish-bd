@@ -1496,3 +1496,23 @@ databaseChangeLog:
               ALTER TABLE users ADD COLUMN closure_requested_at TIMESTAMPTZ;
               ALTER TABLE users ADD CONSTRAINT ck_users_closure_requested
                 CHECK (closure_requested_at IS NULL OR account_state <> 'ACTIVE');
+  - changeSet:
+      id: 047-account-closed
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE users DROP CONSTRAINT ck_users_account_state;
+              ALTER TABLE users ADD CONSTRAINT ck_users_account_state
+                CHECK (account_state IN ('ACTIVE', 'CLOSURE_REQUESTED', 'CLOSED'));
+              ALTER TABLE users ADD COLUMN closed_at TIMESTAMPTZ;
+              ALTER TABLE users ADD CONSTRAINT ck_users_closed_at
+                CHECK ((account_state = 'CLOSED') = (closed_at IS NOT NULL));
+              ALTER TABLE users ALTER COLUMN mobile DROP NOT NULL;
+              ALTER TABLE users ADD CONSTRAINT ck_users_mobile_present
+                CHECK (mobile IS NOT NULL OR account_state = 'CLOSED');
+              ALTER TABLE users ADD CONSTRAINT ck_users_closed_profile
+                CHECK (account_state <> 'CLOSED' OR (mobile IS NULL AND email IS NULL AND full_name IS NULL
+                  AND date_of_birth IS NULL AND password_hash = '!closed'));
+              CREATE INDEX ix_users_closing ON users (id) WHERE account_state = 'CLOSURE_REQUESTED';

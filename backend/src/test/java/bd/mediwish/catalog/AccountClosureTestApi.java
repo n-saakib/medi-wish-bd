@@ -1,9 +1,12 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.closure.ClosureSweep;
+
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -11,9 +14,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
@@ -21,18 +26,30 @@ import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 46 IT helper (T1): the closure routes, the synthetic Customer with a known password and a refresh token, the
+ * Ticket 46 IT helper (T1), widened by Ticket 47 (T5): the closure routes, the synthetic Customer with a known password and a refresh token, the
  * closing fixture of the e2e plan section 5, the R1 fingerprint, and a {@code users}-row gate for the race rows. It
  * reaches the production code only over HTTP and SQL (the only new production type the Ticket 46 tests name is
  * {@code OpenOrderWork}, in {@code AccountClosureIT}; {@code AccountClosureConcurrencyIT} also calls the public
  * {@code ProfileService} and {@code AddressBookService}). Sign-in, refresh, recovery, profile and address calls are raw
  * HTTP because {@code AuthApi} is package-private to {@code bd.mediwish.auth}. Pure parts are asserted by
  * {@code AccountClosureTestApiTest}; everything that needs the database is asserted by the ITs that use it.
+ *
+ * <p>Ticket 47 adds the completion readers and fixtures of the e2e plan section 5, all keyed by the User id because a
+ * completed account no longer has a readable username: {@link #closedState}, {@link #removedData} with
+ * {@link #assertRemoved}, {@link #completionAudits}, {@link #sessionReasons}, {@link #retainedEvidence} (byte-for-byte
+ * Order-side evidence, refusing an empty Order set), {@link #runClosurePass} (the sweep's explicit pass; the scheduled
+ * sweep is off in tests), {@link #restart} (the in-process application with changed properties), the finishing and
+ * history fixtures, and {@link #demotedCustomer} (a former staff account, which keeps its username).
  */
 final class AccountClosureTestApi {
     static final String CLOSURE = "/api/user/me/closure";
     static final String ACTIVE = "ACTIVE";
     static final String CLOSING = "CLOSURE_REQUESTED";
+    static final String CLOSED = "CLOSED";
+    /** The unusable password marker a completed account holds ({@code User.CLOSED_PASSWORD}). */
+    static final String CLOSED_PASSWORD = "!closed";
+    /** The pseudonymised username of a completed Customer: {@code closed:} and the User id without dashes. */
+    static final Pattern CLOSED_USERNAME = Pattern.compile("closed:[0-9a-f]{32}");
     static final List<String> VIEW_KEYS = List.of("state", "requestedAt", "openItems");
     static final int MAX_PASSWORD = 128;
     static final String ORIGIN = "http://127.0.0.1:3000";
@@ -106,11 +123,16 @@ final class AccountClosureTestApi {
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         var body = json(response);
         assertThat(body.keySet()).containsExactlyInAnyOrderElementsOf(VIEW_KEYS);
-        assertThat(body.get("state")).isIn(ACTIVE, CLOSING);
+        assertThat(body.get("state")).isIn(ACTIVE, CLOSING, CLOSED);
         assertThat(body.get("openItems")).isInstanceOf(Integer.class);
         assertThat((Integer) body.get("openItems")).isNotNegative();
         if (ACTIVE.equals(body.get("state"))) assertThat(body.get("requestedAt")).isNull();
-        else if (body.get("requestedAt") != null) assertMicrosecondPrecision((String) body.get("requestedAt"));
+        else if (CLOSED.equals(body.get("state"))) {
+            // Ticket 47: a completed account always has its request time, and it was completed with nothing open.
+            assertThat(body.get("requestedAt")).as("a CLOSED answer carries the request time").isNotNull();
+            assertThat(body.get("openItems")).isEqualTo(0);
+            assertMicrosecondPrecision((String) body.get("requestedAt"));
+        } else if (body.get("requestedAt") != null) assertMicrosecondPrecision((String) body.get("requestedAt"));
         return body;
     }
 
@@ -273,13 +295,13 @@ final class AccountClosureTestApi {
 
     /**
      * R1: the User's profile row (without {@code account_state} and {@code closure_requested_at}, the only two columns a
-     * request may change), saved addresses, account cart, Orders with every Order-side table, and the audit count.
+     * request may change, and {@code closed_at}, which Ticket 47 adds and which is null until completion), saved addresses, account cart, Orders with every Order-side table, and the audit count.
      * Equal fingerprints before and after a request mean nothing but those two columns moved.
      */
     List<String> fingerprint(UUID userId) throws Exception {
         var database = api.database();
         var rows = new ArrayList<String>(database.query("SELECT 'user|' || (to_jsonb(u) - 'account_state' "
-                + "- 'closure_requested_at')::text FROM users u WHERE id = ?", row -> row.getString(1), userId));
+                + "- 'closure_requested_at' - 'closed_at')::text FROM users u WHERE id = ?", row -> row.getString(1), userId));
         rows.addAll(database.query("SELECT 'address|' || r::text FROM saved_addresses r WHERE user_id = ? "
                 + "ORDER BY r::text", row -> row.getString(1), userId));
         rows.addAll(carts.fingerprint(userId));
@@ -495,7 +517,7 @@ final class AccountClosureTestApi {
             addressIds.add(id);
         }
         var products = List.of(checkout.product("21.00"), checkout.product("34.00"));
-        carts.seedLines(k, products);
+        seedCartWithMerge(k, products);
         var guest = guestOrder(mobile);
         return new Fixture(s1, s2, mobile, placed, refundable, cancelled, settled, placed2, out, guest, addressIds,
                 products);
@@ -546,4 +568,298 @@ final class AccountClosureTestApi {
 
     /** A fresh synthetic new password inside the 6 to 30 character rule. */
     static String newPassword() { return "recovered-" + UUID.randomUUID().toString().substring(0, 8); }
+
+    // ======================================================================================================
+    // Ticket 47: completion (readers keyed by the User id, the sweep pass, fixtures)
+    // ======================================================================================================
+
+    /** The expected username of a completed Customer without staff history: {@code closed:<32 hex of the id>}. */
+    static String closedUsername(UUID userId) { return "closed:" + userId.toString().replace("-", ""); }
+
+    /** The state, the request time and the completion time of the row (id-keyed: the username is gone after completion). */
+    record ClosedState(String accountState, Instant closureRequestedAt, Instant closedAt) {}
+
+    ClosedState closedState(UUID userId) throws SQLException {
+        return api.database().query("SELECT account_state, closure_requested_at, closed_at FROM users WHERE id = ?",
+                row -> {
+                    var requested = row.getObject(2, OffsetDateTime.class);
+                    var closed = row.getObject(3, OffsetDateTime.class);
+                    return new ClosedState(row.getString(1), requested == null ? null : requested.toInstant(),
+                            closed == null ? null : closed.toInstant());
+                }, userId).getFirst();
+    }
+
+    /** The stored completion time exactly as PostgreSQL keeps it (microseconds), or null. */
+    Instant storedClosedAt(UUID userId) throws SQLException { return closedState(userId).closedAt(); }
+
+    /** Every place completion removes personal data from, as one read (all of it empty or null after completion). */
+    record RemovedData(String mobile, String email, String fullName, LocalDate dateOfBirth, String username,
+                       String passwordHash, long addresses, long addressChanges, long attemptRows, long cartLines,
+                       long cartMerges, long activeSessions, long liveRecoveryCodes) {}
+
+    RemovedData removedData(UUID userId) throws SQLException {
+        var database = api.database();
+        var profile = database.query("SELECT mobile, email, full_name, date_of_birth, username, password_hash "
+                + "FROM users WHERE id = ?", row -> new String[] {row.getString(1), row.getString(2),
+                row.getString(3), row.getString(4), row.getString(5), row.getString(6)}, userId).getFirst();
+        return new RemovedData(profile[0], profile[1], profile[2], profile[3] == null ? null : LocalDate.parse(profile[3]),
+                profile[4], profile[5],
+                count("saved_addresses", "user_id", userId), count("saved_address_changes", "user_id", userId),
+                count("current_password_attempt_limits", "user_id", userId), count("cart_lines", "user_id", userId),
+                count("cart_merges", "user_id", userId), activeSessions(userId), liveRecoveryCodes(userId));
+    }
+
+    private long count(String table, String column, UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM " + NotificationTestApi.checkedTable(table) + " WHERE "
+                + NotificationTestApi.checkedTable(column) + " = ?", Long.class, userId);
+    }
+
+    /** Recovery checks of the User whose code is still live (a hash is kept until the code ends). */
+    long liveRecoveryCodes(UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM account_recovery_checks WHERE target_user_id = ? "
+                + "AND code_hash IS NOT NULL", Long.class, userId);
+    }
+
+    /**
+     * C4 for a completed Customer: no contact, name or birth date; username {@code closed:<hex>}; the password marker;
+     * no address, address-change, attempt, cart or merge row; no active session; no live recovery code.
+     */
+    void assertRemoved(UUID userId) throws SQLException {
+        var removed = removedData(userId);
+        assertThat(removed.username()).as("pseudonymised username").matches(CLOSED_USERNAME)
+                .isEqualTo(closedUsername(userId));
+        assertRemovedData(removed);
+    }
+
+    /** C4 and C14: as {@link #assertRemoved(UUID)}, but the account keeps its username (a former staff account). */
+    void assertRemovedKeepingUsername(UUID userId, String username) throws SQLException {
+        var removed = removedData(userId);
+        assertThat(removed.username()).as("a former staff account keeps its username").isEqualTo(username);
+        assertRemovedData(removed);
+    }
+
+    private static void assertRemovedData(RemovedData removed) {
+        assertThat(removed.mobile()).as("mobile").isNull();
+        assertThat(removed.email()).as("email").isNull();
+        assertThat(removed.fullName()).as("full name").isNull();
+        assertThat(removed.dateOfBirth()).as("date of birth").isNull();
+        assertThat(removed.passwordHash()).as("password marker").isEqualTo(CLOSED_PASSWORD);
+        assertThat(removed.addresses()).as("saved addresses").isZero();
+        assertThat(removed.addressChanges()).as("saved address changes").isZero();
+        assertThat(removed.attemptRows()).as("current-password attempt row").isZero();
+        assertThat(removed.cartLines()).as("cart lines").isZero();
+        assertThat(removed.cartMerges()).as("cart merges").isZero();
+        assertThat(removed.activeSessions()).as("active sessions").isZero();
+        assertThat(removed.liveRecoveryCodes()).as("live recovery codes").isZero();
+    }
+
+    /** One {@code ACCOUNT_CLOSED} audit row per completion, with the subject and no session. */
+    long completionAudits(UUID userId) throws SQLException {
+        return api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ? "
+                + "AND event_type = 'ACCOUNT_CLOSED' AND session_id IS NULL", Long.class, userId);
+    }
+
+    /** The revocation reason of every session of the User (null for an active one), oldest first. */
+    List<String> sessionReasons(UUID userId) throws SQLException {
+        return api.database().query("SELECT revoked_reason FROM user_sessions WHERE user_id = ? "
+                + "ORDER BY created_at, id", row -> row.getString(1), userId);
+    }
+
+    /** Asserts a {@code 200} immediate-completion answer and that its time is the stored request and completion time. */
+    Map<String, Object> closedView(HttpResponse<String> response, UUID userId) throws SQLException {
+        var shown = view(response, CLOSED, 0);
+        var stored = closedState(userId);
+        assertThat(stored.accountState()).isEqualTo(CLOSED);
+        assertThat(requestedAt(shown)).as("requestedAt equals the stored request time")
+                .isEqualTo(stored.closureRequestedAt());
+        assertThat(stored.closedAt()).as("closed_at equals the request time on the immediate path")
+                .isEqualTo(stored.closureRequestedAt());
+        return shown;
+    }
+
+    // ---- Retained evidence (C5) ----
+
+    /** Evidence of every Order of the User, deliveries included, none skipped, an empty Order set refused. */
+    List<String> retainedEvidence(UUID userId) throws SQLException {
+        return retainedEvidence(userId, Set.of(), true, false);
+    }
+
+    /**
+     * C5 fingerprint: for each of the User's Orders (minus {@code skip}) the Order row, its lines, collections, refund
+     * rows, cancellation rows, status changes, reviews, assignments, revisions and outbox rows, as text; with
+     * {@code deliveries} also the notification delivery rows of those events (only where the notification worker is
+     * off). Refuses an empty Order set unless {@code allowEmpty}, so two empty reads cannot pass as equal.
+     */
+    List<String> retainedEvidence(UUID userId, Set<UUID> skip, boolean deliveries, boolean allowEmpty)
+            throws SQLException {
+        var ids = new ArrayList<>(api.database().query("SELECT id FROM orders WHERE customer_user_id = ? ORDER BY id",
+                row -> row.getObject(1, UUID.class), userId));
+        ids.removeAll(skip);
+        requireEvidenceOrders(ids, allowEmpty);
+        var rows = new ArrayList<String>();
+        if (ids.isEmpty()) return rows;
+        String in = idList(ids);
+        var database = api.database();
+        rows.addAll(database.query("SELECT 'orders|' || r::text FROM orders r WHERE id IN (" + in
+                + ") ORDER BY r::text", row -> row.getString(1)));
+        for (String table : ORDER_TABLES) {
+            rows.addAll(database.query("SELECT '" + table + "|' || r::text FROM " + table + " r WHERE order_id IN ("
+                    + in + ") ORDER BY r::text", row -> row.getString(1)));
+        }
+        if (deliveries) {
+            rows.addAll(database.query("SELECT 'notification_deliveries|' || d::text FROM notification_deliveries d "
+                    + "WHERE d.outbox_event_id IN (SELECT id FROM outbox_events WHERE order_id IN (" + in
+                    + ")) ORDER BY d::text", row -> row.getString(1)));
+        }
+        return rows;
+    }
+
+    /** The guard of {@link #retainedEvidence}: an empty Order set is refused unless the caller allows it. */
+    static void requireEvidenceOrders(List<UUID> orders, boolean allowEmpty) {
+        if (orders.isEmpty() && !allowEmpty) {
+            throw new IllegalStateException("retainedEvidence read no Orders: an empty comparison proves nothing");
+        }
+    }
+
+    /** UUIDs only, quoted: {@code UUID.toString()} cannot carry SQL. */
+    static String idList(List<UUID> ids) {
+        return ids.stream().map(id -> "'" + id + "'").collect(Collectors.joining(","));
+    }
+
+    // ---- The sweep and the application ----
+
+    /** One explicit {@code ClosureSweep} pass (the scheduled sweep is off in tests); fetches the bean each time. */
+    void runClosurePass() { api.application().bean(ClosureSweep.class).runOnce(); }
+
+    /** Restarts the in-process application with changed properties; schema, Users and sessions are kept. */
+    void restart(Map<String, Object> changes) {
+        api.application().restart(changes);
+        api.today(DiscountTestApi.TODAY); // The restart owns a new calendar bean.
+    }
+
+    /** Polls until the User is {@code CLOSED} (15 s), for the scheduled-sweep rows; fails with the last state. */
+    void awaitClosed(UUID userId) throws Exception {
+        MonitoringTestApi.awaitUntil(() -> CLOSED.equals(closedState(userId).accountState()), "completion of the account");
+    }
+
+    // ---- Fixtures (e2e plan section 5; all Orders are built before any request) ----
+
+    /** The Admin actor of the checkout helper: records refunds. */
+    CatalogTestApi.Actor admin() { return checkout.admin(); }
+
+    /** Moderator approves the pending request at its full amount, Admin records the refund (Tickets 35, 36). */
+    void resolveRefund(RefundTestApi.Pending pending) throws Exception {
+        String amount = CodCollectionTestApi.text(pending.paid());
+        refunds.approved(moderator, pending.id(), amount);
+        refunds.recordedRefund(admin(), pending.id(), amount, null);
+    }
+
+    /** Moderator rejects the pending request (Ticket 35). */
+    void rejectRefund(RefundTestApi.Pending pending) throws Exception {
+        refunds.rejected(moderator, pending.id(), RefundTestApi.REJECTION);
+    }
+
+    /** Moderator records the full payable total on a Delivered Order (Ticket 42). */
+    void collect(ManualReviewTestApi.Placed order) throws Exception {
+        refunds.record(moderator, order.id(), null, null);
+    }
+
+    /**
+     * K for the I1 rows: {@code refundable} (Delivered, collected, a {@code PENDING_REVIEW} request), {@code uncollected}
+     * (Delivered, no collection) and {@code settled} (Delivered, collected, no request; open count 0): {@code
+     * openItems = 2}. Three saved addresses with change rows, a two-line cart, two sessions, and a guest Order
+     * {@code guest} carrying K's mobile.
+     */
+    record Finishing(Session s1, Session s2, String mobile, RefundTestApi.Pending refundable,
+                     ManualReviewTestApi.Placed uncollected, ManualReviewTestApi.Placed settled,
+                     ManualReviewTestApi.Placed guest, List<UUID> addressIds, List<String> cartProducts) {
+        UUID id() { return s1.id(); }
+        CatalogTestApi.Actor k() { return s1.actor(); }
+        int expectedOpenItems() { return 2; }
+        List<ManualReviewTestApi.Placed> orders() { return List.of(refundable.order(), uncollected, settled); }
+    }
+
+    Finishing finishingFixture() throws Exception {
+        String mobile = newMobile();
+        var s1 = customer(mobile);
+        var s2 = signIn(s1.account());
+        var k = s1.actor();
+        var refundable = refunds.pendingRequest(k, moderator, d1);
+        var uncollected = collections.deliveredOrder(DispatchTestApi.Kind.PLAIN, k, moderator, d1);
+        var settled = refunds.collected(k, moderator, d1);
+        var addressIds = savedAddresses(k, 3);
+        var products = seedCart(k);
+        return new Finishing(s1, s2, mobile, refundable, uncollected, settled, guestOrder(mobile), addressIds, products);
+    }
+
+    /**
+     * K for the immediate rows with history: {@code settled} (Delivered, collected), {@code cancelled} (cancelled
+     * before collection) and {@code rejected} (Delivered, collected, a {@code REJECTED} request): count 0, so the
+     * request completes at once. Addresses, cart, sessions and the guest Order as {@link Finishing}.
+     */
+    record History(Session s1, Session s2, String mobile, ManualReviewTestApi.Placed settled,
+                   ManualReviewTestApi.Placed cancelled, ManualReviewTestApi.Placed rejected,
+                   ManualReviewTestApi.Placed guest, List<UUID> addressIds, List<String> cartProducts) {
+        UUID id() { return s1.id(); }
+        CatalogTestApi.Actor k() { return s1.actor(); }
+        List<ManualReviewTestApi.Placed> orders() { return List.of(settled, cancelled, rejected); }
+    }
+
+    History historyFixture() throws Exception {
+        String mobile = newMobile();
+        var s1 = customer(mobile);
+        var s2 = signIn(s1.account());
+        var k = s1.actor();
+        var settled = refunds.collected(k, moderator, d1);
+        var cancelled = review.plain(k);
+        assertThat(cancels.customerCancel(k, cancelled.id()).statusCode()).as("cancel before collection").isEqualTo(200);
+        var request = refunds.pendingRequest(k, moderator, d1);
+        rejectRefund(request);
+        var addressIds = savedAddresses(k, 3);
+        var products = seedCart(k);
+        return new History(s1, s2, mobile, settled, cancelled, request.order(), guestOrder(mobile), addressIds, products);
+    }
+
+    private List<UUID> savedAddresses(CatalogTestApi.Actor k, int count) throws Exception {
+        var ids = new ArrayList<UUID>();
+        for (int i = 0; i < count; i++) {
+            UUID id = UUID.randomUUID();
+            assertThat(addressCreate(k, id, i == 0).statusCode()).as("saved address").isEqualTo(201);
+            ids.add(id);
+        }
+        assertThat(count("saved_address_changes", "user_id", k.userId())).as("address change rows exist").isPositive();
+        return ids;
+    }
+
+    private List<String> seedCart(CatalogTestApi.Actor k) throws Exception {
+        var products = List.of(checkout.product("21.00"), checkout.product("34.00"));
+        seedCartWithMerge(k, products);
+        return products;
+    }
+
+    /**
+     * The saved cart's lines, after one guest-cart merge of the first Product: the account has a {@code cart_merges}
+     * row, so "no merge row after completion" can fail (the merged Product is one of the seeded lines).
+     */
+    private void seedCartWithMerge(CatalogTestApi.Actor k, List<String> products) throws Exception {
+        assertThat(carts.merge(k, UUID.randomUUID(), List.of(PublicCartQuoteIT.line(products.getFirst(), 1)))
+                .statusCode()).as("cart merge").isEqualTo(200);
+        assertThat(carts.merges(k.userId())).as("fixture: one cart merge row").isOne();
+        carts.seedLines(k, products);
+    }
+
+    /**
+     * A Moderator or DeliveryPerson demoted to Customer by the Admin through the real role route (a
+     * {@code user_role_changes} row targets it, so completion keeps its username, C14), signed in again as a Customer.
+     */
+    Session demotedCustomer(String fromRole) throws Exception { return demote(formerStaff(fromRole)); }
+
+    /** A staff member of {@code role} with a known password, for a case that demotes it later. */
+    DispatchTestApi.Person formerStaff(String role) throws Exception { return dispatch.person(role); }
+
+    /** Demotes the person to Customer and signs it in again as a Customer. */
+    Session demote(DispatchTestApi.Person person) throws Exception {
+        dispatch.changeRole(admin(), person.id(), "CUSTOMER");
+        return signIn(person.account());
+    }
 }

@@ -1,0 +1,5 @@
+# `ClosureSweepTest.java`
+
+Source: [`src/test/java/bd/mediwish/closure/ClosureSweepTest.java`](../../../../../../../src/test/java/bd/mediwish/closure/ClosureSweepTest.java)
+
+Mockito tests of `ClosureSweep` over a mocked `UserRepository` keyset query and a mocked `AccountClosureCompletion` (Ticket 47 U-B6), with `OutputCaptureExtension`: a small page size through the package-private constructor shows every candidate visited once, in id order, with each page starting after the last id of the previous one (the first after the nil UUID) and ending on a short page; a full last page costs one more, empty query; the public constructor pages by 100. A failing account is logged only as `closure.sweep.failed error=<exception class>` (no id, message, mobile or email), the pass goes on, and the pass counts `completed`, `waiting`, `skipped` and `failed`. `poll()` does nothing when `sweep-enabled` is false and runs one pass otherwise; `runOnce()` is public and `poll()` is `@Scheduled(fixedDelayString = "${app.closure.sweep-interval}")` with no initial delay (the start-up catch-up). 10 tests.

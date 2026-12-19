@@ -3,16 +3,19 @@ package bd.mediwish.catalog;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * U-T1 (Ticket 46): the pure parts of {@link AccountClosureTestApi}: the route, the exact body, the password lengths,
+ * U-T1 (Ticket 46, widened by Ticket 47 T5): the pure parts of {@link AccountClosureTestApi}: the route, the exact body, the password lengths,
  * the untruncated request time and the microsecond guard the three-way time comparison relies on, and the contract key
  * set. The fixture, the fingerprint, the gate and the raw sign-in need the application and are asserted by the Ticket 46
- * ITs that use them.
+ * ITs that use them. Ticket 47 adds the closed username form, the password marker, the empty-evidence guard that
+ * keeps two empty Order reads from passing as equal, and the quoted id list of the evidence queries.
  */
 class AccountClosureTestApiTest {
     @Test
@@ -69,5 +72,32 @@ class AccountClosureTestApiTest {
     void mobilesAreElevenDigitsAndDiffer() {
         assertThat(AccountClosureTestApi.newMobile()).matches("019[0-9]{8}");
         assertThat(AccountClosureTestApi.newPassword()).hasSizeBetween(6, 30);
+    }
+
+    @Test
+    void aCompletedCustomersUsernameIsClosedColonThirtyTwoHexOfTheId() {
+        UUID id = UUID.fromString("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+        assertThat(AccountClosureTestApi.closedUsername(id)).isEqualTo("closed:0a1b2c3d4e5f4a6b8c7d9e0f1a2b3c4d");
+        assertThat(AccountClosureTestApi.closedUsername(id)).matches(AccountClosureTestApi.CLOSED_USERNAME);
+        assertThat("closed:0A1B2C3D4E5F4A6B8C7D9E0F1A2B3C4D").doesNotMatch(AccountClosureTestApi.CLOSED_USERNAME);
+        assertThat("closed:abc").doesNotMatch(AccountClosureTestApi.CLOSED_USERNAME);
+        assertThat(AccountClosureTestApi.CLOSED).isEqualTo("CLOSED");
+        assertThat(AccountClosureTestApi.CLOSED_PASSWORD).isEqualTo("!closed");
+    }
+
+    @Test
+    void evidenceOfNoOrdersIsRefusedUnlessTheCallerAllowsIt() {
+        assertThatThrownBy(() -> AccountClosureTestApi.requireEvidenceOrders(List.of(), false))
+                .isInstanceOf(IllegalStateException.class);
+        AccountClosureTestApi.requireEvidenceOrders(List.of(), true);
+        AccountClosureTestApi.requireEvidenceOrders(List.of(UUID.randomUUID()), false);
+    }
+
+    @Test
+    void theEvidenceIdListQuotesUuidsOnly() {
+        UUID first = UUID.fromString("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+        UUID second = UUID.fromString("11111111-2222-4333-8444-555555555555");
+        assertThat(AccountClosureTestApi.idList(List.of(first, second)))
+                .isEqualTo("'0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d','11111111-2222-4333-8444-555555555555'");
     }
 }

@@ -24,7 +24,7 @@ A signed-in session has one home page chosen by its `staff` flag: `true` → `/s
 | Signed in, `staff: true` | `/staff` | stay | stay |
 | Signed out | stay | see below | `/sign-in` |
 
-A staff member may therefore still open `/account`, while a Customer or Delivery person session cannot reach `/staff`. While a sign-out is pending, the `account` and `staff` guards both stay put, so the busy button remains visible. For a signed-out visitor the `account` guard goes to `/` right after a sign-out (`signedOut` or `signOutError` notice, dropped once the visitor leaves home) and otherwise to `/sign-in`.
+A staff member may therefore still open `/account`, while a Customer or Delivery person session cannot reach `/staff`. While a sign-out is pending, the `account` and `staff` guards both stay put, so the busy button remains visible. For a signed-out visitor the `account` guard goes to `/` right after a sign-out (`signedOut`, `signOutError` or, from Ticket 47, `accountClosed` notice, dropped once the visitor leaves home) and otherwise to `/sign-in`.
 
 ### `useSessionRedirect(guard)`
 

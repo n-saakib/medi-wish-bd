@@ -11,7 +11,7 @@ import { clearSearch } from '../storefront/searchState';
 export type SessionSource = Pick<SessionClient, 'signIn' | 'restoreSession' | 'signOut' | 'authenticatedFetch'>;
 
 /** Feedback that outlives the page that caused it, until the visitor leaves the page that shows it. */
-export type SessionNotice = 'sessionExpired' | 'restoreError' | 'accountCreated' | 'signedOut' | 'signOutError';
+export type SessionNotice = 'sessionExpired' | 'restoreError' | 'accountCreated' | 'signedOut' | 'signOutError' | 'accountClosed';
 
 const noticePages: Record<SessionNotice, string> = {
   sessionExpired: '/sign-in',
@@ -19,7 +19,11 @@ const noticePages: Record<SessionNotice, string> = {
   accountCreated: '/sign-in',
   signedOut: '/',
   signOutError: '/',
+  accountClosed: '/',
 };
+
+/** Ends the session as the last step of a completed account closure: every session is already revoked server-side. */
+export type SignOutOptions = { notice?: 'accountClosed' };
 
 export type SessionState = {
   /** Changes when the signed-in session changes, but not on token refresh. */
@@ -52,8 +56,8 @@ type SessionAction =
   | { type: 'signin-success'; profile: SessionUser; staff: boolean }
   | { type: 'signin-error' }
   | { type: 'signout-start' }
-  | { type: 'signout-success' }
-  | { type: 'signout-error' }
+  | { type: 'signout-success'; notice?: 'accountClosed' }
+  | { type: 'signout-error'; notice?: 'accountClosed' }
   | { type: 'show-notice'; notice: SessionNotice }
   | { type: 'page-change'; pathname: string | null };
 
@@ -78,10 +82,10 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       // Only a failed sign-out's retry starts with a notice, and its alert stays until the retry settles.
       return { ...state, generation: state.generation + 1, signingOut: true };
     case 'signout-success':
-      return { ...state, profile: null, staff: null, signingOut: false, notice: 'signedOut' };
+      return { ...state, profile: null, staff: null, signingOut: false, notice: action.notice ?? 'signedOut' };
     case 'signout-error':
       // The client has already dropped its in-memory token, so the local session ends either way.
-      return { ...state, profile: null, staff: null, signingOut: false, notice: 'signOutError' };
+      return { ...state, profile: null, staff: null, signingOut: false, notice: action.notice ?? 'signOutError' };
     case 'show-notice':
       return { ...state, notice: action.notice };
     case 'page-change':
@@ -99,7 +103,7 @@ function isSessionExpired(reason: unknown): boolean {
 
 export type SessionContextValue = SessionState & Pick<SessionClient, 'authenticatedFetch'> & {
   signIn(identifier: string, password: string): Promise<SessionUser>;
-  signOut(): Promise<void>;
+  signOut(options?: SignOutOptions): Promise<void>;
   showNotice(notice: SessionNotice): void;
 };
 
@@ -157,7 +161,8 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
     }
   }, [source]);
 
-  const signOutOfSession = useCallback(async () => {
+  const signOutOfSession = useCallback(async (options?: SignOutOptions) => {
+    const notice = options?.notice;
     sessionChanges.current += 1;
     // The local session ends whether or not the server confirms, so its search, the tab cart and a merge notice go now.
     // An expired session keeps the tab cart: only signing out clears it.
@@ -167,9 +172,10 @@ export function SessionProvider({ children, source = defaultSource }: SessionPro
     dispatch({ type: 'signout-start' });
     try {
       await source.signOut();
-      dispatch({ type: 'signout-success' });
+      dispatch({ type: 'signout-success', notice });
     } catch {
-      dispatch({ type: 'signout-error' });
+      // After a completed closure a failed logout call changes nothing: every session is already revoked.
+      dispatch({ type: 'signout-error', notice });
     }
   }, [source]);
 

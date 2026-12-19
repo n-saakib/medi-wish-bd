@@ -4,6 +4,7 @@ import bd.mediwish.auth.AccountRecoveryCheck.Method;
 import bd.mediwish.auth.AccountRecoveryCheck.Outcome;
 import bd.mediwish.auth.AccountRecoveryRules.Decision;
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
+import bd.mediwish.user.AccountState;
 import bd.mediwish.user.User;
 import bd.mediwish.user.UserRepository;
 import bd.mediwish.user.UserRole;
@@ -78,7 +79,7 @@ public class AccountRecoveryService {
 
     @Transactional(readOnly = true)
     public Overview overview(CurrentUser actor, UUID targetId) {
-        User target = users.findById(targetId).orElseThrow(UserNotFoundException::new);
+        User target = users.findById(targetId).filter(AccountRecoveryService::recoverable).orElseThrow(UserNotFoundException::new);
         Decision eligibility = AccountRecoveryRules.decide(actor.profile().role(), actor.userId(), target.id(), target.role());
         if (eligibility == Decision.ACTOR_DENIED) throw new AccessDeniedException("Access is denied.");
         Instant now = clock.instant();
@@ -102,7 +103,7 @@ public class AccountRecoveryService {
         try { sessions.requireActive(actor.sessionId(), caller.id(), clock.instant()); }
         catch (AuthenticationRequiredException ignored) { throw new AccessDeniedException("Access is denied."); }
         User target = locked.stream().filter(user -> user.id().equals(targetId)).findFirst()
-                .orElseThrow(UserNotFoundException::new);
+                .filter(AccountRecoveryService::recoverable).orElseThrow(UserNotFoundException::new);
         switch (AccountRecoveryRules.decide(caller.role(), caller.id(), target.id(), target.role())) {
             case ACTOR_DENIED -> throw new AccessDeniedException("Access is denied.");
             case SELF, NOT_CUSTOMER -> throw new AccountRecoveryRefusedException();
@@ -137,7 +138,8 @@ public class AccountRecoveryService {
     }
 
     private boolean completeLocked(String username, String normalizedCode, String newHash) {
-        User user = users.findByUsernameForUpdate(username).filter(found -> found.role() == UserRole.CUSTOMER).orElse(null);
+        User user = users.findByUsernameForUpdate(username).filter(found -> found.role() == UserRole.CUSTOMER && recoverable(found))
+                .orElse(null);
         if (user == null) return false;
         AccountRecoveryCheck check = checks.findLiveForTargetForUpdate(user.id()).orElse(null);
         if (check == null) return false;
@@ -156,6 +158,11 @@ public class AccountRecoveryService {
         sessions.revokeAllForUser(user.id(), RevocationReason.ACCOUNT_RECOVERY);
         audit.record(SecurityAuditEvent.Type.ACCOUNT_RECOVERY_COMPLETED, user.id(), null);
         return true;
+    }
+
+    /** A closed account is gone for recovery (Ticket 47): its overview and checks are not found, and no code is exchanged. */
+    private static boolean recoverable(User user) {
+        return user.accountState() != AccountState.CLOSED;
     }
 
     private static CheckResult replay(AccountRecoveryCheck earlier, User caller, User target, CheckCommand command) {

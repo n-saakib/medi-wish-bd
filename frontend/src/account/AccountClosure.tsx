@@ -30,7 +30,7 @@ export function AccountClosure() {
 function ClosureRequest() {
   const t = useTranslations('closure');
   const tErrors = useTranslations('errors');
-  const { authenticatedFetch } = useSession();
+  const { authenticatedFetch, signOut } = useSession();
   const [view, setView] = useState<ClosureView | null>(null);
   const [loadError, setLoadError] = useState<ErrorMessageKey | null>(null);
   const [password, setPassword] = useState('');
@@ -40,12 +40,19 @@ function ClosureRequest() {
   const active = useRef(true);
   const sending = useRef(false);
 
+  // Every view the page receives goes through here: a completed closure ends the session and is never shown.
+  const receive = useCallback((received: ClosureView): ClosureView | null => {
+    if (received.state !== 'CLOSED') return received;
+    void signOut({ notice: 'accountClosed' });
+    return null;
+  }, [signOut]);
+
   const load = useCallback(() => {
     loadClosure({ authenticatedFetch }).then(
-      (loaded) => { if (active.current) setView(loaded); },
+      (loaded) => { if (active.current) { const shown = receive(loaded); if (shown) setView(shown); } },
       (reason) => { if (active.current) setLoadError(errorMessageKey(reason)); },
     );
-  }, [authenticatedFetch]);
+  }, [authenticatedFetch, receive]);
 
   useEffect(() => {
     active.current = true;
@@ -58,7 +65,9 @@ function ClosureRequest() {
     load();
   }
 
-  function showClosing(closing: ClosureView) {
+  function showClosing(received: ClosureView) {
+    const closing = receive(received);
+    if (!closing) return;
     setView(closing);
     setPassword('');
     reloadAccountCart();
@@ -118,7 +127,7 @@ function ClosureRequest() {
         <ul className="stack-s closure-points">
           <li>{t('noNewOrders')}</li>
           <li>{t('openWork', { count: view.openItems })}</li>
-          <li>{t('readOnly')}</li>
+          <li>{t('deletion', { count: view.openItems })}</li>
         </ul>
         <form className="stack" method="post" onSubmit={(event) => void submit(event)} noValidate>
           <div className="field">

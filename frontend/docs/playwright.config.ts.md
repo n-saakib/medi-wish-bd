@@ -18,3 +18,7 @@ Runs the browser specs in `tests/browser/` on the installed stable Chrome (`chro
 From `frontend/`, build the backend jar first (`cd ../backend; .\mvnw.cmd -o package -DskipTests`), then run `npm run test:browser`. The [test API page](tests/browser/testApi.ts.md) lists the database settings.
 
 Ticket 17 configures both MEDI_WISH_SERVER_API_URL and MEDI_WISH_SITE_URL from the locked test API/frontend origins alongside the public image API URL. The server-rendered catalog uses these settings for request-time API reads and absolute canonical metadata.
+
+## Ticket 47: sweep invocation
+
+When `MEDI_WISH_TEST_CLOSURE_SWEEP` is set the config adds `grep: /@t47-sweep/`, so a run with the sweep on runs only the tests that need it (API-47-03, E2E-47-02, 03, 10a, 30) and the other tests run with the sweep off (`--grep-invert "@t47-sweep"`). Details: [test API page](tests/browser/testApi.ts.md). Written test-first on 2026-12-19 ([`ticket-47-e2e.md`](ticket-47-e2e.md)).

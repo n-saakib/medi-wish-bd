@@ -202,7 +202,7 @@ class DeliveryOutcomeMigrationIT {
             // Ticket 39: orders without revision_number (changeset 039 adds it as 1); Ticket 35: outbox_events without
             // refund_request_id (changeset 035 adds it as null); Ticket 46: users without closure_requested_at
             // (changeset 046 adds it as null).
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text FROM " + table
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at' - 'closed_at')::text FROM " + table
                     + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'note' - 'by_customer')::text FROM order_status_changes r ORDER BY 1",

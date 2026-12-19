@@ -1,6 +1,7 @@
 package bd.mediwish.auth;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
+import bd.mediwish.user.AccountState;
 import bd.mediwish.user.User;
 import bd.mediwish.user.UserRepository;
 import bd.mediwish.user.UserRole;
@@ -52,7 +53,7 @@ public class RoleAssignmentService {
     }
 
     public UserRoles detail(UUID targetId, CurrentUser actor) {
-        User target = users.findById(targetId).orElseThrow(UserNotFoundException::new);
+        User target = users.findById(targetId).filter(RoleAssignmentService::open).orElseThrow(UserNotFoundException::new);
         return detail(target, actor.userId(), bootstrap.superAdminUserId().orElse(null));
     }
 
@@ -61,7 +62,8 @@ public class RoleAssignmentService {
         var locked = users.findAllByIdForUpdate(Set.copyOf(List.of(actor.userId(), targetId)));
         User caller = locked.stream().filter(user -> user.id().equals(actor.userId())).findFirst()
                 .orElseThrow(AuthenticationRequiredException::new);
-        User target = locked.stream().filter(user -> user.id().equals(targetId)).findFirst().orElseThrow(UserNotFoundException::new);
+        User target = locked.stream().filter(user -> user.id().equals(targetId)).findFirst().filter(RoleAssignmentService::open)
+                .orElseThrow(UserNotFoundException::new);
         try { sessions.requireActive(actor.sessionId(), caller.id(), clock.instant()); }
         catch (AuthenticationRequiredException ignored) { throw new AccessDeniedException("Access is denied."); }
         UUID owner = bootstrap.superAdminUserId().orElse(null);
@@ -83,6 +85,11 @@ public class RoleAssignmentService {
             }
         }
         throw new IllegalStateException("Unhandled role decision");
+    }
+
+    /** A closed account (Ticket 47) is not a role target: detail and change answer not found, as search leaves it out. */
+    private static boolean open(User user) {
+        return user.accountState() != AccountState.CLOSED;
     }
 
     private UserRoles detail(User target, UUID actorId, UUID owner) {

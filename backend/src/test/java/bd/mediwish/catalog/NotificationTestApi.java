@@ -575,6 +575,16 @@ final class NotificationTestApi {
     }
 
     /**
+     * Ticket 47: as {@link #withFailingUpdateTrigger(String)} for the one row whose {@code id} is {@code rowId}
+     * (for example a {@code users} row), so a pass over several rows fails on that row only. A deferred constraint
+     * trigger: it fires at COMMIT, after every statement of the transaction ran. Only an {@code id} column is matched,
+     * and the id is a {@link UUID}, so nothing user-controlled reaches the SQL text.
+     */
+    AutoCloseable withFailingUpdateTrigger(String table, UUID rowId) throws SQLException {
+        return withCommitFailure(checkedTable(table), "NEW.id = '" + rowId + "'", "UPDATE");
+    }
+
+    /**
      * Ticket 52: as {@link #withFailingTrigger(String)} for {@code events}, one of {@code INSERT}, {@code UPDATE} or
      * {@code INSERT OR UPDATE}: every transaction that inserts or updates a row of {@code table} as named fails at
      * COMMIT (a deferred constraint trigger), so a read that writes nothing is unaffected.

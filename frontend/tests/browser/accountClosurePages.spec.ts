@@ -21,7 +21,7 @@ import { deliveryPerson, settledGoto, userContext } from './dispatchSupport';
 import { guestOrdersUi } from './guestOrdersSupport';
 import { guestPasswordUi, regenerateInPage, syntheticNote } from './guestPasswordSupport';
 import { guestTrackingRoutes, trackOrder } from './guestTrackingSupport';
-import { guestReviewOrder, seedReviewProducts } from './manualReviewSupport';
+import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReviewSupport';
 import {
   customerStatusText, detailUi, historyUi, orderHistoryRoutes, type CustomerOrderStatus,
 } from './orderHistorySupport';
@@ -83,7 +83,7 @@ test.describe('E2E-46-01 request closure and see the closing state everywhere', 
       await test.step('the three bullets say what changes, with the open count from the API', async () => {
         await expect(ui.noNewOrders).toBeVisible();
         await expect(ui.openWork(f.openItems)).toBeVisible();
-        await expect(ui.readOnly).toBeVisible();
+        await expect(ui.deletion(f.openItems)).toBeVisible();
         await expect(ui.requested(f.openItems)).toHaveCount(0);
       });
 
@@ -299,17 +299,20 @@ test.describe('E2E-46-03 stale tab and old session', () => {
 
 test.describe('E2E-46-04 invalid input', () => {
   test('E2E-46-04 an empty, whitespace-only and wrong password are refused and nothing changes; the right one closes',
-    t5('@cross-11-46'), async ({ page, api }) => {
+    t5('@cross-11-46'), async ({ page, api, actors }) => {
       test.setTimeout(240_000);
       const k = await apiCustomer(api);
+      // Ticket 47: a request with nothing open now completes the closure at once, so K keeps one Placed Order and the
+      // positive control below still ends in the closing warning (46 A5/OQ6 superseded by 47; the closed outcome is E2E-47-01).
+      await plainOrder(api, k.user, await seedReviewProducts(await actors('admin'), 'Closure'));
       const ui = closureUi(page);
       const recorder = recordPage(page);
 
-      await test.step('K opens the closure page (no open work: the form says so)', async () => {
+      await test.step('K opens the closure page (one open Order: the form says so)', async () => {
         await signIn(page, k.user.username, k.user.password);
         await expect(page).toHaveURL(closureRoutes.account);
         await reopenClosure(page);
-        await expect(ui.openWork(0)).toBeVisible();
+        await expect(ui.openWork(1)).toBeVisible();
         await waitForHydration(ui.password);
       });
 
@@ -343,12 +346,12 @@ test.describe('E2E-46-04 invalid input', () => {
         await expect(page.getByLabel(closureCopy.profileFullName)).toBeEnabled();
       });
 
-      await test.step('(4) positive control: the right password closes the account; the warning has count 0 and no View them', async () => {
+      await test.step('(4) positive control: the right password closes the account; the warning has count 1 and View them', async () => {
         await reopenClosure(page);
         await waitForHydration(ui.password);
-        await expectClosureView(await closeInPage(page, k.user.password), { state: 'CLOSURE_REQUESTED', openItems: 0 });
-        await expect(ui.requested(0)).toBeVisible();
-        await expect(ui.viewOpen).toHaveCount(0);
+        await expectClosureView(await closeInPage(page, k.user.password), { state: 'CLOSURE_REQUESTED', openItems: 1 });
+        await expect(ui.requested(1)).toBeVisible();
+        await expect(ui.viewOpen).toBeVisible();
         expect(closureState(k.user.username).closureRequestedAt, 'the request time is set').not.toBeNull();
         expect(auditCount(k.user.username).CURRENT_PASSWORD_FAILED, 'one counted wrong password').toBe(1);
       });

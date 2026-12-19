@@ -1215,6 +1215,27 @@ Implementation (the `/account/closure` page and client) and the E2E test plan fo
 | `tests/AccountClosure.test.tsx` | [tests/AccountClosure.test.tsx](tests/AccountClosure.test.tsx.md) - U-F2 |
 | `tests/AccountSummary.test.ts` | [tests/AccountSummary.test.ts](tests/AccountSummary.test.ts.md) - U-F3 |
 
+## Ticket 47 account closure completion
+
+Frontend tests, written test-first on 2026-12-19, for completing account closure (an account with nothing open closes at once, a waiting one when its last item finishes; the `CLOSED` view, the `closure.deletion` bullet, the `accountClosed` sign-out notice, retained transaction evidence). The cases, the sweep opt-in `MEDI_WISH_TEST_CLOSURE_SWEEP` and the verification are in [ticket-47-e2e.md](ticket-47-e2e.md).
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-47-e2e.md` | [ticket-47-e2e.md](ticket-47-e2e.md) - cases, assumptions, sweep opt-in and verification |
+| `tests/browser/accountClosureCompletionApi.spec.ts` | [tests/browser/accountClosureCompletionApi.spec.ts](tests/browser/accountClosureCompletionApi.spec.ts.md) - API-47-01-03, Chrome only |
+| `tests/browser/accountClosureCompletionPages.spec.ts` | [tests/browser/accountClosureCompletionPages.spec.ts](tests/browser/accountClosureCompletionPages.spec.ts.md) - E2E-47-01-05 |
+| `tests/browser/accountClosureCompletionRegression.spec.ts` | [tests/browser/accountClosureCompletionRegression.spec.ts](tests/browser/accountClosureCompletionRegression.spec.ts.md) - E2E-47-10-13 |
+| `tests/browser/accountClosureCompletionSmoke.spec.ts` | [tests/browser/accountClosureCompletionSmoke.spec.ts](tests/browser/accountClosureCompletionSmoke.spec.ts.md) - E2E-47-20 smoke |
+| `tests/browser/accountClosureCompletionA11y.spec.ts` | [tests/browser/accountClosureCompletionA11y.spec.ts](tests/browser/accountClosureCompletionA11y.spec.ts.md) - E2E-47-21 accessibility and layout |
+| `tests/browser/accountClosureCompletionDemo.spec.ts` | [tests/browser/accountClosureCompletionDemo.spec.ts](tests/browser/accountClosureCompletionDemo.spec.ts.md) - E2E-47-30 demonstration |
+| `tests/accountClosureCompletion.integration.test.ts` | [tests/accountClosureCompletion.integration.test.ts](tests/accountClosureCompletion.integration.test.ts.md) - N-47-01 |
+| `tests/sessionRedirect.test.ts`, `tests/SignOutNotice.test.tsx` | [sessionRedirect](tests/sessionRedirect.test.ts.md), [SignOutNotice](tests/SignOutNotice.test.tsx.md) - U-F3 |
+| `tests/browser/testApi.ts`, `playwright.config.ts`, `tests/testApi.test.ts` | [testApi](tests/browser/testApi.ts.md), [playwright.config](playwright.config.ts.md), [testApi units](tests/testApi.test.ts.md) - sweep opt-in `closureSweepSettings` |
+| `tests/browser/accountClosureSupport.ts`, `tests/accountClosureSupport.test.ts` | [support](tests/browser/accountClosureSupport.ts.md), [support units](tests/accountClosureSupport.test.ts.md) - id-keyed readers, `retainedEvidence`, completion fixtures |
+| `tests/accountClosure.test.ts`, `tests/AccountClosure.test.tsx`, `tests/SessionProvider.test.ts` | [U-F1](tests/accountClosure.test.ts.md), [U-F2](tests/AccountClosure.test.tsx.md), [U-F3](tests/SessionProvider.test.ts.md) - Ticket 47 sections |
+| `src/lib/accountClosure.ts`, `src/account/AccountClosure.tsx`, `src/auth/SessionProvider.tsx`, `src/auth/sessionRedirect.ts`, `src/auth/SignOutNotice.tsx`, `messages/en.json` | [accountClosure](src/lib/accountClosure.ts.md), [AccountClosure](src/account/AccountClosure.tsx.md), [SessionProvider](src/auth/SessionProvider.tsx.md), [sessionRedirect](src/auth/sessionRedirect.ts.md), [SignOutNotice](src/auth/SignOutNotice.tsx.md), [en.json](messages/en.json.md) - Ticket 47 production code: the `CLOSED` state, `closure.deletion`, `signOut({ notice: 'accountClosed' })` and the `home.accountClosed` notice |
+| `tests/browser/accountClosurePages.spec.ts`, `accountClosureApi.spec.ts`, `accountClosureRegression.spec.ts`, `tests/addresses.test.ts`, `tests/profile.test.ts`, `tests/fakeApi.ts` | Ticket 46 tests adjusted: a Customer with nothing open now closes at once, and `CLOSED` is refused by the profile and address projections |
+
 ## Ticket 43 cancellation request acceptance tests
 
 E2E test plan for coordinating cancellation after dispatch and recording the real outcome (`POST /api/staff/orders/{id}/cancellation-request` and `/cancellation-request/notes`, the Record cancellation request dialog and card, the queue chip, the DeliveryPerson card warning, the customer and guest information line, Returned from Out). Cases API-43-01-03, E2E-43-01-06, 12-14, 20, 21 and 30, and N-43-01: [ticket-43-e2e.md](ticket-43-e2e.md). Written test-first on 2026-12-14; `staffOrdersSupport.ts`, `dispatchSupport.ts`, `orderHistorySupport.ts` and their unit tests changed with it.

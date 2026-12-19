@@ -94,4 +94,19 @@ class ProfileRulesTest {
         assertThatThrownBy(() -> rules.requireEditable(AccountState.CLOSURE_REQUESTED))
                 .isInstanceOf(AccountClosingException.class);
     }
+
+    @Test
+    void aClosedAccountIsNeverEditable() {
+        // Ticket 47: the terminal state has no profile left to edit, and the same refusal as a closing account applies.
+        assertThatThrownBy(() -> rules.requireEditable(AccountState.CLOSED)).isInstanceOf(AccountClosingException.class);
+    }
+
+    @Test
+    void onlyAnActiveAccountIsEditableOverEveryState() {
+        for (AccountState state : AccountState.values()) {
+            if (state == AccountState.ACTIVE) rules.requireEditable(state);
+            else assertThatThrownBy(() -> rules.requireEditable(state)).as(state.name())
+                    .isInstanceOf(AccountClosingException.class);
+        }
+    }
 }

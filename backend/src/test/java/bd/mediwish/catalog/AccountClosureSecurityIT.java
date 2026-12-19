@@ -112,6 +112,7 @@ class AccountClosureSecurityIT {
     void theTokenClosesOnlyItsOwnAccount() throws Exception {
         var a = closure.customer();
         var b = closure.customer();
+        closure.review.plain(a.actor());                  // Ticket 47: one open Order, so the request still waits (openItems 1)
         for (String key : List.of("userId", "username")) {
             var body = new java.util.LinkedHashMap<String, Object>(AccountClosureTestApi.body(a.password()));
             body.put(key, key.equals("userId") ? b.id().toString() : b.username());
@@ -119,7 +120,7 @@ class AccountClosureSecurityIT {
         }
         assertThat(closure.closureState(b.id()).accountState()).isEqualTo(ACTIVE);
 
-        view(closure.request(a.actor(), a.password()), CLOSING, 0);
+        view(closure.request(a.actor(), a.password()), CLOSING, 1);
         assertThat(closure.closureState(a.id()).accountState()).isEqualTo(CLOSING);
         assertThat(closure.closureState(b.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
         assertThat(closure.attempts(b.id())).isZero();
@@ -143,8 +144,9 @@ class AccountClosureSecurityIT {
             assertThat(closure.fingerprint(staff.id())).as("%s: nothing written", role).isEqualTo(before);
         }
         var control = closure.customer();
-        view(closure.progress(control.actor()), ACTIVE, 0);
-        view(closure.request(control.actor(), control.password()), CLOSING, 0);
+        closure.review.plain(control.actor());            // Ticket 47: one open Order, so the request still waits
+        view(closure.progress(control.actor()), ACTIVE, 1);
+        view(closure.request(control.actor(), control.password()), CLOSING, 1);
     }
 
     // IT-46-05 routes
@@ -257,6 +259,7 @@ class AccountClosureSecurityIT {
     @DisplayName("IT-46-05 a trailing slash is 403; encoded slash, dot segments, NUL and path parameters are refused by the firewall with 400")
     void encodedPathsAreRefused() throws Exception {
         var k = closure.customer();
+        closure.review.plain(k.actor());                  // Ticket 47: one open Order, so the control request still waits
         var before = closure.fingerprint(k.id());
         String body = "{\"currentPassword\":\"" + k.password() + "\"}";
         assertThat(rawPost(AccountClosureTestApi.CLOSURE + "/", k.actor(), body).statusCode()).as("trailing slash")
@@ -267,7 +270,7 @@ class AccountClosureSecurityIT {
         }
         assertThat(closure.closureState(k.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
         assertThat(closure.fingerprint(k.id())).isEqualTo(before);
-        view(closure.request(k.actor(), k.password()), CLOSING, 0);                    // control: the real route works
+        view(closure.request(k.actor(), k.password()), CLOSING, 1);                    // control: the real route works
     }
 
     // IT-46-05 content

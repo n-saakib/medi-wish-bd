@@ -17,3 +17,5 @@ Merge of Ticket 39 into Ticket 36 (2026-12-14): the empty-schema test reads the 
 Ticket 43 (test-first): the changelog tail is the newest five changesets (`LIMIT 5`, descending): `043-cancellation-requests`, `036-refund-records`, `039-order-revisions`, `035-refund-requests` and `038-cancel-policy` (`PREVIOUS`).
 
 Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened. The changelog tail is now the newest six changesets (`LIMIT 6`, descending), starting with `046-account-closure-requested-at`.
+
+Ticket 47 change: the changelog-tail pin gains `047-account-closed` first (last seven changesets, newest first). Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.

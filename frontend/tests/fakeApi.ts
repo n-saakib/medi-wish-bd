@@ -258,7 +258,10 @@ export function accountCartRoutes(options: { lines?: FakeAccountLine[]; catalog?
   return server;
 }
 
-/** The `200` body of `GET` and `POST /api/user/me/closure` (Ticket 46 section 4): exactly three keys. */
+/**
+ * The `200` body of `GET` and `POST /api/user/me/closure` (Ticket 46 section 4): exactly three keys. Ticket 47: `state`
+ * can also be `CLOSED` (an immediate completion answers `{ state: 'CLOSED', requestedAt, openItems: 0 }`).
+ */
 export function closureBody(overrides: Partial<{ state: string; requestedAt: string | null; openItems: number }> = {}) {
   return { state: 'ACTIVE', requestedAt: null, openItems: 2, ...overrides };
 }

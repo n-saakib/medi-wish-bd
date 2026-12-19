@@ -20,7 +20,8 @@ public class SecurityAuditEvent {
         MOBILE_CHANGED,
         CURRENT_PASSWORD_FAILED,
         ACCOUNT_RECOVERY_CODE_FAILED,
-        ACCOUNT_RECOVERY_COMPLETED
+        ACCOUNT_RECOVERY_COMPLETED,
+        ACCOUNT_CLOSED
     }
 
     @Id

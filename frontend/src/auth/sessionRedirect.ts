@@ -26,7 +26,7 @@ export function sessionRedirect(guard: SessionGuard, state: SessionState): strin
   }
   if (guard === 'guest' || state.signingOut) return null;
   if (guard !== 'account') return '/sign-in';
-  return state.notice === 'signedOut' || state.notice === 'signOutError' ? '/' : '/sign-in';
+  return state.notice === 'signedOut' || state.notice === 'signOutError' || state.notice === 'accountClosed' ? '/' : '/sign-in';
 }
 
 export function useSessionRedirect(guard: SessionGuard): void {
