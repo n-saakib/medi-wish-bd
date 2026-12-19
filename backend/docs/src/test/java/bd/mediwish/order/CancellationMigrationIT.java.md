@@ -9,3 +9,5 @@ Ticket 38 implementation fix (2026-12-13): the `ON DELETE SET NULL` probe delete
 Ticket 39: the row snapshot compares each row as JSON without `revision_number` (changeset 039 adds it, and it runs after this changeset in a full migration), so the upgrade check still proves every existing row is unchanged.
 
 Merge with Ticket 38 (2026-12-13): the `outbox_events` snapshot leaves out `refund_request_id`, which the later changeset `035-refund-requests` adds.
+
+Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.

@@ -7,3 +7,5 @@ Ticket 39 IT-39-08 (tags `integration`, `migration`): changeset `039-order-revis
 Merge with Ticket 35 (2026-12-14): the upgrade now starts from `035-refund-requests` (the changeset before 039; `PREVIOUS`), and the constraint probes also check that the widened `ck_outbox_events_type` and the recreated `uk_outbox_events_order` still name the three `REFUND_*` types and that `uk_outbox_events_refund` exists (the refund types themselves are probed by `RefundMigrationIT`).
 
 Implementation correction (2026-12-13): the synthetic approval row is inserted at `order_version` 1 (`ck_order_reviews_version` requires a positive version).
+
+Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.

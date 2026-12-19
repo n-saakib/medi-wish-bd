@@ -55,9 +55,12 @@ describe('AccountSummary', () => {
     expect(api.requests.at(-1)?.headers.get('Authorization')).toBe('Bearer synthetic-access-token');
     expect(requiredElement(page, 'a[href="/account/profile"]').textContent).toBe('Edit profile');
     expect(requiredElement(page, 'a[href="/account/addresses"]')).toHaveProperty('textContent', 'Addresses');
-    // Ticket 33 U-F4: My orders is a secondary link before Edit profile and Addresses.
+    // Ticket 33 U-F4: My orders is a secondary link before Edit profile and Addresses. Ticket 46 U-F3: the signed-in
+    // Customer ends with the quiet Close account link.
     expect([...page.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.className]))
-      .toEqual([['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'], ['/account/addresses', 'btn btn-secondary']]);
+      .toEqual([['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'], ['/account/addresses', 'btn btn-secondary'],
+        ['/account/closure', 'btn btn-ghost']]);
+    expect(requiredElement(page, 'a[href="/account/closure"]').textContent).toBe('Close account');
     expect(requiredElement(page, 'a[href="/account/orders"]').textContent).toBe('My orders');
     expect(router.replace).not.toHaveBeenCalled();
   });
@@ -72,10 +75,11 @@ describe('AccountSummary', () => {
     });
 
     const links = [...page.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.className]);
-    const customerLinks = [['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'],
+    const accountLinks = [['/account/orders', 'btn btn-secondary'], ['/account/profile', 'btn btn-secondary'],
       ['/account/addresses', 'btn btn-secondary']];
-    // The page's one primary link comes first; the customer links are unchanged.
-    expect(links).toEqual(shown ? [['/delivery', 'btn btn-primary'], ...customerLinks] : customerLinks);
+    // The page's one primary link comes first; Close account (Ticket 46 U-F3) is a Customer's only.
+    expect(links).toEqual(shown ? [['/delivery', 'btn btn-primary'], ...accountLinks]
+      : role === 'CUSTOMER' ? [...accountLinks, ['/account/closure', 'btn btn-ghost']] : accountLinks);
     if (shown) expect(requiredElement(page, 'a[href="/delivery"]').textContent).toBe('My deliveries');
   });
 

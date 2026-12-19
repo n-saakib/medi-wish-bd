@@ -61,3 +61,7 @@ Ticket 39 (written test-first on 2026-12-13): the staff and customer Order fixtu
 ## Ticket 43
 
 `staffOrderBody` gains `cancellationRequest: null`, and the queue items and delivery items carry `cancellationRequested: false`.
+
+## Ticket 46
+
+`closureBody(overrides)` returns the three-key `200` body of `GET` and `POST /api/user/me/closure` (`ACTIVE`, no request time, two open items by default).

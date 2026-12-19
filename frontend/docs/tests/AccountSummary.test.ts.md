@@ -24,3 +24,7 @@ Ticket 33 (U-F4) verifies the loaded account links, in order, to My orders, Edit
 ## Ticket 40
 
 U-F4: **My deliveries** (`/delivery`, primary, first) only for `DELIVERY_PERSON`; Customer, Moderator and Admin see the unchanged links.
+
+## Ticket 46
+
+U-F3: the two exact link-list assertions are updated. The default signed-in Customer's list ends with `['/account/closure', 'btn btn-ghost']` (text `Close account`); in the role table the `CUSTOMER` case expects the account links plus that link, while `DELIVERY_PERSON`, `MODERATOR` and `ADMIN` keep their lists, proving the link is hidden for staff.

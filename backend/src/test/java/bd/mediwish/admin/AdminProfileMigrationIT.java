@@ -20,9 +20,9 @@ class AdminProfileMigrationIT {
             db.update("INSERT INTO current_password_attempt_limits(user_id,window_started_at,attempts) VALUES(?,now(),1)",user);
             db.update("INSERT INTO saved_addresses(user_id,id,recipient_name,mobile,address_line,city,is_default,created_at,updated_at) VALUES(?,?,'Synthetic Recipient','01700000000','Synthetic Road','Synthetic City',true,now(),now())",user,UUID.randomUUID());
             var tables=List.of("users","user_roles","user_sessions","current_password_attempt_limits","saved_addresses"); var before=new HashMap<String,List<String>>();
-            for(String table:tables)before.put(table,db.query("SELECT r::text FROM " + table + " r ORDER BY r::text",r -> r.getString(1)));
+            for(String table:tables)before.put(table,rows(db,table));
             migrate(db,false);
-            for(String table:tables)assertThat(db.query("SELECT r::text FROM " + table + " r ORDER BY r::text",r -> r.getString(1))).isEqualTo(before.get(table));
+            for(String table:tables)assertThat(rows(db,table)).isEqualTo(before.get(table));
             assertThat(db.single("SELECT count(*) FROM admin_profile_access_events",Long.class)).isZero();
         }
     }
@@ -59,6 +59,10 @@ class AdminProfileMigrationIT {
         assertThatThrownBy(action).isInstanceOf(SQLException.class).satisfies(e -> {
             assertThat(((SQLException)e).getSQLState()).isEqualTo("23514"); assertThat(e.getMessage()).contains(constraint);
         });
+    }
+    private static List<String> rows(TestDatabase db,String table) throws Exception {
+        String row=table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        return db.query("SELECT " + row + " FROM " + table + " r ORDER BY 1",r -> r.getString(1));
     }
     private static UUID user(TestDatabase db,String mobile) throws Exception {
         UUID id=UUID.randomUUID(); db.update("WITH u AS (INSERT INTO users(id,username,mobile,password_hash,created_at) VALUES(?,?,?,'synthetic-verifier',now()) RETURNING id) INSERT INTO user_roles(user_id,role) SELECT id,'CUSTOMER' FROM u",id,"migration_"+id,mobile); return id;

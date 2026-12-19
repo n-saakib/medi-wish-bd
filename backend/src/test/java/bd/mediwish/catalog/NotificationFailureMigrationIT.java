@@ -271,13 +271,13 @@ class NotificationFailureMigrationIT {
     /**
      * Delivery rows without the two new columns, then the Order-side rows ({@code orders} without Ticket 39's
      * {@code revision_number} and {@code outbox_events} without Ticket 35's {@code refund_request_id}, which changesets
-     * 039 and 035 add as 1 and null).
+     * 039 and 035 add as 1 and null, and {@code users} without Ticket 46's {@code closure_requested_at}, null from 046).
      */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<>(db.query("SELECT (to_jsonb(d) - 'followed_up_at' - 'followed_up_by')::text "
                 + "FROM notification_deliveries d ORDER BY 1", row -> row.getString(1)));
         for (String table : List.of("orders", "order_lines", "outbox_events", "users")) {
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id')::text FROM " + table
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text FROM " + table
                     + " r ORDER BY 1", row -> table + "|" + row.getString(1)));
         }
         return rows;

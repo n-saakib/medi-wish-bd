@@ -2,9 +2,11 @@ package bd.mediwish.user;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class UserTest {
     @Test
@@ -45,5 +47,32 @@ class UserTest {
         user.replaceRole(UserRole.CUSTOMER);
         assertThat(user.roles()).containsExactly(UserRole.CUSTOMER);
         assertThat(user.profileVersion()).isZero();
+    }
+
+    // Ticket 46 U-B1
+    @Test
+    void requestClosureSetsTheStateAndTheTimeOnlyFromActiveAndNeverAgain() {
+        var user = new User("closing_1", "01700000002", null, "synthetic");
+        assertThat(user.accountState()).isEqualTo(AccountState.ACTIVE);
+        assertThat(user.closureRequestedAt()).isNull();
+
+        Instant first = Instant.parse("2026-12-16T09:30:12.345678Z");
+        user.requestClosure(first);
+        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
+        assertThat(user.closureRequestedAt()).isEqualTo(first);
+        assertThat(user.profileVersion()).isZero();
+
+        assertThatThrownBy(() -> user.requestClosure(Instant.parse("2026-12-17T00:00:00Z")))
+                .isInstanceOf(AccountClosingException.class);
+        assertThat(user.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
+        assertThat(user.closureRequestedAt()).isEqualTo(first);
+    }
+
+    @Test
+    void requestClosureRequiresATime() {
+        var user = new User("closing_2", "01700000003", null, "synthetic");
+        assertThatThrownBy(() -> user.requestClosure(null)).isInstanceOf(NullPointerException.class);
+        assertThat(user.accountState()).isEqualTo(AccountState.ACTIVE);
+        assertThat(user.closureRequestedAt()).isNull();
     }
 }

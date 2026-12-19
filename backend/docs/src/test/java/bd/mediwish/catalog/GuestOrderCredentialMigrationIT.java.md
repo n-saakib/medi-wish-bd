@@ -13,3 +13,5 @@ Ticket 40 (IT-40-08): the `orders` snapshot also drops `delivery_person_user_id`
 Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1).
 
 Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_request_id')::text`, since changeset `035-refund-requests` adds that `outbox_events` column, and the upgrade asserts no `outbox_events` row has a `refund_request_id` (the new column is NULL on every existing intent).
+
+Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.

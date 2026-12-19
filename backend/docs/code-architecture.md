@@ -617,6 +617,16 @@ A Moderator or Admin records that a customer (or the store) asked to cancel an O
 
 No new log statement, error code, message key or `ApiExceptionHandler` mapping.
 
+## Ticket 46 account closure request
+
+A signed-in Customer asks to close the account while existing Orders and refunds finish. New package `closure` (`AccountClosureController`, package-private `AccountClosureService`, `AccountClosureView`); it depends on `user`, `auth` and `order`, and nothing depends on it. Ticket 47 extends it.
+
+- **Request.** `POST /api/user/me/closure` (`{"currentPassword"}`, 1 to 128 characters; matcher `USER_CLOSURE_COMMAND`, Bearer-only, body-limited before authentication). One transaction locks the `users` row first (the first lock of checkout, profile, address and cart commands), checks the exact Customer role (`403`), the state (`409 ACCOUNT_CLOSING` for a repeat, nothing counted), then `CurrentPasswordConfirmation.confirm` (`429`, a counted `400 CURRENT_PASSWORD_INVALID`), then `User.requestClosure(now)` with the time truncated to microseconds, and answers the view. `User.requestClosure` is the only writer of `account_state` and `users.closure_requested_at`.
+- **Progress.** `GET /api/user/me/closure` (`USER_CLOSURE_READ`, Customer only) answers `{state, requestedAt, openItems}` from one `users` read plus `OpenOrderWork.count`. `requestedAt` is null while active and for a closing account set outside the request.
+- **Open work.** `order/OpenOrderWork` counts the Customer's own Orders (never guest Orders) once each: fulfilment statuses, `DELIVERED` without an active COD collection, or an open refund request (`PENDING_REVIEW`, `APPROVED`), in one statement. The pure `isOpen` is its executable specification (`OpenOrderWorkTest`; the ITs prove the SQL agrees).
+- **Not changed.** The profile, address, cart and account-checkout guards already refuse a non-`ACTIVE` account with `409 ACCOUNT_CLOSING`; reads, cancel, refund request, sign-in, refresh, recovery and guest routes ignore the state. No session is revoked and no Order, refund or cart row changes. The terminal `CLOSED` state, data removal and completion belong to Ticket 47.
+
+No new error code or message key (`ACCOUNT_CLOSING`, `CURRENT_PASSWORD_INVALID`, `TOO_MANY_ATTEMPTS`, `ACCESS_DENIED` and `INVALID_REQUEST` exist). No log statement; the password is never logged.
 ## Ticket 50 dated reports
 
 New package `bd.mediwish.report`: `ReportController` (`GET /api/staff/reports/summary`) -> `ReportService` -> `ReportRepository`, with `ReportCalendar` (Dhaka today), `ReportPeriod` (query rules and day bounds) and `ReportSummary` (response). It depends on `auth` only for `InvalidRequestException`, reads `orders`, `cod_collections` and `refunds` directly, calls no other feature and writes nothing. `ReportService.period` and `ReportService.summary` are the seam for later report consumers (CSV, dashboard).

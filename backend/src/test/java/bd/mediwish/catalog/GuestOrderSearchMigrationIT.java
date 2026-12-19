@@ -97,12 +97,13 @@ class GuestOrderSearchMigrationIT {
      * {@code orders.contents_revision} (changeset 037 adds it as 1), nor Ticket 40's three dispatch columns
      * (changeset 040 adds them as null), nor Ticket 39's {@code orders.revision_number} (changeset 039 adds it as 1),
      * nor Ticket 41's {@code order_status_changes.note} (041 adds it as null), nor Ticket 35's
-     * {@code outbox_events.refund_request_id} (035 adds it as null).
+     * {@code outbox_events.refund_request_id} (035 adds it as null), nor Ticket 46's {@code users.closure_requested_at}
+     * (046 adds it as null).
      */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision'"
                 + " - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at' - 'note'"
-                + " - 'revision_number' - 'refund_request_id')::text FROM "
+                + " - 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text FROM "
                 + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }

@@ -275,10 +275,11 @@ class OrderNotificationMigrationIT {
         // orders.version (changeset 034, 0 after the upgrade), Ticket 32's orders.guest_email (changeset 032, null) and
         // Ticket 37's orders.contents_revision (changeset 037, 1) and Ticket 40's three dispatch columns (changeset 040,
         // null), Ticket 39's orders.revision_number (changeset 039, 1) and Ticket 35's outbox_events.refund_request_id
-        // (changeset 035, null); other tables have none of these keys.
+        // (changeset 035, null) and Ticket 46's users.closure_requested_at (changeset 046, null); other tables have none
+        // of these keys.
         return db.query("SELECT (to_jsonb(r) - 'guest_credential_version' - 'version' - 'guest_email' "
                 + "- 'contents_revision' - 'delivery_person_user_id' - 'dispatched_contents_revision' - 'dispatched_at' "
-                + "- 'revision_number' - 'refund_request_id')::text AS row FROM "
+                + "- 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text AS row FROM "
                 + table
                 + " r ORDER BY row", r -> r.getString(1));
     }
