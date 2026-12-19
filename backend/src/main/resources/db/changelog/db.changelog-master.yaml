@@ -1486,3 +1486,13 @@ databaseChangeLog:
                 OR (from_status = 'READY_FOR_DELIVERY' AND to_status = 'OUT_FOR_DELIVERY')
                 OR (from_status = 'OUT_FOR_DELIVERY' AND to_status IN ('DELIVERED', 'FAILED_DELIVERY', 'RETURNED'))
                 OR (from_status = 'FAILED_DELIVERY' AND to_status IN ('OUT_FOR_DELIVERY', 'RETURNED')));
+  - changeSet:
+      id: 046-account-closure-requested-at
+      author: medi-wish
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |-
+              ALTER TABLE users ADD COLUMN closure_requested_at TIMESTAMPTZ;
+              ALTER TABLE users ADD CONSTRAINT ck_users_closure_requested
+                CHECK (closure_requested_at IS NULL OR account_state <> 'ACTIVE');

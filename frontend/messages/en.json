@@ -120,8 +120,24 @@
     "addresses": "Addresses",
     "orders": "My orders",
     "myDeliveries": "My deliveries",
+    "closeAccount": "Close account",
     "signOut": "Sign out",
     "signingOut": "Signing out…"
+  },
+  "closure": {
+    "title": "Close account",
+    "loading": "Checking your account…",
+    "noNewOrders": "You can’t place new orders from now on.",
+    "openWork": "{count, plural, =0 {You have no open orders or refunds.} one {You can still follow your # open order or refund.} other {You can still follow your # open orders and refunds.}}",
+    "readOnly": "Your profile and addresses can no longer be changed.",
+    "password": "Password",
+    "submit": "Close my account",
+    "submitting": "Closing your account…",
+    "passwordRequired": "Enter your password.",
+    "passwordInvalid": "That password isn’t correct.",
+    "requested": "{count, plural, =0 {Your account is closing.} one {Closing when # open item finishes.} other {Closing when # open items finish.}}",
+    "viewOpen": "View them",
+    "retry": "Try again"
   },
   "staffGuestOrders": {
     "title": "Guest orders",

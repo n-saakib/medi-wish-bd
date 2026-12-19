@@ -671,7 +671,7 @@ class AccountClosureIT {
 
         var withdrawn = closure.collections.deliveredOrder(DispatchTestApi.Kind.PLAIN, a, staff, d1);
         BigDecimal payable = closure.collections.payable(withdrawn.id());
-        closure.collections.recorded(staff, withdrawn.id(), payable.add(new BigDecimal("5.00")), null);   // excess
+        closure.collections.recorded(staff, withdrawn.id(), payable.add(new BigDecimal("5.00")), "Synthetic excess note.");   // excess, which needs a note
         closure.refunds.voided(staff, withdrawn.id());
         assertThat(closure.refunds.refundRows(withdrawn.id())).extracting(RefundTestApi.RefundRow::state)
                 .contains(RefundTestApi.WITHDRAWN);

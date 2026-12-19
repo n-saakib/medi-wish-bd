@@ -39,6 +39,8 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(name = "account_state", nullable = false, length = 24)
     private AccountState accountState;
+    @Column(name = "closure_requested_at")
+    private Instant closureRequestedAt;
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
     @Column(name = "created_at", nullable = false)
@@ -74,6 +76,8 @@ public class User {
     public LocalDate dateOfBirth() { return dateOfBirth; }
     public long profileVersion() { return profileVersion; }
     public AccountState accountState() { return accountState; }
+    /** When Account Closure was requested; null while active, and for a closing account set outside the request. */
+    public Instant closureRequestedAt() { return closureRequestedAt; }
     public String passwordHash() { return passwordHash; }
     public Set<UserRole> roles() { return Collections.unmodifiableSet(roles); }
 
@@ -90,6 +94,13 @@ public class User {
         this.mobile = mobile;
         this.email = email;
         this.dateOfBirth = dateOfBirth;
+    }
+    /** The one writer of the account state (Ticket 46): only an active account can request closure, once. */
+    public void requestClosure(Instant requestedAt) {
+        java.util.Objects.requireNonNull(requestedAt);
+        if (accountState != AccountState.ACTIVE) throw new AccountClosingException();
+        accountState = AccountState.CLOSURE_REQUESTED;
+        closureRequestedAt = requestedAt;
     }
     public void bumpProfileVersion() { profileVersion += 1; }
     /** Support-assisted recovery's new verifier; registration's constructor is the only other writer. */

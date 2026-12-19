@@ -1191,9 +1191,9 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 | `tests/browser/orderHistorySupport.ts`, `guestTrackingSupport.ts`, `staffOrdersSupport.ts`, `guestPasswordEmailPages.spec.ts` | [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [guestPasswordEmailPages](tests/browser/guestPasswordEmailPages.spec.ts.md) — `cancellation`, `byCustomer` and the two-card settings page |
 | `tests/orderHistorySupport.test.ts`, `guestTrackingSupport.test.ts`, `staffOrdersSupport.test.ts` | [orderHistorySupport](tests/orderHistorySupport.test.ts.md), [guestTrackingSupport](tests/guestTrackingSupport.test.ts.md), [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md) — Ticket 38 cases |
 
-## Ticket 46 account closure acceptance tests
+## Ticket 46 account closure
 
-E2E test plan for requesting account closure while existing transactions finish (`POST` and `GET /api/user/me/closure`, the Close account link and `/account/closure` page, the closing warning, the read-only profile, address book, cart and checkout, and the guest, staff and recovery paths that stay unchanged), written test-first on 2026-12-16 with no results yet.
+Implementation (the `/account/closure` page and client) and the E2E test plan for requesting account closure while existing transactions finish (`POST` and `GET /api/user/me/closure`, the Close account link and `/account/closure` page, the closing warning, the read-only profile, address book, cart and checkout, and the guest, staff and recovery paths that stay unchanged), written test-first on 2026-12-16 with no results yet.
 
 | Project file | Documentation |
 | --- | --- |
@@ -1207,6 +1207,13 @@ E2E test plan for requesting account closure while existing transactions finish 
 | `tests/browser/accountClosureA11y.spec.ts` | [tests/browser/accountClosureA11y.spec.ts](tests/browser/accountClosureA11y.spec.ts.md) - E2E-46-21 accessibility and layout |
 | `tests/browser/accountClosureDemo.spec.ts` | [tests/browser/accountClosureDemo.spec.ts](tests/browser/accountClosureDemo.spec.ts.md) - E2E-46-30 demonstration |
 | `tests/accountClosure.integration.test.ts` | [tests/accountClosure.integration.test.ts](tests/accountClosure.integration.test.ts.md) - N-46-01 |
+| `src/lib/accountClosure.ts` | [src/lib/accountClosure.ts](src/lib/accountClosure.ts.md) - closure view projection, `loadClosure`, `requestClosure` |
+| `src/account/AccountClosure.tsx` | [src/account/AccountClosure.tsx](src/account/AccountClosure.tsx.md) - the closure form and closing warning |
+| `src/app/(store)/account/closure/page.tsx` | [src/app/(store)/account/closure/page.tsx](src/app/(store)/account/closure/page.tsx.md) - the `/account/closure` route |
+| `src/account/AccountSummary.tsx`, `messages/en.json`, `src/app/globals.css`, `tests/fakeApi.ts` | [AccountSummary](src/account/AccountSummary.tsx.md), [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md), [fakeApi](tests/fakeApi.ts.md) - Close account link, `closure` copy, `.closure-points`, `closureBody` |
+| `tests/accountClosure.test.ts` | [tests/accountClosure.test.ts](tests/accountClosure.test.ts.md) - U-F1 |
+| `tests/AccountClosure.test.tsx` | [tests/AccountClosure.test.tsx](tests/AccountClosure.test.tsx.md) - U-F2 |
+| `tests/AccountSummary.test.ts` | [tests/AccountSummary.test.ts](tests/AccountSummary.test.ts.md) - U-F3 |
 
 ## Ticket 43 cancellation request acceptance tests
 

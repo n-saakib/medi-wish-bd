@@ -22,3 +22,5 @@ Ticket 52: `052-notification-follow-up` adds a second foreign key on `notificati
 Ticket 39: the `orders` row comparison also removes `revision_number` (changeset 039 adds it as 1).
 
 Ticket 35 (W21): `outbox_events` stays payload-free; its column list is the previous one plus `refund_request_id uuid` only. The snapshot strips that column and the upgrade asserts it is NULL on every existing row.
+
+Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.

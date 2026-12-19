@@ -149,7 +149,9 @@ class UserProfileIT {
                 // Ticket 38: the owner's cancel.
                 "POST /api/user/me/orders/{orderId}/cancel",
                 // Ticket 35: the Customer's own refund request on an Order.
-                "POST /api/user/me/orders/{orderId}/refund-request");
+                "POST /api/user/me/orders/{orderId}/refund-request",
+                // Ticket 46: the Customer's own Account Closure request and progress.
+                "GET /api/user/me/closure", "POST /api/user/me/closure");
         assertThat(mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream())
                 .filter(path -> path.contains("mobile")).toList()).isEmpty();
     }

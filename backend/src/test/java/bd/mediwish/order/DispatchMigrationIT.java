@@ -171,8 +171,9 @@ class DispatchMigrationIT {
                 + "- 'dispatched_contents_revision' - 'dispatched_at' - 'revision_number')::text FROM orders r ORDER BY 1",
                 r -> r.getString(1)));
         for (String table : List.of("order_lines", "order_reviews", "outbox_events", "users")) {
-            // Ticket 35: outbox_events without refund_request_id (changeset 035 adds it as null).
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id')::text FROM " + table + " r ORDER BY 1",
+            // Ticket 35: outbox_events without refund_request_id (changeset 035 adds it as null); Ticket 46: users
+            // without closure_requested_at (changeset 046 adds it as null).
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'refund_request_id' - 'closure_requested_at')::text FROM " + table + " r ORDER BY 1",
                     r -> table + "|" + r.getString(1)));
         }
         // Ticket 41's note column (null on upgrade) is left out, as the dispatch columns are.

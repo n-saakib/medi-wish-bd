@@ -132,7 +132,7 @@ final class AccountClosureTestApi {
     /** A fresh Customer with a chosen mobile, signed in once. */
     Session customer(String mobile) throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        return signIn(carts.register("CUSTOMER", mobile, "closure." + suffix + "@example.test"));
+        return signIn(carts.register("CUSTOMER", mobile, "k46." + suffix + "@example.test"));
     }
 
     Session customer() throws Exception { return customer(newMobile()); }

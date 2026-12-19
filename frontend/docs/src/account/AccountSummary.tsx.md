@@ -23,3 +23,7 @@ Ticket 33 adds a third secondary link, **My orders** (`account.orders`), to `/ac
 ## Ticket 40
 
 A profile whose role is exactly `DELIVERY_PERSON` gets **My deliveries** (`/delivery`, `btn btn-primary`) first in the links row; every other role sees the unchanged secondary links. Covered by [`tests/AccountSummary.test.ts`](../../tests/AccountSummary.test.ts.md).
+
+## Ticket 46
+
+A loaded account whose role is exactly `CUSTOMER` also gets **Close account** (`account.closeAccount`, `btn btn-ghost`) after Addresses, linking to [`/account/closure`](AccountClosure.tsx.md). It is the quiet, de-emphasised style because the design's account sidebar does not exist in the frontend; the danger action lives on the closure page. Staff roles and DeliveryPerson do not see it. Covered by [`tests/AccountSummary.test.ts`](../../tests/AccountSummary.test.ts.md).

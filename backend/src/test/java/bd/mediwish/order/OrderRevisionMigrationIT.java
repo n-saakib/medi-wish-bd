@@ -278,12 +278,18 @@ class OrderRevisionMigrationIT {
         }
     }
 
+    /** A row as text; {@code users} without Ticket 46's {@code closure_requested_at} (changeset 046 adds it as null). */
+    private static String rowText(String table) {
+        return table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+    }
+
     /** Every row of the Order tables; {@code orders} without {@code revision_number}. */
     private static List<String> snapshot(TestDatabase db, boolean withNewObjects) throws SQLException {
         var rows = new ArrayList<String>();
         for (String table : List.of("order_lines", "order_reviews", "order_assignments", "order_status_changes",
                 "outbox_events", "cod_collections", "store_settings", "users", "user_roles")) {
-            rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
+            rows.addAll(db.query("SELECT " + rowText(table) + " FROM " + table + " r ORDER BY 1",
+                    r -> table + "|" + r.getString(1)));
         }
         rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number')::text FROM orders r ORDER BY 1",
                 r -> "orders|" + r.getString(1)));

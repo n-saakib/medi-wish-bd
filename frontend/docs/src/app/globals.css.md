@@ -102,3 +102,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 43
 
 `.request-card > div { flex: 1; min-width: 0; }` lets the Cancellation request card's text wrap inside the alert's flex row.
+
+## Ticket 46
+
+`.closure-points` gives the closure page's bullet list its 18 px left padding (the design's inline style).

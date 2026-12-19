@@ -123,3 +123,7 @@ New keys: `orders.cancel` (`action`, `dialogTitle`, `dialogBody`, `keep`, `close
 ## Ticket 43
 
 Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the two reasons, the note rules and counter, the status-neutral intro ("The order’s status does not change until you record what actually happens."), the open and Failed hints, the two outcome lines, the coordination note dialog, its own `noteCheckInput` refusal text and notices), `staffOrders.chip.cancelRequested`, `delivery.cancelRequested` and `delivery.cancelRequestedWarning`, and `orders.cancel.requested`.
+
+## Ticket 46
+
+`account.closeAccount` ("Close account", the link on `/account`) and the new `closure` namespace for [`AccountClosure`](../src/account/AccountClosure.tsx.md): `title`, `loading`, the three bullets `noNewOrders`, `openWork` (ICU plural: none, one, other) and `readOnly`, `password`, `submit`, `submitting`, the field errors `passwordRequired` and `passwordInvalid`, the closing warning `requested` (ICU plural; 0 reads "Your account is closing."), `viewOpen` and `retry`. There is no deletion bullet: nothing is deleted in this ticket. Reused: `errors.tooManyAttempts`, `genericError`, `accessDenied`, `checkDetails`, `cart.closing`, `checkout.closing`.

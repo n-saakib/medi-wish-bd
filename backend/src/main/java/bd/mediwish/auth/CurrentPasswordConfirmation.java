@@ -9,9 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 
 /**
- * Confirms the signed-in User's current password before an email or mobile change, and an Admin's own password before
- * each account-recovery command. Runs in the caller's transaction (ProfileService, AccountRecoveryService) under its
- * User lock, which also serializes the per-User attempt counter; both callers share that counter.
+ * Confirms the signed-in User's current password before an email or mobile change, before an account-closure request,
+ * and an Admin's own password before each account-recovery command. Runs in the caller's transaction (ProfileService,
+ * AccountClosureService, AccountRecoveryService) under its User lock, which also serializes the per-User attempt
+ * counter; all three callers share that counter.
  */
 @Component
 public class CurrentPasswordConfirmation {
