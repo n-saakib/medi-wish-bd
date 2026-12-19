@@ -102,7 +102,7 @@ test.describe('E2E-46-10 guest cart merge and an old placement', () => {
         const answer = await s2.call('POST', checkoutRoutes.accountOrders, {
           data: JSON.stringify({
             placementId: randomUUID(), paymentMethod: 'COD', lines: f.cartLines, address: syntheticRecipient(),
-            expectedTotal: checkoutTotal('45.00'),
+            expectedTotal: checkoutTotal('64.00'),
           }),
           headers: json,
         });
