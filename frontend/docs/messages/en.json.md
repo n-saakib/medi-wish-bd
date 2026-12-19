@@ -127,3 +127,7 @@ Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the t
 ## Ticket 50
 
 `staffReports` (title, intro, period presets and date form, range line and errors, freshness, failure copy, the five tiles with their hints and the negative-net explanation) and `staffHome.reports`.
+
+## Ticket 48
+
+`staffDashboard` (title, intro, freshness and failure copy, the ten queue names, "Oldest {age}" and the age units, the Waiting time table with its ICU day and hour units and the three bucket headings, and the Delivery load summary with its plural, caption, columns, truncation and empty sentence) and `staffHome.dashboard`.

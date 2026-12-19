@@ -1,0 +1,5 @@
+# `WorkQueueService.java`
+
+`read()` is the whole feature: `@Transactional(readOnly = true, isolation = REPEATABLE_READ)`, so the queue statement and the delivery-load statement see one snapshot and every change committed before `asOf` (the database's `now()`) is included. It passes the configured boundaries as whole hours to `WorkQueueRepository.queues`, requires exactly one row for each of the ten queue names (`QUEUES`: `PLACED`, `CONFIRMED`, `READY_FOR_DELIVERY`, `OUT_FOR_DELIVERY`, `FAILED_DELIVERY`, `REVIEW`, `CASH_TO_RECORD`, `REFUNDS`, `REFUNDS_TO_SEND`, `MESSAGES`) and returns them in that order whatever order SQL produced. A missing, extra, repeated or renamed row is an `IllegalStateException` (a `500 INTERNAL_ERROR`, never a bounded error).
+
+Mapping: `MESSAGES` is not aged, so its `oldestSince` and `aging` are `null` whatever the row says; an empty queue has no `oldestSince`; other queues carry the three bucket counts. The delivery load reads at most `LOAD_LIMIT` (50) people and maps `totalPeople` from the window count (0 when empty). Queue membership and bucketing are SQL only (see `WorkQueueRepository`). No cache, no logging.

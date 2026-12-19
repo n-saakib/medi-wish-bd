@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
@@ -23,27 +24,33 @@ import { usePagerFocus } from '../shell/usePagerFocus';
 const filters: StaffOrderFilter[] = ['PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD',
   'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL'];
 
-/** `/staff/orders`: every placed Order for Admins and Moderators, by status, review or failed-messages tab. A session change starts the queue again. */
-export function StaffOrderList() {
+/**
+ * `/staff/orders`: every placed Order for Admins and Moderators, by status, review or failed-messages tab. A session change starts
+ * the queue again. `initialFilter` is the tab the address named (`?tab=`, Ticket 48 D16); it applies only while the address still has it.
+ */
+export function StaffOrderList({ initialFilter = 'PLACED' }: { initialFilter?: StaffOrderFilter }) {
   const session = useSession();
   const t = useTranslations('staffOrders');
   useSessionRedirect('staff');
   if (!session.profile || session.staff !== true || session.signingOut) {
     return session.restoring ? <p role="status" className="muted">{t('loading')}</p> : null;
   }
-  return <Queue key={session.generation} />;
+  return <Queue key={session.generation} initialFilter={initialFilter} />;
 }
 
 /**
  * The tab and page live only here (plan D16), so a reload is back on Placed page 1. A tab change clears the rows; a page
  * turn keeps them and the pager mounted, so keyboard focus is kept. Only the answer for the last request is shown.
+ * The first tab is `initialFilter` while `useSearchParams` still reports `tab` (it follows a `next/link` navigation, which
+ * `window.location` does not, and the bare address a tab change leaves behind); the first tab change makes the address bare.
  */
-function Queue() {
+function Queue({ initialFilter }: { initialFilter: StaffOrderFilter }) {
   const t = useTranslations('staffOrders');
   const errors = useTranslations('errors');
   const currency = useTranslations('storefront')('currency');
   const { authenticatedFetch } = useSession();
-  const [query, setQuery] = useState<{ filter: StaffOrderFilter; page: number }>({ filter: 'PLACED', page: 0 });
+  const named = useSearchParams().has('tab');
+  const [query, setQuery] = useState<{ filter: StaffOrderFilter; page: number }>({ filter: named ? initialFilter : 'PLACED', page: 0 });
   const [loaded, setLoaded] = useState<StaffOrderPage | null>(null);
   const [failure, setFailure] = useState<ErrorMessageKey | null>(null);
   const { pager, markTurn } = usePagerFocus(loaded);
@@ -59,6 +66,7 @@ function Queue() {
   }, [authenticatedFetch, query]);
 
   function show(filter: StaffOrderFilter) {
+    if (named) window.history.replaceState(null, '', '/staff/orders');
     setFailure(null);
     setLoaded(null);
     setQuery({ filter, page: 0 });

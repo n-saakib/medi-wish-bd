@@ -51,3 +51,7 @@ U-F2 for A5: a `COMPLETED` entry with its record (exact keys, recorder null, not
 ## Ticket 43
 
 U-F1 (`Cancellation request client`): exact `cancellationRequest`, note-entry and queue keys; status and outcome consistency refusals; the 20-note cap; `recordCancellationRequest` and `addCoordinationNote` bodies and no retry; the timeline is unchanged.
+
+## Ticket 48
+
+U-F4: `staffOrderFilterParam` maps the Dashboard's `tab` value to a filter: each of the ten filters passes unchanged; undefined, empty, unknown, `OUT_FOR_DELIVERY`, lower-case, mixed-case, spaced, suffixed and repeated (array) values fall back to Placed. Red until the function exists.

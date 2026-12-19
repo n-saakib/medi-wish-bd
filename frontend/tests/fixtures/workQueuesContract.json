@@ -1,0 +1,775 @@
+{
+  "requests": {
+    "route": "/api/staff/work-queues",
+    "method": "GET",
+    "queryRefused": [
+      "?period=TODAY",
+      "?",
+      "?tab=REVIEW"
+    ],
+    "queues": [
+      "PLACED",
+      "CONFIRMED",
+      "READY_FOR_DELIVERY",
+      "OUT_FOR_DELIVERY",
+      "FAILED_DELIVERY",
+      "REVIEW",
+      "CASH_TO_RECORD",
+      "REFUNDS",
+      "REFUNDS_TO_SEND",
+      "MESSAGES"
+    ],
+    "tabs": {
+      "PLACED": "/staff/orders?tab=PLACED",
+      "CONFIRMED": "/staff/orders?tab=CONFIRMED",
+      "READY_FOR_DELIVERY": "/staff/orders?tab=READY_FOR_DELIVERY",
+      "OUT_FOR_DELIVERY": null,
+      "FAILED_DELIVERY": "/staff/orders?tab=FAILED_DELIVERY",
+      "REVIEW": "/staff/orders?tab=REVIEW",
+      "CASH_TO_RECORD": "/staff/orders?tab=CASH_TO_RECORD",
+      "REFUNDS": "/staff/orders?tab=REFUNDS",
+      "REFUNDS_TO_SEND": "/staff/orders?tab=REFUNDS_TO_SEND",
+      "MESSAGES": "/staff/orders?tab=MESSAGES"
+    }
+  },
+  "success": {
+    "populated": {
+      "asOf": "2026-12-19T04:41:07.123456Z",
+      "agingBoundaryHours": [
+        24,
+        72
+      ],
+      "queues": [
+        {
+          "queue": "PLACED",
+          "count": 12,
+          "oldestSince": "2026-12-18T22:01:44.512Z",
+          "aging": [
+            12,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CONFIRMED",
+          "count": 6,
+          "oldestSince": "2026-12-17T09:15:00Z",
+          "aging": [
+            4,
+            2,
+            0
+          ]
+        },
+        {
+          "queue": "READY_FOR_DELIVERY",
+          "count": 8,
+          "oldestSince": "2026-12-17T11:30:00Z",
+          "aging": [
+            5,
+            3,
+            0
+          ]
+        },
+        {
+          "queue": "OUT_FOR_DELIVERY",
+          "count": 9,
+          "oldestSince": "2026-12-16T08:00:00Z",
+          "aging": [
+            4,
+            4,
+            1
+          ]
+        },
+        {
+          "queue": "FAILED_DELIVERY",
+          "count": 2,
+          "oldestSince": "2026-12-15T10:20:00Z",
+          "aging": [
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "queue": "REVIEW",
+          "count": 5,
+          "oldestSince": "2026-12-19T01:40:00Z",
+          "aging": [
+            5,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CASH_TO_RECORD",
+          "count": 3,
+          "oldestSince": "2026-11-02T06:00:00Z",
+          "aging": [
+            1,
+            0,
+            2
+          ]
+        },
+        {
+          "queue": "REFUNDS",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "REFUNDS_TO_SEND",
+          "count": 1,
+          "oldestSince": "2026-12-18T12:00:00Z",
+          "aging": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "MESSAGES",
+          "count": 3,
+          "oldestSince": null,
+          "aging": null
+        }
+      ],
+      "deliveryLoad": {
+        "people": [
+          {
+            "username": "rider.karim",
+            "ready": 2,
+            "out": 3
+          },
+          {
+            "username": "rider.anika",
+            "ready": 1,
+            "out": 2
+          }
+        ],
+        "totalPeople": 2
+      }
+    },
+    "empty": {
+      "asOf": "2026-12-19T04:41:07Z",
+      "agingBoundaryHours": [
+        24,
+        72
+      ],
+      "queues": [
+        {
+          "queue": "PLACED",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CONFIRMED",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "READY_FOR_DELIVERY",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "OUT_FOR_DELIVERY",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "FAILED_DELIVERY",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "REVIEW",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CASH_TO_RECORD",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "REFUNDS",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "REFUNDS_TO_SEND",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "MESSAGES",
+          "count": 0,
+          "oldestSince": null,
+          "aging": null
+        }
+      ],
+      "deliveryLoad": {
+        "people": [],
+        "totalPeople": 0
+      }
+    },
+    "customBoundaries": {
+      "asOf": "2026-12-19T04:41:07.123Z",
+      "agingBoundaryHours": [
+        12,
+        48
+      ],
+      "queues": [
+        {
+          "queue": "PLACED",
+          "count": 5,
+          "oldestSince": "2026-12-17T20:00:00Z",
+          "aging": [
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "queue": "CONFIRMED",
+          "count": 6,
+          "oldestSince": "2026-12-17T09:15:00Z",
+          "aging": [
+            4,
+            2,
+            0
+          ]
+        },
+        {
+          "queue": "READY_FOR_DELIVERY",
+          "count": 8,
+          "oldestSince": "2026-12-17T11:30:00Z",
+          "aging": [
+            5,
+            3,
+            0
+          ]
+        },
+        {
+          "queue": "OUT_FOR_DELIVERY",
+          "count": 9,
+          "oldestSince": "2026-12-16T08:00:00Z",
+          "aging": [
+            4,
+            4,
+            1
+          ]
+        },
+        {
+          "queue": "FAILED_DELIVERY",
+          "count": 2,
+          "oldestSince": "2026-12-15T10:20:00Z",
+          "aging": [
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "queue": "REVIEW",
+          "count": 5,
+          "oldestSince": "2026-12-19T01:40:00Z",
+          "aging": [
+            5,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CASH_TO_RECORD",
+          "count": 3,
+          "oldestSince": "2026-11-02T06:00:00Z",
+          "aging": [
+            1,
+            0,
+            2
+          ]
+        },
+        {
+          "queue": "REFUNDS",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "REFUNDS_TO_SEND",
+          "count": 1,
+          "oldestSince": "2026-12-18T12:00:00Z",
+          "aging": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "MESSAGES",
+          "count": 3,
+          "oldestSince": null,
+          "aging": null
+        }
+      ],
+      "deliveryLoad": {
+        "people": [
+          {
+            "username": "rider.karim",
+            "ready": 0,
+            "out": 1
+          }
+        ],
+        "totalPeople": 1
+      }
+    },
+    "truncatedLoad": {
+      "asOf": "2026-12-19T04:41:07.123456Z",
+      "agingBoundaryHours": [
+        24,
+        72
+      ],
+      "queues": [
+        {
+          "queue": "PLACED",
+          "count": 12,
+          "oldestSince": "2026-12-18T22:01:44.512Z",
+          "aging": [
+            12,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CONFIRMED",
+          "count": 6,
+          "oldestSince": "2026-12-17T09:15:00Z",
+          "aging": [
+            4,
+            2,
+            0
+          ]
+        },
+        {
+          "queue": "READY_FOR_DELIVERY",
+          "count": 8,
+          "oldestSince": "2026-12-17T11:30:00Z",
+          "aging": [
+            5,
+            3,
+            0
+          ]
+        },
+        {
+          "queue": "OUT_FOR_DELIVERY",
+          "count": 9,
+          "oldestSince": "2026-12-16T08:00:00Z",
+          "aging": [
+            4,
+            4,
+            1
+          ]
+        },
+        {
+          "queue": "FAILED_DELIVERY",
+          "count": 2,
+          "oldestSince": "2026-12-15T10:20:00Z",
+          "aging": [
+            0,
+            1,
+            1
+          ]
+        },
+        {
+          "queue": "REVIEW",
+          "count": 5,
+          "oldestSince": "2026-12-19T01:40:00Z",
+          "aging": [
+            5,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "CASH_TO_RECORD",
+          "count": 3,
+          "oldestSince": "2026-11-02T06:00:00Z",
+          "aging": [
+            1,
+            0,
+            2
+          ]
+        },
+        {
+          "queue": "REFUNDS",
+          "count": 0,
+          "oldestSince": null,
+          "aging": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "REFUNDS_TO_SEND",
+          "count": 1,
+          "oldestSince": "2026-12-18T12:00:00Z",
+          "aging": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "queue": "MESSAGES",
+          "count": 3,
+          "oldestSince": null,
+          "aging": null
+        }
+      ],
+      "deliveryLoad": {
+        "people": [
+          {
+            "username": "rider.00",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.01",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.02",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.03",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.04",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.05",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.06",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.07",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.08",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.09",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.10",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.11",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.12",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.13",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.14",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.15",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.16",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.17",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.18",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.19",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.20",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.21",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.22",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.23",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.24",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.25",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.26",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.27",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.28",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.29",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.30",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.31",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.32",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.33",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.34",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.35",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.36",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.37",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.38",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.39",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.40",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.41",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.42",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.43",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.44",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.45",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.46",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.47",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.48",
+            "ready": 1,
+            "out": 0
+          },
+          {
+            "username": "rider.49",
+            "ready": 1,
+            "out": 0
+          }
+        ],
+        "totalPeople": 61
+      }
+    }
+  },
+  "errors": {
+    "badRequest": {
+      "status": 400,
+      "body": {
+        "code": "INVALID_REQUEST",
+        "message": "The request is invalid.",
+        "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f23"
+      }
+    },
+    "unauthenticated": {
+      "status": 401,
+      "body": {
+        "code": "AUTHENTICATION_REQUIRED",
+        "message": "Authentication is required.",
+        "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f24"
+      }
+    },
+    "denied": {
+      "status": 403,
+      "body": {
+        "code": "ACCESS_DENIED",
+        "message": "Access is denied.",
+        "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f25"
+      }
+    },
+    "internal": {
+      "status": 500,
+      "body": {
+        "code": "INTERNAL_ERROR",
+        "message": "Something went wrong.",
+        "requestId": "4f1c2a9e-7b3d-4e58-9a61-0c2d8b7e5f26"
+      }
+    }
+  }
+}

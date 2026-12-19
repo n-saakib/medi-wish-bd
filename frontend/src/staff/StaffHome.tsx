@@ -64,7 +64,8 @@ export function StaffHome() {
       </dl>
       {access.superAdmin && <p><span className="chip chip-brand">{t('superAdmin')}</span></p>}
       {(access.roles.includes('ADMIN') || access.roles.includes('MODERATOR')) &&
-        <nav className="catalog-home-links" aria-label={t('staffPages')}>
+        <nav className="staff-home-links" aria-label={t('staffPages')}>
+          <Link className="btn btn-secondary" href="/staff/dashboard">{t('dashboard')}</Link>
           <Link className="btn btn-secondary" href="/staff/orders">{t('orders')}</Link>
           <Link className="btn btn-secondary" href="/staff/guest-orders">{t('guestOrders')}</Link>
           <Link className="btn btn-secondary" href="/staff/reports">{t('reports')}</Link>

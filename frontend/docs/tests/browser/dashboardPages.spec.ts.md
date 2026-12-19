@@ -1,0 +1,13 @@
+# `tests/browser/dashboardPages.spec.ts`
+
+Source: [`tests/browser/dashboardPages.spec.ts`](../../../tests/browser/dashboardPages.spec.ts)
+
+## Purpose
+
+Ticket 48 E2E-48-01 to 06 ([`ticket-48-e2e.md`](../../ticket-48-e2e.md)). Helpers: [`dashboardSupport.ts`](dashboardSupport.ts.md). Tags: `@t48 @t48-T5`.
+
+The Moderator and Admin journey with deltas of the API baseline (E2E-48-01), the tile and Waiting time drill-downs and the `tab` parameter (02), a failed first load, a failed refresh and a reload (03), server time in two browser zones (04), the real 30 s timer (05) and the Delivery load disclosure (06).
+
+Review corrections (2026-12-19): the 29.8 s window uses the page's own request counter, a routed `500` is captured with its status, the 30 s timer case installs the counter, and the Delivery load rows are asserted cell by cell. Counts in table cells are compared in the page's grouped form (`toLocaleString('en-US')`, so 1,000), as the tile values are.
+
+Written test-first on 2026-12-19; not run (no production code yet).

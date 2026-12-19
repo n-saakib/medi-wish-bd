@@ -608,3 +608,7 @@ Changeset `043-cancellation-requests` (appended last, after `036-refund-records`
 ## Ticket 50 report reads
 
 No changeset. One read-only statement aggregates `orders` (`placed_at`, `original_total`), active `cod_collections` (`collected_at`) and `refunds` (`refunded_on`); every one of these event dates is `NOT NULL`. No index is added: `ix_orders_status_placed` and the current volumes are enough; indexes on `placed_at`, active `collected_at` and `refunded_on` wait for a measured need (a report statement near the datasource `socketTimeout` of 3 s).
+
+## Ticket 48 work queue reads
+
+No changeset (the last stays `043-cancellation-requests`) and no new table, cache or job. Two read-only statements run in one repeatable-read snapshot: one counts and ages ten queues over `orders` (and `order_lines`, `order_reviews`, `cod_collections`, `refund_requests`, `outbox_events`, `notification_deliveries`) through the existing `StaffOrderRepository` predicates, the other counts Ready and Out Orders per assignee through `ix_orders_delivery_person`. Status queues use `ix_orders_status_placed`; Refunds use the partial refund-request indexes. The Cash to record anti-join and the Failed messages semi-join may scan `orders` as their queue tabs already do; a narrower index waits for a measured need (a dashboard statement near the datasource `socketTimeout` of 3 s), Ticket 59.

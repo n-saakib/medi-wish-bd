@@ -114,6 +114,10 @@ app:
     exhausted-window: PT1H
     # 5xx answers outside /actuator per check interval.
     http-server-errors-alert: 10
+  work-queues:
+    # Ticket 48: the two age-bucket edges of the staff dashboard (under the first, first to second, second or more),
+    # whole hours, first < second. Presentation only; they promise no service level.
+    aging-boundaries: PT24H,PT72H
   guest-orders:
     # How long a successful Tracking Number + password lookup grants access to that one guest Order.
     access-lifetime: ${APP_GUEST_ORDERS_ACCESS_LIFETIME:PT30M}

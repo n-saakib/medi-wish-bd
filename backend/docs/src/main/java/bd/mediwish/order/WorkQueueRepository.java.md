@@ -1,0 +1,8 @@
+# `WorkQueueRepository.java`
+
+Two read-only native statements in the service's transaction.
+
+- `QUEUES` builds an `items (queue, since)` set with one `UNION ALL` branch per queue and aggregates it against a `VALUES` list of the ten names, so ten rows and `now()` come back even on an empty store. The status queues count Orders whose current `status` equals the name, aged from `placed_at`. `REVIEW`, `CASH_TO_RECORD`, `REFUNDS`, `REFUNDS_TO_SEND` and `MESSAGES` embed the `StaffOrderRepository` constants `PENDING_FILTER`, `COLLECTION_DUE_FILTER`, `REFUND_PENDING_FILTER`, `REFUND_APPROVED_FILTER` and `FAILED_MESSAGES_FILTER` verbatim, so a dashboard count and the matching queue tab's `totalItems` can never use different rules. Age anchors: Orders `placed_at`, Refunds to review `requested_at`, Refunds to send `decided_at`, `MESSAGES` none (`NULL`). Buckets are `age < first`, `first <= age < second` and `age >= second` against the same `now()` (`make_interval(hours => :first)`; the boundaries are bound as `Integer`, because a `bigint` does not resolve). An Order may count in several queues; the rows are not a partition.
+- `LOAD` counts Ready and Out Orders per assignee (`orders` joined to `users`), most loaded first, ties by `username COLLATE "C"` (code-point order, independent of the database locale), `LIMIT :limit`; the window `count(*) OVER ()` is the number of people before the limit. Failed delivery Orders are not load.
+
+Table names are unqualified, so a process reads only its own schema. The result is `QueueRow` and `LoadRow` records; a database failure is a `DataAccessException` and then the bounded `500`. No index was added (see `db-architecture.md`).

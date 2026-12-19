@@ -223,12 +223,14 @@ function recordRoleRequests(page: Page): string[] {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * The **Orders** link that Ticket 34 puts first in `/staff`'s staff pages, for Admins and Moderators alike
- * (`@cross-08-34`, ticket-34-e2e.md "Existing specs affected").
+ * The **Dashboard** link that Ticket 48 puts first in `/staff`'s staff pages, then **Orders** (Ticket 34, `@cross-08-34`),
+ * for Admins and Moderators alike (`@cross-08-48`).
  */
 async function expectOrdersLinkFirst(page: Page): Promise<void> {
   const links = page.getByRole('navigation', { name: 'Staff pages' }).getByRole('link');
-  await expect(links.first()).toHaveAccessibleName('Orders');
+  await expect(links.first()).toHaveAccessibleName('Dashboard');
+  await expect(links.nth(1)).toHaveAccessibleName('Orders');
+  await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('href', '/staff/dashboard');
   await expect(page.getByRole('link', { name: 'Orders', exact: true })).toHaveAttribute('href', '/staff/orders');
 }
 
@@ -239,7 +241,7 @@ async function expectGuestOrdersLink(page: Page): Promise<void> {
 }
 
 test('E2E-08-29 StaffHome links Admins, and only Admins, to Users and roles; both to Orders and Guest orders',
-  { tag: ['@t08', '@t08-T5', '@cross-08-34', '@cross-08-44'] }, async ({ page, browser }) => {
+  { tag: ['@t08', '@t08-T5', '@cross-08-34', '@cross-08-44', '@cross-08-48'] }, async ({ page, browser }) => {
     await signedInAdmin(page);
     await expectOrdersLinkFirst(page);
     await expectGuestOrdersLink(page);

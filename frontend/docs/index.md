@@ -1331,3 +1331,36 @@ Frontend implementation (Ticket 50):
 | `src/lib/reports.ts` | [Report client](src/lib/reports.ts.md) — projection, range check, signed money |
 | `src/staff/StaffHome.tsx`, `src/shell/Icon.tsx` | [StaffHome](src/staff/StaffHome.tsx.md), [Icon](src/shell/Icon.tsx.md) — Reports link and `refresh` glyph |
 | `src/app/globals.css`, `messages/en.json` | [styles](src/app/globals.css.md), [`staffReports` strings](messages/en.json.md) |
+
+## Ticket 48 work-queue dashboard tests
+
+Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-queues` (ten queue counts, ages and Delivery load): [ticket-48-e2e.md](ticket-48-e2e.md). Written test-first on 2026-12-19; the frontend production code below makes the unit tests pass.
+
+| Project file | Documentation |
+| --- | --- |
+| `docs/ticket-48-e2e.md` | [ticket-48-e2e.md](ticket-48-e2e.md) — cases, assumed interface, isolation rules and commands |
+| `tests/workQueues.test.ts` | [tests/workQueues.test.ts](tests/workQueues.test.ts.md) — U-F1 client |
+| `tests/workQueuesContract.test.ts` | [tests/workQueuesContract.test.ts](tests/workQueuesContract.test.ts.md) — contract example checks |
+| `tests/fixtures/workQueuesContract.json` | [tests/fixtures/workQueuesContract.json](tests/fixtures/workQueuesContract.json.md) — contract examples |
+| `tests/DashboardView.test.tsx` | [tests/DashboardView.test.tsx](tests/DashboardView.test.tsx.md) — U-F2 view |
+| `tests/dashboardSupport.test.ts` | [tests/dashboardSupport.test.ts](tests/dashboardSupport.test.ts.md) — helper unit checks |
+| `tests/workQueues.integration.test.ts` | [tests/workQueues.integration.test.ts](tests/workQueues.integration.test.ts.md) — N-48-01 to 03 against the real API |
+| `tests/browser/dashboardSupport.ts` | [tests/browser/dashboardSupport.ts](tests/browser/dashboardSupport.ts.md) — browser helpers, not a spec |
+| `tests/browser/dashboardPages.spec.ts` | [tests/browser/dashboardPages.spec.ts](tests/browser/dashboardPages.spec.ts.md) — E2E-48-01 to 06 |
+| `tests/browser/dashboardRegression.spec.ts` | [tests/browser/dashboardRegression.spec.ts](tests/browser/dashboardRegression.spec.ts.md) — E2E-48-10 to 16 |
+| `tests/browser/dashboardSmoke.spec.ts` | [tests/browser/dashboardSmoke.spec.ts](tests/browser/dashboardSmoke.spec.ts.md) — E2E-48-20 smoke |
+| `tests/browser/dashboardA11y.spec.ts` | [tests/browser/dashboardA11y.spec.ts](tests/browser/dashboardA11y.spec.ts.md) — E2E-48-21 and 22 |
+| `tests/browser/dashboardDemo.spec.ts` | [tests/browser/dashboardDemo.spec.ts](tests/browser/dashboardDemo.spec.ts.md) — E2E-48-30 opt-in demonstration |
+| `tests/StaffHome.test.ts`, `tests/staffOrders.test.ts`, `tests/StaffOrderList.test.tsx`, `tests/browser/staffRoles.spec.ts` | Ticket 48 sections of their pages: Dashboard link, `staffOrderFilterParam`, `initialFilter` |
+
+Frontend implementation (Ticket 48):
+
+| Project file | Documentation |
+| --- | --- |
+| `src/app/(staff)/staff/dashboard/page.tsx` | [`/staff/dashboard` route](<src/app/(staff)/staff/dashboard/page.tsx.md>) |
+| `src/dashboard/DashboardView.tsx` | [Dashboard view](src/dashboard/DashboardView.tsx.md) — tiles, Waiting time, Delivery load, 30 s refresh and visibility rules |
+| `src/lib/workQueues.ts` | [Work-queue client](src/lib/workQueues.ts.md) — projection, drill-down links, age parts |
+| `src/lib/staffOrders.ts`, `src/staffOrders/StaffOrderList.tsx`, `src/app/(staff)/staff/orders/page.tsx` | [staff Order client](src/lib/staffOrders.ts.md), [queue](src/staffOrders/StaffOrderList.tsx.md), [route](<src/app/(staff)/staff/orders/page.tsx.md>) — `?tab=` drill-down |
+| `src/lib/reports.ts` | [Report client](src/lib/reports.ts.md) — `asOfPattern` exported |
+| `src/staff/StaffHome.tsx`, `src/shell/StaffHeader.tsx` | [StaffHome](src/staff/StaffHome.tsx.md), [StaffHeader](src/shell/StaffHeader.tsx.md) — Dashboard link first |
+| `src/app/globals.css`, `messages/en.json` | [styles](src/app/globals.css.md), [`staffDashboard` strings](messages/en.json.md) |

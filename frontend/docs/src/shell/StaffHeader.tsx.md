@@ -19,3 +19,7 @@ The design's side navigation, order search, avatar and name are omitted until th
 ## Verification
 
 [`tests/StaffHome.test.ts`](../../tests/StaffHome.test.ts.md) signs out through this header.
+
+## Ticket 48
+
+The staff navigation was not built (OQ2): the header stays logo and sign-out, and the staff home lists **Dashboard** first.

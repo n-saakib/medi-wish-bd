@@ -165,6 +165,60 @@
       "negativeHint": "Refunds exceeded collections in this period (not a loss figure)."
     }
   },
+  "staffDashboard": {
+    "title": "Dashboard",
+    "intro": "Current work waiting for staff, whenever it was placed.",
+    "loading": "Loading dashboard…",
+    "updated": "Updated {time}",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "loadFailed": "Couldn't load the dashboard.",
+    "refreshFailed": "Couldn't refresh. Showing data from {time}.",
+    "inProgress": "Orders in progress",
+    "needsAction": "Needs action",
+    "queues": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed",
+      "READY_FOR_DELIVERY": "Ready for delivery",
+      "OUT_FOR_DELIVERY": "Out for delivery",
+      "FAILED_DELIVERY": "Failed delivery",
+      "REVIEW": "Review",
+      "CASH_TO_RECORD": "Cash to record",
+      "REFUNDS": "Refunds to review",
+      "REFUNDS_TO_SEND": "Refunds to send",
+      "MESSAGES": "Failed messages"
+    },
+    "oldest": "Oldest {age}",
+    "age": {
+      "underMinute": "under 1 min",
+      "minutes": "{minutes} min",
+      "hours": "{hours} h",
+      "daysHours": "{days} d {hours} h"
+    },
+    "waiting": {
+      "title": "Waiting time",
+      "caption": "Waiting time by queue",
+      "queue": "Queue",
+      "note": "Orders count from when they were placed; refunds from when they were requested or approved.",
+      "empty": "Nothing is waiting.",
+      "unit": {
+        "day": "{count, plural, one {# day} other {# days}}",
+        "hour": "{count, plural, one {# hour} other {# hours}}"
+      },
+      "under": "Under {first}",
+      "between": "{first} to {second}",
+      "orMore": "{second} or more"
+    },
+    "load": {
+      "summary": "Delivery load ({total, plural, one {# person} other {# people}})",
+      "caption": "Delivery load by person",
+      "person": "Person",
+      "ready": "Ready",
+      "out": "Out",
+      "truncated": "Showing the {shown} busiest of {total}.",
+      "empty": "No orders are assigned to delivery people."
+    }
+  },
   "staffGuestOrders": {
     "title": "Guest orders",
     "intro": "Find a guest's order when they contact support. Finding an order doesn't prove the caller owns it.",
@@ -209,6 +263,7 @@
     "username": "Username",
     "roles": "Roles",
     "superAdmin": "Super Admin",
+    "dashboard": "Dashboard",
     "orders": "Orders",
     "guestOrders": "Guest orders",
     "reports": "Reports",

@@ -1182,3 +1182,27 @@ IT-50-10 is a compatibility record with no new class: the ticket adds no changes
 Verified 2026-12-16 for `ef139c4f` (PostgreSQL 18 on 55433, throwaway `TEST_DB_*` role): backend unit tests 2169 of 2169; integration tests 442 of 442. An earlier run had one failure caused by the test itself (`ReportSecurityIT` took its table snapshot before registering two users). The frontend counts are in the frontend index.
 
 Merged into `dev` as `e856719c` (no backend product change after `ef139c4f`). Post-merge sanity on 2026-12-16: jar rebuilt, E2E-50-20, N-50-01 and `npm run probe` passed; browser, Node and sanity records are in `frontend/docs/ticket-50-e2e.md`. Not run: the full IT suite (focused classes only).
+
+## Ticket 48: work monitoring
+
+`GET /api/staff/work-queues` (Admin and Moderator): the count, oldest instant and aging of ten work queues and the delivery load. No changeset and no write. The tests below were written before the implementation.
+
+| Area | Mirror |
+| --- | --- |
+| Route, snapshot and views | [`WorkQueueController.java.md`](src/main/java/bd/mediwish/order/WorkQueueController.java.md), [`WorkQueueService.java.md`](src/main/java/bd/mediwish/order/WorkQueueService.java.md), [`WorkQueueRepository.java.md`](src/main/java/bd/mediwish/order/WorkQueueRepository.java.md), [`WorkQueueViews.java.md`](src/main/java/bd/mediwish/order/WorkQueueViews.java.md) |
+| Aging boundaries (`app.work-queues.aging-boundaries`) | [`WorkQueueProperties.java.md`](src/main/java/bd/mediwish/order/WorkQueueProperties.java.md), [`WorkQueueConfiguration.java.md`](src/main/java/bd/mediwish/order/WorkQueueConfiguration.java.md), [`application.yaml.md`](src/main/resources/application.yaml.md) |
+| Changed files | [`StaffOrderRepository.java.md`](src/main/java/bd/mediwish/order/StaffOrderRepository.java.md) (five filter constants package-private), [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`STAFF_WORK_QUEUE_READS`) |
+| Unit tests (U-B1 to U-B4) | [`WorkQueuePropertiesTest.java.md`](src/test/java/bd/mediwish/order/WorkQueuePropertiesTest.java.md), [`WorkQueueServiceTest.java.md`](src/test/java/bd/mediwish/order/WorkQueueServiceTest.java.md), [`WorkQueueControllerTest.java.md`](src/test/java/bd/mediwish/order/WorkQueueControllerTest.java.md), [`WorkQueueSecurityTest.java.md`](src/test/java/bd/mediwish/web/WorkQueueSecurityTest.java.md) |
+| IT helper, its unit tests and the one-transaction read | [`WorkQueueTestApi.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueTestApi.java.md), [`WorkQueueTestApiTest.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueTestApiTest.java.md), [`WorkQueueTestRead.java.md`](src/test/java/bd/mediwish/order/WorkQueueTestRead.java.md), [`WorkQueueTestReadTest.java.md`](src/test/java/bd/mediwish/order/WorkQueueTestReadTest.java.md) |
+| IT-48-01 to IT-48-03 | [`WorkQueueIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIT.java.md) |
+| IT-48-04 aging | [`WorkQueueAgingIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java.md) |
+| IT-48-05 regression | [`WorkQueueRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueRegressionIT.java.md) |
+| IT-48-06 security | [`WorkQueueSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueSecurityIT.java.md) |
+| IT-48-07 concurrency | [`WorkQueueConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueConcurrencyIT.java.md) |
+| IT-48-08 recovery | [`WorkQueueRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueRecoveryIT.java.md) |
+| IT-48-09 environment isolation | [`WorkQueueIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIsolationIT.java.md) |
+| IT-48-10 performance | [`WorkQueuePerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueuePerformanceIT.java.md) |
+
+IT-48-11 is a compatibility record with no new class: the ticket adds no changeset, so the existing `*MigrationIT` suites must pass unchanged.
+
+Unit run 2026-12-19 on the ticket branch (production classes in place, no database): `WorkQueuePropertiesTest` 23, `WorkQueueServiceTest` 11, `WorkQueueControllerTest` 19, `WorkQueueSecurityTest` 4, `WorkQueueTestApiTest` 16 and `WorkQueueTestReadTest` 3, all passing, with `SecurityConfigurationTest`, `ReportSecurityTest`, `ReportControllerTest` and the `StaffOrder*` unit tests unchanged. The integration classes have not been run yet.
