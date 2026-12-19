@@ -627,3 +627,6 @@ A signed-in Customer asks to close the account while existing Orders and refunds
 - **Not changed.** The profile, address, cart and account-checkout guards already refuse a non-`ACTIVE` account with `409 ACCOUNT_CLOSING`; reads, cancel, refund request, sign-in, refresh, recovery and guest routes ignore the state. No session is revoked and no Order, refund or cart row changes. The terminal `CLOSED` state, data removal and completion belong to Ticket 47.
 
 No new error code or message key (`ACCOUNT_CLOSING`, `CURRENT_PASSWORD_INVALID`, `TOO_MANY_ATTEMPTS`, `ACCESS_DENIED` and `INVALID_REQUEST` exist). No log statement; the password is never logged.
+## Ticket 50 dated reports
+
+New package `bd.mediwish.report`: `ReportController` (`GET /api/staff/reports/summary`) -> `ReportService` -> `ReportRepository`, with `ReportCalendar` (Dhaka today), `ReportPeriod` (query rules and day bounds) and `ReportSummary` (response). It depends on `auth` only for `InvalidRequestException`, reads `orders`, `cod_collections` and `refunds` directly, calls no other feature and writes nothing. `ReportService.period` and `ReportService.summary` are the seam for later report consumers (CSV, dashboard).

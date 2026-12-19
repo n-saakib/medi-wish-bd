@@ -38,3 +38,5 @@ Ticket 30 adds the design's `truck` (header Track order link), `clock` (the look
 ## Ticket 40
 
 Adds `phone` (the delivery card's call link) and `pin` (its address row), drawn from the design's `layout.js`.
+
+Ticket 50 adds the design's `refresh` path (the Reports page **Refresh** button, which carries its own text).

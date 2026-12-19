@@ -67,6 +67,7 @@ export function StaffHome() {
         <nav className="catalog-home-links" aria-label={t('staffPages')}>
           <Link className="btn btn-secondary" href="/staff/orders">{t('orders')}</Link>
           <Link className="btn btn-secondary" href="/staff/guest-orders">{t('guestOrders')}</Link>
+          <Link className="btn btn-secondary" href="/staff/reports">{t('reports')}</Link>
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/admin/users">{t('usersAndRoles')}</Link>}
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/staff/discounts">{t('discounts')}</Link>}
           {access.roles.includes('ADMIN') && <Link className="btn btn-secondary" href="/admin/settings">{t('storeSettings')}</Link>}

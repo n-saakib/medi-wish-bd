@@ -35,3 +35,7 @@ A **Guest orders** link to [`/staff/guest-orders`](../staffOrders/GuestOrderList
 ## Ticket 32
 
 A **Store settings** link to [`/admin/settings`](../admin/StoreSettings.tsx.md) follows Discounts for Admin only (`staffHome.storeSettings`).
+
+## Ticket 50
+
+A **Reports** link to [`/staff/reports`](<../app/(staff)/staff/reports/page.tsx.md>) follows **Guest orders** for Admin and Moderator (`staffHome.reports`).

@@ -127,3 +127,6 @@ Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the t
 ## Ticket 46
 
 `account.closeAccount` ("Close account", the link on `/account`) and the new `closure` namespace for [`AccountClosure`](../src/account/AccountClosure.tsx.md): `title`, `loading`, the three bullets `noNewOrders`, `openWork` (ICU plural: none, one, other) and `readOnly`, `password`, `submit`, `submitting`, the field errors `passwordRequired` and `passwordInvalid`, the closing warning `requested` (ICU plural; 0 reads "Your account is closing."), `viewOpen` and `retry`. There is no deletion bullet: nothing is deleted in this ticket. Reused: `errors.tooManyAttempts`, `genericError`, `accessDenied`, `checkDetails`, `cart.closing`, `checkout.closing`.
+## Ticket 50
+
+`staffReports` (title, intro, period presets and date form, range line and errors, freshness, failure copy, the five tiles with their hints and the negative-net explanation) and `staffHome.reports`.
