@@ -62,3 +62,7 @@ Manual built-in-browser walk-through (synthetic Customer with one open COD Order
 - A Moderator has no **Close account** link and `/account/closure` shows "You don't have permission to do that."
 - At 375 px there is no horizontal overflow and the **View them** link is 44 px high. Console errors were only an expected `403` (Moderator on the closure read) and a `401` from the check's own cross-origin script request.
 - No defect found. Not checked in the walk-through: the Orders detail page of a closing account and the rendering of the cart note on the closure form itself (the cart note shows on `/cart` and product listings).
+
+**Post-merge sanity on `dev` `49df1453`, 2026-12-19** (default ports 18115/3115): jar rebuilt (SHA-256 `BE1A56F5E31FEDE20A35DF4D7AC1A087661186758C3850AC4F7851E2AEBABB43`); `npx playwright test --project=chrome --project=msedge --grep E2E-46-20 --workers=1` 2 passed (Chrome, Edge); N-46-01 2 passed (both halves); `npm run probe` `{"liveness":"up","readiness":"up"}`.
+
+**Not run:** E2E-46-30 (demo); the full IT suite and the full cumulative browser suite (focused suites only, per the owner's loop rule).

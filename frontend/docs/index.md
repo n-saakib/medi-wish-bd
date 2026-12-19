@@ -1193,7 +1193,7 @@ E2E test plan for customer, guest and staff cancellation under the Admin cutoff 
 
 ## Ticket 46 account closure
 
-Implementation (the `/account/closure` page and client) and the E2E test plan for requesting account closure while existing transactions finish (`POST` and `GET /api/user/me/closure`, the Close account link and `/account/closure` page, the closing warning, the read-only profile, address book, cart and checkout, and the guest, staff and recovery paths that stay unchanged), written test-first on 2026-12-16 and implemented; results of 2026-12-19 at `1b4f6c41`/`e20ff05d` (backend 2200 unit and 209 IT checks, frontend 4146 units, Playwright chrome 458 passed and msedge 444 passed with no open failures, N-46-01 2 passed, demo not run) are in [ticket-46-e2e.md](ticket-46-e2e.md#verification).
+Implementation (the `/account/closure` page and client) and the E2E test plan for requesting account closure while existing transactions finish (`POST` and `GET /api/user/me/closure`, the Close account link and `/account/closure` page, the closing warning, the read-only profile, address book, cart and checkout, and the guest, staff and recovery paths that stay unchanged), written test-first on 2026-12-16 and implemented; results of 2026-12-19 at `1b4f6c41`/`e20ff05d` (backend 2200 unit and 209 IT checks, frontend 4146 units, Playwright chrome 458 passed and msedge 444 passed with no open failures, N-46-01 2 passed, demo not run) and the post-merge sanity on `dev` `49df1453` (passed) are in [ticket-46-e2e.md](ticket-46-e2e.md#verification).
 
 | Project file | Documentation |
 | --- | --- |
