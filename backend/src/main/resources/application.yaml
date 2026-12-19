@@ -124,7 +124,7 @@ app:
     # missed or failed run is retried at every check. WORKER_ENABLED=false stops only this process's scheduled poll.
     worker-enabled: ${APP_MOST_SOLD_WORKER_ENABLED:true}
     run-at: ${APP_MOST_SOLD_RUN_AT:03:00}
-    # At most PT1H.
+    # At most PT1H; a run-at later than midnight minus this is refused (no poll could land before midnight).
     check-interval: ${APP_MOST_SOLD_CHECK_INTERVAL:PT5M}
   guest-orders:
     # How long a successful Tracking Number + password lookup grants access to that one guest Order.

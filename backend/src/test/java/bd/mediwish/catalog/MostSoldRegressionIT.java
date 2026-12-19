@@ -279,32 +279,38 @@ class MostSoldRegressionIT {
     @DisplayName("E2E-49-14d Reports, work-queue, collection and Refund paths never run the job (real clock)")
     void financialRefreshNeverRecalculates() throws Exception {
         // run-at 00:00 makes a run due at any time of day; the worker stays off, so only a wrong trigger could run it
-        api.application().restart(Map.of("app.most-sold.run-at", "00:00"));
-        api.today(DiscountTestApi.TODAY);
-        stack.reports().today(ReportTestApi.FUTURE);
-        most.undoDateForRealClock();
-        var before = most.runRow();
-        var ranking = most.ranking();
-        assertThat(before.calculated()).isTrue();
+        try {
+            api.application().restart(Map.of("app.most-sold.run-at", "00:00"));
+            api.today(DiscountTestApi.TODAY);
+            stack.reports().today(ReportTestApi.FUTURE);
+            most.undoDateForRealClock();
+            var before = most.runRow();
+            var ranking = most.ranking();
+            assertThat(before.calculated()).isTrue();
 
-        for (int i = 0; i < 50; i++) {
-            for (String period : List.of("TODAY", "LAST_7_DAYS", "LAST_30_DAYS")) {
-                assertThat(stack.reports().read(moderator, ReportTestApi.period(period)).statusCode()).isEqualTo(200);
+            for (int i = 0; i < 50; i++) {
+                for (String period : List.of("TODAY", "LAST_7_DAYS", "LAST_30_DAYS")) {
+                    assertThat(stack.reports().read(moderator, ReportTestApi.period(period)).statusCode()).isEqualTo(200);
+                }
+                assertThat(api.send("GET", WorkQueueTestApi.ROUTE, moderator, null).statusCode()).isEqualTo(200);
             }
-            assertThat(api.send("GET", WorkQueueTestApi.ROUTE, moderator, null).statusCode()).isEqualTo(200);
+            String product = most.plain();
+            var placed = nextPlaced();
+            var order = most.unpaid(customer, placed, item(product, 3));
+            most.collect(order, placed.plus(Duration.ofHours(2)));
+            most.refund(order, "11.50", collectedOn(placed));
+
+            assertThat(most.runRow()).as("nothing recalculated").isEqualTo(before);
+            assertThat(most.ranking()).isEqualTo(ranking);
+
+            // positive control: the job really was due, so a call now runs and the computed time changes
+            assertThat(most.runIfDueRaw(Instant.now())).isTrue();
+            assertThat(most.runRow().computedAt()).isNotEqualTo(before.computedAt());
+            assertThat(most.runRow().businessDate()).isEqualTo(ReportTestApi.dhakaDate(Instant.now()));
+        } finally {
+            api.application().restart(Map.of("app.most-sold.run-at", "03:00"));
+            api.today(DiscountTestApi.TODAY);
+            stack.reports().today(ReportTestApi.FUTURE);
         }
-        String product = most.plain();
-        var placed = nextPlaced();
-        var order = most.unpaid(customer, placed, item(product, 3));
-        most.collect(order, placed.plus(Duration.ofHours(2)));
-        most.refund(order, "11.50", collectedOn(placed));
-
-        assertThat(most.runRow()).as("nothing recalculated").isEqualTo(before);
-        assertThat(most.ranking()).isEqualTo(ranking);
-
-        // positive control: the job really was due, so a call now runs and the computed time changes
-        assertThat(most.runIfDueRaw(Instant.now())).isTrue();
-        assertThat(most.runRow().computedAt()).isNotEqualTo(before.computedAt());
-        assertThat(most.runRow().businessDate()).isEqualTo(ReportTestApi.dhakaDate(Instant.now()));
     }
 }

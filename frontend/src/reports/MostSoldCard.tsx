@@ -13,7 +13,8 @@ type Failure = 'failed' | 'denied';
 /**
  * The Most Sold card of `/staff/reports` (Ticket 49): the nightly ranking the homepage shows, with units. It is read once
  * when the card appears and again only by Retry; the Reports refresh never calls it. Its alerts stay inside the card and
- * take no focus, which stays with the Report's own alerts.
+ * take no focus, which stays with the Report's own alerts; Retry stays mounted (disabled, `aria-busy`) while its read is
+ * open, so the focus the user gave it is not lost.
  */
 export function MostSoldCard() {
   const t = useTranslations('staffReports.mostSold');
@@ -23,6 +24,7 @@ export function MostSoldCard() {
   const [ranking, setRanking] = useState<StaffMostSold | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -31,10 +33,13 @@ export function MostSoldCard() {
         if (!active) return;
         setRanking(loaded);
         setFailure(null);
+        setRetrying(false);
       },
       (reason: unknown) => {
         // A 401 ends the session, which unmounts this card.
-        if (active) setFailure(reason instanceof ApiError && reason.status === 403 ? 'denied' : 'failed');
+        if (!active) return;
+        setFailure(reason instanceof ApiError && reason.status === 403 ? 'denied' : 'failed');
+        setRetrying(false);
       },
     );
     return () => { active = false; };
@@ -55,8 +60,9 @@ export function MostSoldCard() {
         {freshness && <p className="small muted">{freshness}</p>}
       </div>
       {failure && <div className="cart-error">
-        <Alert tone="danger">{failure === 'denied' ? errors('accessDenied') : t('loadFailed')}</Alert>
-        {failure === 'failed' && <button type="button" className="btn btn-secondary" onClick={() => { setFailure(null); setAttempt((count) => count + 1); }}>{t('retry')}</button>}
+        {!retrying && <Alert tone="danger">{failure === 'denied' ? errors('accessDenied') : t('loadFailed')}</Alert>}
+        {failure === 'failed' && <button type="button" className="btn btn-secondary" disabled={retrying} aria-busy={retrying || undefined}
+          onClick={() => { setRetrying(true); setAttempt((count) => count + 1); }}>{t('retry')}</button>}
       </div>}
       {ranking ? (ranking.items.length > 0
         ? <div className="table-wrap"><table className="table">
@@ -69,7 +75,7 @@ export function MostSoldCard() {
           </tr>)}</tbody>
         </table></div>
         : <p className="card-pad muted">{freshness ? t('empty') : t('neverCalculated')}</p>)
-        : !failure && <p className="card-pad muted" role="status">{t('loading')}</p>}
+        : (!failure || retrying) && <p className="card-pad muted" role="status">{t('loading')}</p>}
     </section>
   );
 }

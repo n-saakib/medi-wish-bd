@@ -79,13 +79,23 @@ describe('E2E-49-04 MostSoldCard', () => {
     // Retry shows the loading status at once and a second failure brings the alert back
     const held = deferred<Response>();
     answer = () => held.promise;
-    await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
+    const retry = requiredElement<HTMLButtonElement>(view, 'button');
+    retry.focus();
+    await act(async () => retry.click());
+    // the pressed button stays mounted, focused and disabled (aria-busy) while its read is open, so focus is not dropped
+    expect(requiredElement<HTMLButtonElement>(view, 'button')).toBe(retry);
+    expect(document.activeElement).toBe(retry);
+    expect(retry.disabled).toBe(true);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
     expect(view.querySelector('[role="alert"]')).toBeNull();
     expect(spoken(requiredElement(view, '[role="status"]'))).toBe('Loading Most Sold…');
     expect(paths).toHaveLength(2);
     await act(async () => held.resolve(failure(500, 'INTERNAL_ERROR')()));
     await settle();
     expect(spoken(requiredElement(view, '[role="alert"]'))).toContain("Couldn't load Most Sold.");
+    expect(requiredElement<HTMLButtonElement>(view, 'button')).toBe(retry);
+    expect(retry.disabled).toBe(false);
+    expect(retry.hasAttribute('aria-busy')).toBe(false);
     answer = () => Response.json(body);
     await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
     await settle();
