@@ -50,15 +50,25 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select user from User user where user.id in :ids order by user.id")
     List<User> findAllByIdForUpdate(@Param("ids") Collection<UUID> ids);
 
-    /** Prefix is escaped for LIKE and includes its trailing wildcard; null means no filter. */
+    /** Account Closure sweep (Ticket 47): the next page of closing account ids after {@code after}, in id order. */
+    @Query(value = "select u.id from users u where u.account_state = 'CLOSURE_REQUESTED' and u.id > :after "
+            + "order by u.id limit :limit", nativeQuery = true)
+    List<UUID> findClosingIdsAfter(@Param("after") UUID after, @Param("limit") int limit);
+
+    /**
+     * Prefix is escaped for LIKE and includes its trailing wildcard; null means no filter. Closed accounts are left out:
+     * their profile is gone and they are no role-change target (Ticket 47).
+     */
     @Query(value = """
             select u.* from users u join user_roles r on r.user_id = u.id
-            where (cast(:prefix as text) is null or u.username like :prefix escape '\\')
+            where u.account_state <> 'CLOSED'
+              and (cast(:prefix as text) is null or u.username like :prefix escape '\\')
               and (cast(:role as text) is null or r.role = :role)
             order by u.username collate "C"
             """, countQuery = """
             select count(*) from users u join user_roles r on r.user_id = u.id
-            where (cast(:prefix as text) is null or u.username like :prefix escape '\\')
+            where u.account_state <> 'CLOSED'
+              and (cast(:prefix as text) is null or u.username like :prefix escape '\\')
               and (cast(:role as text) is null or r.role = :role)
             """, nativeQuery = true)
     Page<User> search(@Param("prefix") String prefix, @Param("role") String role, Pageable pageable);

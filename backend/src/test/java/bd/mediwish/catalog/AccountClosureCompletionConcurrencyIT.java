@@ -579,7 +579,7 @@ class AccountClosureCompletionConcurrencyIT {
                 addressOwner.s1().actor(), null)).second();
         assertThat(addresses.statusCode()).isIn(200, 401);
         if (addresses.statusCode() == 200) {
-            assertThat(items(json(addresses), "items")).as("all or none of the address book").hasSizeIn(0, 2);
+            assertThat(items(json(addresses), "items")).as("all or none of the address book").size().isIn(0, 2);
         }
         var cartOwner = waiting();
         var cart = race(() -> pass(), () -> closure.carts.get(cartOwner.s1().actor())).second();
@@ -587,7 +587,7 @@ class AccountClosureCompletionConcurrencyIT {
         if (cart.statusCode() == 200) {
             var body = json(cart);
             assertThat(body.get("accountState")).isIn(CLOSING, CLOSED);
-            assertThat(AccountCartApi.lines(body)).as("all or none of the cart").hasSizeIn(0, 1);
+            assertThat(AccountCartApi.lines(body)).as("all or none of the cart").size().isIn(0, 1);
         }
         for (var owner : List.of(profileOwner, addressOwner, cartOwner)) closure.assertRemoved(owner.id());
     }

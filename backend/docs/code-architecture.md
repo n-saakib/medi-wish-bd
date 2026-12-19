@@ -630,3 +630,11 @@ No new error code or message key (`ACCOUNT_CLOSING`, `CURRENT_PASSWORD_INVALID`,
 ## Ticket 50 dated reports
 
 New package `bd.mediwish.report`: `ReportController` (`GET /api/staff/reports/summary`) -> `ReportService` -> `ReportRepository`, with `ReportCalendar` (Dhaka today), `ReportPeriod` (query rules and day bounds) and `ReportSummary` (response). It depends on `auth` only for `InvalidRequestException`, reads `orders`, `cod_collections` and `refunds` directly, calls no other feature and writes nothing. `ReportService.period` and `ReportService.summary` are the seam for later report consumers (CSV, dashboard).
+
+## Ticket 47 account closure completion
+
+`closure` gains `AccountClosureCompletion` (the one completion unit), `ClosureCompletionRules` (pure predicate), `ClosureOutcome`, `ClosureDataRemoval` (four constant `DELETE` statements), `ClosureSweep` (scheduled, servlet-only), `ClosureProperties` and `ClosureConfiguration`. `auth` gains the public `ClosedAccountCredentials` (`retire`, `hadStaffRole`), the single entry through which `closure` revokes sessions, ends recovery codes, clears the attempt counter and audits. Dependency direction: `closure` -> `auth`, `user`, `order`; nothing depends on `closure`.
+
+- **Immediate completion.** `AccountClosureService.request` calls `completeLocked` in the same transaction when `OpenOrderWork.count` is `0`; the answer is `CLOSED` and the caller's session is revoked.
+- **Deferred completion.** `ClosureSweep` (`app.closure.sweep-enabled`, `sweep-interval`, default `PT1M`, first pass at start-up) pages through every `CLOSURE_REQUESTED` account and calls `AccountClosureCompletion.complete` for each in its own transaction. `complete` locks the `users` row first and decides with the open count under that lock; a failure rolls back that account only, logs `closure.sweep.failed error=<exception class>` and is retried next pass. The scheduler pool is 3 threads; no sweep health signal exists.
+- **After completion.** Sign-in, access tokens and refresh fail through the unusable password marker; support-assisted recovery and Admin role and profile routes answer not found for the account; staff order and delivery views, guest Order credentials and notifications by SMS to the Order snapshot are unchanged. Orders and their evidence are never touched.

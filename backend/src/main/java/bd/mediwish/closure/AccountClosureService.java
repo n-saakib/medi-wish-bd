@@ -15,27 +15,32 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
  * Account Closure request (Ticket 46). Only a Customer may request it, once. The command locks the User row first
  * (the same lock the checkout, profile, address and cart commands take), so those commands see the state at once, then
- * checks the role and the state, confirms the current password and records the state and the request time in one update. No
- * session is revoked and no Order, refund or cart row changes. Never logs the password.
+ * checks the role and the state, confirms the current password and records the state and the request time. With open
+ * work nothing else changes (no session is revoked, no Order, refund or cart row changes). With none (Ticket 47) the
+ * same transaction completes closure through {@link AccountClosureCompletion#completeLocked}, so the answer is
+ * {@code CLOSED}. Never logs the password.
  */
 @Service
 class AccountClosureService {
     private final UserRepository users;
     private final CurrentPasswordConfirmation currentPassword;
     private final OpenOrderWork openWork;
+    private final AccountClosureCompletion completion;
     private final Clock clock;
 
     AccountClosureService(UserRepository users, CurrentPasswordConfirmation currentPassword, OpenOrderWork openWork,
-                          Clock clock) {
+                          AccountClosureCompletion completion, Clock clock) {
         this.users = users;
         this.currentPassword = currentPassword;
         this.openWork = openWork;
+        this.completion = completion;
         this.clock = clock;
     }
 
@@ -51,8 +56,12 @@ class AccountClosureService {
         requireCustomer(user);
         if (user.accountState() != AccountState.ACTIVE) throw new AccountClosingException();
         currentPassword.confirm(user, password);
-        user.requestClosure(clock.instant().truncatedTo(ChronoUnit.MICROS));
-        return view(user);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        user.requestClosure(now);
+        int open = openWork.count(user.id());
+        // Nothing open: complete in the same transaction (a failure rolls the request back too, so a retry is safe).
+        if (open == 0) completion.completeLocked(user, now);
+        return new AccountClosureView(user.accountState(), user.closureRequestedAt(), open);
     }
 
     /** The state and request time come from one read of the User row; the open count follows. */

@@ -18,6 +18,9 @@ public interface UserRoleChangeRepository extends JpaRepository<UserRoleChange, 
         UserRole getNewRole();
     }
 
+    /** Whether an Admin ever gave or took away a role of this account; the completion keeps such a username. */
+    boolean existsByTargetUserId(UUID targetUserId);
+
     @Query("select change.occurredAt as occurredAt, actor.username as actorUsername, change.oldRole as oldRole,"
             + " change.newRole as newRole from UserRoleChange change left join User actor on actor.id = change.actorUserId"
             + " where change.targetUserId = :targetId order by change.occurredAt desc, change.id desc")

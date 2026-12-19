@@ -29,8 +29,9 @@ spring:
   task:
     scheduling:
       pool:
-        # The notification worker and the operational monitor each get a thread: a hung pass cannot silence the check.
-        size: 2
+        # The notification worker, the operational monitor and the closure sweep each get a thread: a hung pass cannot
+        # silence the check. The Hikari pool stays at 4: with all three holding a connection one is left for HTTP.
+        size: 3
 
 management:
   endpoints:
@@ -114,6 +115,11 @@ app:
     exhausted-window: PT1H
     # 5xx answers outside /actuator per check interval.
     http-server-errors-alert: 10
+  closure:
+    # Ticket 47. Off only stops this process from sweeping: a closing account whose last open item resolved is then
+    # completed by another instance or not at all. The sweep also completes accounts already waiting at start-up.
+    sweep-enabled: ${APP_CLOSURE_SWEEP_ENABLED:true}
+    sweep-interval: ${APP_CLOSURE_SWEEP_INTERVAL:PT1M}
   guest-orders:
     # How long a successful Tracking Number + password lookup grants access to that one guest Order.
     access-lifetime: ${APP_GUEST_ORDERS_ACCESS_LIFETIME:PT30M}

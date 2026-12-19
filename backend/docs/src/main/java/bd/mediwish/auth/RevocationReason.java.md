@@ -14,5 +14,6 @@ Package-private enum of why a session family was revoked. Each constant's `code`
 | `EMAIL_CHANGED` | `email-changed` | `ContactChangeSecurity` when a profile save changed the email (with or without the mobile). |
 | `MOBILE_CHANGED` | `mobile-changed` | `ContactChangeSecurity` when only the mobile changed. |
 | `ACCOUNT_RECOVERY` | `account-recovery` | `AccountRecoveryService.complete` after a support recovery code set a new password. |
+| `ACCOUNT_CLOSED` | `account-closed` | `ClosedAccountCredentials.retire` when Account Closure completes (Ticket 47). |
 
 Codes are plain lowercase values without personal data. `SessionServiceTest` and the session and profile integration tests assert the stored codes.

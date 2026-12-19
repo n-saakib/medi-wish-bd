@@ -615,3 +615,13 @@ Changeset `046-account-closure-requested-at` (appended last, after `043-cancella
 ## Ticket 50 report reads
 
 No changeset. One read-only statement aggregates `orders` (`placed_at`, `original_total`), active `cod_collections` (`collected_at`) and `refunds` (`refunded_on`); every one of these event dates is `NOT NULL`. No index is added: `ix_orders_status_placed` and the current volumes are enough; indexes on `placed_at`, active `collected_at` and `refunded_on` wait for a measured need (a report statement near the datasource `socketTimeout` of 3 s).
+
+## Ticket 47 account closure completion
+
+Changeset `047-account-closed` (appended last, after `046-account-closure-requested-at`); column-level detail: [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md).
+
+- `ck_users_account_state` gains `CLOSED`; `users.closed_at` (set if and only if `CLOSED`) is the completion time and the anchor of a future retention policy. `closure_requested_at` is kept.
+- `users.mobile` is nullable only for `CLOSED`; `ck_users_closed_profile` requires null mobile, email, full name and date of birth and the password marker `!closed` on a closed row, so a removal that misses a field fails the transaction. The username is not in the CHECK: it becomes `closed:<id hex>` except for an account with a `user_role_changes` row, which keeps it.
+- `ix_users_closing` is a partial index for the sweep. No data migration: waiting accounts are completed at runtime.
+- Completion deletes `saved_address_changes`, `saved_addresses`, `cart_lines`, `cart_merges` and `current_password_attempt_limits` rows of the user, revokes sessions (`account-closed`), ends live recovery codes and writes one `ACCOUNT_CLOSED` audit row. Everything else that references `users` is kept unchanged: `orders.customer_user_id` and the Order evidence, `user_roles`, the audit rows and every staff actor column. A test-scope classification of each user-referencing column (`ClosureRetentionClassification`, compared with the catalog by `AccountClosureCompletionRetentionIT`) fails when a later ticket adds one without classifying it.
+- No retention duration or purge is built (no verified policy exists); the production retention gate stays open. Forward fix: a later changeset.

@@ -21,3 +21,5 @@ Style as `AccountClosureConcurrencyIT`: an ordering that must hold is forced (a 
 - p (`recovery`): a fault on the `users` row during immediate E1 is a bounded `500 INTERNAL_ERROR` without secrets; state `ACTIVE`, no time, nothing removed, sessions active, no audit change and no sweep log line; the retry with the same session completes once.
 
 Resolved ambiguities: "half removed" is asserted as all C4 effects (`assertRemoved`) or the unchanged pre-pass `RemovedData` and session reasons; row h asserts only the rollback of the proxied application (its pass may end with an exception once its pool cannot reconnect); row m is forced by queue order (pass first, command second) so the allowed set is only `401` or `409` over HTTP and `AccountClosingException` at service level.
+
+Production-code pass (2026-12-19): two assertions used `hasSizeIn(0, 2)` and `hasSizeIn(0, 1)`, which AssertJ does not have; they now read `.size().isIn(0, 2)` and `.size().isIn(0, 1)` (same meaning, row l). No other test change.
