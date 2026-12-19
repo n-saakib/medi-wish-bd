@@ -39,3 +39,7 @@ A **Store settings** link to [`/admin/settings`](../admin/StoreSettings.tsx.md) 
 ## Ticket 50
 
 A **Reports** link to [`/staff/reports`](<../app/(staff)/staff/reports/page.tsx.md>) follows **Guest orders** for Admin and Moderator (`staffHome.reports`).
+
+## Ticket 48
+
+A **Dashboard** link to [`/staff/dashboard`](<../app/(staff)/staff/dashboard/page.tsx.md>) is the first link of `Staff pages` for Admin and Moderator (`staffHome.dashboard`), before **Orders**. The navigation uses the `staff-home-links` class (start-aligned flex with an even gap), which fixes the uneven spacing of the link buttons. The staff header still has no navigation (OQ2).

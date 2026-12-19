@@ -5,7 +5,7 @@ import { useSession } from '../auth/SessionProvider';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 
-/** Staff header: the logo and, once a session is known, a sign-out button. Staff navigation arrives with Ticket 48. */
+/** Staff header: the logo and, once a session is known, a sign-out button. Staff navigation stays the links on the staff home (Ticket 48 OQ2). */
 export function StaffHeader() {
   const t = useTranslations('header');
   const { profile, signingOut, signOut } = useSession();

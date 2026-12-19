@@ -152,26 +152,30 @@ it.each(['ADMIN', 'MODERATOR'])('links the catalog pages for %s', async (role) =
     .toEqual(expect.arrayContaining(['/staff/products', '/staff/categories']));
 });
 
-it.each(['ADMIN', 'MODERATOR'])('lists Orders and Guest orders first for %s, and the staff header has no Orders link (U-F5)', async (role) => {
+it.each(['ADMIN', 'MODERATOR'])('lists Dashboard first, then Orders and Guest orders for %s, and the staff header has no Orders link (U-F5, U-48-F3)', async (role) => {
   const { page } = await renderStaffHome({
     page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
   });
   const links = [...page.querySelectorAll('nav[aria-label="Staff pages"] a')];
-  expect(links[0].getAttribute('href')).toBe('/staff/orders');
-  expect(links[0].textContent).toBe('Orders');
-  expect(links[1].getAttribute('href')).toBe('/staff/guest-orders');
-  expect(links[1].textContent).toBe('Guest orders');
+  expect(links[0].getAttribute('href')).toBe('/staff/dashboard');
+  expect(links[0].textContent).toBe('Dashboard');
+  expect(links[1].getAttribute('href')).toBe('/staff/orders');
+  expect(links[1].textContent).toBe('Orders');
+  expect(links[2].getAttribute('href')).toBe('/staff/guest-orders');
+  expect(links[2].textContent).toBe('Guest orders');
+  expect(links.filter((link) => link.getAttribute('href') === '/staff/dashboard')).toHaveLength(1);
   expect(links.some((link) => link.getAttribute('href') === '/admin/users')).toBe(role === 'ADMIN');
   expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Orders');
+  expect([...page.querySelectorAll('header a')].map((link) => link.textContent)).not.toContain('Dashboard');
 });
-it.each(['ADMIN', 'MODERATOR'])('links Reports for %s right after Guest orders (U-50-F3)', async (role) => {
+it.each(['ADMIN', 'MODERATOR'])('links Reports for %s right after Guest orders (U-50-F3, U-48-F3)', async (role) => {
   const { page } = await renderStaffHome({
     page: () => Response.json({ username: 'synthetic.staff', roles: [role], superAdmin: false }),
   });
   const links = [...page.querySelectorAll('nav[aria-label="Staff pages"] a')];
-  expect(links[1].textContent).toBe('Guest orders');
-  expect(links[2].getAttribute('href')).toBe('/staff/reports');
-  expect(links[2].textContent).toBe('Reports');
+  expect(links[2].textContent).toBe('Guest orders');
+  expect(links[3].getAttribute('href')).toBe('/staff/reports');
+  expect(links[3].textContent).toBe('Reports');
   expect(links.filter((link) => link.getAttribute('href') === '/staff/reports')).toHaveLength(1);
 });
 it.each(['ADMIN', 'MODERATOR'])('links Store settings only for an Admin (Ticket 32 D13): %s', async (role) => {

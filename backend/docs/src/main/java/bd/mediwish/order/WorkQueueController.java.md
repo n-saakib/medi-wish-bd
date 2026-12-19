@@ -1,0 +1,3 @@
+# `WorkQueueController.java`
+
+`GET /api/staff/work-queues` (Admin and Moderator, authorized in `SecurityConfiguration`; web applications only). The route takes no parameters: the handler receives the `HttpServletRequest` and refuses any non-null `getQueryString()` (a key, a repeated key, a value-only query, an empty query and a bare trailing `?`) with `400 INVALID_REQUEST`, after authorization and before the read. A `@RequestParam` map would let a bare `?` through as `200`. Otherwise it returns `WorkQueueService.read()`. It writes nothing and logs nothing; the query string never reaches a log or an error body.

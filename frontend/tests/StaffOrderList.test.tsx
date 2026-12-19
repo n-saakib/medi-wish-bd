@@ -1,23 +1,29 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StaffOrderFilter } from '../src/lib/staffOrders';
 import { StaffOrderList } from '../src/staffOrders/StaffOrderList';
 import { apiErrorResponse, deferred, restoredCustomer, restoredStaff, staffOrderBody, staffOrderItem } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/staff/orders' }));
+// Ticket 48 D16: the hook, not window.location, says whether the address names a tab; each test sets `search.current`.
+const search = vi.hoisted(() => ({ current: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router, usePathname: () => '/staff/orders', useSearchParams: () => new URLSearchParams(search.current),
+}));
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
   createElement('a', { href, ...props }, children) }));
 
-beforeEach(() => router.replace.mockClear());
+beforeEach(() => { router.replace.mockClear(); search.current = ''; });
 afterEach(unmountAll);
 
 const placed = Array.from({ length: 23 }, (_, index) => staffOrderItem(staffOrderBody(index + 1)));
 const confirmed = { ...staffOrderItem(staffOrderBody(40)), orderType: 'GUEST', status: 'CONFIRMED', review: 'PENDING' };
 
 /** Answers each queue request from `answer(status, page)`; `status` is null for All. */
-async function mount(answer: (status: string | null, page: number, params: URLSearchParams) => Response | Promise<Response>, restored: unknown = restoredStaff) {
+async function mount(answer: (status: string | null, page: number, params: URLSearchParams) => Response | Promise<Response>, restored: unknown = restoredStaff,
+  initialFilter?: StaffOrderFilter) {
   const queries: string[] = [];
   const source = createSessionSource({
     restoreSession: vi.fn().mockResolvedValue(restored),
@@ -27,7 +33,7 @@ async function mount(answer: (status: string | null, page: number, params: URLSe
       return read(await answer(url.searchParams.get('status'), Number(url.searchParams.get('page')), url.searchParams));
     },
   });
-  const view = await renderWithSession(createElement(StaffOrderList), source);
+  const view = await renderWithSession(createElement(StaffOrderList, initialFilter ? { initialFilter } : undefined), source);
   await settle();
   return { view, queries };
 }
@@ -317,5 +323,71 @@ describe('Refunds to send tab (Ticket 36 U-F4)', () => {
     await click(button(view, 'Refunds to send'));
     expect(requiredElement(view, 'p.card').textContent).toBe('No approved refunds are waiting to be recorded.');
     expect(view.querySelector('table')).toBeNull();
+  });
+});
+
+describe('Dashboard drill-down (Ticket 48 U-F4, D16)', () => {
+  const refunds = [{ ...staffOrderItem(staffOrderBody(70)), status: 'DELIVERED' }];
+  const serve = (_: string | null, page: number, params: URLSearchParams) =>
+    queue(params.get('refund') === 'PENDING' ? refunds : placed)(null, page);
+  const replaceState = vi.spyOn(window.history, 'replaceState');
+
+  // A block body: a returned mock would be run by vitest as the hook's cleanup.
+  beforeEach(() => { replaceState.mockClear(); });
+
+  it('opens on the initial filter while the address names a tab, and shows that tab pressed', async () => {
+    search.current = 'tab=REFUNDS';
+    const { view, queries } = await mount(serve, restoredStaff, 'REFUNDS');
+    expect(queries).toEqual(['?refund=PENDING&page=0']);
+    expect(button(view, 'Refunds').getAttribute('aria-pressed')).toBe('true');
+    expect(button(view, 'Placed').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('opens on Placed with no query, as Ticket 34 D16 pins, and does not touch the address', async () => {
+    const { view, queries } = await mount(serve);
+    expect(queries).toEqual(['?status=PLACED&page=0']);
+    expect(button(view, 'Placed').getAttribute('aria-pressed')).toBe('true');
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unknown name', 'tab=OUT_FOR_DELIVERY'],
+    ['a lower-case name', 'tab=refunds'],
+    ['an empty value', 'tab='],
+    ['a repeated parameter', 'tab=REFUNDS&tab=MESSAGES'],
+  ])('opens on Placed for %s (the page passes no initial filter for it)', async (_, query) => {
+    search.current = query;
+    const { view, queries } = await mount(serve);
+    expect(queries).toEqual(['?status=PLACED&page=0']);
+    expect(button(view, 'Placed').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('replaces the address with bare /staff/orders on a tab change and requests the new filter', async () => {
+    search.current = 'tab=REFUNDS';
+    const { view, queries } = await mount(serve, restoredStaff, 'REFUNDS');
+    await click(button(view, 'Placed'));
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    expect(replaceState.mock.calls[0][2]).toBe('/staff/orders');
+    expect(queries).toEqual(['?refund=PENDING&page=0', '?status=PLACED&page=0']);
+    expect(button(view, 'Placed').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('starts on Placed after the address has gone bare and the queue remounts, not on the stale initial filter', async () => {
+    search.current = 'tab=REFUNDS';
+    const first = await mount(serve, restoredStaff, 'REFUNDS');
+    await click(button(first.view, 'Placed'));
+    await unmountAll();
+    search.current = '';
+    const { view, queries } = await mount(serve, restoredStaff, 'REFUNDS');
+    expect(queries).toEqual(['?status=PLACED&page=0']);
+    expect(button(view, 'Placed').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('sends a Customer to /account for a drill-down address without a queue request', async () => {
+    search.current = 'tab=REVIEW';
+    const { view, queries } = await mount(serve, restoredCustomer, 'REVIEW');
+    expect(router.replace).toHaveBeenCalledWith('/account');
+    expect(queries).toEqual([]);
+    expect(view.querySelector('h1')).toBeNull();
   });
 });

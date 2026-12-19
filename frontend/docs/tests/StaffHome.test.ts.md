@@ -29,3 +29,7 @@ The second `Staff pages` link is **Guest orders** to `/staff/guest-orders` for A
 ## Ticket 50
 
 U-50-F3: **Reports** to `/staff/reports` follows **Guest orders** for Admin and Moderator. Red until the link exists.
+
+## Ticket 48
+
+U-F5 and U-50-F3 updated test-first (2026-12-19): for Admin and Moderator the first `Staff pages` link is **Dashboard** to `/staff/dashboard`, then **Orders**, **Guest orders** and **Reports** (index 3); Users and roles stays Admin-only.

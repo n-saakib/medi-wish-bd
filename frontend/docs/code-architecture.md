@@ -575,3 +575,7 @@ A Customer requests closure from `/account/closure` ([route](src/app/(store)/acc
 ## Ticket 50 dated reports area
 
 `/staff` → **Reports** (after Guest orders, Admin and Moderator) → `/staff/reports`. The `src/reports/` feature holds [`ReportsView`](src/reports/ReportsView.tsx.md), which reads `GET /api/staff/reports/summary` through [`reports.ts`](src/lib/reports.ts.md). The server resolves presets and dates in Asia/Dhaka; the view holds only the chosen period and the last successful answer, reads again every 240 s while visible, sends nothing while hidden and never presents a failed read as fresh.
+
+## Ticket 48 work-queue dashboard area
+
+`/staff` → **Dashboard** (first link, Admin and Moderator) → `/staff/dashboard`. The `src/dashboard/` feature holds [`DashboardView`](src/dashboard/DashboardView.tsx.md), which reads `GET /api/staff/work-queues` through [`workQueues.ts`](src/lib/workQueues.ts.md): ten current queue counts with ages, a Waiting time table and a Delivery load disclosure, read again every 30 s while visible and never while hidden. Tiles and Waiting time rows link to `/staff/orders?tab=…`, which [`StaffOrderList`](src/staffOrders/StaffOrderList.tsx.md) reads once as its first tab.

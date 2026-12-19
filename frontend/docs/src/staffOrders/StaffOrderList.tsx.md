@@ -54,3 +54,7 @@ The tab **Refunds to send** follows Refunds. It reads `?refund=APPROVED`, shows 
 ## Ticket 43
 
 Plan section 10.1 (C13). A row whose item has `cancellationRequested` shows the warning chip **Cancel requested** after the status chip in the Status cell. Verified by [`StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F3).
+
+## Ticket 48
+
+Plan D16. `StaffOrderList({ initialFilter })` takes the tab the Dashboard's `/staff/orders?tab=…` link named (`PLACED` by default). `Queue` starts on it only while `useSearchParams().has('tab')` is true; the hook, not `window.location`, is read because it already reports the new address when a `next/link` navigation first renders the queue. The first tab change replaces the address with the bare `/staff/orders` (`window.history.replaceState`), so a later remount or reload starts on Placed and the address never names another tab. Verified by [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F4).

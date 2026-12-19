@@ -7,7 +7,7 @@ import {
   projectStaffOrderDetail, projectStaffOrderPage, regenerateGuestPassword, rejectStaffOrder,
   collectionAmountMinor, collectionNoteProblem, minorMoney, moneyMinor, recordCollection, recordRefund, referenceProblem,
   refundAmountProblem, refundRecordProblem, reviewRefund, voidCollection, maxRevisions, reviseStaffOrder,
-  staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail,
+  staffOrderFilterParam, staffOrderTimeline, type GuestPasswordCommand, type StaffOrderDetail, type StaffOrderFilter,
 } from '../src/lib/staffOrders';
 import { apiErrorResponse, apiRoutes, staffOrderBody, staffOrderItem } from './fakeApi';
 import requestContract from './fixtures/cancellationRequestContract.json';
@@ -1136,5 +1136,29 @@ describe('Cancellation request client (Ticket 43 U-F1)', () => {
   it('adds no timeline entry for a request: the timeline is the status history only', () => {
     const entries = staffOrderTimeline(projectStaffOrderDetail(open)!);
     expect(entries.map((entry) => entry.kind)).toEqual(open.history.map(() => 'status'));
+  });
+});
+
+describe('Staff Order drill-down parameter (Ticket 48 U-F4, D16)', () => {
+  const filters: StaffOrderFilter[] = ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD',
+    'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL'];
+
+  it.each(filters)('returns %s for exactly that upper-case name', (filter) => {
+    expect(staffOrderFilterParam(filter)).toBe(filter);
+  });
+
+  it.each([
+    ['no parameter', undefined],
+    ['an empty value', ''],
+    ['an unknown name', 'OUT_FOR_DELIVERY'],
+    ['a lower-case name', 'refunds'],
+    ['a mixed-case name', 'Review'],
+    ['a name with a space', ' REVIEW'],
+    ['a name with a suffix', 'REVIEW,ALL'],
+    ['a repeated parameter', ['REVIEW', 'ALL']],
+    ['a repeated parameter of one valid name', ['REVIEW']],
+    ['an empty list', []],
+  ])('falls back to Placed for %s', (_, value) => {
+    expect(staffOrderFilterParam(value as string | string[] | undefined)).toBe('PLACED');
   });
 });
