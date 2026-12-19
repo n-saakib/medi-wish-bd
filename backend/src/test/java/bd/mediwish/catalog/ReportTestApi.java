@@ -563,6 +563,37 @@ final class ReportTestApi {
     }
 
     /**
+     * Ticket 49 volume: {@code count} clones of the oldest Order (which the caller made Delivered and collected), each
+     * with a copy of that Order's lines and a collection of its original total at its placement; placed one second
+     * apart from {@code from}. One SQL statement, so the schema then holds {@code count} more Delivered, paid Orders and
+     * {@code count} times the template's lines. The connection's read timeout is lifted for the seeding only.
+     */
+    void bulkSales(int count, Instant from) throws SQLException {
+        assertThat(count).isBetween(1, 80_000);
+        try (var connection = api.database().connect()) {
+            connection.setNetworkTimeout(Runnable::run, 0);
+            try (var insert = connection.prepareStatement("WITH made AS (" + CLONE_ORDERS
+                    + " RETURNING id, placed_at, original_total), "
+                    + "copied AS (INSERT INTO order_lines SELECT r.* FROM made CROSS JOIN order_lines l "
+                    + "CROSS JOIN LATERAL jsonb_populate_record(l, jsonb_build_object('order_id', made.id)) r "
+                    + "WHERE l.order_id = (SELECT id FROM orders ORDER BY placed_at, id LIMIT 1) RETURNING order_id) "
+                    + "INSERT INTO cod_collections (id, order_id, amount, collected_at, order_version, recorded_at) "
+                    + "SELECT gen_random_uuid(), id, original_total, placed_at, 1, placed_at FROM made")) {
+                insert.setObject(1, cloned + 1);
+                insert.setObject(2, cloned + count);
+                insert.setObject(3, from.toString());
+                insert.setObject(4, cloned + 1);
+                insert.setObject(5, "1 second");
+                assertThat(insert.executeUpdate()).as("collections").isEqualTo(count);
+            }
+            cloned += count;
+            try (var analyze = connection.createStatement()) {
+                analyze.execute("ANALYZE orders, order_lines, cod_collections");
+            }
+        }
+    }
+
+    /**
      * The K16 volume (implementation plan 5.3) by one SQL statement: 100,000 clones of the oldest Order placed evenly over
      * the Dhaka days {@code from} to {@code to}, a collection on four in five (80,000) and a completed request with its
      * Refund on one in fifty (2,000), each dated at its Order's placement; then {@code ANALYZE}. The connection's read

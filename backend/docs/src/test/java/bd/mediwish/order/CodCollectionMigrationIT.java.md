@@ -19,3 +19,5 @@ Merge of Ticket 39 into Ticket 36 (2026-12-14): the last four applied changesets
 Ticket 43 (test-first): the changelog tail is the last five applied changesets, `038-cancel-policy`, `035-refund-requests`, `039-order-revisions`, `036-refund-records`, `043-cancellation-requests`.
 
 Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened. The changelog tail is now the newest six changesets, ending `046-account-closure-requested-at`.
+
+Ticket 49 (test-first): the changelog tail is the last seven applied changesets, ending `046-account-closure-requested-at`, `049-most-sold`; 042 is still applied once, directly after `052-notification-follow-up`.

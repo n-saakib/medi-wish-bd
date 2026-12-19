@@ -1227,3 +1227,24 @@ Merged into `dev` as `e856719c` (no backend product change after `ef139c4f`). Po
 IT-48-11 is a compatibility record with no new class: the ticket adds no changeset, so the existing `*MigrationIT` suites must pass unchanged.
 
 Unit run 2026-12-19 on the ticket branch (production classes in place, no database): `WorkQueuePropertiesTest` 23, `WorkQueueServiceTest` 11, `WorkQueueControllerTest` 19, `WorkQueueSecurityTest` 4, `WorkQueueTestApiTest` 16 and `WorkQueueTestReadTest` 3, all passing, with `SecurityConfigurationTest`, `ReportSecurityTest`, `ReportControllerTest` and the `StaffOrder*` unit tests unchanged. The integration classes have not been run yet.
+
+## Ticket 49: Most Sold (tests first)
+
+`GET /api/most-sold-products` (public) and `GET /api/staff/most-sold` (Admin and Moderator): the ten Products with the most units kept in paid, Delivered Orders placed in the last 30 Dhaka days, recalculated nightly at 03:00 Asia/Dhaka by `MostSoldJob`. Changeset `049-most-sold` adds `most_sold_runs` and `most_sold_products`. Only the tests exist so far; the production classes named in them are not written, and nothing here has been compiled or run.
+
+| Area | Mirror |
+| --- | --- |
+| Unit tests | [`MostSoldWindowTest.java.md`](src/test/java/bd/mediwish/order/MostSoldWindowTest.java.md), [`MostSoldPropertiesTest.java.md`](src/test/java/bd/mediwish/order/MostSoldPropertiesTest.java.md), [`MostSoldJobTest.java.md`](src/test/java/bd/mediwish/order/MostSoldJobTest.java.md), [`StaffMostSoldControllerTest.java.md`](src/test/java/bd/mediwish/catalog/StaffMostSoldControllerTest.java.md), [`MostSoldSecurityTest.java.md`](src/test/java/bd/mediwish/web/MostSoldSecurityTest.java.md) |
+| IT helpers and their unit tests | [`MostSoldTestApi.java.md`](src/test/java/bd/mediwish/catalog/MostSoldTestApi.java.md), [`MostSoldTestApiTest.java.md`](src/test/java/bd/mediwish/catalog/MostSoldTestApiTest.java.md), [`MostSoldSeed.java.md`](src/test/java/bd/mediwish/catalog/MostSoldSeed.java.md), [`ReportTestApi.java.md`](src/test/java/bd/mediwish/catalog/ReportTestApi.java.md) (`bulkSales`), [`TestDatabase.java.md`](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (worker off) |
+| E2E-49-10, E2E-49-11 contract | [`MostSoldIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIT.java.md) |
+| E2E-49-12 window | [`MostSoldWindowIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldWindowIT.java.md) |
+| E2E-49-13, E2E-49-14 regression | [`MostSoldRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldRegressionIT.java.md) |
+| E2E-49-15 top ten | [`MostSoldTopNIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldTopNIT.java.md) |
+| E2E-49-16 security | [`MostSoldSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldSecurityIT.java.md) |
+| E2E-49-17 concurrency | [`MostSoldConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java.md) |
+| E2E-49-18 recovery | [`MostSoldRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldRecoveryIT.java.md) |
+| E2E-49-19 environment isolation | [`MostSoldIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldIsolationIT.java.md) |
+| E2E-49-20 performance | [`MostSoldPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldPerformanceIT.java.md) |
+| E2E-49-21 migration | [`MostSoldMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldMigrationIT.java.md) |
+| E2E-49-22 schedule | [`MostSoldScheduleIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldScheduleIT.java.md) |
+| Widened existing tests | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`CatalogSecurityTest.java.md`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md), the changelog-tail pins [`CodCollectionMigrationIT.java.md`](src/test/java/bd/mediwish/order/CodCollectionMigrationIT.java.md), [`RefundMigrationIT.java.md`](src/test/java/bd/mediwish/order/RefundMigrationIT.java.md), [`RefundRecordMigrationIT.java.md`](src/test/java/bd/mediwish/order/RefundRecordMigrationIT.java.md), and the new-table inventories [`GuestPasswordRegenerationIT.java.md`](src/test/java/bd/mediwish/catalog/GuestPasswordRegenerationIT.java.md), [`AccountClosureMigrationIT.java.md`](src/test/java/bd/mediwish/user/AccountClosureMigrationIT.java.md) |
