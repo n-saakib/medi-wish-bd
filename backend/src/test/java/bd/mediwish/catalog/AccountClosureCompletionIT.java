@@ -711,13 +711,18 @@ class AccountClosureCompletionIT {
         assertThat(closure.closedState(f.id()).accountState()).isEqualTo(CLOSED);
         notifications.drain();
 
-        // C8: events fan out after completion, so the account has no email left and every message goes by SMS only.
+        // C8: events fan out after completion, so the account has no email left: the new messages go by SMS, and the
+        // only EMAIL rows are ones written while K was active (ORDER_CONFIRMED), which end FAILED / NO_CONTACT (C11).
         for (var order : f.orders()) {
             var response = notifications.messagesResponse(staff, order.id());
             var body = NotificationTestApi.messagesBody(response);
             assertOmits(response, personal);
             assertThat(items(body, "items")).as("messages of %s", order.tracking()).isNotEmpty()
-                    .extracting(item -> item.get("channel")).doesNotContain("EMAIL").contains("SMS");
+                    .extracting(item -> item.get("channel")).contains("SMS");
+            assertThat(items(body, "items")).filteredOn(item -> "EMAIL".equals(item.get("channel")))
+                    .as("EMAIL rows of %s", order.tracking())
+                    .allSatisfy(item -> assertThat(item).containsEntry("event", "ORDER_CONFIRMED")
+                            .containsEntry("status", "FAILED").containsEntry("reason", "NO_CONTACT"));
         }
         var messages = notifications.staffMessages(staff, settled.id());
         assertThat(items(messages, "items")).filteredOn(item -> "REFUND_APPROVED".equals(item.get("event")))
@@ -840,7 +845,8 @@ class AccountClosureCompletionIT {
         var f = closure.historyFixture();
         // An account Order whose recipient mobile is K's mobile X (cancelled, so nothing is open): only the
         // "account Orders are not guest Orders" rule keeps it out of the guest search below.
-        var sameMobileLines = List.of(PublicCartQuoteIT.line(checkout.product("12.50"), 1));
+        // Placed from the saved cart (an account Order must match it), which the placement then empties.
+        var sameMobileLines = f.cartProducts().stream().map(id -> PublicCartQuoteIT.line(id, 1)).toList();
         var sameMobileAddress = CheckoutApi.address();
         sameMobileAddress.put("mobile", f.mobile());
         checkout.fillCart(f.k(), sameMobileLines);

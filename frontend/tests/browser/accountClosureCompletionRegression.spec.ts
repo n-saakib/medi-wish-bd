@@ -127,12 +127,12 @@ async function expectSignInRefused(browser: Browser, closed: Customer, control: 
 type Staff = { context: BrowserContext; page: Page; user: Customer };
 
 /** The money of E2E-47-11's correction: the Order's payable total, a 4.00 excess and the recorded note. */
-type Correction = { payable: string; excess: string; withExcess: string; note: string };
+type Correction = { payable: string; excess: string; withExcess: string; note: string; decision: string };
 
 function correctionFor(order: FixtureOrder): Correction {
   const payable = storedOrderOf(order.trackingNumber).originalTotal;
   const excess = '4.00';
-  return { payable, excess, withExcess: moneySum(payable, excess), note: syntheticCollectionNote() };
+  return { payable, excess, withExcess: moneySum(payable, excess), note: syntheticCollectionNote(), decision: syntheticDecisionReason() };
 }
 
 /**
@@ -142,7 +142,8 @@ function correctionFor(order: FixtureOrder): Correction {
  */
 async function voidAndRecordExcess(m: Staff, order: FixtureOrder, plan: Correction): Promise<void> {
   const collection = collectionUi(m.page);
-  await openCollectionDetail(m.page, order);
+  // The settled fixture Order is COLLECTED for exactly its payable total, so the detail is checked against that.
+  await openCollectionDetail(m.page, order, collectedExpectation(plan.payable, plan.payable));
   await collection.openPayment();
   await collection.openVoid();
   await expectCollectionAnswer(await collection.void(syntheticVoidReason()), order,
@@ -159,13 +160,23 @@ async function voidAndRecordExcess(m: Staff, order: FixtureOrder, plan: Correcti
   expect(collectionRows(order.trackingNumber).length, 'one voided and one active collection').toBe(2);
 }
 
+/** The excess request once M approved it for the whole excess (A5 entry shape). */
+function approvedExcess(m: Staff, plan: Correction) {
+  return {
+    source: 'COLLECTION_EXCESS' as const, state: 'APPROVED' as const, requestedAmount: plan.excess, customerReason: null,
+    approvedAmount: plan.excess, decisionReason: plan.decision, decidedBy: m.user.username,
+  };
+}
+
 /** M approves the excess request for the whole excess in the staff detail; A records the refund as sent. */
 async function approveAndRecordExcess(m: Staff, a: Staff, order: FixtureOrder, plan: Correction): Promise<void> {
-  const decision = syntheticDecisionReason();
   const review = staffRefundUi(m.page);
-  await openCollectionDetail(m.page, order, undefined, { reload: true });
+  await openCollectionDetail(m.page, order, collectedExpectation(plan.payable, plan.withExcess, {
+    entries: 2, voided: 1,
+    refund: refundCheck({ openRefund: plan.excess, refundable: plan.payable, refunds: [pendingExcess(plan.excess)] }),
+  }), { reload: true });
   await review.openReview();
-  await review.fillReview({ outcome: 'APPROVE', amount: plan.excess, reason: decision });
+  await review.fillReview({ outcome: 'APPROVE', amount: plan.excess, reason: plan.decision });
   const approved = reviewResponseWhere(m.page);
   await review.approveButton(plan.excess).click();
   await expectStaffDetailResponse(await approved, storedOrderOf(order.trackingNumber), {
@@ -174,15 +185,15 @@ async function approveAndRecordExcess(m: Staff, a: Staff, order: FixtureOrder, p
       entries: 2, voided: 1,
       refund: refundCheck({
         openRefund: plan.excess, refundable: plan.payable,
-        refunds: [{
-          source: 'COLLECTION_EXCESS', state: 'APPROVED', requestedAmount: plan.excess, customerReason: null,
-          approvedAmount: plan.excess, decisionReason: decision, decidedBy: m.user.username,
-        }],
+        refunds: [approvedExcess(m, plan)],
       }),
     }),
   });
 
-  await openCollectionDetail(a.page, order);
+  await openCollectionDetail(a.page, order, collectedExpectation(plan.payable, plan.withExcess, {
+    entries: 2, voided: 1,
+    refund: refundCheck({ openRefund: plan.excess, refundable: plan.payable, refunds: [approvedExcess(m, plan)] }),
+  }));
   const record = recordRefundUi(a.page);
   await record.open();
   const answer = await record.record({ reference: syntheticRefundReference() }, plan.excess);
@@ -193,11 +204,14 @@ async function approveAndRecordExcess(m: Staff, a: Staff, order: FixtureOrder, p
 }
 
 /** What the staff detail shows after the whole correction: the void, the new collection, the excess request and the Refund. */
-async function expectCorrectionShown(a: Staff, order: FixtureOrder): Promise<void> {
+async function expectCorrectionShown(m: Staff, a: Staff, order: FixtureOrder, plan: Correction): Promise<void> {
   const collection = collectionUi(a.page);
   const refund = staffRefundUi(a.page);
   const record = recordRefundUi(a.page);
-  await openCollectionDetail(a.page, order, undefined, { reload: true });
+  await openCollectionDetail(a.page, order, collectedExpectation(plan.payable, plan.withExcess, {
+    entries: 2, voided: 1,
+    refund: refundCheck({ refunds: [{ ...approvedExcess(m, plan), state: 'COMPLETED', refund: { amount: plan.excess } }] }),
+  }), { reload: true });
   await collection.openPayment();
   await expect(collection.earlier, 'the voided collection is listed under Earlier records').toHaveCount(1);
   await expect(collection.anyEntryLine, 'one active collection entry').toHaveCount(1);
@@ -231,8 +245,11 @@ test.describe('E2E-47-10 a terminal parcel with pending money does not delete; a
       // The plan's "K with `uncollected` only" has no shared fixture: build it locally from the history fixture (no Orders)
       // plus one Delivered, uncollected Order. A placement empties the account cart, so it is seeded again afterwards.
       const f = await historyFixture(context, { kinds: [] });
+      // The fixture's saved cart would make the placement a `CHECKOUT_CHANGED` 409 (the seed adds lines), so it is emptied first.
+      const cart = accountCartApi(api, f.k);
+      for (const line of f.cartLines) await cart.remove(line.productId);
       await deliveredOrder(f.mod.session, await plainOrder(api, f.k, f.products), f.d1);
-      await accountCartApi(api, f.k).seed(f.cartLines);
+      await cart.seed(f.cartLines);
       const openItems = 1;
 
       await test.step('K requests the closure: it waits on the one uncollected Order (count 1) and K stays signed in', async () => {
@@ -329,7 +346,7 @@ test.describe('E2E-47-11 a late correction after completion recreates nothing', 
         });
 
         await test.step('the staff detail shows the void, the new collection, the excess request and the recorded Refund', async () => {
-          await expectCorrectionShown(a, order);
+          await expectCorrectionShown(m, a, order, plan);
         });
 
         await test.step('K is still CLOSED with the same closed_at and nothing was recreated', async () => {
@@ -403,7 +420,8 @@ test.describe('E2E-47-12 double press, lost answer and recovery attempts', () =>
           await expect(lost, 'the retry (401 on a revoked session) ends on the sign-in page').toHaveURL(signInPage);
           await expect(lost.getByRole('status').filter({ hasText: copyText(closureCopy.sessionExpired) }),
             'the session-expired notice').toBeVisible();
-          await recorded.settled();
+          // No `recorded.settled()` here: it awaits `response.text()` of every recorded call and that read of the call
+          // answered through `loseFirstResponse` never settles; the count below reads only the statuses.
           expect(countClosureCalls(recorded.calls, 'POST'), 'one answered closure request (the retry was a 401)').toBe(1);
 
           await signIn(lost, f.k.username, f.k.password);

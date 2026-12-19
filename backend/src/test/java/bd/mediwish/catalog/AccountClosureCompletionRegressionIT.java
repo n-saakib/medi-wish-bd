@@ -164,7 +164,8 @@ class AccountClosureCompletionRegressionIT {
     @DisplayName("IT-47-04 b the same with the Ticket 52 follow-up recorded: completed, the follow-up is retained")
     void aFollowedUpDeliveryDoesNotBlock() throws Exception {
         var done = completesWith("FAILED", "REJECTED", true);
-        assertThat(notifications.listed(closure.moderator, done.tracking())).isTrue();
+        assertThat(notifications.listed(closure.moderator, done.tracking())).as("a followed-up failure leaves the open list")
+                .isFalse();
         assertThat(message(done.messages(), "ORDER_PLACED", "SMS")).containsEntry("status", "FAILED")
                 .satisfies(item -> assertThat(item.get("followedUp")).isNotNull());
     }

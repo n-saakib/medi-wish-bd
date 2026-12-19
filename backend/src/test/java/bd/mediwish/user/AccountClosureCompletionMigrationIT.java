@@ -389,7 +389,8 @@ class AccountClosureCompletionMigrationIT {
     /** The users row, address, change, attempt, cart and session rows of one account, as text. */
     private static String accountRows(TestDatabase db, UUID id) throws SQLException {
         var rows = new ArrayList<String>();
-        rows.addAll(db.query("SELECT r::text FROM users r WHERE id = ?", r -> r.getString(1), id));
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'closed_at')::text FROM users r WHERE id = ?",
+                r -> r.getString(1), id));   // compared across the upgrade, so without the new closed_at
         for (String table : List.of("saved_addresses", "saved_address_changes", "current_password_attempt_limits",
                 "cart_lines", "user_sessions", "user_roles")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r WHERE user_id = ? ORDER BY 1",

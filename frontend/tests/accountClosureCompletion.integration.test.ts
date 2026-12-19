@@ -68,7 +68,7 @@ it.skipIf(!process.env[testSchemaVariable])(
   async () => {
     const baseUrl = apiBase();
     const customer = syntheticUser('closecust');
-    const control = syntheticUser('closecontrol');
+    const control = syntheticUser('closectl');
     await registerUser(customer, { baseUrl });
     await registerUser(control, { baseUrl });
 

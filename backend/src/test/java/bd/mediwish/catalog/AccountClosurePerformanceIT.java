@@ -123,13 +123,13 @@ class AccountClosurePerformanceIT {
         var lines = List.of(PublicCartQuoteIT.line(product, 1));
         var sql = closure.customer();
         closure.addressCreate(sql.actor(), UUID.randomUUID(), true);
+        closure.review.plain(sql.actor());              // Ticket 47: one open Order each (placed before the cart is seeded)
         closure.carts.seedLines(sql.actor(), List.of(product));
-        closure.review.plain(sql.actor());              // Ticket 47: one open Order each, so the route account stays closing
         closure.closeBySql(sql.id());
         var route = closure.customer();
         closure.addressCreate(route.actor(), UUID.randomUUID(), true);
-        closure.carts.seedLines(route.actor(), List.of(product));
         closure.review.plain(route.actor());
+        closure.carts.seedLines(route.actor(), List.of(product));
         closure.requested(route);
         var checkoutBody = checkout.body(UUID.randomUUID(), lines);                  // built outside the measured call
 

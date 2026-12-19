@@ -111,11 +111,13 @@ class AccountClosureCompletionRetentionIT {
 
         var h = closure.historyFixture();                           // collected, cancelled, collected with REJECTED request
         var k = h.k();
+        for (var saved : h.cartProducts()) closure.carts.delete(k, saved);   // an account Order must match the saved cart
         var refunded = closure.refunds.pendingRequest(k, closure.moderator, closure.d1);
         closure.resolveRefund(refunded);                             // collected, then refunded (COMPLETED)
         var returned = closure.outcomes.failedOrder(DispatchTestApi.Kind.PLAIN, k, closure.moderator, closure.d1);
         assertThat(closure.outcomes.returned(closure.moderator, returned.id(), closure.review.version(returned.id()))
                 .statusCode()).as("returned").isEqualTo(200);
+        closure.carts.seedLines(k, h.cartProducts());                // the saved cart is back, to be removed by completion
         notifications.runOnce(NotificationTestApi.t0());            // delivery rows for the Orders' events
 
         long outbox = closure.outbox(h.id());

@@ -12,3 +12,5 @@ Ticket 47 IT-47-04 rows a to g (tags `integration`, `regression`; cross tags 11,
 - g: a closing account whose role became staff after the request is skipped (state, data and audit count unchanged, no `ACCOUNT_CLOSED` row) in two passes, while a Customer control completes.
 
 Eleven tests; every refusal or "still waiting" assertion is paired with a completing control.
+
+Test-run fix (2026-12-19): once a failure is followed up (Ticket 52) it leaves the open list, so the follow-up variant of b asserts `listed` is false; the retained follow-up is still shown on the message.
