@@ -57,6 +57,9 @@ test('E2E-48-20 a Moderator sees a new Order on the Dashboard, opens it from the
         await expect(page).toHaveURL('/staff/orders?tab=PLACED');
         const queue = queueUi(page);
         await expect(queue.tab('PLACED')).toHaveAttribute('aria-pressed', 'true');
+        // `showRow` is for a loaded queue; the tab is pressed (and the address set) before its first page arrives, and the pager
+        // (hence the range text) mounts only with the loaded page.
+        await expect(queue.range, 'the Placed queue has loaded its first page').toBeVisible();
         const { row } = await queue.showRow(order.trackingNumber, 'PLACED');
         await expect(row).toBeVisible();
       });
