@@ -22,11 +22,14 @@ import java.util.UUID;
 @Entity
 @Table(name = "users")
 public class User {
+    /** The password marker of a closed account: not an Argon2 verifier, so no sign-in or token ever accepts it. */
+    public static final String CLOSED_PASSWORD = "!closed";
+
     @Id
     private UUID id;
-    @Column(nullable = false, length = 50, updatable = false)
+    @Column(nullable = false, length = 50)
     private String username;
-    @Column(nullable = false, length = 30)
+    @Column(length = 30)
     private String mobile;
     @Column(length = 320)
     private String email;
@@ -41,6 +44,8 @@ public class User {
     private AccountState accountState;
     @Column(name = "closure_requested_at")
     private Instant closureRequestedAt;
+    @Column(name = "closed_at")
+    private Instant closedAt;
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
     @Column(name = "created_at", nullable = false)
@@ -78,6 +83,8 @@ public class User {
     public AccountState accountState() { return accountState; }
     /** When Account Closure was requested; null while active, and for a closing account set outside the request. */
     public Instant closureRequestedAt() { return closureRequestedAt; }
+    /** When closure completed (Ticket 47); null unless the account is {@code CLOSED}. */
+    public Instant closedAt() { return closedAt; }
     public String passwordHash() { return passwordHash; }
     public Set<UserRole> roles() { return Collections.unmodifiableSet(roles); }
 
@@ -102,9 +109,31 @@ public class User {
         accountState = AccountState.CLOSURE_REQUESTED;
         closureRequestedAt = requestedAt;
     }
+    /**
+     * The completion writer (Ticket 47), beside {@link #requestClosure}: only a closing account completes. It removes the
+     * profile fields and the contacts, sets the unusable password marker, and replaces the username with
+     * {@code closed:<id without dashes>} unless the account held a staff role ({@code heldStaffRole}), whose username
+     * stays as the actor name of retained staff history. The id, role, creation and request times and the versions stay.
+     */
+    public void completeClosure(Instant closedAt, boolean heldStaffRole) {
+        java.util.Objects.requireNonNull(closedAt);
+        if (accountState != AccountState.CLOSURE_REQUESTED) throw new IllegalStateException("Only a closing account can complete closure");
+        fullName = null;
+        dateOfBirth = null;
+        email = null;
+        mobile = null;
+        if (!heldStaffRole) username = "closed:" + id.toString().replace("-", "");
+        passwordHash = CLOSED_PASSWORD;
+        accountState = AccountState.CLOSED;
+        this.closedAt = closedAt;
+    }
     public void bumpProfileVersion() { profileVersion += 1; }
-    /** Support-assisted recovery's new verifier; registration's constructor is the only other writer. */
-    public void replacePasswordHash(String passwordHash) { this.passwordHash = java.util.Objects.requireNonNull(passwordHash); }
+    /** Support-assisted recovery's new verifier; registration's constructor is the only other writer. Never for a closed account. */
+    public void replacePasswordHash(String passwordHash) {
+        java.util.Objects.requireNonNull(passwordHash);
+        if (accountState == AccountState.CLOSED) throw new IllegalStateException("A closed account takes no password");
+        this.passwordHash = passwordHash;
+    }
 
     /** Replaces the one assignment; a repeated assignment does not dirty the collection. */
     public void replaceRole(UserRole role) {

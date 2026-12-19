@@ -243,6 +243,7 @@ class AccountClosureConcurrencyIT {
     @DisplayName("IT-46-03 d1 recovery first revokes S1: its closure request is 401 and nothing is stored; a new session succeeds")
     void recoveryFirstRevokesTheSessionBeforeTheClosure() throws Exception {
         var k = closure.customer();
+        closure.review.plain(k.actor());                  // Ticket 47: one open Order, so the new session's request still waits
         var admin = closure.recoveryAdmin();
         String code = closure.recoveryCode(admin, k.id());
         String fresh = AccountClosureTestApi.newPassword();
@@ -252,7 +253,7 @@ class AccountClosureConcurrencyIT {
         assertThat(closure.closureState(k.id())).isEqualTo(new AccountClosureTestApi.ClosureState(ACTIVE, null));
 
         var again = closure.signIn(new AccountCartApi.Account(k.id(), k.username(), fresh));
-        view(closure.request(again.actor(), fresh), CLOSING, 0);
+        view(closure.request(again.actor(), fresh), CLOSING, 1);
     }
 
     // IT-46-03 d2
@@ -262,7 +263,8 @@ class AccountClosureConcurrencyIT {
             + "a new sign-in is restricted")
     void closureFirstThenRecoveryKeepsTheClosure() throws Exception {
         var k = closure.customer();
-        view(closure.request(k.actor(), k.password()), CLOSING, 0);
+        closure.review.plain(k.actor());                  // Ticket 47: one open Order, so the account stays CLOSURE_REQUESTED
+        view(closure.request(k.actor(), k.password()), CLOSING, 1);
         var state = closure.closureState(k.id());
         var admin = closure.recoveryAdmin();
         String code = closure.recoveryCode(admin, k.id());
@@ -274,7 +276,7 @@ class AccountClosureConcurrencyIT {
         assertThat(closure.activeSessions(k.id())).as("sessions revoked").isZero();
         assertError(closure.progress(k.actor()), 401, "AUTHENTICATION_REQUIRED");
         var again = closure.signIn(new AccountCartApi.Account(k.id(), k.username(), fresh));
-        assertThat(requestedAt(view(closure.progress(again.actor()), CLOSING, 0))).isEqualTo(state.closureRequestedAt());
+        assertThat(requestedAt(view(closure.progress(again.actor()), CLOSING, 1))).isEqualTo(state.closureRequestedAt());
         assertError(closure.editName(again.actor()), 409, CLOSING_CODE);
     }
 
@@ -305,6 +307,7 @@ class AccountClosureConcurrencyIT {
     @DisplayName("IT-46-03 f a connection lost during the lock wait is a bounded 500, nothing is stored and the retry succeeds once")
     void aConnectionLostDuringTheLockWaitWritesNothingAndTheRetrySucceedsOnce() throws Exception {
         var k = closure.customer();
+        closure.review.plain(k.actor());                  // Ticket 47: one open Order, so the retry's request still waits
         try (var proxy = new DisconnectableTcpProxy(api.database().host(), api.database().port());
              var proxied = TestApplication.start(CatalogTestApi.applicationProperties(
                      api.database().applicationProperties(proxy.port()), 15), MovableDiscountCalendar.class,
@@ -342,7 +345,7 @@ class AccountClosureConcurrencyIT {
                 Thread.sleep(100);
             } while (System.nanoTime() < deadline);
             assertThat(recovered.statusCode()).as("the retry succeeds").isEqualTo(200);
-            var shown = view(recovered, CLOSING, 0);
+            var shown = view(recovered, CLOSING, 1);
             assertThat(closure.storedRequestTime(k.id())).isEqualTo(requestedAt(shown));
             assertError(proxied.send("POST", AccountClosureTestApi.CLOSURE, headers, body), 409, CLOSING_CODE);
         }

@@ -44,18 +44,18 @@ class CodCollectionMigrationIT {
         try (var db = TestDatabase.create()) {
             migrate(db, false);
             // Ticket 38's 038-cancel-policy, Ticket 35's 035-refund-requests, Ticket 39's 039-order-revisions, Ticket
-            // 36's 036-refund-records, Ticket 43's 043-cancellation-requests and Ticket 46's
-            // 046-account-closure-requested-at and Ticket 49's 049-most-sold are appended after 042; 042 still runs once,
-            // directly after 052.
+            // 36's 036-refund-records, Ticket 43's 043-cancellation-requests, Ticket 46's
+            // 046-account-closure-requested-at, Ticket 47's 047-account-closed and Ticket 49's 049-most-sold are appended
+            // after 042; 042 still runs once, directly after 052.
             var changesets = db.query("SELECT id FROM databasechangelog ORDER BY orderexecuted", r -> r.getString(1));
             assertThat(changesets).containsOnlyOnce(CHANGESET);
             assertThat(changesets.get(changesets.indexOf(CHANGESET) - 1)).as("042 is applied directly after 052")
                     .isEqualTo(PREVIOUS);
-            assertThat(changesets.subList(changesets.size() - 7, changesets.size()))
-                    .as("038, then 035, then 039, then 036, then 043, then 046, then 049")
+            assertThat(changesets.subList(changesets.size() - 8, changesets.size()))
+                    .as("038, then 035, then 039, then 036, then 043, then 046, then 047, then 049")
                     .containsExactly("038-cancel-policy", "035-refund-requests", "039-order-revisions",
                             "036-refund-records", "043-cancellation-requests", "046-account-closure-requested-at",
-                            "049-most-sold");
+                            "047-account-closed", "049-most-sold");
             assertThat(db.single("SELECT count(*) FROM cod_collections", Long.class)).isZero();
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             UUID person = user(db, "01700000001");
@@ -281,7 +281,7 @@ class CodCollectionMigrationIT {
             // Ticket 39: orders without revision_number (changeset 039 adds it as 1); Ticket 35: outbox_events without
             // refund_request_id (changeset 035 adds it as null); Ticket 46: users without closure_requested_at
             // (changeset 046 adds it as null).
-            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at')::text FROM " + table
+            rows.addAll(db.query("SELECT (to_jsonb(r) - 'revision_number' - 'refund_request_id' - 'closure_requested_at' - 'closed_at')::text FROM " + table
                     + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
         // Ticket 38's later 038-cancel-policy adds by_customer (FALSE on every existing row; CancellationMigrationIT).

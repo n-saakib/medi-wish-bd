@@ -11,6 +11,7 @@ import { accountCartKeys, accountCartPaths, test } from './cartSupport';
 import { cancelledOrder } from './cancellationSupport';
 import { checkoutRoutes, checkoutTotal, syntheticRecipient } from './checkoutSupport';
 import { deliveryPerson } from './dispatchSupport';
+import { plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { orderHistoryRoutes } from './orderHistorySupport';
 import { profileKeys, profilePath, syntheticFullName } from './profileSupport';
 import { tableFingerprints } from './testApi';
@@ -97,7 +98,7 @@ test.describe('API-46-01 closure shapes', () => {
 
 test.describe('API-46-02 denied and invalid requests', () => {
   test('API-46-02 an anonymous, signed-out, wrong-role, malformed or wrong-password request is refused with its own cause',
-    t5('@security', '@cross-11-46'), async ({ api }, testInfo) => {
+    t5('@security', '@cross-11-46'), async ({ actors, api }, testInfo) => {
       test.skip(testInfo.project.name !== 'chrome', 'API only: the browser engine is irrelevant, so Chrome only.');
       test.setTimeout(360_000);
       const k = await apiCustomer(api);
@@ -193,8 +194,11 @@ test.describe('API-46-02 denied and invalid requests', () => {
       });
 
       await test.step('the right password after all of that is 200: the refusals left the account ready', async () => {
+        // Ticket 47: a request with nothing open completes the closure at once (46 A5/OQ6 superseded), so K gets one
+        // Placed Order first and the request still ends in CLOSURE_REQUESTED; the closed answer is API-47-01.
+        await plainOrder(api, k.user, await seedReviewProducts(await actors('admin'), 'Closure'));
         const sessions = activeSessionCount(k.user.username);
-        await requestedClosure({ k: k.user, session: k.session, openItems: 0 });
+        await requestedClosure({ k: k.user, session: k.session, openItems: 1 });
         expect(activeSessionCount(k.user.username), 'no session was revoked').toBe(sessions);
       });
 

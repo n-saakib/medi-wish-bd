@@ -26,3 +26,7 @@ Ticket 23 (U-F48) adds a cart block: a confirmed and an unconfirmed sign-out cle
 ## Ticket 40
 
 The `sessionRedirect` routing table adds the `delivery` guard and a DeliveryPerson column: the delivery guard keeps DeliveryPerson and Moderator, sends a Customer to `/account`; a DeliveryPerson's own area stays `/account`.
+
+## Ticket 47 (U-F3)
+
+`signOut({ notice: 'accountClosed' })` records `accountClosed` instead of `signedOut` on success and, because every session is already revoked, instead of `signOutError` when the logout call fails; a later plain sign-out records the ordinary notice again; the cart, search and merge notice are cleared as for any sign-out. The `accountClosed` notice survives a page change to `/` and is dropped on `/sign-in`, `/account`, `/cart` and `/register`. Red until production adds the option and the notice. Written test-first on 2026-12-19 ([`ticket-47-e2e.md`](../ticket-47-e2e.md)).

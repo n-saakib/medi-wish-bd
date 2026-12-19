@@ -98,6 +98,16 @@ class AdminProfileRulesTest {
     }
 
     @Test
+    void aClosedAccountIsNeverVisibleAndEveryStateIsAnExplicitDecision() {
+        // Ticket 47: CLOSED is hidden (its profile is gone); a state added later must be placed here on purpose.
+        assertThat(AdminProfileRules.VISIBLE_STATES).doesNotContain(AccountState.CLOSED);
+        assertThat(java.util.Arrays.stream(AccountState.values()).filter(AdminProfileRules.VISIBLE_STATES::contains))
+                .containsExactly(AccountState.ACTIVE, AccountState.CLOSURE_REQUESTED);
+        assertThat(java.util.Arrays.stream(AccountState.values()).filter(state -> !AdminProfileRules.VISIBLE_STATES.contains(state)))
+                .containsExactly(AccountState.CLOSED);
+    }
+
+    @Test
     void detailProjectsOnlyAllowedFieldsAndPreservesAddressOrder() {
         UUID user = UUID.randomUUID();
         var row = new ProfileRow(user, "synthetic.user", UserRole.MODERATOR, NOW, "Synthetic Name",

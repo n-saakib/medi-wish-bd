@@ -5,7 +5,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import startTestApi, {
-  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, frontendUrl, illustrativeDeliveryFee, psql as executeSql, grantRole, makeSuperAdmin,
+  apiEnvironment, apiUrl, cachedSiteUrl, checkedTarget, closureSweepSettings, closureSweepVariable, frontendUrl, illustrativeDeliveryFee, psql as executeSql, grantRole, makeSuperAdmin,
   portShift, removeRole, rolledBackSql, sessionStates, tableFingerprints, testNotificationCaptureVariable,
   testSchemaVariable, testStorageVariable,
 } from './browser/testApi';
@@ -137,6 +137,28 @@ describe('portShift', () => {
     expect(env?.SERVER_PORT).toBe(new URL(apiUrl).port);
     expect(env?.APP_CORS_ALLOWED_ORIGINS).toBe(`${frontendUrl},${cachedSiteUrl}`);
     await stop();
+  });
+});
+
+describe('closureSweepSettings (Ticket 47 D13)', () => {
+  it.each([[undefined], ['']])('keeps the sweep off for %j and sets no interval', (value) => {
+    expect(closureSweepSettings(value)).toEqual({ APP_CLOSURE_SWEEP_ENABLED: 'false' });
+  });
+
+  it.each(['PT1S', 'PT0.2S', 'PT0.000000001S', 'PT1M', 'PT1H', 'P1D', 'PT1H30M', 'P1DT2H3M4.5S'])(
+    'switches the sweep on with the interval %j', (value) => {
+      expect(closureSweepSettings(value)).toEqual({ APP_CLOSURE_SWEEP_ENABLED: 'true', APP_CLOSURE_SWEEP_INTERVAL: value });
+    });
+
+  it.each([
+    'true', '1', '1s', 'PT1', 'PT1.S', 'PT1.1234567891S', 'P', 'PT', 'P1DT', 'PT0S', 'PT0.0S', 'P0D', 'PT0M0S', '-PT1S', 'PT-1S',
+    '+PT1S', 'pt1s', 'PT1M1H', 'P1W', 'P1Y', ' PT1S', 'PT1S ', 'PT1S\nPT2S', 'PT1S;', `PT${'9'.repeat(60)}S`,
+  ])('refuses %j, which is not a positive ISO duration, naming the variable', (value) => {
+    expect(() => closureSweepSettings(value)).toThrow(`${closureSweepVariable} must be a positive ISO-8601 duration`);
+  });
+
+  it('names the variable the plan and the browser command use', () => {
+    expect(closureSweepVariable).toBe('MEDI_WISH_TEST_CLOSURE_SWEEP');
   });
 });
 
@@ -317,6 +339,52 @@ describe('startTestApi', () => {
     } finally {
       await stop();
     }
+  });
+
+  it('starts the API with the closure sweep off by default, whatever APP_CLOSURE_SWEEP_ENABLED the shell holds', async () => {
+    vi.stubEnv('APP_CLOSURE_SWEEP_ENABLED', 'true');
+    vi.stubEnv('APP_CLOSURE_SWEEP_INTERVAL', 'PT1S');
+    vi.stubEnv(closureSweepVariable, '');                                // the opt-in must not depend on the developer's shell
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    const stop = await startTestApi();
+    try {
+      const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
+      expect(env?.APP_CLOSURE_SWEEP_ENABLED).toBe('false');
+      expect(env?.APP_CLOSURE_SWEEP_INTERVAL).toBeUndefined();
+      expect(Object.keys(env ?? {}).filter((name) => /^app_closure_sweep/i.test(name))).toEqual(['APP_CLOSURE_SWEEP_ENABLED']);
+    } finally {
+      await stop();
+    }
+  });
+
+  it('starts the API with the sweep on and the named interval only when the test-only opt-in holds a positive duration', async () => {
+    vi.stubEnv(closureSweepVariable, 'PT1S');
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    const stop = await startTestApi();
+    try {
+      const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
+      expect(env?.APP_CLOSURE_SWEEP_ENABLED).toBe('true');
+      expect(env?.APP_CLOSURE_SWEEP_INTERVAL).toBe('PT1S');
+    } finally {
+      await stop();
+    }
+  });
+
+  it.each(['PT0S', 'soon', '-PT1S'])('refuses the opt-in %j before the port, the database or the process is touched', async (value) => {
+    vi.stubEnv(closureSweepVariable, value);
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    await expect(startTestApi()).rejects.toThrow(`${closureSweepVariable} must be a positive ISO-8601 duration`);
+    expect(connect).not.toHaveBeenCalled();
+    expect(psql).not.toHaveBeenCalled();
+    expect(mkdirSync).not.toHaveBeenCalled();
+    expect(spawn).not.toHaveBeenCalled();
+    expect(process.env[testSchemaVariable]).toBeUndefined();
   });
 
   it('gives the API the capture notification provider in a run-owned directory created before the spawn', async () => {

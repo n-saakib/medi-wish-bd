@@ -12,5 +12,6 @@ JPA mapping for one row of `security_audit_events`: random UUID, `occurred_at`, 
 | `CURRENT_PASSWORD_FAILED` | `CurrentPasswordConfirmation`, for each missing or wrong current password on an email or mobile change, and on an Admin account-recovery command. |
 | `ACCOUNT_RECOVERY_CODE_FAILED` | `AccountRecoveryService.complete`, subject the Customer, for each counted wrong recovery code (no session, no code value). |
 | `ACCOUNT_RECOVERY_COMPLETED` | `AccountRecoveryService.complete`, subject the Customer, when a recovery code set a new password. |
+| `ACCOUNT_CLOSED` | `ClosedAccountCredentials.retire` (Ticket 47), subject the closed account, no session: one row per completion. |
 
 Rows are written only through `SecurityAuditLog`. `FirstAdminProvisioningIT` and the profile integration tests count events. `event_type` stays `VARCHAR(64)`, so adding a type needs no schema change.

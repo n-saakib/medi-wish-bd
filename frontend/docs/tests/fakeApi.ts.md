@@ -64,4 +64,4 @@ Ticket 39 (written test-first on 2026-12-13): the staff and customer Order fixtu
 
 ## Ticket 46
 
-`closureBody(overrides)` returns the three-key `200` body of `GET` and `POST /api/user/me/closure` (`ACTIVE`, no request time, two open items by default).
+`closureBody(overrides)` returns the three-key `200` body of `GET` and `POST /api/user/me/closure` (`ACTIVE`, no request time, two open items by default). Ticket 47: `state` may also be `CLOSED`, the answer of an immediate completion (`openItems: 0`).

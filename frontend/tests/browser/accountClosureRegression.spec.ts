@@ -24,6 +24,7 @@ import {
   checkoutRoutes, checkoutTotal, expectCheckoutError, orderTableCounts, storedOrders, syntheticRecipient,
 } from './checkoutSupport';
 import { settledGoto, userContext } from './dispatchSupport';
+import { plainOrder, seedReviewProducts } from './manualReviewSupport';
 import { orderHistoryRoutes, holdsAny } from './orderHistorySupport';
 import { encodedForms, storedProfile, urlScanText } from './profileSupport';
 import { completeLogLines, openStorefront, storefront, watchForInjection } from './storefrontSupport';
@@ -188,13 +189,18 @@ test.describe('E2E-46-11 recovery keeps the closing state', () => {
 
 test.describe('E2E-46-12 request recovery and races', () => {
   test('E2E-46-12 a held double press, a lost answer, a stale tab and a failed first read each end with one stored time',
-    t6('@recovery', '@cross-11-46'), async ({ browser, page, api }) => {
+    t6('@recovery', '@cross-11-46'), async ({ browser, page, api, actors }) => {
       test.setTimeout(360_000);
       const ui = closureUi(page);
       const recorder = recordPage(page);
+      // Ticket 47: a request with nothing open completes the closure at once (46 A5/OQ6 superseded), so each K below keeps
+      // one Placed Order and the Ticket 46 intent (one stored time, a conflict, a closing state) still holds; the closed
+      // outcome of the same races is E2E-47-12.
+      const products = await seedReviewProducts(await actors('admin'), 'Closure');
 
       await test.step('(a) a held request: the button is disabled and a second press sends nothing', async () => {
         const k = await apiCustomer(api);
+        await plainOrder(api, k.user, products);
         await signIn(page, k.user.username, k.user.password);
         await expect(page).toHaveURL(closureRoutes.account);
         await reopenClosure(page);
@@ -206,8 +212,8 @@ test.describe('E2E-46-12 request recovery and races', () => {
         await expect(ui.submit).toBeDisabled();
         await ui.submit.dispatchEvent('click');
         release();
-        await expectClosureView(await answered, { state: 'CLOSURE_REQUESTED', openItems: 0 });
-        await expect(ui.requested(0)).toBeVisible();
+        await expectClosureView(await answered, { state: 'CLOSURE_REQUESTED', openItems: 1 });
+        await expect(ui.requested(1)).toBeVisible();
         await recorder.settled();
         expect(countClosureCalls(recorder.calls, 'POST'), 'one closure request').toBe(1);
         expect(closureState(k.user.username).closureRequestedAt, 'one stored time').not.toBeNull();
@@ -215,6 +221,7 @@ test.describe('E2E-46-12 request recovery and races', () => {
 
       await test.step('(b) the answer is lost: pressing again answers 409 and the page shows closing with no error', async () => {
         const k = await apiCustomer(api);
+        await plainOrder(api, k.user, products);
         const second = await browser.newContext({ baseURL: frontendUrl });
         try {
           const lost = await second.newPage();
@@ -233,7 +240,7 @@ test.describe('E2E-46-12 request recovery and races', () => {
           await expect(lostUi.submit).toBeEnabled();
           const retried = await closeInPage(lost, k.user.password);
           await expectClosureError(retried, 409, 'ACCOUNT_CLOSING');
-          await expect(lostUi.requested(0)).toBeVisible();
+          await expect(lostUi.requested(1)).toBeVisible();
           await expect(lostUi.alerts).toHaveCount(0);
           await recorded.settled();
           expect(countClosureCalls(recorded.calls, 'POST'), 'two closure requests').toBe(2);
@@ -248,18 +255,19 @@ test.describe('E2E-46-12 request recovery and races', () => {
 
       await test.step('(c) a second session\'s open form is refused with 409 and shows the first request\'s time', async () => {
         const k = await apiCustomer(api);
+        await plainOrder(api, k.user, products);
         const s2 = await userContext(browser, k.user);
         try {
           const s2Ui = closureUi(s2.page);
           await reopenClosure(s2.page);
           await waitForHydration(s2Ui.password);
-          await requestedClosure({ k: k.user, session: k.session, openItems: 0 });
+          await requestedClosure({ k: k.user, session: k.session, openItems: 1 });
           const answer = await closeInPage(s2.page, k.user.password);
           await expectClosureError(answer, 409, 'ACCOUNT_CLOSING');
-          await expect(s2Ui.requested(0)).toBeVisible();
+          await expect(s2Ui.requested(1)).toBeVisible();
           await expect(s2Ui.alerts).toHaveCount(0);
           const view = await expectClosureView(await closureApi(k.session).progress(), {
-            state: 'CLOSURE_REQUESTED', openItems: 0, requestedAt: 'present',
+            state: 'CLOSURE_REQUESTED', openItems: 1, requestedAt: 'present',
           });
           expect(microInstant(view.requestedAt!)).toBe(microInstant(closureState(k.user.username).closureRequestedAt!));
         } finally {
@@ -305,6 +313,8 @@ test.describe('E2E-46-13 the password and Order data stay private', () => {
       const f = await closingFixture({ api, actors, playwright });
       const { k } = f;
       const fresh = await apiCustomer(api);
+      // Ticket 47: with nothing open the request completes the closure at once, so the fresh K keeps one Placed Order.
+      await plainOrder(api, fresh.user, f.products);
       const s2 = await userContext(browser, k);
       const s1 = await browser.newContext({ baseURL: frontendUrl });
       const caching = recordClosureCaching([s1, s2.context, page.context()]);
@@ -322,7 +332,7 @@ test.describe('E2E-46-13 the password and Order data stay private', () => {
           const ui = closureUi(page);
           await waitForHydration(ui.password);
           expect((await closeInPage(page, wrong)).status(), 'the wrong password').toBe(400);
-          await expectClosureView(await closeInPage(page, fresh.user.password), { state: 'CLOSURE_REQUESTED', openItems: 0 });
+          await expectClosureView(await closeInPage(page, fresh.user.password), { state: 'CLOSURE_REQUESTED', openItems: 1 });
           titles.push(await page.title());
           stored.push(await storedText(page));
         });

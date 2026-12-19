@@ -91,9 +91,17 @@ class AdminProfileRegressionIT {
         var states = new HashSet<String>(); var matcher = Pattern.compile("'([A-Z_]+)'").matcher(definition);
         while (matcher.find()) states.add(matcher.group(1));
         String reason = "A new account state needs an explicit Admin-profile visibility decision (Ticket 47)";
-        assertThat(states).as(reason).containsExactlyInAnyOrder("ACTIVE", "CLOSURE_REQUESTED");
+        // Ticket 47: three states, each classified. CLOSED is a retained tombstone and is hidden on purpose.
+        var visible = Set.of("ACTIVE", "CLOSURE_REQUESTED");
+        var hidden = Set.of("CLOSED");
+        assertThat(states).as(reason).containsExactlyInAnyOrder("ACTIVE", "CLOSURE_REQUESTED", "CLOSED");
         assertThat(Arrays.stream(AccountState.values()).map(Enum::name).toList()).as(reason).containsExactlyInAnyOrderElementsOf(states);
-        assertThat(AdminProfileRules.VISIBLE_STATES.stream().map(Enum::name).toList()).as(reason).containsExactlyInAnyOrderElementsOf(states);
+        assertThat(AdminProfileRules.VISIBLE_STATES.stream().map(Enum::name).toList()).as(reason)
+                .containsExactlyInAnyOrderElementsOf(visible);
+        // Every CHECK state is in exactly one of the two sets, so a fourth state fails here until it is classified.
+        assertThat(states).as(reason).allSatisfy(state -> assertThat(visible.contains(state) ^ hidden.contains(state)).isTrue());
+        assertThat(AdminProfileRules.VISIBLE_STATES).as("CLOSED is hidden from Admin profile views")
+                .doesNotContain(AccountState.CLOSED);
         assertThat(api.staffMe(owner.token()).statusCode()).isEqualTo(200);
     }
 

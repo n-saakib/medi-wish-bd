@@ -37,4 +37,10 @@ Stalled-readiness units use a fake wall clock and timer-backed signals, with fet
 
 Startup ownership regressions hold a healthy foreign readiness response while the owned child has no startup marker, then exits. No HTTP probe is sent, setup rejects and only the exact owned role and storage namespace are removed. A second regression resolves readiness successfully after child exit and requires rejection, no migration acceptance, cleanup and zero leftover timers. Existing readiness tests mock the owned startup marker so abort deadlines retain their original coverage.
 
+## Ticket 47: closure sweep units
+
+`closureSweepSettings` is unit-checked for the unset and empty values (sweep off), valid positive ISO durations, and about twenty refused values; three start tests show the jar's environment has the sweep off by default even when the shell sets `APP_CLOSURE_SWEEP_*` (the test also clears `MEDI_WISH_TEST_CLOSURE_SWEEP`, so it does not depend on the developer's shell), on with the interval when the opt-in is `PT1S`, and that an invalid value is refused before `connect`, `psql`, `mkdirSync` or `spawn`. Result on 2026-12-19: 123 passed. Written test-first on 2026-12-19 ([`ticket-47-e2e.md`](../ticket-47-e2e.md)).
+
+## Ticket 49: Most Sold units
+
 Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../ticket-49-e2e.md). Asserts the two Most Sold environment variables and that the schema fingerprint leaves out `most_sold_runs` and `most_sold_products`.

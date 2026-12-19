@@ -15,7 +15,8 @@ Spring Data repository for shared User persistence. Controllers and web adapters
 | `findByIdForUpdate(id)` | `PESSIMISTIC_WRITE` row lock; profile edits and first-Admin provisioning use it. |
 | `findByIdForShare(id)` | `PESSIMISTIC_READ` (FOR SHARE) lock taken before password session creation and bearer authentication. |
 | `findAllByIdForUpdate(ids)` | Locks actor and target in UUID order before a role assignment or an account-recovery command. |
-| `search(prefix, role, pageable)` | Bounded Admin User search with a matching count. The caller supplies a LIKE-escaped prefix with its trailing wildcard, or `null`; role is an exact enum name or `null`. SQL orders usernames with C collation and uses an explicit backslash escape. |
+| `search(prefix, role, pageable)` | Bounded Admin User search with a matching count. The caller supplies a LIKE-escaped prefix with its trailing wildcard, or `null`; role is an exact enum name or `null`. SQL orders usernames with C collation and uses an explicit backslash escape. Ticket 47: both the page and the count exclude `CLOSED` accounts. |
+| `findClosingIdsAfter(after, limit)` | Ticket 47 sweep candidates: native keyset page of `CLOSURE_REQUESTED` ids greater than `after`, in id order, at most `limit` (the partial index `ix_users_closing` keeps it to the few closing rows). |
 | `findUsernamesById(ids)` | Batched username-only projection for staff Discount editor and history names, avoiding full personal profiles. |
 
 The locking JPQL queries lock the User row inline before eager role hydration; `StaffRoleMappingIT` captures their SQL. FOR SHARE conflicts with role replacement's FOR NO KEY UPDATE but lets concurrent sign-ins coexist. Queries bind all values; no username is placed in a URL or log. Covered by `UserServiceTest`, `AuthenticationServiceTest`, `FirstAdminProvisioningTest` and, against PostgreSQL, `FirstAdminProvisioningIT` and `ConcurrentRoleChangeIT`.

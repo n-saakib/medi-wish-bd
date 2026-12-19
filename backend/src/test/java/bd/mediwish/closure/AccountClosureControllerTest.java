@@ -73,6 +73,18 @@ class AccountClosureControllerTest {
     }
 
     @Test
+    void aCompletedRequestAnswersTheSameThreeKeysWithClosedAndNoOpenItems() throws Exception {
+        when(closures.request(principal, "secret")).thenReturn(new AccountClosureView(AccountState.CLOSED, AT, 0));
+
+        JsonNode view = json(perform(withPassword("secret")), 200);
+
+        assertThat(view.propertyNames()).containsExactly("state", "requestedAt", "openItems");
+        assertThat(view.get("state").asString()).isEqualTo("CLOSED");
+        assertThat(view.get("requestedAt").asString()).isEqualTo("2026-12-16T09:30:12.345678Z");
+        assertThat(view.get("openItems").asInt()).isZero();
+    }
+
+    @Test
     void theProgressReadAnswersNullTimeWhileActive() throws Exception {
         when(closures.status(owner)).thenReturn(new AccountClosureView(AccountState.ACTIVE, null, 0));
 

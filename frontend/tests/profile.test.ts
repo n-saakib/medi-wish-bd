@@ -44,6 +44,8 @@ describe('profile API client', () => {
     expect(projectProfile({ ...body, version: 1.5 })).toBeUndefined();
     expect(projectProfile({ ...body, version: '0' })).toBeUndefined();
     expect(projectProfile({ ...body, accountState: 'UNKNOWN' })).toBeUndefined();
+    // Ticket 47 B-UI5: CLOSED is not a profile state; a read that raced a completion is refused once (the next request is 401).
+    expect(projectProfile({ ...body, accountState: 'CLOSED' })).toBeUndefined();
     expect(projectProfile({ ...body, dateOfBirth: '2000-02-29' })).toMatchObject({ dateOfBirth: '2000-02-29' });
   });
 

@@ -20,3 +20,5 @@ Ticket 36 W20: the rebuilt `uk_outbox_events_order` predicate must also exclude 
 Merge of Ticket 39 into Ticket 36 (2026-12-14): the latest `uk_outbox_events_order` predicate (rebuilt last by 036, after 039) must exclude both `ORDER_REVISED` and `REFUND_COMPLETED`.
 
 Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.
+
+Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.

@@ -4,6 +4,7 @@ import { loadClosure, projectClosure, requestClosure } from '../src/lib/accountC
 import { apiErrorResponse, closureBody } from './fakeApi';
 
 // Ticket 46 U-F1: the closure view projection, the two requests' method, path and body, and the bounded errors.
+// Ticket 47 U-F1: the projection also accepts the terminal state `CLOSED` (the answer of an immediate completion).
 
 const requestedAt = '2026-12-16T09:30:12.345Z';
 
@@ -27,10 +28,22 @@ describe('projectClosure (U-F1)', () => {
     expect(projectClosure(closureBody({ state: 'CLOSURE_REQUESTED', openItems: 1 }))?.requestedAt).toBeNull();
   });
 
+  it('accepts the terminal CLOSED state, the answer of an immediate completion (Ticket 47)', () => {
+    expect(projectClosure(closureBody({ state: 'CLOSED', requestedAt, openItems: 0 })))
+      .toEqual({ state: 'CLOSED', requestedAt, openItems: 0 });
+  });
+
+  it('reads and requests a CLOSED view as the projected view, so the page can sign out (Ticket 47)', async () => {
+    const closed = () => Response.json(closureBody({ state: 'CLOSED', requestedAt, openItems: 0 }));
+    await expect(requestClosure(session(closed), 'x')).resolves.toEqual({ state: 'CLOSED', requestedAt, openItems: 0 });
+    await expect(loadClosure(session(closed))).resolves.toEqual({ state: 'CLOSED', requestedAt, openItems: 0 });
+  });
+
   it.each([
     ['a missing key', () => ({ state: 'ACTIVE', openItems: 2 })],
     ['an extra key', () => ({ ...closureBody(), id: 'x' })],
-    ['an unknown state', () => closureBody({ state: 'CLOSED' })],
+    ['an unknown state', () => closureBody({ state: 'CLOSING' })],
+    ['a lower-case closed state', () => closureBody({ state: 'closed' })],
     ['a lower-case state', () => closureBody({ state: 'active' })],
     ['a non-string request time', () => ({ ...closureBody(), requestedAt: 5 })],
     ['a request time that is not an instant', () => closureBody({ requestedAt: 'yesterday' })],

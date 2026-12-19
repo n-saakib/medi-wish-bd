@@ -247,7 +247,7 @@ class OrderMigrationIT {
     }
 
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        String row = table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at')::text" : "r::text";
+        String row = table.equals("users") ? "(to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text" : "r::text";
         return db.query("SELECT " + row + " FROM " + table + " r ORDER BY 1", r -> r.getString(1));
     }
 

@@ -18,6 +18,30 @@ export function portShift(value: string | undefined): number {
 }
 const shift = portShift(process.env.MEDI_WISH_TEST_PORT_SHIFT);
 
+/** Ticket 47: the test-only opt-in that switches the closure sweep on in the jar (an ISO duration such as `PT1S`). */
+export const closureSweepVariable = 'MEDI_WISH_TEST_CLOSURE_SWEEP';
+
+// Java's `Duration.parse` text without a sign: days, hours, minutes and fractional seconds.
+const isoDuration = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d{1,9})?)S)?)?$/;
+
+/**
+ * Ticket 47 (plan D13): the closure sweep settings of the test API for `MEDI_WISH_TEST_CLOSURE_SWEEP`. Unset or empty
+ * keeps the sweep **off**, so no spec's SQL-closing fixture is completed behind its back (a shell `APP_*` variable is
+ * dropped by `apiEnvironment`, so it cannot switch the sweep on). A positive ISO duration (`PT1S`) switches it on with
+ * that interval. Any other value, including a zero or negative duration, stops the run.
+ */
+export function closureSweepSettings(value: string | undefined): Record<string, string> {
+  if (value === undefined || value === '') return { APP_CLOSURE_SWEEP_ENABLED: 'false' };
+  const parts = value.length <= 40 ? isoDuration.exec(value) : null;
+  const designators = parts?.slice(1).filter((part) => part !== undefined).length ?? 0;
+  const total = parts ? (Number(parts[1] ?? 0) * 86_400 + Number(parts[2] ?? 0) * 3_600 + Number(parts[3] ?? 0) * 60
+    + Number(parts[4] ?? 0)) : 0;
+  if (designators === 0 || !(total > 0) || value.endsWith('T')) {
+    throw new Error(`${closureSweepVariable} must be a positive ISO-8601 duration such as PT1S`);
+  }
+  return { APP_CLOSURE_SWEEP_ENABLED: 'true', APP_CLOSURE_SWEEP_INTERVAL: value };
+}
+
 /** The locked test environment (shifted as above): the API origin the frontend is built against, and the frontend origin. */
 export const apiUrl = `http://127.0.0.1:${18115 + shift}`;
 export const frontendUrl = `http://127.0.0.1:${3115 + shift}`;
@@ -258,6 +282,8 @@ async function waitUntilReady(exited: () => boolean, started: () => boolean): Pr
  * 10-second access lifetime, and returns the teardown that stops it, drops both and removes the run's directories.
  */
 export default async function startTestApi(): Promise<() => Promise<void>> {
+  // Ticket 47: a bad opt-in stops the run before any database, port or process is touched.
+  const closureSweep = closureSweepSettings(process.env[closureSweepVariable]);
   const { host, port } = testDatabaseTarget();
   // Otherwise another API already on the port could answer the readiness check for this run's API.
   if (await isListening(new URL(apiUrl))) throw new Error(`${apiUrl} is already in use; stop that process first`);
@@ -324,6 +350,8 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         // Ticket 30 (plan D9, 8.4): every spec's lookups come from 127.0.0.1 into one in-memory limiter for the whole
         // run, so the per-client bucket is raised from 100; the per-(Tracking Number, client) bucket keeps its 5.
         APP_GUEST_ORDERS_LOOKUP_PER_CLIENT: '1000',
+        // Ticket 47: the closure sweep is off unless the opt-in names a positive interval (`closureSweepSettings`).
+        ...closureSweep,
         // Ticket 49 (E2E-49-03): the nightly Most Sold run is due at 00:00 and checked every second, so a test that sets
         // the stored business date back one day (`awaitMostSoldRun`) sees a run within a second or two.
         APP_MOST_SOLD_RUN_AT: '00:00',

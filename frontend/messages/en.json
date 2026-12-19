@@ -15,6 +15,7 @@
     "title": "Medi Wish",
     "description": "Our online store is being prepared. Please check back soon.",
     "signedOut": "You have been signed out.",
+    "accountClosed": "Your account is closed. We deleted your profile, addresses and cart.",
     "signOutError": "Sign-out could not be completed.",
     "tryAgain": "Try again"
   },
@@ -132,7 +133,7 @@
     "loading": "Checking your account…",
     "noNewOrders": "You can’t place new orders from now on.",
     "openWork": "{count, plural, =0 {You have no open orders or refunds.} one {You can still follow your # open order or refund.} other {You can still follow your # open orders and refunds.}}",
-    "readOnly": "Your profile and addresses can no longer be changed.",
+    "deletion": "{count, plural, =0 {We delete your profile, addresses and cart straight away.} other {When they finish, we delete your profile, addresses and cart.}}",
     "password": "Password",
     "submit": "Close my account",
     "submitting": "Closing your account…",

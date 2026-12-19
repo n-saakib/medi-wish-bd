@@ -10,3 +10,5 @@ Ticket 46 IT-46-03 (tags `integration`, `concurrency`, `recovery`; 15 connection
 - f: a lost database connection during the lock wait (`DisconnectableTcpProxy`) is a bounded `500 INTERNAL_ERROR` with no secret in it, nothing stored, and the retry succeeds once.
 - g: a failing update trigger on `users` gives `500`, state ACTIVE and no time; the retry succeeds.
 - h: an application restart keeps state and time; the S2 refresh token still works and stays restricted.
+
+Ticket 47 change: IT-46-03 d1, d2 and f seed one Placed Order for the Customer before the closure request and expect `CLOSING, 1` instead of `CLOSING, 0` (a zero-count request now completes immediately); the races, gates and outcome sets are unchanged.

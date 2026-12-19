@@ -34,7 +34,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.*;
 
-/** U1-06 to U1-10 and the service's authorization, replay and completion paths, over mocked persistence. */
+/**
+ * U1-06 to U1-10 and the service's authorization, replay and completion paths, over mocked persistence. Ticket 47 U-B7
+ * adds the closed-account rows (plan D10): a {@code CLOSED} target is not found by the overview or a check, and a
+ * {@code CLOSED} Customer's live code is never exchanged, so no password changes.
+ */
 class AccountRecoveryServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-05T09:50:00Z");
     private static final String CODE = "7KQ2M9XD4HTR";
@@ -360,6 +364,79 @@ class AccountRecoveryServiceTest {
         verifyNoInteractions(audit);
         assertThat(customer.passwordHash()).isEqualTo("old-hash");
         verify(sessions, never()).revokeAllForUser(any(), any());
+    }
+
+    // ---- Ticket 47 U-B7: a closed account cannot be recovered ----
+
+    /** A former staff account keeps its username after completion (C14), so the username lookups can still find it. */
+    private void close(User user) {
+        user.requestClosure(NOW.minusSeconds(3600));
+        user.completeClosure(NOW.minusSeconds(60), true);
+        assertThat(user.accountState()).isEqualTo(AccountState.CLOSED);
+    }
+
+    @Test
+    void theOverviewOfAClosedTargetIsNotFoundAndReadsNoChecks() {
+        close(customer);
+        when(users.findById(customer.id())).thenReturn(Optional.of(customer));
+
+        assertThatThrownBy(() -> service.overview(principal, customer.id())).isInstanceOf(UserNotFoundException.class);
+
+        verifyNoInteractions(checks);
+    }
+
+    @Test
+    void aCheckForAClosedTargetIsNotFoundBeforeThePasswordIsCheckedOrAnythingIsWritten() {
+        close(customer);
+        locked(admin, customer);
+
+        for (var outcome : Outcome.values()) {
+            assertThatThrownBy(() -> service.recordCheck(principal, customer.id(), command(outcome)))
+                    .isInstanceOf(UserNotFoundException.class);
+        }
+
+        verifyNoInteractions(currentPassword, audit);
+        verify(checks, never()).findByCommandId(any());
+        verify(checks, never()).endLiveCodes(any());
+        verify(checks, never()).save(any());
+    }
+
+    @Test
+    void aClosingTargetStillGetsAnOverviewAndACheck() {
+        customer.requestClosure(NOW.minusSeconds(60));
+        when(users.findById(customer.id())).thenReturn(Optional.of(customer));
+        locked(admin, customer);
+
+        assertThat(service.overview(principal, customer.id()).eligibility()).isEqualTo(AccountRecoveryRules.Decision.ELIGIBLE);
+        assertThat(service.recordCheck(principal, customer.id(), command(Outcome.NOT_VERIFIED)).username())
+                .isEqualTo("customer.test");
+    }
+
+    @Test
+    void aClosedCustomersLiveCodeIsNeverExchangedAndNoPasswordOrSessionChanges() {
+        var check = liveCheck();
+        close(customer);
+        when(users.findByUsernameForUpdate("customer.test")).thenReturn(Optional.of(customer));
+        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
+
+        assertThatThrownBy(() -> service.complete("customer.test", CODE, "new-secret"))
+                .isInstanceOf(RecoveryCodeInvalidException.class);
+
+        verify(checks, never()).findLiveForTargetForUpdate(any());
+        verifyNoInteractions(audit);
+        assertThat(customer.passwordHash()).isEqualTo(User.CLOSED_PASSWORD);
+        assertThat(check.codeHash()).isNotNull();
+        assertThat(check.completedAt()).isNull();
+        verify(sessions, never()).revokeAllForUser(any(), any());
+    }
+
+    @Test
+    void theSecondBarrierRefusesAClosedPasswordEvenIfTheFilterIsBypassed() {
+        close(customer);
+
+        assertThatThrownBy(() -> customer.replacePasswordHash("new-hash")).isInstanceOf(IllegalStateException.class);
+
+        assertThat(customer.passwordHash()).isEqualTo(User.CLOSED_PASSWORD);
     }
 
     private void assertUnchanged(AccountRecoveryCheck check) {

@@ -196,9 +196,20 @@ Ticket 46 changeset `046-account-closure-requested-at` (appended last, after `04
 
 Additive; rollback is a forward fix. Covered by `AccountClosureMigrationIT` and the users-snapshot migration ITs, which compare `users` without this column.
 
+Ticket 47 changeset `047-account-closed` (appended last, after `046-account-closure-requested-at`; `splitStatements: true`):
+
+- `ck_users_account_state` is dropped and re-added with `ACTIVE`, `CLOSURE_REQUESTED` and `CLOSED` (changesets `012-user-profile` and `046-...` are not edited).
+- `users.closed_at TIMESTAMPTZ`, nullable, with `ck_users_closed_at`: `(account_state = 'CLOSED') = (closed_at IS NOT NULL)`.
+- `users.mobile` becomes nullable; `ck_users_mobile_present` allows a null mobile only for `CLOSED`. The unique mobile and `upper(email)` indexes ignore nulls, so a closed account frees both contacts.
+- `ck_users_closed_profile`: a `CLOSED` row has null mobile, email, full name and date of birth and `password_hash = '!closed'`. It does not pin the username, because an account with staff history keeps it; `UserTest` and the retention IT prove that rule.
+- `ix_users_closing`: partial index on `users (id) WHERE account_state = 'CLOSURE_REQUESTED'`, for the sweep's keyset page.
+- No data change: accounts already `CLOSURE_REQUESTED` are completed at runtime by `ClosureSweep` with the same code. Rollback is a forward fix; re-adding `NOT NULL` on `mobile` would first need the closed rows handled.
+
+Covered by `AccountClosureCompletionMigrationIT`; the tail pins and the `users` snapshots (which also ignore `closed_at`) of the older migration ITs name this changeset.
+
 ## Ticket 49 Most Sold (049)
 
-Changeset `049-most-sold` (appended last, after `046-account-closure-requested-at`; `splitStatements: true`) adds two tables and changes no existing data:
+Changeset `049-most-sold` (appended last, after `047-account-closed`; `splitStatements: true`) adds two tables and changes no existing data:
 
 - `most_sold_runs`: a singleton run record. `id SMALLINT PRIMARY KEY` with `ck_most_sold_runs_singleton CHECK (id = 1)`; `business_date DATE`, `window_start`, `window_end` and `computed_at` (`TIMESTAMPTZ`), all null until the first run. `ck_most_sold_runs_complete` requires all four null or all four set, and `ck_most_sold_runs_window` requires `window_start < window_end`. The changeset inserts row 1 with the four columns null (never calculated).
 - `most_sold_products`: the stored ranking. `product_id UUID PRIMARY KEY` and `units BIGINT NOT NULL` with `ck_most_sold_products_units CHECK (units > 0)`. No foreign key (as `order_lines.item_id` has none); readers join `products`.

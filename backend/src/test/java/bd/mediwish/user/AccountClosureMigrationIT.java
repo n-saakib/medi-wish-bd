@@ -30,6 +30,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * (the SQL-closed Customer included, and still closing), {@code ck_users_account_state} unchanged and no new table. The column and {@code ck_users_closure_requested} are probed by name: an ACTIVE row with a time is refused
  * (SQLSTATE 23514), a {@code CLOSURE_REQUESTED} row is accepted with or without a time. Fails until the changeset
  * exists.
+ *
+ * <p>Ticket 47: the upgrade case now stops after 046 (through 046 inclusive), so its "state check unchanged" and
+ * "rows unchanged apart from the new column" assertions keep their 046 meaning; IT-47-08 owns the upgrade to
+ * {@code 047-account-closed}. The empty-schema and probe cases run on the whole changelog and assert nothing that 047
+ * changes (their users snapshots also leave out {@code closed_at}).
  */
 @Tag("integration") @Tag("migration")
 @DisplayName("IT-46-07 account closure migration")
@@ -44,7 +49,7 @@ class AccountClosureMigrationIT {
     @DisplayName("IT-46-07 the changelog installs on an empty schema once and a rerun is a no-op")
     void theChangelogInstallsOnAnEmptySchemaAndARerunIsANoOp() throws Exception {
         try (var db = TestDatabase.create()) {
-            migrate(db, false);
+            migrate(db, Stop.HEAD);
             assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET)).isOne();
             assertThat(columnNullable(db)).isEqualTo("YES");
             assertThat(db.single("SELECT data_type FROM information_schema.columns WHERE table_schema = ? "
@@ -56,7 +61,7 @@ class AccountClosureMigrationIT {
             UUID customer = user(db, "01700000001", "CUSTOMER");
             long applied = db.single("SELECT count(*) FROM databasechangelog", Long.class);
             var before = snapshot(db);
-            migrate(db, false);
+            migrate(db, Stop.HEAD);
             assertThat(db.single("SELECT count(*) FROM databasechangelog", Long.class)).isEqualTo(applied);
             assertThat(snapshot(db)).isEqualTo(before);
             assertThat(db.single("SELECT closure_requested_at IS NULL FROM users WHERE id = ?", Boolean.class,
@@ -69,7 +74,7 @@ class AccountClosureMigrationIT {
     @DisplayName("IT-46-07 an upgrade keeps every row, adds a null column and no table, and leaves the state check alone")
     void upgradeKeepsEveryRowAndAddsOnlyANullColumn() throws Exception {
         try (var db = TestDatabase.create()) {
-            String previous = migrate(db, true);
+            String previous = migrate(db, Stop.BEFORE_046);
             assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
                     .as("the last applied changeset is the one before 046").isEqualTo(previous);
             assertThat(db.single("SELECT count(*) FROM information_schema.columns WHERE table_schema = ? "
@@ -107,8 +112,13 @@ class AccountClosureMigrationIT {
             String stateCheck = definition(db, "ck_users_account_state");
             long users = db.single("SELECT count(*) FROM users", Long.class);
             var before = snapshot(db);
-            migrate(db, false);
+            String through = migrate(db, Stop.THROUGH_046);
 
+            assertThat(through).isEqualTo(CHANGESET);
+            assertThat(db.single("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class))
+                    .as("the last applied changeset is 046").isEqualTo(CHANGESET);
+            assertThat(db.single("SELECT count(*) FROM databasechangelog WHERE id = '047-account-closed'", Long.class))
+                    .as("047 is not applied by this upgrade case").isZero();
             assertThat(snapshot(db)).as("rows unchanged apart from the new column").isEqualTo(before);
             assertThat(db.single("SELECT count(*) FROM users", Long.class)).isEqualTo(users);
             assertThat(db.single("SELECT count(*) FROM users WHERE closure_requested_at IS NOT NULL", Long.class))
@@ -131,7 +141,7 @@ class AccountClosureMigrationIT {
     @DisplayName("IT-46-07 ck_users_closure_requested refuses an ACTIVE row with a time and accepts a closing row with or without one")
     void theCheckBoundsTheRequestTime() throws Exception {
         try (var db = TestDatabase.create()) {
-            migrate(db, false);
+            migrate(db, Stop.HEAD);
             UUID active = user(db, "01700000001", "CUSTOMER");
             UUID withTime = user(db, "01700000002", "CUSTOMER");
             UUID withoutTime = user(db, "01700000003", "CUSTOMER");
@@ -190,7 +200,7 @@ class AccountClosureMigrationIT {
                 r -> r.getString(1), db.schema());
     }
 
-    /** Every row of the tables 046 must not change; the users rows are compared without the new column. */
+    /** Every row of the tables 046 must not change; the users rows are compared without the new columns (Ticket 47 adds {@code closed_at}). */
     private static List<String> snapshot(TestDatabase db) throws SQLException {
         var rows = new ArrayList<String>();
         for (String table : List.of("orders", "order_lines", "order_reviews", "order_assignments",
@@ -199,7 +209,7 @@ class AccountClosureMigrationIT {
                 "cart_lines")) {
             rows.addAll(db.query("SELECT r::text FROM " + table + " r ORDER BY 1", r -> table + "|" + r.getString(1)));
         }
-        rows.addAll(db.query("SELECT (to_jsonb(r) - 'closure_requested_at')::text FROM users r ORDER BY 1",
+        rows.addAll(db.query("SELECT (to_jsonb(r) - 'closure_requested_at' - 'closed_at')::text FROM users r ORDER BY 1",
                 r -> "users|" + r.getString(1)));
         return rows;
     }
@@ -316,22 +326,33 @@ class AccountClosureMigrationIT {
         return id;
     }
 
+    /** How far {@link #migrate} applies the changelog. */
+    private enum Stop { BEFORE_046, THROUGH_046, HEAD }
+
     /**
-     * {@code beforeChangeset} stops just before 046 by its own id and returns the id of the changeset before it (found
-     * in the changelog, so a changeset another ticket merges ahead of 046 needs no edit here); otherwise the whole
-     * changelog is applied and {@code null} is returned.
+     * {@code BEFORE_046} stops just before 046 by its own id and returns the id of the changeset before it (found in
+     * the changelog, so a changeset another ticket merges ahead of 046 needs no edit here); {@code THROUGH_046}
+     * (Ticket 47: the upgrade case keeps its 046 intent now that 047 changes the state check and the users row) applies
+     * exactly through 046 and returns its id; {@code HEAD} applies the whole changelog and returns {@code null}.
      */
-    private static String migrate(TestDatabase db, boolean beforeChangeset) throws Exception {
+    private static String migrate(TestDatabase db, Stop stop) throws Exception {
         try (var resources = new ClassLoaderResourceAccessor(); var connection = db.connect()) {
             var target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
             target.setDefaultSchemaName(db.schema());
             target.setLiquibaseSchemaName(db.schema());
             try (var migrations = new Liquibase("db/changelog/db.changelog-master.yaml", resources, target)) {
-                if (beforeChangeset) {
+                if (stop != Stop.HEAD) {
                     var changes = migrations.getDatabaseChangeLog().getChangeSets();
                     int index = 0;
                     while (index < changes.size() && !changes.get(index).getId().equals(CHANGESET)) index++;
                     assertThat(index).as("changeset %s exists", CHANGESET).isLessThan(changes.size());
+                    if (stop == Stop.THROUGH_046) {
+                        // A count update applies the next N changesets not yet run, so the already-applied ones are
+                        // subtracted: otherwise a call after BEFORE_046 would run 046 and everything after it.
+                        int applied = changes.size() - migrations.listUnrunChangeSets(new Contexts(), new LabelExpression()).size();
+                        migrations.update(index + 1 - applied, new Contexts(), new LabelExpression());
+                        return changes.get(index).getId();
+                    }
                     migrations.update(index, new Contexts(), new LabelExpression());
                     return changes.get(index - 1).getId();
                 }

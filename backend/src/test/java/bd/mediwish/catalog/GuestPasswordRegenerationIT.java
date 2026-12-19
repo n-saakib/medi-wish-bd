@@ -772,7 +772,7 @@ class GuestPasswordRegenerationIT {
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
         return db.query("SELECT (to_jsonb(r) - 'guest_email' - 'contents_revision' - 'delivery_person_user_id'"
                 + " - 'dispatched_contents_revision' - 'dispatched_at' - 'note' - 'refund_request_id'"
-                + " - 'revision_number' - 'closure_requested_at')::text FROM " + table + " r ORDER BY 1",
+                + " - 'revision_number' - 'closure_requested_at' - 'closed_at')::text FROM " + table + " r ORDER BY 1",
                 r -> r.getString(1));
     }
 

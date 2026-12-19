@@ -272,6 +272,9 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("app.notifications.provider", "capture");
         properties.put("app.notifications.capture-directory", createCaptureDirectory().toString());
         properties.put("app.notifications.worker-enabled", "false");
+        // Ticket 47: the closure sweep is driven by ClosureSweep.runOnce(), as the worker is by runOnce(now); only
+        // AccountClosureCompletionSweepIT restarts the application with it on.
+        properties.put("app.closure.sweep-enabled", "false");
         // Ticket 53: no scheduled monitor check; ITs call OperationalMonitor.runOnce(now) with explicit instants.
         properties.put("app.monitoring.enabled", "false");
         // Ticket 49: no scheduled Most Sold poll; ITs call MostSoldJob.runIfDue(asOf) with explicit instants.

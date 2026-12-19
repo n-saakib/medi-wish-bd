@@ -111,7 +111,7 @@ class GuestOrderCredentialMigrationIT {
     /** Every row as text, without Ticket 35's {@code outbox_events.refund_request_id} (changeset 035, null) and Ticket 46's
      * {@code users.closure_requested_at} (changeset 046, null). */
     private static List<String> rows(TestDatabase db, String table) throws SQLException {
-        return db.query("SELECT (to_jsonb(r) - 'refund_request_id' - 'closure_requested_at')::text AS row FROM " + table + " r ORDER BY row",
+        return db.query("SELECT (to_jsonb(r) - 'refund_request_id' - 'closure_requested_at' - 'closed_at')::text AS row FROM " + table + " r ORDER BY row",
                 r -> r.getString(1));
     }
 
