@@ -33,7 +33,7 @@ export function MostSoldCard() {
         setFailure(null);
       },
       (reason: unknown) => {
-        // A 401 ends the session, which unmounts this card. An earlier ranking stays on screen after a failed Retry.
+        // A 401 ends the session, which unmounts this card.
         if (active) setFailure(reason instanceof ApiError && reason.status === 403 ? 'denied' : 'failed');
       },
     );
@@ -56,7 +56,7 @@ export function MostSoldCard() {
       </div>
       {failure && <div className="cart-error">
         <Alert tone="danger">{failure === 'denied' ? errors('accessDenied') : t('loadFailed')}</Alert>
-        {failure === 'failed' && <button type="button" className="btn btn-secondary" onClick={() => setAttempt((count) => count + 1)}>{t('retry')}</button>}
+        {failure === 'failed' && <button type="button" className="btn btn-secondary" onClick={() => { setFailure(null); setAttempt((count) => count + 1); }}>{t('retry')}</button>}
       </div>}
       {ranking ? (ranking.items.length > 0
         ? <div className="table-wrap"><table className="table">
@@ -69,7 +69,7 @@ export function MostSoldCard() {
           </tr>)}</tbody>
         </table></div>
         : <p className="card-pad muted">{freshness ? t('empty') : t('neverCalculated')}</p>)
-        : !failure && <p className="card-pad muted">{t('loading')}</p>}
+        : !failure && <p className="card-pad muted" role="status">{t('loading')}</p>}
     </section>
   );
 }

@@ -163,9 +163,9 @@ async function readPublicResponse<T>(response: Response, project: (body: unknown
 }
 
 /**
- * The public catalog reads. With a `cacheKey` (from `GET /api/catalog/version`) the four reads are kept in Next's
- * server data cache under a URL carrying `cv={cacheKey}`; without one they are uncached, as are all other calls.
- * (Five reads: categories, a category page, a Product, the offers and Most Sold.)
+ * The public catalog reads. With a `cacheKey` (from `GET /api/catalog/version`) the five reads (categories, a category
+ * page, a Product, the offers and Most Sold) are kept in Next's server data cache under a URL carrying `cv={cacheKey}`;
+ * without one they are uncached, as are all other calls.
  */
 export function createStorefrontClient(options: { baseUrl?: string; fetch?: ApiFetch; cacheKey?: string } = {}) {
   const baseUrl = options.baseUrl ?? serverApiBaseUrl();

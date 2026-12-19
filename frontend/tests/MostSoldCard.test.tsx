@@ -76,10 +76,20 @@ describe('E2E-49-04 MostSoldCard', () => {
     expect(alert.hasAttribute('tabindex')).toBe(false);
     expect(document.activeElement).not.toBe(alert);
     expect(view.querySelector('table')).toBeNull();
+    // Retry shows the loading status at once and a second failure brings the alert back
+    const held = deferred<Response>();
+    answer = () => held.promise;
+    await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
+    expect(view.querySelector('[role="alert"]')).toBeNull();
+    expect(spoken(requiredElement(view, '[role="status"]'))).toBe('Loading Most Sold…');
+    expect(paths).toHaveLength(2);
+    await act(async () => held.resolve(failure(500, 'INTERNAL_ERROR')()));
+    await settle();
+    expect(spoken(requiredElement(view, '[role="alert"]'))).toContain("Couldn't load Most Sold.");
     answer = () => Response.json(body);
     await act(async () => requiredElement<HTMLButtonElement>(view, 'button').click());
     await settle();
-    expect(paths).toHaveLength(2);
+    expect(paths).toHaveLength(3);
     expect(view.querySelector('[role="alert"]')).toBeNull();
     expect(view.querySelectorAll('tbody tr')).toHaveLength(3);
   });
