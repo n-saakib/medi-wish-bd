@@ -1,6 +1,6 @@
 # Ticket 51 report CSV export: frontend acceptance tests
 
-Status: tests written test-first on 2026-12-20; **none run yet**. The route, **Download CSV** and `downloadReportCsv` are now implemented (production code and unit tests, 2026-12-20); the integration and browser cases below are still to be run. The commands, results, date and revision are recorded here when they have been run.
+Status: implemented and run on 2026-12-20 (revision `fb0d66b1`). Results are under Running.
 
 Authority: the plans `51-e2e-test-plan.md` and `51-implementation-plan.md` under `.scratch/launch-reconciliation/ticket-drafts/`. The backend half (`ReportTestApi` and the integration tests) is documented under `backend/docs`.
 
@@ -30,7 +30,7 @@ One schema is shared by every run, so cases assert deltas of the API figures. A 
 
 ## Running
 
-Not run yet. After the production change:
+Run on 2026-12-20, revisions `257d08aa` then `fb0d66b1` (four test baselines fixed). Results: `reports.integration.test.ts` 9 of 9 under the harness; `@t51` on chrome and msedge 18 passed, 2 skipped (E2E-51-30 demo, needs `MEDI_WISH_DEMO_DIR`); the `@t50 @t22 @t44 @t49` guards passed in full; the `@t47` and `@t48` guards had failures recorded in `51-deferred-work.md`. Commands:
 
 ```powershell
 npx vitest run --project unit tests/reportsSupport.test.ts tests/reportsContract.test.ts
