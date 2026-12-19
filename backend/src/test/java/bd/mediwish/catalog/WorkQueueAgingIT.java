@@ -278,9 +278,9 @@ class WorkQueueAgingIT {
             assertThat(WorkQueueTestApi.totalPeople(before) + 3).as("environment: three more people fit in the 50")
                     .isLessThanOrEqualTo(WorkQueueTestApi.LOAD_LIMIT);
             String prefix = "%08x".formatted(ThreadLocalRandom.current().nextInt());
-            var one = named(prefix + "-a");
-            var two = named(prefix + "-b");
-            var three = named(prefix + "a");
+            var one = stack.dispatch().deliveryPerson();
+            var two = stack.dispatch().deliveryPerson();
+            var three = stack.dispatch().deliveryPerson();
 
             // D1: load 2 (1 Ready, 1 Out) and a Failed delivery Order, which is not load.
             closing.put(stack.dispatch().readyOrder(PLAIN, null, moderator, one).order(), one);
@@ -292,6 +292,10 @@ class WorkQueueAgingIT {
                 closing.put(stack.dispatch().readyOrder(PLAIN, null, moderator, three).order(), three);
             }
 
+            // Renamed only now: the setup helpers assert the assignee by the username the account registered with.
+            rename(one, prefix + "-a");
+            rename(two, prefix + "-b");
+            rename(three, prefix + "a");
             var after = work.verified(moderator, admin);
             assertThat(WorkQueueTestApi.totalPeople(after)).as("totalPeople").isEqualTo(
                     WorkQueueTestApi.totalPeople(before) + 3);
@@ -528,11 +532,9 @@ class WorkQueueAgingIT {
         return order;
     }
 
-    /** A fresh delivery person with the given username (renamed in SQL: the sign-in session is unaffected). */
-    private DispatchTestApi.Person named(String username) throws Exception {
-        var person = stack.dispatch().deliveryPerson();
+    /** Renames the delivery person in SQL (the sign-in session is unaffected). */
+    private void rename(DispatchTestApi.Person person, String username) throws Exception {
         assertThat(api.database().update("UPDATE users SET username = ? WHERE id = ?", username, person.id())).isOne();
-        return person;
     }
 
     private void closeAll(List<ManualReviewTestApi.Placed> opened) throws Exception {
