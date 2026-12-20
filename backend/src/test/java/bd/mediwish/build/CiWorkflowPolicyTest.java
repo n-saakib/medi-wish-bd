@@ -397,7 +397,7 @@ class CiWorkflowPolicyTest {
     }
     @Test
     void migrationStartWithRemovedMfaKeyIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("      APP_ENVIRONMENT: testing\n", "      APP_ENVIRONMENT: testing\n      APP_AUTH_MFA_SECRET_KEY: $MFA\n"));
+        rejectsWorkflow(MIGRATION_START, replacing("      APP_ENVIRONMENT: testing\n", "      APP_ENVIRONMENT: testing\n      APP_AUTH_MFA_SECRET_KEY: unused\n"));
     }
     @Test
     void migrationStartThatServesWebIsRejected() throws Exception {
@@ -453,6 +453,13 @@ class CiWorkflowPolicyTest {
     @Test
     void browserDirectPlaywrightIsRejected() throws Exception {
         rejectsWorkflow(BROWSER_COMMAND, replacing("run: node tools/browser-test.ts", "run: npm run test:browser"));
+    }
+    @Test
+    void browserThirdDirectPlaywrightStepIsRejectedOnItsOwn() throws Exception {
+        var input = real(replacing("      - name: Keep the default run's diagnostics\n",
+                "      - name: Direct Playwright\n        working-directory: frontend\n        run: npx playwright test\n      - name: Keep the default run's diagnostics\n"),
+                UnaryOperator.identity());
+        assertThat(CiWorkflowPolicy.violations(BROWSER_COMMAND, input)).containsExactly("browser runs Playwright directly");
     }
     @Test
     void browserWithoutSweepRunIsRejected() throws Exception {

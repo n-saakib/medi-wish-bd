@@ -116,7 +116,7 @@ async function browserRun(spec: string, { setup, args = [], privateProject = fal
   }
 }
 
-it('keeps generated backup codes out of failed browser console and uploaded diagnostics', async () => {
+it('keeps a generated secret out of failed browser console and uploaded diagnostics', async () => {
   const result = await browserRun(`import { test, expect } from '@playwright/test';
 const secret = process.env.DIAGNOSTICS_TEST_SECRET!;
 test(secret, async ({}, testInfo) => {

@@ -1802,7 +1802,8 @@ function Invoke-PolicyMutations([object[]]$Mutations) {
             $testErrors += [int]$s.errors
             foreach ($tc in @($s.SelectNodes('testcase'))) {
                 $fl = $tc.SelectSingleNode('failure')
-                if ($fl) { $failed.Add(($tc.GetAttribute('name') + ': ' + $fl.GetAttribute('message'))) }
+                # A failed 'mutation target' assertion only says the mutated real file lost a fixture's anchor text; it is not the broken rule.
+                if ($fl -and $fl.GetAttribute('message') -notmatch 'mutation target') { $failed.Add(($tc.GetAttribute('name') + ': ' + $fl.GetAttribute('message'))) }
             }
         }
         if ($testErrors -gt 0) { $errors.Add("$($m.Name): $testErrors test error(s), not an assertion failure: $(Get-Tail $r.Output 2)"); continue }
@@ -1829,7 +1830,7 @@ $T2Mutations = @(
     (New-Mutation 'write-permission' $Wf 'permission' { param($t) Edit-First $t '^(\s*)contents:\s*read\s*$' '$1contents: write' }),
     (New-Mutation 'pull-request-target' $Wf 'pull_?request_?target|trigger' { param($t) Edit-First $t '^on:\s*$' "on:`n  pull_request_target:" }),
     (New-Mutation 'latest-runner' $Wf 'runs-?on|runner|ubuntu' { param($t) Edit-First $t 'runs-on:\s*ubuntu-24\.04' 'runs-on: ubuntu-latest' }),
-    (New-Mutation 'image-without-digest' $Wf 'digest|image|sha256' { param($t) Edit-First $t '(postgres:18[0-9.]*)@sha256:[0-9a-f]{64}' '$1' }),
+    (New-Mutation 'image-without-digest' $Wf 'digest|image|sha256' { param($t) Edit-First $t '(image:\s*postgres:18[0-9.]*)@sha256:[0-9a-f]{64}' '$1' }),
     (New-Mutation 'migration-on-push' $Wf 'migration' { param($t) Edit-First $t "^(\s+)if:[^\n]*pull_request[^\n]*\n" '' }),
     (New-Mutation 'migration-inverted' $Wf 'migration' { param($t) Edit-First $t '^(\s+if:[^\n]*?github\.event_name\s*)==(\s*''pull_request'')' '$1!=$2' }),
     (New-Mutation 'offline-maven' $Wf 'offline' { param($t) Edit-First $t '(mvnw[^\n]*?)\bverify\b' '$1-o verify' }),
@@ -1847,12 +1848,13 @@ $T2Mutations = @(
     # Plan refresh C2-C7: each new rule has its own mutation (Expect is the rule's name or topic in the failed assertion).
     (New-Mutation 'migration-environment' $Wf 'environment' { param($t) Edit-First $t '(APP_ENVIRONMENT\W{1,4})testing' '${1}production' }),
     (New-Mutation 'service-port' $Wf 'port|55432' { param($t) Edit-First $t '55432:5432' '5432:5432' }),
-    (New-Mutation 'no-pg-trgm' '.github/actions/test-db/action.yml' 'trgm|extension' { param($t) Edit-First $t 'pg_trgm' 'pgcrypto' }),
+    (New-Mutation 'no-pg-trgm' '.github/actions/test-db/action.yml' 'trgm|extension' { param($t) Edit-First $t 'CREATE EXTENSION IF NOT EXISTS pg_trgm' 'CREATE EXTENSION IF NOT EXISTS pgcrypto' }),
     (New-Mutation 'no-sweep-run' $Wf 'sweep' { param($t) Edit-First $t '^\s*MEDI_WISH_TEST_CLOSURE_SWEEP:[^\n]*\n' '' }),
     (New-Mutation 'smoke-without-harness' $Wf 'harness|smoke' { param($t) Edit-First $t '^(\s+)node --input-type=module -e [^\n]*$' '${1}npm run test:integration' }),
     (New-Mutation 'timeout-over-cap' $Wf 'timeout' { param($t) Edit-First $t 'timeout-minutes:\s*\d+' 'timeout-minutes: 361' }),
     (New-Mutation 'own-role-true' $Wf 'own-?role|role' { param($t) Edit-First $t "^\s*own-role:\s*'false'\s*\n" '' }),
-    (New-Mutation 'browser-direct-playwright' $Wf 'playwright|browser' { param($t) Edit-First $t 'node tools/browser-test\.ts' 'npx playwright test' })
+    # Keeps both wrapper steps and adds a third, direct Playwright step, so only the direct-Playwright rule can reject it.
+    (New-Mutation 'browser-direct-playwright' $Wf 'playwright directly' { param($t) Edit-First $t '^(\s+)- name: Keep the default run' ('${1}- name: Direct Playwright' + "`n" + '${1}  working-directory: frontend' + "`n" + '${1}  run: npx playwright test' + "`n" + '${1}- name: Keep the default run') })
 )
 Register-Check 'E2E-55-30' T2 Full 'Fresh clone: backend job commands pass (unit, PostgreSQL 18 integration, migrations, compatibility, package)' 'AC1, AC2; end goal 1 backend; T2 local build still passes' {
     $job = Ensure-BackendJob
@@ -2229,7 +2231,7 @@ Register-Check 'E2E-55-41' T5 Full 'api-smoke job: the harness line passes, skip
         }
         finally { Remove-Item -LiteralPath $proof -Force -ErrorAction SilentlyContinue }
         if ($red.ExitCode -eq 0) { $problems.Add('the harness line exited 0 with a failing API test') }
-        elseif ($red.Output -notmatch 'ciProof') { $problems.Add("the failing harness run did not name the test: $(Get-Tail $red.Output 3)") }
+        elseif ($red.Output -notmatch 'ci proof controlled failure') { $problems.Add("the failing harness run did not name the test: $(Get-Tail $red.Output 3)") }
         if ($green.ExitCode -ne 0) { $problems.Add("the repaired harness run exited $($green.ExitCode): $(Get-Tail $green.Output 3)") }
         if ((& $GitExe -C $clone.Root status --porcelain --untracked-files=all -- frontend/tests 2>$null)) { $problems.Add('the clone was not restored') }
     }

@@ -457,9 +457,10 @@ final class CiWorkflowPolicy {
         for (Object step : list(map(input.action().get("runs")).get("steps"))) result.add(map(step));
         return result;
     }
+    /** Visits every string key and value, so a variable name is inspected as well as its content. */
     private static void walkStrings(Object value, java.util.function.Consumer<String> consumer) {
         if (value instanceof String text) consumer.accept(text);
-        else if (value instanceof Map<?, ?> map) for (Object item : map.values()) walkStrings(item, consumer);
+        else if (value instanceof Map<?, ?> map) for (var entry : map.entrySet()) { walkStrings(entry.getKey(), consumer); walkStrings(entry.getValue(), consumer); }
         else if (value instanceof List<?> list) for (Object item : list) walkStrings(item, consumer);
     }
     private static int compare(String left, String right) {
