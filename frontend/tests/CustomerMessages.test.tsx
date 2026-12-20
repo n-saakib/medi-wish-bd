@@ -22,7 +22,8 @@ const pending = message({ event: 'ORDER_CONFIRMED', channel: 'EMAIL', status: 'P
 const followedUp = { by: 'moderator.rina' as string | null, at: '2026-12-10T08:50:00Z' };
 const body = (items: CustomerMessage[]) => ({ items, totalItems: items.length });
 /** Expected sentences come from `messages/en.json`, never typed here (plan 8, pinned copy). */
-const copy = createTranslator({ locale: 'en', messages: messagesCopy, namespace: 'customerMessages' });
+const copy = createTranslator({ locale: 'en', messages: messagesCopy, namespace: 'customerMessages' }) as unknown as
+  (key: string, values?: Record<string, string | number>) => string;
 const single = (event: string, channel: 'SMS' | 'EMAIL', kind: 'failed' | 'uncertain' = 'failed') => copy('alertSingle', {
   event: copy(`events.${event}`), channel: copy(`channels.${channel}`), kind, mobile,
 });
