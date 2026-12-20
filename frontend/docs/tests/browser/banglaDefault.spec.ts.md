@@ -15,3 +15,5 @@ Ticket 65 default and switch cases **E2E-65-01** and **E2E-65-03**, tagged `@t65
 | E2E-65-03 `/sign-in` | The form's labels and button change language both ways. |
 
 Bangla text comes from `banglaCopy`, English text from `catalogCopy('en', …)`; the switch is `role=button` named by the other language (no test id). Helpers: [`banglaJourneySupport.ts`](banglaJourneySupport.ts.md), [`localeSupport.ts`](localeSupport.ts.md). Written test-first: red until Ticket 65 T2 and the switch.
+
+First focused browser run (2026-12-20): the title check after the switch accepts `<page title> · <brand>`, and the Enter/Space cases wait for hydration before pressing the focused switch.

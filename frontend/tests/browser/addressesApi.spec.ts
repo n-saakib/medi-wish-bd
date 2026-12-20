@@ -622,13 +622,15 @@ test.describe('Ticket 12 real address API', () => {
       // Ticket 65 (plan 4.6, case 6): eleven Bengali digits are the same mobile once normalised, so create and update
       // accept them and the stored and returned value is the Latin form. The fullwidth form above stays refused.
       const bengali = '০১৭১১০০০০০০';
+      // A second User: the first has used most of its weekly address-change allowance above.
+      const other = await AddressApi.register(request);
       const draft = syntheticAddress({ mobile: bengali });
-      const created = await expectAddressBook(await user.create(draft), 201);
-      expect(created.items.find(({ id }) => id === draft.id)).toMatchObject({ mobile: '01711000000', version: 0 });
-      const updated = await expectAddressBook(await user.update(zero.id, addressEdit(secondEdit.items[0], { mobile: bengali })));
-      expect(updated.items.find(({ id }) => id === zero.id)).toMatchObject({ mobile: '01711000000', version: 2 });
-      expect(storedAddresses(user.user.username).map(({ mobile }) => mobile).sort())
-        .toEqual(['00000000000', '01711000000', '01711000000']);
+      const created = await expectAddressBook(await other.create(draft), 201);
+      const createdItem = created.items.find(({ id }) => id === draft.id)!;
+      expect(createdItem).toMatchObject({ mobile: '01711000000', version: 0 });
+      const updated = await expectAddressBook(await other.update(draft.id, addressEdit(createdItem, { mobile: bengali, city: 'Khulna' })));
+      expect(updated.items.find(({ id }) => id === draft.id)).toMatchObject({ mobile: '01711000000', city: 'Khulna', version: 1 });
+      expect(storedAddresses(other.user.username).map(({ mobile }) => mobile)).toEqual(['01711000000']);
     });
 
   test('E2E-12-27 canonical UUIDs and strict integer versions are enforced on POST, PUT and DELETE', security,

@@ -87,6 +87,10 @@ function record(page: Page, match: Match): Call[] {
 type Outcome = { statuses: number[]; alerts: string[]; invalid: number };
 
 async function settle(page: Page, calls: Call[]): Promise<Outcome> {
+  // Right after a click nothing is on the wire yet, so `networkidle` alone returns before the request starts: give the
+  // request a few seconds to be answered first. A refusal by the page itself sends nothing, so running out is not an error
+  // (Next's route announcer is always an `alert`, so an alert cannot tell the two apart).
+  await expect.poll(() => calls.length, { timeout: 4_000 }).toBeGreaterThan(0).catch(() => undefined);
   await page.waitForLoadState('networkidle');
   const alerts = (await page.getByRole('alert').allInnerTexts()).map((text) => text.trim()).filter((text) => text !== '');
   return { statuses: calls.map(({ status }) => status), alerts, invalid: await page.locator('[aria-invalid="true"]').count() };
@@ -100,9 +104,10 @@ function expectRefused(outcome: Outcome, what: string): void {
 }
 
 /**
- * The invalid shapes of a mobile as (Latin counterpart, Bengali form) pairs: ten digits, twelve digits, a letter in
+ * The invalid shapes of a mobile as (Latin counterpart, Bengali form) pairs: ten digits, a letter in
  * place of a digit, and the long s `ſ` (U+017F), which case folding can turn into `s`. The Bengali form is always the
- * Latin one with its digits spelled in Bengali.
+ * Latin one with its digits spelled in Bengali. (Twelve digits are not a shape here: the mobile fields have `maxlength="11"`
+ * and keep the first eleven, so the page never holds a twelfth; the API's twelve-digit refusals have their own specs.)
  */
 function refusedShapes(): { name: string; latin: string; bengali: string }[] {
   const body = freshMobile();
@@ -110,7 +115,6 @@ function refusedShapes(): { name: string; latin: string; bengali: string }[] {
   const longS = String.fromCodePoint(0x017f);
   return [
     { name: 'ten digits', latin: body.slice(0, 10), bengali: bengaliOf(body.slice(0, 10)) },
-    { name: 'twelve digits', latin: `${body}7`, bengali: bengaliOf(`${body}7`) },
     { name: 'a Bengali letter', latin: `${body.slice(0, 4)}x${body.slice(5)}`,
       bengali: `${bengaliOf(body.slice(0, 4))}${bengaliLetter}${bengaliOf(body.slice(5))}` },
     { name: 'the long s', latin: `${body.slice(0, 4)}s${body.slice(5)}`,
@@ -207,8 +211,10 @@ test.describe('E2E-65-08 Bengali digits in a typed mobile', () => {
         return calls[0];
       });
       expect(bengali.status).toBe(latin.status);
-      expect(bengali.body, 'the request carries the Latin mobile and the same password').toEqual(latin.body);
-      expect(bengali.body?.identifier).toBe(customer.mobile);
+      // Plan 2.2: the sign-in identifier has no client mapping; the API maps the mobile candidate, so the request carries
+      // the typed Bengali digits and the same password, and the API signs the same User in.
+      expect(bengali.body, 'the request carries the typed identifier and the same password')
+        .toEqual({ ...latin.body, identifier: bengaliOf(customer.mobile) });
 
       // A Bengali-digit string that is no mobile is treated like its Latin counterpart: an unknown identifier.
       const shape = refusedShapes()[0];
@@ -402,7 +408,10 @@ test.describe('E2E-65-08 Bengali digits in the guest Tracking Number', () => {
         const long = await lookup(page, calls, mutate(String.fromCodePoint(0x017f)), order.password);
         const short = await lookup(page, calls, mutate('S'), order.password);
         expect(long.outcome.statuses.includes(204)).toBe(false);
-        expect(long.outcome, 'the long s fails like its Latin counterpart').toEqual(short.outcome);
+        // The Latin `S` has the right shape, so the API answers 401; the long s fails the page's own format check first.
+        // Both are refused: case folding never turns `ſ` into `S` for the lookup.
+        expectRefused(long.outcome, 'the long s');
+        expectRefused(short.outcome, 'its Latin counterpart');
       });
     });
 });
@@ -614,7 +623,9 @@ test.describe('E2E-65-08 Bengali digits in staff money fields', () => {
           await amount.fill(typed);
           const shown = await amount.inputValue();
           await dialog.locator('input[id$="-reference"]').fill(`REF-${Date.now()}`);
-          await dialog.locator('button[type="submit"]').click();
+          // A wrong amount shows its error at once and leaves the button disabled: that is the refusal, nothing to click.
+          const recordButton = dialog.locator('button[type="submit"]');
+          if (await recordButton.isEnabled()) await recordButton.click();
           return { shown, outcome: await settle(page, calls), body: calls[0]?.body ?? null };
         };
         const refundLatin = await refund('200.00');

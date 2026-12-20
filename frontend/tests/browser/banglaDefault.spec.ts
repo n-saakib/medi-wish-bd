@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { expectBanglaPage, languageSwitch, signInBangla } from './banglaJourneySupport';
 import { expect, type ActorKind } from './catalogSupport';
-import { test, watchHydration } from './cartSupport';
+import { test, waitForHydration, watchHydration } from './cartSupport';
 import {
   banglaCopy, bnDefaultSite, catalogCopy, firstVisitContextOptions, localeCookieMaxAgeSeconds, localeCookieName,
   readHtmlLang, type Locale,
@@ -143,7 +143,8 @@ test.describe('E2E-65-03 the language switch', () => {
         expect(page.url(), 'the address does not change').toBe(address);
         await expect(page.getByRole('main').getByRole('heading', { level: 1,
           name: catalogCopy('en', 'tracking', 'title'), exact: true })).toBeVisible();
-        await expect(page).toHaveTitle(catalogCopy('en', 'metadata', 'title'));
+        await expect(page, 'the title follows the language: the page title, then the brand').toHaveTitle(
+          new RegExp(`^(.+ · )?${escaped(catalogCopy('en', 'metadata', 'title'))}$`));
 
         await page.reload();
         expect(await readHtmlLang(page), 'English survives a reload').toBe('en');
@@ -197,6 +198,7 @@ test.describe('E2E-65-03 the language switch', () => {
         const { context, page, hydration } = await firstVisit(browser);
         try {
           await page.goto('/track');
+          await waitForHydration(languageSwitch(page, 'bn'));
           await languageSwitch(page, 'bn').focus();
           await page.keyboard.press(key);
           await expect.poll(() => readHtmlLang(page), `lang after ${key}`).toBe('en');

@@ -159,7 +159,7 @@ for (const layout of layouts) {
         expect(await readHtmlLang(page), `${label}: Tab leaves the language alone`).toBe('en');
 
         if (layout.path === '/sign-in') {
-          const back = page.locator('.auth-header .btn.btn-ghost');
+          const back = page.locator('.auth-header a.btn.btn-ghost');
           const [switchBox, backBox] = [await button.boundingBox(), await back.boundingBox()];
           expect(switchBox !== null && backBox !== null, `${label}: both controls are measurable`).toBe(true);
           const apart = switchBox!.x + switchBox!.width <= backBox!.x + 1 || backBox!.x + backBox!.width <= switchBox!.x + 1
@@ -249,7 +249,9 @@ test('A-65-02 the system Bengali font is used; Latin text, the mono Tracking Num
     await testInfo.attach('platform-fonts.json', { body: JSON.stringify({ english, bangla }, null, 2), contentType: 'application/json' });
 
     // The Latin stack is first and unchanged.
-    expect(english.customProperty.replace(/\s+/g, ' '), 'the English --font equals the pinned literal').toBe(englishFont);
+    // The built CSS may write the family names with double quotes; the stack itself is what is pinned.
+    expect(english.customProperty.replace(/\s+/g, ' ').replaceAll('"', "'"), 'the English --font equals the pinned literal')
+      .toBe(englishFont);
     const latinStack = familiesOf(englishFont).filter((name) => name !== 'sans-serif');
     expect(bangla.stack.slice(0, latinStack.length), 'the Bangla stack starts with the Latin stack').toEqual(latinStack);
     expect(bangla.stack.length, 'the Bangla stack appends Bengali families').toBeGreaterThan(latinStack.length);
@@ -306,7 +308,18 @@ async function layoutProblems(page: Page): Promise<string[]> {
       const style = getComputedStyle(element);
       const hidden = style.overflowY === 'hidden' || style.overflow === 'hidden';
       if (hidden && style.getPropertyValue('-webkit-line-clamp') === 'none' && element.scrollHeight > element.clientHeight + 1) {
-        found.push(`${name(element)} clips its text`);
+        // Decoration (a positioned pseudo-element) also lengthens `scrollHeight`; only the text itself clipped is a problem.
+        const box = element.getBoundingClientRect();
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let clipped = false;
+        for (let node = walker.nextNode(); node && !clipped; node = walker.nextNode()) {
+          if ((node.textContent ?? '').trim() === '') continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const text = range.getBoundingClientRect();
+          clipped = text.height > 0 && (text.bottom > box.bottom + 1 || text.right > box.right + 1);
+        }
+        if (clipped) found.push(`${name(element)} clips its text`);
       }
     }
     const ratio = (element: Element) => {

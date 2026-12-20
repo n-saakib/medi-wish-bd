@@ -51,3 +51,6 @@ Case 33 creates the owner's exact original id and business fields in a fresh sec
 Case 40 (`@cross-11-12`) edits the profile name and then the account mobile through a second session. The saved address and change log stay exactly as before; the mobile change revokes the session that added the address (its next read gets `401`), and a fresh sign-in reads the unchanged book.
 
 Ticket 65 changes case 26 (E2E-12-26): an 11-digit mobile in Bengali digits is no longer refused. A create and an update with one return `200` and store the Latin digits (`01711000000`); 10- or 12-digit, letter, full-width and other malformed mobiles stay refused on POST and PUT. See [`bengaliDigitsSupport.ts`](bengaliDigitsSupport.ts.md) and [`banglaDigits.spec.ts`](banglaDigits.spec.ts.md).
+
+
+E2E-12-26 (Ticket 65 part): the Bengali-digit create and update run for a second User, because the first has used its weekly address-change allowance by then (create and update would answer `409`).

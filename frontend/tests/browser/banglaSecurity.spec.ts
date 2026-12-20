@@ -147,7 +147,8 @@ test.describe('SEC-65-03 the switch cannot redirect or leak', () => {
           expect(new URL(page.url()).host, 'still on the site').toBe(siteHost);
           expect(page.url(), 'the locale is never in the URL').not.toMatch(/locale|lang=|NEXT_LOCALE/i);
           expect([...hosts].filter((host) => host.includes('evil.test')), 'nothing is requested from the hostile host').toEqual([]);
-          const added = (await cookieNames(context)).filter((name) => !before.cookies.includes(name));
+          // The API's own `XSRF-TOKEN` (set on 127.0.0.1 by the session restore whichever port answers) is not the switch's.
+          const added = (await cookieNames(context)).filter((name) => !before.cookies.includes(name) && name !== 'XSRF-TOKEN');
           expect(added, 'no cookie but NEXT_LOCALE is written').toEqual([]);
           const locale = (await context.cookies()).find(({ name }) => name === localeCookieName);
           expect(locale?.value, 'the cookie holds the chosen language').toBe('en');

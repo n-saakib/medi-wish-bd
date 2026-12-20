@@ -43,8 +43,9 @@ export async function expectBanglaPage(page: Page): Promise<void> {
   expect(await readHtmlLang(page), 'html lang').toBe('bn');
   const brand = banglaCopy('metadata', 'title').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await expect(page, 'the title is the brand or ends with it').toHaveTitle(new RegExp(`^(.+ · )?${brand}$`));
-  const text = await page.locator('body').innerText();
-  expect(hasBengali(text), 'the page shows Bengali script').toBe(true);
+  // Polled: a staff page that restores its session first shows only the header for a moment, then fills in.
+  await expect.poll(async () => hasBengali(await page.locator('body').innerText()), 'the page shows Bengali script')
+    .toBe(true);
 }
 
 /** Every `৳` amount in `text`, as comparable Latin numbers (`৳১,০৪০.০০` → `1040.00`), in reading order. */
@@ -122,16 +123,17 @@ const latinTokens: RegExp[] = [
   /MW-[0-9A-Z]{4}-[0-9A-Z]{4}/g,
   /\b[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}\b/g,
   /(?:\+?88)?01[0-9X]{9}/g,
+  /\+880 1[0-9X]{3}-[0-9X]{6}/g, // a mobile as the staff guest-order list shows it
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
   /\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b/g,
 ];
 
 /**
  * A Latin-script run: a word with at least one letter and the words or numbers that follow it (`Napa 500`, `journey.9f3a1c`,
- * `rider.07`, `user@example.test`). Names, usernames and emails are data values and keep their ASCII digits in `bn`
+ * `rider.07`, `user@example.test`, `7b291482 snapshot`, `1 piece`: a run may start with a number when a word follows). Names, usernames and emails are data values and keep their ASCII digits in `bn`
  * (plan section 2.1); English chrome is caught by the sweep's leak check, not by the digit check.
  */
-const latinRun = /[A-Za-z][A-Za-z0-9._@+'-]*(?:[ \t]+[A-Za-z0-9][A-Za-z0-9._@+'-]*)*/g;
+const latinRun = /(?:[0-9][A-Za-z0-9._@+'-]*[ \t]+)*[A-Za-z0-9._@+'-]*[A-Za-z][A-Za-z0-9._@+'-]*(?:[ \t]+[A-Za-z0-9][A-Za-z0-9._@+'-]*)*/g;
 
 /**
  * Why `text` shows digits the plan does not allow in Bangla, or `null`: Latin digits left after the Latin classes, the
@@ -156,7 +158,7 @@ const namedRoles = ['button', 'link', 'textbox', 'combobox', 'checkbox', 'radio'
 
 /** The controls of an `ariaSnapshot` with their names (`''` when a control has none). Pure. */
 export function snapshotControls(snapshot: string): { role: string; name: string }[] {
-  const line = new RegExp(`^\\s*- (${namedRoles.join('|')})(?: "((?:[^"\\\\]|\\\\.)*)")?`);
+  const line = new RegExp(`^\\s*- (${namedRoles.join('|')})\\b(?: "((?:[^"\\\\]|\\\\.)*)")?`);
   return snapshot.split('\n').flatMap((text) => {
     const match = line.exec(text);
     return match ? [{ role: match[1], name: (match[2] ?? '').replace(/\\(.)/g, '$1').trim() }] : [];

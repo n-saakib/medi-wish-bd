@@ -68,6 +68,8 @@ test.describe('E2E-65-04 the guest Cash on Delivery journey in Bangla', () => {
         await expect(cartHeading(page)).toBeVisible();
         await expect(cartLine(page, product.name)).toBeVisible();
 
+        // The Summary is busy until the quote answers.
+        await expect(page.getByRole('main').locator('.totals')).not.toHaveAttribute('aria-busy', 'true');
         const cartAmounts = shownAmounts(await page.getByRole('main').locator('.totals').innerText());
         expect(cartAmounts.map((amount) => amount.value), 'the cart Summary shows the API quote').toContain(quote.summary.items);
         for (const amount of cartAmounts) expectDigitSet(amount.raw, 'beng');
@@ -112,8 +114,9 @@ test.describe('E2E-65-04 the guest Cash on Delivery journey in Bangla', () => {
 
         await lookUpGuestOrder(page, trackingNumber, password);
         await expect(page).toHaveURL('/track/order');
+        await expect.poll(async () => shownAmounts(await page.getByRole('main').innerText()).map((amount) => amount.value),
+          '/track/order shows the same total').toContain(total);
         const trackedAmounts = shownAmounts(await page.getByRole('main').innerText());
-        expect(trackedAmounts.map((amount) => amount.value), '/track/order shows the same total').toContain(total);
         for (const amount of trackedAmounts) expectDigitSet(amount.raw, 'beng');
         await expect(page.getByRole('main').getByText(banglaCopy('orders', 'status.PLACED'), { exact: true }).first())
           .toBeVisible();

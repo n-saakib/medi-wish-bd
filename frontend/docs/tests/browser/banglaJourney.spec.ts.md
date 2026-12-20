@@ -12,3 +12,5 @@ Ticket 65 Bangla journeys **E2E-65-04 to E2E-65-07**, tagged `@t65 @t65-T5 @regr
 | E2E-65-07 | The first placement answers 500 (with an English server message) and the second is aborted: the page shows its own `checkout.failed` copy and a retry button, never the server text; the stored cart is intact and no Order exists; the third attempt places exactly one Order. |
 
 Helpers: [`banglaJourneySupport.ts`](banglaJourneySupport.ts.md), [`checkoutSupport.ts`](checkoutSupport.ts.md), [`cartSupport.ts`](cartSupport.ts.md). Written test-first: red until Ticket 65 T2 (catalogs) and the page tasks.
+
+First focused browser run (2026-12-20): the cart Summary and `/track/order` amounts are read after the quote and the order have loaded (the Summary is `aria-busy` until then).
