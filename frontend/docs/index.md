@@ -79,7 +79,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/lib/staff.ts`](../src/lib/staff.ts) | [`src/lib/staff.ts.md`](src/lib/staff.ts.md) |
 | [`public/catalog-import-template.csv`](../public/catalog-import-template.csv) | [`public/catalog-import-template.csv.md`](public/catalog-import-template.csv.md) — Ticket 21 import template (header line only) |
 | [`messages/en.json`](../messages/en.json) | [`messages/en.json.md`](messages/en.json.md) |
-| [`messages/bn.json`](../messages/bn.json) | [`messages/bn.json.md`](messages/bn.json.md) — Ticket 65 Bangla catalog (T2 scaffold, translated in T3) |
+| [`messages/bn.json`](../messages/bn.json) | [`messages/bn.json.md`](messages/bn.json.md) — Ticket 65 Bangla catalog (full translation, T3) |
 | [`tests/health.test.ts`](../tests/health.test.ts) | [`tests/health.test.ts.md`](tests/health.test.ts.md) |
 | [`tests/health.integration.test.ts`](../tests/health.integration.test.ts) | [`tests/health.integration.test.ts.md`](tests/health.integration.test.ts.md) |
 | [`tests/health-probe.integration.test.ts`](../tests/health-probe.integration.test.ts) | [`tests/health-probe.integration.test.ts.md`](tests/health-probe.integration.test.ts.md) |
@@ -1462,7 +1462,7 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 
 ## Ticket 65: Bangla default (test-first tests)
 
-Tests written before the implementation. T2 (locale, switch, digits, formatters, header switch, `storefrontEnvironment`) has landed; the Bangla-copy cases stay red until T3 (full `bn.json`) and the API ones until T4 (API locale and digits). `docs/ticket-65-e2e.md` is not written yet.
+Tests written before the implementation. T2 (locale, switch, digits, formatters, header switch, `storefrontEnvironment`) has landed; the full `bn.json` has landed (T3) and the API cases stay red until T4 (API locale and digits). `docs/ticket-65-e2e.md` is not written yet.
 
 | Project file | Documentation |
 | --- | --- |

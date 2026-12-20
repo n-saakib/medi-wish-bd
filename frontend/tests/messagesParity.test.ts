@@ -167,7 +167,7 @@ describe('U-F3 catalog parity (real files)', () => {
   });
 
   it('keeps ASCII digits only in the format examples and writes Bengali script everywhere else', () => {
-    // Red until T3: the T2 scaffold is a copy of English, so every value fails these two rules by design.
+    // ASCII digits are counted in literal text only (the parsed AST), so a plural selector such as =0 never counts.
     const problems = compareCatalogs(en, bangla(), fixture);
     expect(only(problems, 'ascii-digit', 'no-bengali-script')).toEqual([]);
   });

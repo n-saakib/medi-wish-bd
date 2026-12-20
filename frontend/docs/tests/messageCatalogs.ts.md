@@ -4,7 +4,7 @@ Source: [`tests/messageCatalogs.ts`](../../tests/messageCatalogs.ts)
 
 ## Purpose
 
-Pure catalog checks of Ticket 65 (U-F3, U-F4), used by [`messagesParity.test.ts`](messagesParity.test.ts.md). It reads `messages/*.json` and the committed [fixture](fixtures/messageNumericArguments.json.md) and never a planning file. `intl-messageformat` (already in the lock tree through `use-intl`; Ticket 65 T3 lists it as a devDependency) parses each message into an AST, and `use-intl/core` `createTranslator` formats it.
+Pure catalog checks of Ticket 65 (U-F3, U-F4), used by [`messagesParity.test.ts`](messagesParity.test.ts.md). It reads `messages/*.json` and the committed [fixture](fixtures/messageNumericArguments.json.md) and never a planning file. `intl-messageformat` (already in the lock tree through `use-intl`; listed as a devDependency since Ticket 65 T3) parses each message into an AST, and `use-intl/core` `createTranslator` formats it.
 
 ## Exports
 

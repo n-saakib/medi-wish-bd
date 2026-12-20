@@ -6,10 +6,17 @@ Source: [source](<../../messages/bn.json>).
 
 The Bangla catalog served when the request locale is `bn` (the default). [`src/i18n/request.ts`](../src/i18n/request.ts.md) imports it.
 
-## Status (Ticket 65 T2)
+## Status (Ticket 65 T3)
 
-A **scaffold**: a copy of [`en.json`](en.json.md) with the same keys and order, so the locale plumbing compiles and runs. Only the `language` namespace is final (`বাংলা` and `English`, each in its own script). The translation of every other key belongs to Ticket 65 T3, which replaces this file; until then Bangla pages show English text, and no test reads Bangla copy from it. A missing key shows its key path and is never filled in from English.
+The full Bangla translation: the same 1,398 keys, namespaces and order as [`en.json`](en.json.md), written to the Ticket 65 glossary and style (polite **আপনি** voice, brand `Medi Wish` and the ৳ sign kept, one term per concept). Rules the parity test enforces:
+
+- Argument names, plural and select options and rich tags (`<b>`, `<link>`) are those of English; plural branches keep `=0`, `one` and `other`.
+- `{x, number}` (or `#` in a plural) appears on exactly the numeric pairs of the [fixture](../tests/fixtures/messageNumericArguments.json.md), so counts, pages and percents print in Bengali digits; money, date, time and mobile arguments stay `{x}` because the code already formats them (`{x, number}` on those would print `NaN`).
+- ASCII digits stay only in the fixture's format examples (`125.50`, tracking and promo codes, `+880 1711-000000`); limits and ranges in prose use Bengali digits.
+- Every value holds Bengali script except the fixture's identical-in-both keys: the brand, currency signs, placeholders, a dash, `CSV`, structure-only messages such as `{count}/500`, `catalog.discountChipPercentage`, `catalog.discountChipFlat` and `staffOrders.refund.earlierItem` (pure argument layouts), and the two `language` names, each in its own script.
+
+A missing key shows its key path and is never filled in from English. Ambiguous drafting choices and the terms added to the glossary are recorded in the Ticket 65 translation evidence (`65.T3-ambiguities.md`).
 
 ## Verification
 
-`tests/i18nRequest.test.ts` checks that the file is served for `bn` and holds the frozen `language` keys; catalog parity is first proven in T3.
+`tests/messagesParity.test.ts` (U-F3) compares this file with `en.json` under the fixture and formats every message with synthetic arguments; `tests/i18nRequest.test.ts` checks that it is served for `bn` and holds the frozen `language` keys.
