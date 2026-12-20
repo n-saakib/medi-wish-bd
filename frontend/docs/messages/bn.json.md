@@ -21,6 +21,10 @@ A missing key shows its key path and is never filled in from English. Ambiguous 
 
 A separate reviewer pass aligned one Bangla word per concept across namespaces (65 values changed; the list is in the Ticket 65 evidence `65.T3-consistency-changes.md`): `অবস্থা` for status (never `স্ট্যাটাস`), `রিলোড করুন` for Reload, `নেভিগেশন পথ` for Breadcrumb, one `*.showing` pattern (`{start}–{end} দেখানো হচ্ছে (মোট {total})`), `ইতিমধ্যে` for "already", `পরিবর্তিত হয়েছে` for "changed", `কার্যকর হয়েছে` for "went through", `সাথে` (not `সঙ্গে`), `এখনও`/`কখনও`, `জন্মতারিখ`, `আইটেম` for order contents, `টিম`, and ranges written `X থেকে Y পর্যন্ত`. Counters keep a space before `টি`; people use `জন`; a hyphen joins `-এর`/`-এ`/`-কে` only to a Latin, digit or placeholder value.
 
+## Google Translate cross-check (Ticket 65 T3)
+
+A bn→en Google Translate check of every value (evidence `65.T3-translation-check.md`, with the verifier files V1 and V2) adjusted 15 values to the word the English source means: `storefront.rankLabel` `র‍্যাঙ্ক` (screen-reader "Rank", the staff column `staffReports.mostSold.columns.rank` stays `ক্রম`); **Keep order** `অর্ডার বহাল রাখুন` (`orders.cancel.keep`, `staffOrders.cancelOrder.keep`, `staffOrders.revise.keep`, `manualReview.keepOrder`; plain `অর্ডার রাখুন` also reads as "place an order"); the queue tabs `রেকর্ডের অপেক্ষায় ক্যাশ` and `পাঠানোর জন্য রিফান্ড` (both `CASH_TO_RECORD` and `REFUNDS_TO_SEND` labels); `dispatch.markReady`, `dispatch.readyTitle` and `dispatch.confirmReady` use `প্রস্তুত হিসেবে চিহ্নিত করুন` (status action, not a packing task); `productImages.mainHint`, `makeMain` and `madeMain` use `প্রধান ছবি` (`মূল ছবি` reads as "original image"); `accountRecovery.methods.IN_PERSON` `সরাসরি উপস্থিত`. No other value is spelled with `মূল` for an image.
+
 ## Verification
 
 `tests/messagesParity.test.ts` (U-F3) compares this file with `en.json` under the fixture and formats every message with synthetic arguments; `tests/i18nRequest.test.ts` checks that it is served for `bn` and holds the frozen `language` keys.
