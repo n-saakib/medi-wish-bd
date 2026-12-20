@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { listUsers, userRoles, type UserFilter, type UserPage, type UserRole } from '../lib/adminUsers';
 import { ApiError } from '../lib/api';
+import { formatMonth } from '../lib/dateTime';
 import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
 import { ProfileSearch } from './ProfileSearch';
@@ -14,6 +16,7 @@ import { ProfileSearch } from './ProfileSearch';
 /** The Admin's bounded list. Filters live only in memory and search bodies; the API decides authorization. */
 export function UserList() {
   const t = useTranslations('adminUsers');
+  const locale = useLocale() as Locale;
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
   useSessionRedirect('staff');
@@ -91,7 +94,7 @@ export function UserList() {
               <tbody>{loaded.items.map((user) => <tr key={user.id}>
                 <td><strong>{user.username}</strong>{user.superAdmin && <div><span className="chip chip-brand">{t('superAdmin')}</span></div>}</td>
                 <td><span className="chip chip-brand">{roles(user.role)}</span></td>
-                <td>{new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(user.createdAt))}</td>
+                <td>{formatMonth(user.createdAt, locale)}</td>
                 <td><Link className="btn btn-secondary" href={`/admin/users/${user.id}`} aria-label={t('openUser', { username: user.username })}>{t('open')}</Link></td>
               </tr>)}</tbody>
             </table></div>

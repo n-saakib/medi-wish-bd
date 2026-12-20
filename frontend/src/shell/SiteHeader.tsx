@@ -6,6 +6,7 @@ import { useSession } from '../auth/SessionProvider';
 import { CartLink } from '../cart/CartLink';
 import { HeaderSearch } from '../storefront/HeaderSearch';
 import { Icon } from './Icon';
+import { LanguageSwitch } from './LanguageSwitch';
 import { Logo } from './Logo';
 
 /**
@@ -30,6 +31,7 @@ export function SiteHeader() {
               <Icon name="user" /><span className="label-text">{profile ? profile.username : t('signIn')}</span>
             </Link>
           )}
+          <LanguageSwitch />
           <CartLink />
         </nav>
       </div>

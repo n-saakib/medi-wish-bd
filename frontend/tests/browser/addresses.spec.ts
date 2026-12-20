@@ -342,7 +342,8 @@ const invalidDrafts = [
   { name: 'line separator in name', field: 'name', value: 'Test\u2028Name' },
   { name: 'paragraph separator in address', field: 'address', value: 'House\u2029Road' },
   { name: 'blank mobile', field: 'mobile', value: '' },
-  { name: 'Bengali mobile digits', field: 'mobile', value: '০১৭১২৩৪৫৬৭৮' },
+  // Ticket 65 (plan 4.6, case 11): Bengali digits are typed Latin, so this ten-digit value shows as `0171234567` and is short.
+  { name: 'Bengali mobile digits, ten of them', field: 'mobile', value: '০১৭১২৩৪৫৬৭', shown: '0171234567' },
   { name: 'nondigit mobile', field: 'mobile', value: '0171234567x' },
 ] as const;
 
@@ -360,7 +361,7 @@ for (const mode of ['Add', 'Edit'] as const) {
         await fill(page, valid);
         const field = ui(page)[invalid.field];
         await field.fill(invalid.value);
-        await expect(field).toHaveValue(invalid.value);
+        await expect(field).toHaveValue('shown' in invalid ? invalid.shown : invalid.value);
         const defaultChecked = await ui(page).makeDefault.isChecked();
         const draft = await Promise.all([ui(page).label, ui(page).name, ui(page).mobile,
           ui(page).address, ui(page).city].map((input) => input.inputValue()));
@@ -414,6 +415,36 @@ for (const mode of ['Add', 'Edit'] as const) {
         expect(storedAddressChanges(api.user.username)).toHaveLength(changes.length + 1);
       });
   }
+}
+
+// Ticket 65 (plan 4.6, case 11): eleven Bengali digits were refused before; the field now shows and saves Latin digits.
+for (const mode of ['Add', 'Edit'] as const) {
+  test(`E2E-12-05 ${mode} accepts a Bengali-digit mobile, shows it Latin and stores it Latin`, t5, async ({ page, request }) => {
+    const api = mode === 'Add' ? await AddressApi.register(request) : await seeded(request, ['Home']);
+    const before = storedAddresses(api.user.username);
+    const changes = storedAddressChanges(api.user.username);
+    await openAddresses(page, api.user);
+    if (mode === 'Add') await ui(page).add.click();
+    else await edit(page, 'Home');
+    const valid = mode === 'Add' ? syntheticAddress() : { ...before[0], city: 'Corrected City' };
+    await fill(page, valid);
+    const mobile = ui(page).mobile;
+    await mobile.fill('');
+    await mobile.pressSequentially('০১৭১২৩৪৫৬৭৮');
+    await expect(mobile).toHaveValue('01712345678');
+    await expect(mobile).not.toHaveAttribute('aria-invalid', 'true');
+    const intents = watchCommandIntents(page);
+    await save(page, mode === 'Add' ? 'POST' : 'PUT');
+    const commands = intents();
+    expect(commands).toHaveLength(1);
+    const body = JSON.parse(commands[0].body!) as AddressCreate;
+    expect(body.mobile).toBe('01712345678');
+    const expected = mode === 'Add'
+      ? { ...valid, mobile: '01712345678', id: body.id, isDefault: true, version: 0 }
+      : { ...valid, mobile: '01712345678', version: 1 };
+    expect(storedAddresses(api.user.username)).toEqual([expected]);
+    expect(storedAddressChanges(api.user.username)).toHaveLength(changes.length + 1);
+  });
 }
 
 test('E2E-12-06 an outdated tab gets STALE_UPDATE; Reload restores current fields and version', t5, async ({ page, context, request }) => {

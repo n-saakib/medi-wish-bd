@@ -47,11 +47,37 @@ class GuestOrderSearchRequestsTest {
     @Test
     void invalidMobilesAreRefused() {
         for (String typed : new String[] {"0171100000", "017110000000", "abc", "01711x00000", "+881711000000", "+01711000000",
-                "0171+1000000", "01711.000000", "(01711)000000", "\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
+                "0171+1000000", "01711.000000", "(01711)000000",
+                // Ticket 65: only 10 or 12 Bengali digits, other scripts and Bengali letters are refused now.
+                "\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6",
+                "\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
+                "\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u0985", "\u017F1711000000",
+                "\u0660\u0661\u0667\u0661\u0661\u0660\u0660\u0660\u0660\u0660\u0660",
                 "+88017110000000", "8801711", ""}) {
             assertThatThrownBy(() -> GuestOrderSearchRequests.mobile(typed)).as(typed)
                     .isInstanceOf(InvalidRequestException.class);
         }
+    }
+
+    /** Ticket 65 U-B8 (inverts the old refusal; Q-D6 = keep): Bengali digits map before the non-ASCII refusal. */
+    @Test
+    void bengaliDigitMobilesNormalizeToTheStoredElevenDigits() {
+        for (String typed : new String[] {"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
+                "+\u09EE\u09EE\u09E6 \u09E7\u09ED\u09E7\u09E7-\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
+                " \u09E6\u09E7\u09ED\u09E7 \u09E7\u09E6\u09E6\u09E6 \u09E6\u09E6\u09E6 "}) {
+            assertThat(GuestOrderSearchRequests.mobile(typed)).as(typed).isEqualTo(MOBILE);
+        }
+        assertThat(parse("{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\"}"))
+                .isEqualTo(new GuestOrderSearchRequests.Search(MOBILE, null, 0));
+    }
+
+    @Test
+    void bengaliDigitTrackingNumbersNormalizeButOtherNonAsciiIsStillRefused() {
+        // MW-7K3Q-92XD with the digits written in Bengali.
+        assertThat(parse("{\"trackingNumber\":\"mw-\u09ED" + "k\u09E9q-\u09EF\u09E8xd\"}"))
+                .isEqualTo(new GuestOrderSearchRequests.Search(null, TRACKING, 0));
+        refused("{\"trackingNumber\":\"MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u017F\"}");
+        refused("{\"trackingNumber\":\"MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u0985\"}");
     }
 
     @Test

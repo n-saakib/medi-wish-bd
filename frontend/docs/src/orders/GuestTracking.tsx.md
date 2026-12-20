@@ -40,3 +40,7 @@ A rejected tracked Order shows only **Cancelled** through `OrderSnapshot`; no re
 The tracked-Order view shows the same [`CancelOrder`](CancelOrder.tsx.md) control (its `action` in the snapshot header, its notices below it): it sends `cancelTrackedOrder` with the guest CSRF token, reloads with `loadTrackedOrder`, and a `401` returns the view to the track form.
 
 Merge with Ticket 38 (2026-12-13): the tracked view wraps the snapshot in `CancelOrder` and passes the `RefundPanel` as `refund`, as the account detail does.
+
+## Ticket 65
+
+The Tracking Number is a typed numeric field (`digitHandlers`) and the lookup sends `latinDigits(trackingNumber)`; the guest password in the same form is never altered, and any other non-ASCII character in the Tracking Number is still refused.

@@ -1,11 +1,13 @@
 'use client';
 
 import { type FormEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { dhakaInputValue, formatDateTime, instantFromDhakaInput } from '../lib/dateTime';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import {
   collectionAmountMinor, collectionNoteProblem, loadStaffOrderDetail, minorMoney, moneyMinor, recordCollection,
@@ -112,7 +114,8 @@ export function PaymentDetails({ order, username, locked, onStart, onOutcome }: 
   const t = useTranslations('collection');
   const o = useTranslations('staffOrders');
   const currency = useTranslations('storefront')('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const locale = useLocale() as Locale;
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
   const { payment } = order;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -139,14 +142,14 @@ export function PaymentDetails({ order, username, locked, onStart, onOutcome }: 
         {active && collected < payable && <><dt>{t('less')}</dt><dd>{taka(minorMoney(payable - collected))}</dd></>}
       </dl>
       {active && <div className="mt-16">
-        <p className="mb-0">{t('entry', { amount: taka(active.amount), collectedAt: formatDateTime(active.collectedAt),
-          actor: actor(active.actor), recordedAt: formatDateTime(active.recordedAt) })}</p>
+        <p className="mb-0">{t('entry', { amount: taka(active.amount), collectedAt: formatDateTime(active.collectedAt, locale),
+          actor: actor(active.actor), recordedAt: formatDateTime(active.recordedAt, locale) })}</p>
         {active.note !== null && <p className="meta mb-0">{t('entryNote', { note: active.note })}</p>}
       </div>}
       {voided.length > 0 && <details className="mt-16">
         <summary>{t('earlierRecords')}</summary>
         <ul className="small mt-16">
-          {voided.map((entry, index) => <li key={index}>{t('voidedEntry', { voidedAt: formatDateTime(entry.voidedAt as string),
+          {voided.map((entry, index) => <li key={index}>{t('voidedEntry', { voidedAt: formatDateTime(entry.voidedAt as string, locale),
             voidedBy: actor(entry.voidedBy), reason: entry.voidReason as string })}</li>)}
         </ul>
       </details>}
@@ -218,6 +221,7 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
   const note = useTranslations('collection.noteInvalid');
   const errors = useTranslations('errors');
   const currency = useTranslations('storefront')('currency');
+  const locale = useLocale() as Locale;
   const { authenticatedFetch } = useSession();
   const id = useId();
   const flight = useRef(false);
@@ -237,10 +241,12 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
   // A kept failure returns focus to the amount once the disabled submit is enabled again.
   useEffect(() => { if (failure && !busy) fields.current.amount?.focus(); }, [failure, busy]);
 
-  const minor = collectionAmountMinor(amount);
+  // The amount is a typed numeric field: Bengali digits stand for the Latin digits they show.
+  const latinAmount = latinDigits(amount);
+  const minor = collectionAmountMinor(latinAmount);
   const payableMinor = moneyMinor(payable);
   const differs = minor !== null && minor !== payableMinor;
-  const taka = (money: bigint) => formatTaka(minorMoney(money), currency);
+  const taka = (money: bigint) => formatTaka(minorMoney(money), currency, locale);
   const hint = differs ? t(minor > payableMinor ? 'hintMore' : 'hintLess',
     { difference: taka(minor > payableMinor ? minor - payableMinor : payableMinor - minor) }) : '';
   const amountError = `${id}-amount-error`;
@@ -256,7 +262,7 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
     if (instant === null) found.time = 'invalid';
     else if (Date.parse(instant) > Date.now() + CLOCK_TOLERANCE_MS) found.time = 'future';
     else if (min !== undefined && at < min) found.time = 'beforePickup';
-    const noteFound = collectionNoteProblem(amount, payable, text);
+    const noteFound = collectionNoteProblem(latinAmount, payable, text);
     if (noteFound) found.note = noteFound;
     setProblems(found);
     setFailure(null);
@@ -271,7 +277,7 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
     try {
       const stripped = javaStrip(text);
       sent = await sendCommand({ authenticatedFetch }, order,
-        { kind: 'record', amount, collectedAt: instant, note: stripped === '' ? null : stripped }, username);
+        { kind: 'record', amount: latinAmount, collectedAt: instant, note: stripped === '' ? null : stripped }, username);
     } finally {
       flight.current = false;
       setBusy(false);
@@ -293,7 +299,7 @@ function RecordDialog({ order, username, returnFocus, onStart, onClose }: Dialog
       <input ref={(element) => { fields.current.amount = element; }} id={`${id}-amount`} className="input" type="text"
         inputMode="decimal" autoComplete="off" value={amount} aria-invalid={problems.amount ? true : undefined}
         aria-describedby={join(problems.amount && amountError, hint && `${id}-hint`)}
-        onChange={(event) => { setAmount(event.target.value); setProblems((value) => ({ ...value, amount: undefined, note: undefined })); }} />
+        {...digitHandlers((next) => { setAmount(next); setProblems((value) => ({ ...value, amount: undefined, note: undefined })); })} />
       {problems.amount && <p id={amountError} role="alert" className="field-error mb-0">{t('amountError')}</p>}
       {hint && <p id={`${id}-hint`} className="hint mb-0">{hint}</p>}
     </div>

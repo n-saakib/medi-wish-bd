@@ -17,3 +17,7 @@ The Product page cart form, under the Sale Unit in [`ProductDetailsView`](../sto
 ## Verification
 
 [`AddToCartForm.test.tsx`](../../tests/AddToCartForm.test.tsx.md) (U-F30–U-F33); browser specs E2E-23-08 and E2E-17-14.
+
+## Ticket 65
+
+The quantity is a typed numeric field (`digitHandlers`): Bengali digits typed show as Latin, and the quantity checks read `latinDigits(text)`.

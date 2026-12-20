@@ -1,7 +1,8 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { formatTaka } from '../lib/catalog';
 import { suggestionCount } from '../lib/productSearch';
@@ -19,6 +20,7 @@ const optionId = (index: number) => `header-search-option-${index}`;
  */
 export function HeaderSearch() {
   const t = useTranslations('search');
+  const locale = useLocale() as Locale;
   const tStore = useTranslations('storefront');
   const router = useRouter();
   const onSearchPage = usePathname() === '/search';
@@ -115,7 +117,7 @@ export function HeaderSearch() {
                 <span>{item.name}</span>
                 <span className="suggest-meta">{item.genericName ? `${item.genericName} · ${item.saleUnit}` : item.saleUnit}</span>
               </span>
-              <span className="price">{formatTaka(item.price.price, tStore('currency'))}</span>
+              <span className="price">{formatTaka(item.price.price, tStore('currency'), locale)}</span>
             </div>
           ))}
           <div role="option" id={optionId(items.length)} aria-selected={items.length === activeRow}

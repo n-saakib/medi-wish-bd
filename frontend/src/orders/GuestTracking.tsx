@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import {
   cancelTrackedOrder, endTrackedOrder, isGuestPasswordInput, loadTrackedOrder, lookupGuestOrder, normalizeTrackingNumber,
   requestTrackedRefund, type LookupOutcome, type TrackedOrderResult,
@@ -64,7 +65,7 @@ function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked:
     if (sending.current) return;
     setRefusal(null);
     const bad: Field[] = [];
-    if (normalizeTrackingNumber(trackingNumber) === null) bad.push('trackingNumber');
+    if (normalizeTrackingNumber(latinDigits(trackingNumber)) === null) bad.push('trackingNumber');
     if (!isGuestPasswordInput(password)) bad.push('password');
     setInvalid(bad);
     if (bad.length > 0) {
@@ -75,7 +76,7 @@ function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked:
     setBusy(true);
     let outcome: LookupOutcome | 'unavailable';
     try {
-      outcome = await lookupGuestOrder(await csrfToken(), { trackingNumber, password });
+      outcome = await lookupGuestOrder(await csrfToken(), { trackingNumber: latinDigits(trackingNumber), password });
     } catch {
       outcome = 'unavailable';
     }
@@ -94,11 +95,15 @@ function TrackForm({ notice = false, onTracked }: { notice?: boolean; onTracked:
     ref: React.RefObject<HTMLInputElement | null>, value: string, setValue: (value: string) => void) {
     const id = `track-${name}`;
     const error = invalid.includes(name);
+    const update = (next: string) => { setValue(next); setInvalid((current) => current.filter((item) => item !== name)); };
+    // Only the Tracking Number accepts Bengali digits; the password is never altered.
+    const handlers = name === 'trackingNumber' ? digitHandlers(update)
+      : { onChange: (event: React.ChangeEvent<HTMLInputElement>) => update(event.target.value) };
     return <div className="field">
       <label htmlFor={id}>{label}</label>
       <input ref={ref} id={id} className="input mono" autoComplete="off" maxLength={20} {...input} value={value}
         aria-invalid={error || undefined} aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(event) => { setValue(event.target.value); setInvalid((current) => current.filter((item) => item !== name)); }} />
+        {...handlers} />
       {error && <p id={`${id}-error`} className="error-text" role="alert">
         {t(name === 'trackingNumber' ? 'trackingNumberInvalid' : 'passwordInvalid')}
       </p>}

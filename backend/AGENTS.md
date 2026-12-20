@@ -12,7 +12,7 @@ This guide applies to `backend/`. Read [`../AGENTS.md`](../AGENTS.md) first for 
 
 - Keep the smallest implementation for accepted behavior. Use layered architecture by feature; each feature owns only the controller, service, persistence and domain code it needs. Shared HTTP concerns belong in `bd.mediwish.web`. Choose names deliberately: use precise domain or responsibility names and avoid vague buckets such as `foundation`. Be careful with over-engineering: add no empty layers, speculative abstractions, dependencies or helpers.
 - Use Java 25, Spring Boot and dependency versions pinned in [`pom.xml`](pom.xml), with the Maven Wrapper. Dependency upgrades require a focused compatibility check.
-- Runtime configuration belongs in `src/main/resources/application.yaml`; backend English messages belong in `messages.properties`.
+- Runtime configuration belongs in `src/main/resources/application.yaml`; backend English messages belong in `messages.properties`. Bangla error messages (the 33 `error.*` keys) belong in `messages_bn.properties`; the default is `app.i18n.default-locale = bn` and `Accept-Language: en` returns English. Notification text stays English.
 - Liquibase owns PostgreSQL 18 schema changes under `src/main/resources/db/changelog/`. Append changesets, preserve applied history and keep Hibernate from creating or updating tables.
 - Preserve the bounded error envelope, request correlation and externalized messages. Authorize every new route explicitly. Health and error responses expose no internals.
 - Keep credentials, OTPs, passwords, personal data, medicine searches and order contents out of logs, URLs, telemetry and ordinary errors. Use synthetic test data.

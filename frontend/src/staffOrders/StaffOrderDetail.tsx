@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -68,6 +69,7 @@ function uncertain(error: unknown): boolean {
 
 function DetailView({ orderId, username }: { orderId: string; username: string }) {
   const t = useTranslations('staffOrders');
+  const locale = useLocale() as Locale;
   const errors = useTranslations('errors');
   const guestPassword = useTranslations('staffGuestPassword');
   const review = useTranslations('manualReview');
@@ -256,7 +258,7 @@ function DetailView({ orderId, username }: { orderId: string; username: string }
             {t(`review.${order.review}`)}</span>}
           {order.orderType === 'GUEST' && <span className="chip">{t('type.GUEST')}</span>}
         </div>
-        <p>{t('meta', { date: formatDateTime(order.placedAt) })}</p>
+        <p>{t('meta', { date: formatDateTime(order.placedAt, locale) })}</p>
       </div>
       {(cancellable || delivering) && <div className="row">
         {order.status === 'PLACED' && !reloading && <button ref={confirmButton} type="button" className="btn btn-primary"
@@ -378,8 +380,9 @@ const contentsTabs: ContentsTab[] = ['current', 'original'];
  */
 function ContentsCard({ order }: { order: Order }) {
   const t = useTranslations('staffOrders');
+  const locale = useLocale() as Locale;
   const currency = useTranslations('storefront')('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
   const id = useId();
   const [tab, setTab] = useState<ContentsTab>('current');
   const tabButtons = useRef<Record<ContentsTab, HTMLButtonElement | null>>({ current: null, original: null });
@@ -447,6 +450,7 @@ function OrderContent({ order, dispatch, payment, messages }: {
   order: Order; dispatch: ReactNode; payment: ReactNode; messages: ReactNode;
 }) {
   const t = useTranslations('staffOrders');
+  const locale = useLocale() as Locale;
   const dispatchCopy = useTranslations('dispatch');
   const { delivery } = order;
   /** A revision's changes as its History line words them: "reduced {name} {from} → {to}" or "removed {name}", by `; `. */
@@ -474,7 +478,7 @@ function OrderContent({ order, dispatch, payment, messages }: {
       <summary className="strong">{t('history')}</summary>
       <ol className="timeline small mt-16">
         {staffOrderTimeline(order).map((line, index) => {
-          const time = formatDateTime(line.entry.at);
+          const time = formatDateTime(line.entry.at, locale);
           const actor = line.entry.actor ?? t('formerStaff');
           const formerUser = dispatchCopy('formerUser');
           // Ticket 38 §4.4: a cancellation by the customer, or by staff with the reason as the note.

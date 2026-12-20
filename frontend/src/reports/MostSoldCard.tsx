@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError } from '../lib/api';
 import { formatDate, formatDateTime } from '../lib/dateTime';
@@ -20,6 +21,7 @@ export function MostSoldCard() {
   const t = useTranslations('staffReports.mostSold');
   const errors = useTranslations('errors');
   const format = useFormatter();
+  const locale = useLocale() as Locale;
   const { authenticatedFetch } = useSession();
   const [ranking, setRanking] = useState<StaffMostSold | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -48,7 +50,7 @@ export function MostSoldCard() {
   // The projection guarantees the three are all set or all null.
   const freshness = ranking?.calculatedAt && ranking.windowStart && ranking.windowEnd
     ? t('freshness', {
-      calculatedAt: formatDateTime(ranking.calculatedAt), from: formatDate(ranking.windowStart), to: formatDate(ranking.windowEnd),
+      calculatedAt: formatDateTime(ranking.calculatedAt, locale), from: formatDate(ranking.windowStart, locale), to: formatDate(ranking.windowEnd, locale),
     })
     : null;
 
@@ -71,7 +73,7 @@ export function MostSoldCard() {
             <th scope="col">{t('columns.saleUnit')}</th><th scope="col" className="num">{t('columns.units')}</th>
           </tr></thead>
           <tbody>{ranking.items.map((item, index) => <tr key={item.productId}>
-            <td>{index + 1}</td><td>{item.name}</td><td>{item.saleUnit}</td><td className="num">{format.number(item.units)}</td>
+            <td>{format.number(index + 1, { useGrouping: false })}</td><td>{item.name}</td><td>{item.saleUnit}</td><td className="num">{format.number(item.units)}</td>
           </tr>)}</tbody>
         </table></div>
         : <p className="card-pad muted">{freshness ? t('empty') : t('neverCalculated')}</p>)

@@ -13,3 +13,5 @@ The customer-message parts of the staff Order page (Ticket 52). Design deviation
 Status is always text in a chip, never colour alone. "Sent" means accepted by the provider, not delivered.
 
 Verified by [`tests/CustomerMessages.test.tsx`](../../tests/CustomerMessages.test.tsx.md) and [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md).
+
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.

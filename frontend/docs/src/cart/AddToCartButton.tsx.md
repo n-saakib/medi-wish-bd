@@ -18,6 +18,8 @@ Also exports `focusOtherStepperButton(button)`, used by every stepper (`AddToCar
 
 **Ticket 24.** The control uses [`useActiveCart`](useCart.ts.md), so signed in it edits the account cart. **Add** is disabled and `aria-busy` while the account cart loads and disabled after a failed read. A refused or failed edit for this Product after the last press (`full`, `closing`, `updateFailed`) shows its reason in `.cart-note` and in the live region, and the card returns to what the server holds; a closing account makes **Add** answer `closing` without a request.
 
+**Ticket 65.** Numbers shown here go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.
+
 ## Verification
 
 [`AddToCartButton.test.tsx`](../../tests/AddToCartButton.test.tsx.md) (U-F24–U-F29, U-F49, the refused-values case); browser specs `cartPages`, `cartA11y`.

@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.UUID;
@@ -153,7 +154,7 @@ class CheckoutControllerTest {
     // U-B21
     @Test
     void theNewRefusalsMapToTheirCodesAndOnlyTheConflictAddsTheTrackingNumber() throws Exception {
-        var messages = ResourceBundle.getBundle("messages");
+        var messages = ResourceBundle.getBundle("messages", Locale.ROOT);
         when(checkout.placeForAccount(eq(owner), any())).thenThrow(new CheckoutChangedException(),
                 new PlacementConflictException("MW-7K3Q-92XD"), new AccountClosingException());
 
@@ -201,7 +202,7 @@ class CheckoutControllerTest {
                 "Q7NB3XKF8MPA"));
         assertThat(json(perform(send(sendBody())), 200, false).toString()).isEqualTo("{\"commandId\":"
                 + "\"0b7d4c1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e\",\"outcome\":\"UNKNOWN\",\"replayed\":true}");
-        var messages = ResourceBundle.getBundle("messages");
+        var messages = ResourceBundle.getBundle("messages", Locale.ROOT);
         envelope(perform(send(sendBody())), 409, "PASSWORD_EMAIL_UNAVAILABLE",
                 messages.getString("error.PASSWORD_EMAIL_UNAVAILABLE"));
         envelope(perform(send(sendBody())), 401, "AUTHENTICATION_FAILED", null);

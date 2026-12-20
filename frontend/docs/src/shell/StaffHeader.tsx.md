@@ -23,3 +23,7 @@ The design's side navigation, order search, avatar and name are omitted until th
 ## Ticket 48
 
 The staff navigation was not built (OQ2): the header stays logo and sign-out, and the staff home lists **Dashboard** first.
+
+## Ticket 65
+
+The [`LanguageSwitch`](LanguageSwitch.tsx.md) sits in a row beside the sign-out button, and shows even before a session is known.

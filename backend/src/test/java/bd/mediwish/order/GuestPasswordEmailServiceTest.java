@@ -40,6 +40,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.Locale;
 
 /**
  * Ticket 32 U1 (plan D7, D8): the order of checks, replay without a send, the outcome mapping, and that the only
@@ -230,5 +231,49 @@ class GuestPasswordEmailServiceTest {
         var source = new ResourceBundleMessageSource();
         source.setBasename("messages");
         return source;
+    }
+
+    // ---- Ticket 65 U-B5: the guest password email stays English, whatever the server's default language ----
+
+    @Test
+    void theGuestPasswordEmailIsTheGoldenEnglishUnderABengaliDefaultLanguage() {
+        Locale saved = Locale.getDefault();
+        try {
+            for (boolean fallback : new boolean[] {false, true}) {
+                Locale.setDefault(Locale.forLanguageTag("bn-BD"));
+                var source = new ResourceBundleMessageSource();
+                source.setBasename("messages");
+                source.setDefaultEncoding("UTF-8");
+                source.setFallbackToSystemLocale(fallback);
+
+                var rendered = new GuestPasswordEmailMessages(source).render("MW-7K3Q-92XD", "Q7NB3XKF8MPA");
+
+                assertThat(rendered.subject()).as("fallback " + fallback).isEqualTo("Your Medi Wish order password");
+                assertThat(rendered.body()).isEqualTo("You asked us to email the password for your Medi Wish order.\n\n"
+                        + "Tracking Number: MW-7K3Q-92XD\nPassword: Q7NB-3XKF-8MPA\n\n"
+                        + "Use them to follow your order. Keep this password safe; we can't send it again.");
+            }
+        } finally {
+            Locale.setDefault(saved);
+        }
+    }
+
+    @Test
+    void theGuestPasswordEmailRendersTheSameUnderEveryDefaultLanguage() {
+        Locale saved = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.US);
+            var english = new GuestPasswordEmailMessages(messageSource()).render(TRACKING, PASSWORD);
+            for (Locale system : new Locale[] {Locale.forLanguageTag("bn-BD"), Locale.forLanguageTag("bn"),
+                    Locale.FRANCE}) {
+                Locale.setDefault(system);
+                var rendered = new GuestPasswordEmailMessages(messageSource()).render(TRACKING, PASSWORD);
+                assertThat(rendered.subject()).as(system.toString()).isEqualTo(english.subject());
+                assertThat(rendered.body()).isEqualTo(english.body());
+                assertThat(rendered.subject() + rendered.body()).doesNotContainPattern("[\\u0980-\\u09FF]");
+            }
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 }

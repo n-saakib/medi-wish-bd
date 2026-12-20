@@ -9,3 +9,7 @@ U-50-F1 and U-50-F2: the planned `src/lib/reports.ts` client with an injected se
 Written test-first on 2026-12-16; passes with the implemented client.
 
 Ticket 51 U-51-F1: `reportExportPath` for presets and Custom; `downloadReportCsv` resolves the blob (BOM kept) and the server file name for `text/csv; charset=UTF-8` with one `GET` and no `Accept`, falls back for a missing, path-like or odd name, refuses a `200` that is JSON, HTML or XLSX as `INVALID_RESPONSE` maps the 400, 401, 403 and 500 examples to the bounded `ApiError` and maps a body that cannot be read (`blob()` rejects) to `REQUEST_FAILED`, once.
+
+## Ticket 65
+
+U-F6 (test-first, 2026-12-20; red until T2): `formatSignedTaka(..., locale)` renders `bn` with Bengali digits and the U+2212 minus; `en` is unchanged.

@@ -1,7 +1,8 @@
 'use client';
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import {
   recordRecoveryCheck, recoveryMethods, recoveryOutcomes, type RecoveryCheck, type RecoveryMethod, type RecoveryOutcome,
@@ -36,6 +37,7 @@ type Props = {
  */
 export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
   const t = useTranslations('accountRecovery');
+  const locale = useLocale() as Locale;
   const { authenticatedFetch } = useSession();
   const element = useRef<HTMLDialogElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
@@ -99,7 +101,7 @@ export function AccountRecoveryDialog({ userId, onClose, returnFocus }: Props) {
           <h3 ref={issuedHeading} className="mb-0" tabIndex={-1}>{t('issuedHeading')}</h3>
           <div><div className="small muted">{t('username')}</div><p className="mb-0"><strong>{result.username}</strong></p></div>
           <div><div className="small muted">{t('code')}</div><div className="secret-value"><code>{result.recoveryCode}</code></div></div>
-          <p className="small muted">{t('issuedText', { time: formatDateTime(result.codeExpiresAt) })}</p>
+          <p className="small muted">{t('issuedText', { time: formatDateTime(result.codeExpiresAt, locale) })}</p>
         </> : <p id="account-recovery-result">{t(result.replayed && result.outcome === 'VERIFIED' ? 'replayed' : 'notVerified')}</p>}
         <div className="profile-actions">
           {/* Without a code, focus lands on Done, so it carries the result text as its description. */}

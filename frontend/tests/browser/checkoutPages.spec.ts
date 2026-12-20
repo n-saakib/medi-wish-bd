@@ -511,13 +511,24 @@ test.describe('E2E-25-06 recipient validation', () => {
         expect(calls.bindings(), 'not even a binding call').toEqual([]);
       });
 
-      await test.step('a mobile of 11 Bengali digits is invalid', async () => {
+      // Ticket 65 (plan 4.6, case 10): Bengali digits are typed Latin, so a ten-digit value is the short, invalid one.
+      await test.step('a mobile of 10 Bengali digits shows Latin and is invalid', async () => {
         await fillRecipient(ui, valid);
         await ui.mobile.fill('');
-        await ui.mobile.pressSequentially('০১৭১২৩৪৫৬৭৮');
+        await ui.mobile.pressSequentially('০১৭১২৩৪৫৬৭');
+        await expect(ui.mobile).toHaveValue('0171234567');
         await ui.placeOrder.click();
         await expectFieldError(ui.mobile, checkoutCopy.fieldInvalid);
         await expect(ui.mobile).toBeFocused();
+        expect(calls.placements()).toEqual([]);
+      });
+
+      await test.step('a mobile of 11 Bengali digits shows Latin and has no field error', async () => {
+        await fillRecipient(ui, valid);
+        await ui.mobile.fill('');
+        await ui.mobile.pressSequentially('০১৭১২৩৪৫৬৭৮');
+        await expect(ui.mobile).toHaveValue('01712345678');
+        await expect(ui.mobile).not.toHaveAttribute('aria-invalid', 'true');
         expect(calls.placements()).toEqual([]);
       });
 
@@ -526,8 +537,14 @@ test.describe('E2E-25-06 recipient validation', () => {
           recipientName: 'রহিম উদ্দিন <b>x</b>', mobile: valid.mobile, addressLine: 'বাড়ি ১২, <b>x</b> রোড', city: 'ঢাকা <b>x</b>',
         };
         await fillRecipient(ui, typed);
+        // Ticket 65 (plan 4.6, case 10): the mobile is typed in Bengali digits and is placed, and stored, Latin.
+        await ui.mobile.fill('');
+        await ui.mobile.pressSequentially('০১৭১২৩৪৫৬৭৮');
+        await expect(ui.mobile).toHaveValue('01712345678');
+        typed.mobile = '01712345678';
         const response = await placeOrder(page, ui);
         await expectPlacementResponse(response, { status: 201, guest: true });
+        expect(placementBodyOf(response.request())).toMatchObject({ address: { mobile: '01712345678' } });
         const [order] = storedOrders({ placementIds: [placementBodyOf(response.request())!.placementId] });
         expect(order).toMatchObject(typed);
         await expect(ui.placedHeading).toBeVisible();

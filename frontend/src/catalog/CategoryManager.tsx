@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -11,6 +11,7 @@ import { usePagerFocus } from '../shell/usePagerFocus';
 
 export function CategoryManager() {
   const t = useTranslations('categories');
+  const format = useFormatter();
   const errors = useTranslations('errors');
   const session = useSession();
   useSessionRedirect('staff');
@@ -139,7 +140,7 @@ export function CategoryManager() {
         <th>{t('status')}</th><th><span className="sr-only">{t('edit')}</span></th></tr></thead>
         <tbody>{result.items.map((category) => <tr key={category.id}>
           <td>{category.name}</td>
-          <td>{category.productCount}</td>
+          <td>{format.number(category.productCount, { useGrouping: false })}</td>
           <td><span className={category.active ? 'chip chip-success' : 'chip'}>{t(category.active ? 'active' : 'inactive')}</span></td>
           <td><button className="btn btn-secondary" type="button" disabled={pending}
             aria-label={t('editNamed', { name: category.name })} onClick={() => open(category)}>{t('edit')}</button></td>

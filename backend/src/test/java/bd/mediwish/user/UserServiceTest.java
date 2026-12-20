@@ -170,12 +170,25 @@ class UserServiceTest {
     }
 
     @Test
-    void rejectsMobilesThatAreNotExactlyElevenAsciiDigits() {
-        for (String mobile : new String[]{"1".repeat(10), "1".repeat(12), "+8801700000000", "01700 000000", "০১৭০০০০০০০০"}) {
+    void rejectsMobilesThatAreNotExactlyElevenDigits() {
+        // Ticket 65: Bengali digits count as digits, so the 11-digit Bengali value moved to the acceptance case below;
+        // a 10- or 12-digit Bengali value, another script and a Bengali letter are still refused.
+        for (String mobile : new String[]{"1".repeat(10), "1".repeat(12), "+8801700000000", "01700 000000",
+                "০১৭০০০০০০০", "০১৭০০০০০০০০০", "০১৭০০০০০০০অ", "ſ1700000000", "٠١٧٠٠٠٠٠٠٠٠"}) {
             assertThatThrownBy(() -> service.register("alice_1", mobile, null, "a-very-long-password"))
                     .isInstanceOf(UserService.InvalidRegistrationException.class);
         }
         verifyNoInteractions(users, passwords);
+    }
+
+    /** Ticket 65 U-B8: an 11-digit Bengali mobile registers and is stored in Latin digits. */
+    @Test
+    void storesAnElevenDigitBengaliMobileInLatinDigits() {
+        stubSuccessfulRegistration();
+
+        assertThat(service.register("alice_1", "০১৭০০০০০০০০", null, "a-very-long-password").mobile())
+                .isEqualTo("01700000000");
+        verify(users).existsByMobile("01700000000");
     }
 
     @Test

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { createCatalogClient, moneyCents, newId, type CatalogSession } from '../lib/catalog';
 import { createDiscountClient, dhakaToday, type Discount, type DiscountDraft, type DiscountKind, type DiscountTargetType } from '../lib/discounts';
 import { Alert } from '../shell/Alert';
@@ -99,14 +100,16 @@ export function DiscountDialog({ open, editing, authenticatedFetch, onClose, onR
     setTargetType(next); setTargetId(''); setOptions([]); setLoading(true); setPickerError(null); setFieldErrors({});
   }
   function updateSearch(next: string) { setSearch(next); setTargetId(''); setOptions([]); setLoading(true); setPickerError(null); }
+  /** The value is a typed numeric field: Bengali digits stand for the Latin digits they show. */
+  const latinValue = latinDigits(value);
   function clear(field: Field) { setFieldErrors((before) => ({ ...before, [field]: undefined })); }
   function validate(): boolean {
     const found: Partial<Record<Field, string>> = {};
     if (!targetId) found.target = t('targetRequired');
-    if (!value) found.value = t('valueRequired');
-    else if (kind === 'PERCENTAGE' && !/^[1-9][0-9]?$/.test(value)) found.value = t('percentFormat');
+    if (!latinValue) found.value = t('valueRequired');
+    else if (kind === 'PERCENTAGE' && !/^[1-9][0-9]?$/.test(latinValue)) found.value = t('percentFormat');
     else if (kind === 'FLAT') {
-      const amount = moneyCents(value);
+      const amount = moneyCents(latinValue);
       if (amount === 'format' || amount === 'range') found.value = catalog(amount === 'format' ? 'moneyFormat' : 'moneyRange');
     }
     if (!starts) found.starts = t('startsRequired');
@@ -121,10 +124,10 @@ export function DiscountDialog({ open, editing, authenticatedFetch, onClose, onR
     pendingRef.current = true; setPending(true); setFailure(null); setStale(false);
     try {
       const client = createDiscountClient({ authenticatedFetch });
-      if (item) await client.updateDiscount(item.id, { kind, value, startsOn: starts, endsOn: ends || null, version: item.version });
+      if (item) await client.updateDiscount(item.id, { kind, value: latinValue, startsOn: starts, endsOn: ends || null, version: item.version });
       else {
         createId.current ??= newId();
-        attempted.current ??= { id: createId.current, targetType, targetId, kind, value, startsOn: starts, endsOn: ends || null };
+        attempted.current ??= { id: createId.current, targetType, targetId, kind, value: latinValue, startsOn: starts, endsOn: ends || null };
         await client.createDiscount(attempted.current);
       }
       onClose(true);
@@ -181,7 +184,7 @@ export function DiscountDialog({ open, editing, authenticatedFetch, onClose, onR
         <option value="PERCENTAGE">{t('percentage')}</option><option value="FLAT">{t('flatInput')}</option></select></div>
       <div className="field"><label htmlFor="discount-value">{t('value')}</label><input id="discount-value" className="input" inputMode="decimal" disabled={locked}
         value={value} maxLength={16} aria-invalid={!!fieldErrors.value} aria-describedby={described('value')}
-        onChange={(event) => { setValue(event.target.value); clear('value'); }} />{error('value')}</div>
+        {...digitHandlers((next) => { setValue(next); clear('value'); })} />{error('value')}</div>
       <div className="catalog-form-grid">
         <div className="field"><label htmlFor="discount-starts">{t('starts')}</label><input id="discount-starts" className="input" type="date" min={today}
           disabled={locked || started} value={starts} aria-invalid={!!fieldErrors.starts} aria-describedby={described('starts')}

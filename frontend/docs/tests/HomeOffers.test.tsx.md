@@ -10,3 +10,7 @@ Ticket 18 units for the homepage Offers section. The storefront client is mocked
 - FU-13: a card without an image renders the shared placeholder and one name link.
 
 The shared client spy is reset in a block-bodied `beforeEach`. An expression-bodied `beforeEach(() => spy.mockReset())` returns the spy, which Vitest registers as teardown and calls after the test, so FU-11's rejecting spy would fail the test outside the code under test.
+
+## Ticket 65
+
+The `next-intl/server` mock gains `getLocale` (`en`) and `getFormatter` (a plain number formatter), since the server components now ask for the locale and a number formatter. Test-first, 2026-12-20; no assertion changed.

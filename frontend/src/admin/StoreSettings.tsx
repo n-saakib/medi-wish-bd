@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -21,6 +22,7 @@ import { Alert } from '../shell/Alert';
  */
 export function StoreSettings() {
   const t = useTranslations('storeSettings');
+  const locale = useLocale() as Locale;
   const tErrors = useTranslations('errors');
   const tStaff = useTranslations('staffOrders');
   const session = useSession();
@@ -165,7 +167,7 @@ export function StoreSettings() {
               <tbody>
                 {cutoffSetting.changes.map((change) => (
                   <tr key={`${change.at}-${change.newCutoff}`}>
-                    <td>{formatDateTime(change.at)}</td>
+                    <td>{formatDateTime(change.at, locale)}</td>
                     <td>{t(`cutoff.option.${change.oldCutoff}`)}</td>
                     <td>{t(`cutoff.option.${change.newCutoff}`)}</td>
                     <td>{change.actor ?? tStaff('formerStaff')}</td>

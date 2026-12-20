@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { loadRecoveryOverview, type RecoveryOverview } from '../lib/accountRecovery';
 import { ApiError } from '../lib/api';
@@ -15,6 +16,7 @@ import { AccountRecoveryDialog } from './AccountRecoveryDialog';
  */
 export function AccountRecoveryCard({ userId }: { userId: string }) {
   const t = useTranslations('accountRecovery');
+  const locale = useLocale() as Locale;
   const session = useSession();
   const staffSession = session.profile !== null && session.staff === true && !session.signingOut;
   const { authenticatedFetch } = session;
@@ -56,7 +58,7 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
   return <section className="card" aria-labelledby="account-recovery-heading">
     <div className="card-head row-between">
       <h2 ref={heading} id="account-recovery-heading" tabIndex={-1}>{t('heading')}</h2>
-      {data?.eligibility === 'ELIGIBLE' && data.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt) })}</span>}
+      {data?.eligibility === 'ELIGIBLE' && data.pendingCodeExpiresAt && <span className="chip chip-warn">{t('pendingCode', { time: formatDateTime(data.pendingCodeExpiresAt, locale) })}</span>}
     </div>
     <div className="card-body stack">
       {loaded?.failure ? <Alert tone="danger">{t('loadError')}{' '}
@@ -69,9 +71,9 @@ export function AccountRecoveryCard({ userId }: { userId: string }) {
               <summary>{t('history')}</summary>
               <ol className="timeline small">{data.checks.map((check) => <li key={check.checkId} className={check.outcome === 'VERIFIED' ? undefined : 'is-muted'}>
                 <strong>{t(`outcomes.${check.outcome}`)}</strong>
-                <time dateTime={check.recordedAt}>{t('historyDetails', { time: formatDateTime(check.recordedAt),
+                <time dateTime={check.recordedAt}>{t('historyDetails', { time: formatDateTime(check.recordedAt, locale),
                   actor: check.actorUsername ?? t('deletedActor'), method: t(`methods.${check.method}`) })}</time>
-                {check.completedAt && <span className="muted">{t('codeUsed', { time: formatDateTime(check.completedAt) })}</span>}
+                {check.completedAt && <span className="muted">{t('codeUsed', { time: formatDateTime(check.completedAt, locale) })}</span>}
               </li>)}</ol>
             </details>}
           {data.eligibility === 'ELIGIBLE' && <div>

@@ -1,0 +1,489 @@
+{
+  "description": "Ticket 65 catalog parity fixture (synthetic, committed). numericArguments: the key/argument pairs whose value reaches the message as a JS number or an integer string, so bn.json must write {x, number} (or # inside a plural) for them and {x} for every other argument. formatExampleKeys: keys whose bn value may keep ASCII digits because they show a Latin format example. identicalInBothCatalogsKeys: keys whose bn value may equal the English value or hold no Bengali script. keysAddedByT2: allowlisted keys that en.json only gains when T2 adds the language namespace.",
+  "numericArguments": [
+    {
+      "key": "storefront.pageOf",
+      "argument": "page",
+      "valueType": "number"
+    },
+    {
+      "key": "storefront.pageOf",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "storefront.productCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "storefront.percentOff",
+      "argument": "value",
+      "valueType": "integerString"
+    },
+    {
+      "key": "storefront.imageN",
+      "argument": "n",
+      "valueType": "number"
+    },
+    {
+      "key": "storefront.categoryDescription",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "closure.openWork",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "closure.deletion",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "closure.requested",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.age.minutes",
+      "argument": "minutes",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.age.hours",
+      "argument": "hours",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.age.daysHours",
+      "argument": "days",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.age.daysHours",
+      "argument": "hours",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.waiting.unit.day",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.waiting.unit.hour",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.load.summary",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.load.truncated",
+      "argument": "shown",
+      "valueType": "number"
+    },
+    {
+      "key": "staffDashboard.load.truncated",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "staffGuestOrders.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "staffGuestOrders.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "staffGuestOrders.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "catalog.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "catalog.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "catalog.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "categories.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "categories.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "categories.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "adminUsers.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "adminUsers.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "adminUsers.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "discounts.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "discounts.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "discounts.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "delivery.showing",
+      "argument": "start",
+      "valueType": "number"
+    },
+    {
+      "key": "delivery.showing",
+      "argument": "end",
+      "valueType": "number"
+    },
+    {
+      "key": "delivery.showing",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "catalog.exportScope",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "catalog.lastEdited",
+      "argument": "version",
+      "valueType": "number"
+    },
+    {
+      "key": "catalog.discountChipPercentage",
+      "argument": "value",
+      "valueType": "integerString"
+    },
+    {
+      "key": "catalogImport.unchanged",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.derivedNotice",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.moderatorNotice",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.importRows",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.truncated",
+      "argument": "shown",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.truncated",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.success",
+      "argument": "created",
+      "valueType": "number"
+    },
+    {
+      "key": "catalogImport.success",
+      "argument": "updated",
+      "valueType": "number"
+    },
+    {
+      "key": "productImages.openImage",
+      "argument": "n",
+      "valueType": "number"
+    },
+    {
+      "key": "productImages.dialogTitle",
+      "argument": "n",
+      "valueType": "number"
+    },
+    {
+      "key": "productImages.fallbackAlt",
+      "argument": "n",
+      "valueType": "number"
+    },
+    {
+      "key": "discounts.categoryCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.count",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.count",
+      "argument": "limit",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.full",
+      "argument": "limit",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.changeNotice",
+      "argument": "perWeek",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.changeNotice",
+      "argument": "perMonth",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.changeNotice",
+      "argument": "remainingThisWeek",
+      "valueType": "number"
+    },
+    {
+      "key": "addresses.changeNotice",
+      "argument": "remainingThisMonth",
+      "valueType": "number"
+    },
+    {
+      "key": "search.resultCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "search.pageOf",
+      "argument": "page",
+      "valueType": "number"
+    },
+    {
+      "key": "search.pageOf",
+      "argument": "total",
+      "valueType": "number"
+    },
+    {
+      "key": "cart.headerCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "checkout.itemsCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "orders.pageStatus",
+      "argument": "page",
+      "valueType": "number"
+    },
+    {
+      "key": "orders.pageStatus",
+      "argument": "pages",
+      "valueType": "number"
+    },
+    {
+      "key": "orders.lineMeta",
+      "argument": "quantity",
+      "valueType": "number"
+    },
+    {
+      "key": "orders.lines.reduced",
+      "argument": "original",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.lineMeta",
+      "argument": "quantity",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.historyEntry.revision",
+      "argument": "revision",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.cancelOrder.counter",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.revise.noteCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.revise.save",
+      "argument": "revision",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.cancellationRequest.noteCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.contents.current",
+      "argument": "revision",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.contents.change",
+      "argument": "from",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.contents.change",
+      "argument": "to",
+      "valueType": "number"
+    },
+    {
+      "key": "staffOrders.refund.earlier",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "customerMessages.attempts",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "customerMessages.alertMany",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "manualReview.approveContents",
+      "argument": "revision",
+      "valueType": "number"
+    },
+    {
+      "key": "manualReview.reasonCount",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "manualReview.reasonCount",
+      "argument": "max",
+      "valueType": "number"
+    },
+    {
+      "key": "delivery.products",
+      "argument": "count",
+      "valueType": "number"
+    },
+    {
+      "key": "delivery.line",
+      "argument": "quantity",
+      "valueType": "number"
+    }
+  ],
+  "formatExampleKeys": [
+    "catalog.moneyFormat",
+    "tracking.trackingNumberInvalid",
+    "staffOrders.refund.amountInvalid",
+    "collection.amountError",
+    "staffGuestOrders.mobilePlaceholder"
+  ],
+  "identicalInBothCatalogsKeys": [
+    "metadata.title",
+    "header.brand",
+    "home.title",
+    "storefront.currency",
+    "catalog.currency",
+    "discounts.currency",
+    "recoverAccess.codePlaceholder",
+    "staffGuestOrders.mobilePlaceholder",
+    "staffGuestOrders.trackingPlaceholder",
+    "tracking.trackingNumberPlaceholder",
+    "catalog.noDiscount",
+    "catalogImport.noProduct",
+    "catalog.exportCsv",
+    "customerMessages.channels.SMS",
+    "catalogImport.problemInColumn",
+    "accountRecovery.historyDetails",
+    "orders.placedLine",
+    "orders.lineMeta",
+    "orders.deliveryContact",
+    "orders.deliveryAddress",
+    "staffOrders.lineMeta",
+    "staffOrders.historyEntry.changeSeparator",
+    "staffOrders.contents.change",
+    "staffOrders.cancelOrder.counter",
+    "staffOrders.revise.noteCount",
+    "staffOrders.cancellationRequest.noteCount",
+    "manualReview.reasonCount",
+    "delivery.address",
+    "delivery.line",
+    "cart.unitPrice",
+    "search.resultsFor",
+    "language.switchToEnglish",
+    "language.switchToBangla",
+    "catalog.discountChipPercentage",
+    "catalog.discountChipFlat",
+    "staffOrders.refund.earlierItem"
+  ],
+  "keysAddedByT2": [
+    "language.switchToEnglish",
+    "language.switchToBangla"
+  ]
+}

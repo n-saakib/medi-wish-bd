@@ -17,3 +17,7 @@ A server failure shows bounded error-code copy in a focused alert; `INVALID_REQU
 ## Design and verification
 
 The fixed `+880` prefix, consent line and OTP step remain omitted from the accepted slice. The password hint and bounds match the API's 6–30 character contract. [`tests/RegistrationForm.test.ts`](../../tests/RegistrationForm.test.ts.md) checks POST defaults, fields, client field errors and focus, password clearing, request bodies, automatic sign-in and bounded, focused alerts. Ticket 11 API tests cover stricter identifiers and compatibility with existing accounts.
+
+## Ticket 65
+
+The mobile field is a typed numeric field: it uses `digitHandlers` from [`digits.ts`](../lib/digits.ts.md), so Bengali digits typed on a Bangla keyboard show and send as Latin digits; validation and the request read `latinDigits(mobile)`. The password, username and email are never altered.

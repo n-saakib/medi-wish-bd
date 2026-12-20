@@ -11,3 +11,5 @@ Verification: [`StorefrontComponents.test.tsx`](../../tests/StorefrontComponents
 ## Ticket 49 rank
 
 `ProductCard({ product, rank? })` takes an optional `rank`. With it the card shows a `.rank` badge, `<span className="rank"><span className="sr-only">Rank </span>#n</span>` (`storefront.rankLabel`), so a screen reader hears "Rank #n"; without it the card is unchanged. [`HomeMostSold`](HomeMostSold.tsx.md) is the only caller that passes it. Covered by [`StorefrontComponents.test.tsx`](../../tests/StorefrontComponents.test.tsx.md) (E2E-49-04).
+
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged. Displayed numbers also go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.

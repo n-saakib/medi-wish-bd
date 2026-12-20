@@ -525,6 +525,9 @@ test.describe('Products', () => {
         ['125.5', '130', '125.50', '130.00'],
         ['7', null, '7.00', null],
         ['1000.00', '1000.00', '1000.00', '1000.00'],
+        // Ticket 65 (plan 4.6, case 9): Bengali digits are normalised by Money.parse; the stored value is Latin.
+        ['১০০', null, '100.00', null],
+        ['5', '১০০', '5.00', '100.00'],
       ];
       for (const [sellingPrice, mrp, shownPrice, shownMrp] of accepted) {
         product = await priceProduct(admin, product, sellingPrice, mrp);
@@ -533,7 +536,7 @@ test.describe('Products', () => {
       }
 
       const refused: unknown[] = ['0', '0.00', '-1', '-1.00', '1.005', '1e3', '1,000', ' 1.00', '1.00 ', '10000000',
-        '10000000.00', '+1', '', '.50', '1.', '১০০', 'NaN', 11.5, 1, true, ['1.00'], { amount: '1.00' }];
+        '10000000.00', '+1', '', '.50', '1.', 'NaN', 11.5, 1, true, ['1.00'], { amount: '1.00' }];
       for (const sellingPrice of refused) {
         const response = await admin.put(`/api/staff/products/${product.id}/pricing`,
           { sellingPrice, mrp: null, version: product.version });

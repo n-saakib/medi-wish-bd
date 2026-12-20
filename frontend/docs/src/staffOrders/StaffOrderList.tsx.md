@@ -20,6 +20,8 @@ No per-row "Open" button and no separate Placed column: the Tracking Number is t
 
 The pill tabs are Placed, Review, Confirmed, Ready, Failed delivery, Cash to record, **Refunds**, Failed messages and All. Refunds reads `?refund=PENDING`, shows the caption "Orders with a refund request to review, longest-waiting request first" and, when empty, "No refund requests are waiting for a decision." (worded for Ticket 35 in the style of Cash to record; the wording lives in `staffOrders.caption.REFUNDS` and `staffOrders.empty.REFUNDS`).
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/StaffOrderList.test.tsx`](../../tests/StaffOrderList.test.tsx.md) (U-F2); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).

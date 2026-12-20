@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import {
@@ -111,6 +112,7 @@ export function FollowUpAlert({ messages, orderId, mobile, summary, onNotFound }
 /** One message as a line: `event · channel · status · reason · tries · time`, then who followed it up. */
 function MessageRow({ item }: { item: CustomerMessage }) {
   const t = useTranslations('customerMessages');
+  const locale = useLocale() as Locale;
   const chip = item.status === 'FAILED' ? 'chip chip-danger' : item.status === 'UNCERTAIN' ? 'chip chip-warn'
     : item.status === 'SENT' ? 'chip chip-success' : 'chip';
   const parts = [
@@ -119,12 +121,12 @@ function MessageRow({ item }: { item: CustomerMessage }) {
     <span key="status" className={chip}>{t(`status.${item.status}`)}</span>,
     ...(item.reason === null ? [] : [<Fragment key="reason">{t(`reasons.${item.reason}`)}</Fragment>]),
     ...(item.attempts > 0 ? [<Fragment key="attempts">{t('attempts', { count: item.attempts })}</Fragment>] : []),
-    <time key="time" dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time>,
+    <time key="time" dateTime={item.updatedAt}>{formatDateTime(item.updatedAt, locale)}</time>,
   ];
   return <li>
     <div className="small">{parts.map((part, index) => <Fragment key={index}>{index > 0 && ' · '}{part}</Fragment>)}</div>
     {item.followedUp && <p className="small muted">{t('followedUp', {
-      by: item.followedUp.by ?? t('formerStaff'), time: formatDateTime(item.followedUp.at),
+      by: item.followedUp.by ?? t('formerStaff'), time: formatDateTime(item.followedUp.at, locale),
     })}</p>}
   </li>;
 }

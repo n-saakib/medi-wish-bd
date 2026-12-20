@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, useId, useState } from 'react';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { Icon } from '../shell/Icon';
 import { failureSerial } from './accountCartStore';
 import { focusOtherStepperButton } from './AddToCartButton';
@@ -44,8 +45,8 @@ export function AddToCartForm({ productId, name, saleUnit, price }: Props) {
   const [submissions, setSubmissions] = useState(0);
   // Failures recorded before the last submission belong to another control or visit.
   const [submittedAt, setSubmittedAt] = useState(failureSerial);
-  const quantity = quantityOf(text);
-  const stepperValue = stepperValueOf(text);
+  const quantity = quantityOf(latinDigits(text));
+  const stepperValue = stepperValueOf(latinDigits(text));
 
   const step = (change: number, button: HTMLButtonElement) => {
     const next = Math.min(maxLineQuantity, Math.max(1, stepperValue + change));
@@ -82,7 +83,7 @@ export function AddToCartForm({ productId, name, saleUnit, price }: Props) {
           </button>
           <input id={id} type="text" inputMode="numeric" autoComplete="off" maxLength={3} value={text}
             aria-invalid={invalid || undefined} aria-describedby={invalid ? messageId : undefined}
-            onChange={(event) => setText(event.target.value)} />
+            {...digitHandlers(setText)} />
           <button type="button" aria-label={t('increase', { name })} disabled={stepperValue >= maxLineQuantity}
             onClick={(event) => step(1, event.currentTarget)}>
             <Icon name="plus" />

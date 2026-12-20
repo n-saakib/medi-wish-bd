@@ -4,6 +4,7 @@ import {
   awayFromDhakaMidnight, copy, dhakaDate, expectError, expectProfile, profilePath, ProfileApi, profileWritableTables,
   registerByApi, setAccountState, signInByApi, storedProfile, syntheticDigits, syntheticMobile,
 } from './profileSupport';
+import { bengaliOf, freshMobile } from './bengaliDigitsSupport';
 import { syntheticCustomer, type Customer } from './support';
 import { apiUrl, checkedTarget, frontendUrl, grantRole, psql, sessionStates, tableFingerprints } from './testApi';
 
@@ -498,7 +499,7 @@ test.describe('Ticket 11 profile API', () => {
     const user = await ProfileApi.register(request, customer);
 
     for (const mobile of ['', '   ', syntheticDigits(10), syntheticDigits(12), `+88${syntheticDigits(11)}`,
-      `${syntheticDigits(10)}x`, '0171-2345678', '0171 2345678', '০১৭১২৩৪৫৬৭৮', '０１７１２３４５６７８']) {
+      `${syntheticDigits(10)}x`, '0171-2345678', '0171 2345678', bengaliOf(syntheticDigits(10)), bengaliOf(syntheticDigits(12)), '０１７１２３４５６７８']) {
       await expectError(await user.put(edit(user, 0, { mobile })), 400, 'INVALID_REQUEST');
     }
     expect(storedProfile(customer.username)).toMatchObject({ mobile: customer.mobile, profileVersion: 0 });
@@ -510,6 +511,12 @@ test.describe('Ticket 11 profile API', () => {
     const trimmed = syntheticMobile();
     expect((await expectProfile(await user.put(edit(user, 0, { mobile: `\t ${trimmed}  ` })), 200)).mobile).toBe(trimmed);
     expect(storedProfile(customer.username)).toMatchObject({ mobile: trimmed, profileVersion: 1 });
+
+    // Ticket 65 (plan 4.6, case 7): eleven Bengali digits are a valid mobile once normalised; the stored and returned
+    // value is Latin. The fullwidth form in the refused list above stays refused.
+    const changed = freshMobile();
+    expect((await expectProfile(await user.put(edit(user, 1, { mobile: bengaliOf(changed) })), 200)).mobile).toBe(changed);
+    expect(storedProfile(customer.username)).toMatchObject({ mobile: changed, profileVersion: 2 });
   });
 
   test('E2E-11-20 a mobile that belongs to another User is refused as DUPLICATE_USER', t4, async ({ request }) => {
@@ -822,7 +829,6 @@ test.describe('Ticket 11 profile API', () => {
       { mobile: `+88${syntheticDigits(11)}` },
       { mobile: `${syntheticDigits(10)}x` },
       { mobile: '0171-2345678' },
-      { mobile: '০১৭১২৩৪৫৬৭৮' },
       { email: emailOfLength(255) },
       { email: `${hex()}${'l'.repeat(57)}@example.test` },
       { email: `a..${hex()}@example.test` },
@@ -831,6 +837,7 @@ test.describe('Ticket 11 profile API', () => {
       { email: `u${hex()}@localhost` },
     ];
     expect(refused[0].username).toHaveLength(21);
+    refused.push({ mobile: bengaliOf(syntheticDigits(12)) });
     for (const fields of refused) {
       const customer = { ...syntheticCustomer(), ...fields };
       await expectError(await postRegistration(request, customer), 400, 'INVALID_REQUEST');
@@ -839,6 +846,14 @@ test.describe('Ticket 11 profile API', () => {
         await expectError(await signInByApi(request, identifier, customer.password), 401, 'AUTHENTICATION_FAILED');
       }
     }
+
+    // Ticket 65 (plan 4.6, case 8): eleven Bengali digits are a valid mobile once normalised. Registration succeeds,
+    // the stored mobile is Latin and the account signs in (by its username and by the Latin mobile).
+    const latinMobile = freshMobile();
+    const bengali = await registerByApi(request, { ...syntheticCustomer(), mobile: bengaliOf(latinMobile) });
+    expect(storedProfile(bengali.username).mobile).toBe(latinMobile);
+    expect((await signInByApi(request, bengali.username, bengali.password)).status()).toBe(200);
+    expect((await signInByApi(request, latinMobile, bengali.password)).status()).toBe(200);
   });
 
   test("E2E-11-51 no identifier can take another kind's value: usernames, mobiles and emails never collide", t4, async ({ request }) => {

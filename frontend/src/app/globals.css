@@ -33,6 +33,12 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font-family: var(--font); font-size: 16px; line-height: 1.5; color: var(--ink); background: var(--bg); }
+/* Bangla pages (Ticket 65): the Latin stack stays first and unchanged; Bengali glyphs fall to the first Bengali-capable system
+   font (no web font is downloaded), and the taller line heights keep conjuncts and vowel signs from being clipped. */
+:root:lang(bn) { --font: 'Inter', 'Hind Siliguri', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Bengali', 'Nirmala UI', 'Shonar Bangla', 'Vrinda', 'Kalpurush', 'Siyam Rupali', 'Bangla Sangam MN', sans-serif; }
+:root:lang(bn) body { line-height: 1.6; }
+:lang(bn) h1, :lang(bn) h2, :lang(bn) h3 { line-height: 1.4; }
+:lang(bn) .chip { line-height: 1.6; }
 svg { display: block; max-width: 100%; }
 a { color: var(--brand-600); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -209,6 +215,8 @@ p { margin: 0 0 .75rem; }
 .delivery-top .logo { color: #fff; font-size: 1.05rem; }
 .delivery-top .logo-mark { background: rgba(255,255,255,.15); width: 32px; height: 32px; }
 .delivery-top .icon-btn { color: #fff; }
+.delivery-top .btn-ghost { color: #fff; }
+.delivery-top .btn-ghost:hover { background: rgba(255,255,255,.15); }
 .delivery-wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
 .delivery-card .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .delivery-card .addr { display: flex; gap: 8px; align-items: flex-start; font-size: 1rem; font-weight: 500; }

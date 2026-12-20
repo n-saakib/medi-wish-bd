@@ -11,6 +11,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.ResourceBundle;
 
 import static bd.mediwish.catalog.ControlledNotificationProviders.THROW;
@@ -33,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class OperationalAlertIT {
     private static final String OVERDUE = "NOTIFICATIONS_OVERDUE";
     private static final String SERVER_ERRORS = "HTTP_SERVER_ERRORS";
-    private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages");
+    private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages", Locale.ROOT);
 
     @BeforeEach
     void resetProviders() { ControlledNotificationProviders.reset(); }

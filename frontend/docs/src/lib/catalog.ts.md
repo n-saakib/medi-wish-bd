@@ -11,3 +11,7 @@ The staff catalog HTTP boundary. It projects bounded Category, Product summary, 
 ## Ticket 16
 
 Ticket 16 adds effectivePrice and appliedDiscount to Product projections and rejects inconsistent null-price or malformed discount data. Derived DISCOUNT_STARTED/DISCOUNT_ENDED history requires its typed discount snapshot; stored events require discount:null. moneyCents is shared by the Product pricing and Discount input validation; client display does not recalculate discounted prices.
+
+## Ticket 65
+
+`formatTaka(amount, symbol, locale = 'en')`: `en` and an omitted locale keep the Latin thousands grouping (`৳1,040.00`); `bn` formats the decimal string exactly with `Intl.NumberFormat('bn-BD')` in Bengali digits and lakh grouping (`৳১,০৪,০০০.০০`), with no float and no custom grouping. Every `src/` call passes the locale; `tests/localeCallSites.test.ts` fails a call that omits it.

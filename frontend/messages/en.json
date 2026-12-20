@@ -1606,5 +1606,9 @@
       "colAdmin": "Admin",
       "noChanges": "No changes yet."
     }
+  },
+  "language": {
+    "switchToEnglish": "English",
+    "switchToBangla": "বাংলা"
   }
 }

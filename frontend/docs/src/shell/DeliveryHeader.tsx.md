@@ -9,3 +9,7 @@ Header of the `(delivery)` route group (Ticket 40 §8): `header.delivery-top` wi
 ## Verification
 
 Covered by the `/delivery` browser specs ([ticket-40-e2e.md](../../ticket-40-e2e.md)); `npx tsc --noEmit` and `npm run lint` on 2026-12-09.
+
+## Ticket 65
+
+The [`LanguageSwitch`](LanguageSwitch.tsx.md) sits in the row beside the username and the sign-out button, and shows even before a session is known (white on the brand header).

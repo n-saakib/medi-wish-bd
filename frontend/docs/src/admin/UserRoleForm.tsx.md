@@ -11,3 +11,5 @@ Save is disabled until another permitted role is selected and rejects duplicate 
 Staff UI correction (2026-10-08): the username heading is focusable (`tabIndex={-1}`), and pressing the stale-update **Reload** moves focus to it once the fresh record renders, instead of leaving focus on the page body when the button disappears; a failed reload focuses its own alert. A load refused with `ACCESS_DENIED` already shows only the denial; a save refused with it keeps the loaded form, as before.
 
 Role-history times use the shared [`formatDateTime`](../lib/dateTime.ts.md) (2026-10-08): `27 Sep 2026, 9:02 am` in Asia/Dhaka, matching the product history and the page designs. They previously used the browser's own time zone and a 24-hour clock.
+
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged. The member-since cell uses `formatMonth`.

@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError } from '../lib/api';
@@ -41,6 +42,7 @@ function Dashboard() {
   const t = useTranslations('staffDashboard');
   const errors = useTranslations('errors');
   const format = useFormatter();
+  const locale = useLocale() as Locale;
   const { authenticatedFetch } = useSession();
   const [queues, setQueues] = useState<WorkQueues | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -125,7 +127,7 @@ function Dashboard() {
     read.current();
   }
 
-  const asOf = queues && formatDateTime(queues.asOf);
+  const asOf = queues && formatDateTime(queues.asOf, locale);
   const retryButton = <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>;
 
   const ageText = (since: string) => {

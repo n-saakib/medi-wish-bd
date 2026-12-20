@@ -19,3 +19,7 @@ Ticket 15 adds the ProductImages card between product details and Pricing only f
 ## Ticket 16
 
 Admin and Moderator both see the server-supplied active discount description and effective price below the pricing fields. Derived discount history renders started/ended transitions and manual-end actor copy without rewriting historical amounts. The Moderator note explicitly includes discounts. Shared moneyCents validation retains the accepted pricing input contract.
+
+## Ticket 65
+
+The MRP and the selling price are typed numeric fields (`digitHandlers`); the price checks and the saved request read `latinDigits`. Money, dates and the two discount percent texts use the active locale (`format.number(Number(value), { useGrouping: false })` then `%`, so English still prints `10%`).

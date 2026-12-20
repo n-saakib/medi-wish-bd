@@ -26,3 +26,7 @@ Used by the `SessionProvider`, `SiteHeader`, `SignInForm`, `RegistrationForm`, `
 ## Verification
 
 Exercised by those suites; on 2026-09-27 `npm run verify` passed over this file.
+
+## Ticket 65
+
+`renderWithSession(element, source?, options?)` takes `options.locale` (`'en'` default, or `'bn'`; exported type `RenderLocale`). `bn` renders inside `NextIntlClientProvider` with `locale="bn"` and `messages/bn.json`, loaded through `import.meta.glob` so every test stays collectable before the file exists; a Bangla render without it throws `messages/bn.json does not exist yet (Ticket 65 T2)`.

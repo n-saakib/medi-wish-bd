@@ -7,3 +7,7 @@ Verification: focused address projector/component units and the existing Ticket 
 Field validation and optional label normalization use Java trim boundaries (ASCII through U+0020), preserving accepted NBSP and FEFF. Text length is checked after that trim; other submitted field values remain raw for server normalization.
 
 Distinct keyed confirmation/action footers prevent a browser click on Keep from turning into Save during reconciliation. Tab/Shift+Tab wrap at the enabled modal control boundaries (the shared [`trapFocus`](../shell/trapFocus.ts.md)) so focus stays inside the dialog.
+
+## Ticket 65
+
+The mobile is a typed numeric field (`digitHandlers`); the validation and the saved address use the Latin form of the typed digits.

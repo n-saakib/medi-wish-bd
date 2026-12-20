@@ -1,5 +1,6 @@
 package bd.mediwish.address;
 
+import bd.mediwish.user.BengaliDigits;
 import bd.mediwish.user.IdentifierFormats;
 import java.time.*;
 import java.time.temporal.TemporalAdjusters;
@@ -16,7 +17,7 @@ public final class AddressRules {
 
     public static AddressFields validate(AddressFields raw) {
         if (raw == null) throw new InvalidAddressException("address");
-        String mobile = normalize(raw.mobile(), "mobile", 11, false);
+        String mobile = normalize(BengaliDigits.toLatin(raw.mobile()), "mobile", 11, false);
         if (!IdentifierFormats.isMobile(mobile)) throw new InvalidAddressException("mobile");
         return new AddressFields(normalize(raw.label(), "label", 40, true),
                 normalize(raw.recipientName(), "recipientName", 100, false), mobile,

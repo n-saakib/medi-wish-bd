@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -46,6 +47,7 @@ export function StaffOrderList({ initialFilter = 'PLACED' }: { initialFilter?: S
  */
 function Queue({ initialFilter }: { initialFilter: StaffOrderFilter }) {
   const t = useTranslations('staffOrders');
+  const locale = useLocale() as Locale;
   const errors = useTranslations('errors');
   const currency = useTranslations('storefront')('currency');
   const { authenticatedFetch } = useSession();
@@ -105,7 +107,7 @@ function Queue({ initialFilter }: { initialFilter: StaffOrderFilter }) {
           <tbody>{loaded.items.map((order) => <tr key={order.id}>
             <td>
               <Link className="orders-link mono strong" href={`/staff/orders/${order.id}`}>{order.trackingNumber}</Link>
-              <div className="small muted">{formatDateTime(order.placedAt)}</div>
+              <div className="small muted">{formatDateTime(order.placedAt, locale)}</div>
             </td>
             <td>{t(`type.${order.orderType}`)}</td>
             <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span>
@@ -113,7 +115,7 @@ function Queue({ initialFilter }: { initialFilter: StaffOrderFilter }) {
             <td>{!(order.review === 'PENDING' && order.status === 'CANCELLED') && <span className={reviewChipClass(order.review)}>
               {t(`review.${order.review}`)}</span>}</td>
             <td>{t('cod')}</td>
-            <td className="num strong">{formatTaka(order.total, currency)}</td>
+            <td className="num strong">{formatTaka(order.total, currency, locale)}</td>
           </tr>)}</tbody>
         </table></div>}
         <div className="pager" ref={pager}>

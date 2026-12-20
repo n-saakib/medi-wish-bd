@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { errorMessageKey } from '../lib/api';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { isMobile, isProfileEmail, isUsername } from '../lib/identifiers';
 import { registerUser } from '../lib/user';
 import { Alert } from '../shell/Alert';
@@ -47,7 +48,7 @@ export function RegistrationForm() {
   function validate(): boolean {
     const found: Partial<Record<Field, string>> = {};
     if (!isUsername(registration.username.trim().toLowerCase())) found.username = t('usernameInvalid');
-    if (!isMobile(registration.mobile.trim())) found.mobile = t('mobileInvalid');
+    if (!isMobile(latinDigits(registration.mobile).trim())) found.mobile = t('mobileInvalid');
     const email = registration.email.trim().toLowerCase();
     if (email && !isProfileEmail(email)) found.email = t('emailInvalid');
     if (!registration.password.trim() || registration.password.length < 6 || registration.password.length > 30) {
@@ -64,7 +65,8 @@ export function RegistrationForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { username, mobile, email, password } = registration;
+    const { username, email, password } = registration;
+    const mobile = latinDigits(registration.mobile);
     setError(null);
     if (!validate()) return;
     setBusy(true);
@@ -105,7 +107,7 @@ export function RegistrationForm() {
           <input className="input" id="register-mobile" name="mobile" type="tel" inputMode="numeric" autoComplete="tel"
             required maxLength={11} value={registration.mobile}
             aria-invalid={fieldErrors.mobile ? true : undefined} aria-describedby={described('mobile')}
-            onChange={(event) => update('mobile', event.target.value)} />
+            {...digitHandlers((value) => update('mobile', value))} />
           {fieldErrors.mobile && <span id="register-mobile-error" className="field-error">{fieldErrors.mobile}</span>}
         </div>
         <div className="field">
