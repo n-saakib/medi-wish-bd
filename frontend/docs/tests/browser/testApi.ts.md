@@ -59,7 +59,7 @@ Every helper throws when no User matches. Unit tests for the new helpers' guards
 
 ## Running the other live checks
 
-`npm run test:integration` and `npm run probe` use the same environment when this setup starts the API outside Playwright. From `frontend/`, with the settings above:
+`npm run test:integration` and `npm run probe` use the same environment when this setup starts the API outside Playwright. CI's `api-smoke` job runs this command (see [the CI guide](../../../../backend/docs/ci.md)). From `frontend/`, with the settings above:
 
 ```bash
 node --input-type=module -e "import { execSync } from 'node:child_process'; const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); const stop = await startTestApi(); try { execSync('npm run test:integration && npm run probe', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); } finally { await stop(); }"

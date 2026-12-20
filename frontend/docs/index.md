@@ -23,6 +23,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | Map | Documentation |
 | --- | --- |
 | Frontend code architecture | [`code-architecture.md`](code-architecture.md) |
+| Continuous integration and its acceptance checks, shared with the backend | [`backend/docs/ci.md`](../../backend/docs/ci.md) |
 
 ## Source mirror
 
@@ -82,7 +83,9 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/session.test.ts`](../tests/session.test.ts) | [`tests/session.test.ts.md`](tests/session.test.ts.md) |
 | [`tests/user.test.ts`](../tests/user.test.ts) | [`tests/user.test.ts.md`](tests/user.test.ts.md) |
 | [`tests/SessionProvider.test.ts`](../tests/SessionProvider.test.ts) | [`tests/SessionProvider.test.ts.md`](tests/SessionProvider.test.ts.md) |
+| [`tests/browserDiagnostics.test.ts`](../tests/browserDiagnostics.test.ts) | [`tests/browserDiagnostics.test.ts.md`](tests/browserDiagnostics.test.ts.md) — CI browser-command diagnostic privacy regressions |
 | [`tests/testApi.test.ts`](../tests/testApi.test.ts) | [`tests/testApi.test.ts.md`](tests/testApi.test.ts.md) — browser-test API setup, cleanup and inherited PostgreSQL routing regressions |
+| [`tests/smoke.integration.test.ts`](../tests/smoke.integration.test.ts) | [`tests/smoke.integration.test.ts.md`](tests/smoke.integration.test.ts.md) |
 | [`tests/session.integration.test.ts`](../tests/session.integration.test.ts) | [`tests/session.integration.test.ts.md`](tests/session.integration.test.ts.md) |
 | [`tests/SiteHeader.test.ts`](../tests/SiteHeader.test.ts) | [`tests/SiteHeader.test.ts.md`](tests/SiteHeader.test.ts.md) |
 | [`tests/SignInForm.test.ts`](../tests/SignInForm.test.ts) | [`tests/SignInForm.test.ts.md`](tests/SignInForm.test.ts.md) |
@@ -113,6 +116,9 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/browser/support.ts`](../tests/browser/support.ts) | [`tests/browser/support.ts.md`](tests/browser/support.ts.md) — shared browser-spec helpers, not a spec |
 | [`tests/browser/apiSession.ts`](../tests/browser/apiSession.ts) | [`tests/browser/apiSession.ts.md`](tests/browser/apiSession.ts.md) — test-only API client, role-API, refresh/pinned-token and noncacheable enrollment assertions, not a spec |
 | [`tests/browser/testApi.ts`](../tests/browser/testApi.ts) | [`tests/browser/testApi.ts.md`](tests/browser/testApi.ts.md) — Playwright global setup with guarded PostgreSQL routing and run-owned resources |
+| [`tools/browser-test.ts`](../tools/browser-test.ts) | [`tools/browser-test.ts.md`](tools/browser-test.ts.md) — the CI browser command: private-output Playwright boundary |
+| [`tools/browser-runner.ts`](../tools/browser-runner.ts) | [`tools/browser-runner.ts.md`](tools/browser-runner.ts.md) — the CI browser command's Playwright runner |
+| [`tools/browser-reporter.ts`](../tools/browser-reporter.ts) | [`tools/browser-reporter.ts.md`](tools/browser-reporter.ts.md) — the CI browser command's allowlisted diagnostics |
 | [`tools/health-probe.ts`](../tools/health-probe.ts) | [`tools/health-probe.ts.md`](tools/health-probe.ts.md) |
 | [`package.json`](../package.json) | [`package.json.md`](package.json.md) |
 | [`package-lock.json`](../package-lock.json) | [`package-lock.json.md`](package-lock.json.md) |
@@ -157,6 +163,8 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 ## Commands and environment
 
 The package requires Node.js `>=24.15.0 <25` and npm `11.19.0`, and pins Next.js `16.3.6`; the [manifest page](package.json.md) records the security-update rationale. From `frontend/`, use `npm ci` to install the locked dependency graph. `npm run verify` runs linting, strict TypeScript checking, unit tests, and the production build. The full `npm run test:integration` suite and `npm run probe` require a running backend URL in `MEDI_WISH_API_URL`; the focused CLI process test can run without the backend using `npx vitest run --project integration tests/health-probe.integration.test.ts`. The probe otherwise targets `http://127.0.0.1:8080`.
+
+The integration script uses verbose reporting so the workflow and acceptance harness retain named-suite evidence; see [the package manifest page](package.json.md).
 
 Ticket 17's public storefront reads the API origin per server request from `MEDI_WISH_SERVER_API_URL`; when unset it falls back to `NEXT_PUBLIC_MEDI_WISH_API_URL`, then `http://127.0.0.1:8080`. Set `MEDI_WISH_SITE_URL` to the public site's bare HTTP or HTTPS origin for absolute canonical URLs; it defaults to `http://127.0.0.1:3000` and rejects paths, credentials, queries and fragments.
 

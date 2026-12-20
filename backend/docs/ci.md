@@ -1,0 +1,125 @@
+# Continuous integration
+
+The Ticket 55 workflow `.github/workflows/ci.yml` defines five checks on pull requests, pushes to `dev`, `test` and `main`, and manual dispatch. Current candidates and actual verification are recorded in Ticket 55. Hosted execution remains pending push authorization. Policy tests parse YAML and enforce the contract; they do not prove GitHub accepted or executed it.
+
+## Jobs and local commands
+
+| Job | Commands | Boundary |
+| --- | --- | --- |
+| backend | `./mvnw -B -ntp verify`; `./mvnw -B -ntp -Pcompatibility verify`; `./mvnw -B -ntp -DskipTests package` | Every unit and PostgreSQL integration suite; compatibility dependencies checked separately. Windows uses `.\mvnw.cmd`. |
+| frontend | `npm ci`; `npm run verify` | Locked install, lint, types, units and production build. |
+| api-smoke | `node tools/health-probe.ts --wait 90`; `npm run test:integration` | Starts the built jar against an isolated schema; real HTTP health, authenticated journey and denied paths. |
+| browser | `npx playwright install --with-deps chrome msedge`; `npm run test:browser` | Real jar/PostgreSQL and stable Chrome/Edge. Protected source-location/status reporter, no screenshots, video or traces. |
+| migration-upgrade | Base `sh ./mvnw -B -ntp -DskipTests package`; head package; base/head/head jar with `--spring.main.web-application-type=none --spring.main.keep-alive=false` | Pull requests only; immutable base SHA, same role/schema across starts. Applied changeset edits reject upgrades. Existing-data fixtures belong to the persistence story. |
+
+## Inputs and fixture isolation
+
+External actions use full commit SHAs and release comments. Inputs pin Temurin `25.0.4.1+1`, Node `24.21.0`, PostgreSQL `18.6` by multi-platform digest, PGDG client/libpq `18.6-1.pgdg24.04+2`, and Maven's `distributionSha256Sum`. Both psql installs use the signed official PGDG `noble-pgdg-archive` repository, which retains all released package versions after the live repository advances. npm must equal `packageManager` (`11.19.0`). Runner images and stable browser channels can change; their resolved versions are logged. Workflow YAML uses LF endings.
+
+The `test-db` composite installs psql 18, creates a random unprivileged role and same-name schema on `medi_wish_test`, and exports `TEST_DB_*` for tests and `DB_*` for the jar. PostgreSQL's `$user` search path isolates runtime migrations. Browser fixtures create and remove their own role/schema. The service container disappears with the job, including incomplete fixtures. `ci-local-only` is not a secret: it is a public credential exclusive to this disposable container. No production data or repository secrets enter CI. Fork PRs use `pull_request`, read-only contents permission and checkout without persisted credentials.
+
+JWT/MFA keys and role passwords each receive their own `::add-mask::` before use/export; the policy and acceptance check validate this order per value. Masking hides job output, not artifact bytes. The smoke API is stopped before scanning its log with `grep -F` for generated values and credential markers. A leak replaces the file with a notice and fails before failure upload. Never upload `.env`, dumps or browser captures.
+
+## Caches, diagnostics and recovery
+
+Only Maven dependency downloads and npm's download cache are cached; keys include the POM/wrapper properties or lockfile. No `target`, `.next` or `node_modules` build outputs are cached. Every cached run still compiles, tests and migrates. The Maven naming convention discovers `*Test`/`*IT`; Vitest and Playwright discover new test files automatically.
+
+The jar is a successful job handoff with a retention of one day; its absence fails upload. Failure-only Surefire/Failsafe reports, smoke log and protected Playwright output are retained seven days. Browser diagnostics identify failing source locations and project/status counts while withholding error bodies, locators, code frames, arbitrary stdout/stderr and attachments. Read failed test locations and safe startup diagnostics; artifact presence does not prove success. Timeouts are at most 30 minutes. After failure/cancellation, rerun all jobs on the same revision with fresh services and fixtures. A cache hit never skips tests.
+
+## Owner setup and deferred work
+
+After authorized red/green runs, the owner configures protection on `dev`, `test` and `main`: require PRs, up-to-date branches and checks `backend`, `frontend`, `api-smoke`, `browser`, `migration-upgrade`. The agent never changes settings. Final local verification must use the exact checked-out PR merge SHA and immutable base.
+
+Production releases/deployment, providers/hosting and the manual production migration gate remain deferred. actionlint is explicitly deferred; parser/policy success is not a hosted workflow result. Pushing requires separate named authorization.
+
+## Acceptance checks
+
+[`ci/Test-CiAcceptance.ps1`](../../ci/Test-CiAcceptance.ps1) runs the end-to-end acceptance checks for Ticket 55. It uses only tools the repository already needs: Windows PowerShell 5.1, Git, Java 25 with SnakeYAML from the local Maven repository (to read the workflow YAML), Maven through `mvnw.cmd`, Node.js with npm, `psql` 18, and the `bash.exe` that ships with Git for Windows (found next to `git.exe`; it runs the workflow's own npm assertion and smoke-log scan against fixtures). The script lives under `ci/` because `scripts/` is git-ignored and the checks must be versioned with the workflow they test.
+
+Each check has a stable ID, `E2E-55-01` to `E2E-55-70`, and exactly one sub-ticket tag, `T0` to `T8`. The tag names the sub-ticket whose "Done when" list first requires the check. A gate runs the checks of one sub-ticket and of every sub-ticket it depends on:
+
+| Gate | Tags included |
+| --- | --- |
+| `T0` | T0 |
+| `T1` | T0, T1 |
+| `T2` | T0, T1, T2 |
+| `T3` | T0, T1, T3 |
+| `T4` | T0, T1, T2, T4 |
+| `T5` | T0 to T5 |
+| `T6` | T0 to T6 |
+| `T7` | T0 to T5, T7 |
+| `T8` | all |
+
+Run from the repository root:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-CiAcceptance.ps1 -List                        # every check, its tag and the IDs in each gate
+powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-CiAcceptance.ps1 -Gate T2 -Level Full         # a whole gate
+powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-CiAcceptance.ps1 -Id 27,28 -Level Build       # chosen checks only
+powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-CiAcceptance.ps1 -Gate T8 -Level Full -Candidate HEAD
+```
+
+### Levels
+
+| Level | What runs | Cost |
+| --- | --- | --- |
+| `Static` (default) | Reads the candidate's files and Git metadata, and the ticket evidence. | Seconds plus one local clone; no build, network, database or ports. |
+| `Build` | Also, in the candidate, the policy test, the probe CLI against a fake health server, `npm ci` and the health unit tests, and a Maven wrapper download with a good and a tampered `distributionSha256Sum`. | Minutes; random free ports; downloads Maven once into the run folder. |
+| `Full` | Also selected job commands of the workflow run locally in the candidate, the policy mutations and the controlled failures. | Long. Needs the local PostgreSQL 18 test cluster (`-DbHost`, `-DbPort`, default `127.0.0.1:55432`, database `medi_wish_test`), `psql` 18 (`-PgBin`) and the runtime tools. The smoke and browser jobs require their own ports to be free immediately before they start. |
+
+A check above the chosen level reports `NOTRUN`. A gate is complete only when every one of its checks has run at `Full`.
+
+### How the Full level mirrors CI
+
+The Full level is a local stand-in, not a run of the workflow: only GitHub Actions runs prove that `ci.yml` executes. Reading `ci.yml` with SnakeYAML proves that it is YAML and meets the policy rules, not that GitHub accepts it; actionlint is an open item, deferred, and is not used. The script runs each job's own `mvnw`, `npm` and probe commands in the job's `working-directory`, translating `./mvnw` to `.\mvnw.cmd`. Every wrapper call names `.\mvnw.cmd` with its folder, because `cmd.exe` does not run a program from the current folder when `NoDefaultCurrentDirectoryInExePath` is set, as it is in agent shells. `npx playwright install` is CI-only and is skipped; Chrome and Edge must already be installed. It fails a check when a command is hidden behind `cd`, `&&`, a pipe or shell expansion that the local run cannot mirror, so CI and local runs stay the same commands. What the workflow does in other steps (the run-owned role and schema, the generated JWT and MFA keys, starting the smoke jar, the base and head migration runs) the script reconstructs itself.
+
+- **Candidate.** Every level reads one candidate, cloned once into the work directory before any check runs. `-Candidate WorkingTree` (the default) snapshots the tracked files, including uncommitted changes, through a temporary stash commit under `refs/ci-acceptance/`, which is deleted afterwards. It refuses to start (exit 3) while untracked, non-ignored files exist, because the snapshot would leave them out: `git add` or remove them first. It also stops with exit 3 when `git stash create` or the temporary ref fails, or returns no snapshot while tracked files are modified, so a failed snapshot never tests `HEAD` in its place. `-Candidate HEAD` clones the last commit; the final T8 run uses it. Only checks 01, 02 and 67 (branch, remote refs, clean tree) read the checkout itself. The candidate SHA is printed and recorded in `summary.json`.
+- **Database.** Each run creates its own login roles, `mw_e2e_<hex>`, on the `medi_wish_test` database and drops them afterwards. It never connects to any other database, and never to `medi_wish_dev`. The browser suite creates its own `mw_browser_<hex>` role in `testApi.ts` and drops it in its teardown, which a timeout's forced kill skips. `testApi.ts` does not report the role it created, and the script does not hold ports 18080 and 3100 while the job runs, so a role that appears between the snapshots taken before and after the browser job may belong to another suite on the same cluster. The script therefore never drops `mw_browser_` roles: it prints the new ones with the SQL to drop them once no other suite runs, and `E2E-55-42` fails on them.
+- **Ports.** Shared Full preflight checks the test cluster and runtime versions. Immediately before creating a smoke role or starting its jar, the smoke runner checks `-SmokePort` (default 18090). Immediately before browser setup and subprocesses, the browser job checks its fixed ports 18080 and 3100. An occupied port remains `ERROR` for that job and checks that depend on it; unrelated Full work can proceed. The harness refuses to use the occupied port and leaves the other server running.
+- **Environment.** Before its first subprocess (the YAML reader's Java, Node, npm, Maven), the script clears inherited variables that could redirect a build or add options (`SPRING_*`, `DB_*`, `APP_*`, `TEST_DB_*`, `MEDI_WISH_*`, `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `MAVEN_OPTS`, `MAVEN_ARGS`, `MVNW_*`, `NODE_OPTIONS`, `npm_config_*`) at every level, and restores them at exit. A machine that needs an npm proxy setting must put it in a user `.npmrc`, not the environment.
+- **Paths.** A job's `working-directory`, a `tee` target and the smoke log path must resolve inside the clone; `..`, absolute or `~` paths that leave it fail the check instead of running or writing outside. Every result detail (including the tail of a failed command) and `summary.json` show a value the run generated (a role password, a JWT or MFA key) as `[withheld]`. At exit, after the clones are removed, every retained text file under the work directory (top-level and nested logs, copied reports, and with `-KeepWorkDir` the clone's tee targets and smoke log) that still contains such a value is replaced by a notice; the walk skips links, `node_modules` and `.git`. Values the browser suite generates inside `testApi.ts` are not known to the script. A `-WorkDir` containing `%` is refused (exit 3), because `cmd.exe` would expand it; the clones are removed with `rmdir /s /q`, which removes a junction inside them without entering it.
+- **Base.** `-BaseRef` (default `dev`) is resolved once, at the start, to a commit SHA. The migration checks build that SHA, and the summary records it, so a moving `dev` cannot change the base mid-run.
+- **Maven.** Every build runs in the clone, so it never touches the working tree's `target/`. The script never runs `mvnw clean`. `-MavenOffline` adds `-o` to the job commands for machines without network access.
+- **Workflow rules beyond the policy test.** `E2E-55-16` accepts only `if: github.event_name == 'pull_request'` on `migration-upgrade` (an inverted or broader condition fails). `E2E-55-18` accepts exact Java 25 releases including the fourth numeric field in `25.0.4.1+1`, and also requires every job to log the runner image (`$ImageOS`, `$ImageVersion`) and the resolved Java and Node versions, and the Chrome and Edge versions in `browser`. Every job with `setup-node` needs a one-line bash test (`test`, `[` or `[[`) of `$(npm --version)` against `packageManager`; the script runs each such line in Git Bash in its working directory with a fake `npm` first on `PATH`, and it must pass when `npm` prints `packageManager`'s version and fail when it prints another one. `E2E-55-24` requires the runtime setup of the run-owned database: the action creates a schema owned by the role and exports `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME` and `DB_PASSWORD` next to `TEST_DB_*`, and `api-smoke` and `migration-upgrade` set `APP_AUTH_JWT_SECRET` and `APP_AUTH_MFA_SECRET_KEY` (generated with `openssl rand -base64 32`), `SPRING_PROFILES_ACTIVE=test`, `SERVER_ADDRESS=127.0.0.1`, `SERVER_PORT=8080` and `APP_AUTH_COOKIE_SECURE=false`. `E2E-55-25` requires the base build of `migration-upgrade` to call `sh ./mvnw`, because the pull request base can store `mvnw` without the executable bit (`dev@8b6924c` does). `E2E-55-39` requires the smoke-log scan to run with `if: always()` before the failure upload, match the generated values with `grep -F`, and remove or replace a log that contains one: `::add-mask::` hides values in the job log, not in uploaded artifacts. The script runs the scan step in Git Bash against fixture logs at the workflow's smoke-log path, with synthetic Base64 values in `DB_PASSWORD`, `APP_AUTH_JWT_SECRET` and `APP_AUTH_MFA_SECRET_KEY`: a clean log must pass and stay unchanged, and a log holding any one value must fail the step and no longer hold the value.
+- **Mutations.** The mutation checks (`E2E-55-32`, `40` and `59`) edit a copy of the real files one rule at a time. Each edit must make `CiWorkflowPolicyTest` fail on the broken rule's own assertion: a failed test case whose name or message matches that mutation's pattern (for example `pin|sha` for an unpinned action). A failure of another rule is `FAIL`; a compile error, a missing report or a test error is `ERROR`, never a rejection. The restored files must pass again.
+- **Suite counts.** `E2E-55-51` counts the tests that ran, excluding skipped ones, and compares them with the delivered-story baseline: exactly one evidence line `baseline-counts: backend-unit=N backend-it=N frontend-unit=N frontend-integration=N browser=N`, recorded in T0 (`E2E-55-08` requires it) and raised in place as stories land; a second `baseline-counts` line is ambiguous and fails `08` and `51`. A skipped backend test needs an evidence line `accepted-skip: <class>#<method> <decision>`; the frontend and browser suites may not skip. Browser counts come only from exactly one anchored five-count reporter summary (`passed, failed, skipped, flaky, not run`); source-line numbers cannot count as tests. Missing or duplicate summaries fail. Browser tests that did not run are recorded separately and fail this gate. Check 51 first runs the pure summary command regression against literal counts, including a source line 8 before a summary of 22.
+- **Controlled failures.** Checks `E2E-55-44` to `50` break one thing in the clone (a unit test, an applied changeset, the lockfile, an action pin, lint, types, a frontend test). Each must fail the matching job command, and restoring it must pass. Nothing is pushed. `E2E-55-61` then inspects the failure diagnostics: every failure-upload path must hold files after the local run, and the backend reports, the smoke log and the Playwright output are each required on their own, besides the red run's reports. It also runs the browser diagnostic privacy regression, which injects runtime-generated values into a controlled failing Playwright run and checks both console output and the artifact; the harness-generated value scan alone cannot cover browser-issued credentials. The harness snapshots the real journey artifact bytes before the controlled fixtures and requires identical bytes afterward, independently of the reported count. Its artifact must also have exactly one complete summary agreeing with the real journey summary.
+
+### Statuses and exit codes
+
+| Status | Meaning |
+| --- | --- |
+| `PASS` | The check ran and its criterion holds. |
+| `FAIL` | The check ran and the criterion does not hold; the detail says why. |
+| `ERROR` | The environment or the harness failed (for example, no `psql` 18, a busy port, no network); this is not a product result. |
+| `BLOCKED` | The check needs a GitHub Actions run, and pushing is not authorized. |
+| `NOTRUN` | The check needs a higher `-Level`. |
+
+The script exits with `1` if any check failed, `3` if any errored or on a usage error (an unknown `-Id`, an empty selection, untracked files, an existing `-WorkDir`), `2` if any is blocked or not run, and `0` only when every selected check passed. Each run writes `summary.json` and the command logs to `%TEMP%\mw-ci-acceptance\<run id>\` (the run ID is a timestamp plus a random suffix), or to `-WorkDir`, which must not exist yet. The script creates that folder itself with a marker file holding the run ID, and deletes only directories inside a folder it created; it refuses any other target. The clones are removed after the run unless `-KeepWorkDir` is given; the logs and the summary stay for review.
+
+### Checks that need GitHub
+
+Checks `E2E-55-53` to `57`, `62`, `63`, `65`, `66`, `69` and `70` can be proved only by a GitHub Actions run. Pushing to `origin` is not authorized, so they report `BLOCKED: push not authorized` and never pass on their own. Once the user authorizes the push and the run exists, record one line per check in a Markdown file under the ticket's `evidence/` folder:
+
+```text
+E2E-55-53: https://github.com/n-saakib/medi-wish-bd/actions/runs/<run id> <what the run showed>
+```
+
+Then rerun with `-PushAuthorized`. The script then requires exactly one line per check ID, so every field comes from one record (a second line for the same ID, from an older run or a re-run, fails until the record is edited in place), distinct run URLs of this repository's `origin` (two for `54` and `55`, the red run and the green run; none for `57` and `70`, which record a decision), and the fields named in the check: for example `checked out <sha>`, `runner image <version>` and `npm 11.19.0` with every job name for `53`; `CiProofTest`, red and green for `54`; `chrome <version>` and `msedge <version>` for `56`. `66` requires `linux` and `windows` per-suite counts, separated by `;`, that are equal (and equal to this run's counts when `51` ran in it):
+
+```text
+E2E-55-66: <run URL> linux backend-unit=N backend-it=N frontend-unit=N frontend-integration=N browser=N; windows backend-unit=N backend-it=N frontend-unit=N frontend-integration=N browser=N
+```
+
+`69` requires `checked out <sha>` equal to the tested candidate (the SHA the run actually checked out, which for a `pull_request` run is GitHub's merge commit), `base <sha>` equal to the resolved `-BaseRef`, and the CI per-suite counts, which must equal the counts `51` measured in the same run (otherwise `69` is `NOTRUN`). Counts are tests that ran, skipped ones excluded. `70` requires branch protection `enforced` on `dev`, `test` and `main`, all five required checks by name (`backend`, `frontend`, `api-smoke`, `browser`, `migration-upgrade`) and "up to date"; "not yet enforced" fails. These checks are manual attestations: the script reads the evidence, not the runs, so a `PASS` needs a person to review the linked runs, and the summary says so. `E2E-55-02` fails if a branch for this ticket, or a `ci-proof-*` branch, exists on `origin` without `-PushAuthorized`.
+
+The ticket evidence lives in the git-ignored planning folder of the main checkout. The script finds it from the Git common directory; pass `-TicketDir` to point elsewhere.
+
+Mutation fixtures preserve executable inputs: the dependency-range mutation targets JobRunr in the inactive compatibility profile, so offline Maven reaches the policy assertion; the injection payload remains part of the parsed run command instead of a YAML comment. Resolver/compile errors remain errors. The integration script selects verbose reporting so both smoke and session suite names are present in its captured evidence.
+
+### Browser summary commands
+
+[`ci/Read-BrowserSummary.ps1`](../../ci/Read-BrowserSummary.ps1) is the PowerShell command used by the acceptance harness to read protected browser diagnostics. `-Text` accepts the console or artifact text and returns `Passed`, `Failed`, `Skipped`, `Flaky` and `NotRun` totals plus `ChromePassed` and `MsedgePassed` execution-record counts from exactly one complete summary line. Embedded source-location lines, missing summaries, duplicate summaries and incomplete formats are rejected rather than silently yielding zero or a line number.
+
+[`ci/Test-BrowserSummary.ps1`](../../ci/Test-BrowserSummary.ps1) exercises that command without PostgreSQL, application servers or browsers. Run `powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-BrowserSummary.ps1` from the repository root. Its independent literal fixture places a passed test at line 8 before a summary of 22, then covers each count and invalid/missing/duplicate summaries. The full acceptance count gate runs it automatically.
+The browser gate requires actual anchored Chrome and Edge passed-test records, rather than the former list reporter's bracketed project names. It rejects positive failed, skipped, flaky or not-run totals; a zero failed count is valid. The public parser regression also rejects selection-only/legacy/failing lines as evidence of project execution and now runs 16 checks.

@@ -45,3 +45,13 @@ The module supports local probes, CI/deployment checks, and a future non-sensiti
 ## Verification
 
 [`tests/health.test.ts`](../../tests/health.test.ts.md) covers recognized statuses, independent readiness failure, network failure, timeout cancellation, malformed JSON, wrong status codes, unknown statuses, and diagnostic-field rejection. [`tests/health.integration.test.ts`](../../tests/health.integration.test.ts.md) checks the real backend contract when configured.
+
+## Waiting for startup
+
+`waitForHealth(baseUrl, { timeoutMs, intervalMs, now, sleep, probe, onChange })` checks immediately, then retries at a one-second interval by default until both groups are `up` or the deadline is reached. It returns the last normalized `HealthResult`. Requests use at most three seconds and the remaining overall budget; sleep also stops at that deadline. Timeout and interval are positive integer milliseconds; invalid durations reject with `RangeError`.
+
+`onChange` receives only normalized statuses and runs when either group changes. Probe rejections become `unavailable` without copying error text. The optional clock, sleep and probe boundaries let unit tests advance time without real waiting; production uses the existing HTTP probe. The CLI uses this function for `--wait` while retaining its original one-shot behavior.
+
+## Recorded verification
+
+Post-review verification on 2026-10-05 over base `8b6924c`: the 23 health unit tests passed; `npm run verify` passed lint, typecheck, all 270 unit tests and the production build. The real-backend integration suite passed 18 tests across four files, including the health contract. After the task-owned API stopped, `node tools/health-probe.ts --wait 1` returned normalized unavailable states and exit 1.
