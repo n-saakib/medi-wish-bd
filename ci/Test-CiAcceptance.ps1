@@ -1955,6 +1955,7 @@ Register-Check 'E2E-55-35' T3 Build 'Health unit tests pass (waitForHealth with 
 }
 Register-Check 'E2E-55-36' T3 Full 'Real backend through the harness command: probe waits until healthy; smoke and probe tests pass; stopped backend exits 1' 'AC2 smoke probe; AC5 real API; contract + acceptance; C5; T3 step 3' {
     $clone = Ensure-Clone
+    Assert-BackendUsable
     [void](Ensure-NpmCi)
     $jar = Ensure-Jar
     $frontend = Join-Path $clone.Root 'frontend'
@@ -2138,7 +2139,7 @@ function Get-MigrationArgs($Wf) {
 function Invoke-Migrate([string]$Name, [string]$Jar, $Role, [string[]]$MigrationArgs, [switch]$OmitEnvironment) {
     $vars = Get-JarEnv $Role -OmitEnvironment:$OmitEnvironment
     $cmd = 'java -jar "' + $Jar + '" ' + ($MigrationArgs -join ' ')
-    $r = Invoke-WithEnv $vars { Invoke-Logged $Name $cmd (Split-Path -Parent $Jar) 600 }
+    $r = Invoke-WithEnv $vars { Invoke-Logged $Name $cmd (Split-Path -Parent $Jar) $(if ($JobTimeoutMinutes -gt 0) { $JobTimeoutMinutes * 60 } else { 600 }) }
     $rows = $null
     if ($r.ExitCode -eq 0) { $rows = Invoke-AdminSql "SELECT count(*) FROM $($Role.Name).databasechangelog" }
     return [pscustomobject]@{ Result = $r; Rows = $rows }
@@ -2260,7 +2261,7 @@ Register-Check 'E2E-55-43' T5 Full 'migration-upgrade job: base schema upgrades 
     $names = @('base', 'head', 'head again')
     for ($i = 0; $i -lt 3; $i++) {
         $r = $job.Runs[$i].Result
-        if ($r.TimedOut) { $problems.Add("$($names[$i]) run did not exit within 600 s (does the jar keep running with $($job.Args -join ' ')?)") }
+        if ($r.TimedOut) { $problems.Add("$($names[$i]) run did not exit within its time limit (does the jar keep running with $($job.Args -join ' ')?)") }
         elseif ($r.ExitCode -ne 0) { $problems.Add("$($names[$i]) run exited $($r.ExitCode): $(Get-Tail $r.Output 3)") }
     }
     if ($job.Ok) {
@@ -2272,7 +2273,7 @@ Register-Check 'E2E-55-43' T5 Full 'migration-upgrade job: base schema upgrades 
         elseif ($rows[1] -ne $job.Changesets) { $problems.Add("head applied $($rows[1]) changelog rows but the changelog declares $($job.Changesets) changesets") }
     }
     # Controlled start failure: the same start set without APP_ENVIRONMENT must not start the jar.
-    if ($job.NoEnv.Result.TimedOut) { $problems.Add('the start without APP_ENVIRONMENT did not exit within 600 s') }
+    if ($job.NoEnv.Result.TimedOut) { $problems.Add('the start without APP_ENVIRONMENT did not exit within its time limit') }
     elseif ($job.NoEnv.Result.ExitCode -eq 0) { $problems.Add('the jar started without APP_ENVIRONMENT (exit 0); the testing environment variable is not enforced') }
     return (From-Problems $problems "base $($job.Base.Sha.Substring(0, 7)) -> head -> head; changelog rows $(($job.Runs | ForEach-Object { $_.Rows }) -join '/') = $($job.Changesets) changesets; start without APP_ENVIRONMENT exit $($job.NoEnv.Result.ExitCode)")
 }
@@ -2480,7 +2481,8 @@ Register-Check 'E2E-55-61' T6 Full 'Failure diagnostics (the exact upload paths)
     $logs = [ordered]@{ default = (Join-Path $frontendDir 'playwright-output-default.log'); sweep = (Join-Path $frontendDir 'playwright-output.log') }
     $before = @{}
     foreach ($k in $logs.Keys) { $before[$k] = $(if (Test-Path -LiteralPath $logs[$k]) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($logs[$k])) } else { $null }) }
-    $privacy = Invoke-Logged 'browser-diagnostic-privacy' 'npm run test:unit -- tests/browserDiagnostics.test.ts' $frontendDir 120
+    $privacy = Invoke-Logged 'browser-diagnostic-privacy' 'npm run test:unit -- tests/browserDiagnostics.test.ts' $frontendDir 300
+    Assert-Finished $privacy 'the browser diagnostic privacy regression'
     if ($privacy.ExitCode -ne 0) { $problems.Add('the controlled browser diagnostic privacy regression failed') }
     foreach ($k in $logs.Keys) {
         $after = $(if (Test-Path -LiteralPath $logs[$k]) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($logs[$k])) } else { $null })
