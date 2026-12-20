@@ -1462,7 +1462,7 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 
 ## Ticket 65: Bangla default (test-first tests)
 
-Tests written before the implementation. T2 (locale, switch, digits, formatters, header switch, `storefrontEnvironment`) has landed; the full `bn.json` has landed (T3) and the API cases stay red until T4 (API locale and digits). `docs/ticket-65-e2e.md` is not written yet.
+Tests written before the implementation. T2 (locale, switch, digits, formatters, header switch, `storefrontEnvironment`) has landed; the full `bn.json` has landed (T3) and the API cases went green with T4 (API locale and digits). Coverage, commands and results: [ticket-65-e2e.md](ticket-65-e2e.md).
 
 | Project file | Documentation |
 | --- | --- |
