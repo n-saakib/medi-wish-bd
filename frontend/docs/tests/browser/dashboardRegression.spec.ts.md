@@ -11,3 +11,5 @@ R1 old Orders whatever Reports shows (10), no profile reachable from a drill-dow
 Review corrections (2026-12-19): Reports opens in its own context (the Dashboard's clock is paused context-wide); "exactly one read" counts logical reads and allows the `401` leg in the page counter; the resume-when-due window stops at 19.6 s; the out-of-order case expects the capture order failure, B, A; the invalid-body case uses an unchecked stub; the identifier scan of the page text leaves out the Delivery load's own username.
 
 Written test-first on 2026-12-19; not run (no production code yet).
+
+Fix (2026-12-20): E2E-48-16 treats `/api/user/me/cart` (the shell's account-cart sync, which can land after the first page load) as a baseline read, counts only API-origin requests for "no report read" (the site prefetches `/staff/reports` for the shell link), and compares storage with the rotating `MW_REFRESH` value masked (the 10 s test token makes the session refresh).

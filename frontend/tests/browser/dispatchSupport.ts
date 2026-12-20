@@ -422,12 +422,13 @@ export type ReadyOrder = FixtureOrder & { version: number };
 /**
  * Confirms `order` through Ticket 34's route at the version read from the detail; returns the confirmed detail.
  */
-export async function confirmOrder(staff: ApiSession, order: FixtureOrder): Promise<StaffOrderDetail> {
+export async function confirmOrder(staff: ApiSession, order: FixtureOrder, review?: 'APPROVED'): Promise<StaffOrderDetail> {
   const api = staffOrdersApi(staff);
+  const expected = { id: order.orderId, ...(review ? { review } : {}) };
   const opened = await expectStaffDetailResponse(await api.detail(order.orderId), storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber) });
+    { ...expected, version: orderVersion(order.trackingNumber) });
   return expectStaffDetailResponse(await api.confirm(order.orderId, opened.version), storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber) });
+    { ...expected, version: orderVersion(order.trackingNumber) });
 }
 
 /**
@@ -437,11 +438,12 @@ export async function confirmOrder(staff: ApiSession, order: FixtureOrder): Prom
  * `orderVersion` holds. Takes a placed fixture (any kind, account or guest), so the caller keeps the placement values.
  */
 export async function readyOrder(staff: ApiSession, order: FixtureOrder, assignee: Pick<DeliveryActor, 'id' | 'user'>,
-  options: { approve?: boolean } = {}): Promise<ReadyOrder> {
+  options: { approve?: boolean; alreadyApproved?: boolean } = {}): Promise<ReadyOrder> {
+  // `alreadyApproved` (Ticket 48): the caller approved a flagged Order itself (in the browser), so it reads APPROVED throughout.
   const api = staffOrdersApi(staff);
   let detail = await expectStaffDetailResponse(await api.detail(order.orderId), storedOrderOf(order.trackingNumber),
-    { id: order.orderId, version: orderVersion(order.trackingNumber) });
-  if (detail.status === 'PLACED') detail = await confirmOrder(staff, order);
+    { id: order.orderId, version: orderVersion(order.trackingNumber), ...(options.alreadyApproved ? { review: 'APPROVED' as const } : {}) });
+  if (detail.status === 'PLACED') detail = await confirmOrder(staff, order, options.alreadyApproved ? 'APPROVED' : undefined);
   if (options.approve) {
     detail = await expectStaffDetailResponse(await reviewApi(staff).approve(order.orderId, detail.version),
       storedOrderOf(order.trackingNumber), { id: order.orderId, review: 'APPROVED', version: orderVersion(order.trackingNumber) });
@@ -449,7 +451,7 @@ export async function readyOrder(staff: ApiSession, order: FixtureOrder, assigne
   const ready = await expectStaffDetailResponse(await dispatchApi(staff).ready(order.orderId, detail.version, assignee.id),
     storedOrderOf(order.trackingNumber), {
       id: order.orderId, version: orderVersion(order.trackingNumber),
-      ...(options.approve ? { review: 'APPROVED' as const } : {}),
+      ...(options.approve || options.alreadyApproved ? { review: 'APPROVED' as const } : {}),
     });
   expect(ready.status, 'positive control: the Order is ready for delivery').toBe('READY_FOR_DELIVERY');
   expect(ready.deliveryPerson?.username === assignee.user.username && ready.deliveryPerson.eligible,

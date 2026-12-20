@@ -279,6 +279,8 @@ test.describe('E2E-48-21 keyboard, labels and announcements', () => {
 
 /** The links of the staff home as boxes, measured in the browser. */
 async function staffHomeBoxes(page: Page) {
+  // The home shows "checking" until `GET /api/staff/me` answers, so the links come after the page load.
+  await expect(page.getByRole('navigation', { name: 'Staff pages' })).toBeVisible();
   const links = page.getByRole('navigation', { name: 'Staff pages' }).getByRole('link');
   const count = await links.count();
   const boxes: { x: number; y: number; width: number; height: number }[] = [];

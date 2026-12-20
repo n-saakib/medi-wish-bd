@@ -11,3 +11,5 @@ Ticket 47 IT-47-08 (tags `integration`, `migration`): changeset `047-account-clo
 - f (documented only): the changelog-tail pins gain `047-account-closed`, the `users`-row snapshot classes drop only `closed_at`, and `AccountClosureMigrationIT` stops through 046.
 
 Test-run fix (2026-12-19): the per-account row snapshot compares the `users` row without `closed_at`, like the table snapshots.
+
+Fix (2026-12-20): `tables()` leaves out `most_sold_%` tables, which Ticket 49's changesets add after 047 in the full changelog, so `upgradeChangesNoRow` ("no new table") compares only the tables the upgrade itself could add.

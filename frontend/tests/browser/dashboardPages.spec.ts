@@ -142,6 +142,8 @@ test.describe('E2E-48-01 I1 in the browser', () => {
           await expect(m.page).toHaveURL('/staff/orders?tab=REVIEW');
           const queue = queueUi(m.page);
           await expect(queue.tab('REVIEW')).toHaveAttribute('aria-pressed', 'true');
+          // The tab is pressed before its first page arrives; P is in Review, so the table has rows once it has loaded.
+          await expect(queue.rows.first()).toBeVisible();
           const { row } = await queue.showRow(placed.trackingNumber, 'REVIEW');
           await row.getByRole('link', { name: placed.trackingNumber, exact: true }).click();
           await expect(reviewUi(m.page).approve).toBeVisible();
@@ -158,7 +160,7 @@ test.describe('E2E-48-01 I1 in the browser', () => {
         });
 
         await test.step('6 through the API P is confirmed, readied with D1 and picked up', async () => {
-          await outOrder(mSession, placed, person);
+          await outOrder(mSession, placed, person, { alreadyApproved: true });
         });
 
         await test.step('7 A reads again: totalPeople is baseline + 1 and D1\'s row shows the built figures', async () => {
@@ -472,8 +474,15 @@ for (const timezoneId of zones) {
           const collected = await refundableOrder(mSession, r, d1);
           // R is placed 10 d before its request: age the Order, then submit.
           ageBy(r.trackingNumber, '10 days');
+          // The Order now reads 10 d earlier, so the account answer is checked against that placedAt, not the stale fixture's.
+          const tenDaysBefore = (iso: string) => {
+            const day = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+            day.setUTCDate(day.getUTCDate() - 10);
+            return `${day.toISOString().slice(0, 10)}${iso.slice(10)}`;
+          };
+          const aged = { ...r, placedAt: tenDaysBefore(r.placedAt) };
           const reason = 'Synthetic: the item arrived damaged';
-          await accountSender(kSession)(r, reason, { paid: collected.amount, refunded: '0.00', canRequestRefund: false, refund: { state: 'REQUESTED', reason } });
+          await accountSender(kSession)(aged, reason, { paid: collected.amount, refunded: '0.00', canRequestRefund: false, refund: { state: 'REQUESTED', reason } });
           const anchors = {
             FAILED_DELIVERY: olderThanAll('FAILED_DELIVERY', p.trackingNumber),
             READY_FOR_DELIVERY: olderThanAll('READY_FOR_DELIVERY', q.trackingNumber),

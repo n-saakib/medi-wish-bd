@@ -684,11 +684,14 @@ test.describe('E2E-48-16 no identifiers, tracking, analytics or money reads', ()
           for (const request of requests) expect(origins.has(request.origin), 'a request to another host').toBe(true);
           const baseline = new Set(requests.filter((request) => request.phase === 'staff home' && request.origin === new URL(apiUrl).origin)
             .map((request) => request.path));
-          for (const path of ['/api/auth/csrf', '/api/auth/refresh', '/api/staff/me']) baseline.add(path);
+          // The shell's own session reads, whichever page is open: the account cart sync can land after the first page load.
+          for (const path of ['/api/auth/csrf', '/api/auth/refresh', '/api/staff/me', '/api/user/me/cart']) baseline.add(path);
           const added = requests.filter((request) => request.phase === 'dashboard' && request.origin === new URL(apiUrl).origin)
             .map((request) => request.path).filter((path) => !baseline.has(path));
           expect([...new Set(added)], 'the dashboard adds only the work-queue route').toEqual([workQueuesRoute]);
-          expect(requests.some((request) => request.path.includes('/reports')), 'no report read').toBe(false);
+          // Only API reads count: the site's own prefetch of a staff page named in the shell (`/staff/reports`) is not a report read.
+          expect(requests.some((request) => request.origin === new URL(apiUrl).origin && request.path.includes('/reports')),
+            'no report read').toBe(false);
         });
 
         await test.step('no tracking: no beacon, no new cookie; the URL has no query; storage is unchanged', async () => {
@@ -696,7 +699,9 @@ test.describe('E2E-48-16 no identifiers, tracking, analytics or money reads', ()
           expect((await m.context.cookies()).map((cookie) => cookie.name).sort(), 'no new cookie').toEqual(cookiesBefore);
           expect(new URL(page.url()).search).toBe('');
           const stored = await storedText(page);
-          expect(stored, 'storage is unchanged from /staff').toBe(baselineStorage);
+          // The 10 s test access token makes the session refresh, which rotates the refresh cookie's value: compare its name only.
+          const withoutRotation = (text: string) => text.replace(/^(MW_REFRESH)=.*$/m, '$1=<rotates>');
+          expect(withoutRotation(stored), 'storage is unchanged from /staff').toBe(withoutRotation(baselineStorage));
           for (const needle of [...queueNames, 'agingBoundaryHours', ...identifiers]) {
             for (const form of encodedForms(needle)) expect(stored, 'no work-queue body in storage').not.toContain(form);
           }

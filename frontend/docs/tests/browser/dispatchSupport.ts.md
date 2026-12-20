@@ -19,3 +19,5 @@ Ticket 39 (written test-first on 2026-12-13): `DeliveryExpectation.revised` make
 ## Ticket 43
 
 Written test-first on 2026-12-14 ([`ticket-43-e2e.md`](../../ticket-43-e2e.md)). `deliveryItemKeys` gains `cancellationRequested` (last, right after `previousAttempt`); `expectDeliveryItem` requires a boolean, true only at Out, and `DeliveryExpectation.cancellationRequested` pins it.
+
+Fix (2026-12-20): `readyOrder` takes `alreadyApproved` and `confirmOrder` takes an optional expected `review`, for a flagged Order the caller approved itself (Ticket 48 E2E-48-01).
