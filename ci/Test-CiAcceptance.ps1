@@ -1419,7 +1419,7 @@ Register-Check 'E2E-55-18' T2 Static 'Exact Java 25 and Node 24 versions, equal 
     $problems = New-Object System.Collections.Generic.List[string]
     $envs = P $wf.Doc 'env'
     $java = [string](P $envs 'JAVA_VERSION'); $node = [string](P $envs 'NODE_VERSION')
-    if ($java -notmatch '^25\.\d+\.\d+(\.\d+)?(\+\d+)?$') { $problems.Add("env.JAVA_VERSION '$java' is not an exact Java 25 release") }
+    if ($java -notmatch '^25\.\d+\.\d+(\.\d+)?(\+\d+(\.\d+)?(\.[A-Z]+)?)?$') { $problems.Add("env.JAVA_VERSION '$java' is not an exact Java 25 release") }
     if ($node -notmatch '^24\.\d+\.\d+$') { $problems.Add("env.NODE_VERSION '$node' is not an exact 24.x.y") }
     $docker = @([regex]::Matches((Read-Text (Repo 'docker/frontend.Dockerfile')), 'node:(\d+\.\d+\.\d+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     if ($docker.Count -ne 1 -or $docker[0] -ne $node) { $problems.Add("NODE_VERSION '$node' differs from docker/frontend.Dockerfile ($($docker -join ', '))") }
