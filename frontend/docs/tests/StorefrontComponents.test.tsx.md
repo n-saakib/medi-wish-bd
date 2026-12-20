@@ -7,3 +7,7 @@ Ticket 19: the root not-found page's header now contains the search box, which c
 Ticket 23 changes one assertion: the Product card's only button is now "Add {name} to cart" (it was no button), and it still has no input or stock/"add to cart" wording.
 
 Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../ticket-49-e2e.md). New test **E2E-49-04**: a `ProductCard` given `rank: 7` shows a `.rank` badge that reads "Rank #7" (the word "Rank" is `.sr-only`), and shows none without the prop.
+
+## Ticket 65
+
+The `next-intl/server` mock gains `getLocale` (`en`) and `getFormatter` (a plain number formatter), since the server components now ask for the locale and a number formatter. Test-first, 2026-12-20; no assertion changed.

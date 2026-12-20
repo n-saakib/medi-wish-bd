@@ -44,3 +44,7 @@ Startup ownership regressions hold a healthy foreign readiness response while th
 ## Ticket 49: Most Sold units
 
 Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../ticket-49-e2e.md). Asserts the two Most Sold environment variables and that the schema fingerprint leaves out `most_sold_runs` and `most_sold_products`.
+
+## Ticket 65: API locale knob
+
+Test-first, 2026-12-20; red until T4. `MEDI_WISH_TEST_API_LOCALE` sets `APP_I18N_DEFAULT_LOCALE` in the spawned API's environment: unset, empty and `en` give `en`; `bn` gives `bn`; an inherited `APP_I18N_DEFAULT_LOCALE` is ignored; `fr`, `EN`, `both` and `bn ` are refused with a message naming `MEDI_WISH_TEST_API_LOCALE` before any connection, `psql` call or spawn.

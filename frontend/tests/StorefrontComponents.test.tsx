@@ -30,7 +30,11 @@ vi.mock('next/navigation', () => ({
 const loaders = vi.hoisted(() => ({ loadCategoryPage: vi.fn(), loadProduct: vi.fn() }));
 vi.mock('../src/storefront/loaders', () => loaders);
 vi.mock('next/server', () => ({ connection: async () => {} }));
-vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
+vi.mock('next-intl/server', () => ({
+  getTranslations: async () => (key: string) => key,
+  getLocale: async () => 'en',
+  getFormatter: async () => ({ number: (value: number) => String(value) }),
+}));
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
   createElement('a', { href, ...props }, children) }));
 vi.mock('next/image', () => ({ default: ({ preload, ...props }: React.ImgHTMLAttributes<HTMLImageElement> & { preload?: boolean }) =>

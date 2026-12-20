@@ -11,6 +11,10 @@ import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
 
 /**
  * Ticket 26 U-N8 to U-N11, Ticket 34 U-B4, Ticket 37 U-B5, Ticket 40, Ticket 41 U-B8, Ticket 38 U-B6 and Ticket 35
@@ -327,5 +331,92 @@ class OrderMessagesTest {
         source.setDefaultEncoding("UTF-8");
         source.setFallbackToSystemLocale(false);
         return source;
+    }
+
+    // ---- Ticket 65 U-B5: the order messages stay English, whatever the server's default language ----
+
+    private static ResourceBundleMessageSource sourceWithSystemFallback(boolean fallbackToSystemLocale) {
+        var source = new ResourceBundleMessageSource();
+        source.setBasename("messages");
+        source.setDefaultEncoding("UTF-8");
+        source.setFallbackToSystemLocale(fallbackToSystemLocale);
+        return source;
+    }
+
+    /** Every template of every event, SMS and email, rendered with one set of facts that fills every placeholder. */
+    private static Map<String, String> renderEverything(OrderMessages rendering) {
+        var facts = new OrderMessage(TRACKING, new BigDecimal("1250.5"), "COD", "01700000000", "buyer@example.test",
+                "Out of stock", new BigDecimal("316.5"));
+        var rendered = new LinkedHashMap<String, String>();
+        for (NotificationEventType type : NotificationEventType.values()) {
+            rendered.put(type + ".sms", attempt(() -> rendering.sms(type, facts)));
+            rendered.put(type + ".email.subject", attempt(() -> rendering.emailSubject(type, facts)));
+            rendered.put(type + ".email.body", attempt(() -> rendering.emailBody(type, facts)));
+        }
+        return rendered;
+    }
+
+    private static String attempt(java.util.function.Supplier<String> render) {
+        try {
+            return render.get();
+        } catch (NoSuchMessageException absent) {
+            return "<no such template>";
+        }
+    }
+
+    @Test
+    void everyTemplateRendersTheSameEnglishWhateverTheServersDefaultLanguage() {
+        Locale saved = Locale.getDefault();
+        try {
+            for (boolean fallback : new boolean[] {false, true}) {
+                Locale.setDefault(Locale.US);
+                var underEnglish = renderEverything(new OrderMessages(sourceWithSystemFallback(fallback)));
+                Locale.setDefault(Locale.forLanguageTag("bn-BD"));
+                var underBangla = renderEverything(new OrderMessages(sourceWithSystemFallback(fallback)));
+
+                assertThat(underBangla).as("fallback to system locale " + fallback).isEqualTo(underEnglish);
+                assertThat(underBangla.values()).as("templates").hasSizeGreaterThan(30);
+                assertThat(underBangla.values().stream().filter(text -> !text.equals("<no such template>")).count())
+                        .isGreaterThan(30);
+                underBangla.forEach((template, text) -> assertThat(text.codePoints()
+                        .noneMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.BENGALI))
+                        .as(template + " holds no Bengali text").isTrue());
+            }
+        } finally {
+            Locale.setDefault(saved);
+        }
+    }
+
+    @Test
+    void thePlacedOrderTextIsTheGoldenEnglishUnderABengaliDefaultLanguage() {
+        Locale saved = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("bn-BD"));
+            var underBangla = new OrderMessages(sourceWithSystemFallback(true));
+
+            assertThat(underBangla.sms(NotificationEventType.ORDER_PLACED, order("29.25", null)))
+                    .isEqualTo("Medi Wish: your order MW-7K2D-9QXA is placed. Total Tk 29.25, cash on delivery. "
+                            + "Keep your Tracking Number to follow your order.");
+            var email = order("1250.5", "buyer@example.test");
+            assertThat(underBangla.emailSubject(NotificationEventType.ORDER_PLACED, email))
+                    .isEqualTo("Your Medi Wish order MW-7K2D-9QXA");
+            assertThat(underBangla.emailBody(NotificationEventType.ORDER_PLACED, email)).isEqualTo(
+                    "Thank you for your order with Medi Wish.\n\nTracking Number: MW-7K2D-9QXA\nTotal: Tk 1250.50\n"
+                            + "Payment: cash on delivery\n\nKeep your Tracking Number to follow your order.");
+        } finally {
+            Locale.setDefault(saved);
+        }
+    }
+
+    @Test
+    void theRootEnglishBundleHoldsEveryNotificationKeyTheRendererNeeds() {
+        var root = ResourceBundle.getBundle("messages", Locale.ROOT);
+        for (NotificationEventType type : NotificationEventType.values()) {
+            boolean anyPart = false;
+            for (String part : new String[] {"sms", "email.subject", "email.body"}) {
+                anyPart |= root.containsKey("notification." + type + "." + part);
+            }
+            assertThat(anyPart).as(type + " has a template in the English base bundle").isTrue();
+        }
     }
 }

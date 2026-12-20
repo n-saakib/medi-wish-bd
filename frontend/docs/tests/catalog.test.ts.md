@@ -13,3 +13,7 @@ Review regressions authored 2026-10-14 reject targetType/kind arrays in appliedD
 ## Ticket 50
 
 U-50-F2: `formatTaka` groups an 11-digit amount, the largest a report total is expected to show.
+
+## Ticket 65
+
+U-F6 (test-first, 2026-12-20; red until T2): `formatTaka(amount, symbol, locale)` renders `bn` with Bengali digits and lakh grouping (`৳১,০৪০.০০`, `৳১,০৪,০০০.৫০`, `৳১২,৩৪,৫৬৭.৮৯`, `৳০.০১`), never mixing digit sets; `en` is unchanged.

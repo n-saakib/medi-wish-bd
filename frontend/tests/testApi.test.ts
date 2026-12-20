@@ -387,6 +387,37 @@ describe('startTestApi', () => {
     expect(process.env[testSchemaVariable]).toBeUndefined();
   });
 
+  it.each([
+    [undefined, 'en'],
+    ['', 'en'],
+    ['en', 'en'],
+    ['bn', 'bn'],
+  ])('Ticket 65 U-F14: the knob %j gives the API the default locale %s, over any inherited APP_I18N_DEFAULT_LOCALE', async (knob, expected) => {
+    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', knob as string);
+    // `apiEnvironment` drops the inherited `APP_*`, so the run's own pin is the only source.
+    vi.stubEnv('APP_I18N_DEFAULT_LOCALE', expected === 'en' ? 'bn' : 'en');
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    const stop = await startTestApi();
+    try {
+      expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env?.APP_I18N_DEFAULT_LOCALE).toBe(expected);
+    } finally {
+      await stop();
+    }
+  });
+
+  it.each(['fr', 'EN', 'both', 'bn '])('Ticket 65 U-F14: refuses the knob %j before the port, the database or the process is touched', async (value) => {
+    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', value);
+    databaseAnswers('t');
+    fakeApiProcess(false);
+
+    await expect(startTestApi()).rejects.toThrow('MEDI_WISH_TEST_API_LOCALE');
+    expect(connect).not.toHaveBeenCalled();
+    expect(psql).not.toHaveBeenCalled();
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it('gives the API the capture notification provider in a run-owned directory created before the spawn', async () => {
     databaseAnswers('t');
     fakeApiProcess(false);

@@ -13,6 +13,8 @@ import static bd.mediwish.monitoring.OperationalAlert.DATABASE_UNAVAILABLE;
 import static bd.mediwish.monitoring.OperationalAlert.NOTIFICATIONS_EXHAUSTED;
 import static bd.mediwish.monitoring.OperationalAlert.NOTIFICATIONS_OVERDUE;
 import static org.assertj.core.api.Assertions.assertThat;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Ticket 53 U-53-03: the 4.4 alert email. Subject {@code Medi Wish {environment}: {title} {state}}, where the
@@ -99,5 +101,44 @@ class AlertMessagesTest {
         source.setBasename("messages");
         source.setDefaultEncoding("UTF-8");
         return source;
+    }
+
+    // ---- Ticket 65 U-B5: the alert email stays English, whatever the server's default language ----
+
+    @Test
+    void theAlertEmailIsTheSameEnglishUnderABengaliDefaultLanguage() {
+        Locale saved = Locale.getDefault();
+        try {
+            for (boolean fallback : new boolean[] {false, true}) {
+                Locale.setDefault(Locale.US);
+                var underEnglish = renderEveryAlert(fallback);
+                Locale.setDefault(Locale.forLanguageTag("bn-BD"));
+                var underBangla = renderEveryAlert(fallback);
+
+                assertThat(underBangla).as("fallback to system locale " + fallback).isEqualTo(underEnglish);
+                assertThat(underBangla).isNotBlank().doesNotContainPattern("[\\u0980-\\u09FF]");
+                // The root English bundle is the source of every title.
+                for (var alert : OperationalAlert.values()) {
+                    assertThat(underBangla).contains(ResourceBundle.getBundle("messages", Locale.ROOT)
+                            .getString("monitoring.alert." + alert + ".title"));
+                }
+            }
+        } finally {
+            Locale.setDefault(saved);
+        }
+    }
+
+    private static String renderEveryAlert(boolean fallbackToSystemLocale) {
+        var source = new ResourceBundleMessageSource();
+        source.setBasename("messages");
+        source.setDefaultEncoding("UTF-8");
+        source.setFallbackToSystemLocale(fallbackToSystemLocale);
+        var rendering = new AlertMessages(source, PROPERTIES, DeploymentEnvironment.PRODUCTION);
+        return java.util.Arrays.stream(OperationalAlert.values())
+                .flatMap(alert -> java.util.Arrays.stream(AlertBook.State.values()).map(state -> {
+                    var email = rendering.email(notice(alert, state, alert == DATABASE_UNAVAILABLE ? "n/a" : "3"));
+                    return email.subject() + "\n" + email.body();
+                }))
+                .collect(Collectors.joining("\n----\n"));
     }
 }

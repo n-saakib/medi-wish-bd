@@ -14,3 +14,7 @@ Ticket 25 page journeys of COD checkout:
 - **E2E-25-13** a Moderator sees the same **Checkout** link and form and places an Order on its own account.
 
 Tags: `@t25`, `@t25-T5` or `@t25-T6`, `@t25-ui`, plus `@security` and `@cross-NN-25` tags per test. Written test-first on 2026-12-06: each test fails at its first positive control, `/cart` has no **Checkout** link or `/checkout` does not exist.
+
+## Ticket 65
+
+E2E-25-06 is inverted for Bengali digits (test-first, 2026-12-20; red until T2): ten Bengali digits typed in the mobile show `0171234567` and are refused as invalid; eleven show `01712345678` with no field error, and the Order placed with Bengali text stores and sends `01712345678`.

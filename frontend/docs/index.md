@@ -1455,3 +1455,39 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `tests/browser/mostSoldDemo.spec.ts` | [tests/browser/mostSoldDemo.spec.ts](tests/browser/mostSoldDemo.spec.ts.md) — E2E-49-60 |
 | `tests/storefront.test.ts`, `tests/catalogVersion.test.ts`, `tests/catalogCacheSupport.test.ts`, `tests/ReportsView.test.tsx`, `tests/StorefrontComponents.test.tsx`, `tests/testApi.test.ts` | Ticket 49 sections of their pages: public projection and fifth cached read, Reports card, rank badge, the two API settings |
 | `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `homeOffersPages.spec.ts`, `homeOffersA11y.spec.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
+
+## Ticket 65: Bangla default (test-first tests)
+
+Tests written before the implementation; most are red until T2 (locale, switch, digits, formatters), T3 (full `bn.json`) or T4 (API locale and digits) land. `docs/ticket-65-e2e.md` is not written yet.
+
+| Project file | Documentation |
+| --- | --- |
+| `tests/locale.test.ts` | [locale](tests/locale.test.ts.md) — U-F1, supported locales, cookie name and `resolveLocale` fallbacks (T2) |
+| `tests/digits.test.ts` | [digits](tests/digits.test.ts.md) — U-F12, `latinDigits` mapping and the IME-safe `digitHandlers` |
+| `tests/i18nRequest.test.ts` | [i18nRequest](tests/i18nRequest.test.ts.md) — U-F2, cookie and default-locale matrix, exact catalog served, `Accept-Language` ignored |
+| `tests/LanguageSwitch.test.tsx` | [LanguageSwitch](tests/LanguageSwitch.test.tsx.md) — U-F8, the one-button switch in the four headers and its cookie write |
+| `tests/localePins.test.ts` | [localePins](tests/localePins.test.ts.md) — U-F14, the English pins in `playwright.config.ts` and `storefrontEnvironment` |
+| `tests/digitInputs.test.tsx` | [digitInputs](tests/digitInputs.test.tsx.md) — U-F13, typed numeric fields show and send Latin digits; passwords, usernames, emails and search text stay as typed |
+| `tests/localeCallSites.test.ts` | [localeCallSites](tests/localeCallSites.test.ts.md) — U-F15, every formatter call under `src/` passes a locale |
+| `tests/localeSupport.test.ts` | [localeSupport](tests/localeSupport.test.ts.md) — U-F7, unit checks of the browser locale helpers |
+| `tests/browser/localeSupport.ts` | [browser/localeSupport](tests/browser/localeSupport.ts.md) — locale cookie, digit-class and catalog helpers of the Ticket 65 specs, not a spec |
+| `tests/fixtures/messageNumericArguments.json` | [Catalog parity fixture](tests/fixtures/messageNumericArguments.json.md) — numeric-argument inventory and the format-example and identical-in-both allowlists (T3) |
+| `tests/messageCatalogs.ts` | [tests/messageCatalogs.ts](tests/messageCatalogs.ts.md) — pure catalog comparison, fixture-integrity and format checks, not a test |
+| `tests/messagesParity.test.ts` | [messagesParity](tests/messagesParity.test.ts.md) — U-F3 and U-F4, `en.json` and `bn.json` parity and the comparer's mutation cases |
+| `tests/missingMessage.test.tsx` | [missingMessage](tests/missingMessage.test.tsx.md) — U-F5, a missing Bangla key shows no English and reports `MISSING_MESSAGE` |
+| `tests/metadata.test.ts` | [metadata](tests/metadata.test.ts.md) — U-F10, page title and description follow the active catalog |
+| `tests/sweepRoutes.test.ts` | [sweepRoutes](tests/sweepRoutes.test.ts.md) — U-F9, every route file has a sweep row |
+| `tests/browser/banglaRoutes.ts` | [tests/browser/banglaRoutes.ts](tests/browser/banglaRoutes.ts.md) — the committed route table of the Bangla English-leak sweep, not a spec |
+| `tests/locale.integration.test.ts` | [tests/locale.integration.test.ts](tests/locale.integration.test.ts.md) — N-65-01, API error language on the packaged jar |
+| `tests/browser/banglaDefault.spec.ts` | [tests/browser/banglaDefault.spec.ts](tests/browser/banglaDefault.spec.ts.md) — E2E-65-01, 03 |
+| `tests/browser/banglaSweep.spec.ts` | [tests/browser/banglaSweep.spec.ts](tests/browser/banglaSweep.spec.ts.md) — E2E-65-02, A-65-04 |
+| `tests/browser/banglaJourney.spec.ts` | [tests/browser/banglaJourney.spec.ts](tests/browser/banglaJourney.spec.ts.md) — E2E-65-04..07 |
+| `tests/browser/banglaSanity.spec.ts` | [tests/browser/banglaSanity.spec.ts](tests/browser/banglaSanity.spec.ts.md) — S-65-01, 02 (`@t65-sanity`) |
+| `tests/browser/banglaJourneySupport.ts` | [tests/browser/banglaJourneySupport.ts](tests/browser/banglaJourneySupport.ts.md) — helpers of the journey, sweep and default specs |
+| `tests/browser/banglaDigits.spec.ts` | [tests/browser/banglaDigits.spec.ts](tests/browser/banglaDigits.spec.ts.md) — E2E-65-08, Bengali digits in typed numeric fields (`@t65-T6`) |
+| `tests/browser/bengaliDigitsSupport.ts` | [tests/browser/bengaliDigitsSupport.ts](tests/browser/bengaliDigitsSupport.ts.md) — helpers `bengaliOf` and `freshMobile` |
+| `tests/browser/banglaRegression.spec.ts` | [tests/browser/banglaRegression.spec.ts](tests/browser/banglaRegression.spec.ts.md) — R-65-02, 03, 04 |
+| `tests/browser/banglaSecurity.spec.ts` | [tests/browser/banglaSecurity.spec.ts](tests/browser/banglaSecurity.spec.ts.md) — SEC-65-01, 03 |
+| `tests/browser/banglaA11y.spec.ts` | [tests/browser/banglaA11y.spec.ts](tests/browser/banglaA11y.spec.ts.md) — A-65-01..03, P-65-01, 02 |
+| `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/HomeOffers.test.tsx`, `tests/HomeMostSold.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
+| `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `addressesApi.spec.ts`, `profileApi.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |

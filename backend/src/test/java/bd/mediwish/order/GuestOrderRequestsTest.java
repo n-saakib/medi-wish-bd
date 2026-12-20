@@ -74,6 +74,21 @@ class GuestOrderRequestsTest {
         return GuestOrderRequests.parse(body.getBytes(StandardCharsets.UTF_8), JSON);
     }
 
+    /**
+     * Ticket 65 U-B8: the lookup's Tracking Number is a typed numeric-bearing field, so Bengali digits map to 0-9; the
+     * guest password never maps (a Bengali digit in it is refused as any other non-ASCII character).
+     */
+    @Test
+    void aBengaliDigitTrackingNumberNormalizesButABengaliDigitPasswordIsRefused() {
+        var lookup = parse(body("MW-\u09ED" + "K\u09E9" + "Q-\u09EF\u09E8" + "XD", "H4F7-PQ2M-X9QZ"));
+        assertThat(lookup.trackingNumber()).isEqualTo("MW-7K3Q-92XD");
+        for (String password : new String[] {"H4F7-PQ2M-X\u09EFQZ", "H\u09EA" + "F7-PQ2M-X9QZ",
+                "\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF\u09E6\u09E7\u09E8", "H4F7-PQ2M-X9Q\u0985"}) {
+            assertRefused(body("MW-7K3Q-92XD", password));
+        }
+        assertRefused(body("MW-7K3Q-\u09EF\u09E8" + "X\u0985", "H4F7-PQ2M-X9QZ"));
+    }
+
     // Ticket 38 U-B2 (D5)
     @Test
     void theCancellationBodyIsExactlyAnEmptyObject() {

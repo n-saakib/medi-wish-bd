@@ -22,3 +22,7 @@ Ticket 35 U-B2: the `refund` key takes only `PENDING` and no other filter; the r
 Ticket 36 U-B2: `Queue` carries the refund filter as a string; `refund=APPROVED` is accepted (alone, with `page`), still exclusive with every other filter, never repeated or in another case, and `COMPLETED` is refused; `theRefundRecordBodyIsExactWithAStrictDateAndAStrippedSingleLineReference` covers the exact key set, the version range, the amount regex, a strict calendar date (not real, timestamp, padded, other shapes, not a string), reference 1/100/101 units and every control character, U+2028/U+2029 or lone surrogate (a note keeps U+2028), note null versus absent versus bounds, and the redacted text form.
 
 Ticket 43 U-B3: `requestCancellation` (exact keys, the two reason codes, the shared note rule, version edges, a redacted text form) and `coordinationNote` (exact keys, note rule, version edges, redacted text form).
+
+## Ticket 65 (Bangla default)
+
+Ticket 65 U-B8: the amount of the collection, refund-review (approve) and refund-record bodies maps Bengali digits before the canonical pattern (`৩১৬.৫০` gives `316.50`, `১০৪০` gives `1040.00`); a zero, 12 integer digits, a thousands separator, three decimals, a Bengali letter, Arabic-Indic digits and a leading zero are still refused. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.

@@ -1291,3 +1291,18 @@ Unit run 2026-12-19 on the ticket branch (production classes in place, no databa
 | E2E-49-21 migration | [`MostSoldMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldMigrationIT.java.md) |
 | E2E-49-22 schedule | [`MostSoldScheduleIT.java.md`](src/test/java/bd/mediwish/catalog/MostSoldScheduleIT.java.md) |
 | Widened existing tests | [`SecurityConfigurationTest.java.md`](src/test/java/bd/mediwish/web/SecurityConfigurationTest.java.md), [`CatalogSecurityTest.java.md`](src/test/java/bd/mediwish/web/CatalogSecurityTest.java.md), the changelog-tail pins [`CodCollectionMigrationIT.java.md`](src/test/java/bd/mediwish/order/CodCollectionMigrationIT.java.md), [`RefundMigrationIT.java.md`](src/test/java/bd/mediwish/order/RefundMigrationIT.java.md), [`RefundRecordMigrationIT.java.md`](src/test/java/bd/mediwish/order/RefundRecordMigrationIT.java.md), and the new-table inventories [`GuestPasswordRegenerationIT.java.md`](src/test/java/bd/mediwish/catalog/GuestPasswordRegenerationIT.java.md), [`AccountClosureMigrationIT.java.md`](src/test/java/bd/mediwish/user/AccountClosureMigrationIT.java.md) |
+
+## Ticket 65: Bangla default (test-first backend tests)
+
+Written before the implementation: most are red until T4 (`I18nProperties`, `ApiErrors` locale resolution, `messages_bn.properties`, `BengaliDigits` and its call sites) lands, and the module's tests do not compile until then.
+
+| Area | Pages |
+| --- | --- |
+| U-B7, U-B3, U-B4: default locale binding and bundle parity | [`I18nPropertiesTest.java.md`](src/test/java/bd/mediwish/web/I18nPropertiesTest.java.md), [`MessagesBundleParityTest.java.md`](src/test/java/bd/mediwish/web/MessagesBundleParityTest.java.md) |
+| U-B8: Bengali digit mapper and sites | [`BengaliDigitsTest.java.md`](src/test/java/bd/mediwish/user/BengaliDigitsTest.java.md), [`CatalogRequestsTest.java.md`](src/test/java/bd/mediwish/catalog/CatalogRequestsTest.java.md), [`DiscountRequestsTest.java.md`](src/test/java/bd/mediwish/catalog/DiscountRequestsTest.java.md) |
+| Extended unit pages (a "Ticket 65 (Bangla default)" section each) | `ApiErrorsTest` (U-B1, U-B2, U-B6), `OrderMessagesTest`, `GuestPasswordEmailServiceTest`, `AlertMessagesTest` (U-B5), and the digit sites `AddressRulesTest`, `UserServiceTest`, `UserIdentifierNormalizerTest`, `CheckoutRequestsTest`, `MoneyTest`, `GuestOrderSearchRequestsTest`, `GuestOrderRequestsTest`, `TrackingNumbersTest`, `StaffOrderRequestsTest`, `AccountRecoveryControllerTest`, `NotificationStatusControllerTest`, `AdminProfileRulesTest`, `PublicSearchRequestsTest` |
+| IT-65-01 error envelope per locale | [`ApiLocaleIT.java.md`](src/test/java/bd/mediwish/catalog/ApiLocaleIT.java.md) |
+| IT-65-02 notifications stay English | [`NotificationLanguageIT.java.md`](src/test/java/bd/mediwish/catalog/NotificationLanguageIT.java.md) |
+| IT-65-03 data and exports locale independent | [`LocaleIndependenceIT.java.md`](src/test/java/bd/mediwish/catalog/LocaleIndependenceIT.java.md) |
+| IT-65-04 untrusted Accept-Language | [`AcceptLanguageHeaderIT.java.md`](src/test/java/bd/mediwish/catalog/AcceptLanguageHeaderIT.java.md) |
+| IT-65-05 Bengali digits | [`BengaliDigitsIT.java.md`](src/test/java/bd/mediwish/catalog/BengaliDigitsIT.java.md) |

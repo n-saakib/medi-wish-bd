@@ -24,6 +24,17 @@ class PublicSearchRequestsTest {
         assertThat(PublicSearchRequests.normalize("\u00a0napa\u00a0")).isEqualTo("napa");
     }
 
+    /**
+     * Ticket 65 U-B8, negative site (owner batch 2): search text is not a typed numeric field, so Bengali digits are
+     * not mapped; {@code Napa ৫০০} reaches the query as typed and finds no Product named {@code Napa 500}.
+     */
+    @Test
+    void bengaliDigitsInSearchTextAreNotMapped() {
+        assertThat(PublicSearchRequests.normalize("Napa \u09EB\u09E6\u09E6")).isEqualTo("napa \u09EB\u09E6\u09E6");
+        assertThat(PublicSearchRequests.parse(json.readTree("{\"q\":\"Napa \u09EB\u09E6\u09E6\"}")).q())
+                .isEqualTo("napa \u09EB\u09E6\u09E6").isNotEqualTo("napa 500");
+    }
+
     @Test
     void lowerCasingDoesNotDependOnTheJvmLocale() {
         Locale original = Locale.getDefault();

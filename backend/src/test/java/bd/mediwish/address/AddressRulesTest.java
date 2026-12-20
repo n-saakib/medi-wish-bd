@@ -20,13 +20,24 @@ class AddressRulesTest {
             assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, invalid, valid.mobile(), valid.addressLine(), valid.city())))
                     .isInstanceOf(InvalidAddressException.class);
         }
-        for (String invalid : new String[]{null, "", "0170000000", "+8801700000000", "0170000000x", "০১৭০০০০০০০০"}) {
+        for (String invalid : new String[]{null, "", "0170000000", "+8801700000000", "0170000000x",
+                "০১৭০০০০০০০", "০১৭০০০০০০০০০", "ſ1700000000", "০১৭০০০০০০০অ"}) {
             assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), invalid, valid.addressLine(), valid.city())))
                     .isInstanceOf(InvalidAddressException.class);
         }
         assertThatThrownBy(() -> AddressRules.validate(new AddressFields("x".repeat(41), valid.recipientName(), valid.mobile(), valid.addressLine(), valid.city()))).isInstanceOf(InvalidAddressException.class);
         assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), "x".repeat(201), valid.city()))).isInstanceOf(InvalidAddressException.class);
         assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), valid.addressLine(), "x".repeat(61)))).isInstanceOf(InvalidAddressException.class);
+    }
+    /** Ticket 65 U-B8 (inverts the old refusal): Bengali digits map to 0-9 before the 11-digit check; nothing else maps. */
+    @Test void acceptsAnElevenDigitBengaliMobileAndKeepsItInLatinDigits() {
+        assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), "০১৭০০০০০০০০", valid.addressLine(), valid.city())).mobile())
+                .isEqualTo("01700000000");
+        assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), " ০১৭১২৩৪৫৬৭৮ ", valid.addressLine(), valid.city())).mobile())
+                .isEqualTo("01712345678");
+        // Free text is not a typed numeric field: Bengali digits in an address line stay as entered.
+        assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), "House ১২", valid.city())).addressLine())
+                .isEqualTo("House ১২");
     }
     @Test void enforcesCapAndPreservesRepositorySuccessorOrderEvenForSignedUuidValues() {
         AddressRules.requireRoom(2);

@@ -23,6 +23,30 @@ describe('catalog money display', () => {
   });
 });
 
+describe('U-F6 formatTaka by locale (Ticket 65)', () => {
+  it.each([
+    ['1040.00', '৳১,০৪০.০০'],
+    ['104000.50', '৳১,০৪,০০০.৫০'],
+    ['1234567.89', '৳১২,৩৪,৫৬৭.৮৯'],
+    ['0.01', '৳০.০১'],
+  ])('bn formats the API decimal string %s as %s (Bengali digits, lakh grouping)', (value, formatted) => {
+    expect(formatTaka(value, '৳', 'bn')).toBe(formatted);
+  });
+
+  it('never mixes digit sets in one display value', () => {
+    expect(formatTaka('1234567.89', '৳', 'bn')).not.toMatch(/[0-9]/);
+  });
+
+  it.each(['0.01', '999.00', '1040.00', '104000.50', '9999999.99'])('en %s is byte-identical with the locale passed or omitted', (value) => {
+    expect(formatTaka(value, '৳', 'en')).toBe(formatTaka(value, '৳'));
+  });
+
+  it('en keeps today’s price text', () => {
+    expect(formatTaka('1040.00', '৳')).toBe('৳1,040.00');
+    expect(formatTaka('1040.00', '৳', 'en')).toBe('৳1,040.00');
+  });
+});
+
 describe('catalog response boundary', () => {
   it('keeps the ordinary JSON cap while allowing a bounded catalog page', async () => {
     const page = { items: Array(50).fill({ name: 'a'.repeat(400) }), page: 0, size: 50, totalItems: 50 };

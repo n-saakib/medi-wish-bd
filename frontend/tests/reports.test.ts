@@ -216,6 +216,27 @@ describe('U-50-F2 formatSignedTaka', () => {
     });
 });
 
+describe('U-F6 formatSignedTaka by locale (Ticket 65)', () => {
+  it.each([
+    ['1040.00', '৳১,০৪০.০০'], ['1234567.89', '৳১২,৩৪,৫৬৭.৮৯'], ['0.01', '৳০.০১'],
+  ])('bn formats %s as %s', (value, text) => {
+    expect(formatSignedTaka(value, '৳', 'bn')).toBe(text);
+  });
+
+  it('bn keeps the U+2212 minus before the symbol of a negative amount', () => {
+    const formatted = formatSignedTaka('-16.00', '৳', 'bn');
+    expect(formatted).toBe('−৳১৬.০০');
+    expect(formatted.codePointAt(0)).toBe(0x2212);
+  });
+
+  it('en is unchanged with the locale passed and with it omitted', () => {
+    for (const value of ['1040.00', '-1040.00', '0.05']) {
+      expect(formatSignedTaka(value, '৳', 'en')).toBe(formatSignedTaka(value, '৳'));
+    }
+    expect(formatSignedTaka('-1040.00', '৳', 'en')).toBe('−৳1,040.00');
+  });
+});
+
 describe('U-51-F1 report export client', () => {
   const exportRoute = '/api/staff/reports/summary/export';
   const csv = (disposition: string | null, type = 'text/csv; charset=UTF-8') => () => new Response('\uFEFFperiod\r\n', {
