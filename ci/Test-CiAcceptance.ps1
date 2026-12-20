@@ -1866,8 +1866,8 @@ $T2Mutations = @(
     (New-Mutation 'migration-head-only' $Wf 'base jar' { param($t) Edit-First $t 'java -jar base/backend/target/medi-wish\.jar' 'java -jar backend/target/medi-wish.jar' }),
     (New-Mutation 'migration-inverted' $Wf 'migration' { param($t) Edit-First $t '^(\s+if:[^\n]*?github\.event_name\s*)==(\s*''pull_request'')' '$1!=$2' }),
     # An if on a step or job could disable a check without failing it (the policy's CONDITIONS rule).
-    (New-Mutation 'disabled-step' $Wf 'condition' { param($t) Edit-First $t '^(([ ]+)- name: Lint, types, units and build\r?\n)' "`$1`$2  if: false`n" }),
-    (New-Mutation 'disabled-job' $Wf 'condition' { param($t) Edit-First $t '^(  frontend:\r?\n)' "`$1    if: false`n" }),
+    (New-Mutation 'disabled-step' $Wf 'condition' { param($t) Edit-First $t '^(([ ]+)- name: Package jar\r?\n)' "`$1`$2  if: false`n" }),
+    (New-Mutation 'disabled-job' $Wf 'condition' { param($t) Edit-First $t '^(  api-smoke:\r?\n)' "`$1    if: false`n" }),
     (New-Mutation 'offline-maven' $Wf 'offline' { param($t) Edit-First $t '(mvnw[^\n]*?)\bverify\b' '$1-o verify' }),
     (New-Mutation 'npm-install' $Wf 'npm ?(install|ci)' { param($t) Edit-First $t '\bnpm ci\b' 'npm install' }),
     (New-Mutation 'continue-on-error' $Wf 'continue-?on-?error' { param($t) Edit-First $t '^(\s+)- name:([^\n]*)$' "`$1- name:`$2`n`$1  continue-on-error: true" }),
