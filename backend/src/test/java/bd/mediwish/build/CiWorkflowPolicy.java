@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -15,8 +16,21 @@ final class CiWorkflowPolicy {
     enum Rule {
         TRIGGERS, PERMISSIONS, ACTION_PINS, RUNNERS, IMAGES, JOBS, COMMANDS, PATHS,
         RETENTION, CHECKOUT, CREDENTIALS, VERSIONS, WRAPPER, NODE, MASKING,
-        TIMEOUTS, SECRET_REFERENCES, EVENT_INJECTION, LOCAL_HOSTS
+        TIMEOUTS, SECRET_REFERENCES, EVENT_INJECTION, LOCAL_HOSTS,
+        DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND
     }
+    /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
+    static final int TIMEOUT_CAP_MINUTES = 360;
+    /** The cluster port every database service, psql and TEST_DB_PORT uses (testApi.ts accepts only 55432 or 55433). */
+    private static final String TEST_DB_PORT = "55432";
+    /** The only step env key a workflow step may set: the browser closure-sweep opt-in. */
+    private static final Set<String> STEP_ENV_ALLOW_LIST = Set.of("MEDI_WISH_TEST_CLOSURE_SWEEP");
+    /** The documented harness line (frontend/docs/tests/browser/testApi.ts.md) around its inner command list. */
+    static final String HARNESS_PREFIX = "node --input-type=module -e \"import { execSync } from 'node:child_process'; "
+            + "const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); "
+            + "const stop = await startTestApi(); try { execSync('";
+    static final String HARNESS_SUFFIX = "', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); "
+            + "} finally { await stop(); }\"";
     record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker, String engines) {}
 
     static List<String> violations(Rule rule, Inputs input) {
@@ -74,9 +88,9 @@ final class CiWorkflowPolicy {
                 if (!jobs.keySet().containsAll(List.of("backend", "frontend", "api-smoke", "browser", "migration-upgrade"))) {
                     problems.add("required jobs");
                 }
-                String condition = text(map(jobs.get("migration-upgrade")).get("if")).trim();
-                if (condition.startsWith("${{") && condition.endsWith("}}")) condition = condition.substring(3, condition.length() - 2).trim();
-                if (!"github.event_name == 'pull_request'".equals(condition)) problems.add("migration condition");
+                if (!"github.event_name == 'pull_request'".equals(condition(map(jobs.get("migration-upgrade")).get("if")))) {
+                    problems.add("migration condition");
+                }
                 for (String name : List.of("api-smoke", "browser")) {
                     Object needs = map(jobs.get(name)).get("needs");
                     if (!"backend".equals(needs) && !list(needs).contains("backend")) problems.add(name + " job dependency");
@@ -91,6 +105,7 @@ final class CiWorkflowPolicy {
                     if (run.matches("(?s).*mvnw[^\\n]*\\s(?:-o|--offline)(?:\\s|$).*")) problems.add("offline Maven");
                     if (Pattern.compile("\\bnpm\\s+(?:install|i)(?:\\s|$)").matcher(run).find()) problems.add("npm install; use npm ci");
                     if (Boolean.TRUE.equals(step.get("continue-on-error"))) problems.add("continue-on-error");
+                    if (!STEP_ENV_ALLOW_LIST.containsAll(map(step.get("env")).keySet())) problems.add("step env outside allow-list");
                     if (run.contains("|| true")) problems.add("ignored failure || true");
                     if (run.contains("tee ") && !"bash".equals(step.get("shell")) && !run.contains("pipefail")) problems.add("ignored failure pipefail");
                 }
@@ -185,7 +200,7 @@ final class CiWorkflowPolicy {
             case TIMEOUTS -> {
                 for (var job : jobs.values()) {
                     int timeout = number(map(job).get("timeout-minutes"));
-                    if (timeout < 1 || timeout > 30) problems.add("timeout-minutes");
+                    if (timeout < 1 || timeout > TIMEOUT_CAP_MINUTES) problems.add("timeout-minutes");
                 }
             }
             case SECRET_REFERENCES -> walkStrings(workflow, text -> {
@@ -202,6 +217,11 @@ final class CiWorkflowPolicy {
                 }
             }
             case LOCAL_HOSTS -> localHosts(workflow, problems);
+            case DATABASE_PORT -> databasePort(input, problems);
+            case TEST_DB_ACTION -> testDbAction(input, problems);
+            case MIGRATION_START -> migrationStart(input, problems);
+            case API_SMOKE -> apiSmoke(input, problems);
+            case BROWSER_COMMAND -> browserCommand(input, problems);
         }
         if (rule == Rule.CREDENTIALS) credentials(input.action(), problems);
         if (rule == Rule.SECRET_REFERENCES) walkStrings(input.action(), text -> {
@@ -209,6 +229,155 @@ final class CiWorkflowPolicy {
         });
         if (rule == Rule.LOCAL_HOSTS) localHosts(input.action(), problems);
         return problems;
+    }
+
+    /** Every service maps the cluster port, test-db and the job variables use it, and no other port appears. */
+    private static void databasePort(Inputs input, List<String> problems) {
+        for (var job : map(input.workflow().get("jobs")).values()) {
+            for (var service : map(map(job).get("services")).values()) {
+                if (!List.of(TEST_DB_PORT + ":5432").equals(list(map(service).get("ports")).stream().map(Object::toString).toList())) {
+                    problems.add("service port mapping");
+                }
+            }
+            var port = map(map(job).get("env")).get("TEST_DB_PORT");
+            if (port != null && !TEST_DB_PORT.equals(text(port))) problems.add("TEST_DB_PORT");
+        }
+        var commands = new StringBuilder();
+        for (Object step : list(map(input.action().get("runs")).get("steps"))) commands.append(text(map(step).get("run"))).append('\n');
+        for (String required : List.of("-p " + TEST_DB_PORT, "TEST_DB_PORT=" + TEST_DB_PORT, "DB_PORT=" + TEST_DB_PORT)) {
+            if (!commands.toString().contains(required)) problems.add("test-db port " + required);
+        }
+        if (Pattern.compile("(?<!\\d)5432(?!\\d)").matcher(commands).find()) problems.add("test-db default port 5432");
+    }
+
+    /** test-db installs pg_trgm for every job and creates a role only when the job does not bring its own. */
+    private static void testDbAction(Inputs input, List<String> problems) {
+        var ownRole = map(map(input.action().get("inputs")).get("own-role"));
+        if (!"true".equals(text(ownRole.get("default")))) problems.add("own-role default");
+        boolean trigram = false;
+        for (Object value : list(map(input.action().get("runs")).get("steps"))) {
+            var step = map(value);
+            String run = text(step.get("run"));
+            if (run.contains("CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public") && run.contains("-U postgres")
+                    && !step.containsKey("if")) trigram = true;
+            if ((run.contains("CREATE ROLE") || run.contains("GITHUB_ENV"))
+                    && !"inputs.own-role == 'true'".equals(condition(step.get("if")))) problems.add("own-role step condition");
+            if (text(step.get("env")).contains("inputs.")) problems.add("input in step env");
+        }
+        if (!trigram) problems.add("pg_trgm");
+        var jobs = map(input.workflow().get("jobs"));
+        for (String name : List.of("backend", "api-smoke", "browser", "migration-upgrade")) {
+            var uses = list(map(jobs.get(name)).get("steps")).stream().map(CiWorkflowPolicy::map)
+                    .filter(step -> text(step.get("uses")).startsWith("./.github/actions/test-db")).toList();
+            if (uses.size() != 1) { problems.add("test-db in " + name); continue; }
+            boolean harnessOwnsRole = List.of("api-smoke", "browser").contains(name);
+            if (harnessOwnsRole != "false".equals(text(map(uses.get(0).get("with")).get("own-role")))) problems.add("own-role in " + name);
+        }
+    }
+
+    /** The one migration start set: DB_* from test-db, APP_ENVIRONMENT=testing and a generated JWT secret, non-web. */
+    private static void migrationStart(Inputs input, List<String> problems) {
+        var job = map(map(input.workflow().get("jobs")).get("migration-upgrade"));
+        if (!"testing".equals(text(map(job.get("env")).get("APP_ENVIRONMENT")))) problems.add("migration APP_ENVIRONMENT");
+        walkStrings(input.workflow(), text -> { if (text.contains("MFA")) problems.add("removed MFA key"); });
+        boolean key = false;
+        int starts = 0;
+        for (Object value : list(job.get("steps"))) {
+            String run = text(map(value).get("run"));
+            if (run.contains("openssl rand -base64 32") && run.contains("APP_AUTH_JWT_SECRET=")) key = true;
+            if (!run.contains("java -jar")) continue;
+            starts++;
+            if (!run.contains("--spring.main.web-application-type=none") || !run.contains("--spring.main.keep-alive=false")) {
+                problems.add("migration start is not migration-only");
+            }
+        }
+        if (!key) problems.add("migration JWT secret");
+        if (starts != 3) problems.add("migration starts");
+    }
+
+    /** api-smoke runs only the documented test-API harness line, then fails on any unexpected skipped test. */
+    private static void apiSmoke(Inputs input, List<String> problems) {
+        var job = map(map(input.workflow().get("jobs")).get("api-smoke"));
+        databaseEnvironment(job, problems);
+        int harness = -1;
+        int guard = -1;
+        var steps = list(job.get("steps"));
+        for (int i = 0; i < steps.size(); i++) {
+            var step = map(steps.get(i));
+            String run = text(step.get("run")).trim();
+            if (run.contains("java -jar") || run.contains("openssl") || run.contains("APP_AUTH")) problems.add("api-smoke starts the jar itself");
+            if (text(step.get("uses")).startsWith("actions/upload-artifact@")) problems.add("api-smoke uploads a log");
+            if (run.startsWith(HARNESS_PREFIX)) {
+                if (harness >= 0) problems.add("second harness line");
+                harness = i;
+                if (!run.endsWith(HARNESS_SUFFIX) || step.containsKey("env")) problems.add("harness line differs from the documented command");
+                String inner = run.length() >= HARNESS_PREFIX.length() + HARNESS_SUFFIX.length()
+                        ? run.substring(HARNESS_PREFIX.length(), run.length() - HARNESS_SUFFIX.length()) : "";
+                for (String part : List.of("node tools/health-probe.ts --wait", "npm run test:integration", "--reporter=json",
+                        "--outputFile=test-results/smoke.json", "npm run probe")) {
+                    if (!inner.contains(part)) problems.add("harness command lacks " + part);
+                }
+            } else if (run.startsWith("node -e") && run.contains("test-results/smoke.json")) {
+                guard = i;
+                for (String part : List.of("skipped", "pending", "todo", "[.]demo[.]integration[.]test[.]ts", "numTotalTests")) {
+                    if (!run.contains(part)) problems.add("skip guard lacks " + part);
+                }
+            }
+        }
+        if (harness < 0) problems.add("api-smoke without the test API harness");
+        if (guard < 0 || guard < harness) problems.add("api-smoke skip guard after the harness");
+    }
+
+    /** browser runs the private-output wrapper twice, never Playwright directly, and keeps both diagnostics. */
+    private static void browserCommand(Inputs input, List<String> problems) {
+        var job = map(map(input.workflow().get("jobs")).get("browser"));
+        databaseEnvironment(job, problems);
+        int plain = -1;
+        int copy = -1;
+        int sweep = -1;
+        boolean upload = false;
+        var steps = list(job.get("steps"));
+        for (int i = 0; i < steps.size(); i++) {
+            var step = map(steps.get(i));
+            String run = text(step.get("run")).trim();
+            if (Pattern.compile("\\bplaywright\\s+test\\b").matcher(run).find() || run.contains("test:browser")) {
+                problems.add("browser runs Playwright directly");
+            }
+            if (run.contains("browser-test.ts")) {
+                var env = map(step.get("env"));
+                if (!run.equals("node tools/browser-test.ts") || !"frontend".equals(step.get("working-directory"))) {
+                    problems.add("browser command differs from node tools/browser-test.ts");
+                } else if (env.isEmpty() && plain < 0) plain = i;
+                else if (Map.of("MEDI_WISH_TEST_CLOSURE_SWEEP", "PT1S").equals(env) && sweep < 0) sweep = i;
+                else problems.add("browser run env");
+            }
+            if (run.contains("playwright-output-default.log")) {
+                copy = i;
+                if (!"always()".equals(condition(step.get("if"))) || !run.contains("cp playwright-output.log playwright-output-default.log")) {
+                    problems.add("default diagnostics copy");
+                }
+            }
+            if (text(step.get("uses")).startsWith("actions/upload-artifact@")
+                    && "frontend/playwright-output*.log".equals(map(step.get("with")).get("path"))
+                    && text(step.get("if")).contains("failure()")) upload = true;
+        }
+        if (plain < 0 || sweep < 0) problems.add("browser default and sweep runs");
+        if (!(plain < copy && copy < sweep)) problems.add("browser run order");
+        if (!upload) problems.add("browser diagnostics upload");
+    }
+
+    private static void databaseEnvironment(Map<?, ?> job, List<String> problems) {
+        var env = map(job.get("env"));
+        for (var expected : Map.of("TEST_DB_HOST", "127.0.0.1", "TEST_DB_PORT", TEST_DB_PORT, "TEST_DB_ADMIN", "postgres",
+                "PGPASSWORD", "ci-local-only", "PSQL", "/usr/lib/postgresql/18/bin/psql").entrySet()) {
+            if (!expected.getValue().equals(text(env.get(expected.getKey())))) problems.add("job env " + expected.getKey());
+        }
+    }
+
+    /** A condition without its optional expression delimiters. */
+    private static String condition(Object value) {
+        String text = text(value).trim();
+        return text.startsWith("${{") && text.endsWith("}}") ? text.substring(3, text.length() - 2).trim() : text;
     }
 
     private static void checkPom(String pom, List<String> problems) {

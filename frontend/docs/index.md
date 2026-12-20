@@ -162,7 +162,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 
 ## Commands and environment
 
-The package requires Node.js `>=24.15.0 <25` and npm `11.19.0`, and pins Next.js `16.3.6`; the [manifest page](package.json.md) records the security-update rationale. From `frontend/`, use `npm ci` to install the locked dependency graph. `npm run verify` runs linting, strict TypeScript checking, unit tests, and the production build. The full `npm run test:integration` suite and `npm run probe` require a running backend URL in `MEDI_WISH_API_URL`; the focused CLI process test can run without the backend using `npx vitest run --project integration tests/health-probe.integration.test.ts`. The probe otherwise targets `http://127.0.0.1:8080`.
+The package requires Node.js `>=24.15.0 <25` and npm `11.19.0`, and pins Next.js `16.3.6`; the [manifest page](package.json.md) records the security-update rationale. From `frontend/`, use `npm ci` to install the locked dependency graph. `npm run verify` runs linting, strict TypeScript checking, unit tests, and the production build. The full `npm run test:integration` suite (verbose reporter) and `npm run probe` require a running backend URL in `MEDI_WISH_API_URL`; CI's `api-smoke` job supplies it through the test-API harness command in the [test API page](tests/browser/testApi.ts.md); the focused CLI process test can run without the backend using `npx vitest run --project integration tests/health-probe.integration.test.ts`. The probe otherwise targets `http://127.0.0.1:8080`.
 
 The integration script uses verbose reporting so the workflow and acceptance harness retain named-suite evidence; see [the package manifest page](package.json.md).
 

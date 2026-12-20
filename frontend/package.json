@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run test:unit",
     "test:unit": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
+    "test:integration": "vitest run --project integration --reporter=verbose",
     "probe": "node tools/health-probe.ts",
     "test:browser": "playwright test",
     "verify": "npm run lint && npm run typecheck && npm run test:unit && npm run build"

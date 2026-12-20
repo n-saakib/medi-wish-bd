@@ -35,4 +35,15 @@ Assert-Count $projectCounts.MsedgePassed 1 'executed Edge pass lines'
 $selectedOnly = & $parser -Text "Selected tests/browser/journey.spec.ts:8`n[chrome] fake passed`nchrome tests/browser/journey.spec.ts:8 failed`n$summary"
 Assert-Count $selectedOnly.ChromePassed 0 'selected, legacy and failing lines are not Chrome passes'
 Assert-Count $selectedOnly.MsedgePassed 0 'missing Edge execution is not invented'
+$skipSummary = '4 passed, 0 failed, 3 skipped, 0 flaky, 0 not run'
+$skipLog = "chrome tests/browser/a.spec.ts:5 passed`nmsedge tests/browser/a.spec.ts:5 passed`nmsedge tests/browser/api.spec.ts:9 skipped`nchrome tests/browser/demo.spec.ts:3 skipped`nmsedge tests/browser/demo.spec.ts:3 skipped`nchrome tests/browser/b.spec.ts:7 passed`nmsedge tests/browser/b.spec.ts:7 passed`n$skipSummary"
+$skipCounts = & $parser -Text $skipLog
+Assert-Count $skipCounts.Skipped 3 'summary skipped total'
+Assert-Count $skipCounts.ChromeSkipped 1 'skipped Chrome lines'
+Assert-Count $skipCounts.MsedgeSkipped 2 'skipped Edge lines'
+Assert-Count ($skipCounts.ChromeSkipped + $skipCounts.MsedgeSkipped) $skipCounts.Skipped 'per-project skipped lines sum to the summary total'
+Assert-Count $skipCounts.ChromePassed 2 'Chrome passes beside skipped lines'
+Assert-Count $skipCounts.MsedgePassed 2 'Edge passes beside skipped lines'
+$otherLines = & $parser -Text "Selected tests/browser/a.spec.ts:5 skipped`nbrowser tests/browser/a.spec.ts:5 skipped`nchrome tests/browser/a.spec.ts:5 skipped trailing`n$skipSummary"
+Assert-Count ($otherLines.ChromeSkipped + $otherLines.MsedgeSkipped) 0 'selected, unnamed-project and trailing-text lines are not skips'
 Write-Output "Browser summary regression: $checks checks passed."

@@ -6,31 +6,57 @@ The Ticket 55 workflow `.github/workflows/ci.yml` defines five checks on pull re
 
 | Job | Commands | Boundary |
 | --- | --- | --- |
-| backend | `./mvnw -B -ntp verify`; `./mvnw -B -ntp -Pcompatibility verify`; `./mvnw -B -ntp -DskipTests package` | Every unit and PostgreSQL integration suite; compatibility dependencies checked separately. Windows uses `.\mvnw.cmd`. |
+| backend | `./mvnw -B -ntp verify`; `./mvnw -B -ntp -Pcompatibility verify`; `./mvnw -B -ntp -DskipTests package` | Every unit and PostgreSQL integration suite; the compatibility profile reruns them with the alternate dependencies. Windows uses `.\mvnw.cmd`. |
 | frontend | `npm ci`; `npm run verify` | Locked install, lint, types, units and production build. |
-| api-smoke | `node tools/health-probe.ts --wait 90`; `npm run test:integration` | Starts the built jar against an isolated schema; real HTTP health, authenticated journey and denied paths. |
-| browser | `npx playwright install --with-deps chrome msedge`; `npm run test:browser` | Real jar/PostgreSQL and stable Chrome/Edge. Protected source-location/status reporter, no screenshots, video or traces. |
-| migration-upgrade | Base `sh ./mvnw -B -ntp -DskipTests package`; head package; base/head/head jar with `--spring.main.web-application-type=none --spring.main.keep-alive=false` | Pull requests only; immutable base SHA, same role/schema across starts. Applied changeset edits reject upgrades. Existing-data fixtures belong to the persistence story. |
+| api-smoke | The test-API harness line from [`frontend/docs/tests/browser/testApi.ts.md`](../../frontend/docs/tests/browser/testApi.ts.md), whose inner command is `node tools/health-probe.ts --wait 90 && npm run test:integration -- --reporter=json --outputFile=test-results/smoke.json && npm run probe`; then a skipped-test guard | The harness starts the downloaded jar itself on a run-owned role and schema with every required setting (environment, storage, delivery fee, capture notifications, ports), so the workflow sets none of them. Real HTTP health, the authenticated journey and denied paths. |
+| browser | `npx playwright install --with-deps chrome msedge`; `node tools/browser-test.ts`; a copy of its log; the same command with `MEDI_WISH_TEST_CLOSURE_SWEEP=PT1S` | The same harness-created role and jar, stable Chrome and Edge. The first run is the default selection, the second the `@t47-sweep` selection. Protected source-location/status reporter, no screenshots, video or traces. |
+| migration-upgrade | Base `sh ./mvnw -B -ntp -DskipTests package`; head package; base, head and head jar with `--spring.main.web-application-type=none --spring.main.keep-alive=false` | Pull requests only; immutable base SHA, same role and schema across starts, `APP_ENVIRONMENT=testing`. Applied changeset edits reject upgrades. Ticket 55 adds no changeset, so base to head proves compatibility and idempotence; existing-data fixtures belong to the ticket that changes data. |
+
+Every job starts at `timeout-minutes: 360`, GitHub's ceiling (the policy cap), until a measured run sets `clamp(ceil(2 × measured minutes), 10, 360)`; a job that measures above 180 minutes stays at 360 and sharding is the owner's decision.
+
+### Local and CI commands
+
+CI runs the same commands as a local Windows run, with these differences:
+
+| Job | CI | Local | Why |
+| --- | --- | --- | --- |
+| backend, migration-upgrade | `./mvnw` | `.\mvnw.cmd` (offline `-o` allowed; never `clean`, which deletes the test clusters) | The wrapper script versus the Windows launcher. The base build keeps `sh ./mvnw` because a pull request base can store `mvnw` without the executable bit. |
+| api-smoke | The harness line, `test:integration` with `--reporter=json --outputFile=test-results/smoke.json` added | The same line, with or without the JSON arguments | The JSON file feeds the CI-only guard. |
+| browser | `node tools/browser-test.ts`, twice | `npm run test:browser` (plain Playwright, list reporter) | The wrapper's private output keeps raw failure text, locators and attachments out of the job log and the uploaded artifact. A policy rule rejects a `browser` step that calls Playwright or the plain script, so CI cannot fall back to raw output. |
 
 ## Inputs and fixture isolation
 
 External actions use full commit SHAs and release comments. Inputs pin Temurin `25.0.4.1+1`, Node `24.21.0`, PostgreSQL `18.6` by multi-platform digest, PGDG client/libpq `18.6-1.pgdg24.04+2`, and Maven's `distributionSha256Sum`. Both psql installs use the signed official PGDG `noble-pgdg-archive` repository, which retains all released package versions after the live repository advances. npm must equal `packageManager` (`11.19.0`). Runner images and stable browser channels can change; their resolved versions are logged. Workflow YAML uses LF endings.
 
-The `test-db` composite installs psql 18, creates a random unprivileged role and same-name schema on `medi_wish_test`, and exports `TEST_DB_*` for tests and `DB_*` for the jar. PostgreSQL's `$user` search path isolates runtime migrations. Browser fixtures create and remove their own role/schema. The service container disappears with the job, including incomplete fixtures. `ci-local-only` is not a secret: it is a public credential exclusive to this disposable container. No production data or repository secrets enter CI. Fork PRs use `pull_request`, read-only contents permission and checkout without persisted credentials.
+Every job's PostgreSQL service maps `55432:5432`, because the browser-test setup and `TestDatabase` accept a loopback cluster on `55432` or `55433` only; all `TEST_DB_PORT`, `DB_PORT` and `psql -p` values use `55432`. The `test-db` composite installs psql 18 and runs `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public` as `postgres` (the search changeset and the test setup need it in `public`, which a plain role cannot create). Its `own-role` input (default `'true'`) decides who owns the database role. With `'true'` (`backend`, `migration-upgrade`) the action creates a random unprivileged role and same-name schema on `medi_wish_test` and exports `TEST_DB_*` for tests and `DB_*` for the jar; PostgreSQL's `$user` search path isolates runtime migrations. With `'false'` (`api-smoke`, `browser`) the harness creates and removes its own `mw_browser_*` role and schema, and the job-level `env` supplies its admin settings: `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=55432`, `TEST_DB_ADMIN=postgres`, `PGPASSWORD=ci-local-only` and `PSQL=/usr/lib/postgresql/18/bin/psql`. The input is applied through step `if:` conditions, never step `env`. The service container disappears with the job, including incomplete fixtures. `ci-local-only` is not a secret: it is a public credential exclusive to this disposable container. No production data or repository secrets enter CI. Fork PRs use `pull_request`, read-only contents permission and checkout without persisted credentials.
 
-JWT/MFA keys and role passwords each receive their own `::add-mask::` before use/export; the policy and acceptance check validate this order per value. Masking hides job output, not artifact bytes. The smoke API is stopped before scanning its log with `grep -F` for generated values and credential markers. A leak replaces the file with a notice and fails before failure upload. Never upload `.env`, dumps or browser captures.
+Every start of the application, including the non-web migration start, needs `APP_ENVIRONMENT` set to `production` or `testing`; the first start claims the schema for that identity. `migration-upgrade` therefore sets `APP_ENVIRONMENT=testing` for the base and head starts. Its start set is the database variables from `test-db`, `APP_ENVIRONMENT` and a generated `APP_AUTH_JWT_SECRET` (`openssl rand -base64 32`); a migration-only start needs no profile, server, storage or notification variable. The web start settings are not built in the workflow: the harness sets them for `api-smoke` and `browser`.
+
+The JWT secret and the role password each receive their own `::add-mask::` before use or export; the policy and acceptance check validate this order per value. Masking hides job output, not artifact bytes. The harness generates its own JWT secret and role password in process memory and never prints them. Never upload `.env`, dumps or browser captures.
+
+### Skipped-test guard
+
+A frontend integration file without the harness's `MEDI_WISH_TEST_SCHEMA` skips its main cases silently, so after the harness line a `node -e` step reads `frontend/test-results/smoke.json` (relative, git-ignored, never uploaded) and fails `api-smoke` when the run had no tests or any test has status `skipped`, `pending` or `todo` in a file that is not `*.demo.integration.test.ts`. There is no literal skip count, so a new story's tests join automatically. The one accepted skip file is `environmentIsolation.demo.integration.test.ts` (opt-in two-jar demo, `MEDI_WISH_T54_DEMO`). The 28 browser `*Demo.spec.ts` demos (`MEDI_WISH_DEMO_DIR`) are also left out of CI and count as browser skips.
+
+### Privacy basis for `api-smoke` output
+
+`api-smoke` prints Vitest's verbose output to the job log. It contains only synthetic fixture data (the test names and the bounded error codes the tests assert); the harness keeps its generated JWT secret and role password in process environment and prints neither. No `api-smoke` log is uploaded or scanned: on failure the verbose output in the job log is the diagnostic. Accepted limitation: if the jar fails to start there, the harness reports only "see test-api.log", which is not uploaded; `migration-upgrade` starts the same jar and prints its output in the job log.
 
 ## Caches, diagnostics and recovery
 
 Only Maven dependency downloads and npm's download cache are cached; keys include the POM/wrapper properties or lockfile. No `target`, `.next` or `node_modules` build outputs are cached. Every cached run still compiles, tests and migrates. The Maven naming convention discovers `*Test`/`*IT`; Vitest and Playwright discover new test files automatically.
 
-The jar is a successful job handoff with a retention of one day; its absence fails upload. Failure-only Surefire/Failsafe reports, smoke log and protected Playwright output are retained seven days. Browser diagnostics identify failing source locations and project/status counts while withholding error bodies, locators, code frames, arbitrary stdout/stderr and attachments. Read failed test locations and safe startup diagnostics; artifact presence does not prove success. Timeouts are at most 30 minutes. After failure/cancellation, rerun all jobs on the same revision with fresh services and fixtures. A cache hit never skips tests.
+The jar is a successful job handoff with a retention of one day; its absence fails upload. Failure-only Surefire/Failsafe reports and the protected Playwright output (`playwright-output*.log`, one file per browser run, since the wrapper truncates its log at each start) are retained seven days. Browser diagnostics identify failing source locations and project/status counts while withholding error bodies, locators, code frames, arbitrary stdout/stderr and attachments. Read failed test locations and safe startup diagnostics; artifact presence does not prove success. After failure/cancellation, rerun all jobs on the same revision with fresh services and fixtures. A cache hit never skips tests.
+
+## Suite sizes and timeouts
+
+The suites no longer fit 30 minutes: the backend job runs its suite twice (`verify`, then `-Pcompatibility verify`), and the browser job runs about 211 spec files on one worker in two invocations. The baseline counts (`baseline-counts:`), accepted skips and per-job `job-minutes:` are recorded in the Ticket 55 evidence by the measuring pass of the local acceptance run; the `timeout-minutes` values in `ci.yml` follow that measurement.
 
 ## Owner setup and deferred work
 
 After authorized red/green runs, the owner configures protection on `dev`, `test` and `main`: require PRs, up-to-date branches and checks `backend`, `frontend`, `api-smoke`, `browser`, `migration-upgrade`. The agent never changes settings. Final local verification must use the exact checked-out PR merge SHA and immutable base.
 
-Production releases/deployment, providers/hosting and the manual production migration gate remain deferred. actionlint is explicitly deferred; parser/policy success is not a hosted workflow result. Pushing requires separate named authorization.
+Production releases/deployment, providers/hosting and the manual production migration gate remain deferred. actionlint is explicitly deferred; parser/policy success is not a hosted workflow result. Pushing requires separate named authorization. `browser` stays one job; sharding is recorded as deferred work.
 
 ## Acceptance checks
 

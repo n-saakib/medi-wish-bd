@@ -1,5 +1,9 @@
 name: Isolated test database
-description: Install psql 18 and create a disposable role and schema on medi_wish_test
+description: Install psql 18, add pg_trgm and, unless the harness creates its own, a disposable role and schema on medi_wish_test
+inputs:
+  own-role:
+    description: "'true' creates a run-owned role and schema and exports DB_* and TEST_DB_*; 'false' leaves that to the test harness"
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -14,7 +18,15 @@ runs:
         sudo apt-get install --no-install-recommends -y postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2
         /usr/lib/postgresql/18/bin/psql --version
         echo '/usr/lib/postgresql/18/bin' >> "$GITHUB_PATH"
+    - name: Install pg_trgm
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Public disposable container credential, never a repository or production secret.
+        PGPASSWORD=ci-local-only psql -X -h 127.0.0.1 -p 55432 -U postgres -d medi_wish_test -v ON_ERROR_STOP=1 \
+          -c "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;"
     - name: Create role and schema
+      if: inputs.own-role == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -22,16 +34,16 @@ runs:
         password="$(openssl rand -base64 24)"
         echo "::add-mask::$password"
         # Public disposable container credential, never a repository or production secret.
-        PGPASSWORD=ci-local-only psql -X -h 127.0.0.1 -p 5432 -U postgres -d medi_wish_test -v ON_ERROR_STOP=1 \
+        PGPASSWORD=ci-local-only psql -X -h 127.0.0.1 -p 55432 -U postgres -d medi_wish_test -v ON_ERROR_STOP=1 \
           -c "CREATE ROLE \"$role\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$password'; GRANT CONNECT, CREATE ON DATABASE medi_wish_test TO \"$role\"; CREATE SCHEMA \"$role\" AUTHORIZATION \"$role\";"
         {
           echo 'TEST_DB_HOST=127.0.0.1'
-          echo 'TEST_DB_PORT=5432'
+          echo 'TEST_DB_PORT=55432'
           echo 'TEST_DB_NAME=medi_wish_test'
           echo "TEST_DB_USERNAME=$role"
           echo "TEST_DB_PASSWORD=$password"
           echo 'DB_HOST=127.0.0.1'
-          echo 'DB_PORT=5432'
+          echo 'DB_PORT=55432'
           echo 'DB_NAME=medi_wish_test'
           echo "DB_USERNAME=$role"
           echo "DB_PASSWORD=$password"

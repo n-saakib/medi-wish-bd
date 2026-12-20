@@ -3,6 +3,7 @@ package bd.mediwish.build;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -79,12 +80,16 @@ class CiWorkflowPolicyTest {
         if (!(parsed instanceof Map<?, ?> result)) throw new IllegalArgumentException("YAML root must be a map");
         return result;
     }
+    private static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
     private static CiWorkflowPolicy.Inputs real() throws Exception {
-        Path root = Path.of("..").toAbsolutePath().normalize();
+        return real(UnaryOperator.identity(), UnaryOperator.identity());
+    }
+    private static CiWorkflowPolicy.Inputs real(UnaryOperator<String> workflow, UnaryOperator<String> action) throws Exception {
+        Path root = ROOT;
         var packageJson = yaml(Files.readString(root.resolve("frontend/package.json")));
         return new CiWorkflowPolicy.Inputs(
-                yaml(Files.readString(root.resolve(".github/workflows/ci.yml"))),
-                yaml(Files.readString(root.resolve(".github/actions/test-db/action.yml"))),
+                yaml(workflow.apply(Files.readString(root.resolve(".github/workflows/ci.yml")))),
+                yaml(action.apply(Files.readString(root.resolve(".github/actions/test-db/action.yml")))),
                 Files.readString(root.resolve("backend/pom.xml")),
                 Files.readString(root.resolve("backend/.mvn/wrapper/maven-wrapper.properties")),
                 Files.readString(root.resolve("docker/frontend.Dockerfile")),
@@ -99,6 +104,19 @@ class CiWorkflowPolicyTest {
     }
     private static CiWorkflowPolicy.Inputs action(String text) {
         return sample(WORKFLOW, text, POM, WRAPPER_PROPERTIES, DOCKER, ENGINES);
+    }
+    /** An edit of a real file that fails loudly when its target text is gone, so a mutation can never be a no-op. */
+    private static UnaryOperator<String> replacing(String from, String to) {
+        return text -> {
+            assertThat(text).as("mutation target").contains(from);
+            return text.replace(from, to);
+        };
+    }
+    private static void rejectsWorkflow(CiWorkflowPolicy.Rule rule, UnaryOperator<String> edit) throws Exception {
+        rejects(rule, real(edit, UnaryOperator.identity()));
+    }
+    private static void rejectsAction(CiWorkflowPolicy.Rule rule, UnaryOperator<String> edit) throws Exception {
+        rejects(rule, real(UnaryOperator.identity(), edit));
     }
     private static void rejects(CiWorkflowPolicy.Rule rule, CiWorkflowPolicy.Inputs input) {
         assertThat(CiWorkflowPolicy.violations(rule, input)).as("broken %s policy", rule).isNotEmpty();
@@ -309,6 +327,151 @@ class CiWorkflowPolicyTest {
     }
 
     @Test
+    void timeoutOverCapIsRejected() {
+        rejects(TIMEOUTS, workflow(WORKFLOW.replace("timeout-minutes: 30", "timeout-minutes: 361")));
+    }
+    @Test
+    void timeoutAtGithubCeilingIsAllowed() {
+        assertThat(CiWorkflowPolicy.violations(TIMEOUTS, workflow(WORKFLOW.replace("timeout-minutes: 30", "timeout-minutes: 360")))).isEmpty();
+    }
+    @Test
+    void stepEnvOutsideAllowListIsRejected() {
+        rejects(COMMANDS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify", "- run: ./mvnw -B verify\n        env: {MEDI_WISH_TEST_PORT_SHIFT: '1'}")));
+    }
+    @Test
+    void sweepStepEnvIsAllowed() {
+        assertThat(CiWorkflowPolicy.violations(COMMANDS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify",
+                "- run: ./mvnw -B verify\n        env: {MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S}")))).isEmpty();
+    }
+
+    @Test
+    void databasePortAcceptsRealFiles() throws Exception {
+        acceptsReal(DATABASE_PORT);
+    }
+    @Test
+    void servicePortOffTestClusterIsRejected() throws Exception {
+        rejectsWorkflow(DATABASE_PORT, replacing("'55432:5432'", "'5432:5432'"));
+    }
+    @Test
+    void jobDatabasePortOffTestClusterIsRejected() throws Exception {
+        rejectsWorkflow(DATABASE_PORT, replacing("TEST_DB_PORT: '55432'", "TEST_DB_PORT: '5432'"));
+    }
+    @Test
+    void testDbPsqlOnDefaultPortIsRejected() throws Exception {
+        rejectsAction(DATABASE_PORT, replacing("-p 55432", "-p 5432"));
+    }
+
+    @Test
+    void testDbActionAcceptsRealFiles() throws Exception {
+        acceptsReal(TEST_DB_ACTION);
+    }
+    @Test
+    void testDbWithoutTrigramExtensionIsRejected() throws Exception {
+        rejectsAction(TEST_DB_ACTION, replacing("CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public", "SELECT 1"));
+    }
+    @Test
+    void ownRoleStepWithoutConditionIsRejected() throws Exception {
+        rejectsAction(TEST_DB_ACTION, replacing("      if: inputs.own-role == 'true'\n", ""));
+    }
+    @Test
+    void ownRoleDefaultOtherThanTrueIsRejected() throws Exception {
+        rejectsAction(TEST_DB_ACTION, replacing("default: 'true'", "default: 'false'"));
+    }
+    @Test
+    void ownRoleTrueForHarnessJobsIsRejected() throws Exception {
+        rejectsWorkflow(TEST_DB_ACTION, replacing("own-role: 'false'", "own-role: 'true'"));
+    }
+    @Test
+    void ownRoleFalseForBackendIsRejected() throws Exception {
+        rejectsWorkflow(TEST_DB_ACTION, replacing("      - uses: ./.github/actions/test-db\n      - name: Unit and integration tests",
+                "      - uses: ./.github/actions/test-db\n        with:\n          own-role: 'false'\n      - name: Unit and integration tests"));
+    }
+
+    @Test
+    void migrationStartAcceptsRealFiles() throws Exception {
+        acceptsReal(MIGRATION_START);
+    }
+    @Test
+    void migrationStartWithoutApplicationEnvironmentIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("      APP_ENVIRONMENT: testing\n", ""));
+    }
+    @Test
+    void migrationStartWithRemovedMfaKeyIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("      APP_ENVIRONMENT: testing\n", "      APP_ENVIRONMENT: testing\n      APP_AUTH_MFA_SECRET_KEY: $MFA\n"));
+    }
+    @Test
+    void migrationStartThatServesWebIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("java -jar base/backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false",
+                "java -jar base/backend/target/medi-wish.jar"));
+    }
+
+    @Test
+    void apiSmokeAcceptsRealFiles() throws Exception {
+        acceptsReal(API_SMOKE);
+    }
+    @Test
+    void smokeWithoutHarnessIsRejected() throws Exception {
+        rejectsWorkflow(API_SMOKE, text -> {
+            int start = text.indexOf(CiWorkflowPolicy.HARNESS_PREFIX);
+            int end = text.indexOf(CiWorkflowPolicy.HARNESS_SUFFIX, start) + CiWorkflowPolicy.HARNESS_SUFFIX.length();
+            assertThat(start).as("mutation target").isNotNegative();
+            return text.substring(0, start) + "npm run test:integration" + text.substring(end);
+        });
+    }
+    @Test
+    void smokeHandStartedJarIsRejected() throws Exception {
+        rejectsWorkflow(API_SMOKE, replacing("      - name: Fail on skipped integration tests",
+                "      - name: Start API\n        run: java -jar backend/target/medi-wish.jar &\n      - name: Fail on skipped integration tests"));
+    }
+    @Test
+    void smokeWithoutSkipGuardIsRejected() throws Exception {
+        rejectsWorkflow(API_SMOKE, replacing("test-results/smoke.json', 'utf8')", "test-results/other.json', 'utf8')"));
+    }
+    @Test
+    void smokeGuardAcceptingDemoNamesBroadlyIsRejected() throws Exception {
+        rejectsWorkflow(API_SMOKE, replacing("[.]demo[.]integration[.]test[.]ts", "[.]integration[.]test[.]ts"));
+    }
+    @Test
+    void smokeLogUploadIsRejected() throws Exception {
+        rejectsWorkflow(API_SMOKE, replacing("      - name: Fail on skipped integration tests",
+                "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\n        with: {name: smoke-log, path: smoke-backend.log}\n      - name: Fail on skipped integration tests"));
+    }
+    @Test
+    void smokeWithoutDatabaseEnvironmentIsRejected() throws Exception {
+        rejectsWorkflow(API_SMOKE, replacing("      TEST_DB_ADMIN: postgres\n", ""));
+    }
+    @Test
+    void harnessLineMatchesDocumentedCommand() throws Exception {
+        String documented = Files.readString(ROOT.resolve("frontend/docs/tests/browser/testApi.ts.md"));
+        assertThat(documented).contains(CiWorkflowPolicy.HARNESS_PREFIX).contains(CiWorkflowPolicy.HARNESS_SUFFIX);
+    }
+
+    @Test
+    void browserCommandAcceptsRealFiles() throws Exception {
+        acceptsReal(BROWSER_COMMAND);
+    }
+    @Test
+    void browserDirectPlaywrightIsRejected() throws Exception {
+        rejectsWorkflow(BROWSER_COMMAND, replacing("run: node tools/browser-test.ts", "run: npm run test:browser"));
+    }
+    @Test
+    void browserWithoutSweepRunIsRejected() throws Exception {
+        rejectsWorkflow(BROWSER_COMMAND, replacing("          MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S\n", "          MEDI_WISH_TEST_PORT_SHIFT: '1'\n"));
+    }
+    @Test
+    void browserSweepWithGrepIsRejected() throws Exception {
+        rejectsWorkflow(BROWSER_COMMAND, replacing("run: node tools/browser-test.ts\n      - if: failure()", "run: node tools/browser-test.ts --grep @t47-sweep\n      - if: failure()"));
+    }
+    @Test
+    void browserWithoutDefaultDiagnosticsCopyIsRejected() throws Exception {
+        rejectsWorkflow(BROWSER_COMMAND, replacing("cp playwright-output.log playwright-output-default.log", "true"));
+    }
+    @Test
+    void browserUploadOfOnlyOneLogIsRejected() throws Exception {
+        rejectsWorkflow(BROWSER_COMMAND, replacing("frontend/playwright-output*.log", "frontend/playwright-output.log"));
+    }
+
+    @Test
     void invertedMigrationConditionIsRejected() {
         rejects(JOBS, workflow(WORKFLOW.replace("github.event_name == 'pull_request'", "github.event_name != 'pull_request'")));
     }
@@ -368,15 +531,15 @@ class CiWorkflowPolicyTest {
     }
     @Test
     void secondSecretMaskMustPrecedeItsExport() {
-        rejects(MASKING, action(twoSecrets("echo \"APP_AUTH_MFA_SECRET_KEY=$mfa\" >> \"$GITHUB_ENV\"\n        echo \"::add-mask::$mfa\"")));
+        rejects(MASKING, action(twoSecrets("echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"\n        echo \"::add-mask::$jwt\"")));
     }
     @Test
     void secondSecretMaskMustPrecedeItsOtherUse() {
-        rejects(MASKING, action(twoSecrets("psql -c \"SELECT '$mfa'\"\n        echo \"::add-mask::$mfa\"\n        echo \"APP_AUTH_MFA_SECRET_KEY=$mfa\" >> \"$GITHUB_ENV\"")));
+        rejects(MASKING, action(twoSecrets("psql -c \"SELECT '$jwt'\"\n        echo \"::add-mask::$jwt\"\n        echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"")));
     }
     @Test
     void separatelyMaskedSecretsAreAllowed() {
-        assertThat(CiWorkflowPolicy.violations(MASKING, action(twoSecrets("echo \"::add-mask::$mfa\"\n        echo \"APP_AUTH_MFA_SECRET_KEY=$mfa\" >> \"$GITHUB_ENV\"")))).isEmpty();
+        assertThat(CiWorkflowPolicy.violations(MASKING, action(twoSecrets("echo \"::add-mask::$jwt\"\n        echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"")))).isEmpty();
     }
     @Test
     void exactPostgresClientPinsRequireHistoricalArchive() {
@@ -393,8 +556,8 @@ class CiWorkflowPolicyTest {
                 "- run: |\n          " + install.replace("\n", "\n          "))))).isEmpty();
     }
 
-    private static String twoSecrets(String mfaUse) {
-        return ACTION.replace("password=$(openssl rand -base64 24)", "password=$(openssl rand -base64 24)\n        mfa=$(openssl rand -base64 32)")
-                .replace("echo 'TEST_DB_HOST=127.0.0.1'", mfaUse + "\n        echo 'TEST_DB_HOST=127.0.0.1'");
+    private static String twoSecrets(String secondUse) {
+        return ACTION.replace("password=$(openssl rand -base64 24)", "password=$(openssl rand -base64 24)\n        jwt=$(openssl rand -base64 32)")
+                .replace("echo 'TEST_DB_HOST=127.0.0.1'", secondUse + "\n        echo 'TEST_DB_HOST=127.0.0.1'");
     }
 }

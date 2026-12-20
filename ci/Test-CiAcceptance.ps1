@@ -17,12 +17,14 @@
     Static  reads the candidate's files, its git metadata and the ticket evidence; no build.            (default)
     Build   also runs targeted builds and CLI checks in the candidate (policy test, probe, health unit tests,
             wrapper download). Random free ports only.
-    Full    also mirrors selected ci.yml job commands (the mvnw, npm and probe lines) in the candidate, and
-            reconstructs locally what the workflow's other steps do (run-owned roles and schemas, the smoke jar
-            start, the base and head migration runs); plus the controlled failures and policy mutations. It is a
-            local stand-in: only GitHub Actions runs prove that the workflow itself executes. Needs the
-            PostgreSQL 18 test cluster (medi_wish_test) and the fixed browser-suite ports 18080 and 3100. Takes
-            most of an hour.
+    Full    also mirrors selected ci.yml job commands (the mvnw, npm, node and harness lines) in the candidate,
+            and reconstructs locally what the workflow's other steps do (run-owned roles and schemas, the base and
+            head migration runs); plus the controlled failures and policy mutations. It is a local stand-in: only
+            GitHub Actions runs prove that the workflow itself executes. Needs a PostgreSQL 18 test cluster
+            (medi_wish_test on -DbPort 55432 or 55433) and the browser-suite ports 18115 and 3115-3119, all moved
+            by -PortShift. The api-smoke API is started by the test-API harness command (kind "harness"), exactly as
+            frontend/docs/tests/browser/testApi.ts.md documents it. A job's time limit is its timeout-minutes, or
+            -JobTimeoutMinutes when given; running past it is an ERROR, never a verdict. Takes hours.
 
   Results: PASS, FAIL (the check found a defect), ERROR (environment or harness problem, not a verdict),
   BLOCKED (needs a GitHub Actions run; pushing is not authorized), NOTRUN (needs a higher -Level, or a job it
@@ -38,7 +40,7 @@
   deletes it before exiting. It creates its work directory exclusively (it must not exist; a marker file holds
   the run ID) and deletes only directories inside that directory. Before its first subprocess it clears inherited
   variables that could redirect a build (Spring, DB, Java, Maven, wrapper, Node and npm options) and restores them at
-  exit; workflow paths it resolves (working-directory, tee targets, the smoke log) must stay inside the clone.
+  exit; workflow paths it resolves (working-directory, tee targets) must stay inside the clone.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-CiAcceptance.ps1 -Gate T2 -Level Build
@@ -62,7 +64,8 @@ param(
     [string]$DbHost = '127.0.0.1',
     [int]$DbPort = 55432,
     [string]$DbAdmin = 'postgres',
-    [int]$SmokePort = 18090,
+    [ValidateRange(0, 1000)][int]$PortShift = 0,
+    [ValidateRange(0, 360)][int]$JobTimeoutMinutes = 0,
     [string]$BaseRef = 'dev',
     [string]$M2Repository = (Join-Path $env:USERPROFILE '.m2\repository'),
     [switch]$MavenOffline
@@ -74,14 +77,26 @@ $ErrorActionPreference = 'Continue'
 # ---------------------------------------------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------------------------------------------
-$BaseCommit = '8b6924c'
+$BaseCommit = 'e2cb50d4'                # frozen base (55-plan-refresh.md); do not move it when dev advances
+$TicketBranch = 'ticket-55-ci-build'
 $Database = 'medi_wish_test'           # the only database this script ever connects to
-$BrowserPorts = @(18080, 3100)          # fixed by frontend/tests/browser/testApi.ts
+$ApiPort = 18115 + $PortShift           # fixed by frontend/tests/browser/testApi.ts, moved by MEDI_WISH_TEST_PORT_SHIFT
+$BrowserPorts = @($ApiPort, (3115 + $PortShift), (3116 + $PortShift), (3117 + $PortShift), (3118 + $PortShift), (3119 + $PortShift))
+$ClusterPorts = @(55432, 55433)         # the only ports testApi.ts accepts for TEST_DB_PORT
+$TimeoutCap = 360                       # GitHub's ceiling for timeout-minutes (plan OQ7)
+$StepEnvAllowed = @('MEDI_WISH_TEST_CLOSURE_SWEEP')   # the only step-level env keys a workflow step may set (C6)
+# Extra variables of the frozen migration start set beyond DB_*, APP_ENVIRONMENT=testing and the JWT key (C3). T1 adds a
+# profile or SERVER_* variable here only if the migration-only start fails without it; ci.yml, Get-JarEnv and check 24
+# all read this one table.
+$MigrationExtraEnv = [ordered]@{}
 $RequiredJobs = @('backend', 'frontend', 'api-smoke', 'browser', 'migration-upgrade')
 $DbJobs = @('backend', 'api-smoke', 'browser', 'migration-upgrade')
-$RoleJobs = @('backend', 'api-smoke', 'migration-upgrade')   # jobs that must use the run-owned role action
+$RoleJobs = @('backend', 'api-smoke', 'browser', 'migration-upgrade')   # jobs that must use the test-db action
+$OwnRoleFalseJobs = @('api-smoke', 'browser')                          # their harness creates its own mw_browser_* role
 $AllowedActions = @('checkout', 'setup-java', 'setup-node', 'upload-artifact', 'download-artifact', 'cache')
 $ServicePassword = 'ci-local-only'
+$Invocations = @('default', 'sweep')    # the two browser invocations
+$BrowserProjects = @('chrome', 'msedge')
 $StoryDeps = @{
     T0 = @(); T1 = @('T0'); T2 = @('T1'); T3 = @('T1'); T4 = @('T2'); T5 = @('T3', 'T4'); T6 = @('T5'); T7 = @('T5'); T8 = @('T6', 'T7')
 }
@@ -99,7 +114,9 @@ $RepoRoot = [IO.Path]::GetFullPath($RepoRoot)
 $CommonDir = (& $GitExe -C $RepoRoot rev-parse --path-format=absolute --git-common-dir 2>$null)
 $MainRoot = [IO.Path]::GetFullPath((Split-Path -Parent $CommonDir))
 if (-not $TicketDir) {
-    $TicketDir = Join-Path $MainRoot '.scratch\launch-reconciliation\ticket-drafts\55 - Build and verify a reproducible application through CI'
+    # The ticket folder is git-ignored: use this worktree's copy when it has one (the main checkout has no evidence/ yet).
+    $ticketRel = '.scratch\launch-reconciliation\ticket-drafts\55 - Build and verify a reproducible application through CI'
+    $TicketDir = if (Test-Path -LiteralPath (Join-Path $RepoRoot $ticketRel)) { Join-Path $RepoRoot $ticketRel } else { Join-Path $MainRoot $ticketRel }
 }
 # The GUID suffix keeps two runs started in the same second apart.
 $RunId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
@@ -116,10 +133,12 @@ $script:Memo = @{}
 $script:Roles = New-Object System.Collections.Generic.List[string]
 $script:Background = New-Object System.Collections.Generic.List[object]
 $script:Secrets = New-Object System.Collections.Generic.List[string]
-$script:Summary = [ordered]@{ runId = $RunId; repo = $RepoRoot; gate = $Gate; level = $Level; candidate = $Candidate; jobs = [ordered]@{}; counts = [ordered]@{}; results = @() }
+$script:Summary = [ordered]@{ runId = $RunId; repo = $RepoRoot; gate = $Gate; level = $Level; candidate = $Candidate; dbPort = $DbPort; portShift = $PortShift; jobTimeoutMinutes = $JobTimeoutMinutes; jobs = [ordered]@{}; counts = [ordered]@{}; results = @() }
 $script:TempRef = $null
 $script:SavedEnv = @{}
-$script:BrowserBefore = $null    # mw_browser_ roles seen just before the browser suite started (null when it is not running)
+$script:BrowserBefore = $null    # mw_browser_ roles seen just before the api-smoke or browser job started (null when neither is running)
+$script:HoldProcess = $null   # the idle mw_e2e_hold_ session; only the final cleanup stops it
+$script:RunStartBrowserRoles = $null   # mw_browser_ roles that existed when the run started (E2E-55-52)
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result helpers
@@ -218,6 +237,19 @@ function Remove-RunSubdir([string]$Path) {
     if ($refuse) { Write-Host "  refused to delete ${full}: $refuse"; return }
     if (Test-Path -LiteralPath $full) { & cmd.exe /d /v:off /c "rmdir /s /q `"$full`"" 2>&1 | Out-Null }
 }
+# A harness timeout is an environment problem, never a verdict (C7): the check ends ERROR.
+function Assert-Finished($R, [string]$What) {
+    if ($R.TimedOut) { Stop-Check "ENV: $What did not finish within its time limit ($($R.Seconds) s); raise -JobTimeoutMinutes (a timeout is not a verdict)" }
+}
+# The time limit of a job's subprocesses in seconds: -JobTimeoutMinutes when given, else the job's timeout-minutes in the
+# candidate's workflow, else $FallbackSec (for example while the workflow does not exist yet).
+function Get-LimitSec([string]$Job, [int]$FallbackSec = 1800) {
+    if ($JobTimeoutMinutes -gt 0) { return ($JobTimeoutMinutes * 60) }
+    $t = $null
+    try { $t = P (Get-Job (Get-CloneWorkflow) $Job) 'timeout-minutes' } catch { }
+    if ($null -ne $t -and [int]$t -gt 0) { return ([int]$t * 60) }
+    return $FallbackSec
+}
 function Test-PortFree([int]$Port) {
     try { $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $Port; $l.Start(); $l.Stop(); return $true } catch { return $false }
 }
@@ -291,14 +323,14 @@ function Test-ContainsSecret([string]$Text) {
     foreach ($s in $script:Secrets) { if ($s -and $Text.Contains($s)) { return $true } }
     return $false
 }
-# Replaces every value this run generated (role passwords, JWT and MFA keys) in a text that is printed or saved.
+# Replaces every value this run generated (role passwords and the JWT key) in a text that is printed or saved.
 function Protect-Text([string]$Text) {
     if (-not $Text) { return $Text }
     foreach ($s in $script:Secrets) { if ($s) { $Text = $Text.Replace($s, '[withheld]') } }
     return $Text
 }
 # Retained diagnostics must not keep a generated secret: every text file left under the work directory (top-level and
-# nested logs, copied reports, tee targets and smoke logs in a clone kept with -KeepWorkDir) that contains one is replaced
+# nested logs, copied reports, tee targets and diagnostic logs in a clone kept with -KeepWorkDir) that contains one is replaced
 # by a notice. The walk does not enter links, node_modules or .git; summary.json is protected when it is written.
 function Protect-RetainedLogs {
     if (-not $script:RunDirOwned -or -not $script:Secrets.Count) { return }
@@ -345,8 +377,8 @@ function Resolve-Inside([string]$Root, [string]$Base, [string]$Relative, [string
     return $full
 }
 
-# Git for Windows' bash, used to run a workflow's own bash fragments (the npm assertion, the smoke-log scan) against
-# fixtures. Found next to git.exe; never the WSL launcher in System32.
+# Git for Windows' bash, used to run a workflow's own bash fragments (the npm assertion, the Vitest-JSON skip guard) against
+# fixtures, and the api-smoke harness line itself. Found next to git.exe; never the WSL launcher in System32.
 function Get-GitBash {
     return (Once 'git-bash' {
             $dir = Split-Path -Parent $GitExe
@@ -360,13 +392,13 @@ function Get-GitBash {
 function ConvertTo-BashPath([string]$Path) { return ('/' + $Path.Substring(0, 1).ToLowerInvariant() + ($Path.Substring(2) -replace '\\', '/')) }
 # Runs $Body as a bash script in $WorkDir with extra variables, with the options GitHub Actions uses for the step's
 # shell: "shell: bash" runs bash -eo pipefail, an unset shell runs bash -e.
-function Invoke-BashFragment([string]$Name, [string]$Body, [string]$WorkDir, [string]$Shell, [hashtable]$Vars = @{}) {
+function Invoke-BashFragment([string]$Name, [string]$Body, [string]$WorkDir, [string]$Shell, [hashtable]$Vars = @{}, [int]$TimeoutSec = 120) {
     Ensure-RunDir
     $file = Join-Path $script:RunDir ('{0}-{1}.sh' -f $Name, (New-Hex 4))
     $options = if ($Shell -eq 'bash') { 'set -eo pipefail' } else { 'set -e' }
     Write-Text $file (($options + "`n" + $Body + "`n") -replace "`r`n", "`n")
     $bash = Get-GitBash
-    return (Invoke-WithEnv $Vars { Invoke-Logged $Name ('"' + $bash + '" "' + ($file -replace '\\', '/') + '"') $WorkDir 120 })
+    return (Invoke-WithEnv $Vars { Invoke-Logged $Name ('"' + $bash + '" "' + ($file -replace '\\', '/') + '"') $WorkDir $TimeoutSec })
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -491,7 +523,7 @@ function Get-Steps($Wf) {
             $shell = P $s 'shell'
             if (-not $shell) { $shell = P (P (P $j.Job 'defaults') 'run') 'shell' }
             if (-not $shell) { $shell = P (P (P $Wf.Doc 'defaults') 'run') 'shell' }
-            $list.Add([pscustomobject]@{ Source = "ci.yml:$($j.Name):$name"; Job = $j.Name; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = $wd; Shell = $shell })
+            $list.Add([pscustomobject]@{ Source = "ci.yml:$($j.Name):$name"; Job = $j.Name; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = $wd; Shell = $shell; Env = (P $s 'env') })
         }
     }
     if ($Wf.ActionDoc) {
@@ -500,7 +532,7 @@ function Get-Steps($Wf) {
             $i++
             if ($null -eq $s) { continue }
             $name = P $s 'name'; if (-not $name) { $name = "step $i" }
-            $list.Add([pscustomobject]@{ Source = "action.yml:$name"; Job = '(test-db action)'; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = (P $s 'working-directory'); Shell = (P $s 'shell') })
+            $list.Add([pscustomobject]@{ Source = "action.yml:$name"; Job = '(test-db action)'; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = (P $s 'working-directory'); Shell = (P $s 'shell'); Env = (P $s 'env') })
         }
     }
     return $list
@@ -522,11 +554,15 @@ function Get-RunLines([string]$Run) {
     return $lines
 }
 function Get-LineKind([string]$Line) {
+    # The test-API harness command (frontend/docs/tests/browser/testApi.ts.md) is classified before 'hidden': it holds
+    # npm and node calls inside one execSync list on purpose.
+    if ($Line -match '^node\s+--input-type=module\s+-e\s+"' -and $Line -match 'startTestApi') { return 'harness' }
     if ($Line -match '\bjava\s+(-\S+\s+)*-jar\b') { return 'java' }
     if ($Line -match '^(sh\s+|bash\s+)?(\./)?mvnw(\s|$)') { return 'mvnw' }
     if ($Line -match '^npx\s+playwright\s+install\b') { return 'ci-only' }
     if ($Line -match '^npm\s+(ci|run\s+[\w:.-]+)(\s|$)') { return 'npm' }
     if ($Line -match '^node\s+tools/health-probe\.ts(\s|$)') { return 'probe' }
+    if ($Line -match '^node\s+tools/browser-test\.ts(\s|$)') { return 'node' }
     if ($Line -match '(^|[\s;&|(])((\./)?mvnw\b|mvn\s|npm\s+(ci|run|install|i)\b|node\s+tools/)') { return 'hidden' }
     return 'plumbing'
 }
@@ -536,17 +572,49 @@ function Get-JobCommands($Wf, [string]$JobName) {
     foreach ($s in (Get-JobSteps $Wf $JobName)) {
         if (-not $s.Run) { continue }
         foreach ($line in (Get-RunLines ([string]$s.Run))) {
-            $cmds.Add([pscustomobject]@{ Line = $line; Kind = (Get-LineKind $line); WorkDir = $s.WorkDir; Shell = $s.Shell; Source = $s.Source })
+            $cmds.Add([pscustomobject]@{ Line = $line; Kind = (Get-LineKind $line); WorkDir = $s.WorkDir; Shell = $s.Shell; Source = $s.Source; Env = $s.Env })
         }
     }
     return $cmds
 }
 function Test-Untranslatable($Cmd) {
     if ($Cmd.Kind -eq 'hidden') { return "command is not at the start of its line (use working-directory, not cd/&&): $($Cmd.Line)" }
-    if ($Cmd.Kind -in @('mvnw', 'npm', 'probe')) {
+    if ($Cmd.Kind -eq 'harness') { return (Test-HarnessLine $Cmd.Line) }
+    if ($Cmd.Kind -in @('mvnw', 'npm', 'probe', 'node')) {
         $core = $Cmd.Line -replace '\s*(2>&1\s*)?\|\s*tee\s+(-a\s+)?\S+\s*$', ''
         if ($core -match '[$`]|&&|;|\|') { return "command uses shell expansion or chaining the local stand-in cannot mirror: $($Cmd.Line)" }
         if ($Cmd.WorkDir -and ([string]$Cmd.WorkDir) -match '\$') { return "working-directory uses an expression: $($Cmd.WorkDir)" }
+    }
+    return $null
+}
+# The harness command (kind "harness", C5): one line that equals the code block in testApi.ts.md apart from the command
+# list inside execSync('...'). The list is the only part a workflow may change and may chain with && (the other
+# command kinds may not chain).
+function Get-HarnessTemplate {
+    return (Once 'harness-template' {
+            $doc = Read-Text (Repo 'frontend/docs/tests/browser/testApi.ts.md')
+            if (-not $doc) { Stop-Check 'FAIL: frontend/docs/tests/browser/testApi.ts.md is missing; it holds the harness command' }
+            $m = [regex]::Match($doc, '(?m)^(node --input-type=module -e ".*")\s*$')
+            if (-not $m.Success) { Stop-Check 'FAIL: testApi.ts.md has no one-line node --input-type=module -e "..." harness command' }
+            return ($m.Groups[1].Value -replace '\s+', ' ')
+        })
+}
+function Split-HarnessLine([string]$Line) {
+    $m = [regex]::Match($Line, "^(.*?execSync\()'([^']*)'(,.*)$")
+    if (-not $m.Success) { return $null }
+    return [pscustomobject]@{ Prefix = $m.Groups[1].Value; Inner = $m.Groups[2].Value; Suffix = $m.Groups[3].Value }
+}
+function Format-HarnessLine([string]$Inner) {
+    $t = Split-HarnessLine (Get-HarnessTemplate)
+    if (-not $t) { Stop-Check "FAIL: the harness command in testApi.ts.md has no execSync('...') command list" }
+    return ($t.Prefix + "'" + $Inner + "'" + $t.Suffix)
+}
+function Test-HarnessLine([string]$Line) {
+    $parts = Split-HarnessLine $Line
+    if (-not $parts) { return "harness line has no execSync('...') command list: $Line" }
+    if ((($Line -replace '\s+', ' ')) -cne (Format-HarnessLine $parts.Inner)) { return 'harness line differs from the testApi.ts.md command apart from its inner command list' }
+    foreach ($part in ($parts.Inner -split '\s*&&\s*')) {
+        if ($part -notmatch '^(node tools/health-probe\.ts( --wait \d+)?|npm run [\w:.-]+( -- [^&|;$`<>]+)?|npx vitest run [^&|;$`<>]+)$') { return "harness command list holds an unsupported command: $part" }
     }
     return $null
 }
@@ -594,33 +662,50 @@ function Test-NpmAssertion($Assertion, [string]$Version) {
     if ($other.ExitCode -eq 0) { return 'the npm assertion passes when npm prints 0.0.1, not packageManager''s version' }
     return $null
 }
-# Runs the api-smoke log-scan step (E2E-55-39) in Git Bash against fixture smoke logs at the workflow's smoke-log path,
-# with synthetic generated values in the environment (Base64 keys, so a regex match would miss them): a clean log must
-# pass and stay in place; a log holding any one value must fail the step and be removed or no longer hold the value.
-function Test-SmokeScan($Wf, $ScanStep) {
+# The api-smoke skip guard (C5): the workflow's own `node -e` fragment over test-results/smoke.json, run in Git Bash. It
+# fails the job when a test with status skipped, pending or todo sits in a file not named *.demo.integration.test.ts.
+function Get-GuardStep($Wf) {
+    $steps = @(Get-JobSteps $Wf 'api-smoke' | Where-Object { $_.Run -and ([string]$_.Run) -match 'smoke\.json' -and ([string]$_.Run) -match '\bnode\s+-e\b' })
+    if ($steps.Count -ne 1) { Stop-Check "FAIL: api-smoke needs exactly one step that runs a node -e fragment over test-results/smoke.json (the skip guard); found $($steps.Count)" }
+    return $steps[0]
+}
+function Invoke-SmokeGuard($Wf, [string]$Root) {
+    $step = Get-GuardStep $Wf
+    $dir = Resolve-StepDir $Root $step.WorkDir
+    return (Invoke-BashFragment 'smoke-guard' ([string]$step.Run) $dir $step.Shell @{})
+}
+# Vitest 5.0.1's JSON reporter shape: summed numPendingTests/numTodoTests and testResults[].assertionResults[].status.
+function New-VitestJson($Files) {
+    $pending = 0; $todo = 0
+    $results = @(foreach ($f in $Files) {
+            $items = @(foreach ($st in $f.Statuses) { if ($st -eq 'pending' -or $st -eq 'skipped') { $pending++ } elseif ($st -eq 'todo') { $todo++ }; [ordered]@{ status = $st; title = 'fixture' } })
+            [ordered]@{ name = $f.Name; status = 'passed'; assertionResults = $items }
+        })
+    return (ConvertTo-Json -Depth 6 ([ordered]@{ numTotalTests = @($results | ForEach-Object { $_.assertionResults.Count } | Measure-Object -Sum).Sum; numPendingTests = $pending; numTodoTests = $todo; testResults = $results }))
+}
+# Runs the guard fragment against fixtures: clean and the accepted demo skip must pass; a skipped, pending or todo test
+# in another file and a missing report must fail.
+function Test-SmokeGuard($Wf) {
     $problems = New-Object System.Collections.Generic.List[string]
-    $vars = @{ DB_PASSWORD = (New-Hex 24); APP_AUTH_JWT_SECRET = (New-Base64Key); APP_AUTH_MFA_SECRET_KEY = (New-Base64Key) }
-    $vars.TEST_DB_PASSWORD = $vars.DB_PASSWORD
-    $clean = "Started MediWishApplication in 4.2 seconds`nGET /actuator/health/readiness 200`n"
-    $cases = @(@{ Name = 'clean'; Leak = $null }) + @($vars.Keys | Where-Object { $_ -ne 'TEST_DB_PASSWORD' } | Sort-Object | ForEach-Object { @{ Name = $_; Leak = $_ } })
+    $step = Get-GuardStep $Wf
+    $demo = @{ Name = 'C:\ci\frontend\tests\environmentIsolation.demo.integration.test.ts'; Statuses = @('skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped') }
+    $smoke = @{ Name = '/ci/frontend/tests/smoke.integration.test.ts'; Statuses = @('passed', 'passed') }
+    $cases = @(
+        @{ Name = 'clean'; Files = @($smoke); Pass = $true },
+        @{ Name = 'demo-skip'; Files = @($smoke, $demo); Pass = $true },
+        @{ Name = 'other-skip'; Files = @($smoke, $demo, @{ Name = '/ci/frontend/tests/orders.integration.test.ts'; Statuses = @('passed', 'skipped') }); Pass = $false },
+        @{ Name = 'pending'; Files = @($smoke, @{ Name = '/ci/frontend/tests/orders.integration.test.ts'; Statuses = @('pending') }); Pass = $false },
+        @{ Name = 'todo'; Files = @($smoke, @{ Name = '/ci/frontend/tests/orders.integration.test.ts'; Statuses = @('todo') }); Pass = $false },
+        @{ Name = 'missing-report'; Files = $null; Pass = $false }
+    )
     foreach ($case in $cases) {
-        $fx = Join-Path $script:RunDir ('scan-fixture-' + $case.Name.ToLowerInvariant())
-        $log = Resolve-Inside $fx $fx (Get-SmokeLogRelative $Wf) 'smoke log path'
-        $text = if ($case.Leak) { $clean + 'value ' + $vars[$case.Leak] + "`n" } else { $clean }
-        Write-Text $log $text
-        $dir = Resolve-StepDir $fx $ScanStep.WorkDir
-        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-        $vars.GITHUB_WORKSPACE = ConvertTo-BashPath $fx
-        $r = Invoke-BashFragment "smoke-scan-$($case.Name)" ([string]$ScanStep.Run) $dir $ScanStep.Shell $vars
-        $after = Read-Text $log
-        if (-not $case.Leak) {
-            if ($r.ExitCode -ne 0) { $problems.Add("the scan fails on a clean smoke log (exit $($r.ExitCode)): $(Get-Tail $r.Output 2)") }
-            elseif ($after -ne $text) { $problems.Add('the scan removed or changed a clean smoke log') }
-        }
-        else {
-            if ($r.ExitCode -eq 0) { $problems.Add("the scan passes a smoke log holding `$$($case.Leak); it must fail the step") }
-            if ($after -and $after.Contains($vars[$case.Leak])) { $problems.Add("the scan leaves `$$($case.Leak) in the smoke log for the upload") }
-        }
+        $fx = Join-Path $script:RunDir ('guard-fixture-' + $case.Name)
+        $dir = Resolve-StepDir $fx $step.WorkDir
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        if ($case.Files) { Write-Text (Join-Path $dir 'test-results\smoke.json') (New-VitestJson $case.Files) }
+        $r = Invoke-BashFragment "smoke-guard-$($case.Name)" ([string]$step.Run) $dir $step.Shell @{}
+        if ($case.Pass -and $r.ExitCode -ne 0) { $problems.Add("the guard fails the '$($case.Name)' fixture (exit $($r.ExitCode)): $(Get-Tail $r.Output 2)") }
+        if (-not $case.Pass -and $r.ExitCode -eq 0) { $problems.Add("the guard passes the '$($case.Name)' fixture; it must fail the job") }
     }
     return $problems
 }
@@ -692,6 +777,29 @@ function Get-AcceptedSkips {
     return @([regex]::Matches((Get-EvidenceText), '(?im)^[\s*-]*accepted-skip:\s*(\S+)') | ForEach-Object { $_.Groups[1].Value })
 }
 
+# Browser accepted skips: one evidence line "accepted-skip-count: <invocation> <project>=N" per invocation (default,
+# sweep) and project (chrome, msedge); a distinct prefix from accepted-skip:, which names backend methods.
+function Get-AcceptedSkipCounts {
+    $counts = [ordered]@{}; $problems = New-Object System.Collections.Generic.List[string]
+    foreach ($m in [regex]::Matches((Get-EvidenceText), '(?im)^[\s*-]*accepted-skip-count:\s*(\w+)\s+(\w+)=(\d+)\s*$')) {
+        $key = $m.Groups[1].Value.ToLowerInvariant() + ' ' + $m.Groups[2].Value.ToLowerInvariant()
+        if ($counts.Contains($key)) { $problems.Add("two accepted-skip-count lines for $key") } else { $counts[$key] = [int]$m.Groups[3].Value }
+    }
+    foreach ($inv in $Invocations) { foreach ($proj in $BrowserProjects) { if (-not $counts.Contains("$inv $proj")) { $problems.Add("no 'accepted-skip-count: $inv $proj=N' line") } } }
+    return [pscustomobject]@{ Counts = $counts; Problems = @($problems) }
+}
+# The measuring pass's minutes per job: exactly one evidence line "job-minutes: backend=N frontend=N api-smoke=N browser=N
+# migration-upgrade=N" (N = the job's seconds / 60, rounded up to one decimal).
+function Get-JobMinutes {
+    $found = @([regex]::Matches((Get-EvidenceText), '(?im)^[\s*-]*job-minutes:\s*(.+)$'))
+    if ($found.Count -ne 1) { return [pscustomobject]@{ Minutes = $null; Problem = "$($found.Count) job-minutes lines in the evidence; keep exactly one (copy the line the measuring pass printed)" } }
+    $h = [ordered]@{}
+    foreach ($m in [regex]::Matches($found[0].Groups[1].Value, '([a-z-]+)=(\d+(\.\d+)?)')) { $h[$m.Groups[1].Value] = [double]::Parse($m.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture) }
+    $missing = @($RequiredJobs | Where-Object { -not $h.Contains($_) })
+    if ($missing.Count) { return [pscustomobject]@{ Minutes = $null; Problem = "job-minutes lacks $($missing -join ', ')" } }
+    return [pscustomobject]@{ Minutes = $h; Problem = $null }
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Full level: environment, scratch clone, database roles
 # ---------------------------------------------------------------------------------------------------------------
@@ -714,17 +822,39 @@ function Invoke-AdminSql([string]$Sql) {
     if ($r.ExitCode -ne 0) { Stop-Check "ENV: admin SQL failed on $Database at ${DbHost}:${DbPort}: $(Get-Tail $r.Output 2)" }
     return $r.Output.Trim()
 }
+# One idle psql session as a run-owned mw_e2e_hold_* role. Other sessions stop the 55433 cluster once no mw_* session is
+# connected, which a long run's idle stretches would otherwise allow. It is killed and its role dropped in the final
+# cleanup; this script itself never stops anyone's cluster.
+function Start-HoldSession {
+    $role = New-RunRole -Prefix 'mw_e2e_hold_'
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = Get-Psql
+    $psi.Arguments = '-X -q -h ' + $DbHost + ' -p ' + $DbPort + ' -U ' + $role.Name + ' -d ' + $Database
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['PGPASSWORD'] = $role.Password
+    $p = [Diagnostics.Process]::Start($psi)
+    $script:Background.Add($p)
+    $script:HoldProcess = $p
+    for ($i = 0; $i -lt 20; $i++) {
+        if ([int](Invoke-AdminSql "SELECT count(*) FROM pg_stat_activity WHERE usename = '$($role.Name)'") -gt 0) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    Stop-Check "ENV: the idle hold session of $($role.Name) did not connect to ${DbHost}:${DbPort}"
+}
 function Ensure-FullEnvironment {
     return (Once 'full-env' {
             Ensure-RunDir
             $problems = New-Object System.Collections.Generic.List[string]
+            if ($DbPort -notin $ClusterPorts) { Stop-Check "ENV: -DbPort $DbPort is not accepted: testApi.ts refuses any TEST_DB_PORT except $($ClusterPorts -join ' or ') on a loopback host" }
             $psql = Get-Psql
             if (-not (Test-Path -LiteralPath $psql)) { Stop-Check "ENV: $psql does not exist" }
             $isready = Join-Path (Split-Path -Parent $psql) 'pg_isready.exe'
             $r = Invoke-Logged 'pg_isready' ('"' + $isready + '" -h ' + $DbHost + ' -p ' + $DbPort) $script:RunDir 30
             if ($r.ExitCode -ne 0) {
-                Stop-Check ("ENV: the PostgreSQL 18 test cluster is not accepting connections on ${DbHost}:${DbPort}. Start it (backend/AGENTS.md): " +
-                    'pg_ctl -D "<repo>\backend\target\medi-wish-test-pg18-20260925" -o "-p 55432" -l "<log>" -w start')
+                Stop-Check ("ENV: no PostgreSQL 18 test cluster is accepting connections on ${DbHost}:${DbPort}. Pass -DbPort 55432 or 55433 for a cluster that is running, " +
+                    'or start one with the documented safe detached start (the test-clusters note: pg_ctl started detached with -w, data directory and log under backend\target) and leave it running. This script never starts or stops a cluster.')
             }
             $v = Invoke-AdminSql "SELECT current_database() || ':' || (current_setting('server_version_num')::int / 10000)"
             if ($v -ne "${Database}:18") { Stop-Check "ENV: expected ${Database}:18, the server reports '$v'" }
@@ -737,11 +867,13 @@ function Ensure-FullEnvironment {
             if ($pm -notmatch '^npm@(\d+\.\d+\.\d+)$' -or $npm -ne $Matches[1]) { $problems.Add("npm $npm does not match packageManager '$pm'") }
             $script:Summary.versions = [ordered]@{ java = (Get-Tail $java.Output 1); node = $node.Output.Trim(); npm = $npm }
             if ($problems.Count) { Stop-Check ('ENV: ' + ($problems -join '; ')) }
+            $script:RunStartBrowserRoles = @(Get-BrowserRoles)
+            Start-HoldSession
             return $true
         })
 }
-function New-RunRole([switch]$OwnSchema) {
-    $role = 'mw_e2e_' + (New-Hex 6)
+function New-RunRole([switch]$OwnSchema, [string]$Prefix = 'mw_e2e_') {
+    $role = $Prefix + (New-Hex 6)
     $password = New-Hex 24
     $script:Secrets.Add($password)
     $sql = "CREATE ROLE $role LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '$password'; GRANT CONNECT, CREATE ON DATABASE $Database TO $role;"
@@ -754,14 +886,18 @@ function Remove-RunRole([string]$Role) {
     [void](Invoke-AdminSql "DROP OWNED BY $Role CASCADE; REVOKE ALL ON DATABASE $Database FROM $Role; DROP ROLE $Role;")
     [void]$script:Roles.Remove($Role)
 }
-function Get-JarEnv($Role, [int]$Port) {
-    $jwt = New-Base64Key; $mfa = New-Base64Key
-    $script:Secrets.Add($jwt); $script:Secrets.Add($mfa)
-    return @{
-        SPRING_PROFILES_ACTIVE = 'test'; SERVER_ADDRESS = '127.0.0.1'; SERVER_PORT = [string]$Port
+# The frozen migration start set (C3): DB_*, APP_ENVIRONMENT=testing, the JWT key and $MigrationExtraEnv; no port, profile or
+# server variable unless T1 added one. -OmitEnvironment drops APP_ENVIRONMENT for the controlled start failure (E2E-55-43).
+function Get-JarEnv($Role, [switch]$OmitEnvironment) {
+    $jwt = New-Base64Key
+    $script:Secrets.Add($jwt)
+    $vars = @{
         DB_HOST = $DbHost; DB_PORT = [string]$DbPort; DB_NAME = $Database; DB_USERNAME = $Role.Name; DB_PASSWORD = $Role.Password
-        APP_AUTH_JWT_SECRET = $jwt; APP_AUTH_MFA_SECRET_KEY = $mfa; APP_AUTH_COOKIE_SECURE = 'false'
+        APP_AUTH_JWT_SECRET = $jwt
     }
+    if (-not $OmitEnvironment) { $vars.APP_ENVIRONMENT = 'testing' }
+    foreach ($k in $MigrationExtraEnv.Keys) { $vars[$k] = [string]$MigrationExtraEnv[$k] }
+    return $vars
 }
 # The one candidate every level reads: a clone of the working-tree snapshot or of HEAD, made before any check runs.
 function Ensure-Candidate {
@@ -819,21 +955,57 @@ function Ensure-Clone {
 }
 function Get-CloneWorkflow { return (Once 'wf-clone' { Get-WorkflowAt (Ensure-Clone).Root }) }
 
-# Runs the build/test commands of one workflow job in the clone, in order, stopping at the first failure.
-function Invoke-JobCommands([string]$JobName, [string]$Root, [string[]]$Kinds, [int]$TimeoutSec = 2700) {
+# The step-level env of a command: only the allow-listed keys (C6); a job-level env is never applied locally (C5).
+function Get-StepEnvVars($Cmd) {
+    $vars = @{}
+    foreach ($k in (Keys $Cmd.Env)) {
+        $value = [string](P $Cmd.Env $k)
+        if ($k -notin $StepEnvAllowed) { Stop-Check "FAIL: $($Cmd.Source) sets step env $k; only $($StepEnvAllowed -join ', ') is allowed" }
+        if ($value -match '\$\{\{') { Stop-Check "FAIL: $($Cmd.Source) sets step env $k from an expression" }
+        $vars[$k] = $value
+    }
+    return $vars
+}
+# What the CI job-level env carries for the harness, set from the parameters instead (C5): the CI value 55432 can never
+# override -DbPort 55433. The admin password comes from the caller's environment (PGPASSWORD or pgpass).
+function Get-HarnessEnv {
+    return @{ PSQL = (Get-Psql); TEST_DB_HOST = $DbHost; TEST_DB_PORT = [string]$DbPort; TEST_DB_ADMIN = $DbAdmin; MEDI_WISH_TEST_PORT_SHIFT = [string]$PortShift }
+}
+# Runs a harness line verbatim through Git Bash (the stand-in for the runner's bash).
+function Invoke-HarnessLine([string]$Line, [string]$Dir, [string]$Shell, [int]$TimeoutSec, [hashtable]$Vars = @{}) {
+    $all = Get-HarnessEnv
+    foreach ($k in $Vars.Keys) { $all[$k] = $Vars[$k] }
+    return (Invoke-BashFragment 'harness' $Line $Dir $Shell $all $TimeoutSec)
+}
+# Which of the two browser invocations a node command is: the sweep one sets MEDI_WISH_TEST_CLOSURE_SWEEP.
+function Get-InvocationName($Cmd) { if (Has $Cmd.Env 'MEDI_WISH_TEST_CLOSURE_SWEEP') { return 'sweep' } return 'default' }
+
+# Runs the build/test commands of one workflow job in the clone, in order, stopping at the first failure. Every command
+# gets what is left of the job's time limit (Get-LimitSec); running out is an ERROR, never a verdict (C7). $After runs
+# after each command with the command, its result and its directory.
+function Invoke-JobCommands([string]$JobName, [string]$Root, [string[]]$Kinds, [scriptblock]$After = $null) {
     $wf = Get-CloneWorkflow
     $cmds = @(Get-JobCommands $wf $JobName | Where-Object { $_.Kind -in $Kinds })
     if ($cmds.Count -eq 0) { Stop-Check "FAIL: job '$JobName' has no $($Kinds -join '/') commands" }
+    $limit = Get-LimitSec $JobName
+    $used = 0.0
     $results = New-Object System.Collections.Generic.List[object]
     foreach ($c in $cmds) {
         $bad = Test-Untranslatable $c
         if ($bad) { Stop-Check "FAIL: $bad" }
+        $vars = Get-StepEnvVars $c
+        $left = [int][Math]::Floor($limit - $used)
+        if ($left -lt 1) { Stop-Check "ENV: job '$JobName' used its $([Math]::Round($limit / 60)) min limit before '$($c.Line)' started; raise -JobTimeoutMinutes (a timeout is not a verdict)" }
         $local = ConvertTo-LocalCommand $c
         $dir = Resolve-StepDir $Root $c.WorkDir
         $teePath = if ($local.Tee) { Resolve-Inside $Root $dir $local.Tee 'tee destination' } else { $null }
-        $r = Invoke-Logged "$JobName-$($local.Command)" $local.Command $dir $TimeoutSec
+        if ($c.Kind -eq 'harness') { $r = Invoke-HarnessLine $local.Command $dir $c.Shell $left $vars }
+        else { $r = Invoke-WithEnv $vars { Invoke-Logged "$JobName-$($local.Command)" $local.Command $dir $left } }
+        $used += [double]$r.Seconds
+        Assert-Finished $r "$JobName '$($local.Command)'"
         if ($teePath) { Write-Text $teePath $r.Output }
-        $results.Add([pscustomobject]@{ Command = $local.Command; Dir = $dir; Result = $r })
+        $results.Add([pscustomobject]@{ Command = $local.Command; Dir = $dir; Result = $r; Cmd = $c })
+        if ($After) { & $After $c $r $dir }
         if ($r.ExitCode -ne 0) { break }
     }
     return $results
@@ -856,13 +1028,32 @@ function Get-ReportCounts([string]$Dir) {
     return [pscustomobject]$c
 }
 
+# Tests that ran (skipped ones excluded) per suite, from whatever jobs have run so far ($null for a suite whose job has
+# not). The jobs refresh counts.ran with it, and E2E-55-51 compares it with the baseline, so both use one function.
+function Get-RanCounts {
+    $c = $script:Summary.counts
+    $u = P $c 'backendUnit'; $i = P $c 'backendIntegration'
+    $ran = [ordered]@{}
+    $ran['backend-unit'] = $(if ($u) { [int]$u.tests - [int]$u.skipped } else { $null })
+    $ran['backend-it'] = $(if ($i) { [int]$i.tests - [int]$i.skipped } else { $null })
+    $ran['frontend-unit'] = P $c 'frontendUnit'
+    $ran['frontend-integration'] = P $c 'frontendIntegration'
+    $ran['browser'] = P $c 'browser'
+    return $ran
+}
+function Update-RanCounts { $script:Summary.counts.ran = Get-RanCounts }
+# The backend job is a prerequisite only when it ran in this run; a rerun with -Id does not rebuild and retest it (C10).
+function Assert-BackendUsable {
+    $m = $script:Memo['job-backend']
+    if ($m -and ($m.Error -or -not $m.Value -or -not $m.Value.Ok)) { Stop-Check 'NOTRUN: the backend job failed (E2E-55-30)' }
+}
 function Ensure-BackendJob {
     return (Once 'job-backend' {
             $clone = Ensure-Clone
             $role = New-RunRole
             try {
                 $vars = @{ TEST_DB_HOST = $DbHost; TEST_DB_PORT = [string]$DbPort; TEST_DB_NAME = $Database; TEST_DB_USERNAME = $role.Name; TEST_DB_PASSWORD = $role.Password }
-                $results = Invoke-WithEnv $vars { Invoke-JobCommands 'backend' $clone.Root @('mvnw') 2700 }
+                $results = Invoke-WithEnv $vars { Invoke-JobCommands 'backend' $clone.Root @('mvnw') }
             }
             finally { Remove-RunRole $role.Name }
             $ok = (@($results | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
@@ -874,26 +1065,29 @@ function Ensure-BackendJob {
             $script:Summary.counts.backendIntegration = $it
             $seconds = ($results | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $script:Summary.jobs.backend = [ordered]@{ ok = $ok; seconds = $seconds; steps = (Format-Steps $results) }
+            Update-RanCounts
             return [pscustomobject]@{ Ok = $ok; Results = $results; Jar = $jar; Unit = $unit; It = $it; Seconds = $seconds }
         })
 }
 function Ensure-FrontendJob {
     return (Once 'job-frontend' {
             $clone = Ensure-Clone
-            $results = Invoke-JobCommands 'frontend' $clone.Root @('npm') 1800
+            $results = Invoke-JobCommands 'frontend' $clone.Root @('npm')
             $ok = (@($results | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
             $seconds = ($results | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $all = ($results | ForEach-Object { $_.Result.Output }) -join "`n"
             if ($all -match 'Tests\s+(\d+) passed') { $script:Summary.counts.frontendUnit = [int]$Matches[1] }
             $script:Summary.counts.frontendUnitSkipped = $(if ($all -match 'Tests\s+[^\r\n]*?(\d+) skipped') { [int]$Matches[1] } else { 0 })
             $script:Summary.jobs.frontend = [ordered]@{ ok = $ok; seconds = $seconds; steps = (Format-Steps $results) }
+            Update-RanCounts
             return [pscustomobject]@{ Ok = $ok; Results = $results; Seconds = $seconds; Output = $all }
         })
 }
 function Ensure-NpmCi {
     return (Once 'npm-ci' {
             $clone = Ensure-Candidate
-            $r = Invoke-Logged 'npm-ci' 'npm ci' (Join-Path $clone.Root 'frontend') 1800
+            $r = Invoke-Logged 'npm-ci' 'npm ci' (Join-Path $clone.Root 'frontend') (Get-LimitSec 'frontend' 1800)
+            Assert-Finished $r 'npm ci'
             if ($r.ExitCode -ne 0) { Stop-Check "FAIL: npm ci failed in the clone: $(Get-Tail $r.Output 3)" }
             return $true
         })
@@ -906,7 +1100,8 @@ function Ensure-Jar {
             if ($script:Memo.ContainsKey('job-backend') -and $script:Memo['job-backend'].Value -and $script:Memo['job-backend'].Value.Ok) { return $jar }
             $cmd = '.\mvnw.cmd -B -ntp -DskipTests package'
             if ($MavenOffline) { $cmd += ' -o' }
-            $r = Invoke-Logged 'package-jar' $cmd (Join-Path $clone.Root 'backend') 1800
+            $r = Invoke-Logged 'package-jar' $cmd (Join-Path $clone.Root 'backend') (Get-LimitSec 'backend' 1800)
+            Assert-Finished $r 'packaging the jar'
             if ($r.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $jar)) { Stop-Check "FAIL: packaging the jar failed: $(Get-Tail $r.Output 3)" }
             return $jar
         })
@@ -916,32 +1111,29 @@ function Wait-Http([int]$Port, [int]$Seconds) {
     while ((Get-Date) -lt $deadline) { if (Test-Listening $Port) { return $true }; Start-Sleep -Milliseconds 500 }
     return $false
 }
-function Get-SmokeLogRelative($Wf) {
-    foreach ($c in (Get-JobCommands $Wf 'api-smoke')) {
-        if ($c.Kind -eq 'java' -and $c.Line -match '>>?\s*([^\s&]+\.log)') {
-            $rel = $Matches[1]
-            if ($c.WorkDir) { $rel = ([string]$c.WorkDir).TrimEnd('/') + '/' + $rel }
-            return $rel
-        }
+
+# The lines a measuring pass prints for the evidence (copy them into evidence/*.md; checks 08, 51 and 64 read them):
+# baseline-counts, one accepted-skip per skipped backend method, one accepted-skip-count per browser invocation and
+# project, and job-minutes. Only values this run measured are printed.
+function Write-BaselineCandidates {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $c = $script:Summary.counts
+    $ran = P $c 'ran'
+    if ($ran -and @($SuiteKeys | Where-Object { $null -eq $ran[$_] }).Count -eq 0) {
+        $lines.Add('baseline-counts: ' + (($SuiteKeys | ForEach-Object { "$_=$($ran[$_])" }) -join ' '))
     }
-    return 'smoke-backend.log'
-}
-function Invoke-SmokeRun([string]$Name, [string]$Jar, [string]$LogPath, [scriptblock]$WhileRunning) {
-    if (-not (Test-PortFree $SmokePort)) { Stop-Check "ENV: port $SmokePort is in use (another server or agent); free it first" }
-    $role = New-RunRole -OwnSchema
-    $vars = Get-JarEnv $role $SmokePort
-    $p = $null
-    try {
-        Invoke-WithEnv $vars { $script:SmokeProcess = Start-Logged $Name ('java -jar "' + $Jar + '"') (Split-Path -Parent $Jar) $LogPath }
-        $p = $script:SmokeProcess
-        $out = Invoke-WithEnv @{ MEDI_WISH_API_URL = "http://127.0.0.1:$SmokePort" } $WhileRunning
+    foreach ($k in @('backendUnit', 'backendIntegration')) {
+        $r = P $c $k
+        if ($r) { foreach ($name in @($r.skippedCases)) { if ($name) { $lines.Add("accepted-skip: $name (candidate; add the reason and confirm it)") } } }
     }
-    finally {
-        if ($p) { Stop-Tree $p.Id; [void]$p.WaitForExit(15000) }
-        Start-Sleep -Milliseconds 500
-        Remove-RunRole $role.Name
+    $bs = P $c 'browserSkipped'
+    if ($bs) { foreach ($inv in $bs.Keys) { foreach ($proj in $bs[$inv].Keys) { $lines.Add("accepted-skip-count: $inv $proj=$($bs[$inv][$proj])") } } }
+    $jobs = P $script:Summary 'jobs'
+    if ($jobs -and @($RequiredJobs | Where-Object { -not (Has $jobs $_) }).Count -eq 0) {
+        $lines.Add('job-minutes: ' + (($RequiredJobs | ForEach-Object { '{0}={1}' -f $_, ([Math]::Ceiling([double]$jobs[$_].seconds / 60 * 10) / 10).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) }) -join ' '))
     }
-    return $out
+    if ($lines.Count) { Write-Host ''; Write-Host 'Baseline candidates (evidence lines):'; foreach ($l in $lines) { Write-Host "  $l" } }
+    return $lines.ToArray()
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -953,10 +1145,11 @@ function Register-Check([string]$CheckId, [string]$Tag, [string]$CheckLevel, [st
 }
 
 # ============================ T0: branch, preconditions and invariants ============================
-Register-Check 'E2E-55-01' T0 Static 'Ticket branch based on dev@8b6924c' 'T0 branch; AGENTS.md branch rule' {
+Register-Check 'E2E-55-01' T0 Static 'Ticket branch based on dev@e2cb50d4 (the frozen base)' 'T0 branch; AGENTS.md branch rule' {
     $branch = (RepoGit symbolic-ref --quiet --short HEAD)
     if (-not $branch) { return (Fail 'HEAD is detached; work on the ticket branch') }
     if ($branch -in @('dev', 'test', 'main')) { return (Fail "on shared branch '$branch'; never edit or commit here") }
+    if ($branch -ne $TicketBranch) { return (Fail "on branch '$branch', not the ticket branch $TicketBranch") }
     if ((RepoGit-Exit merge-base --is-ancestor $BaseCommit HEAD) -ne 0) { return (Fail "HEAD does not descend from $BaseCommit") }
     return (Pass "branch $branch, HEAD $((RepoGit rev-parse --short HEAD)) descends from $BaseCommit")
 }
@@ -1073,7 +1266,9 @@ Register-Check 'E2E-55-08' T0 Static 'Local baseline recorded in the evidence' '
     $counts = $baseline.Counts
     $missing = @($SuiteKeys | Where-Object { -not $counts.Contains($_) })
     if ($missing.Count) { return (Fail "baseline-counts lacks $($missing -join ', ')") }
-    return (Pass "baseline in $($hit[0].Name): $(($SuiteKeys | ForEach-Object { "$_=$($counts[$_])" }) -join ' ')")
+    $skips = Get-AcceptedSkipCounts
+    if ($skips.Problems.Count) { return (Fail "browser skip counts incomplete: $($skips.Problems -join '; ') (copy the lines the measuring pass printed)") }
+    return (Pass "baseline in $($hit[0].Name): $(($SuiteKeys | ForEach-Object { "$_=$($counts[$_])" }) -join ' '); browser skips $(($skips.Counts.Keys | ForEach-Object { "$_=$($skips.Counts[$_])" }) -join ', ')")
 }
 
 # ============================ T1: contract and research records ============================
@@ -1091,6 +1286,7 @@ Register-Check 'E2E-55-09' T1 Static 'T1 evidence: primary sources, action SHAs 
     if ($t -notmatch '(?i)postgresql-client-18|docker exec') { $problems.Add('no psql 18 install decision (D10)') }
     if ([regex]::Matches($t, 'https://').Count -lt 8) { $problems.Add('fewer than 8 source links') }
     if ($t -notmatch '(?i)access(ed)?[^\n]*2026-\d\d-\d\d') { $problems.Add('no access date') }
+    if ($t -notmatch 'e2cb50d4') { $problems.Add('the frozen base e2cb50d4 is not recorded (the October evidence is history only)') }
     return (From-Problems $problems 'SHAs, digest, versions, D10 and sources recorded')
 }
 Register-Check 'E2E-55-10' T1 Static 'T1 evidence: characterization, frozen contract, decisions and U1 list' 'T1 steps 2-5' {
@@ -1105,6 +1301,8 @@ Register-Check 'E2E-55-10' T1 Static 'T1 evidence: characterization, frozen cont
     if ($t -notmatch '(?i)D1[^\n]*D12[^\n]*accepted|accepted[^\n]*D1[^\n]*D12') { $problems.Add('D1-D12 acceptance not recorded') }
     if ($t -notmatch '(?i)push[^\n]*not (yet )?authori[sz]ed|not (yet )?authori[sz]ed[^\n]*push') { $problems.Add("'push not authorized' decision not recorded") }
     if ($t -notmatch 'U1') { $problems.Add('U1 case list missing') }
+    if ($t -notmatch 'APP_ENVIRONMENT') { $problems.Add('APP_ENVIRONMENT characterization (C2) not recorded') }
+    if ($t -notmatch '55432') { $problems.Add('the 55432 service-port contract (C4) not recorded') }
     if ($t -notmatch 'mvnw[^\n]*verify' -or $t -notmatch 'npm run verify') { $problems.Add('local <-> CI command table missing') }
     return (From-Problems $problems 'characterization, contract, decisions and U1 recorded')
 }
@@ -1271,7 +1469,7 @@ Register-Check 'E2E-55-19' T2 Static 'Throwaway PostgreSQL 18 service, digest-pi
             $senv = P $svc 'env'
             if ((P $senv 'POSTGRES_PASSWORD') -ne $ServicePassword) { $problems.Add("job $($j.Name): POSTGRES_PASSWORD is not the documented throwaway '$ServicePassword'") }
             if ((P $senv 'POSTGRES_DB') -ne $Database) { $problems.Add("job $($j.Name): POSTGRES_DB is not $Database") }
-            if (@(P $svc 'ports') -notcontains '5432:5432') { $problems.Add("job $($j.Name): service does not publish 5432:5432") }
+            if (@(P $svc 'ports') -notcontains '55432:5432') { $problems.Add("job $($j.Name): service does not publish 55432:5432 (testApi.ts accepts only 55432 or 55433)") }
             if ([string](P $svc 'options') -notmatch 'pg_isready') { $problems.Add("job $($j.Name): no pg_isready health check") }
         }
     }
@@ -1305,7 +1503,7 @@ Register-Check 'E2E-55-20' T2 Static 'Caches hold dependency downloads only' 'en
     if (-not $nodeCache) { $problems.Add('no npm cache on setup-node') }
     return (From-Problems $problems 'maven and npm download caches only; no target/, .next/ or node_modules')
 }
-Register-Check 'E2E-55-21' T2 Static 'Artifacts: failure-only private-safe diagnostics, short retention' 'end goal 6; D7; AC3' {
+Register-Check 'E2E-55-21' T2 Static 'Artifacts: failure-only private-safe diagnostics, short retention; no api-smoke log' 'end goal 6; D7; OQ9; AC3' {
     $wf = Get-Workflow
     $problems = New-Object System.Collections.Generic.List[string]
     $failureUploads = @{}
@@ -1330,13 +1528,14 @@ Register-Check 'E2E-55-21' T2 Static 'Artifacts: failure-only private-safe diagn
         $failureUploads[$s.Job] = @($failureUploads[$s.Job]) + $paths
     }
     if (-not (@($failureUploads['backend']) -match 'surefire|\*-reports').Count -or -not (@($failureUploads['backend']) -match 'failsafe|\*-reports').Count) { $problems.Add('backend does not upload Surefire and Failsafe reports on failure') }
-    if (-not (@($failureUploads['api-smoke']) -match '\.log$').Count) { $problems.Add('api-smoke does not upload the backend smoke log on failure') }
-    if (-not @($failureUploads['browser']).Count) { $problems.Add('browser does not upload the Playwright output on failure') }
+    # OQ9: api-smoke uploads no API log; the Vitest verbose output in the job log is its diagnostic.
+    if (@($failureUploads['api-smoke'] | Where-Object { $_ }).Count) { $problems.Add('api-smoke uploads a diagnostic; OQ9 says it uploads none (no API log, no scan)') }
+    if (-not (@($failureUploads['browser']) -match '^frontend/playwright-output\*\.log$').Count) { $problems.Add('browser does not upload frontend/playwright-output*.log (both invocations) on failure') }
     foreach ($n in @('api-smoke', 'browser')) {
         $dl = @(Get-JobSteps $wf $n | Where-Object { (Get-UsesName ([string]$_.Uses)) -eq 'download-artifact' -and [string](P (P $_.Step 'with') 'path') -match '^backend/target/?$' })
         if (-not $dl.Count) { $problems.Add("$n does not download the jar to backend/target") }
     }
-    return (From-Problems $problems 'jar kept 1 day; reports, smoke log and Playwright output only on failure, 7 days or less')
+    return (From-Problems $problems 'jar kept 1 day; backend reports and Playwright output only on failure, 7 days or less; no api-smoke upload')
 }
 Register-Check 'E2E-55-22' T2 Static 'Run-step hygiene: no offline Maven, npm install, ignored failures or injection' 'end goal 2, 4; policy rules 7, 10; T6 security review' {
     $wf = Get-Workflow
@@ -1382,41 +1581,63 @@ Register-Check 'E2E-55-23' T2 Static "No real secrets: only the throwaway '$Serv
     }
     return (From-Problems $problems "only '$ServicePassword'; all database hosts local")
 }
-Register-Check 'E2E-55-24' T2 Static 'Run-owned role from the test-db composite action in the database jobs' 'section 4.2; end goal 5 isolated fixtures' {
+Register-Check 'E2E-55-24' T2 Static 'Run-owned role from the test-db composite action in the four database jobs' 'section 4.2; end goal 5 isolated fixtures; C1-C4' {
     $wf = Get-Workflow
     $problems = New-Object System.Collections.Generic.List[string]
     if (-not $wf.ActionDoc) { return (Fail '.github/actions/test-db/action.yml is missing') }
     if ((P (P $wf.ActionDoc 'runs') 'using') -ne 'composite') { $problems.Add('action.yml runs.using is not composite') }
-    $runs = (@(Get-Steps $wf | Where-Object { $_.Source -like 'action.yml:*' -and $_.Run }) | ForEach-Object { [string]$_.Run }) -join "`n"
+    $actionSteps = @(Get-Steps $wf | Where-Object { $_.Source -like 'action.yml:*' -and $_.Run })
+    $runs = ($actionSteps | ForEach-Object { [string]$_.Run }) -join "`n"
     foreach ($needle in @('openssl rand', '::add-mask::', 'GITHUB_ENV', 'TEST_DB_USERNAME', 'TEST_DB_PASSWORD')) { if (-not $runs.Contains($needle)) { $problems.Add("action.yml does not contain '$needle'") } }
     if ($runs -notmatch '(?i)GRANT\s+CONNECT\s*,\s*CREATE\s+ON\s+DATABASE\s+medi_wish_test') { $problems.Add('action.yml does not grant CONNECT, CREATE on medi_wish_test') }
-    foreach ($s in @(Get-Steps $wf | Where-Object { $_.Source -like 'action.yml:*' -and $_.Run })) { if ($s.Shell -ne 'bash') { $problems.Add("$($s.Source): composite run steps need shell: bash") } }
-    foreach ($n in $RoleJobs) {
-        if (-not @(Get-JobSteps $wf $n | Where-Object { [string]$_.Uses -match '^\./\.github/actions/test-db/?$' }).Count) { $problems.Add("job $n does not use ./.github/actions/test-db") }
-    }
-    # Section 4.2 runtime setup: the role owns a schema of its own name (application.yaml sets none), the action exports the
-    # DB_* variables the jar reads next to TEST_DB_*, and every job that starts the jar has the generated auth keys and
-    # the other runtime variables (in the action, the job or its steps).
+    foreach ($s in $actionSteps) { if ($s.Shell -ne 'bash') { $problems.Add("$($s.Source): composite run steps need shell: bash") } }
+    # Section 4.2: the role owns a schema of its own name (application.yaml sets none) and the action exports the DB_*
+    # variables the jar reads next to TEST_DB_*; the service port is 55432 everywhere (C4).
     if ($runs -notmatch '(?i)CREATE\s+SCHEMA\s+\S+\s+AUTHORIZATION\s') { $problems.Add('action.yml does not create a schema owned by the role (CREATE SCHEMA <role> AUTHORIZATION <role>)') }
     foreach ($v in @('DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD')) { if ($runs -notmatch ('(?<![\w])' + $v + '=')) { $problems.Add("action.yml does not export $v (the jar reads DB_*, not TEST_DB_*)") } }
-    foreach ($n in @('api-smoke', 'migration-upgrade')) {
-        $text = $runs + "`n" + ((Get-Job $wf $n) | ConvertTo-Json -Depth 20 -Compress)
-        foreach ($k in @('APP_AUTH_JWT_SECRET', 'APP_AUTH_MFA_SECRET_KEY')) { if (-not $text.Contains($k)) { $problems.Add("job $n does not set $k (the context fails without it, even for the migration-only start)") } }
-        if ($text -notmatch 'openssl rand -base64 32') { $problems.Add("job ${n}: the auth keys are not generated with openssl rand -base64 32 (32 random bytes)") }
-        foreach ($pair in @(@('SPRING_PROFILES_ACTIVE', 'test'), @('SERVER_ADDRESS', '127\.0\.0\.1'), @('SERVER_PORT', '8080'), @('APP_AUTH_COOKIE_SECURE', 'false'))) {
-            if ($text -notmatch ('(?<![\w])' + $pair[0] + '\W{1,4}' + $pair[1] + '\b')) { $problems.Add("job $n does not set $($pair[0])=$($pair[1] -replace '\\', '')") }
-        }
+    foreach ($v in @('DB_PORT', 'TEST_DB_PORT')) { if ($runs -notmatch ('(?<![\w])' + $v + '\W{1,4}55432\b')) { $problems.Add("action.yml does not export $v=55432") } }
+    # C4: pg_trgm is installed once as postgres, and the own-role input (a string) gates the role, schema and export
+    # steps through step `if`, never through step env.
+    if ($runs -notmatch '(?i)CREATE\s+EXTENSION\s+IF\s+NOT\s+EXISTS\s+pg_trgm\s+SCHEMA\s+public') { $problems.Add('action.yml does not run CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public') }
+    $input = P (P $wf.ActionDoc 'inputs') 'own-role'
+    if (-not $input) { $problems.Add("action.yml has no 'own-role' input") }
+    elseif ([string](P $input 'default') -ne 'true') { $problems.Add("the own-role input does not default to 'true'") }
+    $gated = @($actionSteps | Where-Object { [string](P $_.Step 'if') -match "inputs\.own-role\s*==\s*'true'" })
+    if (-not $gated.Count) { $problems.Add("no action step is gated with if: inputs.own-role == 'true'") }
+    foreach ($s in $actionSteps) {
+        if ($s.Run -match 'GRANT\s+CONNECT' -and -not ([string](P $s.Step 'if') -match "inputs\.own-role\s*==\s*'true'")) { $problems.Add("$($s.Source): creates the role without the own-role gate") }
+        if ($s.Env -and (($s.Env | ConvertTo-Json -Compress) -match 'own-role')) { $problems.Add("$($s.Source): passes inputs.own-role through step env (use step if)") }
     }
-    return (From-Problems $problems "composite action creates a masked run-owned role with its own schema and exports TEST_DB_* and DB_*; used by $($RoleJobs -join ', '); api-smoke and migration-upgrade get the auth keys and runtime variables")
+    foreach ($n in $RoleJobs) {
+        $uses = @(Get-JobSteps $wf $n | Where-Object { [string]$_.Uses -match '^\./\.github/actions/test-db/?$' })
+        if (-not $uses.Count) { $problems.Add("job $n does not use ./.github/actions/test-db"); continue }
+        $own = [string](P (P $uses[0].Step 'with') 'own-role')
+        if ($n -in $OwnRoleFalseJobs -and $own -ne 'false') { $problems.Add("job $n must call test-db with own-role: 'false' (its harness creates the mw_browser_* role)") }
+        if ($n -notin $OwnRoleFalseJobs -and $own -eq 'false') { $problems.Add("job $n calls test-db with own-role: 'false' but has no harness role of its own") }
+    }
+    # The migration-only start: DB_*, APP_ENVIRONMENT=testing, a JWT key made with openssl rand -base64 32, and the extra
+    # variables T1 froze ($MigrationExtraEnv). api-smoke and browser get theirs from the harness (C5), so they set no key.
+    $mig = (Get-Job $wf 'migration-upgrade')
+    $text = $runs + "`n" + ($mig | ConvertTo-Json -Depth 20 -Compress)
+    if (-not $text.Contains('APP_AUTH_JWT_SECRET')) { $problems.Add('job migration-upgrade does not set APP_AUTH_JWT_SECRET (the context fails without it, even for the migration-only start)') }
+    if ($text -notmatch 'openssl rand -base64 32') { $problems.Add('job migration-upgrade: the JWT key is not generated with openssl rand -base64 32 (32 random bytes)') }
+    if ($text -match 'APP_AUTH_MFA_SECRET_KEY') { $problems.Add('job migration-upgrade still sets APP_AUTH_MFA_SECRET_KEY (Ticket 62 removed it)') }
+    if ($text -notmatch '(?<![\w])APP_ENVIRONMENT\W{1,4}testing\b') { $problems.Add('job migration-upgrade does not set APP_ENVIRONMENT=testing (C2)') }
+    foreach ($k in $MigrationExtraEnv.Keys) { if ($text -notmatch ('(?<![\w])' + [regex]::Escape($k) + '\W{1,4}' + [regex]::Escape([string]$MigrationExtraEnv[$k]) + '\b')) { $problems.Add("job migration-upgrade does not set $k=$($MigrationExtraEnv[$k]) (T1's migration start set)") } }
+    foreach ($n in $OwnRoleFalseJobs) {
+        $jobText = (Get-Job $wf $n) | ConvertTo-Json -Depth 20 -Compress
+        if ($jobText -match 'APP_AUTH_(JWT_SECRET|MFA_SECRET_KEY)|openssl rand') { $problems.Add("job $n generates or sets an auth key; the harness supplies it (C5)") }
+    }
+    return (From-Problems $problems "composite action creates a masked run-owned role with its own schema (when own-role is true), installs pg_trgm and exports TEST_DB_* and DB_* on 55432; used by $($RoleJobs -join ', '); migration-upgrade sets the frozen start set")
 }
-Register-Check 'E2E-55-25' T2 Static 'CI runs the local commands, in a form the local stand-in can mirror' 'end goal 1 (exactly the local commands); AC1 aligned with local commands' {
+Register-Check 'E2E-55-25' T2 Static 'CI runs the local commands, in a form the local stand-in can mirror' 'end goal 1 (exactly the local commands); AC1 aligned with local commands; C5, C6' {
     $wf = Get-Workflow
     $problems = New-Object System.Collections.Generic.List[string]
     $need = [ordered]@{
         'backend'           = @('^mvnw(\s+-\S+)*\s+verify$', '^mvnw(\s+\S+)*\s+-Pcompatibility(\s+\S+)*\s+verify$', '^mvnw(\s+\S+)*\s+-DskipTests(\s+\S+)*\s+package$')
         'frontend'          = @('^npm ci$', '^npm run verify$')
-        'api-smoke'         = @('^npm ci$', '^node tools/health-probe\.ts --wait \d+$', '^npm run test:integration$')
-        'browser'           = @('^npm ci$', '^npx playwright install --with-deps chrome msedge$', '^npm run test:browser( .*)?$')
+        'api-smoke'         = @('^npm ci$')
+        'browser'           = @('^npm ci$', '^npx playwright install --with-deps chrome msedge$', '^node tools/browser-test\.ts$')
         'migration-upgrade' = @('^mvnw(\s+\S+)*\s+-DskipTests(\s+\S+)*\s+package$')
     }
     foreach ($job in $need.Keys) {
@@ -1425,18 +1646,47 @@ Register-Check 'E2E-55-25' T2 Static 'CI runs the local commands, in a form the 
         foreach ($pattern in $need[$job]) { if (-not @($normal | Where-Object { $_ -match $pattern }).Count) { $problems.Add("job ${job}: no command matching /$pattern/") } }
         foreach ($c in $cmds) { $bad = Test-Untranslatable $c; if ($bad) { $problems.Add("job ${job}: $bad") } }
     }
-    $java = @(Get-JobCommands $wf 'api-smoke' | Where-Object { $_.Kind -eq 'java' -and $_.Line -match 'backend/target/medi-wish\.jar' })
-    if (-not $java.Count) { $problems.Add('api-smoke does not start backend/target/medi-wish.jar') }
+    # api-smoke (C5): no hand-started jar; one harness line (the documented test-API command) whose inner list holds the
+    # probe wait, the integration tests and the probe.
+    $smoke = @(Get-JobCommands $wf 'api-smoke')
+    if (@($smoke | Where-Object { $_.Kind -eq 'java' }).Count) { $problems.Add('api-smoke starts the jar by hand; the test-API harness command starts it (C5)') }
+    $harness = @($smoke | Where-Object { $_.Kind -eq 'harness' })
+    if ($harness.Count -ne 1) { $problems.Add("api-smoke has $($harness.Count) harness lines; it needs exactly one (the testApi.ts.md command)") }
+    else {
+        $inner = (Split-HarnessLine $harness[0].Line).Inner
+        foreach ($need1 in @('node tools/health-probe.ts --wait', 'npm run test:integration', 'npm run probe')) { if (-not $inner.Contains($need1)) { $problems.Add("the harness command list lacks '$need1': $inner") } }
+    }
+    # browser (C6): both invocations through the private-output wrapper, the default one first, the sweep one through the
+    # allow-listed step env only, and no direct playwright call whose raw failure text would reach the job log.
+    $browser = @(Get-JobCommands $wf 'browser')
+    $nodes = @($browser | Where-Object { $_.Kind -eq 'node' })
+    if ($nodes.Count -ne 2) { $problems.Add("browser runs node tools/browser-test.ts $($nodes.Count) time(s); it needs the default and the sweep invocation") }
+    else {
+        if ((Get-InvocationName $nodes[0]) -ne 'default' -or (Get-InvocationName $nodes[1]) -ne 'sweep') { $problems.Add('browser must run the default invocation first, then the sweep one (step env MEDI_WISH_TEST_CLOSURE_SWEEP)') }
+        foreach ($n in $nodes) { if ($n.Line -match '--grep') { $problems.Add("browser passes --grep ($($n.Line)); playwright.config.ts applies the sweep grep itself") } }
+    }
+    foreach ($c in $browser) { if ($c.Line -match '\bplaywright\s+test\b|npm\s+run\s+test:browser') { $problems.Add("browser calls Playwright directly: $($c.Line)") } }
+    # Step env (C5, C6): only allow-listed keys, in every step of every job, harness steps included.
+    foreach ($st in @(Get-Steps $wf | Where-Object { $_.Source -like 'ci.yml:*' })) {
+        foreach ($k in (Keys $st.Env)) { if ($k -notin $StepEnvAllowed) { $problems.Add("$($st.Source): step env $k is not allowed (allowed: $($StepEnvAllowed -join ', '))") } }
+    }
+    # The harness's database variables are job-level env in the two harness jobs; the local stand-in sets its own (C5).
+    foreach ($n in $OwnRoleFalseJobs) {
+        $jenv = P (Get-Job $wf $n) 'env'
+        foreach ($pair in @(@('TEST_DB_HOST', '127.0.0.1'), @('TEST_DB_PORT', '55432'), @('TEST_DB_ADMIN', 'postgres'), @('PGPASSWORD', $ServicePassword), @('PSQL', '/usr/lib/postgresql/18/bin/psql'))) {
+            if ([string](P $jenv $pair[0]) -ne $pair[1]) { $problems.Add("job ${n}: job-level env $($pair[0]) is '$(P $jenv $pair[0])', not '$($pair[1])'") }
+        }
+    }
     $mig = @(Get-JobCommands $wf 'migration-upgrade')
     if (-not @($mig | Where-Object { $_.Line -match 'git worktree add\b' }).Count -or $wf.Text -notmatch 'github\.event\.pull_request\.base\.sha') { $problems.Add('migration-upgrade does not build the base from pull_request.base.sha') }
-    # The PR base may store mvnw without the executable bit (dev@8b6924c has 100644), so the base build calls it through sh.
+    # The PR base may store mvnw without the executable bit (dev@e2cb50d4 has 100644), so the base build calls it through sh.
     $baseBuild = @($mig | Where-Object { $_.Kind -eq 'mvnw' -and [string]$_.WorkDir -match '(^|/)base(/|$)' })
     if (-not $baseBuild.Count) { $problems.Add('migration-upgrade has no mvnw build with a working-directory in the base worktree (../base/backend)') }
-    elseif (@($baseBuild | Where-Object { $_.Line -notmatch '^(sh|bash)\s+\./mvnw\b' }).Count) { $problems.Add('the base build must run "sh ./mvnw": the PR base can store mvnw as 100644 (dev@8b6924c does)') }
+    elseif (@($baseBuild | Where-Object { $_.Line -notmatch '^(sh|bash)\s+\./mvnw\b' }).Count) { $problems.Add('the base build must run "sh ./mvnw": the PR base can store mvnw as 100644 (dev@e2cb50d4 does)') }
     $mj = @($mig | Where-Object { $_.Kind -eq 'java' })
     if ($mj.Count -lt 3) { $problems.Add("migration-upgrade runs the jar $($mj.Count) time(s); needs base, head and head again") }
     if (@($mj | Where-Object { $_.Line -notmatch '--spring\.main\.web-application-type=none' }).Count) { $problems.Add('a migration-upgrade jar run lacks --spring.main.web-application-type=none') }
-    return (From-Problems $problems 'every job runs the documented local commands')
+    return (From-Problems $problems 'every job runs the documented local commands; api-smoke the harness line; browser two wrapper invocations')
 }
 Register-Check 'E2E-55-26' T2 Static 'CiWorkflowPolicy and its test exist, tagged regression, parse with SnakeYAML' 'D9; section 4.4; U1' {
     $dir = Repo 'backend/src/test/java/bd/mediwish/build'
@@ -1593,7 +1843,16 @@ $T2Mutations = @(
     (New-Mutation 'node-drift' $Wf 'node' { param($t) Edit-First $t "(NODE_VERSION:\s*['""]?)24\.\d+\.\d+" '${1}24.15.0' }),
     (New-Mutation 'missing-job' $Wf 'job' { param($t) Edit-First $t '^  frontend:' '  frontend-renamed:' }),
     (New-Mutation 'version-range' 'backend/pom.xml' 'range|version|pom' { param($t) Edit-First $t '<version>\$\{jobrunr\.version\}</version>' '<version>[8.8,)</version>' }),
-    (New-Mutation 'no-wrapper-sum' 'backend/.mvn/wrapper/maven-wrapper.properties' 'sha-?256|checksum|wrapper' { param($t) Edit-First $t '(?m)^distributionSha256Sum=[0-9a-f]{64}\r?\n?' '' })
+    (New-Mutation 'no-wrapper-sum' 'backend/.mvn/wrapper/maven-wrapper.properties' 'sha-?256|checksum|wrapper' { param($t) Edit-First $t '(?m)^distributionSha256Sum=[0-9a-f]{64}\r?\n?' '' }),
+    # Plan refresh C2-C7: each new rule has its own mutation (Expect is the rule's name or topic in the failed assertion).
+    (New-Mutation 'migration-environment' $Wf 'environment' { param($t) Edit-First $t '(APP_ENVIRONMENT\W{1,4})testing' '${1}production' }),
+    (New-Mutation 'service-port' $Wf 'port|55432' { param($t) Edit-First $t '55432:5432' '5432:5432' }),
+    (New-Mutation 'no-pg-trgm' '.github/actions/test-db/action.yml' 'trgm|extension' { param($t) Edit-First $t 'pg_trgm' 'pgcrypto' }),
+    (New-Mutation 'no-sweep-run' $Wf 'sweep' { param($t) Edit-First $t '^\s*MEDI_WISH_TEST_CLOSURE_SWEEP:[^\n]*\n' '' }),
+    (New-Mutation 'smoke-without-harness' $Wf 'harness|smoke' { param($t) Edit-First $t '^(\s+)node --input-type=module -e [^\n]*$' '${1}npm run test:integration' }),
+    (New-Mutation 'timeout-over-cap' $Wf 'timeout' { param($t) Edit-First $t 'timeout-minutes:\s*\d+' 'timeout-minutes: 361' }),
+    (New-Mutation 'own-role-true' $Wf 'own-?role|role' { param($t) Edit-First $t "^\s*own-role:\s*'false'\s*\n" '' }),
+    (New-Mutation 'browser-direct-playwright' $Wf 'playwright|browser' { param($t) Edit-First $t 'node tools/browser-test\.ts' 'npx playwright test' })
 )
 Register-Check 'E2E-55-30' T2 Full 'Fresh clone: backend job commands pass (unit, PostgreSQL 18 integration, migrations, compatibility, package)' 'AC1, AC2; end goal 1 backend; T2 local build still passes' {
     $job = Ensure-BackendJob
@@ -1609,7 +1868,7 @@ Register-Check 'E2E-55-31' T2 Full 'Fresh clone: frontend job commands pass (npm
     if (-not $job.Ok) { return (Fail "failed: $(Format-Steps $job.Results) :: $(Get-Tail $job.Results[-1].Result.Output 4)") }
     return (Pass (Format-Steps $job.Results))
 }
-Register-Check 'E2E-55-32' T2 Full 'Policy test rejects each broken rule (19 mutations of the real files)' 'U1 (cases detect a broken rule); section 4.4 rules 1-14' {
+Register-Check 'E2E-55-32' T2 Full "Policy test rejects each broken rule ($($T2Mutations.Count) mutations of the real files)" 'U1 (cases detect a broken rule); section 4.4 rules 1-14' {
     [void](Ensure-BackendJob)
     return (Invoke-PolicyMutations $T2Mutations)
 }
@@ -1692,28 +1951,22 @@ Register-Check 'E2E-55-35' T3 Build 'Health unit tests pass (waitForHealth with 
     if ($n -lt 8) { return (Fail "only $n health tests; U1 lists at least 8 waitForHealth and argument cases") }
     return (Pass "$n health unit tests passed")
 }
-Register-Check 'E2E-55-36' T3 Full 'Real backend: probe waits until healthy; denied paths and journey pass; stopped backend exits 1' 'AC2 smoke probe; AC5 real API; contract + acceptance; T3 step 3' {
+Register-Check 'E2E-55-36' T3 Full 'Real backend through the harness command: probe waits until healthy; smoke and probe tests pass; stopped backend exits 1' 'AC2 smoke probe; AC5 real API; contract + acceptance; C5; T3 step 3' {
     $clone = Ensure-Clone
     [void](Ensure-NpmCi)
     $jar = Ensure-Jar
     $frontend = Join-Path $clone.Root 'frontend'
-    $log = Join-Path $script:RunDir 't3-smoke-backend.log'
+    if (-not (Test-PortFree $ApiPort)) { Stop-Check "ENV: port $ApiPort is in use (another server or agent); free it first or pass -PortShift" }
     $problems = New-Object System.Collections.Generic.List[string]
-    $out = Invoke-SmokeRun 't3-backend' $jar $log {
-        $probe = Invoke-Logged 't3-probe-wait' 'node tools/health-probe.ts --wait 90' $frontend 180
-        $tests = $null
-        if ($probe.ExitCode -eq 0) { $tests = Invoke-Logged 't3-integration' 'npm run test:integration' $frontend 900 }
-        @{ Probe = $probe; Tests = $tests }
-    }
-    if ($out.Probe.ExitCode -ne 0 -or $out.Probe.Output -notmatch '(?i)healthy') { $problems.Add("probe did not report healthy: $(Get-Tail $out.Probe.Output 3)") }
-    if ($out.Tests) {
-        if ($out.Tests.ExitCode -ne 0) { $problems.Add("integration tests failed: $(Get-Tail $out.Tests.Output 5)") }
-        foreach ($f in @('smoke.integration.test.ts', 'session.integration.test.ts')) { if (-not $out.Tests.Output.Contains($f)) { $problems.Add("$f did not run") } }
-    }
-    $down = Invoke-WithEnv @{ MEDI_WISH_API_URL = "http://127.0.0.1:$SmokePort" } { Invoke-Logged 't3-probe-stopped' 'node tools/health-probe.ts --wait 3' $frontend 60 }
+    $line = Format-HarnessLine 'node tools/health-probe.ts --wait 90 && npx vitest run --project integration tests/smoke.integration.test.ts tests/health-probe.integration.test.ts && npm run probe'
+    $run = Invoke-HarnessLine $line $frontend 'bash' (Get-LimitSec 'api-smoke' 900)
+    Assert-Finished $run 'the harness command'
+    if ($run.ExitCode -ne 0) { $problems.Add("the harness command exited $($run.ExitCode): $(Get-Tail $run.Output 5)") }
+    if ($run.Output -notmatch '(?i)healthy') { $problems.Add('the probe did not report healthy') }
+    foreach ($f in @('smoke.integration.test.ts', 'health-probe.integration.test.ts')) { if (-not $run.Output.Contains($f)) { $problems.Add("$f did not run") } }
+    $down = Invoke-WithEnv @{ MEDI_WISH_API_URL = "http://127.0.0.1:$ApiPort" } { Invoke-Logged 't3-probe-stopped' 'node tools/health-probe.ts --wait 3' $frontend 60 }
     if ($down.ExitCode -ne 1) { $problems.Add("probe after stopping the backend exited $($down.ExitCode), expected 1") }
-    if (Test-ContainsSecret (Read-Text $log)) { $problems.Add('the backend log contains a generated secret') }
-    return (From-Problems $problems "healthy after $($out.Probe.Seconds)s; integration passed in $($out.Tests.Seconds)s; stopped backend exit 1")
+    return (From-Problems $problems "harness command passed in $($run.Seconds)s; stopped backend exit 1")
 }
 
 # ============================ T4: environment, isolation and secrets ============================
@@ -1733,16 +1986,16 @@ Register-Check 'E2E-55-37' T4 Static 'No Windows-only process calls in test and 
     }
     return (From-Problems $problems "$($files.Count) files scanned")
 }
-Register-Check 'E2E-55-38' T4 Static 'Every job has timeout-minutes between 1 and 30' 'T4 step 3; recovery (timed-out jobs end)' {
+Register-Check 'E2E-55-38' T4 Static "Every job has timeout-minutes between 1 and $TimeoutCap (GitHub's ceiling)" 'T4 step 3; recovery (timed-out jobs end); C7, OQ7' {
     $wf = Get-Workflow
     $problems = New-Object System.Collections.Generic.List[string]
     foreach ($j in (Get-Jobs $wf)) {
         $t = P $j.Job 'timeout-minutes'
-        if ($null -eq $t -or [int]$t -lt 1 -or [int]$t -gt 30) { $problems.Add("job $($j.Name): timeout-minutes '$t'") }
+        if ($null -eq $t -or [int]$t -lt 1 -or [int]$t -gt $TimeoutCap) { $problems.Add("job $($j.Name): timeout-minutes '$t'") }
     }
     return (From-Problems $problems (((Get-Jobs $wf) | ForEach-Object { "$($_.Name)=$(P $_.Job 'timeout-minutes')" }) -join ', '))
 }
-Register-Check 'E2E-55-39' T4 Static 'Generated secrets masked before use; smoke log scanned and withheld before upload' 'T4 step 2; AC3; end goal 5' {
+Register-Check 'E2E-55-39' T4 Static 'Generated secrets masked before use (role password in test-db, JWT in migration-upgrade)' 'T4 step 2; AC3; end goal 5; OQ9' {
     $wf = Get-Workflow
     $problems = New-Object System.Collections.Generic.List[string]
     $generators = 0
@@ -1767,31 +2020,10 @@ Register-Check 'E2E-55-39' T4 Static 'Generated secrets masked before use; smoke
             }
         }
     }
-    if ($generators -eq 0) { $problems.Add('no step generates the role password or the JWT/MFA keys') }
-    # ::add-mask:: hides values in the job log only, not in uploaded files: the scan must run even after a failed start or
-    # test, match the generated values as fixed strings (Base64 has regex characters), and withhold a log that holds one
-    # before the failure upload.
-    $smokeSteps = @(Get-JobSteps $wf 'api-smoke')
-    $scanAt = -1; $uploadAt = -1
-    for ($i = 0; $i -lt $smokeSteps.Count; $i++) {
-        $st = $smokeSteps[$i]
-        if ($scanAt -lt 0 -and $st.Run -and [string]$st.Run -match '\bgrep\b' -and [string]$st.Run -match '\.log\b') { $scanAt = $i }
-        if ($uploadAt -lt 0 -and (Get-UsesName ([string]$st.Uses)) -eq 'upload-artifact' -and [string](P (P $st.Step 'with') 'path') -match '\.log') { $uploadAt = $i }
-    }
-    if ($scanAt -lt 0) { $problems.Add('api-smoke has no step that greps the smoke log for secrets') }
-    else {
-        $scanStep = $smokeSteps[$scanAt]; $scanRun = [string]$scanStep.Run
-        if ([string](P $scanStep.Step 'if') -notmatch 'always\(\)') { $problems.Add("$($scanStep.Source): the log scan must run with if: always()") }
-        if ($scanRun -notmatch '\bgrep\s+(-[A-Za-z]*F|--fixed-strings)') { $problems.Add("$($scanStep.Source): match the generated values as fixed strings (grep -F)") }
-        foreach ($v in @('APP_AUTH_JWT_SECRET', 'APP_AUTH_MFA_SECRET_KEY', 'DB_PASSWORD')) { if (-not $scanRun.Contains($v)) { $problems.Add("$($scanStep.Source): the scan does not look for `$$v") } }
-        if ($scanRun -notmatch '\brm\s+(-f\s+)?\S*\.log|>\s*"?\S*\.log') { $problems.Add("$($scanStep.Source): a log that contains a generated value must be withheld (removed or replaced) before the failure upload") }
-        if ($uploadAt -ge 0 -and $uploadAt -lt $scanAt) { $problems.Add("$($scanStep.Source): the scan runs after the smoke-log upload; it must run before it") }
-        if ($scanRun -match '\$\{\{') { $problems.Add("$($scanStep.Source): the scan uses a `${{ }} expression; read the generated values from the environment") }
-        else { foreach ($p in @(Test-SmokeScan $wf $scanStep)) { $problems.Add("$($scanStep.Source): $p") } }
-    }
+    if ($generators -eq 0) { $problems.Add('no step generates the role password or the JWT key') }
     $ci = Read-Text (Repo 'backend/docs/ci.md')
     if ($ci -notmatch '(?i)add-mask|mask') { $problems.Add('ci.md does not document masking') }
-    return (From-Problems $problems "$generators generating step(s) masked; smoke log scanned with grep -F before upload; a clean log passes, a log holding each generated value is withheld and fails the step")
+    return (From-Problems $problems "$generators generating step(s) masked before any sink; no api-smoke log is uploaded or scanned (OQ9)")
 }
 $T4Mutations = @(
     (New-Mutation 'unmasked-secret' '.github/actions/test-db/action.yml' 'mask' { param($t) Edit-First $t '^[^\n]*::add-mask::[^\n]*\n' '' }),
@@ -1805,60 +2037,91 @@ Register-Check 'E2E-55-40' T4 Full 'Policy test rejects an unmasked secret and a
 # ============================ T5: the pipeline run locally (T5a) and on GitHub (T5b) ============================
 function Ensure-SmokeJob {
     return (Once 'job-api-smoke' {
-            $backend = Ensure-BackendJob
-            if (-not $backend.Ok) { Stop-Check 'NOTRUN: the backend job failed (E2E-55-30)' }
-            $clone = Ensure-Clone; $wf = Get-CloneWorkflow
-            $rel = Get-SmokeLogRelative $wf
-            $log = Resolve-Inside $clone.Root $clone.Root $rel 'smoke log path'
-            $results = Invoke-SmokeRun 'api-smoke-backend' $backend.Jar $log { Invoke-JobCommands 'api-smoke' $clone.Root @('npm', 'probe') 1200 }
+            Assert-BackendUsable
+            $jar = Ensure-Jar
+            if (-not (Test-Path -LiteralPath $jar)) { Stop-Check "FAIL: no jar at $jar for the api-smoke job" }
+            $clone = Ensure-Clone
+            if (-not (Test-PortFree $ApiPort)) { Stop-Check "ENV: port $ApiPort is in use (another server or agent); free it first or pass -PortShift" }
+            $script:BrowserBefore = @(Get-BrowserRoles)
+            try { $results = Invoke-JobCommands 'api-smoke' $clone.Root @('npm', 'harness') }
+            finally { $left = @(Report-BrowserLeftovers) }
             $ok = (@($results | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
             $seconds = ($results | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $all = ($results | ForEach-Object { $_.Result.Output }) -join "`n"
-            if ($all -match 'Tests\s+(\d+) passed') { $script:Summary.counts.frontendIntegration = [int]$Matches[1] }
-            $script:Summary.counts.frontendIntegrationSkipped = $(if ($all -match 'Tests\s+[^\r\n]*?(\d+) skipped') { [int]$Matches[1] } else { 0 })
-            $script:Summary.jobs.'api-smoke' = [ordered]@{ ok = $ok; seconds = $seconds; steps = (Format-Steps $results) }
-            return [pscustomobject]@{ Ok = $ok; Results = $results; Output = $all; Log = $log; Seconds = $seconds }
+            # The real report the harness run wrote, and the verdict of the workflow's own skip guard on it (C5).
+            $guard = Invoke-SmokeGuard (Get-CloneWorkflow) $clone.Root
+            $harness = @($results | Where-Object { $_.Cmd.Kind -eq 'harness' })
+            $report = $null
+            if ($harness.Count) {
+                $reportPath = Join-Path (Resolve-StepDir $clone.Root $harness[0].Cmd.WorkDir) 'test-results\smoke.json'
+                if (Test-Path -LiteralPath $reportPath) { try { $report = (Read-Text $reportPath) | ConvertFrom-Json } catch { $report = $null } }
+            }
+            if ($report) {
+                $script:Summary.counts.frontendIntegration = [int]$report.numPassedTests
+                $script:Summary.counts.frontendIntegrationSkipped = [int]$report.numPendingTests + [int]$report.numTodoTests
+            }
+            $script:Summary.jobs.'api-smoke' = [ordered]@{ ok = $ok; seconds = $seconds; guardPassed = ($guard.ExitCode -eq 0); steps = (Format-Steps $results) }
+            Update-RanCounts
+            return [pscustomobject]@{ Ok = $ok; Results = $results; Output = $all; Guard = $guard; Report = $report; LeftRoles = $left; Seconds = $seconds }
         })
 }
 function Get-BrowserRoles { return @((Invoke-AdminSql "SELECT rolname FROM pg_roles WHERE starts_with(rolname, 'mw_browser_')") -split "`r?`n" | Where-Object { $_.Trim() }) }
-# The browser suite (testApi.ts) creates its own mw_browser_<12 hex> role and schema and drops them in its teardown,
-# which a timeout's forced kill skips. testApi.ts does not report its role name, and the harness neither creates that
-# role nor holds the browser ports while npm runs, so a role that appeared between the snapshots taken before and after
-# the browser job may also belong to another suite on the same cluster (for example one still starting, before its API
-# connects). Ownership is not proven, so such roles are only reported (E2E-55-42 fails on them), never dropped.
+# The browser suite and the api-smoke harness (testApi.ts) create their own mw_browser_<12 hex> role and schema and drop
+# them in teardown, which a timeout's forced kill skips. testApi.ts does not report its role name, and the harness
+# neither creates that role nor holds its ports, so a new role may also belong to another suite on the same cluster. A new
+# role therefore counts as leftover only when no pg_stat_activity session uses it, and it is only reported, never dropped.
+function Get-LeftoverBrowserRoles([string[]]$Before) {
+    $unused = @((Invoke-AdminSql "SELECT rolname FROM pg_roles r WHERE starts_with(rolname, 'mw_browser_') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.usename = r.rolname)") -split "`r?`n" | Where-Object { $_.Trim() })
+    return @($unused | Where-Object { $_ -match '^mw_browser_[0-9a-f]{12}$' -and $_ -notin @($Before) })
+}
 function Report-BrowserLeftovers {
     if ($null -eq $script:BrowserBefore) { return @() }
     $before = $script:BrowserBefore
     $script:BrowserBefore = $null
-    $left = @(Get-BrowserRoles | Where-Object { $_ -match '^mw_browser_[0-9a-f]{12}$' -and $_ -notin $before })
+    $left = @(Get-LeftoverBrowserRoles $before)
     if ($left.Count) {
-        Write-Host "  mw_browser_ role(s) appeared during the browser job and remain; not dropped, because the harness cannot prove they are this run's: $($left -join ', ')"
+        Write-Host "  mw_browser_ role(s) appeared during the api-smoke or browser job, have no session and remain; not dropped, because the harness cannot prove they are this run's: $($left -join ', ')"
         Write-Host '  once no other browser suite runs on the cluster, drop each with: DROP OWNED BY <role> CASCADE; REVOKE ALL ON DATABASE medi_wish_test FROM <role>; DROP ROLE <role>;'
     }
     return $left
 }
 function Ensure-BrowserJob {
     return (Once 'job-browser' {
-            $backend = Ensure-BackendJob
-            if (-not $backend.Ok) { Stop-Check 'NOTRUN: the backend job failed (E2E-55-30)' }
+            Assert-BackendUsable
+            $jar = Ensure-Jar
+            if (-not (Test-Path -LiteralPath $jar)) { Stop-Check "FAIL: no jar at $jar for the browser job" }
             $clone = Ensure-Clone
             $problems = New-Object System.Collections.Generic.List[string]
-            foreach ($port in $BrowserPorts) { if (-not (Test-PortFree $port)) { $problems.Add("port $port is in use (another server or agent); free it first") } }
+            foreach ($port in $BrowserPorts) { if (-not (Test-PortFree $port)) { $problems.Add("port $port is in use (another server or agent); free it first or pass -PortShift") } }
             if ($problems.Count) { Stop-Check ('ENV: ' + ($problems -join '; ')) }
             $script:BrowserBefore = @(Get-BrowserRoles)
-            $vars = @{ PSQL = (Get-Psql); TEST_DB_HOST = $DbHost; TEST_DB_PORT = [string]$DbPort; TEST_DB_ADMIN = $DbAdmin }
-            try { $results = Invoke-WithEnv $vars { Invoke-JobCommands 'browser' $clone.Root @('npm') 2700 } }
+            # The wrapper truncates playwright-output.log on every start; keep the default invocation's copy, as the workflow does.
+            $keepDefault = {
+                param($c, $r, $dir)
+                $log = Join-Path $dir 'playwright-output.log'
+                if ($c.Kind -eq 'node' -and (Get-InvocationName $c) -eq 'default' -and (Test-Path -LiteralPath $log)) { Copy-Item -LiteralPath $log -Destination (Join-Path $dir 'playwright-output-default.log') -Force }
+            }
+            try { $results = Invoke-WithEnv (Get-HarnessEnv) { Invoke-JobCommands 'browser' $clone.Root @('npm', 'node') $keepDefault } }
             finally { $left = @(Report-BrowserLeftovers) }
             $ok = (@($results | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
             $seconds = ($results | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $all = ($results | ForEach-Object { $_.Result.Output }) -join "`n"
-            try { $browserCounts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text $all }
-            catch { Stop-Check 'FAIL: browser output has no unique complete summary line' }
-            $script:Summary.counts.browser = $browserCounts.Passed
-            $script:Summary.counts.browserSkipped = $browserCounts.Skipped
-            $script:Summary.counts.browserNotRun = $browserCounts.NotRun
+            # One summary per invocation (each output is that invocation's whole artifact), summed for the totals.
+            $summaries = [ordered]@{}
+            foreach ($res in @($results | Where-Object { $_.Cmd.Kind -eq 'node' })) {
+                $name = Get-InvocationName $res.Cmd
+                try { $summaries[$name] = & (Repo 'ci/Read-BrowserSummary.ps1') -Text $res.Result.Output }
+                catch { if ($res.Result.ExitCode -eq 0) { Stop-Check "FAIL: the $name browser invocation printed no unique complete summary line" } }
+            }
+            $skipped = [ordered]@{}
+            foreach ($inv in $summaries.Keys) { $skipped[$inv] = [ordered]@{ chrome = [int]$summaries[$inv].ChromeSkipped; msedge = [int]$summaries[$inv].MsedgeSkipped } }
+            $script:Summary.counts.browser = [int](@($summaries.Values | ForEach-Object { $_.Passed }) | Measure-Object -Sum).Sum
+            $script:Summary.counts.browserNotRun = [int](@($summaries.Values | ForEach-Object { $_.NotRun }) | Measure-Object -Sum).Sum
+            $script:Summary.counts.browserSkipped = $skipped
+            $script:Summary.counts.browserInvocations = $summaries
             $script:Summary.jobs.browser = [ordered]@{ ok = $ok; seconds = $seconds; steps = (Format-Steps $results) }
-            return [pscustomobject]@{ Ok = $ok; Results = $results; Output = $all; LeftRoles = $left; Seconds = $seconds }
+            Update-RanCounts
+            return [pscustomobject]@{ Ok = $ok; Results = $results; Output = $all; Summaries = $summaries; LeftRoles = $left; Seconds = $seconds }
         })
 }
 function Get-MigrationArgs($Wf) {
@@ -1870,10 +2133,10 @@ function Get-MigrationArgs($Wf) {
     if (-not $found.Contains('--spring.main.web-application-type=none')) { Stop-Check 'FAIL: migration-upgrade does not run the jar with --spring.main.web-application-type=none' }
     return $found
 }
-function Invoke-Migrate([string]$Name, [string]$Jar, $Role, [string[]]$MigrationArgs) {
-    $vars = Get-JarEnv $Role (Get-FreePort)
+function Invoke-Migrate([string]$Name, [string]$Jar, $Role, [string[]]$MigrationArgs, [switch]$OmitEnvironment) {
+    $vars = Get-JarEnv $Role -OmitEnvironment:$OmitEnvironment
     $cmd = 'java -jar "' + $Jar + '" ' + ($MigrationArgs -join ' ')
-    $r = Invoke-WithEnv $vars { Invoke-Logged $Name $cmd (Split-Path -Parent $Jar) 300 }
+    $r = Invoke-WithEnv $vars { Invoke-Logged $Name $cmd (Split-Path -Parent $Jar) 600 }
     $rows = $null
     if ($r.ExitCode -eq 0) { $rows = Invoke-AdminSql "SELECT count(*) FROM $($Role.Name).databasechangelog" }
     return [pscustomobject]@{ Result = $r; Rows = $rows }
@@ -1891,18 +2154,26 @@ function Ensure-BaseJar {
             if (-not $pkg.Count) { $pkg = @($all | Select-Object -First 1) }
             if (-not $pkg.Count) { Stop-Check 'FAIL: migration-upgrade has no mvnw package command' }
             $local = ConvertTo-LocalCommand $pkg[0]
-            $r = Invoke-Logged 'base-package' $local.Command (Join-Path $baseRoot 'backend') 1800
+            $r = Invoke-Logged 'base-package' $local.Command (Join-Path $baseRoot 'backend') (Get-LimitSec 'migration-upgrade' 1800)
+            Assert-Finished $r 'building the base jar'
             $jar = Join-Path $baseRoot 'backend\target\medi-wish.jar'
             if ($r.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $jar)) { Stop-Check "FAIL: building the base jar ($BaseRef) failed: $(Get-Tail $r.Output 3)" }
             return [pscustomobject]@{ Jar = $jar; Sha = $baseSha; Package = $local.Command; Seconds = $r.Seconds }
         })
+}
+# The number of `- changeSet:` entries in the master changelog (47 today); every one is applied on a fresh schema.
+function Get-ChangesetCount([string]$Root) {
+    $file = Join-Path $Root 'backend\src\main\resources\db\changelog\db.changelog-master.yaml'
+    if (-not (Test-Path -LiteralPath $file)) { Stop-Check "FAIL: no changelog at $file" }
+    return @([regex]::Matches((Read-Text $file), '(?m)^\s*-\s*changeSet:')).Count
 }
 function Ensure-MigrationJob {
     return (Once 'job-migration-upgrade' {
             $clone = Ensure-Clone; $wf = Get-CloneWorkflow
             $margs = Get-MigrationArgs $wf
             $base = Ensure-BaseJar
-            $r = Invoke-Logged 'head-package' $base.Package (Join-Path $clone.Root 'backend') 1800
+            $r = Invoke-Logged 'head-package' $base.Package (Join-Path $clone.Root 'backend') (Get-LimitSec 'migration-upgrade' 1800)
+            Assert-Finished $r 'building the head jar'
             $headJar = Join-Path $clone.Root 'backend\target\medi-wish.jar'
             if ($r.ExitCode -ne 0) { Stop-Check "FAIL: building the head jar failed: $(Get-Tail $r.Output 3)" }
             $role = New-RunRole -OwnSchema
@@ -1912,38 +2183,73 @@ function Ensure-MigrationJob {
                     (Invoke-Migrate 'migrate-head' $headJar $role $margs),
                     (Invoke-Migrate 'migrate-head-again' $headJar $role $margs)
                 )
+                $noEnv = Invoke-Migrate 'migrate-head-no-environment' $headJar $role $margs -OmitEnvironment
             }
             finally { Remove-RunRole $role.Name }
             $seconds = $base.Seconds + $r.Seconds + ($runs | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $ok = (@($runs | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
-            $script:Summary.jobs.'migration-upgrade' = [ordered]@{ ok = $ok; seconds = $seconds; base = $base.Sha; rows = (($runs | ForEach-Object { $_.Rows }) -join '/') }
-            return [pscustomobject]@{ Ok = $ok; Runs = $runs; Base = $base; HeadJar = $headJar; Args = $margs; Seconds = $seconds }
+            $changesets = Get-ChangesetCount $clone.Root
+            $script:Summary.jobs.'migration-upgrade' = [ordered]@{ ok = $ok; seconds = $seconds; base = $base.Sha; rows = (($runs | ForEach-Object { $_.Rows }) -join '/'); changesets = $changesets }
+            return [pscustomobject]@{ Ok = $ok; Runs = $runs; NoEnv = $noEnv; Changesets = $changesets; Base = $base; HeadJar = $headJar; Args = $margs; Seconds = $seconds }
         })
 }
-Register-Check 'E2E-55-41' T5 Full 'api-smoke job: started jar, probe healthy, journey and denied paths pass, no secret in the log' 'AC2 smoke probe; AC5 real API; contract + acceptance; sanity/smoke' {
+Register-Check 'E2E-55-41' T5 Full 'api-smoke job: the harness line passes, skip guard clean, a failing API test fails the job' 'AC2 smoke probe; AC5 real API; contract + acceptance; sanity/smoke; C5' {
     $job = Ensure-SmokeJob
     $problems = New-Object System.Collections.Generic.List[string]
     if (-not $job.Ok) { $problems.Add("failed: $(Format-Steps $job.Results) :: $(Get-Tail $job.Results[-1].Result.Output 4)") }
-    $probe = @($job.Results | Where-Object { $_.Command -like 'node tools/health-probe.ts*' })
-    if (-not $probe.Count -or $probe[0].Result.Output -notmatch '(?i)healthy') { $problems.Add('the probe did not report healthy') }
+    $probe = @($job.Results | Where-Object { $_.Result.Output -match '(?i)healthy' })
+    if (-not $probe.Count) { $problems.Add('the probe did not report healthy') }
     foreach ($f in @('smoke.integration.test.ts', 'session.integration.test.ts')) { if (-not $job.Output.Contains($f)) { $problems.Add("$f did not run") } }
-    $log = Read-Text $job.Log
-    if (-not $log) { $problems.Add("no backend smoke log at $($job.Log)") }
-    elseif (Test-ContainsSecret $log) { $problems.Add('the smoke log contains a generated password or key') }
-    return (From-Problems $problems (Format-Steps $job.Results))
+    if ($job.Guard.ExitCode -ne 0) { $problems.Add("the skip guard failed on the real test-results/smoke.json: $(Get-Tail $job.Guard.Output 3)") }
+    if (-not $job.Report) { $problems.Add('the harness run wrote no readable test-results/smoke.json') }
+    foreach ($p in (Test-SmokeGuard (Get-CloneWorkflow))) { $problems.Add($p) }
+    if (Test-ContainsSecret $job.Output) { $problems.Add('the api-smoke output contains a generated password or key') }
+    # A workflow that runs the smoke tests without the harness is a policy failure (the tests would skip silently).
+    $mutation = @($T2Mutations | Where-Object { $_.Name -eq 'smoke-without-harness' })
+    if ($mutation.Count -ne 1) { $problems.Add("mutation 'smoke-without-harness' is not defined") }
+    else { $m = Invoke-PolicyMutations $mutation; if ($m.Status -ne 'PASS') { $problems.Add("smoke-without-harness: $($m.Detail)") } }
+    # The harness line itself must fail the job on a failing API test (the one-line execSync wrapper relies on a rejected
+    # top-level await to exit non-zero), then pass once the test is repaired.
+    $clone = Ensure-Clone
+    $frontend = Join-Path $clone.Root 'frontend'
+    $harness = @($job.Results | Where-Object { $_.Cmd.Kind -eq 'harness' })
+    if (-not $harness.Count) { $problems.Add('no harness step ran') }
+    else {
+        $proof = Join-Path $frontend 'tests\ciProof.integration.test.ts'
+        $inner = 'npm run test:integration -- tests/ciProof.integration.test.ts'
+        $line = Format-HarnessLine $inner
+        $limit = Get-LimitSec 'api-smoke' 900
+        try {
+            Write-Text $proof "import { expect, it } from 'vitest';`n`nit('ci proof controlled failure', () => {`n  expect(1).toBe(2);`n});`n"
+            $red = Invoke-HarnessLine $line $frontend 'bash' $limit
+            Assert-Finished $red 'the failing ciProof harness run'
+            Write-Text $proof "import { expect, it } from 'vitest';`n`nit('ci proof controlled failure', () => {`n  expect(1).toBe(1);`n});`n"
+            $green = Invoke-HarnessLine $line $frontend 'bash' $limit
+            Assert-Finished $green 'the repaired ciProof harness run'
+        }
+        finally { Remove-Item -LiteralPath $proof -Force -ErrorAction SilentlyContinue }
+        if ($red.ExitCode -eq 0) { $problems.Add('the harness line exited 0 with a failing API test') }
+        elseif ($red.Output -notmatch 'ciProof') { $problems.Add("the failing harness run did not name the test: $(Get-Tail $red.Output 3)") }
+        if ($green.ExitCode -ne 0) { $problems.Add("the repaired harness run exited $($green.ExitCode): $(Get-Tail $green.Output 3)") }
+        if ((& $GitExe -C $clone.Root status --porcelain --untracked-files=all -- frontend/tests 2>$null)) { $problems.Add('the clone was not restored') }
+    }
+    return (From-Problems $problems "$(Format-Steps $job.Results); guard clean on the real report and 6 fixtures; failing API test fails the harness line, repaired one passes")
 }
 Register-Check 'E2E-55-42' T5 Full 'browser job: Chrome and Edge suites pass against the real jar and PostgreSQL' 'AC2 browser suites; cumulative checkpoint' {
     $job = Ensure-BrowserJob
     $problems = New-Object System.Collections.Generic.List[string]
     if (-not $job.Ok) { $problems.Add("failed: $(Format-Steps $job.Results) :: $(Get-Tail $job.Results[-1].Result.Output 5)") }
-    $counts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text $job.Output
-    foreach ($p in @('ChromePassed', 'MsedgePassed')) {
-        if ($counts.$p -le 0) { $problems.Add("no executed $p tests in the output") }
+    # One summary per invocation. Skips are not judged here (E2E-55-51 compares them with the accepted counts).
+    foreach ($inv in $Invocations) { if (-not $job.Summaries.Contains($inv)) { $problems.Add("no summary for the $inv invocation") } }
+    foreach ($inv in $job.Summaries.Keys) {
+        foreach ($p in @('Failed', 'Flaky', 'NotRun')) { if ($job.Summaries[$inv].$p -gt 0) { $problems.Add("$($job.Summaries[$inv].$p) $p in the $inv invocation") } }
     }
-    foreach ($p in @('Failed', 'Skipped', 'Flaky', 'NotRun')) {
-        if ($counts.$p -gt 0) { $problems.Add("$($counts.$p) $p") }
-    }
-    if ($job.LeftRoles.Count) { $problems.Add("mw_browser_ role(s) appeared during the browser job and remain (its teardown did not run, or another suite created them); not dropped, ownership unproven: $($job.LeftRoles -join ', ')") }
+    $chrome = [int](@($job.Summaries.Values | ForEach-Object { $_.ChromePassed }) | Measure-Object -Sum).Sum
+    $edge = [int](@($job.Summaries.Values | ForEach-Object { $_.MsedgePassed }) | Measure-Object -Sum).Sum
+    if ($chrome -le 0) { $problems.Add('no executed Chrome tests in the output') }
+    if ($edge -le 0) { $problems.Add('no executed Edge tests in the output') }
+    # A new mw_browser_ role is leftover only when no pg_stat_activity session uses it (a concurrent suite's role has one).
+    if ($job.LeftRoles.Count) { $problems.Add("mw_browser_ role(s) appeared during the browser job, have no session and remain (its teardown did not run); not dropped, ownership unproven: $($job.LeftRoles -join ', ')") }
     return (From-Problems $problems (Format-Steps $job.Results))
 }
 Register-Check 'E2E-55-43' T5 Full 'migration-upgrade job: base schema upgrades to head, and head is idempotent' 'end goal 1 migration-upgrade; AC2 migrations; migration/data integrity' {
@@ -1952,15 +2258,21 @@ Register-Check 'E2E-55-43' T5 Full 'migration-upgrade job: base schema upgrades 
     $names = @('base', 'head', 'head again')
     for ($i = 0; $i -lt 3; $i++) {
         $r = $job.Runs[$i].Result
-        if ($r.TimedOut) { $problems.Add("$($names[$i]) run did not exit within 300 s (does the jar keep running with $($job.Args -join ' ')?)") }
+        if ($r.TimedOut) { $problems.Add("$($names[$i]) run did not exit within 600 s (does the jar keep running with $($job.Args -join ' ')?)") }
         elseif ($r.ExitCode -ne 0) { $problems.Add("$($names[$i]) run exited $($r.ExitCode): $(Get-Tail $r.Output 3)") }
     }
     if ($job.Ok) {
         $rows = @($job.Runs | ForEach-Object { [int]$_.Rows })
         if ($rows[1] -lt $rows[0]) { $problems.Add("head has fewer changesets ($($rows[1])) than base ($($rows[0]))") }
         if ($rows[2] -ne $rows[1]) { $problems.Add("second head run changed the changelog ($($rows[1]) -> $($rows[2]))") }
+        # The row count must equal the changesets the head changelog declares, and be above zero.
+        if ($job.Changesets -le 0) { $problems.Add('the head changelog declares no changesets') }
+        elseif ($rows[1] -ne $job.Changesets) { $problems.Add("head applied $($rows[1]) changelog rows but the changelog declares $($job.Changesets) changesets") }
     }
-    return (From-Problems $problems "base $($job.Base.Sha.Substring(0, 7)) -> head -> head; changelog rows $(($job.Runs | ForEach-Object { $_.Rows }) -join '/')")
+    # Controlled start failure: the same start set without APP_ENVIRONMENT must not start the jar.
+    if ($job.NoEnv.Result.TimedOut) { $problems.Add('the start without APP_ENVIRONMENT did not exit within 600 s') }
+    elseif ($job.NoEnv.Result.ExitCode -eq 0) { $problems.Add('the jar started without APP_ENVIRONMENT (exit 0); the testing environment variable is not enforced') }
+    return (From-Problems $problems "base $($job.Base.Sha.Substring(0, 7)) -> head -> head; changelog rows $(($job.Runs | ForEach-Object { $_.Rows }) -join '/') = $($job.Changesets) changesets; start without APP_ENVIRONMENT exit $($job.NoEnv.Result.ExitCode)")
 }
 Register-Check 'E2E-55-44' T5 Full 'Controlled failure: a failing backend unit test fails mvnw and is named; removing it passes' 'I1 (reject then pass after repair); AC6' {
     [void](Ensure-BackendJob)
@@ -1968,14 +2280,16 @@ Register-Check 'E2E-55-44' T5 Full 'Controlled failure: a failing backend unit t
     $backend = Join-Path $clone.Root 'backend'
     $src = Join-Path $backend 'src\test\java\bd\mediwish\build\CiProofTest.java'
     Write-Text $src "package bd.mediwish.build;`n`nimport static org.junit.jupiter.api.Assertions.assertEquals;`n`nimport org.junit.jupiter.api.Test;`n`nclass CiProofTest {`n    @Test`n    void controlledFailure() {`n        assertEquals(1, 2);`n    }`n}`n"
-    try { $red = Invoke-Logged 'cf-unit-red' ('.\mvnw.cmd -B -ntp test' + $(if ($MavenOffline) { ' -o' } else { '' })) $backend 1800 }
+    try { $red = Invoke-Logged 'cf-unit-red' ('.\mvnw.cmd -B -ntp test' + $(if ($MavenOffline) { ' -o' } else { '' })) $backend (Get-LimitSec 'backend' 1800) }
     finally {
         Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue
         Get-ChildItem -Path (Join-Path $backend 'target\test-classes\bd\mediwish\build') -Filter 'CiProofTest*.class' -ErrorAction SilentlyContinue | Remove-Item -Force
     }
     $redReports = Join-Path $script:RunDir 'cf-unit-red-reports'
     if (Test-Path -LiteralPath (Join-Path $backend 'target\surefire-reports')) { Copy-Item -Recurse -Force (Join-Path $backend 'target\surefire-reports') $redReports }
-    $green = Invoke-Logged 'cf-unit-green' ('.\mvnw.cmd -B -ntp test' + $(if ($MavenOffline) { ' -o' } else { '' })) $backend 1800
+    Assert-Finished $red 'the failing unit-test run'
+    $green = Invoke-Logged 'cf-unit-green' ('.\mvnw.cmd -B -ntp test' + $(if ($MavenOffline) { ' -o' } else { '' })) $backend (Get-LimitSec 'backend' 1800)
+    Assert-Finished $green 'the repaired unit-test run'
     $problems = New-Object System.Collections.Generic.List[string]
     if ($red.ExitCode -eq 0) { $problems.Add('mvnw passed with a failing test') }
     elseif ($red.Output -notmatch 'CiProofTest') { $problems.Add("mvnw failed but did not name CiProofTest: $(Get-Tail $red.Output 3)") }
@@ -1996,7 +2310,8 @@ Register-Check 'E2E-55-45' T5 Full 'Controlled failure: an edited applied change
     if (-not $edited) { $edited = Edit-First $t '(constraintName:\s*)(\w+)' '${1}${2}_ci_proof' }
     if (-not $edited) { return (New-Result 'ERROR' 'harness: no constraintName in the changelog to edit') }
     Write-Text $changelog $edited
-    $pkg = Invoke-Logged 'cf-migration-package' $base.Package (Join-Path $cfRoot 'backend') 1800
+    $pkg = Invoke-Logged 'cf-migration-package' $base.Package (Join-Path $cfRoot 'backend') (Get-LimitSec 'migration-upgrade' 1800)
+    Assert-Finished $pkg 'building the edited jar'
     $editedJar = Join-Path $cfRoot 'backend\target\medi-wish.jar'
     if ($pkg.ExitCode -ne 0) { return (New-Result 'ERROR' "building the edited jar failed: $(Get-Tail $pkg.Output 3)") }
     $headJar = Ensure-Jar
@@ -2022,9 +2337,11 @@ Register-Check 'E2E-55-46' T5 Full 'Controlled failure: a lockfile out of sync f
     $original = Read-Text $pkgPath
     $drifted = Edit-First $original '"dependencies":\s*\{' "`"dependencies`": {`n    `"left-pad`": `"1.3.0`","
     if (-not $drifted) { return (New-Result 'ERROR' 'harness: no dependencies block in package.json') }
-    try { Write-Text $pkgPath $drifted; $red = Invoke-Logged 'cf-lock-red' 'npm ci' $frontend 900 }
+    try { Write-Text $pkgPath $drifted; $red = Invoke-Logged 'cf-lock-red' 'npm ci' $frontend (Get-LimitSec 'frontend' 900) }
     finally { Write-Text $pkgPath $original }
-    $green = Invoke-Logged 'cf-lock-green' 'npm ci' $frontend 1800
+    Assert-Finished $red 'the drifted npm ci'
+    $green = Invoke-Logged 'cf-lock-green' 'npm ci' $frontend (Get-LimitSec 'frontend' 1800)
+    Assert-Finished $green 'the restored npm ci'
     $problems = New-Object System.Collections.Generic.List[string]
     if ($red.ExitCode -eq 0) { $problems.Add('npm ci accepted a lockfile out of sync') }
     elseif ($red.Output -notmatch '(?i)in sync|package-lock|lock file') { $problems.Add("npm ci failed for another reason: $(Get-Tail $red.Output 3)") }
@@ -2040,9 +2357,11 @@ function Invoke-FrontendControlledFailure([string]$Name, [string]$RelPath, [stri
     $clone = Ensure-Clone
     $frontend = Join-Path $clone.Root 'frontend'
     $file = Join-Path $frontend ($RelPath -replace '/', '\')
-    try { Write-Text $file $Content; $red = Invoke-Logged "$Name-red" 'npm run verify' $frontend 1800 }
+    try { Write-Text $file $Content; $red = Invoke-Logged "$Name-red" 'npm run verify' $frontend (Get-LimitSec 'frontend' 1800) }
     finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
-    $green = Invoke-Logged "$Name-green" $GreenCommand $frontend 1200
+    Assert-Finished $red "the failing $Name run"
+    $green = Invoke-Logged "$Name-green" $GreenCommand $frontend (Get-LimitSec 'frontend' 1200)
+    Assert-Finished $green "the repaired $Name run"
     $problems = New-Object System.Collections.Generic.List[string]
     if ($red.ExitCode -eq 0) { $problems.Add("npm run verify passed with $RelPath") }
     elseif ($red.Output -notmatch $ExpectPattern) { $problems.Add("npm run verify failed for another reason: $(Get-Tail $red.Output 4)") }
@@ -2059,19 +2378,19 @@ Register-Check 'E2E-55-49' T5 Full 'Controlled failure: a type error fails the f
 Register-Check 'E2E-55-50' T5 Full 'Controlled failure: a failing frontend unit test fails the frontend job; removing it passes' 'story: failing units prevent acceptance; I1' {
     return (Invoke-FrontendControlledFailure 'cf-unit-frontend' 'tests/ciProof.test.ts' "import { expect, it } from 'vitest';`n`nit('controlled failure', () => {`n  expect(1).toBe(2);`n});`n" 'ciProof\.test\.ts' 'npm run test:unit')
 }
-# Tests that ran (skipped ones excluded) must reach the delivered-story baseline; a backend skip needs an
-# accepted-skip line naming it, and the frontend and browser suites may not skip.
+# Tests that ran (skipped ones excluded) must reach the delivered-story baseline. Skips: a backend skip needs an
+# accepted-skip line naming it; browser skips are compared exactly per invocation and project with the accepted-skip-count
+# lines (the reporter prints per-test skipped lines and a total, no categories); api-smoke skips are the guard's verdict
+# (C5, no count line); frontend unit skips and browser not-run stay 0.
 Register-Check 'E2E-55-51' T5 Full 'Every suite ran and counts are recorded (nothing silently empty)' 'end goal 7 (new stories picked up); cumulative checkpoint; T8 counts' {
     $clone = Ensure-Clone
     $parserProof = Invoke-Logged 'browser-summary-regression' 'powershell -NoProfile -ExecutionPolicy Bypass -File ci/Test-BrowserSummary.ps1' $clone.Root 30
     if ($parserProof.ExitCode -ne 0) { return (Fail 'the browser summary command regression failed') }
-    $b = Ensure-BackendJob; [void](Ensure-FrontendJob); [void](Ensure-SmokeJob); [void](Ensure-BrowserJob)
+    $b = Ensure-BackendJob; [void](Ensure-FrontendJob); $smoke = Ensure-SmokeJob; $browser = Ensure-BrowserJob
     $c = $script:Summary.counts
     $problems = New-Object System.Collections.Generic.List[string]
-    $ran = [ordered]@{
-        'backend-unit' = $b.Unit.tests - $b.Unit.skipped; 'backend-it' = $b.It.tests - $b.It.skipped
-        'frontend-unit' = [int]$c['frontendUnit']; 'frontend-integration' = [int]$c['frontendIntegration']; 'browser' = [int]$c['browser']
-    }
+    Update-RanCounts
+    $ran = $c.ran
     $record = Get-BaselineCounts
     $baseline = $record.Counts
     if ($record.Problem) { $problems.Add("$($record.Problem) (E2E-55-08)") }
@@ -2081,20 +2400,37 @@ Register-Check 'E2E-55-51' T5 Full 'Every suite ran and counts are recorded (not
     }
     $accepted = Get-AcceptedSkips
     foreach ($name in (@($b.Unit.skippedCases) + @($b.It.skippedCases))) { if ($name -notin $accepted) { $problems.Add("skipped without an accepted-skip line: $name") } }
-    foreach ($k in @('frontendUnitSkipped', 'frontendIntegrationSkipped', 'browserSkipped', 'browserNotRun')) { if ([int]$c[$k] -gt 0) { $problems.Add("$k is $($c[$k])") } }
-    $script:Summary.counts.ran = $ran
-    $text = "ran: $(($SuiteKeys | ForEach-Object { "$_=$($ran[$_])" }) -join ' '); baseline: $(if ($baseline) { ($SuiteKeys | ForEach-Object { "$_=$($baseline[$_])" }) -join ' ' } else { 'none' }); backend skipped $($b.Unit.skipped + $b.It.skipped) (accepted only)"
+    foreach ($k in @('frontendUnitSkipped', 'browserNotRun')) { if ([int]$c[$k] -gt 0) { $problems.Add("$k is $($c[$k])") } }
+    if ($smoke.Guard.ExitCode -ne 0) { $problems.Add("the api-smoke skip guard failed on the real smoke.json: $(Get-Tail $smoke.Guard.Output 2)") }
+    $skips = Get-AcceptedSkipCounts
+    foreach ($p in $skips.Problems) { $problems.Add("$p (E2E-55-08)") }
+    $skipText = @()
+    foreach ($inv in $Invocations) {
+        if (-not $browser.Summaries.Contains($inv)) { $problems.Add("no browser summary for the $inv invocation"); continue }
+        $sum = $browser.Summaries[$inv]
+        if ([int]$sum.ChromeSkipped + [int]$sum.MsedgeSkipped -ne [int]$sum.Skipped) { $problems.Add("$inv invocation: per-project skipped lines ($([int]$sum.ChromeSkipped) + $([int]$sum.MsedgeSkipped)) differ from the summary's $($sum.Skipped) skipped") }
+        foreach ($proj in $BrowserProjects) {
+            $actual = [int]$(if ($proj -eq 'chrome') { $sum.ChromeSkipped } else { $sum.MsedgeSkipped })
+            $skipText += "$inv/$proj=$actual"
+            if ($skips.Counts.Contains("$inv $proj") -and $skips.Counts["$inv $proj"] -ne $actual) { $problems.Add("browser $inv $proj skipped $actual, the accepted-skip-count line says $($skips.Counts["$inv $proj"])") }
+        }
+    }
+    $text = "ran: $(($SuiteKeys | ForEach-Object { "$_=$($ran[$_])" }) -join ' '); baseline: $(if ($baseline) { ($SuiteKeys | ForEach-Object { "$_=$($baseline[$_])" }) -join ' ' } else { 'none' }); backend skipped $($b.Unit.skipped + $b.It.skipped) (accepted only); browser skipped $($skipText -join ' '); api-smoke guard $(if ($smoke.Guard.ExitCode -eq 0) { 'clean' } else { 'failed' })"
     return (From-Problems $problems $text)
 }
 Register-Check 'E2E-55-52' T5 Full 'Runs leave no roles, schemas, processes or ports behind' 'end goal 5 (throwaway fixtures); recovery' {
     $problems = New-Object System.Collections.Generic.List[string]
-    foreach ($p in $script:Background.ToArray()) { if (-not $p.HasExited) { Stop-Tree $p.Id } }
-    $mine = Invoke-AdminSql "SELECT count(*) FROM pg_roles WHERE starts_with(rolname, 'mw_e2e_')"
-    $schemas = Invoke-AdminSql "SELECT count(*) FROM pg_namespace WHERE starts_with(nspname, 'mw_e2e_')"
+    # The idle mw_e2e_hold_ session and its role stay until the final cleanup, so they are neither stopped nor counted.
+    foreach ($p in $script:Background.ToArray()) { if (-not $p.HasExited -and $p -ne $script:HoldProcess) { Stop-Tree $p.Id } }
+    $mine = Invoke-AdminSql "SELECT count(*) FROM pg_roles WHERE starts_with(rolname, 'mw_e2e_') AND NOT starts_with(rolname, 'mw_e2e_hold_')"
+    $schemas = Invoke-AdminSql "SELECT count(*) FROM pg_namespace WHERE starts_with(nspname, 'mw_e2e_') AND NOT starts_with(nspname, 'mw_e2e_hold_')"
     if ([int]$mine -ne 0) { $problems.Add("$mine mw_e2e_ role(s) remain") }
     if ([int]$schemas -ne 0) { $problems.Add("$schemas mw_e2e_ schema(s) remain") }
-    foreach ($port in ($BrowserPorts + @($SmokePort))) { if (-not (Test-PortFree $port)) { $problems.Add("port $port still in use") } }
-    return (From-Problems $problems 'no mw_e2e_ roles or schemas; ports free')
+    # mw_browser_ roles created since the run began and used by no session: a teardown that did not run.
+    $left = @(Get-LeftoverBrowserRoles @($script:RunStartBrowserRoles))
+    if ($left.Count) { $problems.Add("mw_browser_ role(s) created during this run remain with no session: $($left -join ', ')") }
+    foreach ($port in $BrowserPorts) { if (-not (Test-PortFree $port)) { $problems.Add("port $port still in use") } }
+    return (From-Problems $problems "no mw_e2e_ roles or schemas (the hold session aside), no unused mw_browser_ roles; ports $($BrowserPorts -join ', ') free")
 }
 Register-Check 'E2E-55-53' T5 Static 'GitHub: a green run of every job on the ticket branch' 'AC1, AC5; T5b step 1' -Blocked { Test-EvidenceLine 'E2E-55-53' 1 @('(?i)green|success', 'backend', 'frontend', 'api-smoke', 'browser', 'migration-upgrade', '(?i)checked[- ]out [0-9a-f]{40}', '(?i)runner image \S*\d', 'npm 11\.19\.0') }
 Register-Check 'E2E-55-54' T5 Static 'GitHub: backend red on a failing unit test (named in the report), then green' 'I1 on GitHub; T5b step 3.1' -Blocked { Test-EvidenceLine 'E2E-55-54' 2 @('CiProofTest', '(?i)\bred\b|fail', '(?i)green|success') }
@@ -2136,23 +2472,29 @@ Register-Check 'E2E-55-61' T6 Full 'Failure diagnostics (the exact upload paths)
     $problems = New-Object System.Collections.Generic.List[string]
     # Harness-generated values cannot cover credentials issued inside Playwright. Exercise the browser runner's
     # actual console/artifact boundary with a controlled failure as well as inspecting the job diagnostics below.
-    $browserLog = Join-Path $clone.Root 'frontend/playwright-output.log'
-    $beforeArtifact = $(if (Test-Path -LiteralPath $browserLog) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($browserLog)) } else { $null })
-    $privacy = Invoke-Logged 'browser-diagnostic-privacy' 'npm run test:unit -- tests/browserDiagnostics.test.ts' (Join-Path $clone.Root 'frontend') 120
+    # The wrapper truncates playwright-output.log on every start, so the file left by the job is the sweep invocation's;
+    # the default invocation's copy is playwright-output-default.log (the harness, like the workflow, makes it between runs).
+    $frontendDir = Join-Path $clone.Root 'frontend'
+    $logs = [ordered]@{ default = (Join-Path $frontendDir 'playwright-output-default.log'); sweep = (Join-Path $frontendDir 'playwright-output.log') }
+    $before = @{}
+    foreach ($k in $logs.Keys) { $before[$k] = $(if (Test-Path -LiteralPath $logs[$k]) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($logs[$k])) } else { $null }) }
+    $privacy = Invoke-Logged 'browser-diagnostic-privacy' 'npm run test:unit -- tests/browserDiagnostics.test.ts' $frontendDir 120
     if ($privacy.ExitCode -ne 0) { $problems.Add('the controlled browser diagnostic privacy regression failed') }
-    $afterArtifact = $(if (Test-Path -LiteralPath $browserLog) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($browserLog)) } else { $null })
-    if ($null -eq $beforeArtifact -or $beforeArtifact -cne $afterArtifact) {
-        $problems.Add('the browser diagnostic artifact changed during the privacy fixture or is missing')
+    foreach ($k in $logs.Keys) {
+        $after = $(if (Test-Path -LiteralPath $logs[$k]) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($logs[$k])) } else { $null })
+        if ($null -eq $before[$k] -or $before[$k] -cne $after) { $problems.Add("the $k browser diagnostic artifact changed during the privacy fixture or is missing") ; continue }
+        $expected = $script:Summary.counts.browserInvocations[$k]
+        try {
+            $artifactCounts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text (Read-Text $logs[$k])
+            if (-not $expected -or $artifactCounts.Passed -ne $expected.Passed -or $artifactCounts.Skipped -ne $expected.Skipped -or $artifactCounts.NotRun -ne $expected.NotRun) {
+                $problems.Add("the $k browser artifact summary disagrees with that invocation's real summary")
+            }
+        } catch { $problems.Add("the $k browser diagnostic artifact has no unique complete summary line") }
     }
-    try {
-        $artifactCounts = & (Repo 'ci/Read-BrowserSummary.ps1') -Text (Read-Text $browserLog)
-        if ($artifactCounts.Passed -ne [int]$script:Summary.counts.browser -or $artifactCounts.Skipped -ne [int]$script:Summary.counts.browserSkipped -or $artifactCounts.NotRun -ne [int]$script:Summary.counts.browserNotRun) {
-            $problems.Add('the browser artifact summary disagrees with the real journey summary')
-        }
-    } catch { $problems.Add('the browser diagnostic artifact has no unique complete summary line') }
     $files = New-Object System.Collections.Generic.List[string]
-    # Each expected diagnostic is required on its own: every failure-upload path, and the backend reports, the smoke log
-    # and the Playwright output per job; one non-empty path must not stand in for a missing one.
+    # Each expected diagnostic is required on its own: every failure-upload path, and the backend reports and the
+    # Playwright output (both invocations' logs) per job; one non-empty path must not stand in for a missing one.
+    # api-smoke uploads nothing (OQ9).
     $perJob = @{}
     foreach ($s in (Get-Steps $wf)) {
         if ((Get-UsesName ([string]$s.Uses)) -ne 'upload-artifact' -or [string](P $s.Step 'if') -notmatch 'failure\(\)') { continue }
@@ -2165,7 +2507,7 @@ Register-Check 'E2E-55-61' T6 Full 'Failure diagnostics (the exact upload paths)
             $perJob[$s.Job] = [int]$perJob[$s.Job] + $found.Count
         }
     }
-    foreach ($pair in @(@('backend', 'Surefire/Failsafe reports'), @('api-smoke', 'backend smoke log'), @('browser', 'Playwright output'))) {
+    foreach ($pair in @(@('backend', 'Surefire/Failsafe reports'), @('browser', 'Playwright output'))) {
         if (-not [int]$perJob[$pair[0]]) { $problems.Add("no $($pair[1]) from job $($pair[0]) to inspect") }
     }
     $red = Join-Path $script:RunDir 'cf-unit-red-reports'
@@ -2183,18 +2525,26 @@ Register-Check 'E2E-55-62' T6 Static 'GitHub: a cache-hit re-run still runs ever
 Register-Check 'E2E-55-63' T6 Static 'GitHub: failure artifacts downloaded and inspected' 'AC3; T6 step 5' -Blocked { Test-EvidenceLine 'E2E-55-63' 1 @('(?i)artifact', '(?i)inspected', '(?i)no secret') }
 
 # ============================ T7: sanity and non-functional ============================
-Register-Check 'E2E-55-64' T7 Full 'Job timeouts cover the measured local durations (and stay within 30 minutes)' 'T7 step 2; T4 step 3' {
+# C7: every job starts at the cap; after the measuring pass timeout-minutes = clamp(ceil(2 x N), 10, 360), N being the
+# job-minutes value recorded in the evidence (seconds / 60, rounded up to one decimal). The checked pass must also fit.
+Register-Check 'E2E-55-64' T7 Full "Job timeouts follow the recorded measurement: clamp(ceil(2 x N), 10, $TimeoutCap) and cover this run" 'T7 step 2; T4 step 3; C7, OQ7' {
     $wf = Get-CloneWorkflow
     $problems = New-Object System.Collections.Generic.List[string]
     $measured = [ordered]@{ backend = (Ensure-BackendJob).Seconds; frontend = (Ensure-FrontendJob).Seconds; 'api-smoke' = (Ensure-SmokeJob).Seconds; browser = (Ensure-BrowserJob).Seconds; 'migration-upgrade' = (Ensure-MigrationJob).Seconds }
+    $recorded = Get-JobMinutes
+    if ($recorded.Problem) { $problems.Add("$($recorded.Problem) (E2E-55-08 evidence)") }
     $parts = @()
     foreach ($k in $measured.Keys) {
-        $minutes = [Math]::Ceiling([double]$measured[$k] / 60)
+        $now = [Math]::Ceiling([double]$measured[$k] / 60)
         $limit = P (Get-Job $wf $k) 'timeout-minutes'
-        $parts += "$k ${minutes}m/${limit}m"
-        if ($null -eq $limit) { $problems.Add("$k has no timeout-minutes") }
-        elseif ([int]$limit -lt $minutes) { $problems.Add("$k took about $minutes min locally but times out after $limit") }
-        if ($minutes -gt 30) { $problems.Add("$k takes $minutes min locally, above the 30-minute cap") }
+        $parts += "$k ${now}m/${limit}m"
+        if ($null -eq $limit) { $problems.Add("$k has no timeout-minutes"); continue }
+        if ([int]$limit -lt $now) { $problems.Add("$k took about $now min in this run but times out after $limit") }
+        if ($recorded.Minutes) {
+            $n = [double]$recorded.Minutes[$k]
+            $want = [int][Math]::Min($TimeoutCap, [Math]::Max(10, [Math]::Ceiling(2 * $n)))
+            if ([int]$limit -ne $want) { $problems.Add("$k timeout-minutes is $limit; clamp(ceil(2 x $n), 10, $TimeoutCap) = $want") }
+        }
     }
     $script:Summary.timings = $measured
     return (From-Problems $problems ($parts -join ', '))
@@ -2234,9 +2584,16 @@ Register-Check 'E2E-55-68' T8 Static 'Deferred work recorded' 'AC4 deferral; T8 
     $t = Read-Text $file
     $problems = New-Object System.Collections.Generic.List[string]
     foreach ($pair in @(@('(?i)production build|release', 'production build and release'), @('(?i)deploy', 'deployment'), @('(?i)production[- ]migration', 'manual production-migration gate'),
-            @('(?i)dependabot|renovate', 'dependency update bot'), @('(?i)actionlint', 'actionlint'), @('(?i)windows[^\n]*runner|runner[^\n]*windows', 'Windows CI runner'), @('(?i)sign|attest', 'signed or attested artifacts'))) {
+            @('(?i)dependabot|renovate', 'dependency update bot'), @('(?i)actionlint', 'actionlint'), @('(?i)windows[^\n]*runner|runner[^\n]*windows', 'Windows CI runner'), @('(?i)sign|attest', 'signed or attested artifacts'),
+            # Plan refresh C7, C8, F5 and the header: items the story closes without.
+            @('\bD13\b', 'D13 (GitHub runs refused)'), @('\b403\b', 'the 403 credential'), @('(?i)shard', 'browser sharding'),
+            @('(?i)start[- ]failure|failed start|jar start', 'the api-smoke start-failure log (OQ9)'), @('(?i)demo[^\n]*(excluded|opt-in)|(excluded|opt-in)[^\n]*demo', 'opt-in demos excluded from CI'),
+            @('(?i)owner[- ]confirm', 'the owner-confirmation item (closure without a GitHub run)'), @('(?i)platform-diff', 'the unchanged blocked-check rules (platform-diff: for 66/69)'))) {
         if ($t -notmatch $pair[0]) { $problems.Add("does not record $($pair[1])") }
     }
+    # A job recorded above 180 min cannot meet the 2x rule within the 360 cap; that must be written down.
+    $recorded = Get-JobMinutes
+    if ($recorded.Minutes -and @($recorded.Minutes.Values | Where-Object { $_ -gt 180 }).Count -and $t -notmatch '(?i)single job cannot meet the 2x rule') { $problems.Add("a job was recorded above 180 min but the file lacks 'single job cannot meet the 2x rule; sharding is the owner's decision'") }
     return (From-Problems $problems 'all deferred items recorded')
 }
 Register-Check 'E2E-55-69' T8 Static 'GitHub: a green run on the tested SHA and base, with the local per-suite counts' 'AC1, AC5; T8 steps 1-2' -Blocked {
@@ -2353,6 +2710,7 @@ finally {
 
 $script:Summary.results = $results
 Ensure-RunDir
+$script:Summary.baselineCandidates = @(Write-BaselineCandidates)
 Protect-Text ($script:Summary | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath (Join-Path $script:RunDir 'summary.json') -Encoding UTF8
 $counts = @{}
 foreach ($s in @('PASS', 'FAIL', 'ERROR', 'BLOCKED', 'NOTRUN')) { $counts[$s] = @($results | Where-Object { $_.status -eq $s }).Count }

@@ -26,9 +26,9 @@ The frontend uses the Next App Router with server components and request-scoped 
 | `lint` | Runs ESLint with zero warnings allowed. |
 | `typecheck` | Runs strict TypeScript checking without emitting files. |
 | `test` / `test:unit` | Runs the Vitest unit project. |
-| `test:integration` | Runs only real-backend integration tests. |
+| `test:integration` | Runs only real-backend integration tests with Vitest's verbose reporter, so a CI log names every test. CI's `api-smoke` adds `--reporter=json --outputFile=test-results/smoke.json` (ignored, never uploaded) for its skipped-test guard. |
 | `probe` | Runs the health CLI adapter. |
-| `test:browser` | Runs the Playwright browser specs against the test API; see [`playwright.config.ts`](playwright.config.ts.md). |
+| `test:browser` | Runs the Playwright browser specs against the test API with Playwright's list reporter; see [`playwright.config.ts`](playwright.config.ts.md). CI does not use it: its `browser` job runs `node tools/browser-test.ts`, the private-output command ([page](tools/browser-test.ts.md)). |
 | `verify` | Runs lint, typecheck, unit tests, and production build in sequence. |
 
 ## Use and verification

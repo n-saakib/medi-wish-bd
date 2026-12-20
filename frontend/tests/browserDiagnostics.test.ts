@@ -2,11 +2,13 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
 const frontend = fileURLToPath(new URL('..', import.meta.url));
+// The CI browser command; local `npm run test:browser` is plain Playwright and not covered here.
+const browserCommand = fileURLToPath(new URL('../tools/browser-test.ts', import.meta.url));
 
 async function stopFixtureTree(pid: number): Promise<void> {
   if (process.platform === 'win32') {
@@ -59,8 +61,7 @@ async function browserRun(spec: string, { setup, args = [], privateProject = fal
   let fixtureCanBeRemoved = true;
   try {
     const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-      const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-      const child = spawn(process.execPath, [npmCli, 'run', 'test:browser', '--', '--config', config, ...args], {
+      const child = spawn(process.execPath, [browserCommand, '--config', config, ...args], {
         cwd: frontend, env: { ...process.env, ...(gitIndex ? { GIT_INDEX_FILE: gitIndex } : {}), DIAGNOSTICS_TEST_SECRET: secret },
         stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
       });
@@ -282,8 +283,7 @@ export default async function() {
     }
     await writeFile(join(directory, 'web.cjs'), `require('node:fs').writeFileSync(${JSON.stringify(webPid)}, String(process.pid)); require('node:http').createServer((_, res) => res.end('ready')).listen(0, '127.0.0.1', () => console.log('READY'));`);
     await writeFile(join(directory, 'config.ts'), `export default { testDir: '.', workers: 1, timeout: 60000, globalSetup: ${JSON.stringify('./' + setupFile)}, webServer: { command: 'node web.cjs', wait: { stdout: /READY/ }, timeout: 10000 }, reporter: 'list' };`);
-    const npm = process.env.npm_execpath ?? join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-    child = spawn(process.execPath, [npm, 'run', 'test:browser', '--', '--config', join(directory, 'config.ts')], { cwd: frontend, env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(join(directory, 'signal.cjs'))}` }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    child = spawn(process.execPath, [browserCommand, '--config', join(directory, 'config.ts')], { cwd: frontend, env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(join(directory, 'signal.cjs'))}` }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     closed = new Promise(resolve => child!.once('close', () => resolve()));
     let output = '';
     child.stdout?.on('data', data => { output += data; });
