@@ -55,6 +55,35 @@ describe('U-F12 digitHandlers (Ticket 65, plan 4.4)', () => {
     expect(stored).toEqual(['017', '1040.50']);
   });
 
+  it('does not call set on compositionend or blur when the value is already Latin', () => {
+    const stored: string[] = [];
+    const handlers = digitHandlers((value) => stored.push(value));
+    handlers.onCompositionEnd(inputEvent('01712', false).event);
+    handlers.onBlur(inputEvent('01712', false).event);
+    handlers.onBlur(inputEvent('', false).event);
+    handlers.onBlur(inputEvent('MW-7K3Q-92XD', false).event);
+    expect(stored).toEqual([]);
+  });
+
+  it('still stores a change on every onChange outside composition, even when the text is already Latin', () => {
+    const stored: string[] = [];
+    digitHandlers((value) => stored.push(value)).onChange(inputEvent('0171', false).event);
+    expect(stored).toEqual(['0171']);
+  });
+
+  it('maps a Bengali value on blur and compositionend and writes it into the field', () => {
+    const stored: string[] = [];
+    const handlers = digitHandlers((value) => stored.push(value));
+    const ended = inputEvent('০১৭১', true, 2);
+    handlers.onCompositionEnd(ended.event);
+    const blurred = inputEvent('0১৭', false);
+    handlers.onBlur(blurred.event);
+    expect(stored).toEqual(['0171', '017']);
+    expect(ended.target.value).toBe('0171');
+    expect(ended.target.selection).toEqual([2, 2]);
+    expect(blurred.target.value).toBe('017');
+  });
+
   it('leaves Latin typing unchanged', () => {
     const stored: string[] = [];
     digitHandlers((value) => stored.push(value)).onChange(inputEvent('01712345678', false).event);

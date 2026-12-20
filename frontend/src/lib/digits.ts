@@ -9,9 +9,14 @@ export function latinDigits(text: string): string {
 
 type DigitTarget = HTMLInputElement;
 
-/** Writes the Latin text into the field itself, so React does not replace the value and move the caret, then stores it. */
-function storeLatin(target: DigitTarget, set: (value: string) => void, keepCaret: boolean): void {
+/**
+ * Writes the Latin text into the field itself, so React does not replace the value and move the caret, then stores it.
+ * With `onlyIfChanged` (the compositionend and blur paths) a value that is already Latin is left alone: storing it would
+ * run the caller's `set` side effects, such as clearing a field error, although nothing changed.
+ */
+function storeLatin(target: DigitTarget, set: (value: string) => void, keepCaret: boolean, onlyIfChanged: boolean): void {
   const latin = latinDigits(target.value);
+  if (onlyIfChanged && latin === target.value) return;
   if (latin !== target.value) {
     const { selectionStart, selectionEnd } = target;
     target.value = latin;
@@ -24,16 +29,16 @@ function storeLatin(target: DigitTarget, set: (value: string) => void, keepCaret
 /**
  * Handlers for a controlled typed numeric field (mobile number, Tracking Number, money amount, quantity) that accepts Bengali
  * digits and keeps Latin ones. While an IME composition is open the text is stored as typed, because replacing it would cancel
- * the composition; it turns Latin when the composition ends or the field loses focus. Validation and requests must read
+ * the composition; it turns Latin when the composition ends or the field loses focus, and `set` is called on those two events only when the text changes. Validation and requests must read
  * `latinDigits(value)`. Never use these on passwords or search boxes.
  */
 export function digitHandlers(set: (value: string) => void) {
   return {
     onChange: (event: ChangeEvent<DigitTarget>) => {
       if (event.nativeEvent && (event.nativeEvent as InputEvent).isComposing) set(event.target.value);
-      else storeLatin(event.target, set, true);
+      else storeLatin(event.target, set, true, false);
     },
-    onCompositionEnd: (event: CompositionEvent<DigitTarget>) => storeLatin(event.currentTarget, set, true),
-    onBlur: (event: FocusEvent<DigitTarget>) => storeLatin(event.currentTarget, set, false),
+    onCompositionEnd: (event: CompositionEvent<DigitTarget>) => storeLatin(event.currentTarget, set, true, true),
+    onBlur: (event: FocusEvent<DigitTarget>) => storeLatin(event.currentTarget, set, false, true),
   };
 }

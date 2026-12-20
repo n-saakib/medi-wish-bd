@@ -333,6 +333,43 @@ describe('U-F13 mobile in the registration form', () => {
     expect(mobile.value).toBe('017');
   });
 
+  it('keeps a field error on blur and compositionend while the value is unchanged, and clears it when the value changes', async () => {
+    const form = await renderWithSession(createElement(RegistrationForm));
+    const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
+    await type(requiredElement(form, '#register-username'), 'sana');
+    await type(mobile, '0171234567');
+    await type(requiredElement(form, '#register-password'), 'synthetic-password');
+    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(requiredElement(form, '#register-mobile-error').textContent).toBeTruthy();
+    expect(mobile.getAttribute('aria-invalid')).toBe('true');
+
+    await blur(mobile);
+    await act(async () => { mobile.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' })); });
+    expect(form.querySelector('#register-mobile-error'), 'blur and compositionend with the same value keep the error').not.toBeNull();
+    expect(mobile.getAttribute('aria-invalid')).toBe('true');
+
+    await type(mobile, '01712345678');
+    expect(form.querySelector('#register-mobile-error'), 'an edit clears it').toBeNull();
+  });
+
+  it('still maps and clears the error when a Bengali value ends on blur', async () => {
+    const form = await renderWithSession(createElement(RegistrationForm));
+    const mobile = requiredElement<HTMLInputElement>(form, '#register-mobile');
+    await type(requiredElement(form, '#register-username'), 'sana');
+    await type(mobile, '0171234567');
+    await type(requiredElement(form, '#register-password'), 'synthetic-password');
+    await act(async () => { requiredElement<HTMLFormElement>(form, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(form.querySelector('#register-mobile-error')).not.toBeNull();
+    await act(async () => {
+      mobile.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      valueSetter(mobile).call(mobile, '০১৭১২৩৪৫৬৭৮');
+      mobile.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    });
+    await blur(mobile);
+    expect(mobile.value).toBe(latinMobile);
+    expect(form.querySelector('#register-mobile-error')).toBeNull();
+  });
+
   it('never alters the password, the username or the email, and sends the password as typed', async () => {
     const fetch = stubRegistration();
     const form = await renderWithSession(createElement(RegistrationForm));
