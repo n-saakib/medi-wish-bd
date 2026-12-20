@@ -19,3 +19,5 @@ Ticket 35 (W21): the upgrade snapshot reads each row as `(to_jsonb(r) - 'refund_
 Ticket 46: the snapshot of `users` before and after the full-changelog upgrade ignores only the new `closure_requested_at` column (changeset 046, null), `users` is still compared row for row and no other comparison is weakened.
 
 Ticket 47 change: the users-row snapshot comparison also subtracts `closed_at` (added by `047-account-closed`, null for every upgraded row), exactly as it subtracts `closure_requested_at`; nothing else in the case changes.
+
+Fix (2026-12-20): `indexCount` also leaves out `ix_users_closing`, which Tickets 46 and 47 add to the existing `users` table after 044, so the "only the one index is new" count again equals the baseline plus one.

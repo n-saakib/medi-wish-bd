@@ -181,7 +181,7 @@ export type FailedOrder = OutcomeOrder & { note: string };
  * `OUT_FOR_DELIVERY` at the version `orderVersion` holds. Takes a placed fixture, any kind (`approve` for a flagged one).
  */
 export async function outOrder(staff: ApiSession, order: FixtureOrder, assignee: DeliveryActor,
-  options: { approve?: boolean; alreadyReady?: boolean } = {}): Promise<OutcomeOrder> {
+  options: { approve?: boolean; alreadyApproved?: boolean; alreadyReady?: boolean } = {}): Promise<OutcomeOrder> {
   // `alreadyReady` (Ticket 49): the caller readied `order` and revised it while Ready, so only the pickup is left.
   const ready = options.alreadyReady ? { ...order, version: orderVersion(order.trackingNumber) }
     : await readyOrder(staff, order, assignee, options);

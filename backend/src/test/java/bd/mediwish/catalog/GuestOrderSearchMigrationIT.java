@@ -85,10 +85,11 @@ class GuestOrderSearchMigrationIT {
     private static long indexCount(TestDatabase db, List<String> tables) throws SQLException {
         // Ticket 40's changeset 040 runs after 044 and adds ix_orders_delivery_person to an existing table; Ticket 41's
         // 041 adds ix_outbox_events_order (and turns uk_outbox_events_order into a partial index of the same name);
-        // Ticket 35's 035 adds uk_outbox_events_refund (and rebuilds uk_outbox_events_order under the same name).
-        return db.query("SELECT tablename FROM pg_indexes WHERE schemaname = ? AND indexname NOT IN (?, ?, ?)",
+        // Ticket 35's 035 adds uk_outbox_events_refund (and rebuilds uk_outbox_events_order under the same name);
+        // Tickets 46 and 47 add ix_users_closing to the existing users table.
+        return db.query("SELECT tablename FROM pg_indexes WHERE schemaname = ? AND indexname NOT IN (?, ?, ?, ?)",
                 r -> r.getString(1), db.schema(), "ix_orders_delivery_person", "ix_outbox_events_order",
-                "uk_outbox_events_refund").stream()
+                "uk_outbox_events_refund", "ix_users_closing").stream()
                 .filter(tables::contains).count();
     }
 

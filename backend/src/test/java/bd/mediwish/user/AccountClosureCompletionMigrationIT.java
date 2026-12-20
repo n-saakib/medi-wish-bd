@@ -362,8 +362,9 @@ class AccountClosureCompletionMigrationIT {
     }
 
     private static List<String> tables(TestDatabase db) throws SQLException {
-        return db.query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? ORDER BY 1",
-                r -> r.getString(1), db.schema());
+        // Ticket 49's changesets run after 047 in the full changelog and add the Most Sold tables, so they are not "new" here.
+        return db.query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
+                + "AND table_name NOT LIKE 'most\\_sold\\_%' ORDER BY 1", r -> r.getString(1), db.schema());
     }
 
     /** The users rows without {@code closed_at}, which 047 adds. */

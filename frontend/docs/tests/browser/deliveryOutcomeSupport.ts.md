@@ -12,3 +12,5 @@ Shared helpers of the Ticket 41 delivery-outcome specs ([`ticket-41-e2e.md`](../
 - **Requests and pages:** `isDeliveredRequest`, `isFailedRequest`, `isRetryRequest`, `isReturnedRequest`, `isStaffFailedRequest`, `outcomeKinds` (for `countDispatchCommands`) and the `*ResponseWhere` waits; `outcomeUi(page)` (extends `deliveryUi` with the card buttons, Retry chip, previous-attempt line, both dialogs, messages, and `deliver` and `fail`, which also wait for the list read that follows); `staffOutcomeUi(page)` (extends `dispatchUi` with Arrange retry, Record return, Record failed attempt, their dialogs, notices, the lost-answer alert and warnings), `retryInPage` (waits for the picker, then keeps the checked preselection `{ keep }` or selects `{ choose }`), `returnInPage`, `staffFailInPage`; `trackerUi(page)`, `expectTracker(page, status)`, `expectCustomerOrder` and `expectGuestView`, `reloadGuestTracking`.
 
 Unit checks: [`tests/deliveryOutcomeSupport.test.ts`](../deliveryOutcomeSupport.test.ts.md). Written test-first on 2026-12-10.
+
+Fix (2026-12-20): `outOrder` options gain `alreadyApproved`, passed through to `readyOrder`.
