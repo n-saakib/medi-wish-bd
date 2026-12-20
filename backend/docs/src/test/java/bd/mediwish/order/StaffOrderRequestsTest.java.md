@@ -25,4 +25,6 @@ Ticket 43 U-B3: `requestCancellation` (exact keys, the two reason codes, the sha
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8: the amount of the collection, refund-review (approve) and refund-record bodies maps Bengali digits before the canonical pattern (`৩১৬.৫০` gives `316.50`, `১০৪০` gives `1040.00`); a zero, 12 integer digits, a thousands separator, three decimals, a Bengali letter, Arabic-Indic digits and a leading zero are still refused. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8: the amount of the collection, refund-review (approve) and refund-record bodies maps Bengali digits before the canonical pattern (`৩১৬.৫০` gives `316.50`, `১০৪০` gives `1040.00`); a zero, 12 integer digits, a thousands separator, three decimals, a Bengali letter, Arabic-Indic digits and a leading zero are still refused. Passing since Ticket 65 T4 landed the production change.
+
+Ticket 65 T4 correction: the seven-digit `১০০০১০০` in the refused list of the Bengali amount test is a valid amount; it is now the 12-digit `১০০০০০০০০০০০`, which the 11-digit limit refuses as it does with Latin digits.

@@ -55,7 +55,8 @@ class DiscountRequestsTest {
                 .isEqualByComparingTo(new BigDecimal("1040.50"));
         assertThat(update("FLAT", "\u09E7\u09E6\u09EA\u09E6.\u09EB\u09E6").value())
                 .isEqualByComparingTo(create("FLAT", "1040.50").value());
-        assertThatThrownBy(() -> create("FLAT", "\u09E7.\u09E6\u09E6\u09EB")).isInstanceOf(InvalidCatalogException.class);
-        assertThatThrownBy(() -> create("FLAT", "\u09E6")).isInstanceOf(InvalidCatalogException.class);
+        // Refused as the Latin 1.005 and 0 are: the money parser's own exception.
+        assertThatThrownBy(() -> create("FLAT", "\u09E7.\u09E6\u09E6\u09EB")).isInstanceOf(InvalidMoneyException.class);
+        assertThatThrownBy(() -> create("FLAT", "\u09E6")).isInstanceOf(InvalidMoneyException.class);
     }
 }

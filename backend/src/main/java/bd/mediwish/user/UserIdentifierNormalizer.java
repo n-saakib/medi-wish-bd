@@ -6,7 +6,8 @@ import java.util.Locale;
 
 /**
  * The one normalization policy shared by registration, profile changes and password login.
- * Mobile values are trimmed only; IdentifierFormats then requires exactly 11 digits for new input.
+ * Mobile values are trimmed and Bengali digits (Ticket 65) become Latin; IdentifierFormats then requires exactly 11
+ * digits for new input. Usernames and emails are never mapped, so a sign-in identifier that is a username is not rewritten.
  */
 @Component
 public final class UserIdentifierNormalizer {
@@ -19,7 +20,7 @@ public final class UserIdentifierNormalizer {
     }
 
     public String mobile(String value) {
-        return value == null ? "" : value.trim();
+        return value == null ? "" : BengaliDigits.toLatin(value.trim());
     }
 
     public String email(String value) {

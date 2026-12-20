@@ -14,4 +14,4 @@ Verified 2026-09-27 on `ed1e006`: `./mvnw.cmd -o verify` passed 171 unit and 109
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8: `mobile()` and the mobile candidate of `normalize()` map Bengali digits to Latin (`০১৭১২৩৪৫৬৭৮` gives `01712345678`), Latin input and other Bengali characters are unchanged, and `username()` and `email()` never map (a Bengali-digit username or email is only trimmed and lower-cased). Mapping cases are red until T4; the negatives pass today. 3 tests.
+Ticket 65 U-B8: `mobile()` and the mobile candidate of `normalize()` map Bengali digits to Latin (`০১৭১২৩৪৫৬৭৮` gives `01712345678`), Latin input and other Bengali characters are unchanged, and `username()` and `email()` never map (a Bengali-digit username or email is only trimmed and lower-cased). Passing since Ticket 65 T4 landed the mapping. 3 tests.

@@ -8,4 +8,4 @@ Ticket 65 U-B3 and U-B4 on `messages.properties` and `messages_bn.properties`, r
 
 ## Verification
 
-Red until T4 adds `messages_bn.properties`; the English-only checks pass today.
+Passing since Ticket 65 T4 added `messages_bn.properties`.

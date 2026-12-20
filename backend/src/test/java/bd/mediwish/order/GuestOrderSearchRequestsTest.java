@@ -64,7 +64,7 @@ class GuestOrderSearchRequestsTest {
     void bengaliDigitMobilesNormalizeToTheStoredElevenDigits() {
         for (String typed : new String[] {"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
                 "+\u09EE\u09EE\u09E6 \u09E7\u09ED\u09E7\u09E7-\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6",
-                " \u09E6\u09E7\u09ED\u09E7 \u09E7\u09E6\u09E6 \u09E6\u09E6\u09E6 "}) {
+                " \u09E6\u09E7\u09ED\u09E7 \u09E7\u09E6\u09E6\u09E6 \u09E6\u09E6\u09E6 "}) {
             assertThat(GuestOrderSearchRequests.mobile(typed)).as(typed).isEqualTo(MOBILE);
         }
         assertThat(parse("{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\"}"))

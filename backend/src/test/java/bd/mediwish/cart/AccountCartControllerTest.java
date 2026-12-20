@@ -152,7 +152,7 @@ class AccountCartControllerTest {
         doThrow(new AccountClosingException()).when(carts).setQuantity(eq(owner), eq(c), anyInt());
         doThrow(new AccountClosingException()).when(carts).markPricesSeen(owner);
         when(carts.merge(eq(owner), any(), any())).thenThrow(new AccountClosingException());
-        var messages = ResourceBundle.getBundle("messages");
+        var messages = ResourceBundle.getBundle("messages", Locale.ROOT);
 
         envelope(perform(put(CART + "/lines/" + a).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
                 404, "NOT_FOUND", messages.getString("error.NOT_FOUND"));

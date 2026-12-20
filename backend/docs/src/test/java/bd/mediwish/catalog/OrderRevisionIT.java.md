@@ -13,3 +13,5 @@ Ticket 39 IT-39-01, IT-39-02, IT-39-03, IT-39-07, IT-39-09 and IT-39-10 (tags `i
 - **IT-39-10.** Every line to zero is `400` in Placed, Confirmed and Ready, and Cancel order is the route; the last line kept is accepted; an Out Order sent to zero is `409`.
 
 Implementation corrections (2026-12-13): the stale-version probe in IT-39-09 uses `version + 1` (a placed Order is at version 0, so `version - 1` is a malformed negative version, `400`), and the revision SMS recipient is the Order's delivery mobile (`orders.mobile`), as for every other notice, not the account profile mobile.
+
+Ticket 65: reads the shared message bundle with `ResourceBundle.getBundle("messages", Locale.ROOT)`, the English root bundle, so the result does not depend on the JVM's default language (a `bn` host would otherwise read `messages_bn`). No assertion changed.

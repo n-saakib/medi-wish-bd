@@ -8,4 +8,4 @@ Ticket 65 U-B7 unit test of `app.i18n.default-locale` without an application con
 
 ## Verification
 
-Red until T4 adds `I18nProperties` and the two settings to `application.yaml`.
+Passing since Ticket 65 T4 added `I18nProperties` and the two settings to `application.yaml`.

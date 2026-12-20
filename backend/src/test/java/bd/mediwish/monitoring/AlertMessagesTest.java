@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  * {@code monitoring.alert.<ALERT>.title}, so only the key, not its wording, is pinned here.
  */
 class AlertMessagesTest {
-    private static final ResourceBundle BUNDLE = ResourceBundle.getBundle("messages");
+    private static final ResourceBundle BUNDLE = ResourceBundle.getBundle("messages", Locale.ROOT);
     private static final Instant SINCE = Instant.parse("2026-12-09T08:15:00Z");
     private static final String RECIPIENT = "ops-a@example.test";
     private static final MonitoringProperties PROPERTIES = new MonitoringProperties(true, Duration.ofMinutes(1),

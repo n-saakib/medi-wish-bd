@@ -1,5 +1,7 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.user.BengaliDigits;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.regex.Pattern;
@@ -11,7 +13,9 @@ public final class Money implements Comparable<Money> {
 
     private Money(BigDecimal value) { this.value = value; }
 
-    public static Money parse(String raw) {
+    /** Bengali digits (Ticket 65) are mapped to Latin first; the rest of the format is unchanged. */
+    public static Money parse(String typed) {
+        String raw = BengaliDigits.toLatin(typed);
         if (raw == null || !DECIMAL.matcher(raw).matches()) throw new InvalidMoneyException();
         BigDecimal value = new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY);
         if (value.signum() <= 0) throw new InvalidMoneyException();

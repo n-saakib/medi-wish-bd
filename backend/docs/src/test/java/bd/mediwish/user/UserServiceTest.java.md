@@ -8,4 +8,4 @@ Shared helper boundary cases are covered by PasswordPolicyTest; existing registr
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8 (inverted case 2): registration stores an 11-digit Bengali-digit mobile as Latin digits (`existsByMobile("01700000000")`); the refusal test is renamed `rejectsMobilesThatAreNotExactlyElevenDigits` and now covers 10 and 12 Bengali digits, a Bengali letter, `ſ` and Arabic-Indic digits, with no repository or password call. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8 (inverted case 2): registration stores an 11-digit Bengali-digit mobile as Latin digits (`existsByMobile("01700000000")`); the refusal test is renamed `rejectsMobilesThatAreNotExactlyElevenDigits` and now covers 10 and 12 Bengali digits, a Bengali letter, `ſ` and Arabic-Indic digits, with no repository or password call. Passing since Ticket 65 T4 landed the production change.

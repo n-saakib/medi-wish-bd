@@ -8,4 +8,4 @@ Ticket 65 U-B8 unit test of the one shared mapper `BengaliDigits.toLatin`: each 
 
 ## Verification
 
-Red until T4 adds `bd.mediwish.user.BengaliDigits` (public final, null-safe).
+Passing since Ticket 65 T4 added `bd.mediwish.user.BengaliDigits` (public final, null-safe).

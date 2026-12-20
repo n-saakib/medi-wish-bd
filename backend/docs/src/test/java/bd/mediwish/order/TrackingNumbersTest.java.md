@@ -8,4 +8,4 @@ Ticket 30 adds a `normalize` test: display forms are stripped and upper-cased; n
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8: `TrackingNumbers.normalize` maps Bengali digits (`MW-৭K৩Q-৯২XD` gives `MW-7K3Q-92XD`) and still refuses `ſ`, a Bengali letter, Arabic-Indic digits, a short value and a trailing Bengali digit that overflows the shape. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8: `TrackingNumbers.normalize` maps Bengali digits (`MW-৭K৩Q-৯২XD` gives `MW-7K3Q-92XD`) and still refuses `ſ`, a Bengali letter, Arabic-Indic digits, a short value and a trailing Bengali digit that overflows the shape. Passing since Ticket 65 T4 landed the production change.

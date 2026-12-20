@@ -42,6 +42,20 @@ export function closureSweepSettings(value: string | undefined): Record<string, 
   return { APP_CLOSURE_SWEEP_ENABLED: 'true', APP_CLOSURE_SWEEP_INTERVAL: value };
 }
 
+/** Ticket 65: the test-only knob for the language of the test API's error messages (`en` by default, or `bn`). */
+export const apiLocaleVariable = 'MEDI_WISH_TEST_API_LOCALE';
+
+/**
+ * Ticket 65 (plan 4.2): the `APP_I18N_DEFAULT_LOCALE` pin of the test API for `MEDI_WISH_TEST_API_LOCALE`. Unset or empty
+ * keeps every existing suite on English API text; `bn` starts the jar with the packaged Bangla default (N-65-01, S-65-03).
+ * `apiEnvironment` drops an inherited `APP_*`, so this is the only source. Any other value stops the run.
+ */
+export function apiLocaleSettings(value: string | undefined): Record<string, string> {
+  if (value === undefined || value === '' || value === 'en') return { APP_I18N_DEFAULT_LOCALE: 'en' };
+  if (value === 'bn') return { APP_I18N_DEFAULT_LOCALE: 'bn' };
+  throw new Error(`${apiLocaleVariable} must be en or bn`);
+}
+
 /** The locked test environment (shifted as above): the API origin the frontend is built against, and the frontend origin. */
 export const apiUrl = `http://127.0.0.1:${18115 + shift}`;
 export const frontendUrl = `http://127.0.0.1:${3115 + shift}`;
@@ -284,6 +298,7 @@ async function waitUntilReady(exited: () => boolean, started: () => boolean): Pr
 export default async function startTestApi(): Promise<() => Promise<void>> {
   // Ticket 47: a bad opt-in stops the run before any database, port or process is touched.
   const closureSweep = closureSweepSettings(process.env[closureSweepVariable]);
+  const apiLocale = apiLocaleSettings(process.env[apiLocaleVariable]);
   const { host, port } = testDatabaseTarget();
   // Otherwise another API already on the port could answer the readiness check for this run's API.
   if (await isListening(new URL(apiUrl))) throw new Error(`${apiUrl} is already in use; stop that process first`);
@@ -352,6 +367,8 @@ export default async function startTestApi(): Promise<() => Promise<void>> {
         APP_GUEST_ORDERS_LOOKUP_PER_CLIENT: '1000',
         // Ticket 47: the closure sweep is off unless the opt-in names a positive interval (`closureSweepSettings`).
         ...closureSweep,
+        // Ticket 65: API error text stays English unless a run opts into the Bangla default (`apiLocaleSettings`).
+        ...apiLocale,
         // Ticket 49 (E2E-49-03): the nightly Most Sold run is due at 00:00 and checked every second, so a test that sets
         // the stored business date back one day (`awaitMostSoldRun`) sees a run within a second or two.
         APP_MOST_SOLD_RUN_AT: '00:00',

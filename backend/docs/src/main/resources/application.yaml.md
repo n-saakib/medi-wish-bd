@@ -51,3 +51,11 @@ Ticket 47: `app.closure` has `sweep-enabled` (`${APP_CLOSURE_SWEEP_ENABLED:true}
 Ticket 48: `app.work-queues.aging-boundaries` (`PT24H,PT72H`) are the two age-bucket edges of the staff dashboard: whole positive hours, first less than second; anything else fails startup ([`WorkQueueProperties`](../java/bd/mediwish/order/WorkQueueProperties.java.md)). They are presentation, not a service level; the response echoes them in hours and the page builds its labels from them.
 
 Ticket 49: `app.most-sold` configures the nightly ranking ([`MostSoldProperties`](../java/bd/mediwish/order/MostSoldProperties.java.md)): `worker-enabled` (`${APP_MOST_SOLD_WORKER_ENABLED:true}`; `false` stops only this process's scheduled poll), `run-at` (`${APP_MOST_SOLD_RUN_AT:03:00}`, a whole-minute Asia/Dhaka time) and `check-interval` (`${APP_MOST_SOLD_CHECK_INTERVAL:PT5M}`, positive and at most `PT1H`); a `run-at` later than midnight minus `check-interval` is refused, since no poll could land before the Dhaka midnight. A bad value fails startup without echoing it. The job runs once per Dhaka date at or after `run-at` and is retried at every check until it succeeds.
+
+## Ticket 65: language settings
+
+| Setting | Behavior and reason |
+| --- | --- |
+| `app.i18n.default-locale` | `${APP_I18N_DEFAULT_LOCALE:bn}`, bound by [`I18nProperties`](../java/bd/mediwish/web/I18nProperties.java.md): the language of the API error `message` when the request has no usable `Accept-Language`. Exactly `bn` (default) or `en`; any other value refuses the start. Notifications, the guest-password email and operator alerts are always English. Test API runs and a hand-started API for `npm run test:integration` set `APP_I18N_DEFAULT_LOCALE=en` so existing English assertions hold. |
+| `spring.messages.fallback-to-system-locale` | `false`: the server's own language never picks the message bundle (R7: on a Bangla host an English lookup would otherwise resolve `messages_bn`). A locale with no bundle falls to the root English bundle. |
+| `logging.level.org.apache.coyote.http11.Http11Processor` | `WARN`: Tomcat's single INFO line "Error parsing HTTP request header" quotes the rejected header line, so a hostile `Accept-Language` (or any other header) would be written to the logs. The request is still answered `400`; only the quoted value is not logged (`AcceptLanguageHeaderIT`). |

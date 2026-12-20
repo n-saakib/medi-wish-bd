@@ -4,4 +4,4 @@ Tests the public Money parse/display/comparison seam with accepted contract lite
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8 (inverted case 4): `Money.parse` accepts Bengali-digit amounts (`১.০০`, `১০৪০.৫০`, `৯৯৯৯৯৯৯.৯৯`, mixed with Latin) and stores them in Latin digits (`1040.50`); the existing bounds still refuse a zero, three decimals, a thousands separator, eight integer digits, a trailing space, a Bengali letter, `ſ` and Arabic-Indic digits. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8 (inverted case 4): `Money.parse` accepts Bengali-digit amounts (`১.০০`, `১০৪০.৫০`, `৯৯৯৯৯৯৯.৯৯`, mixed with Latin) and stores them in Latin digits (`1040.50`); the existing bounds still refuse a zero, three decimals, a thousands separator, eight integer digits, a trailing space, a Bengali letter, `ſ` and Arabic-Indic digits. Passing since Ticket 65 T4 landed the production change.

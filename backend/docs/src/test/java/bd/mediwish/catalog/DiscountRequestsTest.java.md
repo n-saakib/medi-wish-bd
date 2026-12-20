@@ -8,4 +8,6 @@ Ticket 65 U-B8 for the Discount create and update bodies, parsed from JSON by `D
 
 ## Verification
 
-The Bengali acceptance cases are red until T4 maps digits in the Discount parser; the refusals pass today.
+Passing since Ticket 65 T4 mapped digits in the Discount parser.
+
+Ticket 65 T4 correction: the two FLAT refusals (`১.০০৫`, `০`) expect `InvalidMoneyException`, the parser's own exception, which is also what the Latin `1.005` and `0` give.

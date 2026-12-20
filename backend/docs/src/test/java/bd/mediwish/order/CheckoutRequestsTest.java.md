@@ -8,4 +8,4 @@ Ticket 32 adds the optional guest email: normalized (trim, lower case), a 254-ch
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8 (inverted case 3): a Bengali-digit delivery mobile of 11 digits parses and is stored in Latin digits (`01712345678`); 10 or 12 digits, a Bengali letter, `ſ`, a `+880` form and the existing bad shapes are still refused. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8 (inverted case 3): a Bengali-digit delivery mobile of 11 digits parses and is stored in Latin digits (`01712345678`); 10 or 12 digits, a Bengali letter, `ſ`, a `+880` form and the existing bad shapes are still refused. Passing since Ticket 65 T4 landed the production change.

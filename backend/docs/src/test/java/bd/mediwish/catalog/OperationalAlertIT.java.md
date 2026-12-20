@@ -7,3 +7,5 @@ Ticket 53 alert routing and dedupe over real HTTP and PostgreSQL. IT-53-06 with 
 ## Ticket 54
 
 The alert subject comes from the deployment identity, so the `app.monitoring.environment=it-53` override is gone and subjects are expected to start `Medi Wish testing: ` (the harness runs as `testing`). `withoutRecipientsAnAlertIsLoggedUnroutedAndShown` (IT-53-06) is tagged `regression` for R-54-01: without recipients nothing is routed to a fallback address.
+
+Ticket 65: reads the shared message bundle with `ResourceBundle.getBundle("messages", Locale.ROOT)`, the English root bundle, so the result does not depend on the JVM's default language (a `bn` host would otherwise read `messages_bn`). No assertion changed.

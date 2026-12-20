@@ -71,3 +71,7 @@ Ticket 39: `notification.ORDER_REVISED.sms`, `.email.subject` and `.email.body`,
 Ticket 35: nine `notification.REFUND_REQUESTED|APPROVED|REJECTED.*` keys (subject, email body, SMS). Subjects take only the Tracking Number; the approval body takes the plain amount, the rejection body the reason. Email bodies equal the SMS texts.
 
 Ticket 36 [D14]: `notification.REFUND_COMPLETED.sms`, `.email.subject` and `.email.body` ("Medi Wish: Tk {1} for order {0} has been refunded to you."; subject "Refund sent for Medi Wish order {0}"). `{1}` is the Refund's amount as a plain scale-2 string; the subject holds the Tracking Number only.
+
+## Ticket 65: language
+
+This file is the root (English) bundle: `ApiErrors` reads `error.<CODE>` from it for an English request, and from [`messages_bn.properties`](messages_bn.properties.md) for Bangla (the default). The notification, guest-password-email and monitoring keys stay English only (decision L5) and are always read with `Locale.ROOT` or `Locale.ENGLISH`. `spring.messages.fallback-to-system-locale` is `false`, so a server whose own language is Bangla never resolves the Bangla bundle for an English lookup. Tests that read the English text use `ResourceBundle.getBundle("messages", Locale.ROOT)`, which does not fall back to the JVM default.

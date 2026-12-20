@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.UUID;
 
@@ -28,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("contract")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CheckoutConflictIT {
-    private static final String MESSAGE = ResourceBundle.getBundle("messages").getString("error.PLACEMENT_CONFLICT");
+    private static final String MESSAGE = ResourceBundle.getBundle("messages", Locale.ROOT).getString("error.PLACEMENT_CONFLICT");
 
     private DiscountTestApi api;
     private CheckoutApi checkout;

@@ -1,6 +1,7 @@
 package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
+import bd.mediwish.user.BengaliDigits;
 import bd.mediwish.user.IdentifierFormats;
 import tools.jackson.databind.JsonNode;
 
@@ -30,10 +31,11 @@ final class GuestOrderSearchRequests {
     }
 
     /**
-     * Typed mobile to the stored 11 digits: ASCII only, spaces and {@code -} removed, and a {@code +880} or
+     * Typed mobile to the stored 11 digits: Bengali digits become Latin first (Ticket 65), then ASCII only, spaces and {@code -} removed, and a {@code +880} or
      * {@code 880} prefix before 10 digits becomes {@code 0} (a {@code +} is allowed only there). Anything else is 400.
      */
-    static String mobile(String raw) {
+    static String mobile(String typed) {
+        String raw = BengaliDigits.toLatin(typed);
         if (raw.chars().anyMatch(c -> c > 0x7F)) throw new InvalidRequestException();
         String value = raw.replace(" ", "").replace("-", "");
         if (value.matches("\\+?880[0-9]{10}")) value = "0" + value.substring(value.length() - 10);

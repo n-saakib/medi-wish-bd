@@ -9,3 +9,5 @@ Ticket 65 IT-65-02 (tags `integration`, `regression`; AC4; @cross-26-65, @cross-
 - **Operator alert.** With default Bangla and one recipient, the `NOTIFICATIONS_OVERDUE` alert is the English subject and its first line is `Alert: NOTIFICATIONS_OVERDUE`.
 
 No captured notification holds a character in U+0980 to U+09FF. Green today (the header is ignored); it guards the notification sites against reading the Bangla bundle once T4 adds it.
+
+Ticket 65 T4 fix: the two Order cases ran `notifications.drain()` right before asserting on the recorded provider calls, but `drain()` ends with `ControlledNotificationProviders.reset()`, so the recorder was always empty. They now call the private `deliverNow()`, two `NotificationTestApi.runOnce(t0())` passes that send what is due and keep the recorder (the pattern `CancellationIT` uses). `drain()` still runs first in `@BeforeEach`.

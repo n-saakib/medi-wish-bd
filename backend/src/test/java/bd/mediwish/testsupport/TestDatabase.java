@@ -264,6 +264,9 @@ public final class TestDatabase implements AutoCloseable {
         properties.put("jobrunr.database.table-prefix", schema + ".");
         // Ticket 54: development and automated tests run as the testing environment; the production variant overrides it.
         properties.put("app.environment", "testing");
+        // Ticket 65: the product default for API error text is Bangla; existing suites that read English keep it by this pin.
+        // ApiLocaleIT and the other Bangla ITs restart with app.i18n.default-locale=bn.
+        properties.put("app.i18n.default-locale", "en");
         properties.putAll(syntheticAuthProperties());
         properties.putAll(syntheticStorageProperties(storageNamespace()));
         // Illustrative Ticket 25 Delivery Fee; never a real-looking amount.

@@ -96,7 +96,7 @@ class NotificationLanguageIT {
                 DispatchTestApi.readyBody(review.version(id), person.id())).statusCode()).as("ready").isEqualTo(200);
         assertThat(post(DispatchTestApi.DELIVERY_ORDERS + "/" + id + "/pickup", person.session().token(),
                 DispatchTestApi.pickupBody(review.version(id))).statusCode()).as("pickup").isEqualTo(200);
-        notifications.drain();
+        deliverNow();
 
         assertSent(tracking, "ORDER_PLACED", "SMS", "notification.ORDER_PLACED.sms", tracking, total);
         assertSent(tracking, "ORDER_PLACED", "EMAIL", "notification.ORDER_PLACED.email.body", tracking, total);
@@ -135,7 +135,7 @@ class NotificationLanguageIT {
         var sent = api.application().send("POST", CheckoutApi.PASSWORD_EMAIL, sendHeaders,
                 encode(CheckoutApi.passwordEmail(UUID.randomUUID(), tracking, password)));
         assertThat(sent.statusCode()).as("password email request").isEqualTo(200);
-        notifications.drain();
+        deliverNow();
 
         assertSent(tracking, "ORDER_PLACED", "SMS", "notification.ORDER_PLACED.sms", tracking, total);
         var passwordEmails = GuestPasswordEmailIT.emailCalls().stream()
@@ -167,6 +167,15 @@ class NotificationLanguageIT {
                 assertThat(BENGALI.matcher(email.subject() + email.text()).find()).isFalse();
             });
         }
+    }
+
+    /**
+     * Sends what is due now and keeps the recorder: {@code drain()} ends with {@code reset()}, which would empty the
+     * provider calls these cases assert on.
+     */
+    private void deliverNow() {
+        notifications.runOnce(NotificationTestApi.t0());
+        notifications.runOnce(NotificationTestApi.t0());
     }
 
     /** The Order's one delivery of {@code type} on {@code channel}: its captured text equals the English rendering. */

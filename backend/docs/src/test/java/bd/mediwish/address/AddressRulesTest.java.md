@@ -4,4 +4,4 @@ Covers normalized optional/required fields, control and length refusal, mobile f
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8 (inverted case 1): an 11-digit Bengali-digit mobile is now accepted and returned in Latin digits (`০১৭০০০০০০০০` gives `01700000000`; surrounding spaces are trimmed); 10 or 12 Bengali digits, a Bengali letter among the digits, `ſ` and Arabic-Indic digits are still refused; an address line keeps its Bengali digits as typed. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8 (inverted case 1): an 11-digit Bengali-digit mobile is now accepted and returned in Latin digits (`০১৭০০০০০০০০` gives `01700000000`; surrounding spaces are trimmed); 10 or 12 Bengali digits, a Bengali letter among the digits, `ſ` and Arabic-Indic digits are still refused; an address line keeps its Bengali digits as typed. Passing since Ticket 65 T4 landed the production change.

@@ -1,6 +1,7 @@
 package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
+import bd.mediwish.user.BengaliDigits;
 import org.springframework.util.MultiValueMap;
 import tools.jackson.databind.JsonNode;
 
@@ -397,8 +398,11 @@ final class StaffOrderRequests {
     }
 
     private static BigDecimal amount(JsonNode value) {
-        if (!value.isString() || !AMOUNT.matcher(value.asString()).matches()) throw new InvalidRequestException();
-        BigDecimal amount = new BigDecimal(value.asString()).setScale(2, RoundingMode.UNNECESSARY);
+        if (!value.isString()) throw new InvalidRequestException();
+        // Ticket 65: Bengali digits typed in the amount become Latin before the canonical-digits check.
+        String typed = BengaliDigits.toLatin(value.asString());
+        if (!AMOUNT.matcher(typed).matches()) throw new InvalidRequestException();
+        BigDecimal amount = new BigDecimal(typed).setScale(2, RoundingMode.UNNECESSARY);
         if (amount.signum() <= 0) throw new InvalidRequestException();
         return amount;
     }

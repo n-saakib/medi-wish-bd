@@ -497,7 +497,7 @@ class StaffOrderRequestsTest {
         assertThat(StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("9", "\"" + bengali + "\"",
                 "\"2026-12-13\"", "\"r\"", "null"))).amount()).isEqualTo(new BigDecimal("316.50"));
         for (String bad : new String[] {"\u09E6", "\u09E6.\u09E6\u09E6", "\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE"
-                + "\u09EF\u09E6\u09E7\u09E8", "\u09E7\u09E6\u09E6\u09E6\u09E7\u09E6\u09E6", "\u09E7,\u09E6\u09E6\u09E6",
+                + "\u09EF\u09E6\u09E7\u09E8", "\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6", "\u09E7,\u09E6\u09E6\u09E6",
                 "\u09E7.\u09E8\u09E9\u09EA", "\u09E7\u0985", "\u09E7\u0663", "\u09E6\u09E7"}) {
             assertThatThrownBy(() -> collection(recordBody(1, bad, "2026-12-10T08:15:00Z", null))).as(bad)
                     .isInstanceOf(InvalidRequestException.class);

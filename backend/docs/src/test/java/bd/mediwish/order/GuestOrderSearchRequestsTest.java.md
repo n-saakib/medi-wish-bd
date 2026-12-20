@@ -6,4 +6,6 @@ Ticket 44 U1 for [`GuestOrderSearchRequests`](../../../../../main/java/bd/mediwi
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8 (inverted case 5, Q-D6 yes): the guest search mobile and Tracking Number map Bengali digits to the stored Latin form; 10 or 12 digits, a Bengali letter, `ſ` and Arabic-Indic digits are still refused, and other non-ASCII text in a Tracking Number is still refused. Red until Ticket 65 T4 (the production mapping) lands; the unchanged refusals pass today.
+Ticket 65 U-B8 (inverted case 5, Q-D6 yes): the guest search mobile and Tracking Number map Bengali digits to the stored Latin form; 10 or 12 digits, a Bengali letter, `ſ` and Arabic-Indic digits are still refused, and other non-ASCII text in a Tracking Number is still refused. Passing since Ticket 65 T4 landed the production change.
+
+Ticket 65 T4 correction: the third Bengali mobile in `bengaliDigitMobilesNormalizeToTheStoredElevenDigits` had 10 digits; it now has 11 (`০১৭১ ১০০০ ০০০`).

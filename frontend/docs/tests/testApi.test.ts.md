@@ -50,3 +50,5 @@ Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`
 Test-first, 2026-12-20; red until T4. `MEDI_WISH_TEST_API_LOCALE` sets `APP_I18N_DEFAULT_LOCALE` in the spawned API's environment: unset, empty and `en` give `en`; `bn` gives `bn`; an inherited `APP_I18N_DEFAULT_LOCALE` is ignored; `fr`, `EN`, `both` and `bn ` are refused with a message naming `MEDI_WISH_TEST_API_LOCALE` before any connection, `psql` call or spawn.
 
 A refusal case that wrongly resolves stops the API it started, so the run-owned schema and capture variables cannot leak into the neighbouring cases (before this, the existing capture-directory case failed beside them while the knob was unimplemented). Checked 2026-12-20: only the eight new knob cases fail; the other 124 pass.
+
+Ticket 65 T4: the knob is implemented (`apiLocaleSettings`, `apiLocaleVariable` in `tests/browser/testApi.ts`); the eight knob cases and the 124 others pass (132 tests, 2026-12-20).

@@ -8,4 +8,4 @@ Ticket 38 U-B2: the guest cancel body is exactly `{}`; malformed JSON and any ke
 
 ## Ticket 65 (Bangla default)
 
-Ticket 65 U-B8: the lookup Tracking Number maps Bengali digits (`MW-৭K৩Q-৯২XD` gives `MW-7K3Q-92XD`) while a guest password with a Bengali digit, or a Tracking Number with a Bengali letter, is still refused. The tracking mapping is red until T4; the password refusal passes today.
+Ticket 65 U-B8: the lookup Tracking Number maps Bengali digits (`MW-৭K৩Q-৯২XD` gives `MW-7K3Q-92XD`) while a guest password with a Bengali digit, or a Tracking Number with a Bengali letter, is still refused. Passing since Ticket 65 T4 landed the Tracking Number mapping; the guest password is never mapped.
