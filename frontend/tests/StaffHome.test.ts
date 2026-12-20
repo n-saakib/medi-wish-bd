@@ -73,7 +73,7 @@ describe('StaffHome', () => {
     await unmountAll();
     const later = deferred<Response>();
     const { page: second } = await renderStaffHome({ page: () => later.promise });
-    const signOut = requiredElement<HTMLButtonElement>(second, 'header button');
+    const signOut = requiredElement<HTMLButtonElement>(second, 'header button[aria-label="Sign out"]');
     signOut.focus();
     await act(async () => later.resolve(Response.json(adminAccess)));
     await settle();
@@ -112,7 +112,7 @@ describe('StaffHome', () => {
 
   it('signs out from the staff header and returns to sign-in', async () => {
     const { api, page } = await renderStaffHome();
-    const signOut = requiredElement<HTMLButtonElement>(page, 'header button');
+    const signOut = requiredElement<HTMLButtonElement>(page, 'header button[aria-label="Sign out"]');
     expect(signOut.getAttribute('aria-label')).toBe('Sign out');
 
     await act(async () => signOut.click());
@@ -120,7 +120,7 @@ describe('StaffHome', () => {
 
     expect(api.paths()).toContain('/api/auth/logout');
     expect(router.replace).toHaveBeenCalledWith('/sign-in');
-    expect(page.querySelector('header button')).toBeNull();
+    expect(page.querySelector('header button[aria-label="Sign out"]')).toBeNull();
   });
 });
 

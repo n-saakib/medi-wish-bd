@@ -22,3 +22,7 @@ While a refund is approved against the active collection, or any refund is compl
 ## Ticket 36
 
 When `refunded` is above zero the muted line reads "Void isn't available because a refund was recorded against this cash." (`collection.voidUnavailableRefunded`); it wins over the approved-only line. Verified by [`tests/CollectionSection.test.tsx`](../../tests/CollectionSection.test.tsx.md).
+
+## Ticket 65
+
+The cash received amount is a typed numeric field (`digitHandlers`); the amount rules, the note rule and the recorded command use `latinDigits(amount)`. Amounts and times pass the active locale.

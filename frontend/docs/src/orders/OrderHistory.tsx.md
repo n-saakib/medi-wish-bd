@@ -13,6 +13,8 @@ Source: [`src/orders/OrderHistory.tsx`](../../../src/orders/OrderHistory.tsx)
 - Ticket 30: below the list or the empty state (not while loading or failed), the small muted line "Ordered as a guest? **Track it here**" links to `/track` (`orders.guestPrompt`, `account-orders.html`).
 - Not built (design deviations, plan 7.6): the account side navigation; the date line also shows the time.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/OrderHistory.test.tsx`](../../tests/OrderHistory.test.tsx.md) (U-F2); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).

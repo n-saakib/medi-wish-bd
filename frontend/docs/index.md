@@ -68,6 +68,9 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/shell/Alert.tsx`](../src/shell/Alert.tsx) | [`src/shell/Alert.tsx.md`](src/shell/Alert.tsx.md) |
 | [`src/shell/usePagerFocus.ts`](../src/shell/usePagerFocus.ts) | [`src/shell/usePagerFocus.ts.md`](src/shell/usePagerFocus.ts.md) |
 | [`src/i18n/request.ts`](../src/i18n/request.ts) | [`src/i18n/request.ts.md`](src/i18n/request.ts.md) |
+| [`src/i18n/locale.ts`](../src/i18n/locale.ts) | [`src/i18n/locale.ts.md`](src/i18n/locale.ts.md) — Ticket 65 locales, cookie name and `resolveLocale` |
+| [`src/lib/digits.ts`](../src/lib/digits.ts) | [`src/lib/digits.ts.md`](src/lib/digits.ts.md) — Ticket 65 `latinDigits` and the IME-safe `digitHandlers` |
+| [`src/shell/LanguageSwitch.tsx`](../src/shell/LanguageSwitch.tsx) | [`src/shell/LanguageSwitch.tsx.md`](src/shell/LanguageSwitch.tsx.md) — Ticket 65 one-button language switch in the four headers |
 | [`src/lib/health.ts`](../src/lib/health.ts) | [`src/lib/health.ts.md`](src/lib/health.ts.md) |
 | [`src/lib/api.ts`](../src/lib/api.ts) | [`src/lib/api.ts.md`](src/lib/api.ts.md) |
 | [`src/lib/catalogImport.ts`](../src/lib/catalogImport.ts) | [`src/lib/catalogImport.ts.md`](src/lib/catalogImport.ts.md) — Ticket 21 import pre-check, strict report projection and multipart client |
@@ -76,6 +79,7 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`src/lib/staff.ts`](../src/lib/staff.ts) | [`src/lib/staff.ts.md`](src/lib/staff.ts.md) |
 | [`public/catalog-import-template.csv`](../public/catalog-import-template.csv) | [`public/catalog-import-template.csv.md`](public/catalog-import-template.csv.md) — Ticket 21 import template (header line only) |
 | [`messages/en.json`](../messages/en.json) | [`messages/en.json.md`](messages/en.json.md) |
+| [`messages/bn.json`](../messages/bn.json) | [`messages/bn.json.md`](messages/bn.json.md) — Ticket 65 Bangla catalog (T2 scaffold, translated in T3) |
 | [`tests/health.test.ts`](../tests/health.test.ts) | [`tests/health.test.ts.md`](tests/health.test.ts.md) |
 | [`tests/health.integration.test.ts`](../tests/health.integration.test.ts) | [`tests/health.integration.test.ts.md`](tests/health.integration.test.ts.md) |
 | [`tests/health-probe.integration.test.ts`](../tests/health-probe.integration.test.ts) | [`tests/health-probe.integration.test.ts.md`](tests/health-probe.integration.test.ts.md) |
@@ -1458,7 +1462,7 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 
 ## Ticket 65: Bangla default (test-first tests)
 
-Tests written before the implementation; most are red until T2 (locale, switch, digits, formatters), T3 (full `bn.json`) or T4 (API locale and digits) land. `docs/ticket-65-e2e.md` is not written yet.
+Tests written before the implementation. T2 (locale, switch, digits, formatters, header switch, `storefrontEnvironment`) has landed; the Bangla-copy cases stay red until T3 (full `bn.json`) and the API ones until T4 (API locale and digits). `docs/ticket-65-e2e.md` is not written yet.
 
 | Project file | Documentation |
 | --- | --- |

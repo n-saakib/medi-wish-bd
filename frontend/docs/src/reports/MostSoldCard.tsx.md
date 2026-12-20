@@ -14,6 +14,8 @@ The Ticket 49 Most Sold card of `/staff/reports`: the nightly ranking the homepa
 - States: a loading line; "Not calculated yet. Most Sold is calculated nightly." when never calculated; "No paid, delivered sales in this period." when calculated with no rows. A failed or malformed read is a danger alert inside the card with Retry; Retry hides the alert so the loading line (a `role="status"` region) shows until the answer arrives, while the Retry button stays mounted (disabled, `aria-busy`) so the focus it holds is not lost; a repeated failure shows the alert again and enables Retry. A `403` shows `errors.accessDenied` without Retry. Neither alert takes focus (the Report keeps page-level focus). A `401` ends the session through `authenticatedFetch`. Answers that arrive after the card is removed are ignored.
 - No link, export or customer data. All copy is in `staffReports.mostSold.*`.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged. Displayed numbers also go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.
+
 ## Verification
 
 [`MostSoldCard.test.tsx`](../../tests/MostSoldCard.test.tsx.md), the Reports cases in [`ReportsView.test.tsx`](../../tests/ReportsView.test.tsx.md) and [ticket-49-e2e.md](../../ticket-49-e2e.md).

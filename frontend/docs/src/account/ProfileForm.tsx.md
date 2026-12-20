@@ -19,3 +19,7 @@ Only one profile request runs at a time. Save disables the editable fields and t
 The exported ProfileForm guards the session and mounts a ProfileEditor keyed by generation. Changing or ending a session destroys every profile, draft and request marker; a failed new-session read cannot reveal retained fields from the previous User.
 
 Focus and announcements: Full name has `maxLength` 100, the same `fullNameMaxLength` limit the validation uses. A refused save focuses the first invalid field, in page order, from an effect that runs after its error is linked and once the field is enabled. A save or load error alert (including the stale-update message) takes focus when shown. A save refused because the account is closing focuses the “Your account is closing.” warning; a page that loads an already-closing account does not move focus.
+
+## Ticket 65
+
+The mobile is a typed numeric field (`digitHandlers`); validation, the changed-contact check and the saved request read `latinDigits(mobile)`. The current password is never altered.

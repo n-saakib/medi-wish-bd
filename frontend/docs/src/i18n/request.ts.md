@@ -4,22 +4,22 @@ Source: [`../../../src/i18n/request.ts`](../../../src/i18n/request.ts)
 
 ## Purpose
 
-This is the `next-intl` request configuration. It chooses the current locale and loads the message catalog for server components such as the root layout and route pages.
+This is the `next-intl` request configuration. It chooses the current locale (Bangla by default, Ticket 65) and loads that language's message catalog for server components such as the root layout and route pages.
 
 ## Export
 
 ### Default `getRequestConfig(...)`
 
-The default export is the request configuration produced by `getRequestConfig`. Its callback returns:
+The default export is the request configuration produced by `getRequestConfig`. Its callback reads the `NEXT_LOCALE` cookie with `cookies()` and returns:
 
-- `locale: 'en'`, which makes English the current supported locale;
-- `messages`, loaded by dynamic import from `messages/en.json`.
+- `locale`: `resolveLocale(cookie, process.env.MEDI_WISH_DEFAULT_LOCALE)` from [`locale.ts`](locale.ts.md): the cookie when it is exactly `bn` or `en`, else the test pin when that is exactly `en` or `bn`, else `bn`. `Accept-Language` and every other request header are never read;
+- `messages`: the whole [`bn.json`](../../messages/bn.json.md) or [`en.json`](../../messages/en.json.md), loaded by dynamic import. English is never merged into Bangla, so a key missing from `bn.json` shows its key path.
 
-The dynamic import lets the internationalization plugin load the catalog through Next.js’s supported request boundary instead of relying on mutable global state. The locale is intentionally fixed because locale selection and additional catalogs are not part of the current launch slice.
+Reading the cookie makes a route render per request; store routes already do, and the auth and staff entry shells are no longer statically generated.
 
 ## Use cases and boundaries
 
-`next-intl` consumes this configuration for each request, and `getTranslations` in server components resolves the namespaces from it. Adding another locale requires an explicit locale-selection policy and catalog; changing only the string here would not provide a complete localization feature.
+`next-intl` consumes this configuration for each request, `getTranslations`, `getLocale` and `getFormatter` in server components resolve from it, and the root layout sets `<html lang>` from it. The [`LanguageSwitch`](../shell/LanguageSwitch.tsx.md) changes the cookie; `MEDI_WISH_DEFAULT_LOCALE` is a test-only knob that production leaves unset. Only `bn` and `en` exist: another language needs a new catalog and an explicit change to `locale.ts`.
 
 ## Verification
 

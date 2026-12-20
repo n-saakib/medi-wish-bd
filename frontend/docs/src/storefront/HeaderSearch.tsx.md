@@ -12,6 +12,8 @@ The store header's search box (Ticket 19, S3 and P23), rendered by [`SiteHeader`
 - No pushed URL ever carries the text. Catalog text is React text; there is no highlighting.
 - A visually hidden polite live region (`aria-live="polite"`, no `role="status"`) says "Searching…" while loading. It is not a `status` role because the header is on every store page, and those pages own the one `status` element that their tests and assistive technology find (the Ticket 4 layout matrix failed when the header added a second one).
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`HeaderSearch.test.tsx`](../../tests/HeaderSearch.test.tsx.md); browser specs [`searchPages.spec.ts`](../../tests/browser/searchPages.spec.ts.md), [`searchRegression.spec.ts`](../../tests/browser/searchRegression.spec.ts.md) and [`searchA11y.spec.ts`](../../tests/browser/searchA11y.spec.ts.md).

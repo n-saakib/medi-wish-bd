@@ -13,6 +13,8 @@ Ticket 40 staff dispatch controls on `/staff/orders/{id}` (plan §10.1), rendere
 - `onStart` is called when a command begins; the page clears its last notice and failure so a repeated identical outcome is announced and focused again.
 - Outcomes through `onOutcome({order?, notice?, failure?})`: `200` → `ready`/`changed`; `409` → reload and `stale`; `404` → not found; another refusal → failure. An uncertain failure (no or invalid answer, `5xx`) reloads once: an unchanged version keeps the failure (**Try again** only reloads); this user's Ready entry, or last assignment to the chosen person, reports `dispatchWentThrough`; anything else is `stale`.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/DispatchSection.test.tsx`](../../tests/DispatchSection.test.tsx.md) (Ticket 40 U-F3); browser specs `dispatch*.spec.ts` ([ticket-40-e2e.md](../../ticket-40-e2e.md)).

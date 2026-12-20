@@ -2,17 +2,20 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { profileFilter, searchProfiles, type ProfileFilter, type ProfilePage } from '../lib/adminProfiles';
 import { ApiError } from '../lib/api';
+import { formatMonth } from '../lib/dateTime';
 import { Alert } from '../shell/Alert';
 import { usePagerFocus } from '../shell/usePagerFocus';
 
 /** The Admin submits each profile search explicitly; opening this mode sends no profile request. */
 export function ProfileSearch({ onDenied }: { onDenied: () => void }) {
   const t = useTranslations('adminProfiles');
+  const locale = useLocale() as Locale;
   const users = useTranslations('adminUsers');
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
@@ -77,7 +80,7 @@ export function ProfileSearch({ onDenied }: { onDenied: () => void }) {
           <td>{user.fullName ? <strong>{user.fullName}</strong> : <span className="muted">{t('noName')}</span>}<div className="small muted">{user.username}</div></td>
           <td><span className="chip chip-brand">{roles(user.role)}</span></td>
           <td><span className={`chip ${user.accountState === 'ACTIVE' ? 'chip-success' : 'chip-warn'}`}>{t(`accountStates.${user.accountState}`)}</span></td>
-          <td>{new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(user.createdAt))}</td>
+          <td>{formatMonth(user.createdAt, locale)}</td>
           <td><Link className="btn btn-secondary" href={`/admin/users/${user.id}`} aria-label={users('openUser', { username: user.username })}>{users('open')}</Link></td>
         </tr>)}</tbody>
       </table></div>

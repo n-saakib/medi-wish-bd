@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -266,6 +267,7 @@ const buttonId = (kind: Action['kind'], orderId: string) => `${kind}-${orderId}`
 /** One assigned Order: Tracking Number and status, then who, where, what and how much to collect. */
 function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency: string; onAct: (kind: Action['kind']) => void }) {
   const t = useTranslations('delivery');
+  const locale = useLocale() as Locale;
   return <article className="card delivery-card">
     <div className="card-head">
       <span className="mono strong">{item.trackingNumber}</span>
@@ -278,7 +280,7 @@ function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency
     <div className="card-body stack-s">
       {item.cancellationRequested && <Alert tone="warn">{t('cancelRequestedWarning')}</Alert>}
       {item.previousAttempt && <p className="muted small mb-0 review-reason">{t('previousAttempt', {
-        time: formatDateTime(item.previousAttempt.at), note: item.previousAttempt.note,
+        time: formatDateTime(item.previousAttempt.at, locale), note: item.previousAttempt.note,
       })}</p>}
       <strong>{item.recipientName}</strong>
       <div><a className="btn btn-secondary" href={`tel:${item.mobile}`}><Icon name="phone" />{item.mobile}</a></div>
@@ -293,7 +295,7 @@ function DeliveryCard({ item, currency, onAct }: { item: DeliveryOrder; currency
       </details>
       <div className="panel-tint row-between">
         <span className="small">{t('cash')}</span>
-        <strong className="cash">{formatTaka(item.cashToCollect, currency)}</strong>
+        <strong className="cash">{formatTaka(item.cashToCollect, currency, locale)}</strong>
       </div>
     </div>
     {item.status === 'READY_FOR_DELIVERY' && <div className="card-foot">

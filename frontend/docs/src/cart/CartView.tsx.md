@@ -25,6 +25,8 @@ The `/cart` page body (Ticket 23, E8, E12, E13, D5–D7), following `agent-docs/
 
 **Ticket 25.** The Summary adds **Delivery** (the fee from [`useDeliveryFee`](../checkout/useDeliveryFee.ts.md), read in the browser once the cart has lines; "Updating prices…" while loading, "Couldn't load the delivery fee." on failure), a bold **Total** (`checkoutTotal`, exact paisa) and a **Checkout** link to `/checkout`. Total and Checkout show only with a loaded fee and a settled cart that has at least one AVAILABLE line; the account view also hides them while an edit is pending and while the account is closing. A staff session sees the link like a Customer.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged. Displayed numbers also go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.
+
 ## Verification
 
 [`CartView.test.tsx`](../../tests/CartView.test.tsx.md) (U-F34–U-F46, U-F50–U-F54, plus the 1→2→1 generation, Try again focus, stepper focus and midnight retry cases); Ticket 25 U-F13 in both test files; browser specs `cartPages`, `cartOutage`, `cartRegression`, `cartA11y`.

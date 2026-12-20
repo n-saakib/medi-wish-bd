@@ -12,6 +12,8 @@ Ticket 43 (plan section 10.1): the staff **Record cancellation request** header 
 
 Outcomes go to [`StaffOrderDetail`](StaffOrderDetail.tsx.md) as a `RequestOutcome`: `200` shows the returned detail with "Cancellation request recorded." or "Note added."; a `400` keeps the dialog open with "Check the reason and note and try again." (request dialog) or "Check the note and try again." (note dialog); a `409 STALE_UPDATE` or an uncertain failure reloads once, telling "went through" only when the reloaded request is this user's with the same reason and note (or a coordination note added since the card was shown is this user's with the same text; an identical earlier note never counts), the stale notice for any other change and the failure for an unchanged Order after a lost answer; a `404` is not found; other refusals show the mapped error. No note is put in a URL, log or storage.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/CancellationRequestAction.test.tsx`](../../tests/CancellationRequestAction.test.tsx.md) (U-F2, U-F3).

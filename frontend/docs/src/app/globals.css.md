@@ -117,3 +117,7 @@ Delivery page rules from the design's `styles.css`: `.delivery-top` (sticky bran
 ## Ticket 49
 
 `.product-card .rank` (the Most Sold rank badge: top-right of the card, dark brand background, white bold small text) is ported from the design's `styles.css`, mirroring `.badge-sale` on the left. The Reports card reuses `.card`, `.card-head`, `.table-wrap`, `.table` (with its `.num` column), `.cart-error`, `.small` and `.muted`; the homepage section reuses `.section-title` and `.product-grid`.
+
+## Ticket 65
+
+`:root:lang(bn)` appends the Bengali-capable system fonts (Noto Sans Bengali, Nirmala UI, Shonar Bangla, Vrinda, Kalpurush, Siyam Rupali, Bangla Sangam MN) after the unchanged Latin stack, so English pages and Latin text on a Bangla page are unchanged; no web font is downloaded. `:root:lang(bn) body` has line height 1.6, `:lang(bn)` headings 1.4 and chips 1.6, so conjuncts and vowel signs are not clipped. `.delivery-top .btn-ghost` is white so the language switch reads on the brand header.

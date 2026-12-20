@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import type { AddressDraft, ChangeAllowance, SavedAddress } from '../lib/addresses';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { Alert } from '../shell/Alert';
 import { trapFocus } from '../shell/trapFocus';
 type Props = { address?: SavedAddress; first: boolean; allowance: ChangeAllowance; disabled: boolean; onClose: (unknownOutcome?: boolean) => void; returnFocus: () => void; onSubmit: (draft: AddressDraft, remove: boolean) => Promise<void>; onReload: () => Promise<SavedAddress | undefined> };
@@ -29,19 +30,25 @@ export function AddressDialog({ address, first, allowance, disabled, onClose, re
     if (dialog && !dialog.open) dialog.showModal();
     return () => { mounted.current = false; if (dialog?.open) dialog.close(); returnFocus(); };
   }, [returnFocus]);
+  function change(field: Field, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setInvalid((current) => current.filter((name) => name !== field));
+  }
   function close() { if (!flight.current && !disabled) onClose(unknownOutcome.current); }
   async function run(remove: boolean) {
     if (flight.current || disabled) return;
+    // The mobile is a typed numeric field: Bengali digits count as the Latin digits they stand for.
+    const typed = { ...draft, mobile: latinDigits(draft.mobile) };
     if (!remove) {
       const fields = (Object.keys(limits) as Field[]).filter((field) => {
-        const value = trim(draft[field] ?? '');
-        return /[\p{Cc}\p{Zl}\p{Zp}]/u.test(draft[field] ?? '') || value.length > limits[field] || (field !== 'label' && !value) || (field === 'mobile' && !/^[0-9]{11}$/.test(value));
+        const value = trim(typed[field] ?? '');
+        return /[\p{Cc}\p{Zl}\p{Zp}]/u.test(typed[field] ?? '') || value.length > limits[field] || (field !== 'label' && !value) || (field === 'mobile' && !/^[0-9]{11}$/.test(value));
       });
       setInvalid(fields);
       if (fields.length) { document.getElementById(`address-${fields[0]}`)?.focus(); return; }
     }
     flight.current = true; setBusy(true); setError(null);
-    try { await onSubmit({ ...draft, label: draft.label === null ? null : trim(draft.label) || null }, remove); }
+    try { await onSubmit({ ...typed, label: typed.label === null ? null : trim(typed.label) || null }, remove); }
     catch (reason) { if (mounted.current) {
       setError(errorMessageKey(reason));
       if (reason instanceof ApiError && reason.code === 'STALE_UPDATE') setStale(true);
@@ -70,7 +77,7 @@ export function AddressDialog({ address, first, allowance, disabled, onClose, re
           maxLength={limits[field]} value={draft[field] ?? ''} disabled={disabled || busy} aria-invalid={invalid.includes(field) || undefined}
           aria-describedby={invalid.includes(field) ? `address-${field}-error` : undefined}
           placeholder={field === 'label' ? t('labelPlaceholder') : field === 'addressLine' ? t('addressLinePlaceholder') : undefined}
-          onChange={(event) => { setDraft((current) => ({ ...current, [field]: event.target.value })); setInvalid((current) => current.filter((name) => name !== field)); }} />
+          {...(field === 'mobile' ? digitHandlers((value) => change(field, value)) : { onChange: (event: React.ChangeEvent<HTMLInputElement>) => change(field, event.target.value) })} />
         {invalid.includes(field) && <p id={`address-${field}-error`} className="error-text" role="alert">{t('fieldInvalid')}</p>}
       </div>)}
       <label className="catalog-check"><input type="checkbox" checked={draft.isDefault} disabled={disabled || busy || first || address?.isDefault} onChange={(event) => setDraft((current) => ({ ...current, isDefault: event.target.checked }))} />{t('makeDefault')}</label>

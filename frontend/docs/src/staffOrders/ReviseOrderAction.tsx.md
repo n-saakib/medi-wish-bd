@@ -11,3 +11,7 @@ Outcomes go to [`StaffOrderDetail`](StaffOrderDetail.tsx.md) as a `ReviseOutcome
 ## Verification
 
 [`tests/ReviseOrderAction.test.tsx`](../../tests/ReviseOrderAction.test.tsx.md) (U-F2).
+
+## Ticket 65
+
+The new quantity of each line is a typed numeric field (`digitHandlers`) and the check reads `latinDigits`; the current quantity and amounts show in the active locale's digits.

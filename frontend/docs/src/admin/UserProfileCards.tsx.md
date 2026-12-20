@@ -11,3 +11,5 @@ Only access denial focuses its bounded alert and drops every field. Not-found an
 Uses existing card, definition-list and wrapping address styles, with Admin-only view in the Profile heading. `tests/UserProfileCards.test.ts` covers fields, nullable/address states, recovery/denial, UUID races and role-form lifecycle/focus.
 
 The active-session gate excludes sign-out in progress: private data disappears immediately while remote logout is pending, and effect cleanup prevents late replies from restoring it.
+
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.

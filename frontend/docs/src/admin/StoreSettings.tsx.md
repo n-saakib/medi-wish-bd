@@ -17,6 +17,8 @@ The Ticket 32 Store settings page body (plan D13; design `agent-docs/ui-design/a
 
 Only the guest-email card is built: the cancellation cutoff, Delivery fee and Change history cards belong to Tickets 38 and 60 (no history is kept, plan Q5), so the design's lead line about recorded changes is left out.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/StoreSettings.test.tsx`](../../tests/StoreSettings.test.tsx.md); browser specs `guestPasswordEmailPages.spec.ts` (E2E-32-04), `guestPasswordEmailA11y.spec.ts` and `guestPasswordEmailDemo.spec.ts`.

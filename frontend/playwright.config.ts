@@ -23,6 +23,8 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 300_000,
     env: {
+      // Ticket 65: the suites read English, so the server defaults to English; a spec opts in to Bangla with a NEXT_LOCALE cookie.
+      MEDI_WISH_DEFAULT_LOCALE: process.env.MEDI_WISH_DEFAULT_LOCALE ?? 'en',
       MEDI_WISH_SERVER_API_URL: apiUrl,
       MEDI_WISH_SITE_URL: frontendUrl,
       NEXT_PUBLIC_MEDI_WISH_API_URL: apiUrl,

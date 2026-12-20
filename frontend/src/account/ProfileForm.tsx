@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { isMobile, isProfileEmail } from '../lib/identifiers';
 import { loadProfile, saveProfile, type Profile } from '../lib/profile';
 import { Alert } from '../shell/Alert';
@@ -148,7 +149,7 @@ function ProfileEditor() {
     const next: Partial<Record<Field, string>> = {};
     const name = draft.fullName.trim();
     if (name.length > fullNameMaxLength) next.fullName = t('fullNameInvalid');
-    if (!isMobile(draft.mobile.trim())) next.mobile = t('mobileInvalid');
+    if (!isMobile(latinDigits(draft.mobile).trim())) next.mobile = t('mobileInvalid');
     const email = draft.email.trim().toLowerCase();
     if (email && !isProfileEmail(email)) next.email = t('emailInvalid');
     const dob = draft.dateOfBirth;
@@ -171,7 +172,7 @@ function ProfileEditor() {
       await run('save', () => saveProfile({ authenticatedFetch }, {
         fullName: draft.fullName.trim() || null,
         email: draft.email.trim() || null,
-        mobile: draft.mobile.trim(),
+        mobile: latinDigits(draft.mobile).trim(),
         dateOfBirth: draft.dateOfBirth || null,
         version: profile.version,
         currentPassword: contactChanged ? currentPassword : undefined,
@@ -194,7 +195,7 @@ function ProfileEditor() {
     || draft.mobile !== shownProfile.mobile || draft.email !== (shownProfile.email ?? '')
     || draft.dateOfBirth !== (shownProfile.dateOfBirth ?? ''));
   // The API compares the trimmed mobile and the trimmed, lower-cased email with the saved values.
-  const contactChanged = shownProfile !== null && (draft.mobile.trim() !== shownProfile.mobile
+  const contactChanged = shownProfile !== null && (latinDigits(draft.mobile).trim() !== shownProfile.mobile
     || draft.email.trim().toLowerCase() !== (shownProfile.email ?? ''));
   const closing = shownProfile?.accountState === 'CLOSURE_REQUESTED';
   if (!session.profile) {
@@ -234,7 +235,7 @@ function ProfileEditor() {
             <input className="input" id="profile-mobile" type="tel" inputMode="numeric" autoComplete="tel" maxLength={11}
               value={draft.mobile} disabled={closing || busy === 'save'} aria-invalid={fieldErrors.mobile ? true : undefined}
               aria-describedby={fieldErrors.mobile ? 'profile-mobile-error' : undefined}
-              onChange={(event) => update('mobile', event.target.value)} />
+              {...digitHandlers((value) => update('mobile', value))} />
             {fieldErrors.mobile && <span id="profile-mobile-error" className="profile-field-error">{fieldErrors.mobile}</span>}
           </div>
           <div className="field">

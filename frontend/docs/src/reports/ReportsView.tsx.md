@@ -32,6 +32,8 @@ Uses `useSessionRedirect('staff')` and reads nothing until the session is staff,
 
 The Ticket 51 hint drops the design's "values starting with = + − @ are escaped" clause (numbers are deliberately not escaped and it is not user-facing) and says "data as-of time" to match the screen. No Collections by method, weekly chart or Orders by status. Dates appear only under Custom, with Show, in a `.catalog-filters.report-range` row: compact inputs with Show lined up with them on wide screens, full-width From and To with Show below on a phone. Amounts are full, with paisa. "Data as of" shows date and time. Error and negative-net states follow `staff-dashboard.html`.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/ReportsView.test.tsx`](../../tests/ReportsView.test.tsx.md) and the Ticket 50 browser specs ([ticket-50-e2e.md](../../ticket-50-e2e.md)).

@@ -8,6 +8,8 @@ Source: [`src/orders/OrderProgress.tsx`](../../../src/orders/OrderProgress.tsx)
 
 It is used only by `OrderSnapshot` in [`OrderDetail.tsx`](OrderDetail.tsx.md) (account detail and guest tracking), above the Products card; the history list shows the status chip only.
 
+**Ticket 65.** Numbers shown here go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.
+
 ## Verification
 
 [`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) and [`tests/GuestTracking.test.tsx`](../../tests/GuestTracking.test.tsx.md) (U-F2); browser helper `trackerUi`/`expectTracker` in [`deliveryOutcomeSupport.ts`](../../tests/browser/deliveryOutcomeSupport.ts.md).

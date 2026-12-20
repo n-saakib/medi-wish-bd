@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -15,6 +16,7 @@ import { ProductExportDialog } from './ProductExportDialog';
 
 export function ProductList() {
   const t = useTranslations('catalog');
+  const locale = useLocale() as Locale;
   const errors = useTranslations('errors');
   const session = useSession();
   useSessionRedirect('staff');
@@ -103,11 +105,11 @@ export function ProductList() {
       </tr></thead><tbody>{result.items.map((item) => <tr key={item.id}>
         <td><strong>{item.name}</strong><span className="catalog-secondary">{[item.genericName, item.dosageForm, item.manufacturer].filter(Boolean).join(' · ')}</span></td>
         <td>{item.categoryName}</td><td>{item.saleUnit}</td>
-        <td className="num">{item.mrp ? formatTaka(item.mrp, t('currency')) : t('notSet')}</td>
-        <td className="num">{item.sellingPrice ? formatTaka(item.sellingPrice, t('currency')) : t('notSet')}</td>
+        <td className="num">{item.mrp ? formatTaka(item.mrp, t('currency'), locale) : t('notSet')}</td>
+        <td className="num">{item.sellingPrice ? formatTaka(item.sellingPrice, t('currency'), locale) : t('notSet')}</td>
         <td>{item.appliedDiscount ? <span className="chip chip-brand">{t(item.appliedDiscount.kind === 'PERCENTAGE' ? 'discountChipPercentage' : 'discountChipFlat', {
           target: t(item.appliedDiscount.targetType === 'CATEGORY' ? 'discountCategory' : 'discountProduct'),
-          value: item.appliedDiscount.kind === 'PERCENTAGE' ? item.appliedDiscount.value : formatTaka(item.appliedDiscount.value, t('currency')),
+          value: item.appliedDiscount.kind === 'PERCENTAGE' ? item.appliedDiscount.value : formatTaka(item.appliedDiscount.value, t('currency'), locale),
         })}</span> : t('noDiscount')}</td>
         <td>{item.requireValidation && <span className="chip chip-info">{t('review')}</span>}</td>
         <td><span className={item.status === 'ACTIVE' ? 'chip chip-success' : item.status === 'NEEDS_PRICE' ? 'chip chip-warn' : 'chip'}>{t(item.status === 'ACTIVE' ? 'activeStatus' : item.status === 'INACTIVE' ? 'inactiveStatus' : 'needsPrice')}</span></td>

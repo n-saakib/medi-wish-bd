@@ -21,6 +21,8 @@ The design's separate back link is the breadcrumb's Orders link. Stale and went-
 
 The `payment` slot of `OrderContent` is now the Payment disclosure followed by [`RefundSection`](RefundSection.tsx.md). Review refund is primary only when the header and the Manual review card show none (status not Placed, Confirmed or Failed delivery, not a Delivered Order showing **Record cash collected**, and no manual review). `refunded(outcome)` applies a finished review like `collected`; `refundApproved` and `refundRejected` are announced in the polite status region ("Refund approved.", "Refund request rejected.") and `refundWentThrough` is the success alert "Your decision went through." after a lost answer (A9).
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/StaffOrderDetail.test.tsx`](../../tests/StaffOrderDetail.test.tsx.md) (U-F3); browser specs `staffOrders*.spec.ts` ([ticket-34-e2e.md](../../ticket-34-e2e.md)).

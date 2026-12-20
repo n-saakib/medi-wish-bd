@@ -98,6 +98,6 @@ export function refreshDelay(startedAt: number, now: number, interval: number): 
 }
 
 /** As `formatTaka`, with a U+2212 minus before the symbol of a negative amount. */
-export function formatSignedTaka(amount: string, symbol: string): string {
-  return amount.startsWith('-') ? `−${formatTaka(amount.slice(1), symbol)}` : formatTaka(amount, symbol);
+export function formatSignedTaka(amount: string, symbol: string, locale: 'bn' | 'en' = 'en'): string {
+  return amount.startsWith('-') ? `−${formatTaka(amount.slice(1), symbol, locale)}` : formatTaka(amount, symbol, locale);
 }

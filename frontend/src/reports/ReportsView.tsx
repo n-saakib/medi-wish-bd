@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError } from '../lib/api';
@@ -43,6 +44,7 @@ function Report() {
   const t = useTranslations('staffReports');
   const errors = useTranslations('errors');
   const format = useFormatter();
+  const locale = useLocale() as Locale;
   const currency = useTranslations('storefront')('currency');
   const { authenticatedFetch } = useSession();
   // A new object each time, so that Show with the range already shown reads it again.
@@ -200,14 +202,14 @@ function Report() {
   }
 
   const retryButton = <button type="button" className="btn btn-secondary" onClick={retry}>{t('retry')}</button>;
-  const asOf = summary && formatDateTime(summary.asOf);
+  const asOf = summary && formatDateTime(summary.asOf, locale);
   const negative = summary?.netCollections.startsWith('-');
   const tiles = summary && [
     ['orders', format.number(summary.ordersPlaced), 'ordersHint'],
-    ['original', formatTaka(summary.originalOrderValue, currency), 'originalHint'],
-    ['collected', formatTaka(summary.collected, currency), 'collectedHint'],
-    ['refunded', formatTaka(summary.refunded, currency), 'refundedHint'],
-    ['net', formatSignedTaka(summary.netCollections, currency), negative ? 'negativeHint' : 'netHint'],
+    ['original', formatTaka(summary.originalOrderValue, currency, locale), 'originalHint'],
+    ['collected', formatTaka(summary.collected, currency, locale), 'collectedHint'],
+    ['refunded', formatTaka(summary.refunded, currency, locale), 'refundedHint'],
+    ['net', formatSignedTaka(summary.netCollections, currency, locale), negative ? 'negativeHint' : 'netHint'],
   ] as const;
   const dateField = (name: 'from' | 'to', form: RangeForm) => <div className="field">
     <label htmlFor={`report-${name}`}>{t(name)}</label>
@@ -253,7 +255,7 @@ function Report() {
         </div>
         {range.problem && <div id="report-range-error" className="field-error">{t(`problems.${range.problem}`)}</div>}
       </form>}
-      {summary && <div className="small muted">{t('range', { from: formatDate(summary.from), to: formatDate(summary.to) })}</div>}
+      {summary && <div className="small muted">{t('range', { from: formatDate(summary.from, locale), to: formatDate(summary.to, locale) })}</div>}
     </section>
 
     {failure === 'denied' ? <Alert tone="danger" focusOnShow>{errors('accessDenied')}</Alert>

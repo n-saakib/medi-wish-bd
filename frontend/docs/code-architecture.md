@@ -147,7 +147,7 @@ flowchart TD
     DISCOUNTS --> SESSION
     DISCOUNTS --> APIMOD
 
-    I18N[src/i18n/request.ts + messages/en.json]
+    I18N[src/i18n/request.ts + locale.ts + messages/bn.json and en.json]
     API[Spring Boot API<br/>127.0.0.1:8080 by default]
     TESTS[tests + tools<br/>unit, integration and health probe]
 
@@ -387,8 +387,10 @@ One in-flight marker excludes competing profile commands. The provider publishes
 | `src/lib/staff.ts` | `GET /api/staff/me` through `authenticatedFetch`, with bounded projection of username, roles and Super Admin flag. | Network seam to the backend. |
 | `src/lib/catalog.ts` | Staff Product/Category reads and commands through `authenticatedFetch`, strict response projections, BDT string formatting and client UUIDs. | Catalog and pricing routes are separate; valid 50-item success pages use a 256 KiB response bound. |
 | `src/lib/health.ts` | Parallel liveness/readiness probe with bounded result states and timeout. | Operational probe seam. |
-| `src/i18n/request.ts` | Selects the English locale and loads the message catalog. | Server localization boundary. |
-| `messages/en.json` | User-visible English strings by feature namespace (`metadata`, `header`, `home`, `signIn`, `register`, `account`, `profile`, `addresses`, `staffHome`, `adminUsers`, `adminProfiles`, `accountRecovery`, `recoverAccess`, `catalog`, `categories`, `productImages`, `discounts`, `storefront`, `errors`). | Externalized message source, including the BDT symbol. |
+| `src/i18n/request.ts`, `src/i18n/locale.ts` | Ticket 65: pick `bn` (default) or `en` from the `NEXT_LOCALE` cookie, else the test-only `MEDI_WISH_DEFAULT_LOCALE`, never `Accept-Language`, and load that catalog whole. | Server localization boundary. |
+| `src/shell/LanguageSwitch.tsx` | One button in the four headers that writes the cookie and refreshes the route. | Only writer of the locale cookie. |
+| `src/lib/digits.ts` | `latinDigits` and IME-safe `digitHandlers`: typed numeric fields hold and send Latin digits; passwords and search text are never touched. | Client input boundary. |
+| `messages/bn.json`, `messages/en.json` | User-visible strings (`bn` is a scaffold copy of `en` until Ticket 65 T3; Bangla money, dates and numbers are formatted with `Intl` by `formatTaka`, `formatDateTime`, `formatDate`, `formatMonth` and `useFormatter`) — by feature namespace (`metadata`, `header`, `home`, `signIn`, `register`, `account`, `profile`, `addresses`, `staffHome`, `adminUsers`, `adminProfiles`, `accountRecovery`, `recoverAccess`, `catalog`, `categories`, `productImages`, `discounts`, `storefront`, `errors`). | Externalized message source, including the BDT symbol. |
 | `tests/` and `tools/` | Exercise the API seams, provider and redirect rules, mounted pages' components (with real session clients over the shared `fakeApi` routes), health integration and the supported probe path. | Verification boundary; synthetic data only. |
 
 ## Frontend safety rules

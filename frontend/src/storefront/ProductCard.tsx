@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { AddToCartButton } from '../cart/AddToCartButton';
 import { formatTaka } from '../lib/catalog';
 import { imageAlt, productImageSrc } from '../lib/productImages';
@@ -12,16 +13,18 @@ const publicImageApiUrl = process.env.NEXT_PUBLIC_MEDI_WISH_API_URL ?? 'http://1
 /** A Product card; `rank` (Most Sold) adds a "#n" badge that a screen reader hears as "Rank #n". */
 export function ProductCard({ product, rank }: { product: PublicCard; rank?: number }) {
   const t = useTranslations('storefront');
+  const locale = useLocale() as Locale;
+  const format = useFormatter();
   const tImages = useTranslations('productImages');
   const safeImage = product.image && productImageSrc(product.image.url, publicImageApiUrl) ? product.image : null;
   return (
     <article className="product-card">
-      {rank !== undefined && <span className="rank"><span className="sr-only">{t('rankLabel')} </span>#{rank}</span>}
+      {rank !== undefined && <span className="rank"><span className="sr-only">{t('rankLabel')} </span>#{format.number(rank, { useGrouping: false })}</span>}
       {product.price.discount && (
         <span className="badge-sale">
           {product.price.discount.kind === 'PERCENTAGE'
             ? t('percentOff', { value: product.price.discount.value })
-            : t('amountOff', { amount: formatTaka(product.price.discount.value, t('currency')) })}
+            : t('amountOff', { amount: formatTaka(product.price.discount.value, t('currency'), locale) })}
         </span>
       )}
       <Link className="product-card-image-link" href={`/products/${product.id}`} aria-hidden="true" tabIndex={-1}>

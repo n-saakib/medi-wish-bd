@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalSession } from '../auth/SessionProvider';
 import { useAccountCart } from '../cart/accountCartStore';
@@ -34,6 +35,7 @@ type Props = {
  */
 export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }: Props) {
   const t = useTranslations('checkout');
+  const locale = useLocale() as Locale;
   const tStore = useTranslations('storefront');
   const heading = useRef<HTMLHeadingElement>(null);
   const [password, setPassword] = useState(result.kind === 'placed' ? result.guestPassword : null);
@@ -73,7 +75,7 @@ export function OrderPlaced({ result, guest, cartBefore, saveDraft = null, api }
     <main className="container page narrow-s stack">
       <div className="center">
         <h1 tabIndex={-1} ref={heading}>{t('placed')}</h1>
-        {total && <p className="muted">{t('payOnDelivery', { total: formatTaka(total, tStore('currency')) })}</p>}
+        {total && <p className="muted">{t('payOnDelivery', { total: formatTaka(total, tStore('currency'), locale) })}</p>}
       </div>
       <section className="secret" aria-labelledby="checkout-secret-title">
         <h2 id="checkout-secret-title" className="secret-title mb-0">{t('saveTheseTitle')}</h2>

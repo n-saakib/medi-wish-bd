@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Icon } from '../shell/Icon';
 import { useActiveCart } from './useCart';
 
@@ -12,12 +12,13 @@ import { useActiveCart } from './useCart';
  */
 export function CartLink() {
   const t = useTranslations('cart');
+  const format = useFormatter();
   const { count } = useActiveCart();
   return (
     <Link className="header-link cart-link" href="/cart" aria-label={t('headerCount', { count })}>
       <span className="cart-icon">
         <Icon name="cart" />
-        {count > 0 && <span className="count-dot" aria-hidden="true">{count}</span>}
+        {count > 0 && <span className="count-dot" aria-hidden="true">{format.number(count, { useGrouping: false })}</span>}
       </span>
       <span className="cart-link-text">{t('headerLink')}</span>
     </Link>

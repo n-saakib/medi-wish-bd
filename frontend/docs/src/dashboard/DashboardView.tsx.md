@@ -25,6 +25,8 @@ Uses `useSessionRedirect('staff')` and reads nothing until the session is staff,
 
 Two rows of five tiles instead of six (adds Confirmed, Out for delivery and Cash to record; Refunds split into review and send); "New orders" is "Placed"; no "unassigned" hint, money row, staff sidebar or "Waiting longest" Order list (a per-queue Waiting time table replaces it); a Delivery load disclosure is added; "Updated" shows date and time; Refresh is a button.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/DashboardView.test.tsx`](../../tests/DashboardView.test.tsx.md) and the Ticket 48 browser specs ([ticket-48-e2e.md](../../ticket-48-e2e.md)).

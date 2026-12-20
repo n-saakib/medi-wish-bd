@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOptionalSession } from '../auth/SessionProvider';
 import { ProductImage } from '../catalog/ProductImage';
@@ -99,6 +100,7 @@ type LineProps = {
 function CartLineItem({ productId, name, meta, image, linked, total, unavailable, stepper, locked, onRemove }: LineProps) {
   const t = useTranslations('cart');
   const tImages = useTranslations('productImages');
+  const format = useFormatter();
   const lock = locked ? { 'aria-disabled': true as const } : {};
   return (
     <div className="line-item">
@@ -122,7 +124,7 @@ function CartLineItem({ productId, name, meta, image, linked, total, unavailable
                 onClick={(event) => { if (!locked) stepper.onDecrease(event.currentTarget); }}>
                 <Icon name="minus" />
               </button>
-              <span>{stepper.quantity}</span>
+              <span>{format.number(stepper.quantity, { useGrouping: false })}</span>
               <button type="button" aria-label={t('increase', { name })} disabled={stepper.quantity >= maxLineQuantity} {...lock}
                 onClick={(event) => { if (!locked) stepper.onIncrease(event.currentTarget); }}>
                 <Icon name="plus" />
@@ -153,6 +155,7 @@ type SummaryProps = {
  */
 function CartSummary({ totals, fee, checkout, children }: SummaryProps) {
   const t = useTranslations('cart');
+  const locale = useLocale() as Locale;
   const tStore = useTranslations('storefront');
   const currency = tStore('currency');
   const deliveryFee = fee.failed ? null : fee.fee;
@@ -161,16 +164,16 @@ function CartSummary({ totals, fee, checkout, children }: SummaryProps) {
       <div className="card-body totals" aria-busy={totals ? undefined : true}>
         {totals ? (
           <>
-            <div><span>{t('items')}</span><strong>{formatTaka(totals.items, currency)}</strong></div>
-            <div className="save"><span>{t('youSave')}</span><span>{formatTaka(totals.saving, currency)}</span></div>
+            <div><span>{t('items')}</span><strong>{formatTaka(totals.items, currency, locale)}</strong></div>
+            <div className="save"><span>{t('youSave')}</span><span>{formatTaka(totals.saving, currency, locale)}</span></div>
             <div>
               <span>{t('delivery')}</span>
               {deliveryFee !== null
-                ? <span>{formatTaka(deliveryFee, currency)}</span>
+                ? <span>{formatTaka(deliveryFee, currency, locale)}</span>
                 : <span className="muted small">{t(fee.failed ? 'deliveryFailed' : 'loading')}</span>}
             </div>
             {deliveryFee !== null && (
-              <div className="grand"><span>{t('total')}</span><span>{formatTaka(checkoutTotal(totals.items, deliveryFee), currency)}</span></div>
+              <div className="grand"><span>{t('total')}</span><span>{formatTaka(checkoutTotal(totals.items, deliveryFee), currency, locale)}</span></div>
             )}
             {deliveryFee !== null && checkout && (
               <Link className="btn btn-primary btn-block mt-8" href="/checkout">{t('checkout')}</Link>
@@ -237,6 +240,7 @@ function focusAfterRemove(list: HTMLElement | null, lines: { productId: string }
  */
 function GuestCartView({ api, restoring = false }: { api?: ApiClientOptions; restoring?: boolean }) {
   const t = useTranslations('cart');
+  const locale = useLocale() as Locale;
   const tStore = useTranslations('storefront');
   const lines = useCart();
   const [attempt, setAttempt] = useState(0);
@@ -313,7 +317,7 @@ function GuestCartView({ api, restoring = false }: { api?: ApiClientOptions; res
   }, [hasLines, pricedOn, outcome]);
 
   const currency = tStore('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
 
   if (lines === null || (restoring && lines.length === 0)) return <LoadingCart />;
   if (lines.length === 0) return <EmptyCart focusRef={focusEmpty} />;
@@ -425,6 +429,7 @@ function unseenKey(cart: CartQuote | null, seen: SeenPrice[]): string {
  */
 function AccountCartView({ generation, api }: { generation: number; api?: ApiClientOptions }) {
   const t = useTranslations('cart');
+  const locale = useLocale() as Locale;
   const tStore = useTranslations('storefront');
   const store = useAccountCart();
   const fee = useDeliveryFee(api, store.generation === generation && (store.lines?.length ?? 0) > 0);
@@ -467,7 +472,7 @@ function AccountCartView({ generation, api }: { generation: number; api?: ApiCli
   }, [pricedOn]);
 
   const currency = tStore('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
 
   const retry = () => {
     headingRef.current?.focus();

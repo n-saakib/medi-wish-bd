@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -107,12 +108,13 @@ export function OrderSnapshot({ order, focusHeading = false, action, notices, he
   headingRef?: RefObject<HTMLHeadingElement | null>; refund?: ReactNode;
 }) {
   const t = useTranslations('orders');
+  const locale = useLocale() as Locale;
   const ownHeading = useRef<HTMLHeadingElement>(null);
   const heading = headingRef ?? ownHeading;
   useEffect(() => { if (focusHeading) heading.current?.focus(); }, [focusHeading, heading]);
   const currency = useTranslations('storefront')('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
-  const placed = formatDateTime(order.placedAt);
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
+  const placed = formatDateTime(order.placedAt, locale);
   const { delivery } = order;
   // Ticket 39 D14: "Total to pay" and "Originally" appear only once a revision has lowered the total.
   const revised = order.summary.total !== order.summary.originalTotal;

@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { normalizeTrackingNumber } from '../lib/guestTracking';
 import {
   formatGuestMobile, normalizeGuestMobile, searchGuestOrders, type GuestOrderFilters, type GuestOrderPage,
@@ -36,6 +38,7 @@ type Applied = { filters: GuestOrderFilters; page: number };
  */
 function Search() {
   const t = useTranslations('staffGuestOrders');
+  const locale = useLocale() as Locale;
   const errors = useTranslations('errors');
   const currency = useTranslations('storefront')('currency');
   const { authenticatedFetch } = useSession();
@@ -66,8 +69,8 @@ function Search() {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    const mobileValue = mobile.trim() === '' ? undefined : normalizeGuestMobile(mobile);
-    const trackingValue = trackingNumber.trim() === '' ? undefined : normalizeTrackingNumber(trackingNumber);
+    const mobileValue = mobile.trim() === '' ? undefined : normalizeGuestMobile(latinDigits(mobile));
+    const trackingValue = trackingNumber.trim() === '' ? undefined : normalizeTrackingNumber(latinDigits(trackingNumber));
     const next = { mobile: mobileValue === null, trackingNumber: trackingValue === null };
     setInvalid(next);
     if (next.mobile || next.trackingNumber) {
@@ -105,7 +108,7 @@ function Search() {
           <input id="guest-orders-mobile" ref={mobileInput} className="input" type="text" inputMode="tel" autoComplete="off"
             placeholder={t('mobilePlaceholder')} value={mobile} aria-invalid={invalid.mobile}
             aria-describedby={invalid.mobile ? 'guest-orders-mobile-error' : undefined}
-            onChange={(event) => setMobile(event.target.value)} />
+            {...digitHandlers(setMobile)} />
           {invalid.mobile && <span id="guest-orders-mobile-error" className="field-error">{t('mobileError')}</span>}
         </div>
         <div className="field">
@@ -113,7 +116,7 @@ function Search() {
           <input id="guest-orders-tracking" ref={trackingInput} className="input mono" type="text" autoComplete="off"
             placeholder={t('trackingPlaceholder')} value={trackingNumber} aria-invalid={invalid.trackingNumber}
             aria-describedby={invalid.trackingNumber ? 'guest-orders-tracking-error' : undefined}
-            onChange={(event) => setTrackingNumber(event.target.value)} />
+            {...digitHandlers(setTrackingNumber)} />
           {invalid.trackingNumber && <span id="guest-orders-tracking-error" className="field-error">{t('trackingError')}</span>}
         </div>
         <button type="submit" className="btn btn-primary">{t('filter')}</button>
@@ -137,12 +140,12 @@ function Search() {
             <tbody>{loaded.items.map((order) => <tr key={order.id}>
               <td>
                 <Link className="orders-link mono strong" href={`/staff/orders/${order.id}`}>{order.trackingNumber}</Link>
-                <div className="small muted">{formatDateTime(order.placedAt)}</div>
+                <div className="small muted">{formatDateTime(order.placedAt, locale)}</div>
               </td>
               <td>{order.recipientName}</td>
               <td>{formatGuestMobile(order.mobile)}</td>
               <td><span className={statusChipClass(order.status)}>{t(`status.${order.status}`)}</span></td>
-              <td className="num strong">{formatTaka(order.total, currency)}</td>
+              <td className="num strong">{formatTaka(order.total, currency, locale)}</td>
             </tr>)}</tbody>
           </table></div>}
           <div className="pager" ref={pager}>

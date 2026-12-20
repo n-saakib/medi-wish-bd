@@ -14,6 +14,8 @@ The "Order placed" view (Ticket 25, plan §7.3, `agent-docs/ui-design/order-conf
 - **Continue shopping** to `/`, the only primary action. Account only (new, replay and conflict; Ticket 33): a secondary **My orders** link to `/account/orders` (the list, since the placement answer carries no Order id). Account only: **View cart** once the store holds a cart copy newer than the one at the answer (`cartBefore`) that still has lines, so a stale copy or a failed reload never offers it.
 - `SaveAddress` (account, typed New address only): reads the address book and, when it is ACTIVE with room, offers to save the address (`changeNotice` shown) with a stable `randomUUID`, `label: null`, `isDefault: false`; "Address saved." (which replaces the button and the now-stale `changeNotice`) or the refusal (`errors.addressBookFull`, `errors.addressChangeLimit`, …) shows under it while the Order stays shown.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`OrderPlaced.test.tsx`](../../tests/OrderPlaced.test.tsx.md) (U-F11–U-F12, Ticket 33 U-F4, Ticket 32 Email it to me); **View cart** in [`CheckoutView.test.tsx`](../../tests/CheckoutView.test.tsx.md).

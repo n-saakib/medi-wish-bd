@@ -29,3 +29,7 @@ The Ticket 50 dated report boundary: `GET /api/staff/reports/summary` through th
 
 - `reportExportPath(query)`: `/api/staff/reports/summary/export?` plus `reportQueryString(query)`; only the applied period, never other keys.
 - `downloadReportCsv(session, query)`: one `GET` of that path through `authenticatedFetch` (no `Accept` header, never retried). A non-`ok` answer is the bounded `ApiError`; a `200` whose media type is not `text/csv` is `INVALID_RESPONSE`; a failed blob read is `REQUEST_FAILED`. It returns `{ blob, fileName }`, the name taken from `Content-Disposition` only when it matches `medi-wish-report-YYYYMMDD-YYYYMMDD.csv`, otherwise `medi-wish-report.csv`. The file's own dates are authoritative (the server resolves a preset itself). [`saveFile`](catalogExport.ts.md) saves it.
+
+## Ticket 65
+
+`formatSignedTaka(amount, symbol, locale = 'en')` passes the locale to `formatTaka` and keeps the U+2212 minus before the symbol (`−৳১৬.০০` in `bn`).
