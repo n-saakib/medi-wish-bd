@@ -523,7 +523,7 @@ function Get-Steps($Wf) {
             $shell = P $s 'shell'
             if (-not $shell) { $shell = P (P (P $j.Job 'defaults') 'run') 'shell' }
             if (-not $shell) { $shell = P (P (P $Wf.Doc 'defaults') 'run') 'shell' }
-            $list.Add([pscustomobject]@{ Source = "ci.yml:$($j.Name):$name"; Job = $j.Name; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = $wd; Shell = $shell; Env = (P $s 'env') })
+            $list.Add([pscustomobject]@{ Source = "ci.yml:$($j.Name):$name"; Job = $j.Name; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = $wd; Shell = $shell; Env = (P $s 'env'); If = (P $s 'if') })
         }
     }
     if ($Wf.ActionDoc) {
@@ -532,7 +532,7 @@ function Get-Steps($Wf) {
             $i++
             if ($null -eq $s) { continue }
             $name = P $s 'name'; if (-not $name) { $name = "step $i" }
-            $list.Add([pscustomobject]@{ Source = "action.yml:$name"; Job = '(test-db action)'; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = (P $s 'working-directory'); Shell = (P $s 'shell'); Env = (P $s 'env') })
+            $list.Add([pscustomobject]@{ Source = "action.yml:$name"; Job = '(test-db action)'; Step = $s; Run = (P $s 'run'); Uses = (P $s 'uses'); WorkDir = (P $s 'working-directory'); Shell = (P $s 'shell'); Env = (P $s 'env'); If = (P $s 'if') })
         }
     }
     return $list
@@ -566,10 +566,24 @@ function Get-LineKind([string]$Line) {
     if ($Line -match '(^|[\s;&|(])((\./)?mvnw\b|mvn\s|npm\s+(ci|run|install|i)\b|node\s+tools/)') { return 'hidden' }
     return 'plumbing'
 }
+# The only conditions that may skip a step or job (CiWorkflowPolicy.CONDITIONS): failure() on an upload-artifact step,
+# always() on the browser default-diagnostics copy, inputs.own-role == 'true' on the test-db role step, and the pull_request
+# condition on migration-upgrade. Anything else could silently disable a check, so the commands of such a job are not trusted.
+function Get-StepConditionProblem($S) {
+    if ($null -eq $S.If) { return $null }
+    $text = ([string]$S.If).Trim() -replace '^\$\{\{\s*(.*?)\s*\}\}$', '$1'
+    $run = [string]$S.Run
+    if ($S.Source -like 'action.yml:*') { $ok = ($text -ceq "inputs.own-role == 'true'" -and $run -match 'CREATE ROLE') }
+    else { $ok = (($text -ceq 'failure()' -and ([string]$S.Uses) -like 'actions/upload-artifact@*') -or ($text -ceq 'always()' -and $run -match 'playwright-output-default\.log')) }
+    if ($ok) { return $null }
+    return "$($S.Source): step condition '$text' is not allowed"
+}
 # The build and test commands of one job, in order, with their working directory.
 function Get-JobCommands($Wf, [string]$JobName) {
     $cmds = New-Object System.Collections.Generic.List[object]
     foreach ($s in (Get-JobSteps $Wf $JobName)) {
+        $skip = Get-StepConditionProblem $s
+        if ($skip) { Stop-Check "FAIL: $skip" }
         if (-not $s.Run) { continue }
         foreach ($line in (Get-RunLines ([string]$s.Run))) {
             $cmds.Add([pscustomobject]@{ Line = $line; Kind = (Get-LineKind $line); WorkDir = $s.WorkDir; Shell = $s.Shell; Source = $s.Source; Env = $s.Env })
@@ -1666,6 +1680,11 @@ Register-Check 'E2E-55-25' T2 Static 'CI runs the local commands, in a form the 
         foreach ($n in $nodes) { if ($n.Line -match '--grep') { $problems.Add("browser passes --grep ($($n.Line)); playwright.config.ts applies the sweep grep itself") } }
     }
     foreach ($c in $browser) { if ($c.Line -match '\bplaywright\s+test\b|npm\s+run\s+test:browser') { $problems.Add("browser calls Playwright directly: $($c.Line)") } }
+    # Conditions: the policy's CONDITIONS rule. A job if only on migration-upgrade; a step if only the documented ones.
+    foreach ($j in (Get-Jobs $wf)) {
+        if ((Has $j.Job 'if') -and $j.Name -ne 'migration-upgrade') { $problems.Add("job $($j.Name) has a condition; only migration-upgrade may") }
+    }
+    foreach ($st in @(Get-Steps $wf)) { $bad = Get-StepConditionProblem $st; if ($bad) { $problems.Add($bad) } }
     # Step env (C5, C6): only allow-listed keys, in every step of every job, harness steps included.
     foreach ($st in @(Get-Steps $wf | Where-Object { $_.Source -like 'ci.yml:*' })) {
         foreach ($k in (Keys $st.Env)) { if ($k -notin $StepEnvAllowed) { $problems.Add("$($st.Source): step env $k is not allowed (allowed: $($StepEnvAllowed -join ', '))") } }
@@ -1683,8 +1702,20 @@ Register-Check 'E2E-55-25' T2 Static 'CI runs the local commands, in a form the 
     $baseBuild = @($mig | Where-Object { $_.Kind -eq 'mvnw' -and [string]$_.WorkDir -match '(^|/)base(/|$)' })
     if (-not $baseBuild.Count) { $problems.Add('migration-upgrade has no mvnw build with a working-directory in the base worktree (../base/backend)') }
     elseif (@($baseBuild | Where-Object { $_.Line -notmatch '^(sh|bash)\s+\./mvnw\b' }).Count) { $problems.Add('the base build must run "sh ./mvnw": the PR base can store mvnw as 100644 (dev@e2cb50d4 does)') }
+    # The three starts in step order (Ensure-MigrationJob runs them the same way): the base jar, then the candidate jar twice,
+    # after the base worktree and the base build exist.
     $mj = @($mig | Where-Object { $_.Kind -eq 'java' })
-    if ($mj.Count -lt 3) { $problems.Add("migration-upgrade runs the jar $($mj.Count) time(s); needs base, head and head again") }
+    if ($mj.Count -ne 3) { $problems.Add("migration-upgrade runs the jar $($mj.Count) time(s); needs exactly base, head and head again") }
+    else {
+        if ($mj[0].Line -notmatch '\bjava\s+-jar\s+base/backend/target/medi-wish\.jar(\s|$)') { $problems.Add('the first migration-upgrade start must run base/backend/target/medi-wish.jar (the PR base upgrades to the candidate)') }
+        foreach ($k in 1, 2) { if ($mj[$k].Line -notmatch '\bjava\s+-jar\s+backend/target/medi-wish\.jar(\s|$)') { $problems.Add("migration-upgrade start $($k + 1) must run backend/target/medi-wish.jar (the candidate)") } }
+        $worktreeAt = -1; $baseAt = -1
+        for ($k = 0; $k -lt $mig.Count; $k++) {
+            if ($worktreeAt -lt 0 -and $mig[$k].Line -match 'git worktree add --detach base "\$BASE_SHA"') { $worktreeAt = $k }
+            if ($baseAt -lt 0 -and $mig[$k].Kind -eq 'mvnw' -and [string]$mig[$k].WorkDir -match '(^|/)base(/|$)') { $baseAt = $k }
+        }
+        if (-not ($worktreeAt -ge 0 -and $worktreeAt -lt $baseAt -and $baseAt -lt $mig.IndexOf($mj[0]))) { $problems.Add('migration-upgrade must add the base worktree (git worktree add --detach base "$BASE_SHA"), then build it, before the first start') }
+    }
     if (@($mj | Where-Object { $_.Line -notmatch '--spring\.main\.web-application-type=none' }).Count) { $problems.Add('a migration-upgrade jar run lacks --spring.main.web-application-type=none') }
     return (From-Problems $problems 'every job runs the documented local commands; api-smoke the harness line; browser two wrapper invocations')
 }
@@ -1832,7 +1863,11 @@ $T2Mutations = @(
     (New-Mutation 'latest-runner' $Wf 'runs-?on|runner|ubuntu' { param($t) Edit-First $t 'runs-on:\s*ubuntu-24\.04' 'runs-on: ubuntu-latest' }),
     (New-Mutation 'image-without-digest' $Wf 'digest|image|sha256' { param($t) Edit-First $t '(image:\s*postgres:18[0-9.]*)@sha256:[0-9a-f]{64}' '$1' }),
     (New-Mutation 'migration-on-push' $Wf 'migration' { param($t) Edit-First $t "^(\s+)if:[^\n]*pull_request[^\n]*\n" '' }),
+    (New-Mutation 'migration-head-only' $Wf 'base jar' { param($t) Edit-First $t 'java -jar base/backend/target/medi-wish\.jar' 'java -jar backend/target/medi-wish.jar' }),
     (New-Mutation 'migration-inverted' $Wf 'migration' { param($t) Edit-First $t '^(\s+if:[^\n]*?github\.event_name\s*)==(\s*''pull_request'')' '$1!=$2' }),
+    # An if on a step or job could disable a check without failing it (the policy's CONDITIONS rule).
+    (New-Mutation 'disabled-step' $Wf 'condition' { param($t) Edit-First $t '^(([ ]+)- name: Lint, types, units and build\r?\n)' "`$1`$2  if: false`n" }),
+    (New-Mutation 'disabled-job' $Wf 'condition' { param($t) Edit-First $t '^(  frontend:\r?\n)' "`$1    if: false`n" }),
     (New-Mutation 'offline-maven' $Wf 'offline' { param($t) Edit-First $t '(mvnw[^\n]*?)\bverify\b' '$1-o verify' }),
     (New-Mutation 'npm-install' $Wf 'npm ?(install|ci)' { param($t) Edit-First $t '\bnpm ci\b' 'npm install' }),
     (New-Mutation 'continue-on-error' $Wf 'continue-?on-?error' { param($t) Edit-First $t '^(\s+)- name:([^\n]*)$' "`$1- name:`$2`n`$1  continue-on-error: true" }),

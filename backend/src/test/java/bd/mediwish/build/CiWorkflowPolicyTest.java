@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -403,6 +405,62 @@ class CiWorkflowPolicyTest {
     void migrationStartThatServesWebIsRejected() throws Exception {
         rejectsWorkflow(MIGRATION_START, replacing("java -jar base/backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false",
                 "java -jar base/backend/target/medi-wish.jar"));
+    }
+
+    @Test
+    void migrationStartWithHeadJarFirstIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("java -jar base/backend/target/medi-wish.jar", "java -jar backend/target/medi-wish.jar"));
+    }
+    @Test
+    void migrationStartWithBaseJarAfterHeadIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("run: java -jar backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false\n      - name: Repeat",
+                "run: java -jar base/backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false\n      - name: Repeat"));
+    }
+    @Test
+    void migrationStartWithoutBaseWorktreeIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("git worktree add --detach base \"$BASE_SHA\"", "git worktree add --detach base HEAD"));
+    }
+    @Test
+    void migrationStartWithoutBasePackageIsRejected() throws Exception {
+        rejectsWorkflow(MIGRATION_START, replacing("        working-directory: base/backend\n", "        working-directory: backend\n"));
+    }
+
+    @Test
+    void conditionsAcceptRealFiles() throws Exception {
+        acceptsReal(CONDITIONS);
+    }
+    @Test
+    void disabledStepIsRejected() throws Exception {
+        rejectsWorkflow(CONDITIONS, replacing("      - name: Lint, types, units and build\n", "      - name: Lint, types, units and build\n        if: false\n"));
+    }
+    @Test
+    void disabledJobIsRejected() throws Exception {
+        rejectsWorkflow(CONDITIONS, replacing("  frontend:\n", "  frontend:\n    if: false\n"));
+    }
+    @Test
+    void migrationConditionOnAnotherJobIsRejected() throws Exception {
+        rejectsWorkflow(CONDITIONS, replacing("  frontend:\n", "  frontend:\n    if: github.event_name == 'pull_request'\n"));
+    }
+    @Test
+    void alwaysConditionOnAnUploadIsRejected() throws Exception {
+        rejectsWorkflow(CONDITIONS, replacing("      - if: failure()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1\n        with:\n          name: backend-reports",
+                "      - if: always()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1\n        with:\n          name: backend-reports"));
+    }
+    @Test
+    void failureConditionOnABuildStepIsRejected() throws Exception {
+        rejectsWorkflow(CONDITIONS, replacing("      - name: Browser closure sweep\n", "      - name: Browser closure sweep\n        if: failure()\n"));
+    }
+    @Test
+    void conditionOnAnotherActionStepIsRejected() throws Exception {
+        rejectsAction(CONDITIONS, replacing("    - name: Install pg_trgm\n", "    - name: Install pg_trgm\n      if: inputs.own-role == 'true'\n"));
+    }
+
+    /** Every rule checked against the inline fixture must pass the unmutated fixture, so each negative test fails for its own mutation. */
+    @ParameterizedTest
+    @EnumSource(value = CiWorkflowPolicy.Rule.class, mode = EnumSource.Mode.EXCLUDE,
+            names = {"DATABASE_PORT", "TEST_DB_ACTION", "MIGRATION_START", "API_SMOKE", "BROWSER_COMMAND"})
+    void unmutatedFixtureIsClean(CiWorkflowPolicy.Rule rule) {
+        assertThat(CiWorkflowPolicy.violations(rule, workflow(WORKFLOW))).as("fixture %s policy", rule).isEmpty();
     }
 
     @Test

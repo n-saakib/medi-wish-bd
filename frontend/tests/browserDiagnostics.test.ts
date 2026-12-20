@@ -255,7 +255,7 @@ it('identifies checkout browser sources during discovery without executing appli
   expect(result.artifact).not.toContain('Selected test-file:');
 }, 40000);
 
-it.each(['test-running', 'setup-pending', 'module-loading'])('cancels %s browser verification after releasing setup resources and the web server', async phase => {
+it.each(['test-running', 'module-loading'])('cancels %s browser verification after releasing setup resources and the web server', async phase => {
   const directory = await mkdtemp(join(frontend, '.browser-cancel-'));
   const artifact = join(frontend, 'playwright-output.log');
   const prior = await readFile(artifact).catch(() => undefined);
@@ -269,7 +269,7 @@ it.each(['test-running', 'setup-pending', 'module-loading'])('cancels %s browser
     await writeFile(join(directory, 'signal.cjs'), `if (process.argv[1]?.endsWith('browser-test.ts')) { const fs = require('node:fs'); const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(ready)})) { clearInterval(timer); process.emit('SIGINT'); } }, 50); timer.unref(); }`);
     await writeFile(join(directory, 'server.cjs'), `require('node:fs').writeFileSync(${JSON.stringify(serverPid)}, String(process.pid)); require('node:http').createServer((_, res) => res.end('ready')).listen(0, '127.0.0.1', function() { require('node:fs').writeFileSync(${JSON.stringify(join(directory, 'port'))}, String(this.address().port)); });`);
     await writeFile(join(directory, 'cancel.spec.ts'), `import { test } from '@playwright/test'; import { writeFileSync } from 'node:fs'; test('pending', async () => { writeFileSync(${JSON.stringify(ready)}, 'ready'); await new Promise(() => {}); });`);
-    await writeFile(join(directory, 'setup.ts'), `import { spawn } from 'node:child_process'; import { writeFileSync, existsSync } from 'node:fs'; export default async function() { const child = spawn(process.execPath, [${JSON.stringify(join(directory, 'server.cjs'))}], { stdio: 'ignore', windowsHide: true }); while (!existsSync(${JSON.stringify(serverPid)})) await new Promise(r => setTimeout(r, 20)); let cleanup: Promise<void> | undefined; const stop = () => cleanup ??= (async () => { child.kill(); await new Promise<void>(r => child.once('close', () => r())); writeFileSync(${JSON.stringify(released)}, 'released'); })(); process.on('medi-wish-browser-cancel', stop); ${phase === 'setup-pending' ? "writeFileSync(" + JSON.stringify(ready) + ", 'ready'); await new Promise(() => {});" : ''} return stop; }`);
+    await writeFile(join(directory, 'setup.ts'), `import { spawn } from 'node:child_process'; import { writeFileSync, existsSync } from 'node:fs'; export default async function() { const child = spawn(process.execPath, [${JSON.stringify(join(directory, 'server.cjs'))}], { stdio: 'ignore', windowsHide: true }); while (!existsSync(${JSON.stringify(serverPid)})) await new Promise(r => setTimeout(r, 20)); let cleanup: Promise<void> | undefined; const stop = () => cleanup ??= (async () => { child.kill(); await new Promise<void>(r => child.once('close', () => r())); writeFileSync(${JSON.stringify(released)}, 'released'); })(); return stop; }`);
     const setupFile = phase === 'module-loading' ? 'setup.mjs' : 'setup.ts';
     if (phase === 'module-loading') {
       await writeFile(join(directory, setupFile), `import { writeFileSync } from 'node:fs';

@@ -17,7 +17,7 @@ final class CiWorkflowPolicy {
         TRIGGERS, PERMISSIONS, ACTION_PINS, RUNNERS, IMAGES, JOBS, COMMANDS, PATHS,
         RETENTION, CHECKOUT, CREDENTIALS, VERSIONS, WRAPPER, NODE, MASKING,
         TIMEOUTS, SECRET_REFERENCES, EVENT_INJECTION, LOCAL_HOSTS,
-        DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND
+        DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND, CONDITIONS
     }
     /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
     static final int TIMEOUT_CAP_MINUTES = 360;
@@ -222,6 +222,7 @@ final class CiWorkflowPolicy {
             case MIGRATION_START -> migrationStart(input, problems);
             case API_SMOKE -> apiSmoke(input, problems);
             case BROWSER_COMMAND -> browserCommand(input, problems);
+            case CONDITIONS -> conditions(input, problems);
         }
         if (rule == Rule.CREDENTIALS) credentials(input.action(), problems);
         if (rule == Rule.SECRET_REFERENCES) walkStrings(input.action(), text -> {
@@ -275,24 +276,46 @@ final class CiWorkflowPolicy {
         }
     }
 
-    /** The one migration start set: DB_* from test-db, APP_ENVIRONMENT=testing and a generated JWT secret, non-web. */
+    /**
+     * The one migration start set: DB_* from test-db, APP_ENVIRONMENT=testing and a generated JWT secret, non-web. The three
+     * starts run in step order: the PR base jar, then the candidate jar twice, after the base worktree and both builds exist.
+     */
     private static void migrationStart(Inputs input, List<String> problems) {
         var job = map(map(input.workflow().get("jobs")).get("migration-upgrade"));
         if (!"testing".equals(text(map(job.get("env")).get("APP_ENVIRONMENT")))) problems.add("migration APP_ENVIRONMENT");
+        if (!"${{ github.event.pull_request.base.sha }}".equals(text(map(job.get("env")).get("BASE_SHA")))) problems.add("migration BASE_SHA");
         walkStrings(input.workflow(), text -> { if (text.contains("MFA")) problems.add("removed MFA key"); });
         boolean key = false;
-        int starts = 0;
-        for (Object value : list(job.get("steps"))) {
-            String run = text(map(value).get("run"));
+        int worktree = -1;
+        int basePackage = -1;
+        int candidatePackage = -1;
+        var jars = new ArrayList<String>();
+        var jarSteps = new ArrayList<Integer>();
+        var steps = list(job.get("steps"));
+        for (int i = 0; i < steps.size(); i++) {
+            var step = map(steps.get(i));
+            String run = text(step.get("run"));
             if (run.contains("openssl rand -base64 32") && run.contains("APP_AUTH_JWT_SECRET=")) key = true;
+            if (run.contains("git worktree add --detach base \"$BASE_SHA\"") && worktree < 0) worktree = i;
+            if (run.contains("mvnw") && run.contains("-DskipTests package")) {
+                if ("base/backend".equals(step.get("working-directory")) && basePackage < 0) basePackage = i;
+                if ("backend".equals(step.get("working-directory")) && candidatePackage < 0) candidatePackage = i;
+            }
+            var starts = Pattern.compile("java -jar (\\S+)").matcher(run);
+            while (starts.find()) { jars.add(starts.group(1)); jarSteps.add(i); }
             if (!run.contains("java -jar")) continue;
-            starts++;
             if (!run.contains("--spring.main.web-application-type=none") || !run.contains("--spring.main.keep-alive=false")) {
                 problems.add("migration start is not migration-only");
             }
         }
         if (!key) problems.add("migration JWT secret");
-        if (starts != 3) problems.add("migration starts");
+        if (jars.size() != 3) { problems.add("migration starts"); return; }
+        if (!"base/backend/target/medi-wish.jar".equals(jars.get(0))) problems.add("migration base jar is not the first start");
+        if (!"backend/target/medi-wish.jar".equals(jars.get(1)) || !"backend/target/medi-wish.jar".equals(jars.get(2))) {
+            problems.add("migration candidate jar is not the second and third start");
+        }
+        if (!(worktree >= 0 && worktree < basePackage && basePackage < jarSteps.get(0))) problems.add("migration base worktree and package before the first start");
+        if (!(candidatePackage >= 0 && candidatePackage < jarSteps.get(1))) problems.add("migration candidate package before the upgrade start");
     }
 
     /** api-smoke runs only the documented test-API harness line, then fails on any unexpected skipped test. */
@@ -364,6 +387,29 @@ final class CiWorkflowPolicy {
         if (plain < 0 || sweep < 0) problems.add("browser default and sweep runs");
         if (!(plain < copy && copy < sweep)) problems.add("browser run order");
         if (!upload) problems.add("browser diagnostics upload");
+    }
+
+    /** Only the conditions the documented jobs rely on may skip a job or step; any other `if` could disable a check. */
+    private static void conditions(Inputs input, List<String> problems) {
+        for (var entry : map(input.workflow().get("jobs")).entrySet()) {
+            var job = map(entry.getValue());
+            if (job.containsKey("if") && !("migration-upgrade".equals(entry.getKey())
+                    && "github.event_name == 'pull_request'".equals(condition(job.get("if"))))) problems.add("job condition");
+            for (Object value : list(job.get("steps"))) {
+                var step = map(value);
+                if (!step.containsKey("if")) continue;
+                String run = text(step.get("run"));
+                boolean failureUpload = "failure()".equals(condition(step.get("if")))
+                        && text(step.get("uses")).startsWith("actions/upload-artifact@");
+                boolean diagnosticsCopy = "always()".equals(condition(step.get("if"))) && run.contains("playwright-output-default.log");
+                if (!failureUpload && !diagnosticsCopy) problems.add("step condition");
+            }
+        }
+        for (Object value : list(map(input.action().get("runs")).get("steps"))) {
+            var step = map(value);
+            if (step.containsKey("if") && !("inputs.own-role == 'true'".equals(condition(step.get("if")))
+                    && text(step.get("run")).contains("CREATE ROLE"))) problems.add("action step condition");
+        }
     }
 
     private static void databaseEnvironment(Map<?, ?> job, List<String> problems) {
