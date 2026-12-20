@@ -7,6 +7,8 @@ import { RegistrationForm } from '../src/auth/RegistrationForm';
 import { profileFilter } from '../src/lib/adminProfiles';
 import { TrackOrder } from '../src/orders/GuestTracking';
 import { HeaderSearch } from '../src/storefront/HeaderSearch';
+import { ProductList } from '../src/catalog/ProductList';
+import { GuestOrderList } from '../src/staffOrders/GuestOrderList';
 import { StaffOrderDetail } from '../src/staffOrders/StaffOrderDetail';
 import { apiRoutes, restoredStaff, staffOrderBody } from './fakeApi';
 import { createSessionSource, renderWithSession, requiredElement, settle, unmountAll } from './renderWithSession';
@@ -14,8 +16,10 @@ import { createSessionSource, renderWithSession, requiredElement, settle, unmoun
 /*
  * Ticket 65 U-F13 (plan 4.4): typed numeric fields show and send Latin digits when Bengali digits are typed, an open IME
  * composition is never interrupted, and passwords, usernames, emails and search text are never altered.
- * Not covered here (the heavier mounts; E2E-65-08 proves them in the browser): the checkout, address and profile
- * mobiles, the Product price, Discount value, refund amount and the Order revision quantity.
+ * The field list of plan 4.4 is a table (`normalising`) that every mountable field runs through: Bengali typing shows the Latin
+ * value, an open composition is not interrupted, blur ends it in Latin, and a digit typed mid-field keeps the caret.
+ * Not mounted here (the heavier forms; E2E-65-08 proves them in the browser): the checkout, address and profile mobiles, the
+ * Product price, Discount value and refund amount.
  */
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -96,6 +100,176 @@ function labelled(view: HTMLElement, label: string): HTMLInputElement & HTMLText
   const named = [...view.querySelectorAll('label')].find((item) => item.textContent === label);
   return requiredElement(view, `#${named?.htmlFor}`);
 }
+
+const base = { ...staffOrderBody(9), guestAccess: null };
+const delivered = {
+  ...base, version: 6, status: 'DELIVERED',
+  history: [...base.history,
+    { status: 'OUT_FOR_DELIVERY', at: '2026-12-09T05:30:00Z', actor: 'rider.one', note: null, byCustomer: false },
+    { status: 'DELIVERED', at: '2026-12-09T09:12:40.123456Z', actor: 'rider.one', note: null, byCustomer: false }],
+  deliveryPerson: { username: 'rider.one', eligible: true },
+  assignments: [{ deliveryPerson: 'rider.one', at: '2026-12-09T05:00:00Z', actor: 'mod.one' }],
+};
+
+/** The cash collection dialog, opened on a delivered Order. */
+async function openRecord() {
+  params.orderId = base.id;
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+    authenticatedFetch: async (path, _init, read) => read(path.endsWith('/customer-messages')
+      ? Response.json({ items: [], totalItems: 0 }) : Response.json(delivered)),
+  });
+  const view = await renderWithSession(createElement(StaffOrderDetail), source);
+  await settle();
+  const open = [...view.querySelectorAll('button')].find((item) => item.textContent === 'Record cash collected')!;
+  await act(async () => { open.click(); });
+  await settle();
+  return requiredElement<HTMLDialogElement>(view, 'dialog[open]');
+}
+
+const bengaliOf = (text: string) => text.replace(/[0-9]/g, (digit) => String.fromCharCode(0x09e6 + Number(digit)));
+
+/** An input typed with the caret at `caret`, as a Bangla keyboard types a digit into the middle of a field. */
+async function typeAt(target: HTMLInputElement, value: string, caret: number) {
+  await act(async () => {
+    valueSetter(target).call(target, value);
+    target.setSelectionRange(caret, caret);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function openGuestOrderField(label: string): Promise<HTMLInputElement> {
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+    authenticatedFetch: async (_path, _init, read) => read(Response.json({ items: [], page: 0, size: 20, totalItems: 0 })),
+  });
+  const view = await renderWithSession(createElement(GuestOrderList), source);
+  await settle();
+  return labelled(view, label);
+}
+
+async function openReviseQuantity(): Promise<HTMLInputElement> {
+  params.orderId = base.id;
+  const source = createSessionSource({
+    restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+    authenticatedFetch: async (path, _init, read) => read(path.endsWith('/customer-messages')
+      ? Response.json({ items: [], totalItems: 0 }) : Response.json(base)),
+  });
+  const view = await renderWithSession(createElement(StaffOrderDetail), source);
+  await settle();
+  const open = [...requiredElement(view, '.page-head').querySelectorAll('button')].find((item) => item.textContent === 'Reduce or remove')!;
+  await act(async () => { open.click(); });
+  await settle();
+  return requiredElement<HTMLInputElement>(requiredElement(view, 'dialog[open]'), 'input[aria-label="New quantity for Napa Extra 500"]');
+}
+
+/**
+ * Every client field of plan 4.4 that can be mounted cheaply: `open` mounts the screen and returns the field, `latin` is
+ * what it must hold after the Bengali-digit form is typed. The same four behaviours are asserted for each row.
+ */
+const normalising: { name: string; open: () => Promise<HTMLInputElement>; latin: string }[] = [
+  { name: 'registration mobile', latin: latinMobile,
+    open: async () => requiredElement(await renderWithSession(createElement(RegistrationForm)), '#register-mobile') },
+  { name: 'add-to-cart quantity', latin: '12',
+    open: async () => requiredElement(await renderWithSession(createElement(AddToCartForm, { productId: '7d1c3a90-2b8e-4c7f-9e11-0a4b5c6d7e01',
+      name: 'Glucosense', saleUnit: 'Box of 50 strips', price: '1150.00' })), 'input') },
+  { name: 'guest Tracking Number', latin: 'MW-7K3Q-92XD',
+    open: async () => labelled(await renderWithSession(createElement(TrackOrder)), 'Tracking Number') },
+  { name: 'staff guest-order checkout mobile', latin: latinMobile, open: () => openGuestOrderField('Checkout mobile') },
+  { name: 'staff guest-order Tracking Number', latin: 'MW-TEST-0001', open: () => openGuestOrderField('Tracking Number') },
+  { name: 'Order revision quantity', latin: '1', open: openReviseQuantity },
+  { name: 'cash collection amount', latin: '1040.50', open: async () => labelled(await openRecord(), 'Cash received (৳)') },
+];
+
+describe.each(normalising)('U-F13 table: $name', ({ open, latin }) => {
+  const bengali = bengaliOf(latin);
+
+  it('shows the Latin value after the Bengali-digit typing, the same as the Latin typing', async () => {
+    const field = await open();
+    await type(field, latin);
+    const typedLatin = field.value;
+    await type(field, '');
+    await type(field, bengali);
+    expect(field.value).toBe(typedLatin);
+    expect(field.value).toBe(latin);
+  });
+
+  it('does not touch the text during a composition and ends Latin on compositionend', async () => {
+    const field = await open();
+    await compose(field, [bengali.slice(0, 1), bengali], bengali);
+    expect(field.value).toBe(latin);
+  });
+
+  it('ends Latin on blur when the browser never sends compositionend', async () => {
+    const field = await open();
+    await act(async () => {
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      valueSetter(field).call(field, bengali);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    });
+    expect(field.value).toBe(bengali);
+    await blur(field);
+    expect(field.value).toBe(latin);
+  });
+
+  it('keeps the caret where it was when a Bengali digit is typed in the middle of a filled field', async () => {
+    const field = await open();
+    const digits = [...latin].flatMap((char, index) => (/[0-9]/.test(char) ? [index] : []));
+    const at = digits.at(-2) ?? digits[0];
+    const mixed = latin.slice(0, at) + bengaliOf(latin[at]) + latin.slice(at + 1);
+    await typeAt(field, mixed, at + 1);
+    expect(field.value).toBe(latin);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([at + 1, at + 1]);
+  });
+
+  it('keeps the caret and the composed text when a composition is open in the middle of a filled field', async () => {
+    const field = await open();
+    const digits = [...latin].flatMap((char, index) => (/[0-9]/.test(char) ? [index] : []));
+    const at = digits.at(-2) ?? digits[0];
+    const mixed = latin.slice(0, at) + bengaliOf(latin[at]) + latin.slice(at + 1);
+    await act(async () => {
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      valueSetter(field).call(field, mixed);
+      field.setSelectionRange(at + 1, at + 1);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    });
+    expect(field.value, 'the IME text is left alone while the composition is open').toBe(mixed);
+    expect(field.selectionStart).toBe(at + 1);
+    await act(async () => { field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: bengaliOf(latin[at]) })); });
+    expect(field.value).toBe(latin);
+    expect(field.selectionStart, 'the caret survives the end of the composition').toBe(at + 1);
+  });
+});
+
+describe('U-F13 the staff guest-order filters send the Latin values', () => {
+  it('submits the same body for the Bengali-digit mobile and Tracking Number as for the Latin ones', async () => {
+    const bodies: { mobile?: string; trackingNumber?: string }[] = [];
+    const source = createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+      authenticatedFetch: async (_path, init, read) => {
+        bodies.push(JSON.parse(String(init.body)) as (typeof bodies)[number]);
+        return read(Response.json({ items: [], page: 0, size: 20, totalItems: 0 }));
+      },
+    });
+    const view = await renderWithSession(createElement(GuestOrderList), source);
+    await settle();
+    const submit = async () => {
+      await act(async () => requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').click());
+      await settle();
+    };
+    await type(labelled(view, 'Checkout mobile'), latinMobile);
+    await type(labelled(view, 'Tracking Number'), 'MW-TEST-0001');
+    await submit();
+    const control = bodies.at(-1);
+    await type(labelled(view, 'Checkout mobile'), bengaliMobile);
+    await type(labelled(view, 'Tracking Number'), 'MW-TEST-০০০১');
+    await submit();
+
+    expect(control).toMatchObject({ mobile: expect.any(String), trackingNumber: 'MW-TEST-0001' });
+    expect(bodies.at(-1)).toEqual(control);
+    expect(view.querySelector('.field-error')).toBeNull();
+  });
+});
 
 describe('U-F13 mobile in the registration form', () => {
   function stubRegistration() {
@@ -248,31 +422,6 @@ describe('U-F13 the guest Tracking Number and password', () => {
 });
 
 describe('U-F13 the money amount of the cash collection dialog', () => {
-  const base = { ...staffOrderBody(9), guestAccess: null };
-  const delivered = {
-    ...base, version: 6, status: 'DELIVERED',
-    history: [...base.history,
-      { status: 'OUT_FOR_DELIVERY', at: '2026-12-09T05:30:00Z', actor: 'rider.one', note: null, byCustomer: false },
-      { status: 'DELIVERED', at: '2026-12-09T09:12:40.123456Z', actor: 'rider.one', note: null, byCustomer: false }],
-    deliveryPerson: { username: 'rider.one', eligible: true },
-    assignments: [{ deliveryPerson: 'rider.one', at: '2026-12-09T05:00:00Z', actor: 'mod.one' }],
-  };
-
-  async function openRecord() {
-    params.orderId = base.id;
-    const source = createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredStaff),
-      authenticatedFetch: async (path, _init, read) => read(path.endsWith('/customer-messages')
-        ? Response.json({ items: [], totalItems: 0 }) : Response.json(delivered)),
-    });
-    const view = await renderWithSession(createElement(StaffOrderDetail), source);
-    await settle();
-    const open = [...view.querySelectorAll('button')].find((item) => item.textContent === 'Record cash collected')!;
-    await act(async () => { open.click(); });
-    await settle();
-    return requiredElement<HTMLDialogElement>(view, 'dialog[open]');
-  }
-
   it('shows the amount Latin after a Bengali-digit typing', async () => {
     const dialog = await openRecord();
     const amount = labelled(dialog, 'Cash received (৳)');
@@ -301,6 +450,27 @@ describe('U-F13 search text is never normalised (owner batch 2)', () => {
     expect(box.value).toBe('Napa ৫০০');
     expect(search.searchProducts).toHaveBeenCalled();
     expect(search.searchProducts.mock.calls.at(-1)?.[0]).toMatchObject({ q: 'Napa ৫০০' });
+  });
+
+  it('keeps and sends the staff Product list search exactly as typed', async () => {
+    const paths: string[] = [];
+    const source = createSessionSource({
+      restoreSession: vi.fn().mockResolvedValue(restoredStaff),
+      authenticatedFetch: async (path, _init, read) => {
+        paths.push(path);
+        return read(Response.json({ items: [], page: 0, size: path.includes('categories') ? 50 : 20, totalItems: 0 }));
+      },
+    });
+    const view = await renderWithSession(createElement(ProductList), source);
+    await settle();
+    const box = requiredElement<HTMLInputElement>(view, '#product-search');
+    await type(box, 'Napa ৫০০');
+    await act(async () => requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').click());
+    await settle();
+
+    expect(box.value).toBe('Napa ৫০০');
+    const searched = paths.filter((path) => path.startsWith('/api/staff/products')).at(-1)!;
+    expect(new URLSearchParams(searched.split('?')[1]).get('q')).toBe('Napa ৫০০');
   });
 
   it('sends the admin profile search text unchanged: profileFilter keeps a Bengali-digit mobile as a username', () => {

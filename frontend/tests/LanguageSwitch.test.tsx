@@ -102,8 +102,21 @@ describe('U-F8 the switch component and the sign-in header (Ticket 65)', () => {
     const [button] = switchButtons(container);
 
     expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('type'), 'a plain button, not a submit').toBe('button');
     button.focus();
     expect(document.activeElement).toBe(button);
+
+    // jsdom does not turn a key press into a click as a browser does, so the case checks the two halves it can: no handler
+    // cancels Enter (keydown) or Space (keyup), which would stop the native activation, and the click a browser then
+    // dispatches switches the language. The key presses themselves are pressed in the browser (E2E-65-03).
+    for (const [type, key] of [['keydown', 'Enter'], ['keyup', ' ']] as const) {
+      const press = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+      button.dispatchEvent(press);
+      expect(press.defaultPrevented, `${key} is left to the browser's own activation`).toBe(false);
+    }
+    expect(cookieWrites).toEqual([]);
+    button.click();
+    expect(cookieWrites).toHaveLength(1);
   });
 
   it('puts the switch and the back link in one group in the sign-in header', async () => {

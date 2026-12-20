@@ -9,7 +9,7 @@ import {
 import { isPlacementRequest, syntheticRecipient } from './checkoutSupport';
 import { deliveredOrder } from './deliveryOutcomeSupport';
 import { deliveryPerson } from './dispatchSupport';
-import { discountApi, discountDraft } from './discountSupport';
+import { discountApi, discountDraft, getDiscountProduct } from './discountSupport';
 import { isLookupRequest } from './guestTrackingSupport';
 import { guestReviewOrder, plainOrder, seedReviewProducts } from './manualReviewSupport';
 import {
@@ -537,8 +537,11 @@ test.describe('E2E-65-08 Bengali digits in staff money fields', () => {
         expect(bengali.shown, 'the field shows Latin digits after typing').toBe('30');
         expect(calls[0].body?.value, 'the request carries the Latin form').toBe('30');
         expect(Object.keys(calls[0].body ?? {}).sort()).toEqual(Object.keys(latinCall.body ?? {}).sort());
-        const stored = await (await admin.get(`/api/staff/discounts/${discount.id}`)).json().catch(() => null) as { value: string } | null;
-        if (stored !== null) expect(stored.value, 'the stored value is Latin').toBe('30');
+        // There is no read-by-id route for a Discount; the Product shows the Discount applied to it, with its stored value.
+        const applied = (await getDiscountProduct(admin, product.id)).appliedDiscount;
+        expect(applied, 'the Product shows the saved Discount').not.toBeNull();
+        expect(applied?.id).toBe(discount.id);
+        expect(applied?.value, 'the stored value is Latin').toBe('30');
         const refusedLatin = await change(staff.page, calls, '3x');
         const refusedBengali = await change(staff.page, calls, `${bengaliOf('3')}${String.fromCodePoint(0x0995)}`);
         expectRefused(refusedLatin.outcome, 'Latin');
@@ -726,8 +729,15 @@ test.describe('E2E-65-08 Passwords are never altered', () => {
     t6(), async ({ browser, actors, playwright }) => {
       test.setTimeout(240_000);
       const admin = await actors('admin');
-      const order = await guestReviewOrder(playwright, 'plain', await seedReviewProducts(admin, 'Digits guest password'));
-      const typed = `${bengaliOf('1234')}${order.password.slice(4)}`;
+      const products = await seedReviewProducts(admin, 'Digits guest password');
+      let order = await guestReviewOrder(playwright, 'plain', products);
+      // The Bengali form of the real password only differs from it when the password has a digit (about 1 in 100 has none).
+      for (let attempt = 0; attempt < 5 && !/[0-9]/.test(order.password); attempt += 1) {
+        order = await guestReviewOrder(playwright, 'plain', products);
+      }
+      expect(/[0-9]/.test(order.password), 'the guest password has a digit to write in Bengali').toBe(true);
+      const typed = bengaliOf(order.password);
+      expect(typed, 'the Bengali form is a different string').not.toBe(order.password);
       await inBangla(browser, async (page) => {
         const calls = record(page, (request) => isLookupRequest(new URL(request.url()), request.method()));
         await page.goto('/track');
@@ -774,6 +784,19 @@ test.describe('E2E-65-08 Search text is not normalised (recorded limitation)', (
         await page.waitForLoadState('networkidle');
         expect(requests.some((body) => body.q === bengaliQuery), 'the query is sent unchanged').toBe(true);
         expect(requests.every((body) => body.q !== 'Napa 500'), 'the query is never mapped to Latin digits').toBe(true);
+
+        // A mixed query may still reach the Product through the shared word (the fuzzy tier), so the empty
+        // state is asserted for a digits-only query, which nothing but the digits themselves can match.
+        const digitsOnly = bengaliOf('500');
+        requests.length = 0;
+        await page.goto('/');
+        await waitForHydration(input);
+        await input.fill(digitsOnly);
+        await input.press('Enter');
+        await expect(page).toHaveURL(/\/search/);
+        await page.waitForLoadState('networkidle');
+        expect(requests.some((body) => body.q === digitsOnly), 'the digits-only query is sent unchanged').toBe(true);
+        expect(requests.every((body) => body.q !== '500'), 'and never mapped to Latin digits').toBe(true);
         const [before] = banglaCopy('search', 'noResultsTitle').split('{query}');
         await expect(page.getByText(before.trim()).first(), 'the empty state, not the Product').toBeVisible();
         await expect(page.getByText(word)).toHaveCount(0);

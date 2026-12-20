@@ -282,14 +282,27 @@ async function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const found: string[] = [];
     const name = (element: Element) => `${element.tagName.toLowerCase()}${(element as HTMLElement).className ? `.${String((element as HTMLElement).className).split(' ')[0]}` : ''}`;
+    // Visually hidden text (`.sr-only`: a 1px box with `overflow: hidden` and a clip) is meant to be cut off, and a zero-size
+    // element has no box to clip; neither is a layout problem, nor is anything inside such an ancestor.
+    const offscreen = (element: Element): boolean => {
+      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+        const box = node.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) return true;
+        const style = getComputedStyle(node);
+        const cut = style.overflow === 'hidden' || style.clip !== 'auto' || style.clipPath !== 'none';
+        if (cut && box.width <= 1 && box.height <= 1) return true;
+        if (style.position === 'absolute' && cut && (box.width <= 1 || box.height <= 1)) return true;
+      }
+      return false;
+    };
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) found.push(`the page overflows horizontally by ${root.scrollWidth - root.clientWidth}px`);
     for (const element of document.querySelectorAll<HTMLElement>('.btn, label, [role="tab"], th')) {
-      if (element.getClientRects().length === 0) continue;
+      if (element.getClientRects().length === 0 || offscreen(element)) continue;
       if (element.scrollWidth > element.clientWidth + 1) found.push(`${name(element)} is wider than its box`);
     }
     for (const element of document.querySelectorAll<HTMLElement>('*')) {
-      if (element.getClientRects().length === 0 || (element.textContent ?? '').trim() === '') continue;
+      if (element.getClientRects().length === 0 || (element.textContent ?? '').trim() === '' || offscreen(element)) continue;
       const style = getComputedStyle(element);
       const hidden = style.overflowY === 'hidden' || style.overflow === 'hidden';
       if (hidden && style.getPropertyValue('-webkit-line-clamp') === 'none' && element.scrollHeight > element.clientHeight + 1) {
@@ -301,7 +314,7 @@ async function layoutProblems(page: Page): Promise<string[]> {
       const line = parseFloat(style.lineHeight);
       return Number.isNaN(line) ? 1.2 : line / parseFloat(style.fontSize);
     };
-    if (ratio(document.body) < 1.5 - 0.001) found.push(`the body line height is ${ratio(document.body).toFixed(2)}`);
+    if (ratio(document.body) < 1.6 - 0.001) found.push(`the body line height is ${ratio(document.body).toFixed(2)}`);
     const heading = document.querySelector('h1, h2');
     if (heading && ratio(heading) < 1.4 - 0.001) found.push(`the heading line height is ${ratio(heading).toFixed(2)}`);
     return [...new Set(found)];

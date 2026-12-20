@@ -160,21 +160,29 @@ class BengaliDigitsIT {
     }
 
     @Test
-    @DisplayName("IT-65-05 search text is not normalised: Napa ৫০০ finds no Product named Napa 500")
+    @DisplayName("IT-65-05 search text is not normalised: a digits-only Bengali query finds nothing the Latin one finds")
     void searchTextKeepsItsDigits() throws Exception {
         String token = token().toLowerCase(Locale.ROOT);
         var shelf = PublicCatalogIT.category(api, admin, "Search digits " + token);
         var product = PublicCatalogIT.listed(api, admin, "MEDICINE", id(shelf),
                 Map.of("name", token + " Napa 500"), "70.00");
+        String category = id(shelf).toString();
 
-        var control = SearchCatalogFixture.search(api, Map.of("q", token + " Napa 500"));
+        // Digits-only queries keep the fuzzy tier out (under four characters), so a hit can only come from the
+        // digits themselves; the category scope keeps every other Product out of the comparison.
+        var control = SearchCatalogFixture.search(api, Map.of("q", "500", "categoryId", category));
         assertThat(SearchCatalogFixture.ids(control)).as("control: Latin digits").contains(product.get("id"));
 
-        var typed = SearchCatalogFixture.post(api, Map.of("q", token + " Napa " + bengali("500")));
+        var typed = SearchCatalogFixture.post(api, Map.of("q", bengali("500"), "categoryId", category));
         assertThat(typed.statusCode()).as("Bengali-digit search").isEqualTo(200);
-        var page = SearchCatalogFixture.assertSearchPage(json(typed), Map.of());
-        assertThat(SearchCatalogFixture.ids(page)).as("recorded limitation: no normalisation").doesNotContain(
-                product.get("id"));
+        var page = SearchCatalogFixture.assertSearchPage(json(typed), Map.of("categoryId", category));
+        assertThat(SearchCatalogFixture.ids(page)).as("recorded limitation: the digits are not mapped")
+                .doesNotContain(product.get("id"));
+
+        // A mixed query is accepted as typed; whether it still matches by the shared word is the fuzzy tier's
+        // business (word_similarity), so only the status is asserted here.
+        var mixed = SearchCatalogFixture.post(api, Map.of("q", token + " Napa " + bengali("500")));
+        assertThat(mixed.statusCode()).as("mixed-script search is accepted").isEqualTo(200);
     }
 
     private HttpResponse<String> register(String username, String mobile, String password) throws Exception {

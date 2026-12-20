@@ -1294,7 +1294,7 @@ Unit run 2026-12-19 on the ticket branch (production classes in place, no databa
 
 ## Ticket 65: Bangla default (test-first backend tests)
 
-Written before the implementation: most are red until T4 (`I18nProperties`, `ApiErrors` locale resolution, `messages_bn.properties`, `BengaliDigits` and its call sites) lands, and the module's tests do not compile until then.
+Written before the implementation: most are red until T4 (`I18nProperties`, `ApiErrors` locale resolution, `messages_bn.properties`, `BengaliDigits` and its call sites) lands, and the module's tests do not compile until then (the new tests call `I18nProperties`, `BengaliDigits` and the changed signatures), so no backend test of any ticket can run before T4: T4 goes first, as the plan decides, and the backend red list is one compile failure until it lands. No code change for this.
 
 | Area | Pages |
 | --- | --- |

@@ -34,10 +34,17 @@ export async function signInBanglaAndLand(page: Page, identifier: string, passwo
   await page.waitForURL((url) => url.pathname !== '/sign-in');
 }
 
-/** Checks the page declares Bangla and its title is the catalog title. */
+/**
+ * Checks the page declares Bangla, its title is the catalog title or `<page title> · <catalog title>` (the layout's title
+ * template), and the page shows Bengali script. `metadata.title` is a brand the two catalogs share, so the Bangla proof is
+ * the visible text, not the title.
+ */
 export async function expectBanglaPage(page: Page): Promise<void> {
   expect(await readHtmlLang(page), 'html lang').toBe('bn');
-  await expect(page).toHaveTitle(banglaCopy('metadata', 'title'));
+  const brand = banglaCopy('metadata', 'title').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await expect(page, 'the title is the brand or ends with it').toHaveTitle(new RegExp(`^(.+ · )?${brand}$`));
+  const text = await page.locator('body').innerText();
+  expect(hasBengali(text), 'the page shows Bengali script').toBe(true);
 }
 
 /** Every `৳` amount in `text`, as comparable Latin numbers (`৳১,০৪০.০০` → `1040.00`), in reading order. */
@@ -120,13 +127,22 @@ const latinTokens: RegExp[] = [
 ];
 
 /**
- * Why `text` shows digits the plan does not allow in Bangla, or `null`: Latin digits left after the Latin classes and the
- * seeded `literals` (synthetic names, usernames) are removed, or Bengali and Latin digits together. Pure.
+ * A Latin-script run: a word with at least one letter and the words or numbers that follow it (`Napa 500`, `journey.9f3a1c`,
+ * `rider.07`, `user@example.test`). Names, usernames and emails are data values and keep their ASCII digits in `bn`
+ * (plan section 2.1); English chrome is caught by the sweep's leak check, not by the digit check.
+ */
+const latinRun = /[A-Za-z][A-Za-z0-9._@+'-]*(?:[ \t]+[A-Za-z0-9][A-Za-z0-9._@+'-]*)*/g;
+
+/**
+ * Why `text` shows digits the plan does not allow in Bangla, or `null`: Latin digits left after the Latin classes, the
+ * seeded `literals` (synthetic names, usernames) and any Latin-script data value are removed, or Bengali and Latin digits
+ * together. A bare Latin number, or a Latin digit beside Bengali script or `৳`, is still reported. Pure.
  */
 export function digitProblem(text: string, literals: string[]): string | null {
   let rest = text;
   for (const literal of literals) if (literal !== '') rest = rest.split(literal).join(' ');
   for (const token of latinTokens) rest = rest.replace(token, ' ');
+  rest = rest.replace(latinRun, ' ');
   const latin = /[0-9]/.test(rest);
   const bengali = /[\u09E6-\u09EF]/.test(rest);
   if (latin && bengali) return 'mixes Latin and Bengali digits';

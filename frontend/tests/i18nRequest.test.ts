@@ -61,7 +61,11 @@ describe('U-F2 request configuration (Ticket 65)', () => {
     const banglaPath = '../messages/bn.json';
     const bangla = (await import(/* @vite-ignore */ banglaPath)).default as unknown;
     expect(config.messages).toEqual(bangla);
-    expect(config.messages).not.toEqual(english);
+    // Not `not.toEqual(english)`: the T2 scaffold is a copy of en.json whose `language` namespace alone is Bangla (T3 translates
+    // the rest), so the one thing every version of bn.json must show is a Bangla `language` namespace.
+    const language = (config.messages as { language?: Record<string, string> }).language;
+    expect(Object.keys(language ?? {}).sort(), 'the frozen language keys').toEqual(['switchToBangla', 'switchToEnglish']);
+    expect(language?.switchToBangla, 'the Bangla language name is in Bengali script').toMatch(/[\u0980-\u09FF]/);
   });
 
   it('never merges English into Bangla: a key missing from bn.json stays absent', async () => {

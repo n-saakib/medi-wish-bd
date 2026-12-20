@@ -9,8 +9,8 @@ One test per actor in [`banglaRoutes.ts`](banglaRoutes.ts.md) signs in once thro
 Per route the test collects the visible text nodes, `aria-label`, `title`, `placeholder`, `alt` and `document.title`, plus the `ariaSnapshot`, and records a problem when:
 
 - a string equals an `en.json` plain value whose `bn.json` value differs (3+ characters), or contains one of 12+ characters (the brand, language names and seeded synthetic values are allowed);
-- a string looks like a message key (`^[a-z][A-Za-z]+(\.[A-Za-z0-9]+)+$`) or shows `MISSING_MESSAGE`, `NaN`, `undefined` or `[object Object]`, in the page or the console;
-- digits break plan section 2.1: after removing Tracking Numbers, passwords, mobiles and their format examples, UUIDs, `YYYY-MM-DD` and seeded names, any Latin digit or a mix with Bengali digits is reported (placeholders are exempt);
+- a string looks like a message key (`^[a-z][A-Za-z]+(\.[A-Za-z0-9]+)+$` and its first segment is a catalog namespace, so usernames such as `journey.9f3a1c` left by other specs are not flagged) or shows `MISSING_MESSAGE`, `NaN`, `undefined` or `[object Object]`, in the page or the console;
+- digits break plan section 2.1: after removing Tracking Numbers, passwords, mobiles and their format examples, UUIDs, `YYYY-MM-DD`, seeded names and any Latin-script data value (a Product name with its digits, a username), any Latin digit or a mix with Bengali digits is reported (placeholders are exempt);
 - `html lang` is not `bn`;
 - a button, link, field, tab or similar control has no accessible name, or is named by an English catalog value.
 

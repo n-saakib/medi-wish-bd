@@ -64,12 +64,23 @@ async function pressSwitch(page: Page, context: BrowserContext, from: Locale, to
   await expect(languageSwitch(page, to), 'focus stays on the switch').toBeFocused();
 }
 
-const signedIn: { kind: ActorKind; landing: string; label: string }[] = [
-  { kind: 'customer', landing: '/account', label: 'Customer' },
-  { kind: 'deliveryPerson', landing: '/account', label: 'DeliveryPerson' },
-  { kind: 'moderator', landing: '/staff', label: 'Moderator' },
-  { kind: 'admin', landing: '/staff', label: 'Admin' },
+const signedIn: { kind: ActorKind; landing: string; label: string; home: Home }[] = [
+  { kind: 'customer', landing: '/account', label: 'Customer', home: { path: '/account', title: ['account', 'title'] } },
+  { kind: 'deliveryPerson', landing: '/account', label: 'DeliveryPerson',
+    home: { path: '/delivery', title: ['delivery', 'title'], heading: ['delivery', 'title'] } },
+  { kind: 'moderator', landing: '/staff', label: 'Moderator', home: { path: '/staff', title: ['staffHome', 'pageTitle'] } },
+  { kind: 'admin', landing: '/staff', label: 'Admin',
+    home: { path: '/admin/users', title: ['adminUsers', 'pageTitle'], heading: ['adminUsers', 'title'] } },
 ];
+
+/** The role's own home page, with the `bn.json` copy that page shows: its document title and, where it has one, its heading. */
+type Home = { path: string; title: [string, string]; heading?: [string, string] };
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The page title the layout builds: `<page title> · <brand>`. */
+const titled = ([namespace, key]: [string, string]) =>
+  new RegExp(`^${escaped(banglaCopy(namespace, key))} · ${escaped(banglaCopy('metadata', 'title'))}$`);
 
 test.describe('E2E-65-01 the first visit is Bangla for every actor', () => {
   test('E2E-65-01 a guest with no cookie gets lang="bn" and Bangla copy on the home, track and sign-in pages',
@@ -89,8 +100,8 @@ test.describe('E2E-65-01 the first visit is Bangla for every actor', () => {
       }
     });
 
-  for (const { kind, landing, label } of signedIn) {
-    test(`E2E-65-01 a ${label} with no cookie signs in through Bangla pages and lands on ${landing} in Bangla`,
+  for (const { kind, landing, label, home } of signedIn) {
+    test(`E2E-65-01 a ${label} with no cookie signs in through Bangla pages, lands on ${landing} and opens ${home.path} in Bangla`,
       t5('@regression'), async ({ browser, actors }) => {
         const actor = await actors(kind);
         const { context, page, hydration } = await firstVisit(browser);
@@ -100,6 +111,16 @@ test.describe('E2E-65-01 the first visit is Bangla for every actor', () => {
           await expectBanglaPage(page);
           await expect(page.getByRole('button', { name: banglaCopy('header', 'signOut'), exact: true })).toBeVisible();
           await expect(languageSwitch(page, 'bn')).toBeVisible();
+
+          // The role's own home, not only the landing page: its title and heading are that page's Bangla copy.
+          await page.goto(home.path);
+          await expectBanglaPage(page);
+          await expect(page, `${home.path} has its Bangla title`).toHaveTitle(titled(home.title));
+          if (home.heading) {
+            await expect(page.getByRole('heading', { level: 1, name: banglaCopy(...home.heading), exact: true }),
+              `${home.path} has its Bangla heading`).toBeVisible();
+          }
+          await expect(page.getByRole('button', { name: banglaCopy('header', 'signOut'), exact: true })).toBeVisible();
           hydration.expectNone();
         } finally {
           await context.close();
@@ -164,6 +185,62 @@ test.describe('E2E-65-03 the language switch', () => {
         await pressSwitch(page, context, 'en', 'bn');
         await expect(page.getByRole('heading', { level: 1, name: banglaCopy('staffOrders', 'title'), exact: true }))
           .toBeVisible();
+        hydration.expectNone();
+      } finally {
+        await context.close();
+      }
+    });
+
+  for (const key of ['Enter', 'Space'] as const) {
+    test(`E2E-65-03 ${key} on the focused switch changes the language and leaves the focus on it`, t5('@a11y'),
+      async ({ browser }) => {
+        const { context, page, hydration } = await firstVisit(browser);
+        try {
+          await page.goto('/track');
+          await languageSwitch(page, 'bn').focus();
+          await page.keyboard.press(key);
+          await expect.poll(() => readHtmlLang(page), `lang after ${key}`).toBe('en');
+          await expectLanguageCookie(context, 'en');
+          await expect(languageSwitch(page, 'en'), 'focus stays on the switch').toBeFocused();
+          await page.keyboard.press(key);
+          await expect.poll(() => readHtmlLang(page), `lang after ${key} again`).toBe('bn');
+          await expectLanguageCookie(context, 'bn');
+          hydration.expectNone();
+        } finally {
+          await context.close();
+        }
+      });
+  }
+
+  test('E2E-65-03 the choice survives signing in, a second tab and signing out', t5('@a11y'),
+    async ({ browser, actors }) => {
+      const customer = await actors('customer');
+      const { context, page, hydration } = await firstVisit(browser);
+      try {
+        await page.goto('/sign-in');
+        await pressSwitch(page, context, 'bn', 'en');
+        await page.getByLabel(catalogCopy('en', 'signIn', 'identifier'), { exact: true }).fill(customer.user.username);
+        await page.getByLabel(catalogCopy('en', 'signIn', 'password'), { exact: true }).fill(customer.user.password);
+        await page.getByRole('button', { name: catalogCopy('en', 'signIn', 'submit'), exact: true }).click();
+        await page.waitForURL((url) => url.pathname !== '/sign-in');
+        expect(await readHtmlLang(page), 'English survives signing in').toBe('en');
+        const signOut = page.getByRole('button', { name: catalogCopy('en', 'header', 'signOut'), exact: true });
+        await expect(signOut, 'signed in, in English').toBeVisible();
+
+        const second = await context.newPage();
+        await second.goto('/');
+        expect(await readHtmlLang(second), 'a second tab opens in English').toBe('en');
+
+        await signOut.click();
+        await expect(signOut).toHaveCount(0);
+        expect(await readHtmlLang(page), 'English survives signing out').toBe('en');
+        await second.reload();
+        expect(await readHtmlLang(second), 'the second tab is still English after the sign-out').toBe('en');
+
+        await pressSwitch(page, context, 'en', 'bn');
+        await second.reload();
+        expect(await readHtmlLang(second), 'a switch in one tab reaches the other on its next load').toBe('bn');
+        await second.close();
         hydration.expectNone();
       } finally {
         await context.close();

@@ -412,10 +412,17 @@ describe('startTestApi', () => {
     databaseAnswers('t');
     fakeApiProcess(false);
 
-    await expect(startTestApi()).rejects.toThrow('MEDI_WISH_TEST_API_LOCALE');
-    expect(connect).not.toHaveBeenCalled();
-    expect(psql).not.toHaveBeenCalled();
-    expect(spawn).not.toHaveBeenCalled();
+    // A start that wrongly succeeds is stopped, so its run-owned state (the schema and capture variables) cannot leak
+    // into the cases that follow and fail them instead of this one.
+    let started: (() => Promise<void>) | undefined;
+    try {
+      await expect(startTestApi().then((stop) => { started = stop; })).rejects.toThrow('MEDI_WISH_TEST_API_LOCALE');
+      expect(connect).not.toHaveBeenCalled();
+      expect(psql).not.toHaveBeenCalled();
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      await started?.();
+    }
   });
 
   it('gives the API the capture notification provider in a run-owned directory created before the spawn', async () => {

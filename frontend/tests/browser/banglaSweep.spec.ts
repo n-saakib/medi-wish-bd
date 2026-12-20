@@ -24,7 +24,8 @@ import { word } from './searchSupport';
  * no hydration error; digits follow plan section 2.1 (Latin only in Tracking Numbers, passwords, mobiles and format
  * examples); and every button, link and field has a non-empty accessible name that is not an English catalog value.
  * Problems are collected per route file and asserted once, so one run reports every leak. Seeded synthetic values (names,
- * usernames, Tracking Numbers) and the brand are allowed. Text from the page is never logged beyond 60 characters.
+ * usernames, Tracking Numbers), data values left by other specs (usernames, Latin Product names with their digits) and the
+ * brand are allowed. Text from the page is never logged beyond 60 characters.
  */
 const tags = { tag: ['@t65', '@t65-T5', '@a11y', '@regression'] };
 
@@ -112,6 +113,12 @@ for (const [key, value] of english) {
   leakable.set(plain, key);
 }
 const keyLike = /^[a-z][A-Za-z]+(\.[A-Za-z0-9]+)+$/;
+/**
+ * A raw message key starts with a catalog namespace (`cart.title`); a username such as `journey.9f3a1c` or `rider.07`, left
+ * by this or another spec on the list pages the sweep visits, has the same shape but is a data value.
+ */
+const namespaces = new Set([...english.keys()].map((key) => key.split('.')[0]));
+const rawKey = (text: string): boolean => keyLike.test(text) && namespaces.has(text.split('.')[0]);
 const rawMarkers = /MISSING_MESSAGE|\bNaN\b|\bundefined\b|\[object Object\]/;
 
 // ------------------------------------------------------------------ the page side
@@ -232,7 +239,7 @@ for (const actor of actorsInTable) {
           for (const { kind, text } of unique) {
             if (w.literals.includes(text)) continue;
             const where = `${label} ${kind} "${excerpt(text)}"`;
-            if (keyLike.test(text)) problems.push(`${where} looks like a raw message key`);
+            if (rawKey(text)) problems.push(`${where} looks like a raw message key`);
             if (rawMarkers.test(text)) problems.push(`${where} shows a placeholder value`);
             const leak = leaked(text);
             if (leak) problems.push(`${where} ${leak}`);
