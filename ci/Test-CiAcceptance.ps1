@@ -139,6 +139,7 @@ $script:SavedEnv = @{}
 $script:BrowserBefore = $null    # mw_browser_ roles seen just before the api-smoke or browser job started (null when neither is running)
 $script:HoldProcess = $null   # the idle mw_e2e_hold_ session; only the final cleanup stops it
 $script:RunStartBrowserRoles = $null   # mw_browser_ roles that existed when the run started (E2E-55-52)
+$script:RunStartE2eRoles = $null   # mw_e2e_ roles (hold roles included) that existed when the run started (E2E-55-52)
 
 # ---------------------------------------------------------------------------------------------------------------
 # Result helpers
@@ -882,6 +883,7 @@ function Ensure-FullEnvironment {
             $script:Summary.versions = [ordered]@{ java = (Get-Tail $java.Output 1); node = $node.Output.Trim(); npm = $npm }
             if ($problems.Count) { Stop-Check ('ENV: ' + ($problems -join '; ')) }
             $script:RunStartBrowserRoles = @(Get-BrowserRoles)
+            $script:RunStartE2eRoles = @(Get-E2eRoles)
             Start-HoldSession
             return $true
         })
@@ -1086,7 +1088,7 @@ function Ensure-BackendJob {
 function Ensure-FrontendJob {
     return (Once 'job-frontend' {
             $clone = Ensure-Clone
-            $results = Invoke-JobCommands 'frontend' $clone.Root @('npm')
+            $results = Invoke-WithEnv @{ TEST_DB_HOST = $DbHost; TEST_DB_PORT = [string]$DbPort } { Invoke-JobCommands 'frontend' $clone.Root @('npm') }
             $ok = (@($results | Where-Object { $_.Result.ExitCode -ne 0 }).Count -eq 0)
             $seconds = ($results | ForEach-Object { [double]$_.Result.Seconds } | Measure-Object -Sum).Sum
             $all = ($results | ForEach-Object { $_.Result.Output }) -join "`n"
@@ -1996,7 +1998,7 @@ Register-Check 'E2E-55-36' T3 Full 'Real backend through the harness command: pr
     $frontend = Join-Path $clone.Root 'frontend'
     if (-not (Test-PortFree $ApiPort)) { Stop-Check "ENV: port $ApiPort is in use (another server or agent); free it first or pass -PortShift" }
     $problems = New-Object System.Collections.Generic.List[string]
-    $line = Format-HarnessLine 'node tools/health-probe.ts --wait 90 && npx vitest run --project integration tests/smoke.integration.test.ts tests/health-probe.integration.test.ts && npm run probe'
+    $line = Format-HarnessLine 'node tools/health-probe.ts --wait 90 && npx vitest run --project integration --reporter=verbose tests/smoke.integration.test.ts tests/health-probe.integration.test.ts && npm run probe'
     $run = Invoke-HarnessLine $line $frontend 'bash' (Get-LimitSec 'api-smoke' 900)
     Assert-Finished $run 'the harness command'
     if ($run.ExitCode -ne 0) { $problems.Add("the harness command exited $($run.ExitCode): $(Get-Tail $run.Output 5)") }
@@ -2103,6 +2105,9 @@ function Ensure-SmokeJob {
             return [pscustomobject]@{ Ok = $ok; Results = $results; Output = $all; Guard = $guard; Report = $report; LeftRoles = $left; Seconds = $seconds }
         })
 }
+# Roles of earlier or concurrent runs (the idle mw_e2e_hold_ role of a cut-off run among them) may exist on the shared
+# cluster, so E2E-55-52 judges only the mw_e2e_ roles that appeared after the run's start snapshot.
+function Get-E2eRoles { return @((Invoke-AdminSql "SELECT rolname FROM pg_roles WHERE starts_with(rolname, 'mw_e2e_')") -split "`r?`n" | Where-Object { $_.Trim() }) }
 function Get-BrowserRoles { return @((Invoke-AdminSql "SELECT rolname FROM pg_roles WHERE starts_with(rolname, 'mw_browser_')") -split "`r?`n" | Where-Object { $_.Trim() }) }
 # The browser suite and the api-smoke harness (testApi.ts) create their own mw_browser_<12 hex> role and schema and drop
 # them in teardown, which a timeout's forced kill skips. testApi.ts does not report its role name, and the harness
@@ -2395,10 +2400,10 @@ function Invoke-FrontendControlledFailure([string]$Name, [string]$RelPath, [stri
     $clone = Ensure-Clone
     $frontend = Join-Path $clone.Root 'frontend'
     $file = Join-Path $frontend ($RelPath -replace '/', '\')
-    try { Write-Text $file $Content; $red = Invoke-Logged "$Name-red" 'npm run verify' $frontend (Get-LimitSec 'frontend' 1800) }
+    try { Write-Text $file $Content; $red = Invoke-WithEnv @{ TEST_DB_HOST = $DbHost; TEST_DB_PORT = [string]$DbPort } { Invoke-Logged "$Name-red" 'npm run verify' $frontend (Get-LimitSec 'frontend' 1800) } }
     finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
     Assert-Finished $red "the failing $Name run"
-    $green = Invoke-Logged "$Name-green" $GreenCommand $frontend (Get-LimitSec 'frontend' 1200)
+    $green = Invoke-WithEnv @{ TEST_DB_HOST = $DbHost; TEST_DB_PORT = [string]$DbPort } { Invoke-Logged "$Name-green" $GreenCommand $frontend (Get-LimitSec 'frontend' 1200) }
     Assert-Finished $green "the repaired $Name run"
     $problems = New-Object System.Collections.Generic.List[string]
     if ($red.ExitCode -eq 0) { $problems.Add("npm run verify passed with $RelPath") }
@@ -2458,12 +2463,16 @@ Register-Check 'E2E-55-51' T5 Full 'Every suite ran and counts are recorded (not
 }
 Register-Check 'E2E-55-52' T5 Full 'Runs leave no roles, schemas, processes or ports behind' 'end goal 5 (throwaway fixtures); recovery' {
     $problems = New-Object System.Collections.Generic.List[string]
+    # Takes the start snapshot when this check runs alone.
+    [void](Ensure-FullEnvironment)
     # The idle mw_e2e_hold_ session and its role stay until the final cleanup, so they are neither stopped nor counted.
     foreach ($p in $script:Background.ToArray()) { if (-not $p.HasExited -and $p -ne $script:HoldProcess) { Stop-Tree $p.Id } }
-    $mine = Invoke-AdminSql "SELECT count(*) FROM pg_roles WHERE starts_with(rolname, 'mw_e2e_') AND NOT starts_with(rolname, 'mw_e2e_hold_')"
-    $schemas = Invoke-AdminSql "SELECT count(*) FROM pg_namespace WHERE starts_with(nspname, 'mw_e2e_') AND NOT starts_with(nspname, 'mw_e2e_hold_')"
-    if ([int]$mine -ne 0) { $problems.Add("$mine mw_e2e_ role(s) remain") }
-    if ([int]$schemas -ne 0) { $problems.Add("$schemas mw_e2e_ schema(s) remain") }
+    # Only mw_e2e_ roles and schemas that appeared after the run's start snapshot count; earlier ones belong to other runs.
+    $before = @($script:RunStartE2eRoles)
+    $mine = @(Get-E2eRoles | Where-Object { -not $_.StartsWith('mw_e2e_hold_') -and $_ -notin $before })
+    $schemas = @((Invoke-AdminSql "SELECT nspname FROM pg_namespace WHERE starts_with(nspname, 'mw_e2e_')") -split "`r?`n" | Where-Object { $_.Trim() -and -not $_.StartsWith('mw_e2e_hold_') -and $_ -notin $before })
+    if ($mine.Count) { $problems.Add("$($mine.Count) mw_e2e_ role(s) created during this run remain: $($mine -join ', ')") }
+    if ($schemas.Count) { $problems.Add("$($schemas.Count) mw_e2e_ schema(s) created during this run remain: $($schemas -join ', ')") }
     # mw_browser_ roles created since the run began and used by no session: a teardown that did not run.
     $left = @(Get-LeftoverBrowserRoles @($script:RunStartBrowserRoles))
     if ($left.Count) { $problems.Add("mw_browser_ role(s) created during this run remain with no session: $($left -join ', ')") }
