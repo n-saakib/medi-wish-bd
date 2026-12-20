@@ -19,3 +19,7 @@ Ticket 35 U-B8: the refund request carries only the Tracking Number; the approva
 Ticket 36 U-B8: every type still has the keys of its channels (`REFUND_COMPLETED` has sms, subject and body); `theRefundCompletedNoticeCarriesThePlainRefundedAmount` pins the text with `1040.00`, `200` -> `200.00`, the 14-digit maximum within 160 characters in GSM-7, the subject with the Tracking Number only, and that a missing amount fails with `IllegalStateException`.
 
 Merge of Ticket 39 into Ticket 36 (2026-12-14): the key-coverage switch lists both `ORDER_REVISED` and `REFUND_COMPLETED` with the SMS-and-email types.
+
+## Ticket 65 (Bangla default)
+
+Ticket 65 U-B5: every event and part renders identically under a `bn-BD` and a `en-US` JVM default (with system-locale fallback on and off) and holds no Bengali text; golden English for the placed-order SMS, email subject and body; the root bundle still holds a template for every event. Regression guards that pass today.

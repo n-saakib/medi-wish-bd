@@ -12,3 +12,5 @@ The one identifier-normalization policy shared by registration (`UserService`), 
 | `normalize(rawIdentifier)` | Applies all three to one sign-in identifier and returns `NormalizedIdentifier(username, mobile, email)`. |
 
 Keeping the seam in `bd.mediwish.user` stops the User feature from depending on the auth package for normalization. Covered by `UserIdentifierNormalizerTest` and `UserServiceTest`.
+
+Ticket 65: `mobile(value)` also maps Bengali digits to Latin ([`BengaliDigits`](BengaliDigits.java.md)) after trimming, so registration, profile changes and the mobile candidate of a sign-in identifier give the same stored value in either script, and `findByMobile` and the uniqueness check see one account. `username(value)` and `email(value)` are never mapped, so a username is not rewritten and a Bengali-digit string is not turned into someone else's mobile. Covered by `UserIdentifierNormalizerTest` and `UserServiceTest`.

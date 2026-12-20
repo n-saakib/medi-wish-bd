@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey } from '../lib/api';
@@ -18,6 +18,7 @@ type Outcome = { created: number; updated: number; derived: number; key: number 
  */
 export function CatalogImport() {
   const t = useTranslations('catalogImport');
+  const format = useFormatter();
   const errors = useTranslations('errors');
   const session = useSession();
   useSessionRedirect('staff');
@@ -143,7 +144,7 @@ export function CatalogImport() {
               <thead><tr><th scope="col">{t('row')}</th><th scope="col">{t('product')}</th><th scope="col">{t('problem')}</th></tr></thead>
               <tbody>{report.problems.map((problem, index) => {
                 const reason = t(`problems.${problem.code}`);
-                return <tr key={index}><td>{problem.row}</td><td>{problem.product ?? t('noProduct')}</td>
+                return <tr key={index}><td>{format.number(problem.row, { useGrouping: false })}</td><td>{problem.product ?? t('noProduct')}</td>
                   <td className="small">{problem.column ? t('problemInColumn', { column: problem.column, reason }) : reason}</td></tr>;
               })}</tbody>
             </table></div>

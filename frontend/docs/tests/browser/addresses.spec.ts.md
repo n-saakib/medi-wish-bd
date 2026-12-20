@@ -45,3 +45,7 @@ E2E-12-73 and E2E-12-76 scope their application-wide alert counts to the union o
 E2E-12-73 clicks the stable dialog submit element natively while Reload is held, then submits the form directly. The submit locator remains available when the accessible name changes to Saving, so these attempts occur before the held read's timeout. Exactly one mutation intent and unchanged durable state remain required before releasing the read.
 
 Ticket 25 (`@cross-12-25`, added 2026-12-06): E2E-12-14 first places an Order for the Customer through the API (`placeAccountOrderThroughApi`), so the all-table fingerprint covers `orders`, `order_lines` and `outbox_events` with rows in them; adding, editing and removing addresses must leave them unchanged (the Order holds an address snapshot). Fails until Ticket 25 exists.
+
+## Ticket 65
+
+E2E-12-05 is inverted for Bengali digits (test-first, 2026-12-20; red until T2): the "Bengali mobile digits" rejection is now ten Bengali digits that show `0171234567` and are refused as short; new Add and Edit cases type eleven Bengali digits, see `01712345678` with no error, and save `01712345678`.

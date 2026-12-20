@@ -1,7 +1,8 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { ApiError, errorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { formatDate } from '../lib/dateTime';
@@ -40,6 +41,7 @@ const chipClass = { REQUESTED: 'chip chip-warn', APPROVED: 'chip chip-info', REJ
  */
 export function RefundPanel<T extends TrackedOrder>({ payment, gateway, onOrder, onGone }: Props<T>) {
   const t = useTranslations('orders.refund');
+  const locale = useLocale() as Locale;
   const errors = useTranslations('errors');
   const currency = useTranslations('storefront')('currency');
   const { refund, canRequestRefund } = payment;
@@ -62,13 +64,13 @@ export function RefundPanel<T extends TrackedOrder>({ payment, gateway, onOrder,
         <div className="row">
           <span ref={chip} tabIndex={-1} className={chipClass[refund.state]}>
             {refund.state === 'REQUESTED' ? t('requested')
-              : refund.state === 'APPROVED' ? t('approved', { amount: formatTaka(refund.amount as string, currency) })
-                : refund.state === 'REFUNDED' ? t('refunded', { amount: formatTaka(refund.amount as string, currency) })
+              : refund.state === 'APPROVED' ? t('approved', { amount: formatTaka(refund.amount as string, currency, locale) })
+                : refund.state === 'REFUNDED' ? t('refunded', { amount: formatTaka(refund.amount as string, currency, locale) })
                   : t('rejected')}</span>
           {refund.earlierRejectionReason !== null
             && <span className="small muted review-reason">{t('earlierRejection', { reason: refund.earlierRejectionReason })}</span>}
         </div>
-        {refund.refundedOn !== null && <p className="small muted mb-0">{t('sentOn', { date: formatDate(refund.refundedOn) })}</p>}
+        {refund.refundedOn !== null && <p className="small muted mb-0">{t('sentOn', { date: formatDate(refund.refundedOn, locale) })}</p>}
         {refund.reason !== null && <p className="mb-0 review-reason">{t('yourReason', { reason: refund.reason })}</p>}
         {refund.decisionReason !== null && <p className="mb-0 review-reason">{t('ourReason', { reason: refund.decisionReason })}</p>}
       </div>}

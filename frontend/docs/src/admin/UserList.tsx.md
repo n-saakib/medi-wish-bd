@@ -11,3 +11,5 @@ Search and exact-role filters apply on submission and remain in component memory
 Staff UI correction (2026-10-08): when the list request is refused with `ACCESS_DENIED`, the page keeps only its heading and the focused denial alert; the search form, table and pager are not rendered. The API stays the authority: there is no client-side role check, and a generic failure still keeps the form so another search can recover.
 
 Paging keeps keyboard focus in the pager through [`usePagerFocus`](../shell/usePagerFocus.ts.md): when the pressed Previous or Next becomes disabled on the first or last page, focus moves to the other pager button. The range text is a polite live region.
+
+**Ticket 65.** The member-since month cell uses `formatMonth(value, locale)` for the active language; English output is unchanged.

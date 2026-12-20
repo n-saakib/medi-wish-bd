@@ -20,3 +20,7 @@ The `/checkout` page body (Ticket 25, plan §7.2), following `agent-docs/ui-desi
 ## Verification
 
 [`CheckoutView.test.tsx`](../../tests/CheckoutView.test.tsx.md) (U-F5–U-F10, Ticket 32 guest email); browser specs `checkout*.spec.ts`.
+
+## Ticket 65
+
+The recipient mobile is a typed numeric field (`digitHandlers`), and the placement request carries `latinDigits(mobile)`; money text uses `formatTaka(…, locale)`.

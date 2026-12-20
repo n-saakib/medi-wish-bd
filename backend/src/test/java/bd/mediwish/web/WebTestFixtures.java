@@ -5,14 +5,24 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Locale;
+
 /** Production web components over synthetic settings, for web unit tests. */
 public final class WebTestFixtures {
     private WebTestFixtures() {}
 
+    /** Ticket 65: English by default, so unit tests that read the English text keep passing under the Bangla product default. */
     static ApiErrors apiErrors() {
+        return apiErrors(Locale.ENGLISH);
+    }
+
+    /** The error text language a request without {@code Accept-Language} gets: {@code bn} or {@code en}. */
+    static ApiErrors apiErrors(Locale defaultLocale) {
         var messages = new ResourceBundleMessageSource();
         messages.setBasename("messages");
-        return new ApiErrors(messages, JsonMapper.builder().build());
+        messages.setDefaultEncoding("UTF-8");
+        messages.setFallbackToSystemLocale(false);
+        return new ApiErrors(messages, JsonMapper.builder().build(), new I18nProperties(defaultLocale.getLanguage()));
     }
 
     public static org.springframework.test.web.servlet.MockMvc catalogMvc(Object... controllers) {

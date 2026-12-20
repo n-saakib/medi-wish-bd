@@ -14,6 +14,8 @@ The **Account recovery** card on the Admin User detail page (plan §4.8), mounte
 - History is `No recovery checks yet.` or a **Previous checks** disclosure with a timeline: outcome text, time, the actor (or `Deleted account`) and method, and `Code used {time}` when completed.
 - **Start recovery check** mounts a fresh [`AccountRecoveryDialog`](AccountRecoveryDialog.tsx.md). Cancel closes without a reload (also after a definite refusal such as `RECOVERY_REFUSED` or `ACCESS_DENIED`; the dialog's message explains it and a page reload refreshes the card); a recorded check reloads in place: the loaded card and its button stay until the new overview arrives, and focus returns to the button. If the new overview is no longer `ELIGIBLE` (for example the role changed meanwhile), the button goes and focus moves to the card heading.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/AccountRecoveryCard.test.tsx`](../../tests/AccountRecoveryCard.test.tsx.md), [`tests/AccountRecoveryDialog.test.tsx`](../../tests/AccountRecoveryDialog.test.tsx.md) and the Ticket 07 browser suites.

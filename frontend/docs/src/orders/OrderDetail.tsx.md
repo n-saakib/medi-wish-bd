@@ -15,6 +15,8 @@ Source: [`src/orders/OrderDetail.tsx`](../../../src/orders/OrderDetail.tsx)
 
 `OrderSnapshot` shows a **Paid (cash on delivery)** row under Total when `payment.paid` is not null and takes a `refund` slot after the products card. `OrderView` fills it with [`RefundPanel`](RefundPanel.tsx.md), whose gateway calls `requestRefund` and rereads with `loadOrderDetail`; a success replaces the page's Order, and a `404` while rereading becomes the not found view. The data type is imported as `OrderDetailData` because the component carries the name `OrderDetail`.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/OrderDetail.test.tsx`](../../tests/OrderDetail.test.tsx.md) (U-F3); browser specs `accountOrders*.spec.ts` ([ticket-33-e2e.md](../../ticket-33-e2e.md)).

@@ -15,3 +15,7 @@ U-F2: `dhakaInputValue` shows instants on the Dhaka wall clock floored to the mi
 ## Ticket 36
 
 U-F2: `dhakaDateValue` shows instants and `Date`s as the Dhaka calendar date, including the 18:00 UTC roll-over, year end and leap day. These rows run with `process.env.TZ` set to `America/Los_Angeles` (restored afterwards, and checked by a local-date row) so a local-getter bug fails on a Bangladesh-zone machine too (plan U-F1).
+
+## Ticket 65
+
+U-F6 (test-first, 2026-12-20; red until T2): `formatDateTime`, `formatDate` and the new `formatMonth` take a locale. Under `TZ=Pacific/Kiritimati` the `bn` output is the exact Bengali-digit text (`day month year, hour:minute dayPeriod`, no ` এ `, no double space, no ASCII digit); `en` is byte-identical with the locale passed or omitted; the ISO helpers stay ASCII.

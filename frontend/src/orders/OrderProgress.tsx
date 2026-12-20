@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { progressSteps, type OrderStatus } from '../lib/orders';
 
 const stepKeys = ['placed', 'confirmed', 'ready', 'onTheWay', 'delivered'] as const;
@@ -11,6 +11,7 @@ const stepKeys = ['placed', 'confirmed', 'ready', 'onTheWay', 'delivered'] as co
  */
 export function OrderProgress({ status }: { status: OrderStatus }) {
   const t = useTranslations('orders.progress');
+  const format = useFormatter();
   const states = progressSteps(status);
   if (!states) return null;
   return <section className="card card-pad" aria-label={t('label')}>
@@ -20,7 +21,7 @@ export function OrderProgress({ status }: { status: OrderStatus }) {
         const state = states[index];
         return <li key={key} className={state === 'todo' ? 'progress-step' : `progress-step is-${state}`}
           aria-current={state === 'current' ? 'step' : undefined}>
-          <span className="dot" aria-hidden="true">{state === 'done' ? '✓' : index + 1}</span>
+          <span className="dot" aria-hidden="true">{state === 'done' ? '✓' : format.number(index + 1, { useGrouping: false })}</span>
           <span className="lbl">{t(key)}</span>
           {state !== 'todo' && <span className="sr-only">{t(state)}</span>}
         </li>;

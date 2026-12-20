@@ -25,3 +25,7 @@ The section now also records that the money was handed back (plan 8.2, A2, A5, A
 - A completed entry shows the chip "Refunded" (success), the approval line and, under it, "Refunded ৳X on {date} by {recorder} · Ref: {reference}" (wrapped anywhere through `.review-reason`, so a 100-unit reference without spaces does not widen the card) and the note; an earlier completed entry's one-line summary shows the amount sent. The review dialog's "Includes ৳X excess cash" hint uses the unreturned excess (`excess - refunded`, floored at zero).
 
 Verified by [`tests/RefundSection.test.tsx`](../../tests/RefundSection.test.tsx.md) (Ticket 36 U-F4).
+
+## Ticket 65
+
+The Approve amount of the review dialog and the Amount of the record dialog are typed numeric fields (`digitHandlers`); the refund rules read `latinDigits(amount)`. Amounts and dates pass the active locale.

@@ -33,3 +33,7 @@ U-50-F3: **Reports** to `/staff/reports` follows **Guest orders** for Admin and 
 ## Ticket 48
 
 U-F5 and U-50-F3 updated test-first (2026-12-19): for Admin and Moderator the first `Staff pages` link is **Dashboard** to `/staff/dashboard`, then **Orders**, **Guest orders** and **Reports** (index 3); Users and roles stays Admin-only.
+
+## Ticket 65
+
+The sign-out button is selected as `header button[aria-label="Sign out"]`, because the header now also holds the language switch button (a plain `header button` would match the switch first).

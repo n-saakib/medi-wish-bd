@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { loadProfile, type ProfileDetail } from '../lib/adminProfiles';
@@ -13,6 +14,7 @@ type Failure = 'accessDenied' | 'notFound' | 'genericError';
 /** Read-only Admin view; the role detail controls when these independently authorized cards mount. */
 export function UserProfileCards({ userId }: { userId: string }) {
   const t = useTranslations('adminProfiles');
+  const locale = useLocale() as Locale;
   const users = useTranslations('adminUsers');
   const session = useSession();
   useSessionRedirect('staff');
@@ -49,7 +51,7 @@ export function UserProfileCards({ userId }: { userId: string }) {
         <dt>{t('fullName')}</dt><dd>{data.fullName ?? t('notProvided')}</dd>
         <dt>{t('mobile')}</dt><dd>{data.mobile}</dd>
         <dt>{t('email')}</dt><dd>{data.email ?? t('notProvided')}</dd>
-        <dt>{t('dateOfBirth')}</dt><dd>{data.dateOfBirth ? formatDate(data.dateOfBirth) : t('notProvided')}</dd>
+        <dt>{t('dateOfBirth')}</dt><dd>{data.dateOfBirth ? formatDate(data.dateOfBirth, locale) : t('notProvided')}</dd>
         <dt>{t('account')}</dt><dd><span className={`chip ${data.accountState === 'ACTIVE' ? 'chip-success' : 'chip-warn'}`}>{t(`accountStates.${data.accountState}`)}</span></dd>
       </dl></div>
     </section>

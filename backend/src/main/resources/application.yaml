@@ -3,6 +3,9 @@ spring:
     name: medi-wish
   main:
     banner-mode: off
+  messages:
+    # Ticket 65: the server's own language never picks the bundle (an English request must not resolve messages_bn).
+    fallback-to-system-locale: false
   servlet:
     multipart:
       max-file-size: 3MB
@@ -75,6 +78,9 @@ server:
   max-http-request-header-size: 16KB
 
 app:
+  i18n:
+    # Ticket 65: the language of API error messages without a usable Accept-Language; exactly bn or en.
+    default-locale: ${APP_I18N_DEFAULT_LOCALE:bn}
   # Ticket 54: required deployment identity, exactly production or testing; it claims the database schema on first
   # start and keys the storage namespace prefix (testing: test-; production: not test-). No default.
   environment: ${APP_ENVIRONMENT:}
@@ -167,6 +173,9 @@ logging:
     com.zaxxer.hikari: OFF
     org.hibernate: ERROR
     liquibase: ERROR
+    # Ticket 65: Tomcat's one INFO line for a rejected request header quotes the header line, so a hostile
+    # Accept-Language (or any header) value would reach the logs; the rejection itself is still answered 400.
+    org.apache.coyote.http11.Http11Processor: WARN
 
 # These libraries are enabled only in the compatibility startup test profile.
 springdoc:

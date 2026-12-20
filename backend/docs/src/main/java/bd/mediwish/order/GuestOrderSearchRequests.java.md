@@ -9,3 +9,5 @@ Ticket 44 input parsing for the search body `{mobile?, trackingNumber?, page?}` 
 - Tracking Number: `TrackingNumbers.normalize` (trim, upper-case, ASCII only, format); exact match only.
 
 Nothing typed is echoed in an error. Covered by `GuestOrderSearchRequestsTest`.
+
+Ticket 65: `mobile(typed)` maps Bengali digits to Latin before its own non-ASCII refusal, so `০১৭১১০০০০০০` searches as `01711000000`; every other non-ASCII character, and a Bengali number of the wrong length, is still `400`. `TrackingNumbers.normalize` does the same for the Tracking Number filter.

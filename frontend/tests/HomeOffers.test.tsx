@@ -15,6 +15,8 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({ connection: async () => {} }));
 vi.mock('../src/lib/storefront', () => ({ createStorefrontClient: () => offers }));
 vi.mock('next-intl/server', () => ({
+  getLocale: async () => 'en',
+  getFormatter: async () => ({ number: (value: number) => String(value) }),
   getTranslations: async (namespace: keyof typeof messages) =>
     (key: string) => (messages[namespace] as Record<string, string>)[key] ?? key,
 }));

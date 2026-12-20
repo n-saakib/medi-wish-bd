@@ -13,3 +13,5 @@ The staff Import page (Ticket 21, plan T3; design `agent-docs/ui-design/staff-ca
 - **Late answers.** A `generation` counter ignores any answer for a removed or replaced file; Remove returns focus to the file button. Every refusal and result alert is re-mounted, so focus moves to each new message.
 
 Not built (accepted deviations D3, D8, D11): the Export card, Recent imports, and importing only the valid rows ("max 3 MB" replaces the design's 5 MB).
+
+**Ticket 65.** Numbers shown here go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.

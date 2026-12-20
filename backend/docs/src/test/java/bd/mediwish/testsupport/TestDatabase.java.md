@@ -60,3 +60,7 @@ Both JDBC URLs use `currentSchema=<run schema>,public`, so the `pg_trgm` functio
 ## Ticket 49 Most Sold worker off
 
 `applicationProperties()` also sets `app.most-sold.worker-enabled=false`, so the nightly poll never runs in tests; ITs call `MostSoldJob.runIfDue(asOf)` with explicit instants through `MostSoldTestApi`, and the few cases that need the poll restart the application with the worker on.
+
+## Ticket 65 English API text pin
+
+`applicationProperties()` also sets `app.i18n.default-locale=en`, so the ~81 integration classes that read the English `message` keep passing under the packaged Bangla default. `ApiLocaleIT`, `AcceptLanguageHeaderIT` and `NotificationLanguageIT` restart the application with `bn` explicitly.

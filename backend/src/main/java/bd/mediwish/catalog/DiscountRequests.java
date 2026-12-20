@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.user.BengaliDigits;
 import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -72,7 +73,8 @@ final class DiscountRequests {
     }
 
     private static BigDecimal value(JsonNode body, DiscountKind kind) {
-        String raw = CatalogRequests.string(body, "value", true);
+        // Ticket 65: Bengali digits typed in the value become Latin before either kind's own check.
+        String raw = BengaliDigits.toLatin(CatalogRequests.string(body, "value", true));
         if (kind == DiscountKind.FLAT)
             return Money.parse(raw).value();
         if (!raw.matches("[1-9][0-9]?"))

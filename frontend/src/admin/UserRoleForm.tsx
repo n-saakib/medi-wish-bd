@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { isUserId, loadUserRoles, saveRole, userRoles, type UserRole, type UserRoles } from '../lib/adminUsers';
 import { errorMessageKey } from '../lib/api';
-import { formatDateTime } from '../lib/dateTime';
+import { formatDateTime, formatMonth } from '../lib/dateTime';
 import { Alert } from '../shell/Alert';
 
 type Failure = 'staleUpdate' | 'roleChangeRefused' | 'accessDenied' | 'notFound' | 'genericError';
@@ -26,6 +27,7 @@ function failureKey(reason: unknown): Failure {
 /** Loads a UUID detail and replaces one role. Failed saves retain the intent and version for a safe retry. */
 export function UserRoleForm({ userId, children }: { userId: string; children?: ReactNode }) {
   const t = useTranslations('adminUsers');
+  const locale = useLocale() as Locale;
   const roles = useTranslations('staffHome.roleNames');
   const session = useSession();
   useSessionRedirect('staff');
@@ -95,7 +97,7 @@ export function UserRoleForm({ userId, children }: { userId: string; children?: 
         : !data ? <p role="status" className="muted">{t('checkingRole')}</p>
         : <>
           <div><h1 ref={heading} tabIndex={-1}>{data.username}</h1><p className="muted">{t('joinedDate', {
-            date: new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(data.createdAt)),
+            date: formatMonth(data.createdAt, locale),
           })}</p>{data.superAdmin && <span className="chip chip-brand">{t('superAdmin')}</span>}</div>
           {failure && <Alert tone="danger" focusOnShow>{t(failure)}{failure === 'staleUpdate' && <>
             {' '}<button type="button" className="btn btn-secondary" onClick={reload}>{t('reload')}</button>
@@ -128,7 +130,7 @@ export function UserRoleForm({ userId, children }: { userId: string; children?: 
             {data.roleChanges.length === 0 ? <p className="muted">{t('emptyHistory')}</p>
               : <ul className="role-history" aria-label={t('history')}>{data.roleChanges.map((change, index) => <li key={index}>
                 {t('change', { oldRole: roles(change.oldRole), newRole: roles(change.newRole),
-                  actor: change.actorUsername ?? t('deletedActor'), date: formatDateTime(change.occurredAt) })}
+                  actor: change.actorUsername ?? t('deletedActor'), date: formatDateTime(change.occurredAt, locale) })}
               </li>)}</ul>}
           </section>
         </>}

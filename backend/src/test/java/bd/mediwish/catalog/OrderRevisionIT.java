@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.concurrent.Callable;
 
@@ -68,7 +69,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OrderRevisionIT {
     private static final String REVISED = "ORDER_REVISED";
-    private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages");
+    private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages", Locale.ROOT);
 
     private DiscountTestApi api;
     private CheckoutApi checkout;

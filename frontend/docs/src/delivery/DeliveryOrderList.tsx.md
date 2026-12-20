@@ -14,6 +14,8 @@ Source: [`src/delivery/DeliveryOrderList.tsx`](../../../src/delivery/DeliveryOrd
 
 Review round 2: "no longer assigned" after a lost answer also requires that the reload was of Ready page one, since an emptied later page proves nothing. When the Ready reload after a pickup fails, a known outcome (picked up, no longer assigned, changed) is still told beside the list failure; only a lost answer shows the failure alone.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/DeliveryOrderList.test.tsx`](../../tests/DeliveryOrderList.test.tsx.md) (Ticket 40 U-F5); browser specs `dispatch*.spec.ts` ([ticket-40-e2e.md](../../ticket-40-e2e.md)).

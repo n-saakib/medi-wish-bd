@@ -1,7 +1,8 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatDateTime } from '../lib/dateTime';
@@ -166,6 +167,7 @@ export function DeliveryPersonCard({ order, username, locked, onStart, onOutcome
   locked: boolean;
 }) {
   const t = useTranslations('dispatch');
+  const locale = useLocale() as Locale;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const returnFocus = useCallback(() => button.current?.focus(), []);
@@ -184,7 +186,7 @@ export function DeliveryPersonCard({ order, username, locked, onStart, onOutcome
         ? <p className="mb-0 strong">{order.deliveryPerson.username}</p>
         : <p className="mb-0 muted">{t('notAssigned')}</p>}
       {lastFailure?.note != null && <p className="mb-0 muted review-reason">{copy('lastAttempt', {
-        time: formatDateTime(lastFailure.at), note: lastFailure.note })}</p>}
+        time: formatDateTime(lastFailure.at, locale), note: lastFailure.note })}</p>}
       {(ready || order.status === 'FAILED_DELIVERY') && ineligible && <Alert tone="warn">{t('ineligible')}</Alert>}
       {order.status === 'OUT_FOR_DELIVERY' && ineligible && <Alert tone="warn">{copy('ineligibleOut')}</Alert>}
       {ready && !locked && <div>

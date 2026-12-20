@@ -1,11 +1,13 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
 import { dhakaDateValue, formatDate, formatDateTime } from '../lib/dateTime';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import { isCalendarDate } from '../lib/discounts';
 import {
@@ -113,7 +115,8 @@ export function RefundSection({ order, username, locked, primary, onStart, onOut
   const t = useTranslations('staffOrders.refund');
   const currency = useTranslations('storefront')('currency');
   const staff = useTranslations('staffOrders');
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const locale = useLocale() as Locale;
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
   const { payment } = order;
   const headingId = useId();
   const [open, setOpen] = useState<'review' | 'record' | null>(null);
@@ -138,7 +141,7 @@ export function RefundSection({ order, username, locked, primary, onStart, onOut
         <span className={chipClass[latest.state]}>{t(`state.${latest.state}`)}</span>
         <strong>{t(`source.${latest.source}`)}</strong>
       </div>
-      <p className="mb-0">{t('requested', { amount: taka(latest.requestedAmount), time: formatDateTime(latest.requestedAt) })}</p>
+      <p className="mb-0">{t('requested', { amount: taka(latest.requestedAmount), time: formatDateTime(latest.requestedAt, locale) })}</p>
       {latest.customerReason !== null && <p className="mb-0 review-reason">{latest.customerReason}</p>}
       <Decision entry={latest} taka={taka} actor={actor} />
     </div>}
@@ -147,7 +150,7 @@ export function RefundSection({ order, username, locked, primary, onStart, onOut
       <ul className="small mt-16 stack-s">
         {earlier.map((entry) => <li key={entry.id}>
           {t('earlierItem', { state: t(`state.${entry.state}`), source: t(`sourceShort.${entry.source}`),
-            amount: taka(entry.refund?.amount ?? entry.approvedAmount ?? entry.requestedAmount), time: formatDateTime(entry.requestedAt) })}
+            amount: taka(entry.refund?.amount ?? entry.approvedAmount ?? entry.requestedAmount), time: formatDateTime(entry.requestedAt, locale) })}
           {entry.customerReason !== null && <p className="review-reason mb-0">{entry.customerReason}</p>}
           <Decision entry={entry} taka={taka} actor={actor} />
         </li>)}
@@ -175,8 +178,9 @@ export function RefundSection({ order, username, locked, primary, onStart, onOut
  */
 function Decision({ entry, taka, actor }: { entry: RefundEntry; taka: (amount: string) => string; actor: (name: string | null) => string }) {
   const t = useTranslations('staffOrders.refund');
+  const locale = useLocale() as Locale;
   if (entry.state === 'PENDING_REVIEW' || entry.decidedAt === null) return null;
-  const time = formatDateTime(entry.decidedAt);
+  const time = formatDateTime(entry.decidedAt, locale);
   const { refund } = entry;
   const line = entry.state === 'APPROVED' || entry.state === 'COMPLETED'
     ? t('approvedLine', { amount: taka(entry.approvedAmount as string), actor: actor(entry.decidedBy), time })
@@ -186,7 +190,7 @@ function Decision({ entry, taka, actor }: { entry: RefundEntry; taka: (amount: s
     <p className="mb-0">{line}</p>
     {entry.decisionReason !== null && <p className="mb-0 review-reason">{entry.decisionReason}</p>}
     {refund && <>
-      <p className="mb-0 review-reason">{t('evidence', { amount: taka(refund.amount), date: formatDate(refund.refundedOn),
+      <p className="mb-0 review-reason">{t('evidence', { amount: taka(refund.amount), date: formatDate(refund.refundedOn, locale),
         actor: actor(refund.recordedBy), reference: refund.reference })}</p>
       {refund.note !== null && <p className="mb-0 review-reason">{refund.note}</p>}
     </>}
@@ -209,6 +213,7 @@ function ReviewDialog({ order, pending, username, returnFocus, onStart, onClose 
   const reasonCopy = useTranslations('collection.reasonInvalid');
   const errors = useTranslations('errors');
   const currency = useTranslations('storefront')('currency');
+  const locale = useLocale() as Locale;
   const { authenticatedFetch } = useSession();
   const id = useId();
   const element = useRef<HTMLDialogElement>(null);
@@ -216,7 +221,7 @@ function ReviewDialog({ order, pending, username, returnFocus, onStart, onClose 
   const amountInput = useRef<HTMLInputElement>(null);
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const { payment } = order;
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
   const collected = moneyMinor(payment.collected);
   const refunded = moneyMinor(payment.refunded);
   const cap = minorMoney(collected > refunded ? collected - refunded : 0n);
@@ -248,10 +253,12 @@ function ReviewDialog({ order, pending, username, returnFocus, onStart, onClose 
     if (!flight.current) onClose();
   }
 
-  const amountProblem = refundAmountProblem(amount, floor, cap);
+  // The amount is a typed numeric field: Bengali digits stand for the Latin digits they show.
+  const latinAmount = latinDigits(amount);
+  const amountProblem = refundAmountProblem(latinAmount, floor, cap);
   const typed = amount !== '' && amountProblem !== null;
   const approvable = choice === 'APPROVE' && amountProblem === null;
-  const exact = collectionAmountMinor(amount);
+  const exact = collectionAmountMinor(latinAmount);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -316,7 +323,7 @@ function ReviewDialog({ order, pending, username, returnFocus, onStart, onClose 
         <input ref={amountInput} id={`${id}-amount`} className="input" type="text" inputMode="decimal" autoComplete="off"
           value={amount} disabled={busy} aria-invalid={typed ? true : undefined}
           aria-describedby={join(...amountHints, typed && `${id}-amount-error`)}
-          onChange={(event) => { setAmount(event.target.value); setProblems({}); }} />
+          {...digitHandlers((next) => { setAmount(next); setProblems({}); })} />
         <p id={`${id}-upto`} className="hint mb-0">{t('upTo', { amount: taka(cap) })}</p>
         {hasFloor ? <p id={`${id}-floor`} className="hint mb-0">{t('atLeast', { amount: taka(floor) })}</p>
           : pending.source === 'CUSTOMER' && unreturned > 0n
@@ -361,13 +368,14 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
   const errors = useTranslations('errors');
   const staff = useTranslations('staffOrders');
   const currency = useTranslations('storefront')('currency');
+  const locale = useLocale() as Locale;
   const { authenticatedFetch } = useSession();
   const id = useId();
   const element = useRef<HTMLDialogElement>(null);
   const flight = useRef(false);
   const amountInput = useRef<HTMLInputElement>(null);
   const { payment } = order;
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
   const total = approved.approvedAmount as string;
   const floor = payment.minApproval ?? '0.01';
   const [today] = useState(() => dhakaDateValue(new Date()));
@@ -397,8 +405,10 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
     if (!flight.current) onClose();
   }
 
-  const amountProblem = refundRecordProblem(amount, floor, total, note);
-  const exact = collectionAmountMinor(amount);
+  // The amount is a typed numeric field: Bengali digits stand for the Latin digits they show.
+  const latinAmount = latinDigits(amount);
+  const amountProblem = refundRecordProblem(latinAmount, floor, total, note);
+  const exact = collectionAmountMinor(latinAmount);
   const amountTyped = amount !== '' && amountProblem !== null && amountProblem !== 'noteRequired';
   const below = amountProblem === null || amountProblem === 'noteRequired' ? (exact as bigint) < moneyMinor(total) : false;
   const floorMinor = moneyMinor(floor);
@@ -455,13 +465,13 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
       onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
       <h2 id={`${id}-title`}>{t('record.dialogTitle')}</h2>
       <p id={`${id}-body`} className="mb-0">{t('record.summary', { amount: taka(total),
-        actor: approved.decidedBy ?? staff('formerStaff'), time: formatDateTime(approved.decidedAt as string) })}</p>
+        actor: approved.decidedBy ?? staff('formerStaff'), time: formatDateTime(approved.decidedAt as string, locale) })}</p>
       <div className="field">
         <label htmlFor={`${id}-amount`}>{t('amountLabel')}</label>
         <input ref={amountInput} id={`${id}-amount`} className="input" type="text" inputMode="decimal" autoComplete="off"
           value={amount} disabled={busy} aria-invalid={amountTyped ? true : undefined}
           aria-describedby={join(upTo, amountHint && `${id}-floor`, below && `${id}-rest`, amountTyped && `${id}-amount-error`)}
-          onChange={(event) => { setAmount(event.target.value); setFailure(null); }} />
+          {...digitHandlers((next) => { setAmount(next); setFailure(null); })} />
         <p id={upTo} className="hint mb-0">{t('upTo', { amount: taka(total) })}</p>
         {amountHint && <p id={`${id}-floor`} className="hint mb-0">
           {amountHint === 'atLeast' ? t('atLeast', { amount: taka(floor) }) : t('record.recordFull', { amount: taka(total) })}</p>}
@@ -475,9 +485,9 @@ function RecordDialog({ order, approved, username, returnFocus, onStart, onClose
           aria-invalid={dateValid ? undefined : true} aria-describedby={dateValid ? undefined : `${id}-date-error`}
           onChange={(event) => { setDate(event.target.value); setFailure(null); }} />
         {!dateValid && <p id={`${id}-date-error`} role="alert" className="field-error mb-0">
-          {earliest === latest ? t('record.dateOnly', { date: formatDate(latest) })
-            : earliest === undefined ? t('record.dateUpTo', { date: formatDate(latest) })
-              : t('record.dateInvalid', { from: formatDate(earliest), to: formatDate(latest) })}</p>}
+          {earliest === latest ? t('record.dateOnly', { date: formatDate(latest, locale) })
+            : earliest === undefined ? t('record.dateUpTo', { date: formatDate(latest, locale) })
+              : t('record.dateInvalid', { from: formatDate(earliest, locale), to: formatDate(latest, locale) })}</p>}
       </div>
       <div className="field">
         <label htmlFor={`${id}-reference`}>{t('record.referenceLabel')}</label>

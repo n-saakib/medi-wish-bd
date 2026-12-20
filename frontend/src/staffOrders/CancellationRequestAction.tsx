@@ -1,7 +1,8 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { isUnknownOutcome } from '../lib/checkout';
@@ -102,6 +103,7 @@ export function CancellationRequestCard({ order, request, username, locked, onSt
   locked: boolean;
 }) {
   const t = useTranslations('staffOrders');
+  const locale = useLocale() as Locale;
   const c = useTranslations('staffOrders.cancellationRequest');
   const { authenticatedFetch } = useSession();
   const id = useId();
@@ -109,7 +111,7 @@ export function CancellationRequestCard({ order, request, username, locked, onSt
   const button = useRef<HTMLButtonElement>(null);
   const returnFocus = useCallback(() => button.current?.focus(), []);
   const open = request.outcome === null;
-  const by = (at: string, actor: string | null) => `${formatDateTime(at)} · ${actor ?? t('formerStaff')}`;
+  const by = (at: string, actor: string | null) => `${formatDateTime(at, locale)} · ${actor ?? t('formerStaff')}`;
 
   const send: Send = async (_reason, note) => {
     onStart();

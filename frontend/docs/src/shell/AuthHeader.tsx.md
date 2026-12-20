@@ -19,3 +19,7 @@ At 480 px and below the button padding shrinks and the `Back to home` text is vi
 ## Verification
 
 Checked by `npm run typecheck` and `npm run build` on 2026-09-26. There is no dedicated unit test; browser verification is recorded in the Ticket 03.01 evidence.
+
+## Ticket 65
+
+The [`LanguageSwitch`](LanguageSwitch.tsx.md) and the back link share one `.row` group at the right of the header; at 360 px the back link is icon-only and the switch keeps its text. `agent-docs/ui-design/` has no language switch, so this is a recorded design deviation.

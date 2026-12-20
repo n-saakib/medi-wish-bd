@@ -9,3 +9,5 @@ Shared assertions. `assertError(response, status, code)` requires exactly `code`
 ## Verification
 
 Used by the auth, health and compatibility integration tests.
+
+Ticket 65: `assertError` reads the expected message with `ResourceBundle.getBundle("messages", Locale.ROOT)`, the English root bundle, and does not depend on the JVM's default language. It is used by suites that run under the English test pin.

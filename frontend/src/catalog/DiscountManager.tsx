@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { errorMessageKey, type ErrorMessageKey } from '../lib/api';
@@ -15,6 +16,8 @@ import { DiscountDialog } from './DiscountDialog';
 
 export function DiscountManager() {
   const t = useTranslations('discounts');
+  const locale = useLocale() as Locale;
+  const format = useFormatter();
   const errors = useTranslations('errors');
   const session = useSession();
   useSessionRedirect('staff');
@@ -117,7 +120,7 @@ export function DiscountManager() {
     {admin && <div className="pill-tabs" aria-label={t('title')}>
       {(['ACTIVE', 'SCHEDULED', 'ENDED'] as const).map((tab) => <button key={tab} data-status={tab} ref={status === tab ? activeTab : undefined}
         aria-pressed={status === tab} onClick={() => turn(tab, 0)}>{t(tab)}
-        {tab !== 'ENDED' && counts && <> <span className="n">{counts[tab === 'ACTIVE' ? 'active' : 'scheduled']}</span></>}
+        {tab !== 'ENDED' && counts && <> <span className="n">{format.number(counts[tab === 'ACTIVE' ? 'active' : 'scheduled'], { useGrouping: false })}</span></>}
       </button>)}
     </div>}
     {!failure && !result && <p role="status">{t('loading')}</p>}
@@ -129,8 +132,8 @@ export function DiscountManager() {
           <td><strong>{item.targetName}</strong><span className="catalog-secondary">{item.targetType === 'CATEGORY'
             ? t('categoryCount', { count: item.productCount! }) : t('product')}</span></td>
           <td>{t(item.kind === 'PERCENTAGE' ? 'percentage' : 'flat')}</td>
-          <td>{item.kind === 'PERCENTAGE' ? `${item.value}%` : formatTaka(item.value, t('currency'))}</td>
-          <td>{formatDate(item.startsOn)}</td><td>{item.endsOn ? formatDate(item.endsOn) : t('noEnd')}</td>
+          <td>{item.kind === 'PERCENTAGE' ? `${format.number(Number(item.value), { useGrouping: false })}%` : formatTaka(item.value, t('currency'), locale)}</td>
+          <td>{formatDate(item.startsOn, locale)}</td><td>{item.endsOn ? formatDate(item.endsOn, locale) : t('noEnd')}</td>
           <td><span className={item.status === 'ACTIVE' ? 'chip chip-success' : item.status === 'SCHEDULED' ? 'chip chip-info' : 'chip'}>{t(item.status)}</span></td>
           <td>{item.status !== 'ENDED' && <button className="btn btn-secondary" disabled={unknown} onClick={() => open(item)}>{t('edit')}</button>}</td>
         </tr>)}</tbody></table></div> : <p className="card-pad">{t(result.totalItems === 0 ? `empty${status}` : 'emptyPage')}</p>}

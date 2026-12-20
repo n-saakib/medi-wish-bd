@@ -7,3 +7,5 @@ Ticket 25 U-B20 and U-B21 for [`CheckoutController`](../../../../../main/java/bd
 Ticket 32 adds the options read and the send route over mocked services: the created guest key set gains `passwordEmail`; the send answers `SENT` and replays, maps unavailable, `401`, `429` and `ID_CONFLICT`, refuses extra `email`/`to` keys and bad bodies with `400`, needs the binding (`403`) and JSON (`415`).
 
 Ticket 38 U-B9: a replay answers the stored status (`CANCELLED`) and payment method; the summaries carry `status` and `paymentMethod`.
+
+Ticket 65: reads both message lookups with `ResourceBundle.getBundle("messages", Locale.ROOT)`, the English root bundle, so the result does not depend on the JVM's default language (a `bn` host would otherwise read `messages_bn`). No assertion changed.

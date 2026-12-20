@@ -23,3 +23,7 @@ No Placed column (the time sits under the Tracking Number, as in the Orders queu
 ## Ticket 37
 
 A rejected guest Order shows the **Cancelled** chip (`statusChipClass`, red).
+
+## Ticket 65
+
+The checkout mobile and the Tracking Number filters are typed numeric fields (`digitHandlers`); the filters are normalised after `latinDigits`, so the request body is Latin. Prices and times pass the active locale.

@@ -8,6 +8,8 @@ The header cart link in [`SiteHeader`](../shell/SiteHeader.tsx.md) (Ticket 23). 
 
 **Ticket 24.** The count comes from [`useActiveCart`](useCart.ts.md): signed in it counts the account cart's lines and is 0 while that cart is loading or could not be read.
 
+**Ticket 65.** Numbers shown here go through `useFormatter().number(…, { useGrouping: false })`, so Bangla shows Bengali digits; English output is unchanged.
+
 ## Verification
 
 [`CartLink.test.tsx`](../../tests/CartLink.test.tsx.md) (U-F47); `cartA11y.spec.ts` checks the 320 px text, focus ring and 44 px target.

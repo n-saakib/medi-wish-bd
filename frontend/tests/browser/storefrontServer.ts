@@ -16,6 +16,23 @@ function listening(port: number): Promise<boolean> {
   });
 }
 
+/**
+ * The environment of an extra storefront: the run's environment, pinned to English (Ticket 65) and pointed at the API and
+ * the site origin, then `extraEnv`, where an `undefined` value deletes the key (the production default, Bangla).
+ */
+export function storefrontEnvironment(
+  apiOrigin: string, siteOrigin: string, extraEnv: Record<string, string | undefined> = {},
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env, MEDI_WISH_DEFAULT_LOCALE: 'en', MEDI_WISH_SERVER_API_URL: apiOrigin, MEDI_WISH_SITE_URL: siteOrigin,
+  };
+  for (const [name, value] of Object.entries(extraEnv)) {
+    if (value === undefined) delete env[name];
+    else env[name] = value;
+  }
+  return env;
+}
+
 /** Starts in this worker process, numbering its log files (`storefront-<port>-<worker pid>-<n>.log`). */
 let startCount = 0;
 
@@ -24,7 +41,7 @@ let startCount = 0;
  * controlled-adapter cases). Refuses a busy port; `stop` ends the process tree and waits until the port is free. If the
  * server never answers, the tree is ended before the error is rethrown, so no `next start` is left holding the port.
  */
-export async function startStorefront(port: number, apiOrigin: string) {
+export async function startStorefront(port: number, apiOrigin: string, extraEnv: Record<string, string | undefined> = {}) {
   const origin = `http://127.0.0.1:${port}`;
   if (await listening(port)) throw new Error(`Port ${port} is already in use; another run or process holds it`);
   let output = '';
@@ -39,7 +56,7 @@ export async function startStorefront(port: number, apiOrigin: string) {
   const child = spawn(process.execPath,
     ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
       cwd: path.join(import.meta.dirname, '../..'),
-      env: { ...process.env, MEDI_WISH_SERVER_API_URL: apiOrigin, MEDI_WISH_SITE_URL: origin },
+      env: storefrontEnvironment(apiOrigin, origin, extraEnv),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });

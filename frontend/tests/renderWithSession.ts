@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { NextIntlClientProvider } from 'next-intl';
@@ -7,6 +8,14 @@ import { SessionProvider, type SessionSource } from '../src/auth/SessionProvider
 import { ApiError } from '../src/lib/api';
 import type { SessionResponse } from '../src/lib/session';
 import { flushTasks, signedInUser } from './fakeApi';
+
+// Ticket 65: `bn.json` arrives with T2; a glob (not an import) keeps every test collectable until then, and a Bangla
+// render without the file fails with a plain message.
+const banglaCatalog = Object.values(
+  import.meta.glob('../messages/bn.json', { eager: true }) as Record<string, { default: typeof messages }>,
+)[0]?.default;
+
+export type RenderLocale = 'bn' | 'en';
 
 export const signedInResponse: SessionResponse = { accessToken: 'synthetic-access-token', user: signedInUser, staff: false };
 
@@ -30,8 +39,18 @@ export async function settle(): Promise<void> {
   await act(flushTasks);
 }
 
-/** Mounts an element inside the real translation and session providers, then waits for the restore. */
-export async function renderWithSession(element: ReactElement, source = createSessionSource()): Promise<HTMLElement> {
+/**
+ * Mounts an element inside the real translation and session providers, then waits for the restore. `options.locale`
+ * defaults to `en` (`en.json`); `bn` uses `bn.json` (Ticket 65).
+ */
+export async function renderWithSession(
+  element: ReactElement,
+  source = createSessionSource(),
+  options: { locale?: RenderLocale } = {},
+): Promise<HTMLElement> {
+  const locale = options.locale ?? 'en';
+  const catalog = locale === 'bn' ? banglaCatalog : messages;
+  if (!catalog) throw new Error('messages/bn.json does not exist yet (Ticket 65 T2)');
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
@@ -40,8 +59,8 @@ export async function renderWithSession(element: ReactElement, source = createSe
     // React 19's createElement typing requires these providers' children as a prop.
     /* eslint-disable react/no-children-prop */
     root.render(createElement(NextIntlClientProvider, {
-      locale: 'en',
-      messages,
+      locale,
+      messages: catalog,
       children: createElement(SessionProvider, { source, children: element }),
     }));
     /* eslint-enable react/no-children-prop */

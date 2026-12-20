@@ -1,10 +1,12 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { formatTaka } from '../lib/catalog';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { isUnknownOutcome } from '../lib/checkout';
 import { javaStrip, noteMaxLength, noteProblem } from '../lib/noteText';
 import {
@@ -97,7 +99,9 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
 }) {
   const t = useTranslations('staffOrders.revise');
   const currency = useTranslations('storefront')('currency');
-  const taka = (amount: string) => formatTaka(amount, currency);
+  const locale = useLocale() as Locale;
+  const format = useFormatter();
+  const taka = (amount: string) => formatTaka(amount, currency, locale);
   const id = useId();
   const element = useRef<HTMLDialogElement>(null);
   const firstQuantity = useRef<HTMLInputElement>(null);
@@ -131,7 +135,7 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
   }
 
   const rows = open.map((line) => {
-    const value = typedQuantity(typed[line.line] ?? '');
+    const value = typedQuantity(latinDigits(typed[line.line] ?? ''));
     return { line, value, valid: value <= line.quantity };
   });
   const invalidQuantity = rows.some((row) => !row.valid);
@@ -190,12 +194,12 @@ function ReviseDialog({ order, returnFocus, send, onClose }: {
           <tbody>
             {rows.map(({ line, valid }, index) => <tr key={line.line}>
               <td>{line.name}</td>
-              <td className="num">{line.quantity}</td>
+              <td className="num">{format.number(line.quantity, { useGrouping: false })}</td>
               <td className="num">
                 <input ref={index === 0 ? firstQuantity : undefined} type="text" inputMode="numeric" autoComplete="off" className="input revise-quantity"
                   aria-label={t('newQuantityLabel', { product: line.name })} value={typed[line.line]} disabled={busy}
                   aria-invalid={valid ? undefined : true} aria-describedby={valid ? undefined : quantityErrorId}
-                  onChange={(event) => { setTyped({ ...typed, [line.line]: event.target.value }); setRefused(false); }} />
+                  {...digitHandlers((next) => { setTyped({ ...typed, [line.line]: next }); setRefused(false); })} />
               </td>
             </tr>)}
           </tbody>

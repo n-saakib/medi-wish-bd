@@ -31,3 +31,7 @@ formatDate renders a YYYY-MM-DD calendar date as 10 Oct 2026 in UTC so viewer ti
 ## Ticket 36
 
 `dhakaDateValue(instant)` is the Asia/Dhaka calendar date `YYYY-MM-DD` of an instant, text or `Date` (the first ten characters of `dhakaInputValue`). The Record refund dialog uses it for the date field's `min` (the day the active collection was collected) and `max` (today), and the staff projection uses it to refuse a `refundedOn` after the day the Refund was recorded. Independent of the viewer's timezone. Verified by [`tests/dateTime.test.ts`](../../tests/dateTime.test.ts.md).
+
+## Ticket 65
+
+`formatDateTime(instant, locale = 'en')` and `formatDate(isoDate, locale = 'en')` take an optional trailing locale; `en` (and an omitted locale) returns today's text byte for byte. `bn` joins `Intl.DateTimeFormat('bn-BD', { numberingSystem: 'beng' }).formatToParts` itself, because `.format()` adds a comma after the month and an "এ" before the time: `২৭ সেপ্টেম্বর ২০২৬, ৫:০০ PM` (Asia/Dhaka, long month names, the day period as ICU gives it) and, for a date only, `২০ ডিসেম্বর ২০২৬`. New `formatMonth(instant, locale)` (the locale is required) replaces the three admin month cells: `Sep 2026` in `en`, `সেপ্টেম্বর ২০২৬` in `bn`. The input helpers (`dhakaInputValue`, `dhakaDateValue`, `instantFromDhakaInput`) stay ASCII. Covered by `tests/dateTime.test.ts` (U-F6).

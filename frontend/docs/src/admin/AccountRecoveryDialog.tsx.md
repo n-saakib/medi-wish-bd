@@ -18,6 +18,8 @@ The modal **Recovery check** dialog (plan §4.8). One opening is one command: a 
 
 The code lives only in this component's state; it is never stored, logged, put in the URL or copied.
 
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.
+
 ## Verification
 
 [`tests/AccountRecoveryDialog.test.tsx`](../../tests/AccountRecoveryDialog.test.tsx.md) and the Ticket 07 browser suites.

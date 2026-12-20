@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useOptionalSession } from '../auth/SessionProvider';
 import { readAccountCart, reloadAccountCart, useAccountCart } from '../cart/accountCartStore';
@@ -14,7 +14,9 @@ import {
   checkoutTotal, guestCsrfToken, isUnknownOutcome, loadGuestCheckoutOptions, openGuestCheckout, placeAccountOrder,
   placeGuestOrder, type CheckoutAddress, type PlacementBody, type PlacementResult,
 } from '../lib/checkout';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { isProfileEmail } from '../lib/identifiers';
+import type { Locale } from '../i18n/locale';
 import { Alert } from '../shell/Alert';
 import { OrderPlaced } from './OrderPlaced';
 import { clearPlacementId, readPlacementId, storePlacementId } from './placementAttempt';
@@ -82,6 +84,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
   const tStore = useTranslations('storefront');
   const tAddresses = useTranslations('addresses');
   const tErrors = useTranslations('errors');
+  const locale = useLocale() as Locale;
   const authenticatedFetch = useOptionalSession()?.authenticatedFetch;
   const guestLines = useCart();
   const store = useAccountCart();
@@ -176,7 +179,7 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     return () => window.removeEventListener('pagehide', forget);
   }, []);
 
-  const taka = (amount: string) => formatTaka(amount, tStore('currency'));
+  const taka = (amount: string) => formatTaka(amount, tStore('currency'), locale);
 
   if (placed) {
     return <OrderPlaced result={placed.result} guest={!account} cartBefore={account ? placed.cartBefore ?? null : undefined}
@@ -322,10 +325,16 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
     }
   };
 
+  const changeField = (field: Field, value: string) => {
+    setAddress((previous) => ({ ...previous, [field]: value }));
+    setInvalid((previous) => previous.filter((name) => name !== field));
+  };
+
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if (flight.current || blocked || !quote) return;
-    const typed = manual ? address : null;
+    // The mobile is a typed numeric field: Bengali digits stand for the Latin digits they show.
+    const typed = manual ? { ...address, mobile: latinDigits(address.mobile) } : null;
     const guestEmail = !account && emailOffered ? trim(email) : '';
     const badEmail = guestEmail !== '' && !isProfileEmail(guestEmail);
     if (typed) {
@@ -415,11 +424,8 @@ function Checkout({ account, generation, api }: { account: boolean; generation: 
                       maxLength={limits[field]} value={address[field]} disabled={locked}
                       aria-invalid={invalid.includes(field) || undefined}
                       aria-describedby={invalid.includes(field) ? `checkout-${field}-error` : undefined}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setAddress((previous) => ({ ...previous, [field]: value }));
-                        setInvalid((previous) => previous.filter((name) => name !== field));
-                      }} />
+                      {...(field === 'mobile' ? digitHandlers((value) => changeField(field, value))
+                        : { onChange: (event: React.ChangeEvent<HTMLInputElement>) => changeField(field, event.target.value) })} />
                     {invalid.includes(field) && (
                       <p id={`checkout-${field}-error`} className="error-text mb-0" role="alert">{tAddresses('fieldInvalid')}</p>
                     )}

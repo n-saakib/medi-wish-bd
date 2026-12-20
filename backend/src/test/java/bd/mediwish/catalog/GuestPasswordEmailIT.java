@@ -72,7 +72,7 @@ class GuestPasswordEmailIT {
     private static final String CHANGESET = "032-guest-password-email";
     private static final String TABLE = "guest_password_emails";
     private static final String PER_PAIR = "app.guest-orders.lookup-limits.per-tracking-number-and-client";
-    private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages");
+    private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("messages", Locale.ROOT);
 
     private DiscountTestApi api;
     private CheckoutApi checkout;

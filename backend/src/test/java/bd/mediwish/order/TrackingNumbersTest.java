@@ -51,4 +51,21 @@ class TrackingNumbersTest {
         }
         assertThatThrownBy(() -> TrackingNumbers.normalize(null)).isInstanceOf(InvalidRequestException.class);
     }
+
+    /**
+     * Ticket 65 U-B8: Bengali digits map to 0-9 before the non-ASCII refusal, so a Tracking Number typed on a Bangla
+     * keyboard normalizes to the stored form; every other non-ASCII character (the 'ſ'-to-'S' defence, Bengali
+     * letters, Arabic-Indic digits) is still refused.
+     */
+    @Test
+    void normalizeMapsBengaliDigitsButStillRefusesEveryOtherNonAsciiCharacter() {
+        // MW-7K3Q-92XD with 7, 3, 9 and 2 written in Bengali digits.
+        for (String typed : new String[] {"MW-\u09EDK\u09E9Q-\u09EF\u09E8XD", " mw-\u09EDk\u09E9q-\u09EF\u09E8xd "}) {
+            assertThat(TrackingNumbers.normalize(typed)).isEqualTo("MW-7K3Q-92XD");
+        }
+        for (String bad : new String[] {"MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u017f", "MW-\u09EDK\u09E9Q-\u09EF\u09E8X\u0985",
+                "MW-\u09EDK\u09E9Q-\u0669\u0662XD", "MW-\u09EDK\u09E9Q-\u09EF\u09E8X", "MW-\u09EDK\u09E9Q-\u09EF\u09E8XD\u09E6"}) {
+            assertThatThrownBy(() -> TrackingNumbers.normalize(bad)).isInstanceOf(InvalidRequestException.class);
+        }
+    }
 }

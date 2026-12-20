@@ -142,3 +142,7 @@ Plan C16. `staffOrders.cancellationRequest` (button, dialog and card copy, the t
 ## Ticket 49
 
 `storefront.mostSold` ("Most Sold"), `storefront.mostSoldWindow` ("Last 30 days") and `storefront.rankLabel` ("Rank", spoken before the `#n` badge) for the homepage section. `staffReports.mostSold` holds the Reports card: `title`, `subtitle` ("rolling 30 days · nightly · delivered, paid, kept"), `loading`, `freshness` (ICU `{calculatedAt}`, `{from}`, `{to}`), `neverCalculated`, `empty`, `loadFailed`, `retry` and the four `columns` (`rank`, `product`, `saleUnit`, `units`). The access-denied copy of the card is the shared `errors.accessDenied`.
+
+## Ticket 65
+
+Ticket 65 adds the `language` namespace (`switchToEnglish` "English", `switchToBangla` "বাংলা"): the label of the [`LanguageSwitch`](../src/shell/LanguageSwitch.tsx.md), the same text in both catalogs because each names a language in its own script. There is no `aria-label` key: the visible text is the accessible name. [`bn.json`](bn.json.md) is the Bangla catalog.

@@ -27,3 +27,5 @@ The Products heading row has a second link, "Import" (`btn btn-secondary`), to `
 ## Ticket 22
 
 The heading holds three actions in one wrapping `.row`: **Import** (Ticket 21), **Export** (secondary, download icon) and **New product**. Export is disabled while the list loads, after a failed read and when no Product matches. It opens [`ProductExportDialog`](ProductExportDialog.tsx.md) with the **applied** filter (typed but unapplied inputs are never exported) and the list's total. Closing the dialog returns focus to Export; a successful download sets a visually hidden page-level `role="status"` to “Export downloaded.”, cleared when the dialog is opened again. No URL or router change is made.
+
+**Ticket 65.** Money and dates are formatted for the active language (`useLocale()` passed to `formatTaka`/`formatDateTime`/`formatDate`), so Bangla shows Bengali digits and month names; English output is unchanged.

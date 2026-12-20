@@ -128,8 +128,14 @@ export function projectProduct(body: unknown): Product | undefined {
     updatedAt: body.updatedAt, updatedByUsername: body.updatedByUsername, history: history as ProductChange[] };
 }
 
-/** Formats an already validated BDT decimal string without converting it to a JavaScript number. */
-export function formatTaka(amount: string, symbol: string): string {
+const banglaMoney = new Intl.NumberFormat('bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Formats an already validated BDT decimal string without converting it to a JavaScript number. `bn` shows Bengali digits
+ * with lakh grouping (`৳১,০৪,০০০.০০`); `en`, and an omitted locale, keep the thousands grouping of Latin digits.
+ */
+export function formatTaka(amount: string, symbol: string, locale: 'bn' | 'en' = 'en'): string {
+  if (locale === 'bn') return `${symbol}${banglaMoney.format(amount as `${number}`)}`;
   const [whole, fraction] = amount.split('.');
   return `${symbol}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
 }

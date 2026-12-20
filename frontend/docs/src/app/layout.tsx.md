@@ -25,3 +25,7 @@ Every route passes through this shell, which makes it the place for document met
 ## Verification
 
 TypeScript checking verifies the `Metadata` shape and readonly children contract. On 2026-09-26 `npm run build` compiled the layout and produced static `/`, `/account`, `/register` and `/sign-in` routes. The provider's behavior is covered by [`tests/SessionProvider.test.ts`](../../tests/SessionProvider.test.ts.md); browser verification of the rendered titles and pages is recorded in the Ticket 03.01 evidence.
+
+## Ticket 65
+
+`<html lang>` is the resolved locale (`await getLocale()`: `bn` by default, `en` when the `NEXT_LOCALE` cookie says so). No font import or class is added: Bangla text uses the system font stack of [`globals.css`](globals.css.md).

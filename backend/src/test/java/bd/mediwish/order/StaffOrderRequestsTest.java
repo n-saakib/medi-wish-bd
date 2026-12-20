@@ -481,6 +481,32 @@ class StaffOrderRequestsTest {
         }
     }
 
+    /**
+     * Ticket 65 U-B8: the amount of the collection, refund-review and refund-record bodies is a typed numeric field.
+     * Bengali digits map to 0-9 before the canonical pattern, so each body gives the Latin result; 12 digits, a
+     * Bengali letter, another script and a stray separator are refused as with Latin.
+     */
+    @Test
+    void bengaliDigitAmountsGiveTheLatinResultInTheCollectionAndBothRefundBodies() {
+        String bengali = "\u09E9\u09E7\u09EC.\u09EB\u09E6";   // 316.50
+        assertThat(collection(recordBody(1, bengali, "2026-12-10T08:15:00Z", null)).amount())
+                .isEqualTo(new BigDecimal("316.50"));
+        assertThat(StaffOrderRequests.refundReview(JSON.readTree("{\"version\":12,\"outcome\":\"APPROVE\","
+                + "\"amount\":\"\u09E7\u09E6\u09EA\u09E6\",\"reason\":\"x\"}")).amount())
+                .isEqualTo(new BigDecimal("1040.00"));
+        assertThat(StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("9", "\"" + bengali + "\"",
+                "\"2026-12-13\"", "\"r\"", "null"))).amount()).isEqualTo(new BigDecimal("316.50"));
+        for (String bad : new String[] {"\u09E6", "\u09E6.\u09E6\u09E6", "\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE"
+                + "\u09EF\u09E6\u09E7\u09E8", "\u09E7\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6\u09E6", "\u09E7,\u09E6\u09E6\u09E6",
+                "\u09E7.\u09E8\u09E9\u09EA", "\u09E7\u0985", "\u09E7\u0663", "\u09E6\u09E7"}) {
+            assertThatThrownBy(() -> collection(recordBody(1, bad, "2026-12-10T08:15:00Z", null))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+            assertThatThrownBy(() -> StaffOrderRequests.refundRecord(JSON.readTree(refundRecordBody("9",
+                    "\"" + bad + "\"", "\"2026-12-13\"", "\"r\"", "null")))).as(bad)
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+    }
+
     // Ticket 42 U-B2 (C2, D6)
     @Test
     void theCollectionTimeIsAUtcInstantWithSecondsAndAtMostSixFractionDigits() {

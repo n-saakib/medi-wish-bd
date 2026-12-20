@@ -1,6 +1,7 @@
 package bd.mediwish.order;
 
 import bd.mediwish.auth.InvalidRequestException;
+import bd.mediwish.user.BengaliDigits;
 
 import java.util.Locale;
 import java.util.random.RandomGenerator;
@@ -17,12 +18,14 @@ final class TrackingNumbers {
     private TrackingNumbers() {}
 
     /**
-     * A typed Tracking Number in its stored form (Ticket 30 D7): non-ASCII is refused before upper-casing (which would
-     * map for example 'ſ' to 'S'), then it is stripped and upper-cased; anything else is {@link InvalidRequestException}.
+     * A typed Tracking Number in its stored form (Ticket 30 D7): Bengali digits become Latin (Ticket 65), then any other
+     * non-ASCII is refused before upper-casing (which would map for example 'ſ' to 'S'), then it is stripped and
+     * upper-cased; anything else is {@link InvalidRequestException}.
      */
     static String normalize(String raw) {
-        if (raw == null || raw.chars().anyMatch(c -> c > 0x7F)) throw new InvalidRequestException();
-        String trackingNumber = raw.strip().toUpperCase(Locale.ROOT);
+        String typed = BengaliDigits.toLatin(raw);
+        if (typed == null || typed.chars().anyMatch(c -> c > 0x7F)) throw new InvalidRequestException();
+        String trackingNumber = typed.strip().toUpperCase(Locale.ROOT);
         if (!FORMAT.matcher(trackingNumber).matches()) throw new InvalidRequestException();
         return trackingNumber;
     }

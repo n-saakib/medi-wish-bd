@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { Icon } from '../shell/Icon';
 import { failureSerial, readAccountCart } from './accountCartStore';
@@ -29,6 +29,7 @@ export function focusOtherStepperButton(button: HTMLButtonElement): void {
  */
 export function AddToCartButton({ productId, name, saleUnit, price }: Props) {
   const t = useTranslations('cart');
+  const format = useFormatter();
   const cart = useActiveCart();
   const id = productId.toLowerCase();
   const line = cart.lines?.find((item) => item.productId === id) ?? null;
@@ -92,7 +93,7 @@ export function AddToCartButton({ productId, name, saleUnit, price }: Props) {
           <button type="button" aria-label={t('decrease', { name })} onClick={decrease}>
             <Icon name="minus" />
           </button>
-          <span>{line.quantity}</span>
+          <span>{format.number(line.quantity, { useGrouping: false })}</span>
           <button type="button" ref={focusWhenShown('increase')} aria-label={t('increase', { name })}
             disabled={line.quantity >= maxLineQuantity} onClick={(event) => {
               if (line.quantity + 1 >= maxLineQuantity) focusOtherStepperButton(event.currentTarget);

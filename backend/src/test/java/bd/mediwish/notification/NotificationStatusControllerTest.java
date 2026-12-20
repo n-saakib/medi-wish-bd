@@ -96,6 +96,20 @@ class NotificationStatusControllerTest {
         verifyNoInteractions(repository);
     }
 
+    /**
+     * Ticket 65 U-B8, negative site: no screen calls this staff route, so it is not a typed numeric field and keeps
+     * refusing every non-ASCII character, Bengali digits included.
+     */
+    @Test
+    void aBengaliDigitTrackingNumberIsStillRefused() throws Exception {
+        // MW-7K2D-9QXA with 7, 2 and 9 written in Bengali digits.
+        var response = perform("{\"trackingNumber\":\"MW-\u09EDK\u09E8D-\u09EFQXA\"}", MediaType.APPLICATION_JSON_VALUE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(JSON.readTree(response.getContentAsString()).get("code").asString()).isEqualTo("INVALID_REQUEST");
+        verifyNoInteractions(repository);
+    }
+
     // U-N20
     @Test
     void theBodyHasExactlyTheContractKeys() throws Exception {

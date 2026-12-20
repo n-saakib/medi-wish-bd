@@ -11,3 +11,5 @@ Results display only full name or No name, username, role, account state, joined
 The design reuses existing toolbar/table/pager styles. `tests/ProfileSearch.test.ts` checks submission, classification, recovery, paging/focus, denial and response races through the session/HTTP boundary.
 
 The active-session gate excludes sign-out in progress: private data disappears immediately while remote logout is pending, and effect cleanup prevents late replies from restoring it.
+
+**Ticket 65.** The member-since month cell uses `formatMonth(value, locale)` for the active language; English output is unchanged.

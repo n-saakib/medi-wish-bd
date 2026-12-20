@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import type { Locale } from '../i18n/locale';
 import { useSession } from '../auth/SessionProvider';
 import { useSessionRedirect } from '../auth/sessionRedirect';
 import { ApiError, errorMessageKey, type ErrorMessageKey } from '../lib/api';
 import { createCatalogClient, formatTaka, isUuid, moneyCents, newId, type Category, type Product,
   type ProductDraft, type ProductKind, type ProductUpdate } from '../lib/catalog';
 import { formatDateTime } from '../lib/dateTime';
+import { digitHandlers, latinDigits } from '../lib/digits';
 import { fetchStaffAccess } from '../lib/staff';
 import { Alert } from '../shell/Alert';
 import { ProductImages } from './ProductImages';
@@ -41,6 +43,8 @@ function normalized(draft: Draft): Draft {
 export function ProductEditor({ productId }: { productId?: string }) {
   const t = useTranslations('catalog');
   const errors = useTranslations('errors');
+  const locale = useLocale() as Locale;
+  const format = useFormatter();
   const router = useRouter();
   const session = useSession();
   useSessionRedirect('staff');
@@ -176,11 +180,14 @@ export function ProductEditor({ productId }: { productId?: string }) {
     } finally { pendingRef.current = false; setPending(false); }
   }
 
+  /** A discount percent (an integer 1–99) in the page's digits, then the sign. */
+  const percent = (value: string) => `${format.number(Number(value), { useGrouping: false })}%`;
+
   async function savePricing(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!product || !admin || pricingPendingRef.current || pendingRef.current) return;
     const invalid: Partial<Record<Field, string>> = {};
-    const selling = sellingPrice.trim(), listed = mrp.trim();
+    const selling = latinDigits(sellingPrice).trim(), listed = latinDigits(mrp).trim();
     const sellingCents = selling ? moneyCents(selling) : null;
     const mrpCents = listed ? moneyCents(listed) : null;
     const moneyError = (cents: bigint | 'format' | 'range' | null) =>
@@ -296,21 +303,21 @@ export function ProductEditor({ productId }: { productId?: string }) {
         <div className="field"><label htmlFor="catalog-mrp">{t('mrpInput', { currency: t('currency') })}</label>
           <input id="catalog-mrp" className="input" inputMode="decimal" value={mrp} disabled={!admin || saving}
             aria-invalid={!!fieldErrors.mrp} aria-describedby={fieldErrors.mrp ? 'catalog-mrp-error' : admin ? undefined : 'catalog-pricing-note'}
-            onChange={(event) => { setMrp(event.target.value); setFieldErrors((before) => ({ ...before, mrp: undefined })); }} />
+            {...digitHandlers((value) => { setMrp(value); setFieldErrors((before) => ({ ...before, mrp: undefined })); })} />
           {fieldErrors.mrp && <span className="field-error" id="catalog-mrp-error">{fieldErrors.mrp}</span>}</div>
         <div className="field"><label htmlFor="catalog-sellingPrice">{t('sellingPrice', { currency: t('currency') })}</label>
           <input id="catalog-sellingPrice" className="input" inputMode="decimal" value={sellingPrice} disabled={!admin || saving}
             aria-invalid={!!fieldErrors.sellingPrice}
             aria-describedby={fieldErrors.sellingPrice ? 'catalog-sellingPrice-error' : admin ? undefined : 'catalog-pricing-note'}
-            onChange={(event) => { setSellingPrice(event.target.value); setFieldErrors((before) => ({ ...before, sellingPrice: undefined })); }} />
+            {...digitHandlers((value) => { setSellingPrice(value); setFieldErrors((before) => ({ ...before, sellingPrice: undefined })); })} />
           {fieldErrors.sellingPrice && <span className="field-error" id="catalog-sellingPrice-error">{fieldErrors.sellingPrice}</span>}</div>
         {admin && <button className="btn btn-primary" type="submit" disabled={saving}>{t('savePricing')}</button>}
       </form>{!admin && <p id="catalog-pricing-note">{t('moderatorPricingNote')}</p>}
       {product.appliedDiscount && <p className="small">{t('activeDiscount', {
         name: product.appliedDiscount.targetName,
         target: t(product.appliedDiscount.targetType === 'CATEGORY' ? 'discountCategoryLower' : 'discountProductLower'),
-        amount: product.appliedDiscount.kind === 'PERCENTAGE' ? `${product.appliedDiscount.value}%` : formatTaka(product.appliedDiscount.value, t('currency')),
-        price: formatTaka(product.effectivePrice!, t('currency')),
+        amount: product.appliedDiscount.kind === 'PERCENTAGE' ? percent(product.appliedDiscount.value) : formatTaka(product.appliedDiscount.value, t('currency'), locale),
+        price: formatTaka(product.effectivePrice!, t('currency'), locale),
       })}</p>}
     </section>}
     {product && <section className="card card-pad stack"><h2>{t('changeHistory')}</h2>
@@ -323,23 +330,23 @@ export function ProductEditor({ productId }: { productId?: string }) {
             const discount = change.discount!;
             line = t(change.changeType === 'DISCOUNT_STARTED' ? 'discountStarted' : change.actorUsername ? 'discountEndedBy' : 'discountEnded', {
               target: t(discount.targetType === 'CATEGORY' ? 'discountCategory' : 'discountProduct'),
-              amount: discount.kind === 'PERCENTAGE' ? `${discount.value}%` : formatTaka(discount.value, t('currency')), username,
+              amount: discount.kind === 'PERCENTAGE' ? percent(discount.value) : formatTaka(discount.value, t('currency'), locale), username,
             }); break;
           }
           case 'CREATED': line = t('createdBy', { username }); break;
           case 'ACTIVATED': line = t('activatedBy', { username }); break;
           case 'DEACTIVATED': line = t('deactivatedBy', { username }); break;
           case 'PRICE_CHANGED': line = change.newMrp
-            ? t('priceSetBy', { price: formatTaka(change.newSellingPrice!, t('currency')),
-              mrp: formatTaka(change.newMrp, t('currency')), username })
+            ? t('priceSetBy', { price: formatTaka(change.newSellingPrice!, t('currency'), locale),
+              mrp: formatTaka(change.newMrp, t('currency'), locale), username })
             : t(change.oldMrp ? 'priceSetMrpRemoved' : 'priceSetWithoutMrp',
-              { price: formatTaka(change.newSellingPrice!, t('currency')), username }); break;
+              { price: formatTaka(change.newSellingPrice!, t('currency'), locale), username }); break;
           case 'REQUIRE_VALIDATION_CHANGED': line = t(change.newRequireValidation
             ? 'reviewTurnedOnBy' : 'reviewTurnedOffBy', { username }); break;
           default: line = t('catalogUpdatedBy', { username });
         }
         return <li key={`${change.occurredAt}-${index}`}><strong>{line}</strong>
-          <time dateTime={change.occurredAt}>{formatDateTime(change.occurredAt)}</time></li>;
+          <time dateTime={change.occurredAt}>{formatDateTime(change.occurredAt, locale)}</time></li>;
       })}</ol>
     </section>}
   </main>;

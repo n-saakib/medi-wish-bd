@@ -54,6 +54,20 @@ class AdminProfileRulesTest {
                 .filter().value()).hasSize(254);
     }
 
+    /**
+     * Ticket 65 U-B8, negative site (owner batch 2): the admin profile search is search text, not a typed numeric
+     * field, so a Bengali-digit mobile is not mapped (it is refused as not 11 ASCII digits) and a username filter is
+     * passed through as typed.
+     */
+    @Test
+    void bengaliDigitsInTheSearchFiltersAreNotMapped() {
+        assertThatThrownBy(() -> AdminProfileRules.searchRequest(
+                json.readTree("{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\"}")))
+                .isInstanceOf(InvalidRequestException.class);
+        var username = AdminProfileRules.searchRequest(json.readTree("{\"username\":\" Napa\u09EB\u09E6\u09E6 \"}"));
+        assertThat(username.filter()).isEqualTo(new ProfileFilter(AdminProfileAccess.FilterKind.USERNAME, "napa\u09EB\u09E6\u09E6"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"[]", "null", "7", "\"text\"", "{\"unknown\":true}",
             "{\"username\":\"a\",\"mobile\":\"01712345678\"}", "{\"username\":\"a\",\"email\":\"x@y.test\"}",
