@@ -41,3 +41,5 @@ Ticket 25 (added 2026-12-06): after `/`, the layout walk opens `/checkout` as a 
 Ticket 33 (added 2026-12-07): after the session restore on `/account`, the walk opens `/account/orders` for the newly registered Customer, expects the "No orders yet" empty state and runs the same no-scroll, labels and Tab-order checks at every width, then returns to `/account` before the sign-out steps. The `/account` walk picks up the new **My orders** link without an edit. Fails until the `/account/orders` route exists.
 
 Ticket 30 (added 2026-12-08): after the `/checkout` empty state the walk opens `/track`, expects the h1 focused, clicks the page corner so focus returns to the body, and runs the same no-scroll, labels and Tab-order checks at every width. Fails until `/track` exists.
+
+Fix (2026-12-21, Ticket 55): the Tab walk includes disclosure summaries (the settings page's **Change history**) and counts a radio group as one stop (its checked radio, else its first), as browsers do, and the settings page is walked once a cancellation cutoff radio is checked. Ticket 38's three cutoff radios had made the walk expect a stop on each.

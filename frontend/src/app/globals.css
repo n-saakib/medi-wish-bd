@@ -204,7 +204,7 @@ p { margin: 0 0 .75rem; }
 
 /* Staff header */
 .staff-top { background: var(--surface); border-bottom: 1px solid var(--line); }
-.staff-top .container { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 64px; }
+.staff-top .container { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; min-height: 64px; padding-block: 8px; }
 
 /* Ticket 40 delivery page: the design's brand header, a narrow column and the cash panel. */
 .delivery-top { background: var(--brand-700); color: #fff; position: sticky; top: 0; z-index: 10; }

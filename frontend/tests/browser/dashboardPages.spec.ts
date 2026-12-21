@@ -337,7 +337,8 @@ test.describe('E2E-48-02 drill-down', () => {
 
         const queue = queueUi(page);
         await test.step('3 a tab change replaces the URL with the bare list; the reload lands on Placed', async () => {
-          await ui.tile('REFUNDS').card.click();
+          // Wait for the Refunds list itself: the URL changes before its answer arrives, which the next tab press would take.
+          await queue.load(() => ui.tile('REFUNDS').card.click());
           await expect(page).toHaveURL('/staff/orders?tab=REFUNDS');
           await queue.selectTab('PLACED');
           await expect(page).toHaveURL(/\/staff\/orders$/);

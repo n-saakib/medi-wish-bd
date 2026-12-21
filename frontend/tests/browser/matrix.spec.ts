@@ -33,9 +33,15 @@ async function expectAccessibleLayout(page: Page): Promise<void> {
 
   // Only a decorative link, both aria-hidden and tabindex="-1", is outside the Tab order (the card's image link); any
   // other link with tabindex="-1" still has to be reached and fails the walk.
-  const controls = await page.locator('a[href]:not([aria-hidden="true"][tabindex="-1"]), button:not([disabled]), input')
-    .evaluateAll((elements) =>
-      elements.filter((element) => element.getClientRects().length > 0).map((element) => element.outerHTML));
+  // A radio group is one Tab stop: its checked radio, or its first one when none is checked.
+  const controls = await page.locator('a[href]:not([aria-hidden="true"][tabindex="-1"]), button:not([disabled]), input, summary')
+    .evaluateAll((elements) => elements.filter((element) => {
+      if (element.getClientRects().length === 0) return false;
+      if (!(element instanceof HTMLInputElement) || element.type !== 'radio') return true;
+      const group = elements.filter((other): other is HTMLInputElement =>
+        other instanceof HTMLInputElement && other.type === 'radio' && other.name === element.name);
+      return element === (group.find((radio) => radio.checked) ?? group[0]);
+    }).map((element) => element.outerHTML));
   for (const control of controls) {
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => {
@@ -132,6 +138,8 @@ for (const width of [320, 375, 768, 1280]) {
       await signedInAdmin(page);
       await page.goto(guestEmailRoutes.settingsPage);
       await expect(page.getByRole('heading', { level: 1, name: guestEmailCopy.settingsHeading, exact: true })).toBeVisible();
+      // Ticket 38's cancellation cutoff radios arrive with their own read; walk the page once one is checked.
+      await expect(page.getByRole('radio', { checked: true })).toBeVisible();
       await expectAccessibleLayout(page);
     });
   });
