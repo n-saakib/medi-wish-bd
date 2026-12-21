@@ -3,6 +3,7 @@ package bd.mediwish.catalog;
 import bd.mediwish.health.DisconnectableTcpProxy;
 import bd.mediwish.notification.NotificationWorker;
 import bd.mediwish.testsupport.TestApplication;
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -215,7 +216,9 @@ class NotificationFailureRecoveryIT {
 
     /**
      * The request starts on a thread while a direct connection holds {@code lock}; once it waits, the proxy drops and
-     * the lock is released. Returns the request's answer; the proxy is reconnected.
+     * the lock is released. Returns the request's answer; the proxy is reconnected and the pool emptied, because the
+     * cut also killed idle connections that Hikari would hand out unchecked for 500 ms: the next request would then
+     * fail before it ever reached its lock.
      */
     private HttpResponse<String> lose(DisconnectableTcpProxy proxy, TestApplication proxied, String lock,
                                       String method, String path, Map<String, String> headers, String body)
@@ -236,6 +239,7 @@ class NotificationFailureRecoveryIT {
             return pending.get(30, TimeUnit.SECONDS);
         } finally {
             proxy.reconnect();
+            proxied.bean(HikariDataSource.class).getHikariPoolMXBean().softEvictConnections();
         }
     }
 

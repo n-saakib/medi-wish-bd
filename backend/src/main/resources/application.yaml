@@ -71,6 +71,9 @@ management:
     # No SSL bundle is configured, so the built-in ssl component would only report empty certificate chains.
     ssl:
       enabled: false
+    # JobRunr is on the classpath only in the compatibility profile; its component would widen the Ticket 53 health body.
+    jobrunr:
+      enabled: false
 
 server:
   tomcat:

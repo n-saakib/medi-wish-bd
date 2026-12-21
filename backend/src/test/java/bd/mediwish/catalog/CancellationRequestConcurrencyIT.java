@@ -2,6 +2,7 @@ package bd.mediwish.catalog;
 
 import bd.mediwish.health.DisconnectableTcpProxy;
 import bd.mediwish.testsupport.TestApplication;
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -738,6 +739,9 @@ class CancellationRequestConcurrencyIT {
             lost = pending.get(30, TimeUnit.SECONDS);
         } finally {
             proxy.reconnect();
+            // The cut also killed idle pool connections; Hikari hands those out unchecked for 500 ms, so the next
+            // command on this application could fail before it reached its lock.
+            proxied.bean(HikariDataSource.class).getHikariPoolMXBean().softEvictConnections();
         }
         assertError(lost, 500, "INTERNAL_ERROR");
         assertOmits(lost, List.of(id, order.tracking(), secret));
