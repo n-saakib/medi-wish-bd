@@ -29,7 +29,7 @@ Helpers: [`dispatchSupport.ts`](tests/browser/dispatchSupport.ts.md), unit-check
 
 ## Isolation rules (plan section 4)
 
-- Every DeliveryPerson is fresh (`deliveryPerson`, username `aa.dp.<8 hex>`), so its delivery list is asserted exactly; staff queues are global and searched by Tracking Number.
+- Every DeliveryPerson is fresh (`deliveryPerson`, username `aa.dp.<12 characters>`), so its delivery list is asserted exactly; staff queues are global and searched by Tracking Number.
 - Every `409` refusal is sent at the current version with one cause, and the version is read back unchanged.
 - No bare `page.reload()` or `page.goto()`: `settledGoto`, `openDispatchDetail`, `deliveryUi` and `queueUi` wait for the network first, so a navigation never replays a refresh token.
 - The picker is checked by inclusion and exclusion, never as the only people listed (one schema serves Chrome and Edge).
@@ -61,7 +61,7 @@ Recorded 2026-12-09:
 - **Delivery list order.** The item has no `placedAt` (D14), so the browser cannot check the `placed_at ASC` order; IT-40-03 owns it.
 - **Demotion.** Role changes go through the Super Admin (`apiSuperAdmin` + `changeRole`), as the role API requires; the plan says "Admin".
 - **U-F4 unit tests.** `SessionProvider.test.ts` and `AccountSummary.test.ts` gain their `delivery` guard and My deliveries cases with the production code (T3/T4); they were not written here.
-- **Username cap.** `aa.dp.` usernames sort first in the 200-person picker; this relies on fewer than 200 such users per run schema.
+- **Username cap.** `aa.dp.` usernames sort first in the 200-person picker, newest first: a full run makes more than 200 of them in its one schema, so a new person must sort before the earlier ones.
 - **E2E-34-05.** Its "later-ticket control" check leaves out **Mark ready for delivery** and **Change delivery person** (owned by E2E-40-01/04).
 
 ## Verification

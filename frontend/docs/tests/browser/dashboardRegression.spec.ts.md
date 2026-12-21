@@ -12,4 +12,6 @@ Review corrections (2026-12-19): Reports opens in its own context (the Dashboard
 
 Written test-first on 2026-12-19; not run (no production code yet).
 
+Fix (2026-12-21): E2E-48-11's profile-key scan of the work-queue answers requires each Delivery load entry to be exactly `username`, `ready` and `out`, and leaves that staff username out. The load lists people whenever any Order in the run schema is Ready or Out, so the old scan failed or passed with the specs that had run before it.
+
 Fix (2026-12-20): E2E-48-16 treats `/api/user/me/cart` (the shell's account-cart sync, which can land after the first page load) as a baseline read, counts only API-origin requests for "no report read" (the site prefetches `/staff/reports` for the shell link), and compares storage with the rotating `MW_REFRESH` value masked (the 10 s test token makes the session refresh).

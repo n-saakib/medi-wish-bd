@@ -80,12 +80,21 @@ describe('contract', () => {
     expect(deliveryItemKeys.filter((key) => forbiddenDeliveryKeys.includes(key))).toEqual([]);
   });
 
-  it('makes random DeliveryPerson usernames that sort first and fit the backend rule', () => {
+  it('makes random DeliveryPerson usernames that sort first, newest first, and fit the backend rule', () => {
     const [a, b] = [deliveryUsername(), deliveryUsername()];
-    expect(a).toMatch(/^aa\.dp\.[0-9a-f]{8}$/);
+    expect(a).toMatch(/^aa\.dp\.[0-9a-z]{8}[0-9a-f]{4}$/);
     expect(a).toMatch(/^(?=.*[a-z])[a-z0-9._-]{3,20}$/);
     expect(a).not.toBe(b);
     expect(a < 'journey.x').toBe(true);
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(1_800_000_000_000);
+      const earlier = deliveryUsername();
+      now.mockReturnValue(1_800_000_000_001);
+      expect(deliveryUsername() < earlier, 'a later person is listed before an earlier one').toBe(true);
+    } finally {
+      now.mockRestore();
+    }
   });
 });
 

@@ -373,10 +373,13 @@ export type DeliveryActor = { user: Customer; id: string; session: ApiSession };
 
 /**
  * A username that sorts before the other fixtures (`journey.*`, D17's username order and 200 cap; e2e plan §4) and
- * is random per call, so Chrome and Edge never share one. Pure apart from the random suffix.
+ * before every DeliveryPerson made earlier in the run: one run's schema holds more than the picker's 200 of them, so
+ * the newest must come first to be offered. The time counts down in eight base-36 digits and four random hex digits
+ * follow, 18 characters within the backend's 20; fixed widths keep the order under any database collation.
  */
 export function deliveryUsername(): string {
-  return `aa.dp.${randomBytes(4).toString('hex')}`;
+  const newestFirst = (36 ** 8 - 1 - Date.now()).toString(36).padStart(8, '0');
+  return `aa.dp.${newestFirst}${randomBytes(2).toString('hex')}`;
 }
 
 /** The id of the User `username` (synthetic usernames only). */

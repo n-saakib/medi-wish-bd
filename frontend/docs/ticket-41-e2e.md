@@ -30,7 +30,7 @@ Helpers: [`deliveryOutcomeSupport.ts`](tests/browser/deliveryOutcomeSupport.ts.m
 
 ## Isolation rules (plan section 4)
 
-- Every DeliveryPerson is fresh (`deliveryPerson`, username `aa.dp.<8 hex>`), so its delivery list is asserted exactly; staff queues are global and searched by Tracking Number.
+- Every DeliveryPerson is fresh (`deliveryPerson`, username `aa.dp.<12 characters>`), so its delivery list is asserted exactly; staff queues are global and searched by Tracking Number.
 - Every refusal has a positive control, is sent at the current version with one cause, and the version is read back unchanged. A stale row sends exactly one version below the current one.
 - No bare `page.reload()` or `page.goto()`: `settledGoto`, `openDispatchDetail`, `outcomeUi`/`deliveryUi` and `queueUi` wait for the network first. `selectTab` is not used on an already-pressed tab (it sends no request).
 - No Tracking Number, id, password, mobile, address, name or note in a title, assertion message or demo line. Notes are `Synthetic: nobody home <6 hex>` or, in E2E-41-15, a markup payload from `injection`.

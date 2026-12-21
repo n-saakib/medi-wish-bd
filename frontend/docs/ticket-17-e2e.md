@@ -107,7 +107,7 @@ From the worktree's `frontend`, with the harness environment described in plan Â
 - **Category heading.** The heading must contain the category name. The product count may be anywhere in `main`.
 - **Header-bar checks.** The bar is compared with the first 8 names of `GET /api/categories`, read just before. Other suites create categories in the same schema, so no test asserts the whole list.
 - **Staff fields in HTML.** E2E-17-16 matches `"version"` and `"status"` as JSON keys, because `role="status"` is a legitimate attribute.
-- **Ordering.** Names are a shared prefix plus a two-letter code whose first letter alternates case, so the public `lower(name)` order differs from byte order under any collation.
+- **Ordering.** Names are a shared prefix plus a two-letter code whose first letter alternates case, so the public `lower(name)` order differs from byte order under any collation. A read of the whole `GET /api/categories` list, which holds other suites' names, is compared with the database's own `lower(name), id` order.
 
 ## Verification
 

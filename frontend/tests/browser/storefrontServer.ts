@@ -33,6 +33,17 @@ export function storefrontEnvironment(
   return env;
 }
 
+/**
+ * Adds one line to the protected browser diagnostics (`tools/browser-test.ts`, the only record CI keeps of a run) when a
+ * storefront is not ready: the port, the exit code and counts of probe error codes, never server output or page text.
+ */
+function recordNotReady(port: number, exitCode: number | null, probeFailures: Map<string, number>): void {
+  const artifact = process.env.MEDI_WISH_BROWSER_DIAGNOSTICS;
+  if (!artifact) return;
+  const counts = [...probeFailures].map(([kind, count]) => `${kind.replace(/[^A-Za-z0-9_]/g, '')}=${count}`);
+  appendFileSync(artifact, `${['Storefront not ready', `port=${port}`, `exit=${exitCode ?? 'none'}`, ...counts].join(' ')}\n`);
+}
+
 /** Starts in this worker process, numbering its log files (`storefront-<port>-<worker pid>-<n>.log`). */
 let startCount = 0;
 
@@ -76,11 +87,16 @@ export async function startStorefront(port: number, apiOrigin: string, extraEnv:
     throw new Error(`The storefront on ${origin} exited early (code ${String(code)}): ${output}`);
   });
   exited.catch(() => undefined);
+  // How the readiness probes failed, by error code or name (`ECONNREFUSED`: never listened; `TimeoutError`: slow page).
+  const probeFailures = new Map<string, number>();
   const answers = async () => {
     try {
       await fetch(`${origin}/`, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
       return true;
-    } catch {
+    } catch (error) {
+      const { name, cause } = error as Error & { cause?: { code?: string } };
+      const kind = cause?.code ?? name;
+      probeFailures.set(kind, (probeFailures.get(kind) ?? 0) + 1);
       return false;
     }
   };
@@ -100,6 +116,7 @@ export async function startStorefront(port: number, apiOrigin: string, extraEnv:
       exited,
     ]);
   } catch (error) {
+    recordNotReady(port, child.exitCode, probeFailures);
     await stop();
     throw error;
   }

@@ -243,8 +243,17 @@ test.describe('E2E-48-11 R1 a Moderator drill-down cannot reveal a full register
           expect(answers.length, 'positive control: the dashboard read the queues').toBeGreaterThan(0);
           for (const text of [...texts, ...answers.map((call) => call.text)]) {
             expect(holdsAny(text, forms), 'nothing of K').toBe(false);
+            if (!text.startsWith('{')) continue;
+            // The delivery load names staff by username (Ticket 48), and holds people whenever any Order on the run is
+            // Ready or Out. Each entry is exactly those three keys; everything else must hold no profile key.
+            const answer = JSON.parse(text) as { deliveryLoad?: { people: Record<string, unknown>[] } };
+            for (const person of answer.deliveryLoad?.people ?? []) {
+              expect(Object.keys(person).sort(), 'a delivery load entry').toEqual(['out', 'ready', 'username']);
+              delete person.username;
+            }
+            const rest = JSON.stringify(answer);
             for (const key of profileDetailFields.filter((name) => !['id', 'mobile'].includes(name))) {
-              if (text.startsWith('{')) expect(text, 'no profile key in a staff answer').not.toContain(`"${key}"`);
+              expect(rest, 'no profile key in a staff answer').not.toContain(`"${key}"`);
             }
           }
         });

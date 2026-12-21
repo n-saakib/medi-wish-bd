@@ -6,7 +6,7 @@ import {
 import {
   activeProduct, apiMessages, createCategory, equipmentDraft, medicineDraft, token, type ApiActor, type Category, type Product,
 } from './catalogSupport';
-import { apiLogPath, frontendUrl } from './testApi';
+import { apiLogPath, checkedTarget, frontendUrl, psql } from './testApi';
 
 /**
  * Ticket 17 (public catalog browsing) end-to-end helpers: the test-owned public wire contract (plan §4.0.1), response
@@ -180,7 +180,7 @@ export function orderedNames(prefix: string, count: number): string[] {
   });
 }
 
-/** The public order (C3): `lower(name)`, then id. Valid for `orderedNames` output and for equal names. */
+/** The public order (C3): `lower(name)`, then id. Valid only for `orderedNames` output and for equal names. */
 export function publicOrder<T extends { id: string; name: string }>(items: T[]): T[] {
   return [...items].sort((left, right) => {
     const a = left.name.toLowerCase();
@@ -301,6 +301,18 @@ export function withoutProductId<T extends { productId: string }>(price: T): Omi
   return Object.fromEntries(Object.entries(price).filter(([key]) => key !== 'productId')) as Omit<T, 'productId'>;
 }
 
+/**
+ * `ids` (validated UUIDs) of Categories in the database's public order (C3): `lower(name)`, then id. The database is
+ * asked because its collation decides the order of arbitrary names (CI's `en_US.utf8` ignores spaces and punctuation
+ * at first, `C` does not); `publicOrder` holds only for names every collation orders alike.
+ */
+function databaseCategoryOrder(ids: string[]): string[] {
+  if (ids.length === 0) return [];
+  const schema = checkedTarget('databaseCategoryOrder');
+  return psql(`SELECT id FROM ${schema}.product_categories WHERE id IN (${ids.map((id) => `'${id}'`).join(',')})
+    ORDER BY lower(name), id;`).split(/\r?\n/);
+}
+
 /** Raw anonymous calls to the three Ticket 17 routes (plan §4.0.1); `page` is the API's 0-based value, sent as is. */
 export function publicApi(http: APIRequestContext) {
   return {
@@ -321,8 +333,9 @@ export function publicCatalog(http: APIRequestContext) {
       const body = await expectPublicJson<PublicCategoryList>(await raw.categories());
       expect(Object.keys(body)).toEqual(publicCategoryListKeys);
       body.categories.forEach(expectPublicCategory);
-      expect(new Set(body.categories.map((category) => category.id)).size).toBe(body.categories.length);
-      expect(publicOrder(body.categories).map((category) => category.id)).toEqual(body.categories.map((category) => category.id));
+      const ids = body.categories.map((category) => category.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids, 'Categories follow the database order of lower(name), then id').toEqual(databaseCategoryOrder(ids));
       return body.categories;
     },
     async categoryPage(id: string, page = 0): Promise<PublicCategoryPage> {
