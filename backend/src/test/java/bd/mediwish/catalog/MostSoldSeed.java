@@ -95,8 +95,10 @@ final class MostSoldSeed {
         m.voidCollection(e2);
         m.collect(e2, placed(k++).plus(Duration.ofHours(3)));
         seed.stored.add(seed.pe, 4);
-        // PL: L1 4 by a Customer whose account closure is requested
+        // PL: L1 4 by a Customer whose account closure is requested. The pending Refund request keeps L1 open: with
+        // nothing open the request would complete the closure at once (CLOSED, Ticket 47)
         seed.closingOrder = seed.track(m.paid(closing.actor(), placed(k++), item(seed.pl, 4)));
+        stack.refunds().pending(seed.closingOrder, stack.moderator());
         closure.requested(closing);
         seed.stored.add(seed.pl, 4);
         // PD (flagged): seven Orders of 8 and 3 that count 0, then D6 3 that counts
