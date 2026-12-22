@@ -16,7 +16,7 @@ A row is: behavior (the case name), rule, file, from-text, to-text and the expec
 
 ## Switched-off tests
 
-Conditional skips stay allowed. Write `test.skip(condition, reason)` with a condition that does not start with a string or `true`; `if (…) test.skip()` and `ctx.skip('reason')` inside an `if` are reported. The only exemption is test source held in template literals in `browserDiagnostics.test.ts`, where a match directly follows the word `test`; at least one must be seen, which shows that the frontend walk finds something.
+Conditional skips stay allowed. In Java, `@Disabled` after a `/` or `*` on its line is ignored, so that a comment may name it; a real annotation written there, such as `/* why */ @Disabled`, is not seen either. Write `test.skip(condition, reason)` with a condition that does not start with a string or `true`; `if (…) test.skip()` and `ctx.skip('reason')` inside an `if` are reported. The only exemption is test source held in template literals in `browserDiagnostics.test.ts`, where a match directly follows the word `test`; at least one must be seen, which shows that the frontend walk finds something.
 
 ## Verification
 

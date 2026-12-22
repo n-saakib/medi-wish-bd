@@ -37,8 +37,12 @@ class CiWorkflowPolicyTest {
     private static final String BROWSER_CONFIG = "frontend/playwright.config.ts";
     private static final String VITEST_CONFIG = "frontend/vitest.config.ts";
 
-    /** The Disabled annotation, short or qualified; DisabledIf and the other conditional forms and EnabledIf stay allowed. */
-    private static final Pattern DISABLED_JAVA_TEST = Pattern.compile("@(?:org\\.junit\\.jupiter\\.api\\.)?Disabled\\b");
+    /**
+     * The Disabled annotation, short or qualified; DisabledIf and the other conditional forms and EnabledIf stay allowed.
+     * To pass over comments, nothing after a slash or a star on its line counts, a real annotation there included.
+     */
+    private static final Pattern DISABLED_JAVA_TEST =
+            Pattern.compile("(?m)^[^/*\\n]*@(?:org\\.junit\\.jupiter\\.api\\.)?Disabled\\b");
     /**
      * Skip, only, todo or fixme whose first argument is a string, a template, true or absent; skipIf(true), runIf(false);
      * the x-prefixed forms; a true skip-like option; an expected failure; a retry count above zero. Conditional skips pass.
