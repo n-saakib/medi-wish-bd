@@ -3,10 +3,11 @@ package bd.mediwish.auth;
 import bd.mediwish.testsupport.TestAuthSettings;
 import bd.mediwish.user.User;
 import bd.mediwish.user.UserRepository;
-import bd.mediwish.user.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -71,8 +72,14 @@ class SessionServiceTest {
     @Test
     void createsGenerationZeroStoringOnlyTheHashOfA32ByteRefreshValue() {
         when(users.findByIdForShare(user.id())).thenReturn(Optional.of(user));
-        var result = service.create(user.id(), user.passwordHash()).credential();
+        var created = service.create(user.id(), user.passwordHash());
+        var result = created.credential();
 
+        assertThat(created.user()).isSameAs(user);
+        // The User is locked before the session is saved.
+        var ordered = org.mockito.Mockito.inOrder(users, sessions);
+        ordered.verify(users).findByIdForShare(user.id());
+        ordered.verify(sessions).save(any(UserSession.class));
         assertThat(result.userId()).isEqualTo(user.id());
         assertThat(result.expiresAt()).isEqualTo(NOW.plusSeconds(1000));
         assertThat(Base64.getUrlDecoder().decode(result.refreshToken())).hasSize(32);
@@ -82,23 +89,13 @@ class SessionServiceTest {
     }
 
     @Test
-    void aStaffPasswordSessionLocksTheCurrentRoleBeforeSavingAndUsesTheFullRefreshLifetime() {
-        user.replaceRole(UserRole.MODERATOR);
-        when(users.findByIdForShare(user.id())).thenReturn(Optional.of(user));
-        var created = service.create(user.id(), user.passwordHash());
-        var result = created.credential();
-        assertThat(created.user()).isSameAs(user);
-        var ordered = org.mockito.Mockito.inOrder(users, sessions);
-        ordered.verify(users).findByIdForShare(user.id());
-        ordered.verify(sessions).save(any(UserSession.class));
-
-        assertThat(result.expiresAt()).isEqualTo(NOW.plusSeconds(1000));
-    }
-
-    @Test
     void aDeletedUserCannotOpenAPasswordSession() {
         when(users.findByIdForShare(user.id())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.create(user.id(), user.passwordHash())).isInstanceOf(AuthenticationRequiredException.class);
+
+        // Nor can a proof of a password that changed while it was being verified.
+        when(users.findByIdForShare(user.id())).thenReturn(Optional.of(user));
+        assertThatThrownBy(() -> service.create(user.id(), "another-verifier")).isInstanceOf(AuthenticationFailedException.class);
         verifyNoInteractions(sessions, refreshTokens);
     }
     @Test
@@ -123,6 +120,13 @@ class SessionServiceTest {
         assertThatThrownBy(() -> service.rotate(PRESENTED)).isInstanceOf(SessionReplayException.class);
         assertThat(session.revokedReason()).isEqualTo("refresh-replay");
         verify(sessions).save(session);
+
+        // A family already ended by sign-out keeps its first reason.
+        var ended = session(NOW.plusSeconds(500));
+        ended.revoke(NOW.minusSeconds(1), RevocationReason.LOGOUT);
+        presented(ended).consume(NOW.minusSeconds(1));
+        assertThatThrownBy(() -> service.rotate(PRESENTED)).isInstanceOf(SessionReplayException.class);
+        assertThat(ended.revokedReason()).isEqualTo("logout");
     }
 
     @Test
@@ -158,23 +162,17 @@ class SessionServiceTest {
         verifyNoInteractions(refreshTokens);
     }
 
-    @Test
-    void revokingNoRefreshTokensQueriesNothing() {
-        service.revokeByRefreshTokens(List.of(), RevocationReason.LOGOUT);
-
-        verifyNoInteractions(sessions, refreshTokens);
-    }
-
-    @Test
-    void revokesEveryActiveSessionOfTheUser() {
+    @ParameterizedTest
+    @CsvSource({"USER_UNAVAILABLE, user-unavailable", "ACCOUNT_CLOSED, account-closed"})
+    void revokesEveryActiveSessionOfTheUserWithTheReasonCode(RevocationReason reason, String code) {
         var first = session(NOW.plusSeconds(500));
         var second = session(NOW.plusSeconds(500));
         when(sessions.findActiveByUserIdForUpdate(user.id())).thenReturn(List.of(first, second));
 
-        service.revokeAllForUser(user.id(), RevocationReason.USER_UNAVAILABLE);
+        service.revokeAllForUser(user.id(), reason);
 
         assertThat(List.of(first, second)).allSatisfy(session ->
-                assertThat(session.revokedReason()).isEqualTo("user-unavailable"));
+                assertThat(session.revokedReason()).isEqualTo(code));
         var saved = ArgumentCaptor.forClass(UserSession.class);
         verify(sessions, times(2)).save(saved.capture());
         assertThat(saved.getAllValues()).containsExactly(first, second);

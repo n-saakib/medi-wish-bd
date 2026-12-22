@@ -89,17 +89,7 @@ class AuthControllerTest {
     }
 
     @Test
-    void loginAcceptsTheMaximumLengths() throws Exception {
-        String identifier = "i".repeat(320);
-        String password = "p".repeat(128);
-        when(authentication.signIn(identifier, password)).thenReturn(session(Duration.ofDays(30)));
-
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login(identifier, password)))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    void loginRejectsBlankMissingAndOversizedFieldsWithoutAuthenticating() {
+    void loginFieldsAreBoundedOnBothSides() throws Exception {
         var response = new MockHttpServletResponse();
         for (var request : List.of(
                 new AuthController.LoginRequest(" ", "a-very-long-password"),
@@ -108,9 +98,17 @@ class AuthControllerTest {
                 new AuthController.LoginRequest("alice_1", null),
                 new AuthController.LoginRequest("i".repeat(321), "a-very-long-password"),
                 new AuthController.LoginRequest("alice_1", "p".repeat(129)))) {
-            assertThatThrownBy(() -> controller.login(request, response)).isInstanceOf(InvalidRequestException.class);
+            assertThatThrownBy(() -> controller.login(request, response)).as(request.toString())
+                    .isInstanceOf(InvalidRequestException.class);
         }
         verifyNoInteractions(authentication);
+
+        // The longest allowed fields reach the service.
+        String identifier = "i".repeat(320);
+        String password = "p".repeat(128);
+        when(authentication.signIn(identifier, password)).thenReturn(session(Duration.ofDays(30)));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login(identifier, password)))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -177,16 +175,12 @@ class AuthControllerTest {
 
         verify(authentication).logout(List.of("refresh-one", "refresh-two"));
         assertClearedCookie(response);
-    }
 
-    @Test
-    void logoutWithoutACookieStillClearsIt() {
-        var response = new MockHttpServletResponse();
-
-        controller.logout(new MockHttpServletRequest(), response);
-
+        // Without a cookie there is nothing to revoke, and the cookie is still cleared.
+        var none = new MockHttpServletResponse();
+        controller.logout(new MockHttpServletRequest(), none);
         verify(authentication).logout(List.of());
-        assertClearedCookie(response);
+        assertClearedCookie(none);
     }
 
     private static AuthenticationService.AuthenticatedSession session(Duration remaining) {
