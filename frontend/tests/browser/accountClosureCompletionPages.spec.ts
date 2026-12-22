@@ -23,7 +23,7 @@ import { accountOrdersLink, expectSame, historyUi, orderHistoryRoutes } from './
 import {
   dhakaDay, recordRefundUi, refundRows, staffRefundUi, syntheticDecisionReason, syntheticRefundReference,
 } from './refundSupport';
-import { figuresOf, openReports, reportApi, reportUi } from './reportsSupport';
+import { choosePreset, figuresOf, openReports, reportApi, reportUi } from './reportsSupport';
 import {
   forbiddenStaffOrderKeys, queueUi, staffDetailResponseWhere, staffDetailUi, staffOrderRoutes, storedOrderOf,
 } from './staffOrdersSupport';
@@ -470,7 +470,9 @@ test.describe('E2E-47-04 staff see retained Orders only; the Admin profile is go
         });
 
         await test.step('A opens the reports for the fixture day: the figures equal the read before the completion', async () => {
+          // The page opens on the last 30 days, which also holds the Orders other specs moved to earlier days.
           await openReports(a.page);
+          await choosePreset(a.page, 'TODAY');
           await reportUi(a.page).expectShows(figures);
           expectSame(figuresOf(await reportApi(admin.session).read({ period: 'TODAY' })), figures,
             'the report figures are unchanged by the completion');

@@ -4,6 +4,8 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { expect } from '@playwright/test';
+import { recordDiagnostic } from './diagnostics';
+import { apiUrl } from './testApi';
 
 /** Whether something accepts TCP connections on 127.0.0.1:`port`. */
 function listening(port: number): Promise<boolean> {
@@ -18,13 +20,15 @@ function listening(port: number): Promise<boolean> {
 
 /**
  * The environment of an extra storefront: the run's environment, pinned to English (Ticket 65) and pointed at the API and
- * the site origin, then `extraEnv`, where an `undefined` value deletes the key (the production default, Bangla).
+ * the site origin, then `extraEnv`, where an `undefined` value deletes the key (the production default, Bangla). The
+ * public API URL is the build's: `next start` reads it for the image rule and answers every Product image `400` without it.
  */
 export function storefrontEnvironment(
   apiOrigin: string, siteOrigin: string, extraEnv: Record<string, string | undefined> = {},
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env, MEDI_WISH_DEFAULT_LOCALE: 'en', MEDI_WISH_SERVER_API_URL: apiOrigin, MEDI_WISH_SITE_URL: siteOrigin,
+    NEXT_PUBLIC_MEDI_WISH_API_URL: apiUrl,
   };
   for (const [name, value] of Object.entries(extraEnv)) {
     if (value === undefined) delete env[name];
@@ -38,10 +42,7 @@ export function storefrontEnvironment(
  * storefront is not ready: the port, the exit code and counts of probe error codes, never server output or page text.
  */
 function recordNotReady(port: number, exitCode: number | null, probeFailures: Map<string, number>): void {
-  const artifact = process.env.MEDI_WISH_BROWSER_DIAGNOSTICS;
-  if (!artifact) return;
-  const counts = [...probeFailures].map(([kind, count]) => `${kind.replace(/[^A-Za-z0-9_]/g, '')}=${count}`);
-  appendFileSync(artifact, `${['Storefront not ready', `port=${port}`, `exit=${exitCode ?? 'none'}`, ...counts].join(' ')}\n`);
+  recordDiagnostic('Storefront not ready', { port, exit: exitCode ?? 'none', ...Object.fromEntries(probeFailures) });
 }
 
 /** Starts in this worker process, numbering its log files (`storefront-<port>-<worker pid>-<n>.log`). */

@@ -6,7 +6,11 @@ Source: [`../../tools/browser-test.ts`](../../tools/browser-test.ts)
 
 This is the CI browser command, `node tools/browser-test.ts`; the `browser` job runs it twice (see below). It runs the installed Playwright CLI with the privacy reporter, suppresses all raw child-process output (including startup exceptions and worker stdout/stderr), and prints only the safe `playwright-output.log` after the child exits. The child's exit code remains the command's exit code; a spawn error or signal is a failure. The artifact is reset before every run, so an early configuration error cannot expose or reuse an earlier raw log.
 
-Besides the reporter's lines, the file may hold one `Storefront not ready …` line per extra storefront that failed to start (port, exit code and probe error counts only; [`storefrontServer.ts`](../tests/browser/storefrontServer.ts.md)).
+Besides the reporter's lines, the file may hold lines that a spec or helper adds through [`recordDiagnostic`](../tests/browser/diagnostics.ts.md) (constants and numbers only, never page text):
+
+- `Storefront not ready port= exit= <error code>=<count>`: an extra storefront failed to start ([`storefrontServer.ts`](../tests/browser/storefrontServer.ts.md)).
+- `Bangla sweep problem actor= route= rule= kind= message= count=`: one line per route file and rule the Bangla sweep reports ([`banglaSweep.spec.ts`](../tests/browser/banglaSweep.spec.ts.md)).
+- `Hostile locale cookie case= rule=`: the cookie case and check that failed ([`banglaSecurity.spec.ts`](../tests/browser/banglaSecurity.spec.ts.md)).
 
 Ordinary Playwright selection options such as `--config`, `--project` and `--grep` pass through. `--reporter` overrides are rejected to prevent restoring raw diagnostic output. SIGINT/SIGTERM request cancellation over IPC; the CLI wrapper emits SIGINT inside Playwright so native Windows runs global setup and web server teardown. The launcher waits up to 30 seconds, then force-stops only its own child process tree and records that resource cleanup needs inspection. Repeated signals do not bypass the cleanup window. Before-reporter failures provide a fixed startup/configuration diagnostic without copying the private exception. No application or fixture data is copied from errors, attachments or output into the CI console.
 

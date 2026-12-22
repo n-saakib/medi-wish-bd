@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { storefrontEnvironment } from './browser/storefrontServer';
+import { apiUrl } from './browser/testApi';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
 
@@ -38,6 +39,11 @@ describe('U-F14 the extra storefront servers (Ticket 65, plan 4.2)', () => {
     expect(env.MEDI_WISH_DEFAULT_LOCALE).toBe('en');
     expect(env.MEDI_WISH_SERVER_API_URL).toBe(api);
     expect(env.MEDI_WISH_SITE_URL).toBe(site);
+  });
+
+  it('gives the image rule the public API URL of the build, whatever API the server reads', () => {
+    vi.stubEnv('NEXT_PUBLIC_MEDI_WISH_API_URL', undefined as unknown as string);
+    expect(storefrontEnvironment('http://127.0.0.1:9', site).NEXT_PUBLIC_MEDI_WISH_API_URL).toBe(apiUrl);
   });
 
   it('deletes the variable for an undefined extra value: the production default', () => {
