@@ -28,10 +28,18 @@ class DiscountControllerTest {
     private final MockMvc mvc = WebTestFixtures.catalogMvc(new DiscountController(discounts));
 
     @ParameterizedTest
-    @ValueSource(strings = {"extra", "number", "array"})
+    @ValueSource(strings = {"extra", "number", "array", "kind", "targetType", "year", "day"})
     void rejectsUnknownKeysAndNonStringValuesBeforeCallingService(String failure) throws Exception {
-        String body = failure.equals("extra") ? CREATE.replace("\"endsOn\":null", "\"extra\":true,\"endsOn\":null")
-                : failure.equals("number") ? CREATE.replace("\"value\":\"10\"", "\"value\":10") : "[]";
+        String body = switch (failure) {
+            case "extra" -> CREATE.replace("\"endsOn\":null", "\"extra\":true,\"endsOn\":null");
+            case "number" -> CREATE.replace("\"value\":\"10\"", "\"value\":10");
+            case "array" -> "[]";
+            case "kind" -> CREATE.replace("PERCENTAGE", "BONUS");
+            case "targetType" -> CREATE.replace("CATEGORY", "BRAND");
+            // LocalDate.parse accepts a signed five-digit year; only the date pattern refuses it.
+            case "year" -> CREATE.replace("2030-01-15", "+12030-01-15");
+            default -> CREATE.replace("2030-01-15", "2030-02-30");
+        };
         mvc.perform(post("/api/staff/discounts").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         verifyNoInteractions(discounts);

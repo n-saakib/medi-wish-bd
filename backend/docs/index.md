@@ -224,13 +224,11 @@ Implemented Discount behavior passed final native, compatibility, concurrency an
 | --- | --- |
 | [src/test/java/bd/mediwish/catalog/CatalogTestApi.java](../src/test/java/bd/mediwish/catalog/CatalogTestApi.java) | [src/test/java/bd/mediwish/catalog/CatalogTestApi.java.md](src/test/java/bd/mediwish/catalog/CatalogTestApi.java.md) |
 | [src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java](../src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java) | [src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java.md](src/test/java/bd/mediwish/catalog/ConcurrentDiscountIT.java.md) |
-| [src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java](../src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java) | [src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java.md](src/test/java/bd/mediwish/catalog/DiscountCalendarTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java](../src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java) | [src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java.md](src/test/java/bd/mediwish/catalog/DiscountMigrationIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java](../src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java) | [src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java.md](src/test/java/bd/mediwish/catalog/DiscountQueriesIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java](../src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java) | [src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md](src/test/java/bd/mediwish/catalog/DiscountRegressionIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountTestApi.java](../src/test/java/bd/mediwish/catalog/DiscountTestApi.java) | [src/test/java/bd/mediwish/catalog/DiscountTestApi.java.md](src/test/java/bd/mediwish/catalog/DiscountTestApi.java.md) |
 | [src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java](../src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java) | [src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java.md](src/test/java/bd/mediwish/catalog/DiscountTestApiTest.java.md) |
-| [src/test/java/bd/mediwish/catalog/EffectivePriceTest.java](../src/test/java/bd/mediwish/catalog/EffectivePriceTest.java) | [src/test/java/bd/mediwish/catalog/EffectivePriceTest.java.md](src/test/java/bd/mediwish/catalog/EffectivePriceTest.java.md) |
 | [src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java](../src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java) | [src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java.md](src/test/java/bd/mediwish/catalog/MovableDiscountCalendar.java.md) |
 | [src/test/java/bd/mediwish/catalog/PublicPriceIT.java](../src/test/java/bd/mediwish/catalog/PublicPriceIT.java) | [src/test/java/bd/mediwish/catalog/PublicPriceIT.java.md](src/test/java/bd/mediwish/catalog/PublicPriceIT.java.md) |
 | [src/test/java/bd/mediwish/catalog/StaffDiscountIT.java](../src/test/java/bd/mediwish/catalog/StaffDiscountIT.java) | [src/test/java/bd/mediwish/catalog/StaffDiscountIT.java.md](src/test/java/bd/mediwish/catalog/StaffDiscountIT.java.md) |
@@ -261,7 +259,6 @@ Implemented Discount behavior passed final native, compatibility, concurrency an
 | [PriceCalculator.java.md](src/main/java/bd/mediwish/catalog/PriceCalculator.java.md) | src/main/java/bd/mediwish/catalog/PriceCalculator.java |
 | [PublicPriceController.java.md](src/main/java/bd/mediwish/catalog/PublicPriceController.java.md) | src/main/java/bd/mediwish/catalog/PublicPriceController.java |
 | [DiscountControllerTest.java.md](src/test/java/bd/mediwish/catalog/DiscountControllerTest.java.md) | src/test/java/bd/mediwish/catalog/DiscountControllerTest.java |
-| [DiscountHistoryTest.java.md](src/test/java/bd/mediwish/catalog/DiscountHistoryTest.java.md) | src/test/java/bd/mediwish/catalog/DiscountHistoryTest.java |
 | [DiscountRulesTest.java.md](src/test/java/bd/mediwish/catalog/DiscountRulesTest.java.md) | src/test/java/bd/mediwish/catalog/DiscountRulesTest.java |
 | [DiscountServiceTest.java.md](src/test/java/bd/mediwish/catalog/DiscountServiceTest.java.md) | src/test/java/bd/mediwish/catalog/DiscountServiceTest.java |
 | [PriceCalculatorTest.java.md](src/test/java/bd/mediwish/catalog/PriceCalculatorTest.java.md) | src/test/java/bd/mediwish/catalog/PriceCalculatorTest.java |

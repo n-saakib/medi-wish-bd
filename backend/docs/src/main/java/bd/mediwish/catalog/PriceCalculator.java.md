@@ -46,4 +46,4 @@ Inputs: the stored `sellingPrice` (a `Money`, or null when unpriced), the stored
 | 16 | 100.00 | — | Product 10% with id `80000000-0000-4000-8000-000000000000`, Product 10% with id `00000000-0000-4000-8000-000000000001`, same `startsOn` | inside | 90.00 | the `00000000-…-0001` one (tie, D5 smaller `id.toString()`) |
 | 17 | 0.40 | — | Product 1% | inside | 0.40 | none (saving 0.004 → 0.00, so ineligible) |
 
-`DiscountCalendarTest` covers the instants: `2026-10-09T17:59:59.999999Z` gives today `2026-10-09`, and `2026-10-09T18:00:00Z` gives `2026-10-10`.
+`DiscountRulesTest` covers the instants: `2026-10-09T17:59:59.999999Z` gives today `2026-10-09`, and `2026-10-09T18:00:00Z` gives `2026-10-10`.

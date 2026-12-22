@@ -1,7 +1,12 @@
 # `DiscountServiceTest.java`
 
-Checks direct authorization before persistence, one atomic create audit, UUID/body replay after date/target changes, conflict, identical update before stale version, ended no-op and status-independent tab counts using repository fakes.
+Source: [`src/test/java/bd/mediwish/catalog/DiscountServiceTest.java`](../../../../../../../src/test/java/bd/mediwish/catalog/DiscountServiceTest.java)
 
-A mixed-page regression gives Product and Category the same target UUID and distinct names. It verifies both discount identities and target types, their labels, null Product versus one-member Category counts, page totals and exactly one batch lookup per target type/count.
+`DiscountService` with repository fakes.
 
-Ticket 20 adds two cases with a Mockito `CatalogVersion`: create, update and end mark the catalog changed once each; a replay, an identical update, a stale or invalid update, a denied end and ending an ended Discount do not.
+- Only an Admin can create or end, before any persistence access.
+- A new create writes one change row at microsecond precision and marks the catalog changed once; an unknown Product or Category, an inactive Category or a flat value equal to the Selling Price writes nothing.
+- A create replay precedes the calendar and target rules and compares values, not scale; changed content is an ID conflict.
+- An identical update precedes the version check; a changed one at an old version is stale, 101 percent is refused and an end at an old version is stale. Ending an ended Discount is a read-only replay.
+- Update and end each mark the catalog changed; no replay or refusal does.
+- A mixed page keeps the names and member counts of a Product and a Category with the same UUID, with one batch lookup each; tab counts do not depend on the selected status.
