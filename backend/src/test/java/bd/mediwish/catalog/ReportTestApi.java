@@ -688,17 +688,7 @@ final class ReportTestApi {
      * refresh tokens, the notification outbox and deliveries): equal maps mean the reads wrote nothing else.
      */
     Map<String, String> tableHashes() throws SQLException {
-        var hashes = new LinkedHashMap<String, String>();
-        var tables = api.database().query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
-                + "AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1),
-                api.database().schema());
-        for (String table : tables) {
-            if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalStateException("Unexpected table name");
-            if (VOLATILE.contains(table)) continue;
-            hashes.put(table, api.database().single("SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) "
-                    + "FROM \"" + table + "\" r", String.class));
-        }
-        return hashes;
+        return api.catalog().tableHashes(VOLATILE);
     }
 
     /** Prepared statements run while {@code request} is answered; the request itself is asserted {@code 200}. */

@@ -12,6 +12,8 @@ Ticket 16 adds `start(Class<?>... testConfigurations)` and `start(int socketTime
 
 Ticket 22 adds `download(Actor actor, String pathAndQuery)`: a `GET` through the fixture's own private `HttpClient` (closed first in `close()`) with the actor's `Authorization` header (none for a `null` actor) and a byte-array body, for file downloads that `TestApplication.send` cannot read as text. It asserts the shared contract itself: `Cache-Control` exactly `no-store` and one `X-Request-ID` matching `TestApplication.UUID_PATTERN`. Used by `CatalogExportIT`, `CatalogExportRegressionIT` and `CatalogExportQueriesIT`; on 2026-11-30 (working changes over `00accb4`) their focused run passed 18 tests.
 
+Ticket 68 adds `tableHashes(skip)`: one MD5 per table of the run's schema, without the named tables, to prove that requests wrote nothing. `RouteAccessIT` skips none; `ReportTestApi.tableHashes` passes its volatile tables.
+
 ## Verification
 
 The new launch overloads are prepared for Ticket 16 test-first integration; their real calendar/race verification remains pending until its production contracts exist. Historical results below describe the preceding catalog harness.
