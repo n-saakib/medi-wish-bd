@@ -23,7 +23,8 @@ import { customerMessagesPath } from './notificationFailuresSupport';
 import { word } from './searchSupport';
 import {
   confirmInPage, expectStaffDetailResponse, expectStaffError, expectStaleAnswer, findInQueue, isConfirmRequest,
-  isQueueRequest, isStaffDetailRequest, openStaffDetail, orderEventCounts, queueHit, queueUi, staffDetailResponseWhere,
+  isQueueRequest, isStaffDetailRequest, openStaffDetail, orderEventCounts, queueHit, queueResponseWhere, queueUi,
+  staffDetailResponseWhere,
   staffDetailUi, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffOrdersLink, staffQueuePageSize, statusEvents,
   storedOrderOf,
 } from './staffOrdersSupport';
@@ -498,8 +499,12 @@ test.describe('E2E-34-14 private data stays out of URLs, titles, storage, consol
       const mSession = await ApiSession.signIn(m);
       try {
         await test.step('browse the queue, both details and disclosures, confirm A, reload and sign out', async () => {
+          const firstRead = queueResponseWhere(page);
           const served = await page.goto(staffOrderRoutes.queuePage);
           expect(served?.headers()['cache-control'], 'the queue page').toBe('no-store');
+          // The page's first read, and the session refresh it can start, must end before the reload: a reload that
+          // cuts a refresh short loses the rotated token and signs the Moderator out ("Your session has expired").
+          await firstRead;
           await queue.load(() => page.reload());
           for (const [trackingNumber, id] of [[a, ids[0]], [g, ids[1]]]) {
             await expectRowWhereApiSays(page, mSession, trackingNumber, 'PLACED', 'the Order under Placed');

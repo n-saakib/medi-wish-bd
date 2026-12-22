@@ -3,7 +3,7 @@ import {
   activeProduct, createCategory, createProduct, expect, findCategory, medicineDraft, priceProduct, test, token,
   updateCategory, updateProduct, type ApiActor,
 } from './catalogSupport';
-import { assertAwayFromDhakaMidnight, discountApi, discountDraft, dhakaTomorrow, publicPrice } from './discountSupport';
+import { discountApi, discountDraft, dhakaTomorrow, publicPrice } from './discountSupport';
 import { validJpeg, validPng } from './imageFixtures';
 import { uploadImage } from './productImageSupport';
 import {
@@ -12,6 +12,7 @@ import {
   storefrontCopy, taka, unknownId, watchForInjection,
 } from './storefrontSupport';
 import { frontendUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 17 T6 browser regression (plan T6 "Browser"): injected catalog text stays data, every unpurchasable case shares
@@ -372,7 +373,7 @@ test.describe('E2E-17-16 privacy', () => {
 });
 
 test.describe('E2E-17-17 scheduled Discount', () => {
-  test.beforeAll(() => assertAwayFromDhakaMidnight());
+  test.beforeAll(async () => { await waitUntilAwayFromDhakaMidnight(); });
 
   test('E2E-17-17 a Discount that starts tomorrow is shown on no page', cross16, async ({ page, browser, actors, api }) => {
     const admin = await actors('admin');

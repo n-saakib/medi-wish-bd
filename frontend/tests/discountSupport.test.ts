@@ -1,6 +1,7 @@
 import type { APIRequestContext, APIResponse } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiActor } from './browser/catalogSupport';
+import { msUntilAwayFromDhakaMidnight } from './browser/dhakaMidnight';
 import {
   assertAwayFromDhakaMidnight, dateOffset, dhakaToday, dhakaTomorrow, discountApi, discountBody, discountDraft,
   expectAppliedDiscountShape, expectDiscountError, expectDiscountJson, expectDiscountShape, getDiscountProduct, publicPrice, type AppliedDiscount, type Discount,
@@ -44,6 +45,18 @@ describe('Ticket 16 test date fixtures', () => {
     'accepts %s UTC outside the guard', (time) => {
       expect(() => assertAwayFromDhakaMidnight(new Date(`2026-10-09T${time}Z`))).not.toThrow();
     });
+
+  it.each([
+    ['17:55:00.000', 10 * 60_000 + 1000], ['18:00:00.000', 5 * 60_000 + 1000], ['18:04:59.000', 2000], ['18:05:00.000', 1000],
+    ['17:54:59.999', 0], ['18:05:00.001', 0], ['00:00:00.000', 0],
+  ])('waits from %s UTC until a second past the guard window', (time, wait) => {
+    const now = new Date(`2026-10-09T${time}Z`);
+    expect(msUntilAwayFromDhakaMidnight(now)).toBe(wait);
+    if (wait > 0) {
+      expect(msUntilAwayFromDhakaMidnight(new Date(now.getTime() + wait)), 'the wait ends outside the window').toBe(0);
+      expect(() => assertAwayFromDhakaMidnight(now)).toThrow(/17:55–18:05 UTC/);
+    }
+  });
 
   it('adds and subtracts calendar days across months and years', () => {
     expect(dateOffset('2028-02-28', 1)).toBe('2028-02-29');

@@ -6,6 +6,7 @@ import { uploadImage } from './productImageSupport';
 import { expectSearchRejected, searchApi, searchRoute, seedSearchProduct, word } from './searchSupport';
 import { publicCatalog, staffOnlyFields } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 19 contract specs through the real jar and PostgreSQL. Field, tier, filter, sort, paging, cap, wildcard, CSRF,
@@ -31,7 +32,7 @@ test.describe('E2E-19-01 response contract', () => {
   let b: Product;
 
   test.beforeAll(async ({ playwright }) => {
-    assertAwayFromDhakaMidnight();
+    await waitUntilAwayFromDhakaMidnight();
     http = await playwright.request.newContext({ baseURL: apiUrl });
     admin = await ApiActor.open(http, 'admin');
     w = word();

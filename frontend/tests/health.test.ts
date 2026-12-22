@@ -96,6 +96,22 @@ it('waitForHealth bounds requests and sleep by the remaining deadline', async ()
   expect(elapsed).toBe(1500);
   expect(budgets).toEqual([1500]);
 });
+it('waitForHealth does not start a last probe too short to answer when its timer fires early', async () => {
+  let elapsed = 0;
+  const budgets: number[] = [];
+  const result = await waitForHealth('http://localhost:8080', {
+    timeoutMs: 2000,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms - 1; },
+    probe: async (_url, options) => {
+      budgets.push(options.timeoutMs!);
+      elapsed += 10;
+      return { liveness: 'invalid-response', readiness: 'invalid-response' };
+    },
+  });
+  expect(result).toEqual({ liveness: 'invalid-response', readiness: 'invalid-response' });
+  expect(budgets).toEqual([2000, 991]);
+});
 it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])('waitForHealth rejects an invalid timeout %s', async (timeoutMs) => {
   await expect(waitForHealth('http://localhost:8080', { timeoutMs })).rejects.toThrow(RangeError);
 });

@@ -16,3 +16,5 @@ Ticket 34 T6 regression, security and recovery specs against the real jar, Postg
 Tags: `@t34`, `@t34-T6` plus the tags above. Written test-first on 2026-12-08: each test fails at its first positive control.
 
 Ticket 52 (2026-12-10): E2E-34-14 also allows the customer-messages read path (`/api/staff/orders/{orderId}/customer-messages`) as an Order id segment.
+
+Fix (2026-12-22): E2E-34-14 waits for the queue page's first read before it reloads. Reloading straight after `goto` could cut the session refresh that read starts (the test token lasts 10 s): the rotated refresh token was lost, the Moderator saw "Your session has expired" and the queue read never came, so the 30 s wait in `staffOrdersSupport.ts` (`queueResponseWhere`) timed out. It failed once in three repeats before the change (also seen once on 2026-12-21) and 0 in 12 after.

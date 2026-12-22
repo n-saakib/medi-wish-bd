@@ -15,3 +15,5 @@ Per route the test collects the visible text nodes, `aria-label`, `title`, `plac
 - a button, link, field, tab or similar control has no accessible name, or is named by an English catalog value.
 
 Problems are collected per route file and asserted once, so a run reports every leak; text is cut to 60 characters. A hydration error also fails the test. Written test-first: red until Ticket 65 T2 (catalogs) and the later page tasks remove every leak.
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

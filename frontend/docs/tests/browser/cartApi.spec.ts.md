@@ -11,3 +11,5 @@ Ticket 23 **E2E-23-05**: the `POST /api/cart/quote` contract through the real ja
 - Only POST is open: CORS preflight from the site origin is allowed; GET/HEAD answer 401 with `WWW-Authenticate: Bearer`; PUT/DELETE/PATCH answer 403 `ACCESS_DENIED` without a challenge.
 
 Tags: `@t23`, `@t23-T5`, `@t23-api`. Written test-first on 2026-12-04: until T4 every POST answers 403 from the CSRF filter, so each test fails on its first status assertion.
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

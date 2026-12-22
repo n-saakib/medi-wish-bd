@@ -11,6 +11,7 @@ import { dhakaDay } from './refundSupport';
 import { startStorefront } from './storefrontServer';
 import { storefront } from './storefrontSupport';
 import { apiUrl, mostSoldOutagePort } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 49 T6 failure cases (E2E-49-42): a second `next start` from the main run's build on its own shifted port reads the
@@ -35,6 +36,7 @@ let site: Awaited<ReturnType<typeof startStorefront>> | undefined;
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(480_000);
+  await waitUntilAwayFromDhakaMidnight();
   today = dhakaDay();
   http = await playwright.request.newContext({ baseURL: apiUrl });
   const admin = await ApiActor.open(http, 'admin');

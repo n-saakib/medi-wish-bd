@@ -16,3 +16,5 @@ Tags: `@t17`, `@t17-T5`, `@t17-api`, plus the cross tags above. Target the file 
 Local helpers: `publicImageOf` (staff image view to public image), `uploaded` (upload and expect `201`) and `apiMalformedIds` (`malformedIds` without the upper-case form).
 
 Written test-first before the public routes existed. The production read model, routes and security matchers are now implemented. These tests run normally, without expected-failure markers; current results are in the Ticket 17 E2E report.
+
+Dhaka midnight (2026-12-22): the `beforeAll` of its Discount group waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

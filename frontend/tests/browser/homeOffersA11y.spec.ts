@@ -6,6 +6,7 @@ import { validJpeg, validPng } from './imageFixtures';
 import { uploadImage } from './productImageSupport';
 import { openStorefront, storefront } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 18 T7 accessibility and layout checks (E2E-18-16…18): keyboard order and visible focus through the Offers
@@ -19,6 +20,7 @@ let products: Product[];
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
+  await waitUntilAwayFromDhakaMidnight();
   http = await playwright.request.newContext({ baseURL: apiUrl });
   const admin = await ApiActor.open(http, 'admin');
   await resetOffers(admin);

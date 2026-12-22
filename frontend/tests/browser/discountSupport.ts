@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
+import { msUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 import { apiMessages, historyKeys, productKeys, type ApiActor, type Product, type ProductChange } from './catalogSupport';
 
 /** Test-owned Ticket 16 wire contract; intentionally independent of production projections and price math. */
@@ -68,9 +69,7 @@ export function dhakaTomorrow(now = new Date()): string {
 
 /** Fail clearly instead of allowing wall-clock fixtures to straddle Dhaka midnight (18:00 UTC). */
 export function assertAwayFromDhakaMidnight(now = new Date()): void {
-  const utcMs = ((now.getUTCHours() * 60 + now.getUTCMinutes()) * 60 + now.getUTCSeconds()) * 1000
-    + now.getUTCMilliseconds();
-  if (Math.abs(utcMs - 18 * 60 * 60 * 1000) <= 5 * 60 * 1000) {
+  if (msUntilAwayFromDhakaMidnight(now) > 0) {
     throw new Error('Ticket 16 date fixtures must run outside 17:55–18:05 UTC (Asia/Dhaka midnight). Rerun after 18:05 UTC.');
   }
 }

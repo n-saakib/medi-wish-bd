@@ -4,7 +4,7 @@ Source: [`../../../tests/browser/catalogSupport.ts`](../../../tests/browser/cata
 
 ## Purpose
 
-These are the shared helpers of the Ticket 14 (staff Product catalog) browser specs; this file is not a spec. The specs import `test` and `expect` from here, not from `@playwright/test`.
+These are the shared helpers of the Ticket 14 (staff Product catalog) browser specs; this file is not a spec. The specs import `test` and `expect` from here, not from `@playwright/test`. `test` carries an automatic `dhakaMidnightClear` fixture (its own 11-minute timeout) that waits out the 17:55–18:05 UTC Dhaka-midnight window before a test starts ([`dhakaMidnight.ts`](dhakaMidnight.ts.md)).
 
 ## Contract strings
 

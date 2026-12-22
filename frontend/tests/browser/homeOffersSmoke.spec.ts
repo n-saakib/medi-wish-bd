@@ -3,6 +3,7 @@ import { discountApi, discountDraft, expectDiscountError } from './discountSuppo
 import { discountedProducts, homeOffers, offerProduct, resetOffers } from './homeOffersSupport';
 import { openStorefront, storefront } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 18 T7 smoke (E2E-18-21, 22): an Admin's Discount reaches the homepage and the card opens the Product at the
@@ -12,6 +13,7 @@ const t7 = (cross: string[] = []) => ({ tag: ['@t18', '@t18-T7', '@t18-ui', '@sm
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
+  await waitUntilAwayFromDhakaMidnight();
   const http = await playwright.request.newContext({ baseURL: apiUrl });
   try { await resetOffers(await ApiActor.open(http, 'admin')); } finally { await http.dispose(); }
 });

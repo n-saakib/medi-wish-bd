@@ -25,3 +25,5 @@ Local helpers: `seedInjected`, `expectNoInjectedMarkup`, `withoutJavaScript` (ru
 Status: written test-first, then run against the Ticket 17 build. The first run had 13 failures (duplicate card links, the staff-status false positive and the header-timing comparison). The fixes are described above; the @t17 run after them passed (see the Ticket 17 evidence file).
 
 On 2026-10-23 (`73eeaa9` plus working tree) the change (self-seeding API-log check in E2E-17-16, its correlated log marker and retitle) passed ESLint and `tsc --noEmit`, then ran with `TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55433` (PostgreSQL 18 UTF8) and a jar rebuilt from that tree: `npx playwright test tests/browser/storefrontRegression.spec.ts tests/browser/storefrontA11y.spec.ts --grep "E2E-17-1[69]"` passed 14 of 14 (7 per Chrome and Edge project); no browser roles or schemas were left and ports 18115 and 3115 were freed.
+
+Dhaka midnight (2026-12-22): the `beforeAll` of its Discount group waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

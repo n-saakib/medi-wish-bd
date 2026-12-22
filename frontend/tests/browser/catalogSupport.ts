@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   expect, test as base, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Locator, type Page,
 } from '@playwright/test';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 import { syntheticCustomer, signedInAdmin, signedInModerator, type Customer } from './support';
 import { accessTokenLifetimeMs, apiUrl, frontendUrl, grantRole, type GrantableRole } from './testApi';
 
@@ -381,7 +382,12 @@ export async function activeProduct(admin: ApiActor, draft: Record<string, unkno
  * The `actors` fixture opens API actors on their own request contexts, so each keeps its own refresh cookie, and
  * disposes of them after the test.
  */
-export const test = base.extend<{ actors: (kind: ActorKind) => Promise<ApiActor>; api: APIRequestContext }>({
+export const test = base.extend<{ actors: (kind: ActorKind) => Promise<ApiActor>; api: APIRequestContext; dhakaMidnightClear: void }>({
+  // Automatic: a test never starts inside the 17:55–18:05 UTC window the date fixtures refuse (`assertAwayFromDhakaMidnight`).
+  dhakaMidnightClear: [async ({}, provide) => {
+    await waitUntilAwayFromDhakaMidnight({ extendTimeout: false });
+    await provide();
+  }, { auto: true, timeout: 11 * 60_000 }],
   api: async ({ playwright }, provide) => {
     const http = await playwright.request.newContext({ baseURL: apiUrl });
     await provide(http);

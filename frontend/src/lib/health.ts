@@ -34,6 +34,9 @@ type WaitOptions = {
   onChange?: (result: HealthResult) => void;
 };
 
+/** A probe given less than this can only time out, and would report a healthy-looking endpoint as unavailable. */
+const MIN_PROBE_MS = 100;
+
 export async function waitForHealth(baseUrl: string, options: WaitOptions): Promise<HealthResult> {
   const intervalMs = options.intervalMs ?? 1000;
   if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0
@@ -59,6 +62,8 @@ export async function waitForHealth(baseUrl: string, options: WaitOptions): Prom
     if (now() >= deadline) return result;
     previous = result;
     await sleep(Math.min(intervalMs, deadline - now()));
-    if (now() >= deadline) return result;
+    // A timer can fire a millisecond early (it counts from a cached loop time), which would start a last probe with a
+    // 1 ms budget; that always times out and replaces the last real observation with 'unavailable'.
+    if (deadline - now() < MIN_PROBE_MS) return result;
   }
 }

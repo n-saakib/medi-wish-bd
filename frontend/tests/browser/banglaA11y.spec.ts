@@ -4,11 +4,11 @@ import { apiCustomer, apiStaff } from './apiSession';
 import { ApiActor as CatalogActor, createCategory, expect, test as base, token } from './catalogSupport';
 import { expectTargets, horizontalOverflow, writeStoredCart } from './cartSupport';
 import { orderIdOf, placeAccountOrderThroughApi, seedDiscountedProduct, syntheticRecipient } from './checkoutSupport';
-import { assertAwayFromDhakaMidnight } from './discountSupport';
 import { deliveryPerson, userIdOf } from './dispatchSupport';
 import { banglaContext, banglaCopy, readHtmlLang, type Locale } from './localeSupport';
 import { word } from './searchSupport';
 import { apiUrl, frontendUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 65 T7 accessibility and performance specs, in Chrome and Edge against the built Next server: A-65-01 the switch
@@ -51,7 +51,7 @@ let contexts: APIRequestContext[] = [];
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(240_000);
-  assertAwayFromDhakaMidnight();
+  await waitUntilAwayFromDhakaMidnight();
   const fresh = async () => {
     const http = await playwright.request.newContext({ baseURL: apiUrl });
     contexts.push(http);

@@ -6,6 +6,7 @@ import {
   hasStatusLog, watchForInjection,
 } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 18 T6 browser regression (E2E-18-13…15): Product and Category Discounts never stack on the Offers card, a
@@ -15,6 +16,7 @@ const t6 = (cross: string[] = []) => ({ tag: ['@t18', '@t18-T6', '@t18-ui', '@re
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
+  await waitUntilAwayFromDhakaMidnight();
   const http = await playwright.request.newContext({ baseURL: apiUrl });
   try { await resetOffers(await ApiActor.open(http, 'admin')); } finally { await http.dispose(); }
 });

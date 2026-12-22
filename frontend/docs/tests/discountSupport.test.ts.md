@@ -15,3 +15,5 @@ Price-consistency negatives reject missing descriptors with a reduced price, des
 Collection-shape negatives reject empty strings, null, plain/array-like objects, booleans, numbers and undefined for Discount items and Product history; positive empty arrays remain accepted.
 
 Applied FLAT controls use equal amount/saving, including a valid 20.00 staff detail. Negatives reject a valid-format 20.00 flat amount with saving15.00 even when 150.00 selling price and135.00 effective price conserve the total; the public and nested staff readers both enforce this invariant.
+
+Dhaka-midnight wait (2026-12-22): `msUntilAwayFromDhakaMidnight` returns 0 just outside the window, a second past its end from inside it (17:55:00.000, 18:00, 18:04:59 and 18:05:00.000 UTC checked), and the guard refuses exactly those instants.

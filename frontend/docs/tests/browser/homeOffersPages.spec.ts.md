@@ -16,3 +16,5 @@ Ticket 18 T5 page specs for the homepage Offers section on the built Next server
 Tags: `@t18`, `@t18-T5`, `@t18-ui`. Written test-first; they fail until `section#offers` exists.
 
 Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). Offer cards are read with `html.offerCardNames` (scoped to `#offers`), because the homepage may now hold a second card row.
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

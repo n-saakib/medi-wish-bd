@@ -11,3 +11,5 @@ Ticket 18 T7 accessibility and layout checks. One `beforeAll` resets offers and 
 Tags: `@t18`, `@t18-T7`, `@t18-ui`. Written test-first.
 
 Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). E2E-18-17 allows one more `H2 Most Sold` after the Offers heading when the shared schema holds a ranking; the five Offers headings and their order are unchanged.
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

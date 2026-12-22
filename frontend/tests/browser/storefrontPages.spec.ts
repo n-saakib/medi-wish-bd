@@ -11,6 +11,7 @@ import {
 } from './storefrontSupport';
 import { register, syntheticCustomer } from './support';
 import { apiUrl, frontendUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 17 T5 page specs (E2E-17-05…11): server-rendered storefront HTML and guest journeys on the built Next server
@@ -72,7 +73,7 @@ test.describe('a listed category of 25 discounted Products', () => {
 
   // Seeded once per worker; a failed test restarts the worker, which seeds again, so the other tests still run.
   test.beforeAll(async ({ playwright }) => {
-    assertAwayFromDhakaMidnight();
+    await waitUntilAwayFromDhakaMidnight();
     http = await playwright.request.newContext({ baseURL: apiUrl });
     const admin = await ApiActor.open(http, 'admin');
     fixture = await seedCategory(admin, 25, {

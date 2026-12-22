@@ -12,3 +12,5 @@ Ticket 65 accessibility and performance cases for T7, tagged `@t65`, `@t65-T7`; 
 P-65-03 (the `next build` route table before and after) compares two builds and stays a manual T7 step. The `dev`-versus-branch font comparison is also manual. Written test-first on 2026-12-20; not run (no browser run was allowed).
 
 First focused browser run (2026-12-20): A-65-01 measures the back link as `a.btn.btn-ghost` (the switch is the other `.btn-ghost`); A-65-02 compares the `--font` stack with quotes normalised (the built CSS uses double quotes); A-65-03 counts a hidden-overflow element as clipping only when its own text leaves its box (the hero's decorative circle lengthens `scrollHeight`).
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

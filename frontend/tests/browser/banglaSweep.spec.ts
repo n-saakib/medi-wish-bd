@@ -6,11 +6,11 @@ import { apiCustomer, apiStaff } from './apiSession';
 import { watchHydration, writeStoredCart } from './cartSupport';
 import { placeAccountOrderThroughApi, placeGuestOrderThroughApi, orderIdOf, seedDiscountedProduct, syntheticRecipient } from './checkoutSupport';
 import { deliveryPerson, readyOrder, userIdOf } from './dispatchSupport';
-import { assertAwayFromDhakaMidnight } from './discountSupport';
 import { banglaContext, flattenCatalog } from './localeSupport';
 import { startStorefront } from './storefrontServer';
 import { apiUrl, frontendUrl, outageSitePort } from './testApi';
 import { word } from './searchSupport';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 65 English-leak and raw-key sweep (E2E-65-02) and accessible names (A-65-04). One test per actor visits every
@@ -45,7 +45,7 @@ let outage: Awaited<ReturnType<typeof startStorefront>> | undefined;
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(240_000);
-  assertAwayFromDhakaMidnight();
+  await waitUntilAwayFromDhakaMidnight();
   const fresh = async () => {
     const http = await playwright.request.newContext({ baseURL: apiUrl });
     contexts.push(http);

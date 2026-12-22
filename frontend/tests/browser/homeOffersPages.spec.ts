@@ -13,6 +13,7 @@ import {
 } from './storefrontSupport';
 import { watchPage } from './support';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 18 T5 page specs (E2E-18-05…12): the homepage Offers section on the built Next server against the real jar and
@@ -23,6 +24,7 @@ const t5 = (cross: string[] = []) => ({ tag: ['@t18', '@t18-T5', '@t18-ui', ...c
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
+  await waitUntilAwayFromDhakaMidnight();
   const http = await playwright.request.newContext({ baseURL: apiUrl });
   try { await resetOffers(await ApiActor.open(http, 'admin')); } finally { await http.dispose(); }
 });

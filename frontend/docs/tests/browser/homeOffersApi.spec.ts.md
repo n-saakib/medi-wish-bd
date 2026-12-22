@@ -10,3 +10,5 @@ Ticket 18 T5 contract specs for the anonymous `GET /api/discounted-products`, on
 - **E2E-18-04**: eight overlapping reads while one Discount ends each return the full or the reduced list, never anything else.
 
 Tags: `@t18`, `@t18-T5`, `@t18-api`. Written test-first; they fail with 401 until the route exists.
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.

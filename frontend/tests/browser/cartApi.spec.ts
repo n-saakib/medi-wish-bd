@@ -11,6 +11,7 @@ import { uploadImage } from './productImageSupport';
 import { word } from './searchSupport';
 import { publicCatalog, staffOnlyFields } from './storefrontSupport';
 import { apiUrl, frontendUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 23 E2E-23-05: the `POST /api/cart/quote` contract through the real jar and PostgreSQL (plan §4.1–4.2, E4,
@@ -32,7 +33,7 @@ test.describe('E2E-23-05 quote contract', () => {
   let gone: Product;
 
   test.beforeAll(async ({ playwright }) => {
-    assertAwayFromDhakaMidnight();
+    await waitUntilAwayFromDhakaMidnight();
     http = await playwright.request.newContext({ baseURL: apiUrl });
     admin = await ApiActor.open(http, 'admin');
     category = await createCategory(admin, `Quote ${token()}`);

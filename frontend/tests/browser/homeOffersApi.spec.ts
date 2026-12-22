@@ -5,6 +5,7 @@ import {
 } from './homeOffersSupport';
 import { expectPublicJson, publicCatalog, withoutProductId } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 18 T5 contract specs (E2E-18-01…04): the anonymous `GET /api/discounted-products` read through the real jar
@@ -14,6 +15,7 @@ const t5 = (cross: string[] = []) => ({ tag: ['@t18', '@t18-T5', '@t18-api', ...
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
+  await waitUntilAwayFromDhakaMidnight();
   const http = await playwright.request.newContext({ baseURL: apiUrl });
   try { await resetOffers(await ApiActor.open(http, 'admin')); } finally { await http.dispose(); }
 });

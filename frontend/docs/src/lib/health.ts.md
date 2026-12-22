@@ -48,7 +48,7 @@ The module supports local probes, CI/deployment checks, and a future non-sensiti
 
 ## Waiting for startup
 
-`waitForHealth(baseUrl, { timeoutMs, intervalMs, now, sleep, probe, onChange })` checks immediately, then retries at a one-second interval by default until both groups are `up` or the deadline is reached. It returns the last normalized `HealthResult`. Requests use at most three seconds and the remaining overall budget; sleep also stops at that deadline. Timeout and interval are positive integer milliseconds; invalid durations reject with `RangeError`.
+`waitForHealth(baseUrl, { timeoutMs, intervalMs, now, sleep, probe, onChange })` checks immediately, then retries at a one-second interval by default until both groups are `up` or the deadline is reached. It returns the last normalized `HealthResult`. Requests use at most three seconds and the remaining overall budget; sleep also stops at that deadline. After a sleep, less than 100 ms left ends the wait with the last real observation: a timer can fire a millisecond early, and a probe with that budget could only time out and would replace the observation with `unavailable` (seen as CI run 8's `unavailable/unavailable` for a server answering with an invalid body). Timeout and interval are positive integer milliseconds; invalid durations reject with `RangeError`.
 
 `onChange` receives only normalized statuses and runs when either group changes. Probe rejections become `unavailable` without copying error text. The optional clock, sleep and probe boundaries let unit tests advance time without real waiting; production uses the existing HTTP probe. The CLI uses this function for `--wait` while retaining its original one-shot behavior.
 

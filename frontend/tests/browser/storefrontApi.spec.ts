@@ -2,7 +2,7 @@ import type { APIRequestContext } from '@playwright/test';
 import {
   ApiActor, createCategory, createProduct, expect, medicineDraft, priceProduct, test, token, updateCategory, updateProduct,
 } from './catalogSupport';
-import { assertAwayFromDhakaMidnight, dhakaTomorrow, discountApi, discountDraft, publicPrice } from './discountSupport';
+import { dhakaTomorrow, discountApi, discountDraft, publicPrice } from './discountSupport';
 import { uploadImage, type ImageView, type UploadOptions } from './productImageSupport';
 import { validJpeg, validPng } from './imageFixtures';
 import {
@@ -10,6 +10,7 @@ import {
   storefrontPageSize, unknownId, withoutProductId, type PublicCategoryList, type PublicImage, type StorefrontFixture,
 } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 17 T5 contract specs (E2E-17-01…04): the three anonymous catalog reads of plan §4.0.1 through the real jar and
@@ -210,7 +211,7 @@ test('E2E-17-03 inactive, unknown, malformed and unpriced Products answer identi
   });
 
 test.describe('E2E-17-04 Discounts in public reads', () => {
-  test.beforeAll(() => assertAwayFromDhakaMidnight());
+  test.beforeAll(async () => { await waitUntilAwayFromDhakaMidnight(); });
 
   test('E2E-17-04 a Category percentage and a Product flat Discount appear on cards and details', t5(['@cross-16-17']),
     async ({ actors, api }) => {

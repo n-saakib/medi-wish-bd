@@ -6,7 +6,7 @@
 
 `expectDiscountJson`, `expectDiscountError` and `expectDiscountShape` check no-store, request correlation, exact response keys, full UUID group lengths, decimal strings, status, version and tab counts. Every error, including HTTP 400, has exactly `code`, `message` and `requestId`. No diagnostic body is printed in failure messages.
 
-`dhakaToday`, `dhakaTomorrow` and `dateOffset` create explicit date-only fixtures. `assertAwayFromDhakaMidnight` rejects 17:55–18:05 UTC to prevent a date transition during real API/browser assertions. Every date-dependent discount spec calls it in `beforeEach`.
+`dhakaToday`, `dhakaTomorrow` and `dateOffset` create explicit date-only fixtures. `assertAwayFromDhakaMidnight` rejects 17:55–18:05 UTC to prevent a date transition during real API/browser assertions; the window itself comes from [`dhakaMidnight.ts`](dhakaMidnight.ts.md), whose wait the `test` fixtures use so that a run crossing it pauses instead of failing. Every date-dependent discount spec calls it in `beforeEach`.
 
 `discountManager` and `discountDialog` locate controls by accessible names from the plan. The Type select and target select are independent; target Category / One product radios retain their own locators. `expectLabelledTargets` verifies visible controls have accessible names and 44px targets, measuring enclosing radio/checkbox labels.
 

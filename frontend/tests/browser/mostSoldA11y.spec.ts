@@ -11,6 +11,7 @@ import { dhakaDay } from './refundSupport';
 import { openReports } from './reportsSupport';
 import { openStorefront, storefront } from './storefrontSupport';
 import { apiUrl } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 49 T7 accessibility and layout (E2E-49-48): the Most Sold section is labelled by its heading and follows the one
@@ -31,6 +32,7 @@ let products: Product[];
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(600_000);
+  await waitUntilAwayFromDhakaMidnight();
   today = dhakaDay();
   http = await playwright.request.newContext({ baseURL: apiUrl });
   const admin = await ApiActor.open(http, 'admin');

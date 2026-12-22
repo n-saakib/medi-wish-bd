@@ -6,6 +6,7 @@ import { homeOffers, offerProduct, resetOffers, startOffersAdapter } from './hom
 import { startStorefront } from './storefrontServer';
 import { storefront } from './storefrontSupport';
 import { apiUrl, homeOffersOutagePort } from './testApi';
+import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 
 /**
  * Ticket 18 T6 failure cases (E2E-18-19, 20; D-7): a second `next start` from the main run's build on port 3117 (shifted like every test port, see `testApi`) reads
@@ -23,6 +24,7 @@ let site: Awaited<ReturnType<typeof startStorefront>> | undefined;
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(300_000);
+  await waitUntilAwayFromDhakaMidnight();
   http = await playwright.request.newContext({ baseURL: apiUrl });
   const admin = await ApiActor.open(http, 'admin');
   await resetOffers(admin);

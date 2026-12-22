@@ -14,3 +14,5 @@ The field, tier, filter, sort, paging, cap, wildcard, CSRF, CORS and HTTP-method
 Tags: `@t19`, `@t19-T5`, `@t19-api` (5 tests per project). The spec guards against Dhaka midnight because it creates Discounts.
 
 Written test-first on 2026-12-01; the implementation is now present, and current results are in the [Ticket 19 E2E report](../../ticket-19-e2e.md).
+
+Dhaka midnight (2026-12-22): its `beforeAll` waits out 17:55–18:05 UTC (`waitUntilAwayFromDhakaMidnight`, [`dhakaMidnight.ts`](dhakaMidnight.ts.md)) instead of failing; a CI run that crossed the window failed every test that started in it.
