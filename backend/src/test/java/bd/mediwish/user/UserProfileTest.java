@@ -11,21 +11,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class UserProfileTest {
     @Test
     void carriesTheUsersProfileFieldsAndTheOneCurrentRoleButNeverTheVerifier() {
-        var user = new User("alice_1", "01700000000", "alice@example.com", "encoded-verifier");
+        for (UserRole role : UserRole.values()) {
+            var user = new User("alice_1", "01700000000", "alice@example.com", "encoded-verifier");
+            user.replaceRole(role);
 
-        assertThat(UserProfile.from(user))
-                .isEqualTo(new UserProfile("alice_1", "01700000000", "alice@example.com", UserRole.CUSTOMER));
+            assertThat(UserProfile.from(user)).as(role.name())
+                    .isEqualTo(new UserProfile("alice_1", "01700000000", "alice@example.com", role));
+        }
         assertThat(UserProfile.class.getRecordComponents()).extracting(RecordComponent::getName)
                 .containsExactly("username", "mobile", "email", "role");
-    }
-
-    @Test
-    void eachSingleRoleIsReportedAsItIs() {
-        for (UserRole role : UserRole.values()) {
-            var user = new User("alice_1", "01700000000", null, "encoded-verifier");
-            user.replaceRole(role);
-            assertThat(UserProfile.from(user).role()).isEqualTo(role);
-        }
     }
 
     @Test
