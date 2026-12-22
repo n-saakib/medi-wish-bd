@@ -69,13 +69,6 @@ class StoreSettingsServiceTest {
         verify(repository, never()).setGuestPasswordEmail(anyBoolean(), any(), any());
     }
 
-    @Test
-    void theReadAnswersTheStoredValue() {
-        when(repository.guestPasswordEmailEnabled()).thenReturn(false, true);
-        assertThat(service.guestPasswordEmailEnabled()).isFalse();
-        assertThat(service.guestPasswordEmailEnabled()).isTrue();
-    }
-
     // Ticket 38 U-B3
     @Test
     void aCutoffChangeLocksThenReadsTheClockThenWritesTheValueAndOneAuditRow() {

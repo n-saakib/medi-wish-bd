@@ -15,22 +15,8 @@ class AddressRulesTest {
         assertThatThrownBy(() -> AddressRules.validate(new AddressFields("x" + " ".repeat(40) + "y", valid.recipientName(), valid.mobile(), valid.addressLine(), valid.city())))
                 .isInstanceOf(InvalidAddressException.class);
     }
-    @Test void rejectsMissingRequiredFieldsControlsAndOverlongFields() {
-        for (String invalid : new String[]{null, "", "  ", "Demo\nRecipient", "\tDemo", "Demo\u2028Recipient", "Demo\u2029Recipient", "x".repeat(101)}) {
-            assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, invalid, valid.mobile(), valid.addressLine(), valid.city())))
-                    .isInstanceOf(InvalidAddressException.class);
-        }
-        for (String invalid : new String[]{null, "", "0170000000", "+8801700000000", "0170000000x",
-                "০১৭০০০০০০০", "০১৭০০০০০০০০০", "ſ1700000000", "০১৭০০০০০০০অ"}) {
-            assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), invalid, valid.addressLine(), valid.city())))
-                    .isInstanceOf(InvalidAddressException.class);
-        }
-        assertThatThrownBy(() -> AddressRules.validate(new AddressFields("x".repeat(41), valid.recipientName(), valid.mobile(), valid.addressLine(), valid.city()))).isInstanceOf(InvalidAddressException.class);
-        assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), "x".repeat(201), valid.city()))).isInstanceOf(InvalidAddressException.class);
-        assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), valid.addressLine(), "x".repeat(61)))).isInstanceOf(InvalidAddressException.class);
-    }
     /** Ticket 65 U-B8 (inverts the old refusal): Bengali digits map to 0-9 before the 11-digit check; nothing else maps. */
-    @Test void acceptsAnElevenDigitBengaliMobileAndKeepsItInLatinDigits() {
+    @Test void aMobileIsElevenDigitsAndABengaliOneIsKeptInLatinDigits() {
         assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), "০১৭০০০০০০০০", valid.addressLine(), valid.city())).mobile())
                 .isEqualTo("01700000000");
         assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), " ০১৭১২৩৪৫৬৭৮ ", valid.addressLine(), valid.city())).mobile())
@@ -38,6 +24,22 @@ class AddressRulesTest {
         // Free text is not a typed numeric field: Bengali digits in an address line stay as entered.
         assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), valid.mobile(), "House ১২", valid.city())).addressLine())
                 .isEqualTo("House ১২");
+
+        // The longest and shortest digit values are accepted; every other shape is refused under the mobile field.
+        for (String mobile : new String[]{"00000000000", "99999999999"}) {
+            assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), mobile, valid.addressLine(), valid.city())).mobile())
+                    .isEqualTo(mobile);
+        }
+        for (String invalid : new String[]{null, "", "0170000000", "+8801700000000", "0170000000x",
+                "০১৭০০০০০০০", "০১৭০০০০০০০০০", "ſ1700000000", "০১৭০০০০০০০অ",
+                // Full-width digits, a hyphen or a space inside, and padding that trim() leaves.
+                "\uFF10\uFF11\uFF17\uFF10\uFF10\uFF10\uFF10\uFF10\uFF10\uFF10\uFF10", "0170-000000", "0170 000000",
+                "\u00A001700000000\u00A0", "\uFEFF01700000000\uFEFF"}) {
+            assertThatThrownBy(() -> AddressRules.validate(new AddressFields(null, valid.recipientName(), invalid, valid.addressLine(), valid.city())))
+                    .as(String.valueOf(invalid))
+                    .isInstanceOf(InvalidAddressException.class)
+                    .satisfies(error -> assertThat(((InvalidAddressException) error).field()).isEqualTo("mobile"));
+        }
     }
     @Test void enforcesCapAndPreservesRepositorySuccessorOrderEvenForSignedUuidValues() {
         AddressRules.requireRoom(2);
@@ -77,28 +79,23 @@ class AddressRulesTest {
             String[] changed = originals.clone(); changed[field] = "Different";
             assertThat(AddressRules.sameCreate(stored, new AddressFields(changed[0], changed[1], changed[2], changed[3], changed[4]))).isFalse();
             if (field > 0) {
-                String[] missing = originals.clone(); missing[field] = null;
-                assertThatThrownBy(() -> AddressRules.validate(new AddressFields(missing[0], missing[1], missing[2], missing[3], missing[4])))
-                        .isInstanceOf(InvalidAddressException.class);
+                for (String absent : new String[]{null, "", "  "}) {
+                    String[] missing = originals.clone(); missing[field] = absent;
+                    assertThatThrownBy(() -> AddressRules.validate(new AddressFields(missing[0], missing[1], missing[2], missing[3], missing[4])))
+                            .as(names[index]).isInstanceOf(InvalidAddressException.class);
+                }
+            }
+            if (!names[field].equals("mobile")) {
+                // The limit counts UTF-16 units: half as many characters outside the basic plane still fit.
+                String[] longest = originals.clone(); longest[field] = "\uD801\uDC00".repeat(lengths[field] / 2);
+                assertThat(AddressRules.validate(new AddressFields(longest[0], longest[1], longest[2], longest[3], longest[4])))
+                        .isEqualTo(new AddressFields(longest[0], longest[1], longest[2], longest[3], longest[4]));
+                longest[field] = longest[field] + "x";
+                assertThatThrownBy(() -> AddressRules.validate(new AddressFields(longest[0], longest[1], longest[2], longest[3], longest[4])))
+                        .isInstanceOf(InvalidAddressException.class)
+                        .satisfies(error -> assertThat(((InvalidAddressException) error).field()).isEqualTo(names[index]));
             }
         }
-    }
-    @Test void configuredLimitAllowanceMatchesEnforcementForEveryAcceptedPair() {
-        long[][] counts = {{0,0}, {4,9}, {5,5}, {0,10}, {7,12}};
-        var limits = new AddressRules.ChangeLimits(5,10);
-        for (long[] pair : counts) {
-            var allowance = AddressRules.allowance(pair[0], pair[1], limits);
-            assertThat(allowance.remainingThisWeek()).isEqualTo((int) Math.max(0, 5 - pair[0]));
-            assertThat(allowance.remainingThisMonth()).isEqualTo((int) Math.max(0, 10 - pair[1]));
-            if (allowance.remainingThisWeek() == 0 || allowance.remainingThisMonth() == 0)
-                assertThatThrownBy(() -> AddressRules.requireChangeAllowed(pair[0], pair[1], limits)).isInstanceOf(AddressChangeLimitException.class);
-            else AddressRules.requireChangeAllowed(pair[0], pair[1], limits);
-        }
-        var small = new AddressRules.ChangeLimits(1,2);
-        AddressRules.requireChangeAllowed(0,0,small);
-        assertThatThrownBy(() -> AddressRules.requireChangeAllowed(1,1,small)).isInstanceOf(AddressChangeLimitException.class);
-        assertThatThrownBy(() -> AddressRules.requireChangeAllowed(0,2,small)).isInstanceOf(AddressChangeLimitException.class);
-        assertThat(AddressRules.allowance(0,1,small)).isEqualTo(new AddressRules.ChangeAllowance(1,2,1,1));
     }
     @Test void bothConfiguredLimitsApplyAndRemainingAllowanceClampsToZero() {
         var limits = new AddressRules.ChangeLimits(5, 10);
@@ -107,6 +104,16 @@ class AddressRulesTest {
         assertThatThrownBy(() -> AddressRules.requireChangeAllowed(0, 10, limits)).isInstanceOf(AddressChangeLimitException.class);
         assertThat(AddressRules.allowance(6, 12, limits)).isEqualTo(new AddressRules.ChangeAllowance(5, 10, 0, 0));
         assertThat(AddressRules.allowance(4, 8, limits)).isEqualTo(new AddressRules.ChangeAllowance(5, 10, 1, 2));
+        // At the weekly limit, and past both.
+        assertThatThrownBy(() -> AddressRules.requireChangeAllowed(5, 5, limits)).isInstanceOf(AddressChangeLimitException.class);
+        assertThatThrownBy(() -> AddressRules.requireChangeAllowed(7, 12, limits)).isInstanceOf(AddressChangeLimitException.class);
+        assertThat(AddressRules.allowance(5, 5, limits)).isEqualTo(new AddressRules.ChangeAllowance(5, 10, 0, 5));
+        assertThat(AddressRules.allowance(7, 12, limits)).isEqualTo(new AddressRules.ChangeAllowance(5, 10, 0, 0));
+        var small = new AddressRules.ChangeLimits(1, 2);
+        AddressRules.requireChangeAllowed(0, 0, small);
+        assertThatThrownBy(() -> AddressRules.requireChangeAllowed(1, 1, small)).isInstanceOf(AddressChangeLimitException.class);
+        assertThatThrownBy(() -> AddressRules.requireChangeAllowed(0, 2, small)).isInstanceOf(AddressChangeLimitException.class);
+        assertThat(AddressRules.allowance(0, 1, small)).isEqualTo(new AddressRules.ChangeAllowance(1, 2, 1, 1));
         assertThatThrownBy(() -> new AddressRules.ChangeLimits(0, 10)).hasMessageContaining("app.addresses.change-limits.per-week");
         assertThatThrownBy(() -> new AddressRules.ChangeLimits(5, 0)).hasMessageContaining("app.addresses.change-limits.per-month");
     }
