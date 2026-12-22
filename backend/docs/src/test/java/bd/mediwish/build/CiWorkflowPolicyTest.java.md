@@ -4,12 +4,20 @@ Source: [`src/test/java/bd/mediwish/build/CiWorkflowPolicyTest.java`](../../../.
 
 ## Purpose
 
-Regression unit tests for the test-only CI policy seam ([`CiWorkflowPolicy`](CiWorkflowPolicy.java.md)). Each rule has a test that reads the real workflow, composite action and build inputs from the repository, relative to Maven's backend module, and expects no violation. Each rule also rejects a defective input: the original rules a small in-memory fixture parsed with SnakeYAML `SafeConstructor` and duplicate-key rejection, and the runtime-contract rules (`DATABASE_PORT`, `TEST_DB_ACTION`, `MIGRATION_START`, `API_SMOKE`, `BROWSER_COMMAND`, `CONDITIONS`) a mutated copy of the real files. `replacing(from, to)` fails when its target text is absent, so a mutation can never silently do nothing. No database or application startup is needed.
+Regression and security tests for the CI contract ([`CiWorkflowPolicy`](CiWorkflowPolicy.java.md)). They read the committed files relative to Maven's backend module; no database or application startup is needed.
 
-A parameterized case runs every rule that has an inline-fixture test against the unmutated fixture and expects no violation, so each inline negative test can only fail for its own mutation. Additional cases cover inverted and broader migration conditions, npm install, ignored failures, property-resolved dependency snapshots, the allowed project snapshot, malformed wrapper checksums, a Node version below the supported floor, Bash pipeline behavior, the permitted base SHA expression, scalar job write-all permissions, per-secret masking before export or other use (including a late second secret), the 360-minute timeout cap and the one allowed step `env` key.
+- `realFilesSatisfyEveryRule` is what stops a bad change: no rule reports a violation on the real files, `.github/workflows` holds only `ci.yml`, and `frontend/.npmrc` holds exactly `save-exact=true` and `engine-strict=true`.
+- `brokenWorkflowIsRejected` breaks one real file in memory and expects the rule to report that exact message.
+- `noTestIsSwitchedOff` reads `backend/src/test/java/**/*.java` and `frontend/tests/**/*.{ts,tsx}` and fails with `path:line: text` on a disabled, skipped, focused, todo, fixme, expected-to-fail or retried test.
 
-Mutation tests are named for what they break, because the acceptance harness matches failures by test name: `servicePortOffTestClusterIsRejected`, `testDbWithoutTrigramExtensionIsRejected`, `ownRoleTrueForHarnessJobsIsRejected` (own-role true), `migrationStartWithoutApplicationEnvironmentIsRejected`, `migrationStartWithHeadJarFirstIsRejected` (head-only run), `disabledStepIsRejected`, `disabledJobIsRejected`, `smokeWithoutHarnessIsRejected`, `smokeWithoutSkipGuardIsRejected`, `browserWithoutSweepRunIsRejected`, `browserDirectPlaywrightIsRejected` and `timeoutOverCapIsRejected`. `migrationStartWithRemovedMfaKeyIsRejected` adds only a variable named `APP_AUTH_MFA_SECRET_KEY` with a neutral value, so the key name alone must trip the rule, and `browserThirdDirectPlaywrightStepIsRejectedOnItsOwn` keeps both wrapper steps and adds a third `npx playwright test` step, asserting that the direct-Playwright violation is the only one. `harnessLineMatchesDocumentedCommand` keeps the policy's harness line equal to the command documented in `frontend/docs/tests/browser/testApi.ts.md`.
+## Rows
+
+A row is: behavior (the case name), rule, file, from-text, to-text and the expected violation. Every occurrence of the from-text is replaced, and a from-text that is gone fails the case, so an edit can never silently do nothing. To add one, append an `arguments(...)` entry to `brokenWorkflows`. Keep a from-text for `pom.xml`, the wrapper properties or a frontend file within one line, because those are CRLF on Windows. Surefire's XML report numbers the cases; the behavior text appears in the failure message.
+
+## Switched-off tests
+
+Conditional skips stay allowed. Write `test.skip(condition, reason)` with a condition that does not start with a string or `true`; `if (…) test.skip()` and `ctx.skip('reason')` inside an `if` are reported. The only exemption is test source held in template literals in `browserDiagnostics.test.ts`, where a match directly follows the word `test`; at least one must be seen, which shows that the frontend walk finds something.
 
 ## Verification
 
-Run from `backend/`: `.\mvnw.cmd -o -B -ntp "-Dtest=CiWorkflowPolicyTest" "-Dsurefire.failIfNoSpecifiedTests=false" test`. No GitHub execution is claimed; archive regressions reject exact PostgreSQL client pins backed only by the live repository and accept the historical archive, without executing APT.
+Run from `backend/`: `.\mvnw.cmd -o -B -ntp "-Dtest=CiWorkflowPolicyTest" "-Dsurefire.failIfNoSpecifiedTests=false" test`. No GitHub execution is claimed.

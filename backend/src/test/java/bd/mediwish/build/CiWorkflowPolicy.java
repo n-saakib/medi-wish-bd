@@ -2,13 +2,20 @@ package bd.mediwish.build;
 
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
 import org.xml.sax.InputSource;
 
 /** Test-only policy over parsed CI inputs; never executes workflow commands. */
@@ -19,19 +26,62 @@ final class CiWorkflowPolicy {
         TIMEOUTS, SECRET_REFERENCES, EVENT_INJECTION, LOCAL_HOSTS,
         DATABASE_PORT, TEST_DB_ACTION, MIGRATION_START, API_SMOKE, BROWSER_COMMAND, CONDITIONS
     }
+    record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker,
+                  Map<?, ?> packageJson, String browserConfig, String vitestConfig) {}
+
     /** GitHub's per-job ceiling; the accepted suites are too long for a tighter fixed cap. */
-    static final int TIMEOUT_CAP_MINUTES = 360;
+    private static final int TIMEOUT_CAP_MINUTES = 360;
     /** The cluster port every database service, psql and TEST_DB_PORT uses (testApi.ts accepts only 55432 or 55433). */
     private static final String TEST_DB_PORT = "55432";
+    private static final Set<String> WORKFLOW_ENV_ALLOW_LIST = Set.of("JAVA_VERSION", "NODE_VERSION", "PG_IMAGE");
+    private static final Set<String> JOB_ENV_ALLOW_LIST = Set.of(
+            "TEST_DB_HOST", "TEST_DB_PORT", "TEST_DB_ADMIN", "PGPASSWORD", "PSQL", "BASE_SHA", "APP_ENVIRONMENT");
     /** The only step env key a workflow step may set: the browser closure-sweep opt-in. */
     private static final Set<String> STEP_ENV_ALLOW_LIST = Set.of("MEDI_WISH_TEST_CLOSURE_SWEEP");
+    /** The names a step may write to GITHUB_ENV: no test setting or npm_config_* for later steps. */
+    private static final String GITHUB_ENV_ALLOW_LIST = "(?:TEST_)?DB_[A-Z]+|APP_AUTH_JWT_SECRET";
+    /** Per job, in step order: the Maven and verify commands and the upload of the jar the last build made. */
+    private static final Map<String, List<String>> BUILD_STEPS = Map.of(
+            "backend", List.of("backend$ ./mvnw -B -ntp verify", "backend$ ./mvnw -B -ntp -Pcompatibility verify",
+                    "backend$ ./mvnw -B -ntp -DskipTests package", "upload backend/target/medi-wish.jar"),
+            "frontend", List.of("frontend$ npm run verify"));
+    /** Every package.json script the pinned CI commands call. */
+    private static final Map<String, String> SCRIPTS = Map.of(
+            "verify", "npm run lint && npm run typecheck && npm run test:unit && npm run build",
+            "lint", "eslint . --max-warnings 0",
+            "typecheck", "tsc --noEmit",
+            "test:unit", "vitest run --project unit",
+            "test:integration", "vitest run --project integration --reporter=verbose",
+            "build", "next build",
+            "probe", "node tools/health-probe.ts");
+    private static final Pattern VITEST_SETTING = Pattern.compile(
+            "\\b(?:include|exclude|passWithNoTests|testNamePattern|dir|root|shard|retry)['\"]?\\s*:\\s*(?:\\[[^\\]]*\\]|[^,}\\s]+)");
+    private static final List<String> VITEST_SELECTION = List.of("include: ['tests/**/*.test.{ts,tsx}']",
+            "exclude: ['tests/**/*.integration.test.ts']", "include: ['tests/**/*.integration.test.ts']");
+    private static final String NPM_ASSERTION =
+            "test \"$(npm --version)\" = \"$(node -p \"require('./package.json').packageManager.slice(4)\")\"";
+    private static final Pattern EXPRESSION = Pattern.compile("\\$\\{\\{((?:(?!}}).)*)}}", Pattern.DOTALL);
+    private static final String MIGRATION_OPTIONS =
+            " --spring.main.web-application-type=none --spring.main.keep-alive=false";
+    private static final List<String> MIGRATION_STARTS = List.of(
+            "java -jar base/backend/target/medi-wish.jar" + MIGRATION_OPTIONS,
+            "java -jar backend/target/medi-wish.jar" + MIGRATION_OPTIONS,
+            "java -jar backend/target/medi-wish.jar" + MIGRATION_OPTIONS);
     /** The documented harness line (frontend/docs/tests/browser/testApi.ts.md) around its inner command list. */
-    static final String HARNESS_PREFIX = "node --input-type=module -e \"import { execSync } from 'node:child_process'; "
+    private static final String HARNESS_PREFIX = "node --input-type=module -e \"import { execSync } from 'node:child_process'; "
             + "const { default: startTestApi, apiUrl } = await import('./tests/browser/testApi.ts'); "
             + "const stop = await startTestApi(); try { execSync('";
-    static final String HARNESS_SUFFIX = "', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); "
+    private static final String HARNESS_SUFFIX = "', { stdio: 'inherit', env: { ...process.env, MEDI_WISH_API_URL: apiUrl } }); "
             + "} finally { await stop(); }\"";
-    record Inputs(Map<?, ?> workflow, Map<?, ?> action, String pom, String wrapper, String docker, String engines) {}
+    private static final String HARNESS_LINE = HARNESS_PREFIX
+            + "node tools/health-probe.ts --wait 90 && npm run test:integration -- --reporter=json "
+            + "--outputFile=test-results/smoke.json && npm run probe" + HARNESS_SUFFIX;
+    /** The skipped-test guard line of ci.yml; ci/Test-CiAcceptance.ps1 proves how it behaves. */
+    private static final String SKIP_GUARD = "node -e \"const r = JSON.parse(require('node:fs').readFileSync('test-results/smoke.json', 'utf8')); "
+            + "const skipped = r.testResults.flatMap(file => file.assertionResults.filter(test => ['skipped', 'pending', 'todo'].includes(test.status) "
+            + "&& !/[.]demo[.]integration[.]test[.]ts$/.test(file.name)).map(() => file.name)); "
+            + "if (!r.numTotalTests || skipped.length) { console.error('Integration tests skipped or missing: ' + [...new Set(skipped)].join(', ')); "
+            + "process.exit(1); } console.log('No unexpected skipped integration tests.');\"";
 
     static List<String> violations(Rule rule, Inputs input) {
         var problems = new ArrayList<String>();
@@ -42,24 +92,20 @@ final class CiWorkflowPolicy {
             case TRIGGERS -> {
                 // SnakeYAML's YAML 1.1 resolves an unquoted on key to Boolean.TRUE.
                 var on = map(workflow.containsKey("on") ? workflow.get("on") : workflow.get(true));
-                if (!on.keySet().containsAll(List.of("pull_request", "push", "workflow_dispatch"))
-                        || on.containsKey("pull_request_target") || on.containsKey("workflow_run")
-                        || !list(map(on.get("push")).get("branches")).containsAll(List.of("dev", "test", "main"))) {
-                    problems.add("trigger");
-                }
+                if (!on.keySet().equals(Set.of("pull_request", "push", "workflow_dispatch"))
+                        || on.get("pull_request") != null || on.get("workflow_dispatch") != null
+                        || !Map.of("branches", List.of("dev", "test", "main")).equals(on.get("push"))) problems.add("trigger");
             }
             case PERMISSIONS -> {
                 if (!Map.of("contents", "read").equals(map(workflow.get("permissions")))) problems.add("permissions");
                 for (var job : jobs.values()) {
-                    Object permissions = map(job).get("permissions");
-                    if ("write-all".equals(permissions)
-                            || map(permissions).values().stream().anyMatch("write"::equals)) problems.add("job permissions");
+                    if (map(job).containsKey("permissions")) problems.add("job permissions");
                 }
             }
             case ACTION_PINS -> {
                 for (var step : steps) {
                     if (step.containsKey("uses") && !text(step.get("uses")).matches(
-                            "(?:\\./\\.github/actions/[a-z-]+/?|actions/(?:checkout|setup-java|setup-node|cache|upload-artifact|download-artifact)@[0-9a-f]{40})")) {
+                            "(?:\\./\\.github/actions/test-db/?|actions/(?:checkout|setup-java|setup-node|cache|upload-artifact|download-artifact)@[0-9a-f]{40})")) {
                         problems.add("action pin SHA");
                     }
                 }
@@ -72,12 +118,14 @@ final class CiWorkflowPolicy {
             case IMAGES -> {
                 String first = null;
                 for (var entry : jobs.entrySet()) {
-                    var services = map(map(entry.getValue()).get("services"));
+                    var job = map(entry.getValue());
+                    if (job.containsKey("container")) problems.add("job container");
+                    var services = map(job.get("services"));
                     if (!"frontend".equals(entry.getKey()) && services.isEmpty()) problems.add("postgres image missing");
                     for (var service : services.values()) {
                         var image = text(map(service).get("image"));
-                        if (!image.matches("postgres:18(?:\\.\\d+)*@sha256:[0-9a-f]{64}")
-                                || first != null && !first.equals(image)) problems.add("postgres image digest");
+                        if (!image.matches("postgres:18(?:\\.\\d+)*@sha256:[0-9a-f]{64}")) problems.add("postgres image digest");
+                        if (first != null && !first.equals(image)) problems.add("postgres services differ");
                         first = image;
                     }
                 }
@@ -96,26 +144,11 @@ final class CiWorkflowPolicy {
                     if (!"backend".equals(needs) && !list(needs).contains("backend")) problems.add(name + " job dependency");
                 }
             }
-            case COMMANDS -> {
-                for (var job : jobs.values()) {
-                    if (Boolean.TRUE.equals(map(job).get("continue-on-error"))) problems.add("continue-on-error");
-                }
-                for (var step : steps) {
-                    String run = text(step.get("run"));
-                    if (run.matches("(?s).*mvnw[^\\n]*\\s(?:-o|--offline)(?:\\s|$).*")) problems.add("offline Maven");
-                    if (Pattern.compile("\\bnpm\\s+(?:install|i)(?:\\s|$)").matcher(run).find()) problems.add("npm install; use npm ci");
-                    if (Boolean.TRUE.equals(step.get("continue-on-error"))) problems.add("continue-on-error");
-                    if (!STEP_ENV_ALLOW_LIST.containsAll(map(step.get("env")).keySet())) problems.add("step env outside allow-list");
-                    if (run.contains("|| true")) problems.add("ignored failure || true");
-                    if (run.contains("tee ") && !"bash".equals(step.get("shell")) && !run.contains("pipefail")) problems.add("ignored failure pipefail");
-                }
-            }
+            case COMMANDS -> commands(input, steps, problems);
             case PATHS -> {
                 for (var step : steps) {
                     String uses = text(step.get("uses"));
                     var with = map(step.get("with"));
-                    if (uses.startsWith("actions/setup-node@") && with.containsKey("cache")
-                            && !"frontend/package-lock.json".equals(with.get("cache-dependency-path"))) problems.add("cache dependency path");
                     if (!uses.matches("actions/(?:cache|upload-artifact)@.*")) continue;
                     for (String path : text(with.get("path")).split("\\R")) {
                         path = path.trim();
@@ -128,6 +161,17 @@ final class CiWorkflowPolicy {
                                 || path.contains("target") && !jar && !reports) problems.add("cache/artifact target path");
                         if (uses.startsWith("actions/upload-artifact@") && !jar
                                 && !text(step.get("if")).contains("failure()")) problems.add("artifact must be failure only");
+                    }
+                }
+                for (var required : Map.of(
+                        "backend", List.of("backend/target/surefire-reports/", "backend/target/failsafe-reports/"),
+                        "browser", List.of("frontend/playwright-output*.log")).entrySet()) {
+                    if (list(map(jobs.get(required.getKey())).get("steps")).stream().map(CiWorkflowPolicy::map)
+                            .noneMatch(step -> text(step.get("uses")).startsWith("actions/upload-artifact@")
+                                    && "failure()".equals(condition(step.get("if")))
+                                    && text(map(step.get("with")).get("path")).lines().map(String::trim).toList()
+                                            .containsAll(required.getValue()))) {
+                        problems.add(required.getKey() + " failure upload missing");
                     }
                 }
             }
@@ -147,18 +191,11 @@ final class CiWorkflowPolicy {
                             && !Boolean.FALSE.equals(map(step.get("with")).get("persist-credentials"))) problems.add("persist-credentials");
                 }
             }
-            case CREDENTIALS -> credentials(workflow, problems);
-            case VERSIONS -> {
-                checkPom(input.pom(), problems);
-                for (var step : steps) {
-                    String run = text(step.get("run"));
-                    if (run.contains("postgresql-client-18=")
-                            && (!run.contains("https://apt-archive.postgresql.org/pub/repos/apt")
-                            || !run.contains("noble-pgdg-archive"))) {
-                        problems.add("exact PostgreSQL client versions require the historical PGDG archive");
-                    }
-                }
+            case CREDENTIALS -> {
+                credentials(workflow, problems);
+                credentials(input.action(), problems);
             }
+            case VERSIONS -> versions(input, steps, problems);
             case WRAPPER -> {
                 var properties = new Properties();
                 try { properties.load(new StringReader(input.wrapper())); }
@@ -170,7 +207,8 @@ final class CiWorkflowPolicy {
                 var docker = Pattern.compile("node:(\\d+\\.\\d+\\.\\d+)").matcher(input.docker());
                 int found = 0;
                 while (docker.find()) { found++; if (!node.equals(docker.group(1))) problems.add("node frontend.Dockerfile"); }
-                var engines = Pattern.compile("^>=(\\d+\\.\\d+\\.\\d+)\\s+<(\\d+)$").matcher(input.engines());
+                var engines = Pattern.compile("^>=(\\d+\\.\\d+\\.\\d+)\\s+<(\\d+)$")
+                        .matcher(text(map(input.packageJson().get("engines")).get("node")));
                 if (found == 0 || !node.matches("24\\.\\d+\\.\\d+") || !engines.matches()
                         || compare(node, engines.group(1)) < 0 || Integer.parseInt(node.split("\\.")[0]) >= Integer.parseInt(engines.group(2))) {
                     problems.add("node engines version");
@@ -179,7 +217,7 @@ final class CiWorkflowPolicy {
             case MASKING -> {
                 for (var step : steps) {
                     String run = text(step.get("run"));
-                    if (!run.contains("openssl rand")) continue;
+                    if (!Pattern.compile("openssl rand|/dev/urandom|randomBytes|uuidgen").matcher(run).find()) continue;
                     int mask = run.indexOf("::add-mask::");
                     if (mask < 0) { problems.add("secret mask missing"); continue; }
                     for (String sink : List.of("GITHUB_ENV", "GITHUB_OUTPUT", "psql")) {
@@ -203,20 +241,19 @@ final class CiWorkflowPolicy {
                     if (timeout < 1 || timeout > TIMEOUT_CAP_MINUTES) problems.add("timeout-minutes");
                 }
             }
-            case SECRET_REFERENCES -> walkStrings(workflow, text -> {
-                if (Pattern.compile("\\$\\{\\{\\s*secrets\\.").matcher(text).find()) problems.add("secret reference");
-            });
+            case SECRET_REFERENCES -> {
+                secretReferences(workflow, problems);
+                secretReferences(input.action(), problems);
+            }
             case EVENT_INJECTION -> {
                 for (var step : steps) {
-                    var expressions = Pattern.compile("\\$\\{\\{([^}]+)}}").matcher(text(step.get("run")));
-                    while (expressions.find()) {
-                        String expression = expressions.group(1).trim();
-                        if ((expression.contains("github.event.") || expression.contains("github.head_ref"))
-                                && !"github.event.pull_request.base.sha".equals(expression)) problems.add("event injection github.event");
-                    }
+                    if (text(step.get("run")).contains("${{")) problems.add("expression in a run script");
                 }
             }
-            case LOCAL_HOSTS -> localHosts(workflow, problems);
+            case LOCAL_HOSTS -> {
+                localHosts(workflow, problems);
+                localHosts(input.action(), problems);
+            }
             case DATABASE_PORT -> databasePort(input, problems);
             case TEST_DB_ACTION -> testDbAction(input, problems);
             case MIGRATION_START -> migrationStart(input, problems);
@@ -224,12 +261,94 @@ final class CiWorkflowPolicy {
             case BROWSER_COMMAND -> browserCommand(input, problems);
             case CONDITIONS -> conditions(input, problems);
         }
-        if (rule == Rule.CREDENTIALS) credentials(input.action(), problems);
-        if (rule == Rule.SECRET_REFERENCES) walkStrings(input.action(), text -> {
-            if (Pattern.compile("\\$\\{\\{\\s*secrets\\.").matcher(text).find()) problems.add("secret reference");
-        });
-        if (rule == Rule.LOCAL_HOSTS) localHosts(input.action(), problems);
         return problems;
+    }
+
+    /** Failures cannot be ignored, and no command, script, env key or selection setting can quietly run less. */
+    private static void commands(Inputs input, List<Map<?, ?>> steps, List<String> problems) {
+        var jobs = map(input.workflow().get("jobs"));
+        envAllowList(input.workflow(), WORKFLOW_ENV_ALLOW_LIST, problems);
+        for (var job : jobs.values()) {
+            if (map(job).containsKey("continue-on-error")) problems.add("continue-on-error");
+            envAllowList(map(job), JOB_ENV_ALLOW_LIST, problems);
+        }
+        for (var expected : BUILD_STEPS.entrySet()) {
+            var built = new ArrayList<String>();
+            for (Object value : list(map(jobs.get(expected.getKey())).get("steps"))) {
+                var step = map(value);
+                String run = text(step.get("run")).trim();
+                if (run.contains("mvnw") || run.equals("npm run verify")) built.add(text(step.get("working-directory")) + "$ " + run);
+                String path = text(map(step.get("with")).get("path")).trim();
+                if (text(step.get("uses")).startsWith("actions/upload-artifact@") && path.equals("backend/target/medi-wish.jar")) {
+                    built.add("upload " + path);
+                }
+            }
+            if (!built.equals(expected.getValue())) problems.add(expected.getKey() + " build steps differ from the documented ones");
+        }
+        for (var script : SCRIPTS.entrySet()) {
+            if (!script.getValue().equals(map(input.packageJson().get("scripts")).get(script.getKey()))) {
+                problems.add("package.json " + script.getKey() + " script");
+            }
+        }
+        if (!VITEST_SELECTION.equals(VITEST_SETTING.matcher(input.vitestConfig()).results().map(MatchResult::group).toList())) {
+            problems.add("vitest config selects or retries tests");
+        }
+        for (var step : steps) {
+            String run = text(step.get("run"));
+            if (run.matches("(?s).*mvnw[^\\n]*\\s(?:-o|--offline)(?:\\s|$).*")) problems.add("offline Maven");
+            if (Pattern.compile("\\bnpm\\s+(?:install|i)(?:\\s|$)").matcher(run).find()) problems.add("npm install; use npm ci");
+            if (step.containsKey("continue-on-error")) problems.add("continue-on-error");
+            if (!STEP_ENV_ALLOW_LIST.containsAll(map(step.get("env")).keySet())) problems.add("step env outside allow-list");
+            if (run.contains("||") && !run.trim().equals(SKIP_GUARD)) problems.add("ignored failure ||");
+            if (step.containsKey("shell") && !"bash".equals(step.get("shell"))) problems.add("custom step shell");
+            if (run.contains("GITHUB_ENV") && Pattern.compile("\\becho\\s+[\"']?([A-Za-z_]\\w*)=").matcher(run).results()
+                    .anyMatch(match -> !match.group(1).matches(GITHUB_ENV_ALLOW_LIST))) {
+                problems.add("unlisted name written to GITHUB_ENV");
+            }
+            if (run.contains("tee ") && !"bash".equals(step.get("shell")) && !run.contains("pipefail")) {
+                problems.add("ignored failure pipefail");
+            }
+        }
+    }
+
+    private static void envAllowList(Map<?, ?> owner, Set<String> allowed, List<String> problems) {
+        if (!allowed.containsAll(map(owner.get("env")).keySet())) problems.add("env outside allow-list");
+    }
+
+    /** Exact versions everywhere, the npm assertion, and the pom parts the integration and compatibility runs need. */
+    private static void versions(Inputs input, List<Map<?, ?>> steps, List<String> problems) {
+        checkPom(input.pom(), problems);
+        for (String kind : List.of("dependencies", "devDependencies")) {
+            for (Object version : map(input.packageJson().get(kind)).values()) {
+                if (!text(version).matches("\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?")) problems.add("package.json dependency range");
+            }
+        }
+        if (!text(map(input.workflow().get("env")).get("JAVA_VERSION"))
+                .matches("25\\.\\d+\\.\\d+(?:\\.\\d+)?(?:\\+\\d+(?:\\.\\d+)?(?:\\.[A-Z]+)?)?")) {
+            problems.add("JAVA_VERSION is not an exact Java 25 release");
+        }
+        for (var step : steps) {
+            String uses = text(step.get("uses"));
+            var with = map(step.get("with"));
+            if (uses.startsWith("actions/setup-java@") && (!"${{ env.JAVA_VERSION }}".equals(with.get("java-version"))
+                    || !"temurin".equals(with.get("distribution")))) problems.add("setup-java does not use JAVA_VERSION and temurin");
+            if (uses.startsWith("actions/setup-node@") && !"${{ env.NODE_VERSION }}".equals(with.get("node-version"))) {
+                problems.add("setup-node does not use NODE_VERSION");
+            }
+            String run = text(step.get("run"));
+            if (run.contains("postgresql-client-18=") && (!run.contains("https://apt-archive.postgresql.org/pub/repos/apt")
+                    || !run.contains("noble-pgdg-archive"))) {
+                problems.add("exact PostgreSQL client versions require the historical PGDG archive");
+            }
+        }
+        for (var job : map(input.workflow().get("jobs")).entrySet()) {
+            var jobSteps = list(map(job.getValue()).get("steps")).stream().map(CiWorkflowPolicy::map).toList();
+            if (jobSteps.stream().anyMatch(step -> text(step.get("uses")).startsWith("actions/setup-node@"))
+                    && jobSteps.stream().flatMap(step -> Arrays.stream(text(step.get("run")).split("\\R")))
+                            .map(String::trim).noneMatch(NPM_ASSERTION::equals)) {
+                problems.add(job.getKey() + " does not assert the npm version");
+            }
+        }
     }
 
     /** Every service maps the cluster port, test-db and the job variables use it, and no other port appears. */
@@ -278,90 +397,68 @@ final class CiWorkflowPolicy {
 
     /**
      * The one migration start set: DB_* from test-db, APP_ENVIRONMENT=testing and a generated JWT secret, non-web. The three
-     * starts run in step order: the PR base jar, then the candidate jar twice, after the base worktree and both builds exist.
+     * starts are whole lines in step order: the PR base jar, then the candidate jar twice, after the base worktree and both
+     * builds exist.
      */
     private static void migrationStart(Inputs input, List<String> problems) {
         var job = map(map(input.workflow().get("jobs")).get("migration-upgrade"));
         if (!"testing".equals(text(map(job.get("env")).get("APP_ENVIRONMENT")))) problems.add("migration APP_ENVIRONMENT");
         if (!"${{ github.event.pull_request.base.sha }}".equals(text(map(job.get("env")).get("BASE_SHA")))) problems.add("migration BASE_SHA");
-        walkStrings(input.workflow(), text -> { if (text.contains("MFA")) problems.add("removed MFA key"); });
         boolean key = false;
         int worktree = -1;
         int basePackage = -1;
         int candidatePackage = -1;
-        var jars = new ArrayList<String>();
-        var jarSteps = new ArrayList<Integer>();
+        var starts = new ArrayList<String>();
+        var startSteps = new ArrayList<Integer>();
         var steps = list(job.get("steps"));
         for (int i = 0; i < steps.size(); i++) {
             var step = map(steps.get(i));
-            String run = text(step.get("run"));
+            String run = text(step.get("run")).trim();
             if (run.contains("openssl rand -base64 32") && run.contains("APP_AUTH_JWT_SECRET=")) key = true;
             if (run.contains("git worktree add --detach base \"$BASE_SHA\"") && worktree < 0) worktree = i;
             if (run.contains("mvnw") && run.contains("-DskipTests package")) {
                 if ("base/backend".equals(step.get("working-directory")) && basePackage < 0) basePackage = i;
                 if ("backend".equals(step.get("working-directory")) && candidatePackage < 0) candidatePackage = i;
             }
-            var starts = Pattern.compile("java -jar (\\S+)").matcher(run);
-            while (starts.find()) { jars.add(starts.group(1)); jarSteps.add(i); }
-            if (!run.contains("java -jar")) continue;
-            if (!run.contains("--spring.main.web-application-type=none") || !run.contains("--spring.main.keep-alive=false")) {
-                problems.add("migration start is not migration-only");
-            }
+            if (run.contains("java -jar")) { starts.add(run); startSteps.add(i); }
         }
         if (!key) problems.add("migration JWT secret");
-        if (jars.size() != 3) { problems.add("migration starts"); return; }
-        if (!"base/backend/target/medi-wish.jar".equals(jars.get(0))) problems.add("migration base jar is not the first start");
-        if (!"backend/target/medi-wish.jar".equals(jars.get(1)) || !"backend/target/medi-wish.jar".equals(jars.get(2))) {
-            problems.add("migration candidate jar is not the second and third start");
+        if (!starts.equals(MIGRATION_STARTS)) {
+            problems.add("migration starts are not the documented base, candidate, candidate lines");
+            return;
         }
-        if (!(worktree >= 0 && worktree < basePackage && basePackage < jarSteps.get(0))) problems.add("migration base worktree and package before the first start");
-        if (!(candidatePackage >= 0 && candidatePackage < jarSteps.get(1))) problems.add("migration candidate package before the upgrade start");
+        if (!(worktree >= 0 && worktree < basePackage && basePackage < startSteps.get(0))) problems.add("migration base worktree and package before the first start");
+        if (!(candidatePackage >= 0 && candidatePackage < startSteps.get(1))) problems.add("migration candidate package before the upgrade start");
     }
 
     /** api-smoke runs only the documented test-API harness line, then fails on any unexpected skipped test. */
     private static void apiSmoke(Inputs input, List<String> problems) {
         var job = map(map(input.workflow().get("jobs")).get("api-smoke"));
-        databaseEnvironment(job, problems);
         int harness = -1;
         int guard = -1;
         var steps = list(job.get("steps"));
         for (int i = 0; i < steps.size(); i++) {
             var step = map(steps.get(i));
             String run = text(step.get("run")).trim();
-            if (run.contains("java -jar") || run.contains("openssl") || run.contains("APP_AUTH")) problems.add("api-smoke starts the jar itself");
             if (text(step.get("uses")).startsWith("actions/upload-artifact@")) problems.add("api-smoke uploads a log");
             if (run.startsWith(HARNESS_PREFIX)) {
-                if (harness >= 0) problems.add("second harness line");
                 harness = i;
-                if (!run.endsWith(HARNESS_SUFFIX) || step.containsKey("env")) problems.add("harness line differs from the documented command");
-                String inner = run.length() >= HARNESS_PREFIX.length() + HARNESS_SUFFIX.length()
-                        ? run.substring(HARNESS_PREFIX.length(), run.length() - HARNESS_SUFFIX.length()) : "";
-                for (String part : List.of("node tools/health-probe.ts --wait", "npm run test:integration", "--reporter=json",
-                        "--outputFile=test-results/smoke.json", "npm run probe")) {
-                    if (!inner.contains(part)) problems.add("harness command lacks " + part);
-                }
-            } else if (run.startsWith("node -e") && run.contains("test-results/smoke.json")) {
+                if (!run.equals(HARNESS_LINE) || step.containsKey("env")) problems.add("harness line differs from the documented command");
+            } else if (run.equals(SKIP_GUARD)) {
                 guard = i;
-                for (String part : List.of("skipped", "pending", "todo", "[.]demo[.]integration[.]test[.]ts", "numTotalTests")) {
-                    if (!run.contains(part)) problems.add("skip guard lacks " + part);
-                }
             }
         }
         if (harness < 0) problems.add("api-smoke without the test API harness");
-        if (guard < 0 || guard < harness) problems.add("api-smoke skip guard after the harness");
+        if (guard < 0 || guard < harness) problems.add("api-smoke skip guard differs or is missing after the harness");
     }
 
-    /** browser runs the private-output wrapper twice, never Playwright directly, and keeps both diagnostics. */
+    /** browser runs the private-output wrapper twice, never Playwright directly, with every spec selected and nothing recorded. */
     private static void browserCommand(Inputs input, List<String> problems) {
         var job = map(map(input.workflow().get("jobs")).get("browser"));
-        databaseEnvironment(job, problems);
-        int plain = -1;
-        int copy = -1;
-        int sweep = -1;
-        boolean upload = false;
-        var steps = list(job.get("steps"));
-        for (int i = 0; i < steps.size(); i++) {
-            var step = map(steps.get(i));
+        boolean plain = false;
+        boolean sweep = false;
+        for (Object value : list(job.get("steps"))) {
+            var step = map(value);
             String run = text(step.get("run")).trim();
             if (Pattern.compile("\\bplaywright\\s+test\\b").matcher(run).find() || run.contains("test:browser")) {
                 problems.add("browser runs Playwright directly");
@@ -370,23 +467,32 @@ final class CiWorkflowPolicy {
                 var env = map(step.get("env"));
                 if (!run.equals("node tools/browser-test.ts") || !"frontend".equals(step.get("working-directory"))) {
                     problems.add("browser command differs from node tools/browser-test.ts");
-                } else if (env.isEmpty() && plain < 0) plain = i;
-                else if (Map.of("MEDI_WISH_TEST_CLOSURE_SWEEP", "PT1S").equals(env) && sweep < 0) sweep = i;
+                } else if (env.isEmpty() && !plain) plain = true;
+                else if (Map.of("MEDI_WISH_TEST_CLOSURE_SWEEP", "PT1S").equals(env) && !sweep) sweep = true;
                 else problems.add("browser run env");
             }
-            if (run.contains("playwright-output-default.log")) {
-                copy = i;
-                if (!"always()".equals(condition(step.get("if"))) || !run.contains("cp playwright-output.log playwright-output-default.log")) {
-                    problems.add("default diagnostics copy");
-                }
-            }
-            if (text(step.get("uses")).startsWith("actions/upload-artifact@")
-                    && "frontend/playwright-output*.log".equals(map(step.get("with")).get("path"))
-                    && text(step.get("if")).contains("failure()")) upload = true;
         }
-        if (plain < 0 || sweep < 0) problems.add("browser default and sweep runs");
-        if (!(plain < copy && copy < sweep)) problems.add("browser run order");
-        if (!upload) problems.add("browser diagnostics upload");
+        if (!plain || !sweep) problems.add("browser default and sweep runs");
+        browserConfig(input.browserConfig(), problems);
+    }
+
+    /** Every value of each pinned key is compared, so a second per-project setting cannot slip in. */
+    private static void browserConfig(String config, List<String> problems) {
+        for (var expected : Map.of(
+                "trace", List.of("'off'"), "video", List.of("'off'"), "screenshot", List.of("'off'"),
+                "forbidOnly", List.of("true"), "channel", List.of("'chrome'", "'msedge'"), "retries", List.<String>of(),
+                "testDir", List.of("'./tests/browser'")).entrySet()) {
+            var values = Pattern.compile("\\b" + expected.getKey() + "['\"]?\\s*:\\s*([^,}\\s]+)").matcher(config)
+                    .results().map(match -> match.group(1)).toList();
+            if (!values.equals(expected.getValue())) problems.add("browser config " + expected.getKey());
+        }
+        // Remove the two allowed selections (the closure sweep, and Edge without the Chrome-only tests); no other may remain.
+        var rest = config.replace("process.env[closureSweepVariable] ? { grep: /@t47-sweep/ } : {}", "")
+                .replaceFirst("(name:\\s*'msedge',(?:\\s|//[^\\n]*)*(?:use:\\s*\\{[^{}]*\\},(?:\\s|//[^\\n]*)*)?)"
+                        + "grepInvert:\\s*/@chrome-only/", "$1");
+        if (Pattern.compile("\\b(?:grep|grepInvert|testMatch|testIgnore|shard)['\"]?\\s*:").matcher(rest).find()) {
+            problems.add("browser config selects tests");
+        }
     }
 
     /** Only the conditions the documented jobs rely on may skip a job or step; any other `if` could disable a check. */
@@ -412,14 +518,6 @@ final class CiWorkflowPolicy {
         }
     }
 
-    private static void databaseEnvironment(Map<?, ?> job, List<String> problems) {
-        var env = map(job.get("env"));
-        for (var expected : Map.of("TEST_DB_HOST", "127.0.0.1", "TEST_DB_PORT", TEST_DB_PORT, "TEST_DB_ADMIN", "postgres",
-                "PGPASSWORD", "ci-local-only", "PSQL", "/usr/lib/postgresql/18/bin/psql").entrySet()) {
-            if (!expected.getValue().equals(text(env.get(expected.getKey())))) problems.add("job env " + expected.getKey());
-        }
-    }
-
     /** A condition without its optional expression delimiters. */
     private static String condition(Object value) {
         String text = text(value).trim();
@@ -433,7 +531,7 @@ final class CiWorkflowPolicy {
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             var doc = factory.newDocumentBuilder().parse(new InputSource(new StringReader(pom)));
-            var properties = new java.util.HashMap<String, String>();
+            var properties = new HashMap<String, String>();
             var groups = doc.getElementsByTagName("properties");
             for (int i = 0; i < groups.getLength(); i++) {
                 var children = groups.item(i).getChildNodes();
@@ -445,8 +543,18 @@ final class CiWorkflowPolicy {
                 if ("project".equals(element.getParentNode().getNodeName())) continue;
                 String value = element.getTextContent().trim();
                 if (value.startsWith("${") && value.endsWith("}")) value = properties.getOrDefault(value.substring(2, value.length()-1), value);
-                if (value.contains("SNAPSHOT") || List.of("LATEST", "RELEASE").contains(value)
-                        || value.contains("[") || value.contains("(")) problems.add("pom dependency version range or SNAPSHOT");
+                if (value.matches("LATEST|RELEASE|.*SNAPSHOT.*|.*[\\[(].*")) problems.add("pom dependency version range or SNAPSHOT");
+            }
+            // Full paths: a plugin or profile that is commented out or moved does not count.
+            var xpath = XPathFactory.newInstance().newXPath();
+            for (var required : Map.of(
+                    "failsafe plugin", "/project/build/plugins/plugin[artifactId='maven-failsafe-plugin']",
+                    "compatibility libraries", "/project/profiles/profile[id='compatibility']/dependencies"
+                            + "[dependency/artifactId='jobrunr-spring-boot-4-starter'"
+                            + " and dependency/artifactId='springdoc-openapi-starter-webmvc-api']").entrySet()) {
+                if (!(Boolean) xpath.evaluate(required.getValue(), doc, XPathConstants.BOOLEAN)) {
+                    problems.add("pom lacks the " + required.getKey());
+                }
             }
         } catch (Exception exception) { throw new IllegalArgumentException("Invalid pom.xml", exception); }
     }
@@ -457,7 +565,7 @@ final class CiWorkflowPolicy {
                 String key = text(entry.getKey());
                 Object value = entry.getValue();
                 if (key.matches("(?i).*(?:password|passwd|secret).*")
-                        && (value == null || value instanceof String || value instanceof Number || value instanceof Boolean)
+                        && !(value instanceof Map) && !(value instanceof List)
                         && !text(value).equals("ci-local-only") && !text(value).startsWith("$")) problems.add("literal password credential");
                 credentials(value, problems);
             }
@@ -469,6 +577,16 @@ final class CiWorkflowPolicy {
                 if (!value.isEmpty() && !value.equals("ci-local-only") && !value.startsWith("$")) problems.add("literal password secret");
             }
         }
+    }
+
+    /** Any expression naming the secrets context, however it is wrapped. */
+    private static void secretReferences(Object value, List<String> problems) {
+        walkStrings(value, text -> {
+            var expressions = EXPRESSION.matcher(text);
+            while (expressions.find()) {
+                if (Pattern.compile("(?i)\\bsecrets\\b").matcher(expressions.group(1)).find()) problems.add("secret reference");
+            }
+        });
     }
 
     private static void localHosts(Object object, List<String> problems) {
@@ -491,7 +609,7 @@ final class CiWorkflowPolicy {
         var result = new ArrayList<Map<?, ?>>();
         for (var job : map(input.workflow().get("jobs")).values()) {
             for (Object value : list(map(job).get("steps"))) {
-                var step = new java.util.LinkedHashMap<Object, Object>(map(value));
+                var step = new LinkedHashMap<Object, Object>(map(value));
                 if (!step.containsKey("shell")) {
                     Object shell = map(map(map(job).get("defaults")).get("run")).get("shell");
                     if (shell == null) shell = map(map(input.workflow().get("defaults")).get("run")).get("shell");
@@ -504,7 +622,7 @@ final class CiWorkflowPolicy {
         return result;
     }
     /** Visits every string key and value, so a variable name is inspected as well as its content. */
-    private static void walkStrings(Object value, java.util.function.Consumer<String> consumer) {
+    private static void walkStrings(Object value, Consumer<String> consumer) {
         if (value instanceof String text) consumer.accept(text);
         else if (value instanceof Map<?, ?> map) for (var entry : map.entrySet()) { walkStrings(entry.getKey(), consumer); walkStrings(entry.getValue(), consumer); }
         else if (value instanceof List<?> list) for (Object item : list) walkStrings(item, consumer);

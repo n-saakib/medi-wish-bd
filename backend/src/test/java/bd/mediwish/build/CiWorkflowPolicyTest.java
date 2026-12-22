@@ -1,79 +1,296 @@
 package bd.mediwish.build;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import bd.mediwish.build.CiWorkflowPolicy.Rule;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import static bd.mediwish.build.CiWorkflowPolicy.Rule.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@Tag("regression")
+@Tag("regression") @Tag("security")
 class CiWorkflowPolicyTest {
-    private static final String WORKFLOW = """
-            on:
-              pull_request:
-              push:
-                branches: [dev, test, main]
-              workflow_dispatch:
-            permissions: {contents: read}
-            defaults: {run: {shell: bash}}
-            env: {NODE_VERSION: '24.21.0'}
-            jobs:
-              backend: &job
-                runs-on: ubuntu-24.04
-                timeout-minutes: 30
-                services:
-                  postgres:
-                    image: postgres:18.6@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-                    env: {POSTGRES_PASSWORD: ci-local-only}
-                steps:
-                  - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-                    with: {persist-credentials: false}
-                  - uses: actions/setup-node@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-                    with: {cache: npm, cache-dependency-path: frontend/package-lock.json}
-                  - run: ./mvnw -B verify
-                  - uses: actions/upload-artifact@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-                    if: failure()
-                    with: {path: backend/target/surefire-reports, retention-days: 7}
-              frontend: *job
-              api-smoke:
-                <<: *job
-                needs: backend
-              browser:
-                <<: *job
-                needs: backend
-              migration-upgrade:
-                <<: *job
-                if: github.event_name == 'pull_request'
-            """;
-    private static final String ACTION = """
-            runs:
-              using: composite
-              steps:
-                - shell: bash
-                  run: |
-                    password=$(openssl rand -base64 24)
-                    echo "::add-mask::$password"
-                    echo "TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
-                    echo 'TEST_DB_HOST=127.0.0.1' >> "$GITHUB_ENV"
-            """;
-    private static final String POM = """
-            <project><version>0.1.0-SNAPSHOT</version>
-              <properties><fixture.version>1.0.0</fixture.version></properties>
-              <dependencies><dependency><version>${fixture.version}</version></dependency></dependencies>
-            </project>
-            """;
-    private static final String WRAPPER_PROPERTIES = "distributionSha256Sum=" + "a".repeat(64);
-    private static final String DOCKER = "FROM node:24.21.0-bookworm-slim";
-    private static final String ENGINES = ">=24.15.0 <25";
+    private static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
+    private static final String WORKFLOW = ".github/workflows/ci.yml";
+    private static final String ACTION = ".github/actions/test-db/action.yml";
+    private static final String POM = "backend/pom.xml";
+    private static final String WRAPPER_PROPERTIES = "backend/.mvn/wrapper/maven-wrapper.properties";
+    private static final String DOCKERFILE = "docker/frontend.Dockerfile";
+    private static final String PACKAGE_JSON = "frontend/package.json";
+    private static final String BROWSER_CONFIG = "frontend/playwright.config.ts";
+    private static final String VITEST_CONFIG = "frontend/vitest.config.ts";
+
+    /** The Disabled annotation, short or qualified; DisabledIf and the other conditional forms and EnabledIf stay allowed. */
+    private static final Pattern DISABLED_JAVA_TEST = Pattern.compile("@(?:org\\.junit\\.jupiter\\.api\\.)?Disabled\\b");
+    /**
+     * Skip, only, todo or fixme whose first argument is a string, a template, true or absent; skipIf(true), runIf(false);
+     * the x-prefixed forms; a true skip-like option; an expected failure; a retry count above zero. Conditional skips pass.
+     */
+    private static final Pattern SWITCHED_OFF_TS_TEST = Pattern.compile(
+            "\\.(?:skip|only|todo|fixme)(?:\\.(?:each|for)\\b|(?:\\.\\w+)*\\s*\\(\\s*(?:['\"`]|true\\b|\\)))"
+                    + "|\\.skipIf\\s*\\(\\s*true\\b|\\.runIf\\s*\\(\\s*false\\b|\\bx(?:it|test|describe)\\s*\\("
+                    + "|\\b(?:skip|only|todo|fixme)\\s*:\\s*true\\b|\\.fails\\s*[.(]"
+                    + "|\\btest(?:\\.describe)?\\.fail(?:\\.only)?\\s*\\(\\s*(?:['\"`]|true\\b|\\))"
+                    + "|\\bretr(?:y|ies)\\s*:\\s*[1-9]");
+    /** Holds test source in template literals: there, a match right after the word {@code test} is that text. */
+    private static final Path FIXTURE_FILE = ROOT.resolve("frontend/tests/browserDiagnostics.test.ts");
+
+    private record Found(Path file, String before, String report) {}
+
+    @Test
+    void realFilesSatisfyEveryRule() throws IOException {
+        var inputs = inputs(realFiles());
+        var broken = new EnumMap<Rule, List<String>>(Rule.class);
+        for (var rule : Rule.values()) {
+            var violations = CiWorkflowPolicy.violations(rule, inputs);
+            if (!violations.isEmpty()) broken.put(rule, violations);
+        }
+        var npmrc = Files.readAllLines(ROOT.resolve("frontend/.npmrc"));
+        assertSoftly(softly -> {
+            softly.assertThat(broken).as("rules broken by the committed files").isEmpty();
+            softly.assertThat(ROOT.resolve(".github/workflows").toFile().list()).as("workflow files").containsExactly("ci.yml");
+            softly.assertThat(npmrc).as("frontend/.npmrc").containsExactly("save-exact=true", "engine-strict=true");
+        });
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("brokenWorkflows")
+    void brokenWorkflowIsRejected(String behavior, Rule rule, String file, String from, String to, String problem)
+            throws IOException {
+        var files = realFiles();
+        assertThat(files.get(file)).as(behavior + ": edit target not found").contains(from);
+        files.put(file, files.get(file).replace(from, to));
+        assertThat(CiWorkflowPolicy.violations(rule, inputs(files))).as(behavior).contains(problem);
+    }
+
+    static Stream<Arguments> brokenWorkflows() {
+        return Stream.of(
+            arguments("untrusted trigger", TRIGGERS, WORKFLOW, "  pull_request:\n", "  pull_request:\n  pull_request_target:\n", "trigger"),
+            arguments("write permission at the top level", PERMISSIONS, WORKFLOW, "contents: read", "contents: write", "permissions"),
+            arguments("job declares its own permissions", PERMISSIONS, WORKFLOW,
+                    "  frontend:\n", "  frontend:\n    permissions: read-all\n", "job permissions"),
+            arguments("unpinned action", ACTION_PINS, WORKFLOW,
+                    "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020", "actions/setup-node@v7", "action pin SHA"),
+            arguments("moving runner image", RUNNERS, WORKFLOW, "ubuntu-24.04", "ubuntu-latest", "runner ubuntu"),
+            arguments("image without a digest", IMAGES, WORKFLOW,
+                    "@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722", "", "postgres image digest"),
+            arguments("service images differ between jobs", IMAGES, WORKFLOW,
+                    "    timeout-minutes: 360\n    services:\n      postgres:\n        image: postgres:18.6@sha256:5a5a",
+                    "    timeout-minutes: 360\n    services:\n      postgres:\n        image: postgres:18.6@sha256:6b6b",
+                    "postgres services differ"),
+            arguments("required job missing", JOBS, WORKFLOW, "  frontend:\n", "  renamed:\n", "required jobs"),
+            arguments("migration check never on pull requests", JOBS, WORKFLOW,
+                    "if: github.event_name == 'pull_request'", "if: github.event_name != 'pull_request'", "migration condition"),
+            arguments("compatibility run narrowed", COMMANDS, WORKFLOW,
+                    "-Pcompatibility verify", "-Pcompatibility -DskipITs verify", "backend build steps differ from the documented ones"),
+            arguments("offline Maven", COMMANDS, WORKFLOW, "-DskipTests package", "-o -DskipTests package", "offline Maven"),
+            arguments("npm install instead of npm ci", COMMANDS, WORKFLOW, "run: npm ci", "run: npm install", "npm install; use npm ci"),
+            arguments("failure ignored with continue-on-error", COMMANDS, WORKFLOW,
+                    "      - name: Compatibility profile\n",
+                    "      - name: Compatibility profile\n        continue-on-error: true\n",
+                    "continue-on-error"),
+            arguments("failure ignored with || true", COMMANDS, WORKFLOW,
+                    "run: npm run verify", "run: npm run verify || true", "ignored failure ||"),
+            arguments("failure hidden by a pipe", COMMANDS, WORKFLOW,
+                    "run: npm run verify", "run: npm run verify | tee verify.log", "ignored failure pipefail"),
+            arguments("step environment outside the allow-list", COMMANDS, WORKFLOW,
+                    "      - name: Unit and integration tests\n",
+                    "      - name: Unit and integration tests\n        env: {MEDI_WISH_TEST_PORT_SHIFT: '1'}\n",
+                    "step env outside allow-list"),
+            arguments("private browser files uploaded", PATHS, WORKFLOW,
+                    "path: frontend/playwright-output*.log", "path: frontend/test-results", "cache/artifact target path"),
+            arguments("diagnostics uploaded on success", PATHS, WORKFLOW,
+                    "      - if: failure()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+                    "      - if: always()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+                    "artifact must be failure only"),
+            arguments("artifact kept too long", RETENTION, WORKFLOW, "retention-days: 7", "retention-days: 30", "retention-days"),
+            arguments("checkout keeps its credentials", CHECKOUT, WORKFLOW,
+                    "persist-credentials: false", "persist-credentials: true", "persist-credentials"),
+            arguments("literal password", CREDENTIALS, WORKFLOW,
+                    "POSTGRES_PASSWORD: ci-local-only", "POSTGRES_PASSWORD: synthetic-disallowed-password", "literal password credential"),
+            arguments("snapshot behind a property", VERSIONS, POM,
+                    "<jobrunr.version>8.8.2<", "<jobrunr.version>8.8.2-SNAPSHOT<", "pom dependency version range or SNAPSHOT"),
+            arguments("exact client pin on the live archive", VERSIONS, ACTION,
+                    "apt-archive.postgresql.org/pub/repos/apt noble-pgdg-archive",
+                    "apt.postgresql.org/pub/repos/apt noble-pgdg",
+                    "exact PostgreSQL client versions require the historical PGDG archive"),
+            arguments("inexact Java version", VERSIONS, WORKFLOW,
+                    "JAVA_VERSION: '25.0.4+7.0.LTS'", "JAVA_VERSION: '25'", "JAVA_VERSION is not an exact Java 25 release"),
+            arguments("setup ignores the pinned version", VERSIONS, WORKFLOW,
+                    "node-version: '${{ env.NODE_VERSION }}'", "node-version: '24'", "setup-node does not use NODE_VERSION"),
+            arguments("Maven wrapper without a checksum", WRAPPER, WRAPPER_PROPERTIES,
+                    "distributionSha256Sum=", "checksum=", "wrapper SHA256 checksum"),
+            arguments("Node differs from Docker", NODE, WORKFLOW,
+                    "NODE_VERSION: '24.21.0'", "NODE_VERSION: '24.15.0'", "node frontend.Dockerfile"),
+            arguments("unmasked secret", MASKING, ACTION, "        echo \"::add-mask::$password\"\n", "", "secret mask missing"),
+            arguments("mask after export", MASKING, WORKFLOW,
+                    "          echo \"::add-mask::$jwt\"\n          echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"\n",
+                    "          echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"\n          echo \"::add-mask::$jwt\"\n",
+                    "mask before use"),
+            arguments("second secret used before its mask", MASKING, WORKFLOW,
+                    "          jwt=\"$(openssl rand -base64 32)\"\n",
+                    "          other=\"$(openssl rand -base64 8)\"\n          echo \"::add-mask::$other\"\n"
+                            + "          jwt=\"$(openssl rand -base64 32)\"\n          psql -c \"SELECT '$jwt'\"\n",
+                    "mask before secret use"),
+            arguments("job without a time limit", TIMEOUTS, WORKFLOW, "    timeout-minutes: 360\n", "", "timeout-minutes"),
+            arguments("repository secret reference", SECRET_REFERENCES, WORKFLOW,
+                    "  NODE_VERSION: '24.21.0'\n",
+                    "  NODE_VERSION: '24.21.0'\n  CI_PROOF: ${{ format('{0}', secrets.CI_PROOF) }}\n",
+                    "secret reference"),
+            arguments("expression inside a run script", EVENT_INJECTION, WORKFLOW,
+                    "run: npm run verify",
+                    "run: npm run verify ${{ format('{0}', github.event.pull_request.title) }}",
+                    "expression in a run script"),
+            arguments("remote database host", LOCAL_HOSTS, ACTION,
+                    "TEST_DB_HOST=127.0.0.1", "TEST_DB_HOST=db.example.invalid", "non-local database host"),
+            arguments("default database port", DATABASE_PORT, ACTION, "-p 55432", "-p 5432", "test-db default port 5432"),
+            arguments("harness job gets a second role", TEST_DB_ACTION, WORKFLOW,
+                    "own-role: 'false'", "own-role: 'true'", "own-role in api-smoke"),
+            arguments("upgrade starts from the candidate", MIGRATION_START, WORKFLOW,
+                    "java -jar base/backend/target/medi-wish.jar",
+                    "java -jar backend/target/medi-wish.jar",
+                    "migration starts are not the documented base, candidate, candidate lines"),
+            arguments("base is not the pull request's base", MIGRATION_START, WORKFLOW,
+                    "git worktree add --detach base \"$BASE_SHA\"",
+                    "git worktree add --detach base HEAD",
+                    "migration base worktree and package before the first start"),
+            arguments("step skipped by a condition", CONDITIONS, WORKFLOW,
+                    "      - name: Browser closure sweep\n",
+                    "      - name: Browser closure sweep\n        if: failure()\n",
+                    "step condition"),
+            arguments("job skipped by a condition", CONDITIONS, WORKFLOW,
+                    "  frontend:\n", "  frontend:\n    if: github.event_name == 'pull_request'\n", "job condition"),
+            arguments("action step skipped by a condition", CONDITIONS, ACTION,
+                    "    - name: Install pg_trgm\n",
+                    "    - name: Install pg_trgm\n      if: inputs.own-role == 'true'\n",
+                    "action step condition"),
+            arguments("API tests without the harness", API_SMOKE, WORKFLOW,
+                    "node --input-type=module -e", "npm run test:integration #", "api-smoke without the test API harness"),
+            arguments("skip guard disabled", API_SMOKE, WORKFLOW,
+                    "node -e \"const r", "true # node -e \"const r", "api-smoke skip guard differs or is missing after the harness"),
+            arguments("API log uploaded", API_SMOKE, WORKFLOW,
+                    "      - name: Fail on skipped integration tests\n",
+                    "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\n"
+                            + "        with: {name: api-log, path: frontend/playwright-output.log, retention-days: 7}\n"
+                            + "      - name: Fail on skipped integration tests\n",
+                    "api-smoke uploads a log"),
+            arguments("Playwright called directly", BROWSER_COMMAND, WORKFLOW,
+                    "      - name: Keep the default run's diagnostics\n",
+                    "      - run: npm run test:browser\n        working-directory: frontend\n"
+                            + "      - name: Keep the default run's diagnostics\n",
+                    "browser runs Playwright directly"),
+            arguments("closure sweep run dropped", BROWSER_COMMAND, WORKFLOW,
+                    "MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S", "MEDI_WISH_TEST_PORT_SHIFT: '1'", "browser default and sweep runs"),
+            arguments("browser run narrowed", BROWSER_COMMAND, WORKFLOW,
+                    "run: node tools/browser-test.ts\n      - if: failure()",
+                    "run: node tools/browser-test.ts --grep @t47-sweep\n      - if: failure()",
+                    "browser command differs from node tools/browser-test.ts"),
+            arguments("browser recording on", BROWSER_COMMAND, BROWSER_CONFIG, "trace: 'off'", "trace: 'on'", "browser config trace"),
+            arguments("Edge dropped", BROWSER_COMMAND, BROWSER_CONFIG, "channel: 'msedge'", "channel: 'chrome'", "browser config channel"),
+            arguments("failures retried away", BROWSER_COMMAND, BROWSER_CONFIG,
+                    "forbidOnly: true,", "forbidOnly: true, retries: 2,", "browser config retries"),
+            arguments("test setting in the workflow environment", COMMANDS, WORKFLOW,
+                    "  NODE_VERSION: '24.21.0'\n",
+                    "  NODE_VERSION: '24.21.0'\n  MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S\n",
+                    "env outside allow-list"),
+            arguments("frontend verify script gutted", COMMANDS, PACKAGE_JSON,
+                    "\"verify\": \"npm run lint && npm run typecheck && npm run test:unit && npm run build\"",
+                    "\"verify\": \"npm run build\"",
+                    "package.json verify script"),
+            arguments("npm version not asserted", VERSIONS, WORKFLOW,
+                    "packageManager.slice(4)\")\"",
+                    "packageManager.slice(4)\")\" || echo differs",
+                    "frontend does not assert the npm version"),
+            arguments("harness ignores a failing command", API_SMOKE, WORKFLOW,
+                    "&& npm run probe'", "; npm run probe'", "harness line differs from the documented command"),
+            arguments("integration test plugin dropped", VERSIONS, POM,
+                    "<artifactId>maven-failsafe-plugin<", "<artifactId>maven-surefire-plugin<", "pom lacks the failsafe plugin"),
+            arguments("test setting written for later steps", COMMANDS, WORKFLOW,
+                    "run: npm run verify",
+                    "run: npm run verify && echo MEDI_WISH_TEST_CLOSURE_SWEEP=PT1S >> $GITHUB_ENV",
+                    "unlisted name written to GITHUB_ENV"),
+            arguments("vitest set to pass with no tests", COMMANDS, VITEST_CONFIG,
+                    "fileParallelism: false", "fileParallelism: false, passWithNoTests: true", "vitest config selects or retries tests"),
+            arguments("browser specs ignored", BROWSER_COMMAND, BROWSER_CONFIG,
+                    "forbidOnly: true,", "forbidOnly: true, testIgnore: '**/cart*',", "browser config selects tests"),
+            arguments("dependency version range", VERSIONS, PACKAGE_JSON,
+                    "\"next\": \"16.3.6\"", "\"next\": \"^16.3.6\"", "package.json dependency range"),
+            arguments("failure reports not uploaded", PATHS, WORKFLOW,
+                    "            backend/target/failsafe-reports/\n", "", "backend failure upload missing"),
+            arguments("custom shell ignores the script", COMMANDS, WORKFLOW,
+                    "      - name: Compatibility profile\n",
+                    "      - name: Compatibility profile\n        shell: 'true {0}'\n",
+                    "custom step shell"));
+    }
+
+    @Test
+    void noTestIsSwitchedOff() throws IOException {
+        var backend = sources("backend/src/test/java", ".java");
+        assertThat(backend).as("backend test sources").isNotEmpty();
+        assertThat("@" + "Disabled").containsPattern(DISABLED_JAVA_TEST);
+        var found = find(backend, DISABLED_JAVA_TEST);
+        found.addAll(find(sources("frontend/tests", ".ts", ".tsx"), SWITCHED_OFF_TS_TEST));
+        var fixtures = found.stream()
+                .filter(match -> match.file().equals(FIXTURE_FILE) && match.before().matches("(?s).*\\btest"))
+                .toList();
+        assertThat(fixtures).as("test source held as text in browserDiagnostics.test.ts").isNotEmpty();
+        assertThat(found.stream().filter(match -> !fixtures.contains(match)).map(Found::report))
+                .as("switched-off tests").isEmpty();
+    }
+
+    private static List<Path> sources(String folder, String... endings) throws IOException {
+        try (var paths = Files.walk(ROOT.resolve(folder))) {
+            return paths.filter(path -> Stream.of(endings).anyMatch(path.toString()::endsWith)).sorted().toList();
+        }
+    }
+
+    /** Matches the whole text of each file, so a call split over lines is seen. */
+    private static List<Found> find(List<Path> files, Pattern pattern) throws IOException {
+        var found = new ArrayList<Found>();
+        for (Path file : files) {
+            String text = Files.readString(file);
+            var match = pattern.matcher(text);
+            while (match.find()) {
+                String before = text.substring(0, match.start());
+                int line = (int) before.chars().filter(character -> character == '\n').count();
+                found.add(new Found(file, before, ROOT.relativize(file).toString().replace('\\', '/') + ":" + (line + 1)
+                        + ": " + text.lines().toList().get(line).trim()));
+            }
+        }
+        return found;
+    }
+
+    private static Map<String, String> realFiles() throws IOException {
+        var files = new HashMap<String, String>();
+        for (String file : List.of(WORKFLOW, ACTION, POM, WRAPPER_PROPERTIES, DOCKERFILE, PACKAGE_JSON,
+                BROWSER_CONFIG, VITEST_CONFIG)) {
+            files.put(file, Files.readString(ROOT.resolve(file)));
+        }
+        return files;
+    }
+
+    private static CiWorkflowPolicy.Inputs inputs(Map<String, String> files) {
+        return new CiWorkflowPolicy.Inputs(yaml(files.get(WORKFLOW)), yaml(files.get(ACTION)), files.get(POM),
+                files.get(WRAPPER_PROPERTIES), files.get(DOCKERFILE), yaml(files.get(PACKAGE_JSON)),
+                files.get(BROWSER_CONFIG), files.get(VITEST_CONFIG));
+    }
 
     private static Map<?, ?> yaml(String text) {
         var options = new LoaderOptions();
@@ -81,548 +298,5 @@ class CiWorkflowPolicyTest {
         Object parsed = new Yaml(new SafeConstructor(options)).load(text);
         if (!(parsed instanceof Map<?, ?> result)) throw new IllegalArgumentException("YAML root must be a map");
         return result;
-    }
-    private static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
-    private static CiWorkflowPolicy.Inputs real() throws Exception {
-        return real(UnaryOperator.identity(), UnaryOperator.identity());
-    }
-    private static CiWorkflowPolicy.Inputs real(UnaryOperator<String> workflow, UnaryOperator<String> action) throws Exception {
-        Path root = ROOT;
-        var packageJson = yaml(Files.readString(root.resolve("frontend/package.json")));
-        return new CiWorkflowPolicy.Inputs(
-                yaml(workflow.apply(Files.readString(root.resolve(".github/workflows/ci.yml")))),
-                yaml(action.apply(Files.readString(root.resolve(".github/actions/test-db/action.yml")))),
-                Files.readString(root.resolve("backend/pom.xml")),
-                Files.readString(root.resolve("backend/.mvn/wrapper/maven-wrapper.properties")),
-                Files.readString(root.resolve("docker/frontend.Dockerfile")),
-                ((Map<?, ?>) packageJson.get("engines")).get("node").toString());
-    }
-    private static CiWorkflowPolicy.Inputs sample(String workflow, String action, String pom, String wrapper,
-                                                 String docker, String engines) {
-        return new CiWorkflowPolicy.Inputs(yaml(workflow), yaml(action), pom, wrapper, docker, engines);
-    }
-    private static CiWorkflowPolicy.Inputs workflow(String text) {
-        return sample(text, ACTION, POM, WRAPPER_PROPERTIES, DOCKER, ENGINES);
-    }
-    private static CiWorkflowPolicy.Inputs action(String text) {
-        return sample(WORKFLOW, text, POM, WRAPPER_PROPERTIES, DOCKER, ENGINES);
-    }
-    /** An edit of a real file that fails loudly when its target text is gone, so a mutation can never be a no-op. */
-    private static UnaryOperator<String> replacing(String from, String to) {
-        return text -> {
-            assertThat(text).as("mutation target").contains(from);
-            return text.replace(from, to);
-        };
-    }
-    private static void rejectsWorkflow(CiWorkflowPolicy.Rule rule, UnaryOperator<String> edit) throws Exception {
-        rejects(rule, real(edit, UnaryOperator.identity()));
-    }
-    private static void rejectsAction(CiWorkflowPolicy.Rule rule, UnaryOperator<String> edit) throws Exception {
-        rejects(rule, real(UnaryOperator.identity(), edit));
-    }
-    private static void rejects(CiWorkflowPolicy.Rule rule, CiWorkflowPolicy.Inputs input) {
-        assertThat(CiWorkflowPolicy.violations(rule, input)).as("broken %s policy", rule).isNotEmpty();
-    }
-    private static void acceptsReal(CiWorkflowPolicy.Rule rule) throws Exception {
-        assertThat(CiWorkflowPolicy.violations(rule, real())).as("real %s policy", rule).isEmpty();
-    }
-
-    @Test
-    void pullRequestTargetTriggerIsRejected() {
-        rejects(TRIGGERS, workflow(WORKFLOW.replace("  pull_request:", "  pull_request_target:")));
-    }
-
-    @Test
-    void writePermissionsAreRejected() {
-        rejects(PERMISSIONS, workflow(WORKFLOW.replace("contents: read", "contents: write")));
-    }
-
-    @Test
-    void scalarWriteAllJobPermissionsAreRejected() {
-        rejects(PERMISSIONS, workflow(WORKFLOW.replace("runs-on: ubuntu-24.04", "permissions: write-all\n    runs-on: ubuntu-24.04")));
-    }
-
-    @Test
-    void unpinnedActionIsRejected() {
-        rejects(ACTION_PINS, workflow(WORKFLOW.replace("@" + "a".repeat(40), "@v4")));
-    }
-
-    @Test
-    void latestRunnerIsRejected() {
-        rejects(RUNNERS, workflow(WORKFLOW.replace("ubuntu-24.04", "ubuntu-latest")));
-    }
-
-    @Test
-    void postgresImageWithoutDigestIsRejected() {
-        rejects(IMAGES, workflow(WORKFLOW.replace("@sha256:" + "a".repeat(64), "")));
-    }
-
-    @Test
-    void missingJobIsRejected() {
-        rejects(JOBS, workflow(WORKFLOW.replace("  frontend:", "  renamed:")));
-    }
-
-    @Test
-    void offlineMavenIsRejected() {
-        rejects(COMMANDS, workflow(WORKFLOW.replace("./mvnw -B verify", "./mvnw -B -o verify")));
-    }
-
-    @Test
-    void cachedTargetIsRejected() {
-        rejects(PATHS, workflow(WORKFLOW.replace("frontend/package-lock.json", "backend/target")));
-    }
-
-    @Test
-    void longArtifactRetentionIsRejected() {
-        rejects(RETENTION, workflow(WORKFLOW.replace("retention-days: 7", "retention-days: 30")));
-    }
-
-    @Test
-    void persistedCheckoutCredentialsAreRejected() {
-        rejects(CHECKOUT, workflow(WORKFLOW.replace("persist-credentials: false", "persist-credentials: true")));
-    }
-
-    @Test
-    void literalPasswordIsRejected() {
-        rejects(CREDENTIALS, workflow(WORKFLOW.replace("ci-local-only", "synthetic-disallowed-password")));
-    }
-
-    @Test
-    void dependencyVersionRangeIsRejected() {
-        rejects(VERSIONS, sample(WORKFLOW, ACTION, POM.replace("${fixture.version}", "[1.0,2.0)"), WRAPPER_PROPERTIES, DOCKER, ENGINES));
-    }
-
-    @Test
-    void missingWrapperChecksumIsRejected() {
-        rejects(CiWorkflowPolicy.Rule.WRAPPER, sample(WORKFLOW, ACTION, POM, "distributionUrl=https://example.invalid/maven.zip", DOCKER, ENGINES));
-    }
-
-    @Test
-    void nodeDockerDriftIsRejected() {
-        rejects(NODE, workflow(WORKFLOW.replace("24.21.0", "24.15.0")));
-    }
-
-    @Test
-    void unmaskedGeneratedPasswordIsRejected() {
-        rejects(MASKING, action(ACTION.replace("echo \"::add-mask::$password\"", "")));
-    }
-
-    @Test
-    void missingJobTimeoutIsRejected() {
-        rejects(TIMEOUTS, workflow(WORKFLOW.replace("    timeout-minutes: 30", "")));
-    }
-
-    @Test
-    @Tag("security")
-    void repositorySecretReferenceIsRejected() {
-        rejects(SECRET_REFERENCES, workflow(WORKFLOW.replace("NODE_VERSION:", "CI_PROOF: '${{ secrets.CI_PROOF }}', NODE_VERSION:")));
-    }
-
-    @Test
-    @Tag("security")
-    void eventTitleScriptInjectionIsRejected() {
-        rejects(EVENT_INJECTION, workflow(WORKFLOW.replace("./mvnw -B verify", "echo ${{ github.event.pull_request.title }}")));
-    }
-
-    @Test
-    @Tag("security")
-    void remoteDatabaseHostIsRejected() {
-        rejects(LOCAL_HOSTS, action(ACTION.replace("TEST_DB_HOST=127.0.0.1", "TEST_DB_HOST=db.example.invalid")));
-    }
-
-    @Test
-    void triggersAcceptsRealFiles() throws Exception {
-        acceptsReal(TRIGGERS);
-    }
-
-    @Test
-    void permissionsAcceptsRealFiles() throws Exception {
-        acceptsReal(PERMISSIONS);
-    }
-
-    @Test
-    void actionpinsAcceptsRealFiles() throws Exception {
-        acceptsReal(ACTION_PINS);
-    }
-
-    @Test
-    void runnersAcceptsRealFiles() throws Exception {
-        acceptsReal(RUNNERS);
-    }
-
-    @Test
-    void imagesAcceptsRealFiles() throws Exception {
-        acceptsReal(IMAGES);
-    }
-
-    @Test
-    void jobsAcceptsRealFiles() throws Exception {
-        acceptsReal(JOBS);
-    }
-
-    @Test
-    void commandsAcceptsRealFiles() throws Exception {
-        acceptsReal(COMMANDS);
-    }
-
-    @Test
-    void pathsAcceptsRealFiles() throws Exception {
-        acceptsReal(PATHS);
-    }
-
-    @Test
-    void retentionAcceptsRealFiles() throws Exception {
-        acceptsReal(RETENTION);
-    }
-
-    @Test
-    void checkoutAcceptsRealFiles() throws Exception {
-        acceptsReal(CHECKOUT);
-    }
-
-    @Test
-    void credentialsAcceptsRealFiles() throws Exception {
-        acceptsReal(CREDENTIALS);
-    }
-
-    @Test
-    void versionsAcceptsRealFiles() throws Exception {
-        acceptsReal(VERSIONS);
-    }
-
-    @Test
-    void wrapperAcceptsRealFiles() throws Exception {
-        acceptsReal(CiWorkflowPolicy.Rule.WRAPPER);
-    }
-
-    @Test
-    void nodeAcceptsRealFiles() throws Exception {
-        acceptsReal(NODE);
-    }
-
-    @Test
-    void maskingAcceptsRealFiles() throws Exception {
-        acceptsReal(MASKING);
-    }
-
-    @Test
-    void timeoutsAcceptsRealFiles() throws Exception {
-        acceptsReal(TIMEOUTS);
-    }
-
-    @Test
-    @Tag("security")
-    void secretreferencesAcceptsRealFiles() throws Exception {
-        acceptsReal(SECRET_REFERENCES);
-    }
-
-    @Test
-    @Tag("security")
-    void eventinjectionAcceptsRealFiles() throws Exception {
-        acceptsReal(EVENT_INJECTION);
-    }
-
-    @Test
-    @Tag("security")
-    void localhostsAcceptsRealFiles() throws Exception {
-        acceptsReal(LOCAL_HOSTS);
-    }
-
-    @Test
-    void timeoutOverCapIsRejected() {
-        rejects(TIMEOUTS, workflow(WORKFLOW.replace("timeout-minutes: 30", "timeout-minutes: 361")));
-    }
-    @Test
-    void timeoutAtGithubCeilingIsAllowed() {
-        assertThat(CiWorkflowPolicy.violations(TIMEOUTS, workflow(WORKFLOW.replace("timeout-minutes: 30", "timeout-minutes: 360")))).isEmpty();
-    }
-    @Test
-    void stepEnvOutsideAllowListIsRejected() {
-        rejects(COMMANDS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify", "- run: ./mvnw -B verify\n        env: {MEDI_WISH_TEST_PORT_SHIFT: '1'}")));
-    }
-    @Test
-    void sweepStepEnvIsAllowed() {
-        assertThat(CiWorkflowPolicy.violations(COMMANDS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify",
-                "- run: ./mvnw -B verify\n        env: {MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S}")))).isEmpty();
-    }
-
-    @Test
-    void databasePortAcceptsRealFiles() throws Exception {
-        acceptsReal(DATABASE_PORT);
-    }
-    @Test
-    void servicePortOffTestClusterIsRejected() throws Exception {
-        rejectsWorkflow(DATABASE_PORT, replacing("'55432:5432'", "'5432:5432'"));
-    }
-    @Test
-    void jobDatabasePortOffTestClusterIsRejected() throws Exception {
-        rejectsWorkflow(DATABASE_PORT, replacing("TEST_DB_PORT: '55432'", "TEST_DB_PORT: '5432'"));
-    }
-    @Test
-    void testDbPsqlOnDefaultPortIsRejected() throws Exception {
-        rejectsAction(DATABASE_PORT, replacing("-p 55432", "-p 5432"));
-    }
-
-    @Test
-    void testDbActionAcceptsRealFiles() throws Exception {
-        acceptsReal(TEST_DB_ACTION);
-    }
-    @Test
-    void testDbWithoutTrigramExtensionIsRejected() throws Exception {
-        rejectsAction(TEST_DB_ACTION, replacing("CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public", "SELECT 1"));
-    }
-    @Test
-    void ownRoleStepWithoutConditionIsRejected() throws Exception {
-        rejectsAction(TEST_DB_ACTION, replacing("      if: inputs.own-role == 'true'\n", ""));
-    }
-    @Test
-    void ownRoleDefaultOtherThanTrueIsRejected() throws Exception {
-        rejectsAction(TEST_DB_ACTION, replacing("default: 'true'", "default: 'false'"));
-    }
-    @Test
-    void ownRoleTrueForHarnessJobsIsRejected() throws Exception {
-        rejectsWorkflow(TEST_DB_ACTION, replacing("own-role: 'false'", "own-role: 'true'"));
-    }
-    @Test
-    void ownRoleFalseForBackendIsRejected() throws Exception {
-        rejectsWorkflow(TEST_DB_ACTION, replacing("      - uses: ./.github/actions/test-db\n      - name: Unit and integration tests",
-                "      - uses: ./.github/actions/test-db\n        with:\n          own-role: 'false'\n      - name: Unit and integration tests"));
-    }
-
-    @Test
-    void migrationStartAcceptsRealFiles() throws Exception {
-        acceptsReal(MIGRATION_START);
-    }
-    @Test
-    void migrationStartWithoutApplicationEnvironmentIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("      APP_ENVIRONMENT: testing\n", ""));
-    }
-    @Test
-    void migrationStartWithRemovedMfaKeyIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("      APP_ENVIRONMENT: testing\n", "      APP_ENVIRONMENT: testing\n      APP_AUTH_MFA_SECRET_KEY: unused\n"));
-    }
-    @Test
-    void migrationStartThatServesWebIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("java -jar base/backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false",
-                "java -jar base/backend/target/medi-wish.jar"));
-    }
-
-    @Test
-    void migrationStartWithHeadJarFirstIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("java -jar base/backend/target/medi-wish.jar", "java -jar backend/target/medi-wish.jar"));
-    }
-    @Test
-    void migrationStartWithBaseJarAfterHeadIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("run: java -jar backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false\n      - name: Repeat",
-                "run: java -jar base/backend/target/medi-wish.jar --spring.main.web-application-type=none --spring.main.keep-alive=false\n      - name: Repeat"));
-    }
-    @Test
-    void migrationStartWithoutBaseWorktreeIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("git worktree add --detach base \"$BASE_SHA\"", "git worktree add --detach base HEAD"));
-    }
-    @Test
-    void migrationStartWithoutBasePackageIsRejected() throws Exception {
-        rejectsWorkflow(MIGRATION_START, replacing("        working-directory: base/backend\n", "        working-directory: backend\n"));
-    }
-
-    @Test
-    void conditionsAcceptRealFiles() throws Exception {
-        acceptsReal(CONDITIONS);
-    }
-    @Test
-    void disabledStepIsRejected() throws Exception {
-        rejectsWorkflow(CONDITIONS, replacing("      - name: Lint, types, units and build\n", "      - name: Lint, types, units and build\n        if: false\n"));
-    }
-    @Test
-    void disabledJobIsRejected() throws Exception {
-        rejectsWorkflow(CONDITIONS, replacing("  frontend:\n", "  frontend:\n    if: false\n"));
-    }
-    @Test
-    void migrationConditionOnAnotherJobIsRejected() throws Exception {
-        rejectsWorkflow(CONDITIONS, replacing("  frontend:\n", "  frontend:\n    if: github.event_name == 'pull_request'\n"));
-    }
-    @Test
-    void alwaysConditionOnAnUploadIsRejected() throws Exception {
-        rejectsWorkflow(CONDITIONS, replacing("      - if: failure()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1\n        with:\n          name: backend-reports",
-                "      - if: always()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1\n        with:\n          name: backend-reports"));
-    }
-    @Test
-    void failureConditionOnABuildStepIsRejected() throws Exception {
-        rejectsWorkflow(CONDITIONS, replacing("      - name: Browser closure sweep\n", "      - name: Browser closure sweep\n        if: failure()\n"));
-    }
-    @Test
-    void conditionOnAnotherActionStepIsRejected() throws Exception {
-        rejectsAction(CONDITIONS, replacing("    - name: Install pg_trgm\n", "    - name: Install pg_trgm\n      if: inputs.own-role == 'true'\n"));
-    }
-
-    /** Every rule checked against the inline fixture must pass the unmutated fixture, so each negative test fails for its own mutation. */
-    @ParameterizedTest
-    @EnumSource(value = CiWorkflowPolicy.Rule.class, mode = EnumSource.Mode.EXCLUDE,
-            names = {"DATABASE_PORT", "TEST_DB_ACTION", "MIGRATION_START", "API_SMOKE", "BROWSER_COMMAND"})
-    void unmutatedFixtureIsClean(CiWorkflowPolicy.Rule rule) {
-        assertThat(CiWorkflowPolicy.violations(rule, workflow(WORKFLOW))).as("fixture %s policy", rule).isEmpty();
-    }
-
-    @Test
-    void apiSmokeAcceptsRealFiles() throws Exception {
-        acceptsReal(API_SMOKE);
-    }
-    @Test
-    void smokeWithoutHarnessIsRejected() throws Exception {
-        rejectsWorkflow(API_SMOKE, text -> {
-            int start = text.indexOf(CiWorkflowPolicy.HARNESS_PREFIX);
-            int end = text.indexOf(CiWorkflowPolicy.HARNESS_SUFFIX, start) + CiWorkflowPolicy.HARNESS_SUFFIX.length();
-            assertThat(start).as("mutation target").isNotNegative();
-            return text.substring(0, start) + "npm run test:integration" + text.substring(end);
-        });
-    }
-    @Test
-    void smokeHandStartedJarIsRejected() throws Exception {
-        rejectsWorkflow(API_SMOKE, replacing("      - name: Fail on skipped integration tests",
-                "      - name: Start API\n        run: java -jar backend/target/medi-wish.jar &\n      - name: Fail on skipped integration tests"));
-    }
-    @Test
-    void smokeWithoutSkipGuardIsRejected() throws Exception {
-        rejectsWorkflow(API_SMOKE, replacing("test-results/smoke.json', 'utf8')", "test-results/other.json', 'utf8')"));
-    }
-    @Test
-    void smokeGuardAcceptingDemoNamesBroadlyIsRejected() throws Exception {
-        rejectsWorkflow(API_SMOKE, replacing("[.]demo[.]integration[.]test[.]ts", "[.]integration[.]test[.]ts"));
-    }
-    @Test
-    void smokeLogUploadIsRejected() throws Exception {
-        rejectsWorkflow(API_SMOKE, replacing("      - name: Fail on skipped integration tests",
-                "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\n        with: {name: smoke-log, path: smoke-backend.log}\n      - name: Fail on skipped integration tests"));
-    }
-    @Test
-    void smokeWithoutDatabaseEnvironmentIsRejected() throws Exception {
-        rejectsWorkflow(API_SMOKE, replacing("      TEST_DB_ADMIN: postgres\n", ""));
-    }
-    @Test
-    void harnessLineMatchesDocumentedCommand() throws Exception {
-        String documented = Files.readString(ROOT.resolve("frontend/docs/tests/browser/testApi.ts.md"));
-        assertThat(documented).contains(CiWorkflowPolicy.HARNESS_PREFIX).contains(CiWorkflowPolicy.HARNESS_SUFFIX);
-    }
-
-    @Test
-    void browserCommandAcceptsRealFiles() throws Exception {
-        acceptsReal(BROWSER_COMMAND);
-    }
-    @Test
-    void browserDirectPlaywrightIsRejected() throws Exception {
-        rejectsWorkflow(BROWSER_COMMAND, replacing("run: node tools/browser-test.ts", "run: npm run test:browser"));
-    }
-    @Test
-    void browserThirdDirectPlaywrightStepIsRejectedOnItsOwn() throws Exception {
-        var input = real(replacing("      - name: Keep the default run's diagnostics\n",
-                "      - name: Direct Playwright\n        working-directory: frontend\n        run: npx playwright test\n      - name: Keep the default run's diagnostics\n"),
-                UnaryOperator.identity());
-        assertThat(CiWorkflowPolicy.violations(BROWSER_COMMAND, input)).containsExactly("browser runs Playwright directly");
-    }
-    @Test
-    void browserWithoutSweepRunIsRejected() throws Exception {
-        rejectsWorkflow(BROWSER_COMMAND, replacing("          MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S\n", "          MEDI_WISH_TEST_PORT_SHIFT: '1'\n"));
-    }
-    @Test
-    void browserSweepWithGrepIsRejected() throws Exception {
-        rejectsWorkflow(BROWSER_COMMAND, replacing("run: node tools/browser-test.ts\n      - if: failure()", "run: node tools/browser-test.ts --grep @t47-sweep\n      - if: failure()"));
-    }
-    @Test
-    void browserWithoutDefaultDiagnosticsCopyIsRejected() throws Exception {
-        rejectsWorkflow(BROWSER_COMMAND, replacing("cp playwright-output.log playwright-output-default.log", "true"));
-    }
-    @Test
-    void browserUploadOfOnlyOneLogIsRejected() throws Exception {
-        rejectsWorkflow(BROWSER_COMMAND, replacing("frontend/playwright-output*.log", "frontend/playwright-output.log"));
-    }
-
-    @Test
-    void invertedMigrationConditionIsRejected() {
-        rejects(JOBS, workflow(WORKFLOW.replace("github.event_name == 'pull_request'", "github.event_name != 'pull_request'")));
-    }
-    @Test
-    void broaderMigrationConditionIsRejected() {
-        rejects(JOBS, workflow(WORKFLOW.replace("github.event_name == 'pull_request'", "github.event_name == 'pull_request' || true")));
-    }
-    @Test
-    void npmInstallIsRejected() {
-        rejects(COMMANDS, workflow(WORKFLOW.replace("./mvnw -B verify", "npm install")));
-    }
-    @Test
-    void continueOnErrorIsRejected() {
-        rejects(COMMANDS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify", "- run: ./mvnw -B verify\n        continue-on-error: true")));
-    }
-    @Test
-    void ignoredFailuresAreRejected() {
-        rejects(COMMANDS, workflow(WORKFLOW.replace("./mvnw -B verify", "npm run verify || true")));
-    }
-    @Test
-    void projectSnapshotVersionIsAllowed() {
-        assertThat(CiWorkflowPolicy.violations(VERSIONS, workflow(WORKFLOW))).isEmpty();
-    }
-    @Test
-    void propertyResolvedDependencySnapshotIsRejected() {
-        rejects(VERSIONS, sample(WORKFLOW, ACTION, POM.replace("1.0.0", "1.0.0-SNAPSHOT"), WRAPPER_PROPERTIES, DOCKER, ENGINES));
-    }
-    @Test
-    void malformedWrapperChecksumIsRejected() {
-        rejects(CiWorkflowPolicy.Rule.WRAPPER, sample(WORKFLOW, ACTION, POM, "distributionSha256Sum=bad", DOCKER, ENGINES));
-    }
-    @Test
-    void nodeBelowSupportedEngineFloorIsRejected() {
-        rejects(NODE, sample(WORKFLOW.replace("24.21.0", "24.14.0"), ACTION, POM, WRAPPER_PROPERTIES, "FROM node:24.14.0", ENGINES));
-    }
-    @Test
-    void shellBashSuppliesPipefailForTee() {
-        assertThat(CiWorkflowPolicy.violations(COMMANDS, workflow(WORKFLOW.replace("./mvnw -B verify", "npm run verify | tee output.log")))).isEmpty();
-    }
-    @Test
-    void baseShaExpressionIsAllowed() {
-        assertThat(CiWorkflowPolicy.violations(EVENT_INJECTION, workflow(WORKFLOW.replace("./mvnw -B verify", "echo ${{ github.event.pull_request.base.sha }}")))).isEmpty();
-    }
-    @Test
-    void maskedSecretMustPrecedeExport() {
-        rejects(MASKING, action(ACTION.replace("echo \"::add-mask::$password\"\n", "").replace("echo 'TEST_DB_HOST", "echo \"::add-mask::$password\"\n        echo 'TEST_DB_HOST")));
-    }
-    @Test
-    @Tag("security")
-    void numericPasswordLiteralIsRejected() {
-        rejects(CREDENTIALS, workflow(WORKFLOW.replace("POSTGRES_PASSWORD: ci-local-only", "POSTGRES_PASSWORD: 123456")));
-    }
-    @Test
-    @Tag("security")
-    void compoundEventTitleExpressionIsRejected() {
-        rejects(EVENT_INJECTION, workflow(WORKFLOW.replace("./mvnw -B verify", "echo ${{ github.event.pull_request.title || 'fallback' }}")));
-    }
-    @Test
-    void secondSecretMaskMustPrecedeItsExport() {
-        rejects(MASKING, action(twoSecrets("echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"\n        echo \"::add-mask::$jwt\"")));
-    }
-    @Test
-    void secondSecretMaskMustPrecedeItsOtherUse() {
-        rejects(MASKING, action(twoSecrets("psql -c \"SELECT '$jwt'\"\n        echo \"::add-mask::$jwt\"\n        echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"")));
-    }
-    @Test
-    void separatelyMaskedSecretsAreAllowed() {
-        assertThat(CiWorkflowPolicy.violations(MASKING, action(twoSecrets("echo \"::add-mask::$jwt\"\n        echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"")))).isEmpty();
-    }
-    @Test
-    void exactPostgresClientPinsRequireHistoricalArchive() {
-        String install = "echo 'deb https://apt.postgresql.org/pub/repos/apt noble-pgdg main'\n"
-                + "apt-get install postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2";
-        rejects(VERSIONS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify", "- run: |\n          " + install.replace("\n", "\n          "))));
-    }
-
-    @Test
-    void historicalArchiveAllowsExactPostgresClientPins() {
-        String install = "echo 'deb https://apt-archive.postgresql.org/pub/repos/apt noble-pgdg-archive main'\n"
-                + "apt-get install postgresql-client-18=18.6-1.pgdg24.04+2 libpq5=18.6-1.pgdg24.04+2";
-        assertThat(CiWorkflowPolicy.violations(VERSIONS, workflow(WORKFLOW.replace("- run: ./mvnw -B verify",
-                "- run: |\n          " + install.replace("\n", "\n          "))))).isEmpty();
-    }
-
-    private static String twoSecrets(String secondUse) {
-        return ACTION.replace("password=$(openssl rand -base64 24)", "password=$(openssl rand -base64 24)\n        jwt=$(openssl rand -base64 32)")
-                .replace("echo 'TEST_DB_HOST=127.0.0.1'", secondUse + "\n        echo 'TEST_DB_HOST=127.0.0.1'");
     }
 }
