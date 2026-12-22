@@ -12,16 +12,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class CatalogRequestsTest {
     @Test
-    void aQueryWithBengaliDigitsComesBackUnchanged() {
-        String typed = "Napa \u09EB\u09E6\u09E6";
-
-        assertThat(CatalogRequests.query(typed)).isEqualTo(typed).isNotEqualTo("Napa 500");
-    }
-
-    @Test
-    void anAbsentQueryStaysAbsentAndTheLengthBoundHolds() {
-        assertThat(CatalogRequests.query(null)).isNull();
-        assertThat(CatalogRequests.query("a".repeat(100))).hasSize(100);
+    void searchTextIsPassedThroughAsTypedUpTo100Characters() {
+        for (String typed : new String[] {null, "", "Napa \u09EB\u09E6\u09E6", "a".repeat(100)}) {
+            assertThat(CatalogRequests.query(typed)).as("query %s", typed).isEqualTo(typed);
+        }
         assertThatThrownBy(() -> CatalogRequests.query("a".repeat(101))).isInstanceOf(InvalidCatalogException.class);
     }
 
