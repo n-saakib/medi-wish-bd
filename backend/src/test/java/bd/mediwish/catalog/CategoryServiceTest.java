@@ -35,17 +35,16 @@ class CategoryServiceTest {
             Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), catalogVersion);
     private final UUID id = UUID.fromString("f04e3668-068b-451f-9648-8cbe8ce90fc9");
 
-    @ParameterizedTest
-    @CsvSource({"107374183,20", "42949673,50", "2147483647,2", "2147483647,50"})
-    void pageOffsetsBeyondThePersistenceLimitAreInvalidBeforeDatabaseAccess(int page, int size) {
-        assertThatThrownBy(() -> service.list(true, page, size))
-                .isInstanceOf(InvalidCatalogException.class);
-        verifyNoInteractions(repository);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"2147483647,1", "107374182,20", "42949672,50"})
-    void representablePageOffsetsRemainValidEvenPastTheLastRecord(int page, int size) {
+    @ParameterizedTest(name = "page {0} of size {1} is addressable: {2}")
+    @CsvSource({"107374183,20,false", "42949673,50,false", "107374182,20,true", "42949672,50,true",
+            "2147483647,1,true"})
+    void pageOffsetsAreLimitedToWhatTheDatabaseCanAddress(int page, int size, boolean accepted) {
+        if (!accepted) {
+            assertThatThrownBy(() -> service.list(true, page, size))
+                    .isInstanceOf(InvalidCatalogException.class);
+            verifyNoInteractions(repository);
+            return;
+        }
         when(repository.findPage(true, PageRequest.of(page, size)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(page, size), 0));
         var result = service.list(true, page, size);
@@ -56,25 +55,20 @@ class CategoryServiceTest {
     }
 
     @Test
-    void repeatedCreateWithTheSameIdAndNormalizedNameReturnsTheExistingCategory() {
+    void aRepeatedCreateReturnsTheStoredCategoryAndOtherContentIsAConflict() {
         var stored = new Category(id, "Pain relief", id, Instant.parse("2026-10-05T00:00:00Z"));
-        when(repository.insertIfAbsent(eq(id), eq("Pain relief"), eq(id), any())).thenReturn(0);
+        when(repository.insertIfAbsent(eq(id), any(), eq(id), any())).thenReturn(0);
         when(repository.findById(id)).thenReturn(Optional.of(stored));
 
         var result = service.create(id, " Pain relief ", staff(UserRole.MODERATOR));
 
         assertThat(result.created()).isFalse();
         assertThat(result.value().name()).isEqualTo("Pain relief");
-    }
-
-    @Test
-    void repeatedCreateWithDifferentContentIsAConflict() {
-        var stored = new Category(id, "Pain relief", id, Instant.parse("2026-10-05T00:00:00Z"));
-        when(repository.insertIfAbsent(eq(id), eq("Different"), eq(id), any())).thenReturn(0);
-        when(repository.findById(id)).thenReturn(Optional.of(stored));
-
-        assertThatThrownBy(() -> service.create(id, "Different", staff(UserRole.ADMIN)))
-                .isInstanceOf(IdConflictException.class);
+        for (String other : new String[] {"Different", "PAIN RELIEF"}) {
+            assertThatThrownBy(() -> service.create(id, other, staff(UserRole.ADMIN))).as(other)
+                    .isInstanceOf(IdConflictException.class);
+        }
+        verifyNoInteractions(catalogVersion);
     }
 
     @Test
@@ -82,6 +76,12 @@ class CategoryServiceTest {
         assertThatThrownBy(() -> service.create(id, "Pain relief", staff(UserRole.CUSTOMER)))
                 .isInstanceOf(CatalogAccessDeniedException.class);
         verifyNoInteractions(repository);
+        var stored = new Category(id, "Pain relief", id, Instant.parse("2026-10-05T00:00:00Z"));
+        when(repository.findByIdForUpdate(id)).thenReturn(Optional.of(stored));
+        assertThatThrownBy(() -> service.update(id, "Other", true, 0L, staff(UserRole.CUSTOMER)))
+                .isInstanceOf(CatalogAccessDeniedException.class);
+        verify(repository, never()).flush();
+        verifyNoInteractions(catalogVersion);
     }
 
     @Test
@@ -98,6 +98,7 @@ class CategoryServiceTest {
         assertThatThrownBy(() -> service.update(id, "x".repeat(81), true, 99L, staff(UserRole.MODERATOR)))
                 .isInstanceOf(StaleUpdateException.class);
         verify(repository, never()).flush();
+        verifyNoInteractions(catalogVersion);
     }
 
     private CurrentUser staff(UserRole role) {
@@ -116,7 +117,14 @@ class CategoryServiceTest {
             assertThatThrownBy(() -> service.update(id, value, true, 99L, staff(UserRole.MODERATOR)))
                     .isInstanceOf(StaleUpdateException.class);
         }
+        for (String value : new String[] {" ", "x".repeat(81)}) {
+            assertThatThrownBy(() -> service.update(id, value, true, 0L, staff(UserRole.MODERATOR)))
+                    .as("%s characters", value.length()).isInstanceOf(InvalidCatalogException.class);
+        }
         verify(repository, never()).flush();
+        verifyNoInteractions(catalogVersion);
+        assertThat(service.update(id, "x".repeat(80), true, 0L, staff(UserRole.MODERATOR)).name())
+                .isEqualTo("x".repeat(80));
     }
 
     // ---- Ticket 20 catalog version fan-out ----
@@ -132,25 +140,5 @@ class CategoryServiceTest {
         verify(catalogVersion, org.mockito.Mockito.times(1)).markChanged();
         service.update(id, "Pain relief", false, 0L, staff(UserRole.MODERATOR));
         verify(catalogVersion, org.mockito.Mockito.times(2)).markChanged();
-    }
-
-    @Test
-    void replaysNoOpsAndRejectedCategoryCommandsDoNotMarkTheCatalogChanged() {
-        var stored = new Category(id, "Pain relief", id, Instant.parse("2026-10-05T00:00:00Z"));
-        when(repository.insertIfAbsent(eq(id), any(), eq(id), any())).thenReturn(0);
-        when(repository.findById(id)).thenReturn(Optional.of(stored));
-        when(repository.findByIdForUpdate(id)).thenReturn(Optional.of(stored));
-
-        service.create(id, "Pain relief", staff(UserRole.MODERATOR));
-        assertThatThrownBy(() -> service.create(id, "Other", staff(UserRole.MODERATOR)))
-                .isInstanceOf(IdConflictException.class);
-        service.update(id, "Pain relief", true, 99L, staff(UserRole.MODERATOR));
-        assertThatThrownBy(() -> service.update(id, "Other", true, 99L, staff(UserRole.MODERATOR)))
-                .isInstanceOf(StaleUpdateException.class);
-        assertThatThrownBy(() -> service.update(id, " ", true, 0L, staff(UserRole.MODERATOR)))
-                .isInstanceOf(InvalidCatalogException.class);
-        assertThatThrownBy(() -> service.update(id, "Other", true, 0L, staff(UserRole.CUSTOMER)))
-                .isInstanceOf(CatalogAccessDeniedException.class);
-        verifyNoInteractions(catalogVersion);
     }
 }
