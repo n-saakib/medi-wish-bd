@@ -5,6 +5,7 @@ import { ApiActor as CatalogActor, createCategory, expect, test as base, token }
 import { expectTargets, horizontalOverflow, writeStoredCart } from './cartSupport';
 import { orderIdOf, placeAccountOrderThroughApi, seedDiscountedProduct, syntheticRecipient } from './checkoutSupport';
 import { deliveryPerson, userIdOf } from './dispatchSupport';
+import { recordDiagnostic } from './diagnostics';
 import { banglaContext, banglaCopy, readHtmlLang, type Locale } from './localeSupport';
 import { word } from './searchSupport';
 import { apiUrl, frontendUrl } from './testApi';
@@ -27,8 +28,8 @@ import { waitUntilAwayFromDhakaMidnight } from './dhakaMidnight';
 const a11y = (...extra: string[]) => ({ tag: ['@t65', '@t65-T7', '@a11y', ...extra] });
 const performance = (...extra: string[]) => ({ tag: ['@t65', '@t65-T7', ...extra] });
 
+// Not serial: the tests only read the seeded world, and one failure must not hide the others from a CI run.
 const test = base;
-test.describe.configure({ mode: 'serial' });
 
 /** The English font stack of `src/app/globals.css` (`--font`), pinned: the Latin stack must not change. */
 const englishFont = "'Inter', 'Hind Siliguri', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -355,6 +356,15 @@ async function conjunctProblems(page: Page, sample: string): Promise<string[]> {
   }, sample);
 }
 
+/** The rule a layout problem broke, as a constant the published CI diagnostics may hold. */
+function layoutRule(problem: string): string {
+  if (problem.startsWith('the page overflows')) return 'page-overflow';
+  if (problem.endsWith('is wider than its box')) return 'wider-than-box';
+  if (problem.endsWith('clips its text')) return 'clipped-text';
+  if (problem.endsWith('clips the conjunct sample')) return 'clipped-conjunct';
+  return 'line-height';
+}
+
 const actorsInTable = [...new Set(banglaRoutes.map((route) => route.actor))];
 const sweepable = (route: BanglaRoute): boolean => route.forcedState === undefined && route.path !== '/track/order';
 
@@ -366,6 +376,10 @@ for (const actor of actorsInTable) {
     const { context, page } = await signedIn(browser, 'bn', actor === 'guest' ? null : w.users[actor]);
     try {
       const problems: string[] = [];
+      const report = (file: string, width: number, problem: string) => {
+        problems.push(`${file} @${width}: ${problem}`);
+        recordDiagnostic('Bangla layout problem', { route: file, width, rule: layoutRule(problem) });
+      };
       for (const width of widths) {
         await page.setViewportSize({ width, height: 800 });
         for (const route of rows) {
@@ -379,8 +393,8 @@ for (const actor of actorsInTable) {
           }
           await page.goto(target);
           await settle(page);
-          for (const problem of await layoutProblems(page)) problems.push(`${route.file} @${width}: ${problem}`);
-          if (route.path === '/') for (const problem of await conjunctProblems(page, conjuncts)) problems.push(`${route.file} @${width}: ${problem}`);
+          for (const problem of await layoutProblems(page)) report(route.file, width, problem);
+          if (route.path === '/') for (const problem of await conjunctProblems(page, conjuncts)) report(route.file, width, problem);
         }
       }
       expect(problems, 'layout problems by route and width').toEqual([]);

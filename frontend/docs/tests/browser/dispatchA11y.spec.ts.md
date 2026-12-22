@@ -7,3 +7,5 @@ Ticket 40 T7 accessibility and layout **E2E-40-21** ([`ticket-40-e2e.md`](../../
 Tags: `@t40`, `@t40-T7`, `@a11y`, `@compat`. Written test-first on 2026-12-09.
 
 Ticket 41 (2026-12-10): the default tab is **To deliver**; steps on the Ready list select **Ready to pick up** first.
+
+Ticket 55 (2026-12-22): the 375 px `/delivery` step also checks that the header's language button keeps its text and padding beside the 18-character username.

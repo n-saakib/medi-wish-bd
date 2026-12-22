@@ -211,12 +211,13 @@ p { margin: 0 0 .75rem; }
 .delivery-top .container { max-width: 640px; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; }
 .delivery-top .row { flex-wrap: nowrap; gap: 8px; min-width: 0; }
 .delivery-top .username { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.delivery-top .logo, .delivery-top .icon-btn { flex-shrink: 0; }
+.delivery-top .logo, .delivery-top .btn, .delivery-top .icon-btn { flex-shrink: 0; }
 .delivery-top .logo { color: #fff; font-size: 1.05rem; }
 .delivery-top .logo-mark { background: rgba(255,255,255,.15); width: 32px; height: 32px; }
 .delivery-top .icon-btn { color: #fff; }
 .delivery-top .btn-ghost { color: #fff; }
 .delivery-top .btn-ghost:hover { background: rgba(255,255,255,.15); }
+@media (max-width: 480px) { .delivery-top .btn { padding: 0 12px; } }
 .delivery-wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
 .delivery-card .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .delivery-card .addr { display: flex; gap: 8px; align-items: flex-start; font-size: 1rem; font-weight: 500; }

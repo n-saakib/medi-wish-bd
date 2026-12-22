@@ -120,6 +120,8 @@ test('E2E-49-48 Tab reaches each card once, in order, with the focus ring; targe
     await expect(most.section.locator('input, select, textarea')).toHaveCount(0);
 
     await openStorefront(page, '/');
+    // The header's Sign in link appears once the session check answers; arriving mid-walk it would shift every later stop.
+    await expect(page.locator('header').getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     await expectKeyboardOrder(page);
   });
 

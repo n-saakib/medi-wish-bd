@@ -146,6 +146,13 @@ test.describe('E2E-40-21 keyboard, labels and layouts', () => {
             delivery.pickedUp(q.trackingNumber), delivery.telLink(q.trackingNumber),
             delivery.productsSummary(q.trackingNumber)]);
           await expectNoOverflow(dp.page, '/delivery with the not-ready card');
+          // Only the username gives way in the narrow header; whatever its length, the language button keeps its padding.
+          const beside = await dp.page.locator('header.delivery-top button:has(span[lang])').evaluate((button) => {
+            const [box, text] = [button.getBoundingClientRect(), button.querySelector('span')!.getBoundingClientRect()];
+            const style = getComputedStyle(button);
+            return Math.min(text.left - box.left - parseFloat(style.paddingLeft), box.right - text.right - parseFloat(style.paddingRight));
+          });
+          expect(beside, 'the language button is not squeezed below its text and padding').toBeGreaterThanOrEqual(-1.5);
         });
 
         await test.step('375 px keyboard pickup: the card disclosure, the dialog, Escape, then Picked up; focus on the heading', async () => {
