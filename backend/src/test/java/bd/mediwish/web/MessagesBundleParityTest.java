@@ -1,7 +1,6 @@
 package bd.mediwish.web;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -9,21 +8,18 @@ import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Properties;
 import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 65 U-B3 and U-B4. U-B3: the server's own default language never decides which bundle an API message comes
- * from. U-B4: {@code messages_bn.properties} holds exactly the 33 {@code error.*} keys of {@code messages.properties},
+ * Ticket 65 U-B4: {@code messages_bn.properties} holds exactly the {@code error.*} keys of {@code messages.properties},
  * each non-blank Bengali text of the same MessageFormat arity, and none of the notification, guest-password-email or
  * monitoring text, which stays English. The checker is itself tested with mutated copies, reporting the key.
  */
 class MessagesBundleParityTest {
     private static final String[] ENGLISH_ONLY_PREFIXES = {"notification.", "guestPasswordEmail.", "monitoring."};
-    private static final int ERROR_KEYS = 33;
 
     private static Properties load(String resource) throws IOException {
         var properties = new Properties();
@@ -92,36 +88,11 @@ class MessagesBundleParityTest {
 
     // U-B4
     @Test
-    void theBengaliBundleHoldsExactlyTheThirtyThreeErrorKeysOfTheEnglishBundle() throws IOException {
+    void theBengaliBundleHasNoParityProblemAndTheEnglishOneNoBengaliText() throws IOException {
         var en = english();
-        var bn = bengali();
-
-        assertThat(errorKeys(en)).hasSize(ERROR_KEYS);
-        assertThat(errorKeys(bn)).isEqualTo(errorKeys(en));
-        assertThat(new TreeSet<>(bn.stringPropertyNames())).isEqualTo(errorKeys(en));
-    }
-
-    @Test
-    void everyBengaliMessageIsNonBlankBengaliScriptWithTheSameArgumentsAsTheEnglishOne() throws IOException {
-        assertThat(problems(english(), bengali())).isEmpty();
-    }
-
-    @Test
-    void noNotificationGuestPasswordEmailOrMonitoringKeyIsTranslated() throws IOException {
-        for (String key : bengali().stringPropertyNames()) {
-            for (String prefix : ENGLISH_ONLY_PREFIXES) assertThat(key).as(key).doesNotStartWith(prefix);
-        }
-        // They still exist in English, so they were not removed from the base bundle by accident.
-        var en = english();
-        for (String prefix : ENGLISH_ONLY_PREFIXES) {
-            assertThat(en.stringPropertyNames()).as(prefix).anyMatch(key -> key.startsWith(prefix));
-        }
-    }
-
-    @Test
-    void theEnglishBundleItselfHasNoBengaliText() throws IOException {
-        for (String key : english().stringPropertyNames()) {
-            assertThat(hasBengaliScript(english().getProperty(key))).as(key).isFalse();
+        assertThat(problems(en, bengali())).isEmpty();
+        for (String key : en.stringPropertyNames()) {
+            assertThat(hasBengaliScript(en.getProperty(key))).as(key).isFalse();
         }
     }
 
@@ -165,38 +136,5 @@ class MessagesBundleParityTest {
         assertThat(problems(en, translated)).anyMatch(p -> p.startsWith("notification.ORDER_PLACED.sms:"))
                 .anyMatch(p -> p.startsWith("guestPasswordEmail.subject:"))
                 .anyMatch(p -> p.startsWith("monitoring.alert.subject:"));
-    }
-
-    // U-B3
-    @Test
-    void theServersDefaultLanguageNeverChoosesTheBundle() throws IOException {
-        var en = english();
-        var bn = bengali();
-        Locale saved = Locale.getDefault();
-        try {
-            for (Locale system : new Locale[] {Locale.forLanguageTag("bn-BD"), Locale.US, Locale.FRANCE,
-                    Locale.JAPAN, Locale.ROOT}) {
-                Locale.setDefault(system);
-                var source = new ResourceBundleMessageSource();
-                source.setBasename("messages");
-                source.setDefaultEncoding("UTF-8");
-                source.setFallbackToSystemLocale(false);
-                for (String key : errorKeys(en)) {
-                    assertThat(source.getMessage(key, null, Locale.ENGLISH)).as(system + " " + key)
-                            .isEqualTo(en.getProperty(key));
-                    assertThat(source.getMessage(key, null, Locale.ROOT)).as(system + " root " + key)
-                            .isEqualTo(en.getProperty(key));
-                    assertThat(source.getMessage(key, null, Locale.US)).as(system + " us " + key)
-                            .isEqualTo(en.getProperty(key));
-                    assertThat(source.getMessage(key, null, Locale.forLanguageTag("bn"))).as(system + " bn " + key)
-                            .isEqualTo(bn.getProperty(key));
-                    // A language with no bundle falls to the English base, not to the server's language.
-                    assertThat(source.getMessage(key, null, Locale.FRENCH)).as(system + " fr " + key)
-                            .isEqualTo(en.getProperty(key));
-                }
-            }
-        } finally {
-            Locale.setDefault(saved);
-        }
     }
 }

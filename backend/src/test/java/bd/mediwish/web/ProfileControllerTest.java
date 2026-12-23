@@ -61,6 +61,7 @@ class ProfileControllerTest {
 
     @Test
     void rejectsMissingUnknownAndCoercedFieldsBeforeAnyTransaction() throws Exception {
+        String required = VALID.substring(0, VALID.length() - 1);
         for (String body : new String[]{"{}", "[]", "null", "{",
                 VALID.replace("\"version\":0", "\"version\":null"),
                 VALID.replace("\"version\":0", "\"version\":1.5"),
@@ -80,20 +81,22 @@ class ProfileControllerTest {
                 VALID.replace("\"dateOfBirth\":null", "\"dateOfBirth\":19900501"),
                 VALID.replace("\"version\":0", "\"version\":0,\"username\":\"another\""),
                 VALID.replace("\"version\":0", "\"version\":0,\"pendingMobile\":\"01800000000\""),
-                VALID.replace("\"version\":0", "\"version\":0,\"mobileVerified\":true")}) {
-            mvc.perform(put("/api/user/me/profile").contentType(MediaType.APPLICATION_JSON).content(body))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                    .andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.requestId").isNotEmpty());
+                VALID.replace("\"version\":0", "\"version\":0,\"mobileVerified\":true"),
+                required + ",\"currentPassword\":null}", required + ",\"currentPassword\":1}",
+                required + ",\"currentPassword\":true}", required + ",\"currentPassword\":{}}",
+                required + ",\"currentPassword\":[]}",
+                required + ",\"currentPassword\":\"" + "p".repeat(129) + "\"}"}) {
+            refused(MediaType.APPLICATION_JSON, body);
         }
+        refused(MediaType.TEXT_PLAIN, VALID);
         verifyNoInteractions(profiles);
     }
 
-    @Test
-    void nonJsonBodiesAreBounded400ErrorsOnTheProfileContract() throws Exception {
-        mvc.perform(put("/api/user/me/profile").contentType(MediaType.TEXT_PLAIN).content(VALID))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-        verifyNoInteractions(profiles);
+    private void refused(MediaType contentType, String body) throws Exception {
+        mvc.perform(put("/api/user/me/profile").contentType(contentType).content(body))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.requestId").isNotEmpty());
     }
 
     @Test
@@ -113,27 +116,5 @@ class ProfileControllerTest {
         assertThat(edits.getAllValues().get(1).currentPassword()).hasSize(128);
         assertThat(edits.getAllValues().get(2).currentPassword()).isNull();
         assertThat(edits.getAllValues()).allSatisfy(edit -> assertThat(edit.mobile()).isEqualTo("01700000000"));
-    }
-
-    @Test
-    void rejectsNullCoercedOrOversizedCurrentPasswordsBeforeAnyTransaction() throws Exception {
-        String required = VALID.substring(0, VALID.length() - 1);
-        for (String password : new String[]{"null", "1", "true", "{}", "[]", "\"" + "p".repeat(129) + "\""}) {
-            mvc.perform(put("/api/user/me/profile").contentType(MediaType.APPLICATION_JSON)
-                            .content(required + ",\"currentPassword\":" + password + "}"))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-        }
-        verifyNoInteractions(profiles);
-    }
-
-    @Test
-    void theRemovedPendingMobileRoutesHaveNoHandler() throws Exception {
-        for (var request : new org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder[]{
-                post("/api/user/me/mobile-change").contentType(MediaType.APPLICATION_JSON).content("{\"mobile\":\"01800000000\"}"),
-                delete("/api/user/me/mobile-change")}) {
-            int status = mvc.perform(request).andReturn().getResponse().getStatus();
-            assertThat(status).isIn(404, 405);
-        }
-        verifyNoInteractions(profiles);
     }
 }

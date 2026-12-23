@@ -55,6 +55,7 @@ class AddressBookControllerTest {
                 create.replace("\"label\":null", "\"label\":12"), create.replace("\"isDefault\":false", "\"isDefault\":null"),
                 create.replace("\"isDefault\":false", "\"isDefault\":0"), create.replace("\"isDefault\":false", "\"isDefault\":\"false\""),
                 create.replace("\"isDefault\":false", "\"isDefault\":false,\"private\":true"),
+                create.replace("\"mobile\":\"01700000000\"", "\"mobile\":1700000000"),
                 create.replace(id.toString(), "1-1-1-1-1"), create.replace(id.toString(), id.toString().toUpperCase(Locale.ROOT))}) {
             mvc.perform(post("/api/user/me/addresses").contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"))

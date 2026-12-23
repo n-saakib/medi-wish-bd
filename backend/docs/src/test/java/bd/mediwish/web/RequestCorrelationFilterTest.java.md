@@ -12,8 +12,7 @@ This unit test exercises the request correlation filter with mock servlet object
 | --- | --- |
 | `defersLogUntilErrorDispatchAndReusesRequestId(CapturedOutput output)` | Simulates an uncaught REQUEST dispatch followed by a separate ERROR dispatch. It requires no premature status event, then one correlated final 500 event with the same response header and request attribute ID, and verifies MDC cleanup on both dispatches. |
 | `nestedErrorDispatchLogsOneFinalStatus(CapturedOutput output)` | Simulates a nested ERROR dispatch and requires a single final 500 status event rather than duplicate outer/nested events. |
-| `replacesCallerSuppliedIdAndClearsRequestContext()` | Supplies a safe-looking `X-Request-ID`, proves the filter instead uses one UUID shared exactly by MDC, the request attribute and response header, then checks MDC is empty after the chain completes. |
-| `replacesMissingDuplicateAndUnsafeIds()` | Covers no header, empty, oversized, CRLF/unsafe, non-ASCII and duplicate values; each receives a fresh UUID rather than a caller value. |
+| `everyRequestGetsAFreshIdWhateverTheCallerSentAndTheContextIsCleared()` | For no header, a safe-looking value, empty, oversized, CRLF, non-ASCII and two headers, the filter uses a new UUID shared by MDC, the request attribute and the response header, then clears MDC. |
 
 Together the methods prevent untrusted caller IDs from entering response/log correlation, prevent cross-request MDC leakage, and keep status logs aligned with completed servlet error dispatches.
 
