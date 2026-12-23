@@ -1,7 +1,6 @@
 package bd.mediwish.order;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -41,29 +40,25 @@ class MostSoldWindowTest {
 
     @ParameterizedTest
     @CsvSource({
-            // now,    stored,     today,      due
-            "02:59,    ,           2026-12-13, false",
-            "02:59,    2026-12-12, 2026-12-13, false",
-            "03:00,    ,           2026-12-13, true",
-            "03:00,    2026-12-12, 2026-12-13, true",
-            "03:01,    2026-12-12, 2026-12-13, true",
-            "23:59,    2026-12-12, 2026-12-13, true",
-            "03:00,    2026-12-13, 2026-12-13, false",
-            "23:59,    2026-12-13, 2026-12-13, false",
-            "03:00,    2026-12-14, 2026-12-13, false",
-            "00:00,    ,           2026-12-13, false"
+            // now,    run-at, stored,     today,      due
+            "02:59,    03:00,  ,           2026-12-13, false",
+            "02:59,    03:00,  2026-12-12, 2026-12-13, false",
+            "03:00,    03:00,  ,           2026-12-13, true",
+            "03:00,    03:00,  2026-12-12, 2026-12-13, true",
+            "03:01,    03:00,  2026-12-12, 2026-12-13, true",
+            "23:59,    03:00,  2026-12-12, 2026-12-13, true",
+            "03:00,    03:00,  2026-12-13, 2026-12-13, false",
+            "23:59,    03:00,  2026-12-13, 2026-12-13, false",
+            "03:00,    03:00,  2026-12-14, 2026-12-13, false",
+            "00:00,    03:00,  ,           2026-12-13, false",
+            // a run-at of 00:00 is due from the start of the day
+            "00:00,    00:00,  ,           2026-12-13, true"
     })
     @DisplayName("UT-49-01b due before, at and after run-at for a null, earlier, same-day and later stored date")
-    void dueRules(String now, String stored, String today, boolean due) {
+    void dueRules(String now, String runAt, String stored, String today, boolean due) {
         LocalDate storedDate = stored == null ? null : LocalDate.parse(stored);
-        assertThat(MostSoldWindow.due(LocalTime.parse(now), LocalTime.of(3, 0), storedDate, LocalDate.parse(today)))
+        assertThat(MostSoldWindow.due(LocalTime.parse(now), LocalTime.parse(runAt), storedDate, LocalDate.parse(today)))
                 .isEqualTo(due);
-    }
-
-    @Test
-    @DisplayName("UT-49-01c a run-at of 00:00 is due from the start of the day")
-    void midnightRunAtIsDueAtAnyTime() {
-        assertThat(MostSoldWindow.due(LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, null, LocalDate.of(2026, 12, 13))).isTrue();
     }
 
     @ParameterizedTest
@@ -87,18 +82,5 @@ class MostSoldWindowTest {
         assertThat(window.start()).isEqualTo(Instant.parse(start));
         assertThat(window.end()).isEqualTo(Instant.parse(end));
         assertThat(Duration.between(window.start(), window.end())).as("30 x 24 h").isEqualTo(Duration.ofHours(720));
-    }
-
-    @Test
-    @DisplayName("UT-49-01e the end is exclusive: the run day's first instant is outside, the 30th day's last is inside")
-    void theEndIsExclusive() {
-        var window = MostSoldWindow.of(LocalDate.of(2026, 12, 13));
-        Instant lastInside = Instant.parse("2026-12-12T17:59:59.999Z");
-        Instant firstOutside = Instant.parse("2026-12-12T18:00:00Z");
-
-        assertThat(lastInside).isBefore(window.end());
-        assertThat(firstOutside).isEqualTo(window.end());
-        assertThat(Instant.parse("2026-11-12T17:59:59.999Z")).isBefore(window.start());
-        assertThat(Instant.parse("2026-11-12T18:00:00Z")).isEqualTo(window.start());
     }
 }

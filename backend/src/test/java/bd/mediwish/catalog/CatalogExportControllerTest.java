@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -49,16 +50,20 @@ class CatalogExportControllerTest {
     @AfterEach
     void clearPrincipal() { SecurityContextHolder.clearContext(); }
 
-    @Test
-    void aCsvExportStreamsTheFileWithDownloadHeadersAndDeletesIt() throws Exception {
-        signIn(UserRole.MODERATOR);
-        Path file = file("csv");
-        when(exports.export(CatalogExportFormat.CSV, null, null, null, false)).thenReturn(export(file, "csv"));
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"CSV, csv, text/csv; ?charset=UTF-8, MODERATOR",
+            "XLSX, xlsx, application/vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.sheet, ADMIN"})
+    void anExportStreamsTheFileWithDownloadHeadersAndDeletesIt(CatalogExportFormat format, String extension,
+                                                               String contentType, UserRole role) throws Exception {
+        signIn(role);
+        Path file = file(extension);
+        when(exports.export(format, null, null, null, false)).thenReturn(export(file, extension));
 
-        mvc.perform(get("/api/staff/products/export").param("format", "csv"))
+        mvc.perform(get("/api/staff/products/export").param("format", extension))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", matchesPattern("text/csv; ?charset=UTF-8")))
-                .andExpect(header().string("Content-Disposition", "attachment; filename=\"medi-wish-catalog-20200115.csv\""))
+                .andExpect(header().string("Content-Type", matchesPattern(contentType)))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"medi-wish-catalog-20200115." + extension + "\""))
                 .andExpect(header().string("Content-Length", String.valueOf(FILE.length)))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -68,24 +73,9 @@ class CatalogExportControllerTest {
         assertThat(file).doesNotExist();
     }
 
-    @Test
-    void anXlsxExportUsesTheSpreadsheetTypeAndExtension() throws Exception {
-        signIn(UserRole.ADMIN);
-        Path file = file("xlsx");
-        when(exports.export(CatalogExportFormat.XLSX, null, null, null, false)).thenReturn(export(file, "xlsx"));
-
-        mvc.perform(get("/api/staff/products/export").param("format", "xlsx"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(header().string("Content-Disposition", "attachment; filename=\"medi-wish-catalog-20200115.xlsx\""));
-
-        assertThat(file).doesNotExist();
-    }
-
     private static List<String> invalidQueries() {
-        return List.of("", "format=pdf", "format=csv&q=" + "x".repeat(101), "format=csv&categoryId=x",
-                "format=csv&status=SOLD", "format=csv&reviewRequired=yes");
+        return List.of("", "format=", "format=CSV", "format=csv ", "format=pdf", "format=csv&q=" + "x".repeat(101),
+                "format=csv&categoryId=x", "format=csv&status=SOLD", "format=csv&reviewRequired=yes");
     }
 
     @ParameterizedTest

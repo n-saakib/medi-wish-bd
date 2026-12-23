@@ -30,7 +30,9 @@ class AccountRecoveryControllerTest {
                 VALID.replace("\"7KQ2-M9XD-4HTR\"", "123456789012"), VALID.replace("7KQ2-M9XD-4HTR", "7KQ2-M9XD-4HT"),
                 VALID.replace("7KQ2-M9XD-4HTR", "7KQ2-M9XD-4HTRA"), VALID.replace("7KQ2-M9XD-4HTR", "UKQ2-M9XD-4HTR"),
                 VALID.replace("\"new-secret\"", "[\"new-secret\"]"), VALID.replace("new-secret", "p".repeat(5)),
-                VALID.replace("new-secret", "p".repeat(31)), VALID.replace("new-secret", "      ")}) {
+                VALID.replace("new-secret", "p".repeat(31)), VALID.replace("new-secret", "      "),
+                // T65 U-B8: a Bengali digit (U+09E8) in the code is never mapped to the Latin 2.
+                VALID.replace("7KQ2-M9XD-4HTR", "7KQ\u09E8-M9XD-4HTR")}) {
             assertThatThrownBy(() -> controller.complete(json.readTree(body))).as(body).isInstanceOf(InvalidRequestException.class);
         }
         verifyNoInteractions(service);
@@ -41,22 +43,10 @@ class AccountRecoveryControllerTest {
         controller.complete(json.readTree(VALID.replace("recover_demo", "  Recover_Demo ").replace("7KQ2-M9XD-4HTR", "7kq2 m9xd 4htr")
                 .replace("new-secret", "p".repeat(30))));
         verify(service).complete("recover_demo", "7KQ2M9XD4HTR", "p".repeat(30));
-    }
 
-    /**
-     * Ticket 65 U-B8 negatives: the recovery code and the new password are never digit-mapped, and the username only
-     * gets the existing trim and lower-case, so a Bengali digit is kept as typed.
-     */
-    @Test
-    void bengaliDigitsInTheRecoveryCodeAreRefusedAndInTheUsernameAndPasswordAreKeptAsTyped() {
-        // U+09E8 in the code cannot become the Latin 2, so the code is refused before the service.
-        String bengaliCode = "7KQ\u09E8-M9XD-4HTR";
-        assertThatThrownBy(() -> controller.complete(json.readTree(VALID.replace("7KQ2-M9XD-4HTR", bengaliCode))))
-                .isInstanceOf(InvalidRequestException.class);
-        verifyNoInteractions(service);
-
-        controller.complete(json.readTree(VALID.replace("recover_demo", "Napa\u09E7\u09E8").replace("new-secret",
-                "secret\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC")));
+        // T65 U-B8: Bengali digits in the username and password are kept as typed.
+        controller.complete(json.readTree(VALID.replace("recover_demo", "Napa\u09E7\u09E8")
+                .replace("new-secret", "secret\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC")));
         verify(service).complete("napa\u09E7\u09E8", "7KQ2M9XD4HTR", "secret\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC");
     }
 

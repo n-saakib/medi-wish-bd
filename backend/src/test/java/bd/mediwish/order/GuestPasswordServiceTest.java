@@ -114,22 +114,18 @@ class GuestPasswordServiceTest {
         assertThat(result.password()).isNull();
         assertThat(result.credentialVersion()).isEqualTo(4);
         assertThat(result.recordedAt()).isEqualTo(STORED.toString());
-        verify(repository, never()).replaceVerifier(any(), anyInt(), any());
-        verify(repository, never()).insert(any(), any(), any(), any(), any(), any(), anyInt(), any(), any(), any());
-    }
 
-    // U1: a not-verified replay answers its expected version
-    @Test
-    void aNotVerifiedReplayAnswersTheVersionItWasRecordedAt() {
+        // A not-verified replay answers the version it was recorded at (6), not the Order's current one (7).
         when(repository.lock(orderId)).thenReturn(Optional.of(new GuestPasswordRepository.Lock(true, 7)));
         when(repository.findCommand(commandId)).thenReturn(Optional.of(new GuestPasswordRepository.Recorded(orderId,
                 actor, "NOT_VERIFIED", 6, null, STORED)));
+        var notVerified = service.regenerate(orderId, command(6, Outcome.NOT_VERIFIED, "n"), actor);
+        assertThat(notVerified.replayed()).isTrue();
+        assertThat(notVerified.credentialVersion()).isEqualTo(6);
+        assertThat(notVerified.password()).isNull();
 
-        var result = service.regenerate(orderId, command(6, Outcome.NOT_VERIFIED, "n"), actor);
-
-        assertThat(result.replayed()).isTrue();
-        assertThat(result.credentialVersion()).isEqualTo(6);
-        assertThat(result.password()).isNull();
+        verify(repository, never()).replaceVerifier(any(), anyInt(), any());
+        verify(repository, never()).insert(any(), any(), any(), any(), any(), any(), anyInt(), any(), any(), any());
     }
 
     // U1: a command id reused for another Order, actor or outcome

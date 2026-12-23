@@ -8,4 +8,4 @@ Direct unit test of the profile record returned after sign-in, refresh and from 
 
 ## Verification
 
-`UserProfile.from(user)` maps username, mobile, email and the role, and the record has exactly those four components, so the password verifier cannot leak through it. Each of the four roles is reported as assigned, and zero or two roles throw `IllegalStateException` (without the username in the message) instead of guessing.
+`UserProfile.from(user)` maps username, mobile, email and the role, and the record has exactly those four components, so the password verifier cannot leak through it. Every role is reported as assigned, and zero or two roles throw `IllegalStateException` (without the username in the message) instead of guessing.

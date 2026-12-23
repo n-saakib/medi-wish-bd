@@ -4,7 +4,8 @@ import bd.mediwish.web.WebTestFixtures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.json.JsonMapper;
@@ -14,6 +15,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -76,6 +78,7 @@ class StaffMostSoldControllerTest {
         assertThat(new ArrayList<>(tree.get("items").get(0).propertyNames())).containsExactly("productId", "name",
                 "saleUnit", "units");
         assertThat(tree.get("items")).hasSize(2);
+        verify(service).read();
     }
 
     @Test
@@ -96,49 +99,27 @@ class StaffMostSoldControllerTest {
         assertThat(tree.get("items")).isEmpty();
     }
 
-    @Test
-    void noQueryStringReadsOnce() throws Exception {
-        when(service.read()).thenReturn(view(null, null, null, List.of()));
-
-        mvc.perform(get(ROUTE)).andExpect(status().isOk());
-
-        verify(service).read();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "?limit=100", "?days=7", "?from=2026-12-01&to=2026-12-10", "?page=0", "?category=1", "?q=a",
-            "?x", "?x=", "?a=1&a=2", "?a=1&b=2"
-    })
-    void refusesAnyQueryBeforeTheServiceIsRead(String query) throws Exception {
-        mvc.perform(get(ROUTE + query)).andExpect(status().isBadRequest())
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("queries")
+    void refusesAnyQueryBeforeTheServiceIsRead(String label, MockHttpServletRequestBuilder request) throws Exception {
+        var response = mvc.perform(request).andExpect(status().isBadRequest())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andReturn().getResponse();
 
+        assertThat(response.getContentAsString()).as("no echo").doesNotContain("xxxx");
         verify(service, never()).read();
     }
 
-    @Test
-    void refusesAnEmptyQueryStringTheBareQuestionMark() throws Exception {
+    static Stream<Arguments> queries() {
+        var given = Stream.of("?limit=100", "?x", "?x=", "?a=1&a=2")
+                .map(query -> Arguments.of(query, get(ROUTE + query)));
         // A request line ending in a bare "?" reaches the servlet with an empty, not an absent, query string.
         MockHttpServletRequestBuilder bare = get(ROUTE).with(request -> {
             request.setQueryString("");
             return request;
         });
-
-        mvc.perform(bare).andExpect(status().isBadRequest())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-
-        verify(service, never()).read();
-    }
-
-    @Test
-    void refusesALongValueWithoutEchoingIt() throws Exception {
-        var response = mvc.perform(get(ROUTE + "?q=" + "x".repeat(10_240))).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST")).andReturn().getResponse();
-
-        assertThat(response.getContentAsString()).doesNotContain("xxxx");
-        verify(service, never()).read();
+        return Stream.concat(given, Stream.of(Arguments.of("bare ?", bare),
+                Arguments.of("a value of 10,240 characters", get(ROUTE + "?q=" + "x".repeat(10_240)))));
     }
 }

@@ -29,6 +29,8 @@ class GuestPasswordRequestsTest {
         assertThat(command.methods()).containsExactly(Method.ADDRESS, Method.PRODUCTS);
         assertThat(command.outcome()).isEqualTo(Outcome.VERIFIED);
         assertThat(command.note()).isEqualTo("Lost password.\nCaller confirmed the address.");
+        // D14: the command's text form never carries the note.
+        assertThat(command.toString()).doesNotContain("Lost password", "Caller confirmed").contains(ID);
         assertThat(GuestPasswordRequests.methods(command.methods())).isEqualTo("ADDRESS,PRODUCTS");
         assertThat(GuestPasswordRequests.methods(EnumSet.allOf(Method.class)))
                 .isEqualTo("ADDRESS,CALLBACK,OTHER,PRODUCTS");
@@ -86,13 +88,6 @@ class GuestPasswordRequestsTest {
                 .isInstanceOf(InvalidRequestException.class);
         assertThatThrownBy(() -> GuestPasswordRequests.regenerate(JSON.readTree("null")))
                 .isInstanceOf(InvalidRequestException.class);
-    }
-
-    // U1, D14: the command's text form never carries the note
-    @Test
-    void theCommandsTextFormOmitsTheNote() {
-        var command = GuestPasswordRequests.regenerate(body(b -> b.put("note", "secret-note-text")));
-        assertThat(command.toString()).doesNotContain("secret-note-text").contains(ID);
     }
 
     private static void refused(Consumer<ObjectNode> change) {

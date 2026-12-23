@@ -79,3 +79,5 @@ The E2E-16-12 picker Retry focus regression fetches an actual nonempty terminal-
 Final review verification on 2026-10-15, HEAD 34e3240 with uncommitted review fixes: npm run test:browser -- --max-failures=1 --trace retain-on-failure passed 502 checks (251 Chrome and 251 Edge), with two opted-out demo skips and zero failures in one fresh 46-minute run. This includes all review regressions and the corrected alert locators; the preceding failed/partial run is not counted. Runtime source hashes were unchanged throughout. Task-owned browser database roles, schemas and sessions were all zero after cleanup, and the owned PostgreSQL process stopped. Temporary review reports and execution logs are removed at the user's request.
 
 The final live API gate on 2026-10-15 also passed npm run test:integration (7 tests across 5 files) and npm run probe (liveness and readiness up), using the same reviewed source. Its task-owned database role/schema/session cleanup was zero and the owned server stopped.
+
+Ticket 67 moved backend tests named above: `DiscountCalendarTest` into `DiscountRulesTest`; `EffectivePriceTest` was removed (it only repeated the record declaration).

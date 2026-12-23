@@ -1,6 +1,7 @@
 package bd.mediwish.auth;
 
 import bd.mediwish.auth.CurrentUserAuthentication.CurrentUser;
+import bd.mediwish.user.AccountState;
 import bd.mediwish.user.User;
 import bd.mediwish.user.UserProfile;
 import bd.mediwish.user.UserRepository;
@@ -9,6 +10,8 @@ import bd.mediwish.web.StaleUpdateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -60,8 +63,11 @@ class RoleAssignmentServiceTest {
         verifyNoInteractions(changes, sessions);
     }
 
-    @Test
-    void anAppliedRoleIsReplacedAndVersionedAndTheTargetSessionsAreRevoked() {
+    // A closing account (Ticket 47 U-B7) still takes a role change.
+    @ParameterizedTest
+    @EnumSource(value = AccountState.class, names = {"ACTIVE", "CLOSURE_REQUESTED"})
+    void anAppliedRoleIsReplacedAndVersionedAndTheTargetSessionsAreRevoked(AccountState state) {
+        if (state == AccountState.CLOSURE_REQUESTED) target.requestClosure(NOW.minusSeconds(60));
         lockedActorAndTarget();
         var result = roles.changeRole(principal, target.id(), UserRole.MODERATOR, 0);
         assertThat(result.role()).isEqualTo(UserRole.MODERATOR);
@@ -88,18 +94,12 @@ class RoleAssignmentServiceTest {
     }
 
     @Test
-    void aDifferentStaleRoleWritesNothing() {
+    void everyRefusedDecisionThrowsItsErrorAndWritesNothing() {
         lockedActorAndTarget();
         assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.MODERATOR, 99))
-                .isInstanceOf(StaleUpdateException.class);
-        assertUnchanged();
-    }
-
-    @Test
-    void anOrdinaryAdminCannotMakeAnotherAdminEvenWithAStaleVersion() {
-        lockedActorAndTarget();
+                .as("a stale lower-role change").isInstanceOf(StaleUpdateException.class);
         assertThatThrownBy(() -> roles.changeRole(principal, target.id(), UserRole.ADMIN, 99))
-                .isInstanceOf(RoleChangeRefusedException.class);
+                .as("an ordinary Admin asking for ADMIN").isInstanceOf(RoleChangeRefusedException.class);
         assertUnchanged();
     }
 
@@ -145,6 +145,9 @@ class RoleAssignmentServiceTest {
         when(users.findById(target.id())).thenReturn(java.util.Optional.of(target));
 
         assertThatThrownBy(() -> roles.detail(target.id(), principal)).isInstanceOf(UserNotFoundException.class);
+        var unknown = UUID.randomUUID();
+        when(users.findById(unknown)).thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> roles.detail(unknown, principal)).as("unknown id").isInstanceOf(UserNotFoundException.class);
 
         verifyNoInteractions(changes, sessions);
     }
@@ -160,23 +163,14 @@ class RoleAssignmentServiceTest {
             assertThatThrownBy(() -> roles.changeRole(principal, target.id(), requested, 99))
                     .isInstanceOf(UserNotFoundException.class);
         }
+        assertThatThrownBy(() -> roles.changeRole(principal, UUID.randomUUID(), UserRole.MODERATOR, 0))
+                .as("unknown id").isInstanceOf(UserNotFoundException.class);
 
         assertThat(target.role()).isEqualTo(UserRole.CUSTOMER);
         assertThat(target.rolesVersion()).isZero();
         verify(changes, never()).save(any());
         verify(sessions, never()).revokeAllForUser(any(), any());
         verify(users, never()).flush();
-    }
-
-    @Test
-    void aClosingTargetStillTakesARoleChange() {
-        target.requestClosure(NOW.minusSeconds(60));
-        lockedActorAndTarget();
-
-        var result = roles.changeRole(principal, target.id(), UserRole.MODERATOR, 0);
-
-        assertThat(result.role()).isEqualTo(UserRole.MODERATOR);
-        verify(changes).save(any(UserRoleChange.class));
     }
 
     private void lockedActorAndTarget() {

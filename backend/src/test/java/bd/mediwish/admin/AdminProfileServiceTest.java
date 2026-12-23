@@ -10,6 +10,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -52,6 +54,9 @@ class AdminProfileServiceTest {
         assertThat(event.getValue().actorUserId()).isEqualTo(actor);
         assertThat(event.getValue().subjectUserId()).isEqualTo(target);
         assertThat(event.getValue().requestId()).isEqualTo("t13-unit-request");
+        assertThat(event.getValue().dataGroups()).isEqualTo("PROFILE,ADDRESSES");
+        assertThat(event.getValue().filterKind()).isNull();
+        assertThat(event.getValue().resultCount()).isNull();
         verifyNoMoreInteractions(audit);
     }
 
@@ -62,13 +67,19 @@ class AdminProfileServiceTest {
         verifyNoInteractions(addresses, audit);
     }
 
-    @Test
-    void auditFailureIsNeverSwallowedByDetail() {
-        when(reads.profile(target, AdminProfileRules.VISIBLE_STATES)).thenReturn(Optional.of(row()));
-        when(addresses.findByUserIdOrderByCreatedAtAscIdAsc(target)).thenReturn(List.of());
+    @ParameterizedTest
+    @ValueSource(strings = {"detail", "search"})
+    void anAuditFailureIsNeverSwallowed(String read) {
         var failure = new IllegalStateException("synthetic failure");
         when(audit.save(any())).thenThrow(failure);
-        assertThatThrownBy(() -> service.detail(actor, target)).isSameAs(failure);
+        if (read.equals("detail")) {
+            when(reads.profile(target, AdminProfileRules.VISIBLE_STATES)).thenReturn(Optional.of(row()));
+            when(addresses.findByUserIdOrderByCreatedAtAscIdAsc(target)).thenReturn(List.of());
+            assertThatThrownBy(() -> service.detail(actor, target)).isSameAs(failure);
+        } else {
+            when(reads.searchIds(any(), any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+            assertThatThrownBy(() -> service.search(actor, null, 0, 20)).isSameAs(failure);
+        }
     }
 
     @Test
@@ -93,6 +104,7 @@ class AdminProfileServiceTest {
         assertThat(event.getValue().actorUserId()).isEqualTo(actor);
         assertThat(event.getValue().subjectUserId()).isNull();
         assertThat(event.getValue().requestId()).isEqualTo("t13-unit-request");
+        assertThat(event.getValue().dataGroups()).isEqualTo("SUMMARY");
         verifyNoInteractions(addresses);
         verifyNoMoreInteractions(audit);
     }
@@ -109,6 +121,7 @@ class AdminProfileServiceTest {
         verify(audit).save(event.capture());
         assertThat(event.getValue().filterKind()).isNull();
         assertThat(event.getValue().resultCount()).isZero();
+        assertThat(event.getValue().requestId()).isNull();
     }
 
     @Test
@@ -139,14 +152,6 @@ class AdminProfileServiceTest {
         var event = ArgumentCaptor.forClass(AdminProfileAccess.class);
         verify(audit).save(event.capture());
         assertThat(event.getValue().resultCount()).isZero();
-    }
-
-    @Test
-    void aSearchAuditFailureIsPropagated() {
-        when(reads.searchIds(any(), any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
-        var failure = new IllegalStateException("synthetic failure");
-        when(audit.save(any())).thenThrow(failure);
-        assertThatThrownBy(() -> service.search(actor, null, 0, 20)).isSameAs(failure);
     }
 
     private ProfileSummary summary(UUID id) {

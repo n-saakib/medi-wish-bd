@@ -1,7 +1,6 @@
 package bd.mediwish.order;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -36,34 +35,37 @@ class MostSoldPropertiesTest {
         assertThat(accepted.checkInterval()).isEqualTo(Duration.parse(interval));
     }
 
-    @Test
-    void refusesANullOrSecondPrecisionRunAtWithoutEchoingIt() {
-        assertThatThrownBy(() -> properties(null, Duration.ofMinutes(5))).isInstanceOf(RuntimeException.class);
-        for (LocalTime bad : new LocalTime[]{LocalTime.of(3, 0, 30), LocalTime.of(3, 0, 0, 1_000_000)}) {
-            assertThatThrownBy(() -> properties(bad, Duration.ofMinutes(5))).isInstanceOf(RuntimeException.class)
-                    .hasMessageNotContaining(bad.toString())
-                    .hasMessageContaining("app.most-sold");
-        }
-    }
+    @ParameterizedTest(name = "run-at {0}, interval {1}: {2}")
+    @CsvSource({
+            ",             PT5M,      run-at",
+            "03:00:30,     PT5M,      run-at",
+            "03:00:00.001, PT5M,      run-at",
+            "03:00,        ,          interval",
+            "03:00,        PT0S,      interval",
+            "03:00,        -PT5M,     interval",
+            "03:00,        PT-1S,     interval",
+            "03:00,        PT1H1S,    interval",
+            "03:00,        PT1H0.001S, interval",
+            "03:00,        PT2H,      interval",
+            "03:00,        P1D,       interval",
+            "23:59,        PT1H,      late run-at",
+            "23:01,        PT1H,      late run-at",
+            "23:59,        PT2M,      late run-at",
+            "23:30,        PT31M,     late run-at",
+            "23:59:00,     PT1H,      late run-at"
+    })
+    void refusesABadRunAtOrIntervalWithoutEchoingIt(String runAt, String interval, String rule) {
+        String message = switch (rule) {
+            case "run-at" -> "app.most-sold.run-at must be a whole-minute time";
+            case "interval" -> "app.most-sold.check-interval must be positive and at most one hour";
+            default -> "app.most-sold.run-at must be no later than midnight minus app.most-sold.check-interval";
+        };
+        LocalTime time = runAt == null ? null : LocalTime.parse(runAt);
+        Duration delay = interval == null ? null : Duration.parse(interval);
 
-    @ParameterizedTest
-    @CsvSource({"PT0S", "-PT5M", "PT-1S", "PT1H1S", "PT1H0.001S", "PT2H", "P1D"})
-    void refusesAZeroNegativeOrOverOneHourIntervalWithoutEchoingIt(String interval) {
-        assertThatThrownBy(() -> properties(LocalTime.of(3, 0), Duration.parse(interval)))
-                .isInstanceOf(RuntimeException.class).hasMessageNotContaining(interval)
-                .hasMessageContaining("app.most-sold");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"23:59, PT1H", "23:01, PT1H", "23:59, PT2M", "23:30, PT31M", "23:59:00, PT1H"})
-    void refusesARunAtLaterThanMidnightMinusTheIntervalWithoutEchoingIt(String runAt, String interval) {
-        assertThatThrownBy(() -> properties(LocalTime.parse(runAt), Duration.parse(interval)))
-                .isInstanceOf(RuntimeException.class).hasMessageNotContaining(runAt)
-                .hasMessageContaining("app.most-sold.run-at");
-    }
-
-    @Test
-    void refusesANullInterval() {
-        assertThatThrownBy(() -> properties(LocalTime.of(3, 0), null)).isInstanceOf(RuntimeException.class);
+        var refusal = assertThatThrownBy(() -> properties(time, delay)).isInstanceOf(RuntimeException.class)
+                .hasMessage(message);
+        if (runAt != null && !rule.equals("interval")) refusal.hasMessageNotContaining(runAt);
+        if (interval != null && rule.equals("interval")) refusal.hasMessageNotContaining(interval);
     }
 }

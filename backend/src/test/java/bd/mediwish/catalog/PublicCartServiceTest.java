@@ -52,10 +52,10 @@ class PublicCartServiceTest {
         verifyNoInteractions(images);
     }
 
-    // U-B17
+    // U-B17, U-B21
     @Test
-    void linesComeBackInRequestOrderWhateverOrderTheRepositoryUses() {
-        when(calendar.today()).thenReturn(TODAY);
+    void linesKeepRequestOrderAndUseOneReadOfTodayAndPrices() {
+        when(calendar.today()).thenReturn(TODAY, TODAY.plusDays(1));
         var first = product(true, "10.00");
         var second = product(true, "20.00");
         var third = product(true, "30.00");
@@ -72,6 +72,12 @@ class PublicCartServiceTest {
         assertThat(quote.lines()).extracting(PublicCartLine::quantity).containsExactly(3, 1, 2);
         assertThat(quote.lines()).extracting(PublicCartLine::lineTotal).containsExactly("90.00", "10.00", "40.00");
         assertThat(quote.summary()).isEqualTo(new PublicCartSummary("140.00", "0.00", 3, 0));
+        assertThat(quote.pricedOn()).isEqualTo(TODAY);
+        verify(calendar, times(1)).today();
+        verify(prices).forProducts(listed, TODAY);
+        verify(prices, times(1)).forProducts(anyCollection(), any());
+        verify(prices, never()).forProducts(anyCollection());
+        verify(products, times(1)).findWithCategoryByIdIn(anyCollection());
     }
 
     // U-B18
@@ -150,29 +156,9 @@ class PublicCartServiceTest {
         verify(images, times(1)).findMainImages(anyCollection());
     }
 
-    // U-B21
-    @Test
-    void todayIsReadOncePassedToCurrentPricesAndReturnedAsPricedOn() {
-        when(calendar.today()).thenReturn(TODAY, TODAY.plusDays(1));
-        var product = product(true, "10.00");
-        var request = List.of(line(product.id(), 1));
-        when(products.findWithCategoryByIdIn(ids(request))).thenReturn(List.of(product));
-        var listedPrices = plain(List.of(product));
-        when(prices.forProducts(List.of(product), TODAY)).thenReturn(listedPrices);
-
-        var quote = service.quote(request);
-
-        assertThat(quote.pricedOn()).isEqualTo(TODAY);
-        verify(calendar, times(1)).today();
-        verify(prices).forProducts(List.of(product), TODAY);
-        verify(prices, times(1)).forProducts(anyCollection(), any());
-        verify(prices, never()).forProducts(anyCollection());
-        verify(products, times(1)).findWithCategoryByIdIn(anyCollection());
-    }
-
     // U-B22
     @Test
-    void aListedProductWithoutACardIsUnavailableAndLineMoneyComesFromTheEffectivePrice() {
+    void aListedProductWhosePriceVanishedIsUnavailable() {
         when(calendar.today()).thenReturn(TODAY);
         var priced = product(true, "33.33");
         var vanishedPrice = product(true, "50.00");

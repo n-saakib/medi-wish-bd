@@ -288,9 +288,6 @@ final class CodCollectionTestApi {
         return payment;
     }
 
-    /** The collected figure of a detail's {@code payment}, as text. */
-    static String collectedText(Map<String, Object> detail) { return (String) object(detail.get("payment")).get("collected"); }
-
     /** The entries of a detail's {@code payment.collections}. */
     static List<Map<String, Object>> entries(Map<String, Object> detail) {
         return items(object(detail.get("payment")), "collections");

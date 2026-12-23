@@ -81,15 +81,16 @@ class ReportServiceTest {
 
     @ParameterizedTest
     @CsvSource({
-            // collected,     refunded,        net
-            "0,              1040.00,         -1040.00",
-            "0,              0,               0.00",
-            "1040,           1040.00,         0.00",
-            "1040.5,         0,               1040.50",
-            "99999999999.99, 0.01,            99999999999.98",
-            "0.10,           0.30,            -0.20"
+            // collected,     refunded,  collected shown, refunded shown, net
+            "0,              1040.00,   0.00,            1040.00,        -1040.00",
+            "0,              0,         0.00,            0.00,           0.00",
+            "1040,           1040.00,   1040.00,         1040.00,        0.00",
+            "1040.5,         0,         1040.50,         0.00,           1040.50",
+            "99999999999.99, 0.01,      99999999999.99,  0.01,           99999999999.98",
+            "0.10,           0.30,      0.10,            0.30,           -0.20"
     })
-    void netIsExactAndEveryAmountHasScaleTwo(String collected, String refunded, String net) {
+    void netIsExactAndEveryAmountHasScaleTwo(String collected, String refunded, String collectedShown,
+                                             String refundedShown, String net) {
         var period = ReportPeriod.parse(query("period", "TODAY"), TODAY);
         stub(0, "0", collected, refunded);
 
@@ -97,8 +98,8 @@ class ReportServiceTest {
 
         assertThat(summary.period()).isEqualTo("TODAY");
         assertThat(String.valueOf(summary.originalOrderValue())).isEqualTo("0.00");
-        assertThat(String.valueOf(summary.collected())).isEqualTo(new BigDecimal(collected).setScale(2).toPlainString());
-        assertThat(String.valueOf(summary.refunded())).isEqualTo(new BigDecimal(refunded).setScale(2).toPlainString());
+        assertThat(String.valueOf(summary.collected())).isEqualTo(collectedShown);
+        assertThat(String.valueOf(summary.refunded())).isEqualTo(refundedShown);
         assertThat(String.valueOf(summary.netCollections())).isEqualTo(net);
     }
 

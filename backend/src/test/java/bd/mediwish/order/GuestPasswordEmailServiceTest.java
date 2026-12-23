@@ -127,21 +127,21 @@ class GuestPasswordEmailServiceTest {
     }
 
     @Test
-    void theLimiterComesBeforeAnyReadAndAForeignOrUnknownOrderFailsWithoutArgon2() {
+    void theLimiterTheOrderAndThePasswordAreCheckedInOrderBeforeTheLock() {
         when(limiter.tryAcquire(TRACKING, CLIENT)).thenReturn(false);
         assertThatThrownBy(() -> service.send(SCOPE, command, CLIENT)).isInstanceOf(TooManyAttemptsException.class);
         verifyNoInteractions(repository, passwords, transport, transactions);
 
+        // A foreign or unknown Order: no Argon2.
         when(limiter.tryAcquire(TRACKING, CLIENT)).thenReturn(true);
         when(repository.credential(TRACKING, SCOPE)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.send(SCOPE, command, CLIENT))
                 .isInstanceOf(AuthenticationFailedException.class);
         verifyNoInteractions(passwords, transport);
-        verify(repository, never()).lock(any());
-    }
 
-    @Test
-    void aWrongPasswordFailsBeforeTheLock() {
+        // A wrong password: no lock.
+        when(repository.credential(TRACKING, SCOPE))
+                .thenReturn(Optional.of(new GuestPasswordEmailRepository.Credential(orderId, "$argon2id$v", 2)));
         when(passwords.matches(PASSWORD, "$argon2id$v")).thenReturn(false);
         assertThatThrownBy(() -> service.send(SCOPE, command, CLIENT))
                 .isInstanceOf(AuthenticationFailedException.class);
@@ -252,25 +252,7 @@ class GuestPasswordEmailServiceTest {
                 assertThat(rendered.body()).isEqualTo("You asked us to email the password for your Medi Wish order.\n\n"
                         + "Tracking Number: MW-7K3Q-92XD\nPassword: Q7NB-3XKF-8MPA\n\n"
                         + "Use them to follow your order. Keep this password safe; we can't send it again.");
-            }
-        } finally {
-            Locale.setDefault(saved);
-        }
-    }
-
-    @Test
-    void theGuestPasswordEmailRendersTheSameUnderEveryDefaultLanguage() {
-        Locale saved = Locale.getDefault();
-        try {
-            Locale.setDefault(Locale.US);
-            var english = new GuestPasswordEmailMessages(messageSource()).render(TRACKING, PASSWORD);
-            for (Locale system : new Locale[] {Locale.forLanguageTag("bn-BD"), Locale.forLanguageTag("bn"),
-                    Locale.FRANCE}) {
-                Locale.setDefault(system);
-                var rendered = new GuestPasswordEmailMessages(messageSource()).render(TRACKING, PASSWORD);
-                assertThat(rendered.subject()).as(system.toString()).isEqualTo(english.subject());
-                assertThat(rendered.body()).isEqualTo(english.body());
-                assertThat(rendered.subject() + rendered.body()).doesNotContainPattern("[\\u0980-\\u09FF]");
+                assertThat(rendered.toString()).isEqualTo("Rendered[redacted]");
             }
         } finally {
             Locale.setDefault(saved);

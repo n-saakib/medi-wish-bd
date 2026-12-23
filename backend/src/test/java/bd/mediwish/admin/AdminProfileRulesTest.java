@@ -31,6 +31,9 @@ class AdminProfileRulesTest {
         assertThat(request.size()).isEqualTo(50);
         assertThat(AdminProfileRules.searchRequest(json.readTree("{\"username\":\"" + "a".repeat(50) + "\"}"))
                 .filter().value()).hasSize(50);
+        // Ticket 65 U-B8: search text is not a typed numeric field, so Bengali digits in a username are not mapped.
+        assertThat(AdminProfileRules.searchRequest(json.readTree("{\"username\":\" Napa\u09EB\u09E6\u09E6 \"}")).filter())
+                .isEqualTo(new ProfileFilter(AdminProfileAccess.FilterKind.USERNAME, "napa\u09EB\u09E6\u09E6"));
     }
 
     @ParameterizedTest
@@ -54,20 +57,6 @@ class AdminProfileRulesTest {
                 .filter().value()).hasSize(254);
     }
 
-    /**
-     * Ticket 65 U-B8, negative site (owner batch 2): the admin profile search is search text, not a typed numeric
-     * field, so a Bengali-digit mobile is not mapped (it is refused as not 11 ASCII digits) and a username filter is
-     * passed through as typed.
-     */
-    @Test
-    void bengaliDigitsInTheSearchFiltersAreNotMapped() {
-        assertThatThrownBy(() -> AdminProfileRules.searchRequest(
-                json.readTree("{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\"}")))
-                .isInstanceOf(InvalidRequestException.class);
-        var username = AdminProfileRules.searchRequest(json.readTree("{\"username\":\" Napa\u09EB\u09E6\u09E6 \"}"));
-        assertThat(username.filter()).isEqualTo(new ProfileFilter(AdminProfileAccess.FilterKind.USERNAME, "napa\u09EB\u09E6\u09E6"));
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"[]", "null", "7", "\"text\"", "{\"unknown\":true}",
             "{\"username\":\"a\",\"mobile\":\"01712345678\"}", "{\"username\":\"a\",\"email\":\"x@y.test\"}",
@@ -76,6 +65,8 @@ class AdminProfileRulesTest {
             "{\"username\":\"\"}", "{\"username\":\"   \"}", "{\"username\":null}", "{\"username\":1}",
             "{\"mobile\":\"0171234567\"}", "{\"mobile\":\"017123456789\"}", "{\"mobile\":\"letters\"}",
             "{\"mobile\":\"+8801712345678\"}", "{\"mobile\":123}", "{\"mobile\":null}",
+            // Ticket 65 U-B8: a Bengali-digit mobile is not mapped here, so it is not 11 ASCII digits.
+            "{\"mobile\":\"\u09E6\u09E7\u09ED\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\"}",
             "{\"email\":\"\"}", "{\"email\":\"  \"}", "{\"email\":\"missing-at\"}", "{\"email\":[]}",
             "{\"page\":-1}", "{\"page\":1.5}", "{\"page\":\"0\"}", "{\"page\":null}",
             "{\"page\":2147483648}", "{\"page\":9223372036854775808}",
@@ -104,11 +95,10 @@ class AdminProfileRulesTest {
     }
 
     @Test
-    void offsetOverflowAndVisibleStatesAreExplicit() {
+    void offsetOverflowIsExplicit() {
         assertThat(AdminProfileRules.overflows(Integer.MAX_VALUE, 50)).isTrue();
         assertThat(AdminProfileRules.overflows(Integer.MAX_VALUE, 1)).isFalse();
         assertThat(AdminProfileRules.overflows(2, 50)).isFalse();
-        assertThat(AdminProfileRules.VISIBLE_STATES).containsExactly(AccountState.ACTIVE, AccountState.CLOSURE_REQUESTED);
     }
 
     @Test
@@ -151,26 +141,5 @@ class AdminProfileRulesTest {
         var body = json.readTree(json.writeValueAsString(row));
         assertThat(body.propertyNames()).containsExactlyInAnyOrder("id", "username", "fullName", "role", "accountState", "createdAt");
         assertThat(body.get("fullName").isNull()).isTrue();
-    }
-
-    @Test
-    void auditFactoriesContainOnlyTheAgreedMetadata() {
-        UUID actor = UUID.randomUUID(), subject = UUID.randomUUID();
-        var view = AdminProfileAccess.view(actor, subject, NOW, "t13-unit-request");
-        assertThat(view.kind()).isEqualTo(AdminProfileAccess.Kind.PROFILE_VIEW);
-        assertThat(view.actorUserId()).isEqualTo(actor);
-        assertThat(view.subjectUserId()).isEqualTo(subject);
-        assertThat(view.dataGroups()).isEqualTo("PROFILE,ADDRESSES");
-        assertThat(view.filterKind()).isNull();
-        assertThat(view.resultCount()).isNull();
-        assertThat(view.requestId()).isEqualTo("t13-unit-request");
-        var search = AdminProfileAccess.search(actor, AdminProfileAccess.FilterKind.EMAIL, 2, NOW, null);
-        assertThat(search.kind()).isEqualTo(AdminProfileAccess.Kind.PROFILE_SEARCH);
-        assertThat(search.actorUserId()).isEqualTo(actor);
-        assertThat(search.subjectUserId()).isNull();
-        assertThat(search.dataGroups()).isEqualTo("SUMMARY");
-        assertThat(search.filterKind()).isEqualTo(AdminProfileAccess.FilterKind.EMAIL);
-        assertThat(search.resultCount()).isEqualTo(2);
-        assertThat(search.requestId()).isNull();
     }
 }

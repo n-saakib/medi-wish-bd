@@ -9,8 +9,8 @@ Strict parser for the `POST /api/cart/quote` JSON body (Ticket 23, plan E2 and s
 
 A client price (`price`, `unitPrice`, `total`) or any other key is refused (AC4): prices come only from `CurrentPrices`. Unlike the search `page`, a missing or `null` quantity has no default; `"2"`, `true`, `2.0`, `1e2` and values beyond `int` are refused. Duplicate keys inside one JSON object follow Jackson's default (the last value wins), recorded through the real mapper by `PublicCartQuoteIT` IT-5.
 
-Verification: `PublicCartRequestsTest` (U-B1 to U-B10, 11 tests); HTTP behavior in `PublicCartControllerTest` and `PublicCartQuoteIT`.
+Verification: `PublicCartRequestsTest` (U-B1 to U-B10); HTTP behavior in `PublicCartControllerTest` and `PublicCartQuoteIT`.
 
 ## Ticket 24 change (E14)
 
-The class is now public with public `MAX_LINES`, `MAX_QUANTITY` and `Line`. `parse` keeps its rules and order but delegates to two new public helpers that the account cart reuses: `lines(JsonNode)` (the array of 0-50 strict lines without duplicates) and `quantity(JsonNode holder)` (the required integral 1-99 `quantity` of an object). The guest quote behavior is unchanged; `PublicCartRequestsTest` adds one case for the extracted helpers.
+The class is now public with public `MAX_LINES`, `MAX_QUANTITY` and `Line`. `parse` keeps its rules and order but delegates to two new public helpers that the account cart reuses: `lines(JsonNode)` (the array of 0-50 strict lines without duplicates) and `quantity(JsonNode holder)` (the required integral 1-99 `quantity` of an object). The guest quote behavior is unchanged.

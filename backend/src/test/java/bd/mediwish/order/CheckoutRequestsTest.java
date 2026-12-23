@@ -128,7 +128,7 @@ class CheckoutRequestsTest {
         var labelled = guestBody();
         ((ObjectNode) labelled.get("address")).put("label", "Home");
         invalid(Mode.GUEST, labelled);
-        // Ticket 65: an 11-digit Bengali mobile is accepted (next test); 10 or 12 Bengali digits, another script and a
+        // Ticket 65: an 11-digit Bengali mobile is accepted (below); 10 or 12 Bengali digits, another script and a
         // Bengali letter stay refused.
         for (String mobile : new String[] {"+8801712345678", "0171234567", "017123456789",
                 "০১৭১২৩৪৫৬৭", "০১৭১২৩৪৫৬৭৮৯", "০১৭১২৩৪৫৬৭অ", "ſ1712345678"}) {
@@ -136,6 +136,10 @@ class CheckoutRequestsTest {
             ((ObjectNode) body.get("address")).put("mobile", mobile);
             assertThatThrownBy(() -> CheckoutRequests.parse(Mode.GUEST, body)).isInstanceOf(InvalidAddressException.class);
         }
+        // Ticket 65 U-B8: an 11-digit Bengali mobile reaches the address rules with its digits mapped.
+        var bengali = guestBody();
+        ((ObjectNode) bengali.get("address")).put("mobile", "০১৭১২৩৪৫৬৭৮");
+        assertThat(CheckoutRequests.parse(Mode.GUEST, bengali).address().mobile()).isEqualTo("01712345678");
         var blankName = guestBody();
         ((ObjectNode) blankName.get("address")).put("recipientName", "   ");
         assertThatThrownBy(() -> CheckoutRequests.parse(Mode.GUEST, blankName)).isInstanceOf(InvalidAddressException.class);
@@ -150,15 +154,6 @@ class CheckoutRequestsTest {
         assertThat(normalized.recipientName()).isEqualTo("Rahim Uddin");
         assertThat(normalized.city()).isEqualTo("Dhaka");
         assertThat(CheckoutRequests.parse(Mode.GUEST, spaced).toString()).doesNotContain("Rahim", "0171", "Dhaka");
-    }
-
-    /** Ticket 65 U-B8 (inverts the old refusal): the delivery mobile reaches the address rules with Bengali digits mapped. */
-    @Test
-    void anElevenDigitBengaliDeliveryMobileIsAcceptedAndStoredInLatinDigits() {
-        var body = guestBody();
-        ((ObjectNode) body.get("address")).put("mobile", "০১৭১২৩৪৫৬৭৮");
-
-        assertThat(CheckoutRequests.parse(Mode.GUEST, body).address().mobile()).isEqualTo("01712345678");
     }
 
     // Ticket 32 U1 (D3)

@@ -50,6 +50,8 @@ class OperationalMonitorTest {
     private static final Instant NOW = Instant.parse("2026-12-09T08:15:00.123456Z");
     private static final String A = "ops-a@example.test";
     private static final String B = "ops-b@example.test";
+    private static final String C = "ops-c@example.test";
+    private static final String D = "ops-d@example.test";
     private static final NotificationSignals.Backlog EMPTY = new NotificationSignals.Backlog(null, null, null, 0);
     private static final NotificationSignals.Backlog OVERDUE =
             new NotificationSignals.Backlog(null, null, Duration.ofMinutes(16), 0);
@@ -171,29 +173,52 @@ class OperationalMonitorTest {
                 List.of("Alert: NOTIFICATIONS_OVERDUE", "State: FIRING"),
                 List.of("Alert: DATABASE_UNAVAILABLE", "State: FIRING"));
         assertThat(output.getAll()).doesNotContain("MW-7K2D-9QXA");
+
+        // A monitor that has never read a backlog publishes an empty one.
+        var fresh = monitor(List.of());
+        assertThatCode(() -> fresh.runOnce(NOW)).doesNotThrowAnyException();
+        assertThat(fresh.snapshot()).hasValueSatisfying(snapshot -> {
+            assertThat(snapshot.activeAlerts()).containsExactly(DATABASE_UNAVAILABLE);
+            assertThat(snapshot.backlog()).isEqualTo(EMPTY);
+        });
     }
 
+    // U-53-05, U-53-07
     @Test
     void aFailingSendDoesNotStopThePassAndIsRetriedNextCheck(CapturedOutput output) {
         healthy();
         when(signals.backlog(any(), any())).thenReturn(OVERDUE);
         answers.put(A, new ArrayDeque<>(List.of(new IllegalStateException("smtp exploded"))));
         answers.put(B, new ArrayDeque<>(List.of(new SendResult.Unavailable())));
-        var monitor = monitor(List.of(A, B));
+        answers.put(C, new ArrayDeque<>(List.of(new SendResult.Unknown())));
+        var monitor = monitor(List.of(A, B, C, D));
 
         assertThatCode(() -> monitor.runOnce(NOW)).doesNotThrowAnyException();
 
-        assertThat(sent).extracting(OutgoingEmail::to).containsExactlyInAnyOrder(A, B);
+        assertThat(sent).extracting(OutgoingEmail::to).containsExactlyInAnyOrder(A, B, C, D);
         assertThat(monitor.snapshot().orElseThrow().checkedAt()).isEqualTo(NOW);
         assertThat(output.getAll()).contains(
                 "monitoring.alert.email.failed alert=NOTIFICATIONS_OVERDUE result=java.lang.IllegalStateException",
-                "monitoring.alert.email.failed alert=NOTIFICATIONS_OVERDUE result=Unavailable");
+                "monitoring.alert.email.failed alert=NOTIFICATIONS_OVERDUE result=Unavailable",
+                "monitoring.alert.email.failed alert=NOTIFICATIONS_OVERDUE result=Unknown");
 
         monitor.runOnce(NOW.plusSeconds(60));
         monitor.runOnce(NOW.plusSeconds(120));
 
-        assertThat(sent).hasSize(4);
-        assertThat(sent.subList(2, 4)).extracting(OutgoingEmail::to).containsExactlyInAnyOrder(A, B);
+        // Only the failed sends are tried again, once, each with its own key.
+        assertThat(sent).hasSize(7);
+        assertThat(sent.subList(4, 7)).extracting(OutgoingEmail::to).containsExactlyInAnyOrder(A, B, C);
+        for (String recipient : List.of(A, B, C)) {
+            assertThat(keys(recipient)).as(recipient).hasSize(2).containsOnly(keys(recipient).getFirst());
+        }
+        assertThat(sent).extracting(OutgoingEmail::dedupeKey).containsOnly(keys(A).getFirst(), keys(B).getFirst(),
+                keys(C).getFirst(), keys(D).getFirst());
+        assertThat(List.of(keys(A).getFirst(), keys(B).getFirst(), keys(C).getFirst(), keys(D).getFirst()))
+                .doesNotHaveDuplicates();
+    }
+
+    private List<String> keys(String recipient) {
+        return sent.stream().filter(message -> message.to().equals(recipient)).map(OutgoingEmail::dedupeKey).toList();
     }
 
     // U-53-06
@@ -226,33 +251,6 @@ class OperationalMonitorTest {
 
         assertThat(monitor.snapshot().orElseThrow().checkedAt()).isEqualTo(NOW.plusSeconds(60));
         assertThat(monitor.snapshot().orElseThrow().activeAlerts()).containsExactly(NOTIFICATIONS_OVERDUE);
-    }
-
-    // U-53-07
-    @Test
-    void aRetriedNoticeReusesItsDedupeKeyAndANewEpisodeGetsANewOne() {
-        healthy();
-        when(signals.backlog(any(), any())).thenReturn(OVERDUE);
-        answers.put(A, new ArrayDeque<>(List.of(new SendResult.Unavailable())));
-        var monitor = monitor(List.of(A, B));
-
-        monitor.runOnce(NOW);
-        monitor.runOnce(NOW.plusSeconds(60));
-
-        var toA = sent.stream().filter(message -> message.to().equals(A)).toList();
-        var toB = sent.stream().filter(message -> message.to().equals(B)).toList();
-        assertThat(toA).hasSize(2).extracting(OutgoingEmail::dedupeKey).containsOnly(toA.getFirst().dedupeKey());
-        assertThat(toB).singleElement().satisfies(message ->
-                assertThat(message.dedupeKey()).isNotEqualTo(toA.getFirst().dedupeKey()));
-
-        when(signals.backlog(any(), any())).thenReturn(EMPTY);
-        monitor.runOnce(NOW.plusSeconds(120));
-        when(signals.backlog(any(), any())).thenReturn(OVERDUE);
-        monitor.runOnce(NOW.plusSeconds(180));
-
-        var keys = sent.stream().filter(message -> message.to().equals(A)).map(OutgoingEmail::dedupeKey).toList();
-        assertThat(keys).hasSize(4);
-        assertThat(keys.subList(1, 4)).as("firing, resolved and the new firing").doesNotHaveDuplicates();
     }
 
     @Test
