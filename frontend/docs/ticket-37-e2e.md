@@ -163,7 +163,7 @@ Notes: an unflagged-line change is not exercisable in Ticket 37 (materiality, ow
 
 - **Projections:** staff bodies hold no guest verifier/binding, password, address book, full profile (Ticket 34 Moderator boundary); customer and guest bodies hold no `forbiddenReviewKeys` and no reason text.
 - **Logs** (approve, reject, refusals, notice processing): no reason text, Tracking Number, recipient name, mobile, email, password form, guest token. Positive control: `HTTP response status=` lines present.
-- **Route inventory (V3):** owned by the updated `StaffOrderAccessIT` (IT-34-04 inventory grows from five to seven routes, section 13); not repeated here.
+- **Route inventory (V3):** owned by `RouteAccessIT#everyMappedRouteHasARow` (the Ticket 34 inventory test was merged into it); not repeated here.
 
 ### IT-37-06 Recovery: lost answers, rollback, restart
 **Cases:** C9, C10 (AC2, AC3). **Tags:** `recovery`, `@cross-26-37`.
@@ -371,7 +371,7 @@ Review-required derivation from the line snapshot; state transitions (`PENDING`â
 | C15 exclusions | IT-37-01f; E2E-37-04 |
 | C16 malformed ids and paths | IT-37-05 |
 | C17 browser journeys | E2E-37-01, 02, 12, 13, 15, 20, 21 |
-| C18 privacy | IT-37-05; API-37-02; E2E-37-14; Moderator pricing/user-admin `403`: `StaffOrderAccessIT`, `@t34` E2E-34-10 and `staffRolesPricing.spec.ts` reruns (section 13) |
+| C18 privacy | IT-37-05; API-37-02; E2E-37-14; Moderator pricing/user-admin `403`: `RouteAccessIT`, `@t34` E2E-34-10 and `staffRolesPricing.spec.ts` reruns (section 13) |
 | C19 migration | IT-37-08 |
 
 AC coverage: AC1 C1, C2, C12; AC2 C3, C5, C11; AC3 C6, C7, C10 (refund part N/A, COD); AC4 C15; AC5 C14, C17, API-37-01..03, N-37-01; AC6 all cases and section 13.
