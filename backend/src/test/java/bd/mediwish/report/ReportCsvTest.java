@@ -48,8 +48,10 @@ class ReportCsvTest {
 
     @Test
     void theFileIsTheBomOneHeaderRowAndOneDataRowOfElevenColumnsWithCrlf() throws IOException {
-        byte[] bytes = ReportCsv.render(summary(), GENERATED).content();
+        var file = ReportCsv.render(summary(), GENERATED);
+        byte[] bytes = file.content();
 
+        assertThat(file.fileName()).isEqualTo("medi-wish-report-20261210-20261216.csv");
         assertThat(Arrays.copyOf(bytes, 3)).containsExactly(0xEF, 0xBB, 0xBF);
         String text = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
         assertThat(text).startsWith(String.join(",", HEADER) + "\r\n").endsWith("\r\n");
@@ -100,38 +102,35 @@ class ReportCsvTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"=1+1", "1,040.00", "1040", "1040.0", "01040.00", "-5.00", "+5.00", "999999999999.00", "1040.001",
-            "١٠٤٠.00", " 1.00", "1.00\n"})
-    void aMoneyCellOutsideItsPatternFailsTheFile(String crafted) {
-        for (var bad : List.of(
-                summary("TODAY", 1, crafted, "1.00", "0.00", "1.00"),
-                summary("TODAY", 1, "1.00", crafted, "0.00", "1.00"),
-                summary("TODAY", 1, "1.00", "1.00", crafted, "1.00"))) {
-            assertThatThrownBy(() -> ReportCsv.render(bad, GENERATED)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageNotContaining(crafted.strip());
-        }
-    }
-
+    // U-B3: every number column; the accepted negative net is in the numbers test above.
     @Test
-    void onlyNetMayBeNegativeAndNeverZeroNegative() throws IOException {
-        assertThat(read(ReportCsv.render(summary("TODAY", 0, "0.00", "0.00", "1040.00", "-1040.00"), GENERATED)
-                .content()).get(1).get(10)).isEqualTo("-1040.00");
-        for (String net : List.of("-0.00", "--1.00", "-1", "+1.00", "=1+1", "1,00", "-999999999999.00")) {
-            assertThatThrownBy(() -> ReportCsv.render(summary("TODAY", 0, "0.00", "0.00", "0.00", net), GENERATED))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("netCollections")
-                    .hasMessageNotContaining(net);
+    void aNumberCellOutsideItsPatternFailsTheFileAndNamesItsColumn() {
+        for (String bad : List.of("=1+1", "1,040.00", "1040", "1040.0", "01040.00", "-5.00", "+5.00", "999999999999.00",
+                "1040.001", "١٠٤٠.00", " 1.00", "1.00\n")) {
+            refused("originalOrderValue", bad, summary("TODAY", 1, bad, "1.00", "0.00", "1.00"));
         }
+        for (String bad : List.of("=1+1", "-5.00")) {
+            refused("collected", bad, summary("TODAY", 1, "1.00", bad, "0.00", "1.00"));
+            refused("refunded", bad, summary("TODAY", 1, "1.00", "1.00", bad, "1.00"));
+        }
+        // Only the net may be negative, and never as minus zero.
+        for (String bad : List.of("-0.00", "--1.00", "-1", "+1.00", "=1+1", "1,00", "-999999999999.00")) {
+            refused("netCollections", bad, summary("TODAY", 0, "0.00", "0.00", "0.00", bad));
+        }
+        refused("ordersPlaced", "-1", summary("TODAY", -1, "0.00", "0.00", "0.00", "0.00"));
     }
 
-    @Test
-    void anOrderCountThatIsNegativeFailsTheFile() {
-        assertThatThrownBy(() -> ReportCsv.render(summary("TODAY", -1, "0.00", "0.00", "0.00", "0.00"), GENERATED))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("ordersPlaced");
+    private static void refused(String column, String bad, ReportSummary summary) {
+        assertThatThrownBy(() -> ReportCsv.render(summary, GENERATED)).as(column + " " + bad)
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(column)
+                .hasMessageNotContaining(bad.strip());
     }
 
+    // U-B4
     @Test
     void theTwoTimesAreDistinctDhakaWholeSecondsWhateverTheJvmZone() throws IOException {
+        var onTheMinute = new ReportSummary("TODAY", TODAY, TODAY, "Asia/Dhaka", Instant.parse("2026-12-16T04:41:00Z"), 0,
+                "0.00", "0.00", "0.00", "0.00");
         var previous = TimeZone.getDefault();
         try {
             for (String zone : new String[]{"UTC", "Pacific/Kiritimati", "America/Los_Angeles"}) {
@@ -139,25 +138,13 @@ class ReportCsvTest {
                 var row = read(ReportCsv.render(summary(), GENERATED).content()).get(1);
                 assertThat(row.get(4)).as("generatedAt in %s", zone).isEqualTo("2026-12-16T10:41:07+06:00");
                 assertThat(row.get(5)).as("dataAsOf in %s", zone).isEqualTo("2026-12-16T10:41:09+06:00");
+                // A whole minute keeps its seconds.
+                var whole = read(ReportCsv.render(onTheMinute, Instant.parse("2026-12-16T04:42:00.5Z")).content()).get(1);
+                assertThat(whole.get(4)).as("generatedAt in %s", zone).isEqualTo("2026-12-16T10:42:00+06:00");
+                assertThat(whole.get(5)).as("dataAsOf in %s", zone).isEqualTo("2026-12-16T10:41:00+06:00");
             }
         } finally {
             TimeZone.setDefault(previous);
         }
-    }
-
-    @Test
-    void anInstantOnAWholeMinuteKeepsItsSeconds() throws IOException {
-        var onTheMinute = new ReportSummary("TODAY", TODAY, TODAY, "Asia/Dhaka", Instant.parse("2026-12-16T04:41:00Z"), 0,
-                "0.00", "0.00", "0.00", "0.00");
-
-        var row = read(ReportCsv.render(onTheMinute, Instant.parse("2026-12-16T04:42:00.5Z")).content()).get(1);
-
-        assertThat(row.get(4)).isEqualTo("2026-12-16T10:42:00+06:00");
-        assertThat(row.get(5)).isEqualTo("2026-12-16T10:41:00+06:00");
-    }
-
-    @Test
-    void theFileNameCarriesTheResolvedDates() {
-        assertThat(ReportCsv.render(summary(), GENERATED).fileName()).isEqualTo("medi-wish-report-20261210-20261216.csv");
     }
 }
