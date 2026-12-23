@@ -50,13 +50,17 @@ class ProductServiceTest {
     }
 
     @Test
-    void catalogAndPricingWritesUseThePersistedTimestampPrecision() {
+    void catalogAndPricingWritesKeepMicrosecondsAndMarkTheCatalogChanged() {
         var product = editableProduct();
         var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
                 "Tablet", "Strip", null, categoryId, false, false);
 
-        service.updateCatalog(id, changed, 0L, staff(UserRole.ADMIN));
+        service.updateCatalog(id, changed, 0L, staff(UserRole.MODERATOR));
+        verify(catalogVersion, org.mockito.Mockito.times(1)).markChanged();
+        // an unchanged inactive category is not looked up again
+        verifyNoInteractions(categories);
         service.updatePricing(id, Money.parse("11.50"), null, 0L, staff(UserRole.ADMIN));
+        verify(catalogVersion, org.mockito.Mockito.times(2)).markChanged();
 
         Instant persisted = Instant.parse("2026-10-05T00:00:00.123456Z");
         verify(product).updateCatalog(any(), any(), any(), eq(persisted));
@@ -72,74 +76,79 @@ class ProductServiceTest {
 
         assertThatThrownBy(() -> service.updatePricing(id, Money.parse("11.50"), null, 0L,
                 staff(UserRole.MODERATOR))).isInstanceOf(CatalogAccessDeniedException.class);
-        verifyNoInteractions(changes, users);
+        verifyNoInteractions(changes, users, catalogVersion);
     }
 
     @Test
-    void anUnpricedProductCannotBecomeActive() {
-        var product = mock(Product.class);
-        var category = mock(Category.class);
-        when(category.id()).thenReturn(categoryId);
-        when(product.category()).thenReturn(category);
-        when(product.kind()).thenReturn(ProductKind.MEDICINE);
-        when(product.fields()).thenReturn(fields(false));
-        when(products.findByIdForUpdate(id)).thenReturn(Optional.of(product));
+    void anUnpricedProductCannotBecomeOrBeCreatedActive() {
+        var product = editableProduct();
 
         assertThatThrownBy(() -> service.updateCatalog(id, fields(true), 0L, staff(UserRole.MODERATOR)))
                 .isInstanceOf(PriceRequiredException.class);
+        assertThatThrownBy(() -> service.create(id, ProductKind.MEDICINE, fields(true), staff(UserRole.ADMIN)))
+                .isInstanceOf(InvalidCatalogException.class);
+        verify(product, never()).updateCatalog(any(), any(), any(), any());
         verify(products, never()).flush();
-        verifyNoInteractions(changes, users);
+        verify(products, never()).insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+        verifyNoInteractions(changes, users, catalogVersion);
     }
 
     @Test
-    void identicalCatalogRetryPrecedesVersionCheckAndDoesNotWrite() {
+    void anIdenticalRetryPrecedesTheVersionCheckAndWritesNothing() {
         var product = editableProduct();
 
         var response = service.updateCatalog(id, fields(false), 99L, staff(UserRole.MODERATOR));
+        service.updatePricing(id, null, null, 99L, staff(UserRole.ADMIN));
 
         assertThat(response.version()).isZero();
+        verify(product, never()).updateCatalog(any(), any(), any(), any());
+        verify(product, never()).updatePricing(any(), any(), any(), any());
         verify(products, never()).flush();
         verify(changes, never()).save(any());
         verify(users, never()).getReferenceById(any());
-        verifyNoInteractions(categories);
+        verifyNoInteractions(categories, catalogVersion);
     }
 
     @Test
-    void changedCatalogIntentWithAnOldVersionIsStale() {
-        editableProduct();
+    void aChangedEditWithAnOldVersionIsStale() {
+        var product = editableProduct();
         var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
                 "Tablet", "Strip", null, categoryId, false, false);
 
         assertThatThrownBy(() -> service.updateCatalog(id, changed, 99L, staff(UserRole.MODERATOR)))
                 .isInstanceOf(StaleUpdateException.class);
+        assertThatThrownBy(() -> service.updatePricing(id, Money.parse("11.50"), null, 99L, staff(UserRole.ADMIN)))
+                .isInstanceOf(StaleUpdateException.class);
+        verify(product, never()).updateCatalog(any(), any(), any(), any());
+        verify(product, never()).updatePricing(any(), any(), any(), any());
         verify(products, never()).flush();
-        verifyNoInteractions(changes, users, categories);
+        verifyNoInteractions(changes, users, categories, catalogVersion);
     }
 
     @Test
-    void editingAnotherFieldKeepsAnExistingInactiveCategory() {
+    void movingToAnotherCategoryNeedsAnActiveOne() {
         var product = editableProduct();
-        var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
-                "Tablet", "Strip", null, categoryId, false, false);
-
-        service.updateCatalog(id, changed, 0L, staff(UserRole.MODERATOR));
-
-        verify(product).updateCatalog(any(), any(), any(), any());
-        verifyNoInteractions(categories);
-    }
-
-    @Test
-    void assigningAnInactiveCategoryIsRefused() {
-        editableProduct();
         UUID other = UUID.fromString("5dfef291-865a-4fd6-a26d-92e726f2378d");
-        var inactive = mock(Category.class);
-        when(categories.findById(other)).thenReturn(Optional.of(inactive));
-        var changed = new ProductRules.CatalogFields("Napa", null, "Paracetamol", null,
+        var target = mock(Category.class);
+        when(categories.findById(other)).thenReturn(Optional.of(target));
+        var moved = new ProductRules.CatalogFields("Napa", null, "Paracetamol", null,
                 "Tablet", "Strip", null, other, false, false);
+        var toUnknown = new ProductRules.CatalogFields("Napa", null, "Paracetamol", null,
+                "Tablet", "Strip", null, UUID.randomUUID(), false, false);
 
-        assertThatThrownBy(() -> service.updateCatalog(id, changed, 0L, staff(UserRole.MODERATOR)))
+        assertThatThrownBy(() -> service.updateCatalog(id, moved, 0L, staff(UserRole.MODERATOR)))
                 .isInstanceOf(InvalidCatalogException.class);
+        assertThatThrownBy(() -> service.updateCatalog(id, toUnknown, 0L, staff(UserRole.MODERATOR)))
+                .as("unknown category").isInstanceOfSatisfying(InvalidCatalogException.class,
+                        error -> assertThat(error.field()).isEqualTo("categoryId"));
         verify(products, never()).flush();
+        verifyNoInteractions(changes, catalogVersion);
+
+        when(target.active()).thenReturn(true);
+        service.updateCatalog(id, moved, 0L, staff(UserRole.MODERATOR));
+        verify(product).updateCatalog(any(), eq(target), any(), any());
+        verify(catalogVersion).markChanged();
     }
 
     @ParameterizedTest
@@ -191,6 +200,14 @@ class ProductServiceTest {
         assertThat(response.effectivePrice()).isEqualTo("90.00");
         assertThat(response.appliedDiscount()).isEqualTo(new AppliedDiscount(discountId,
                 DiscountTargetType.PRODUCT, "Napa", DiscountKind.PERCENTAGE, "10", "10.00"));
+
+        var byCategory = new EffectivePrice(id, Money.parse("100"), null, Money.parse("90"),
+                new java.math.BigDecimal("10.00"), discountId, DiscountTargetType.CATEGORY,
+                DiscountKind.PERCENTAGE, java.math.BigDecimal.TEN, calendar.today());
+        when(prices.forProducts(java.util.List.of(product), calendar.today()))
+                .thenReturn(java.util.Map.of(id, byCategory));
+        assertThat(service.get(id).appliedDiscount()).isEqualTo(new AppliedDiscount(discountId,
+                DiscountTargetType.CATEGORY, "Old category", DiscountKind.PERCENTAGE, "10", "10.00"));
     }
 
     @Test
@@ -241,6 +258,7 @@ class ProductServiceTest {
         assertThat(importRun.history()).hasSize(3).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
                 .containsExactlyElementsOf(viewRun.history());
         importRun.assertNoViewWasBuilt();
+        verify(importRun.catalogVersion, org.mockito.Mockito.times(2)).markChanged();
     }
 
     @Test
@@ -260,6 +278,7 @@ class ProductServiceTest {
         assertThat(importRun.history()).hasSize(1).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
                 .containsExactlyElementsOf(viewRun.history());
         importRun.assertNoViewWasBuilt();
+        verify(importRun.catalogVersion).markChanged();
     }
 
     @Test
@@ -273,24 +292,17 @@ class ProductServiceTest {
                 .isEqualTo(new ProductVersion(id, 7L));
         assertThatThrownBy(() -> run.service.updateCatalogForImport(id, changed, 6L, staff(UserRole.MODERATOR)))
                 .isInstanceOf(StaleUpdateException.class);
+        assertThat(run.service.updatePricingForImport(id, null, null, 7L, staff(UserRole.ADMIN)))
+                .isEqualTo(new ProductVersion(id, 7L));
         assertThatThrownBy(() -> run.service.updatePricingForImport(id, Money.parse("11.50"), null, 7L,
                 staff(UserRole.MODERATOR))).isInstanceOf(CatalogAccessDeniedException.class);
         assertThat(run.history()).isEmpty();
+        verifyNoInteractions(run.catalogVersion);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"createForImport", "updateCatalogForImport", "updatePricingForImport"})
-    void importCommandsRequireTheCallersTransaction(String name) {
-        var method = java.util.Arrays.stream(ProductService.class.getDeclaredMethods())
-                .filter(candidate -> candidate.getName().equals(name)).findFirst().orElseThrow();
-        var transactional = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
-
-        assertThat(transactional.propagation())
-                .isEqualTo(org.springframework.transaction.annotation.Propagation.MANDATORY);
-    }
-
-    @Test
-    void anImportCommandOutsideATransactionIsRefusedBeforeItTouchesTheCatalog() {
+    void anImportCommandOutsideATransactionIsRefusedBeforeItTouchesTheCatalog(String command) {
         var run = new Run();
         var factory = new org.springframework.aop.framework.ProxyFactory(run.service);
         factory.setProxyTargetClass(true);
@@ -298,8 +310,14 @@ class ProductServiceTest {
                 new NoTransactionManager(),
                 new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource(false)));
         var guarded = (ProductService) factory.getProxy();
+        var admin = staff(UserRole.ADMIN);
+        org.assertj.core.api.ThrowableAssert.ThrowingCallable call = switch (command) {
+            case "createForImport" -> () -> guarded.createForImport(id, ProductKind.MEDICINE, fields(false), admin);
+            case "updateCatalogForImport" -> () -> guarded.updateCatalogForImport(id, fields(false), 0L, admin);
+            default -> () -> guarded.updatePricingForImport(id, Money.parse("11.50"), null, 0L, admin);
+        };
 
-        assertThatThrownBy(() -> guarded.updateCatalogForImport(id, fields(false), 0L, staff(UserRole.ADMIN)))
+        assertThatThrownBy(call)
                 .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
         verifyNoInteractions(run.products, run.changes);
     }
@@ -391,37 +409,6 @@ class ProductServiceTest {
                 Set.of(role), Set.of("ROLE_" + role.name()));
     }
 
-    // ---- Ticket 20 catalog version fan-out: every write marks the catalog changed, nothing else does ----
-
-    @Test
-    void catalogAndPricingWritesMarkTheCatalogChanged() {
-        editableProduct();
-        var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
-                "Tablet", "Strip", null, categoryId, false, false);
-
-        service.updateCatalog(id, changed, 0L, staff(UserRole.MODERATOR));
-        verify(catalogVersion, org.mockito.Mockito.times(1)).markChanged();
-        service.updatePricing(id, Money.parse("11.50"), null, 0L, staff(UserRole.ADMIN));
-        verify(catalogVersion, org.mockito.Mockito.times(2)).markChanged();
-    }
-
-    @Test
-    void deactivationAndCategoryMoveAreCatalogWrites() {
-        var product = editableProduct();
-        when(product.fields()).thenReturn(fields(true));
-        when(product.sellingPrice()).thenReturn(Money.parse("10.00"));
-        UUID other = UUID.fromString("5dfef291-865a-4fd6-a26d-92e726f2378d");
-        var target = mock(Category.class);
-        when(target.active()).thenReturn(true);
-        when(categories.findById(other)).thenReturn(Optional.of(target));
-
-        service.updateCatalog(id, fields(false), 0L, staff(UserRole.MODERATOR));
-        service.updateCatalog(id, new ProductRules.CatalogFields("Napa", null, "Paracetamol", null, "Tablet",
-                "Strip", null, other, false, true), 0L, staff(UserRole.MODERATOR));
-
-        verify(catalogVersion, org.mockito.Mockito.times(2)).markChanged();
-    }
-
     @Test
     void aNewProductMarksTheCatalogChangedAndASameIdReplayDoesNot() {
         var created = new Run();
@@ -436,49 +423,12 @@ class ProductServiceTest {
         assertThat(replay.service.create(id, ProductKind.MEDICINE, fields(false), staff(UserRole.MODERATOR))
                 .created()).isFalse();
         verifyNoInteractions(replay.catalogVersion);
-    }
 
-    @Test
-    void importVariantsMarkThroughTheSameWriteHelpersAndTheirNoOpsDoNot() {
-        var run = new Run();
-        run.inserted(0L);
-        run.service.createForImport(id, ProductKind.MEDICINE, fields(false), staff(UserRole.MODERATOR));
-        verify(run.catalogVersion, org.mockito.Mockito.times(1)).markChanged();
-
-        var unchanged = new Run();
-        unchanged.editable(7L);
-        unchanged.service.updateCatalogForImport(id, fields(false), 7L, staff(UserRole.MODERATOR));
-        unchanged.service.updatePricingForImport(id, null, null, 7L, staff(UserRole.ADMIN));
-        verifyNoInteractions(unchanged.catalogVersion);
-
-        var changed = new Run();
-        changed.editable(7L);
-        changed.service.updatePricingForImport(id, Money.parse("11.50"), null, 7L, staff(UserRole.ADMIN));
-        changed.service.updateCatalogForImport(id, new ProductRules.CatalogFields("Changed", null, "Paracetamol",
-                null, "Tablet", "Strip", null, categoryId, false, false), 7L, staff(UserRole.MODERATOR));
-        verify(changed.catalogVersion, org.mockito.Mockito.times(2)).markChanged();
-    }
-
-    @Test
-    void identicalStaleRejectedAndDeniedCommandsDoNotMarkTheCatalogChanged() {
-        var product = editableProduct();
-        var changed = new ProductRules.CatalogFields("Changed", null, "Paracetamol", null,
-                "Tablet", "Strip", null, categoryId, false, false);
-
-        service.updateCatalog(id, fields(false), 99L, staff(UserRole.MODERATOR));
-        service.updatePricing(id, null, null, 99L, staff(UserRole.ADMIN));
-        assertThatThrownBy(() -> service.updateCatalog(id, changed, 99L, staff(UserRole.MODERATOR)))
-                .isInstanceOf(StaleUpdateException.class);
-        assertThatThrownBy(() -> service.updatePricing(id, Money.parse("11.50"), null, 99L, staff(UserRole.ADMIN)))
-                .isInstanceOf(StaleUpdateException.class);
-        assertThatThrownBy(() -> service.updatePricing(id, Money.parse("11.50"), null, 0L,
-                staff(UserRole.MODERATOR))).isInstanceOf(CatalogAccessDeniedException.class);
-        assertThatThrownBy(() -> service.updateCatalog(id, fields(true), 0L, staff(UserRole.MODERATOR)))
-                .isInstanceOf(PriceRequiredException.class);
-        assertThatThrownBy(() -> service.create(id, ProductKind.MEDICINE, fields(true), staff(UserRole.ADMIN)))
-                .isInstanceOf(InvalidCatalogException.class);
-        verify(product, never()).updateCatalog(any(), any(), any(), any());
-        verify(product, never()).updatePricing(any(), any(), any(), any());
-        verifyNoInteractions(catalogVersion);
+        var nothingStored = new Run();
+        assertThatThrownBy(() -> nothingStored.service.create(id, ProductKind.MEDICINE, fields(false),
+                staff(UserRole.MODERATOR))).as("nothing inserted or stored")
+                .isInstanceOfSatisfying(InvalidCatalogException.class,
+                        error -> assertThat(error.field()).isEqualTo("categoryId"));
+        verifyNoInteractions(nothingStored.changes, nothingStored.catalogVersion);
     }
 }

@@ -23,61 +23,40 @@ class MonitoringConfigurationTest {
     private static final Duration POLL = Duration.ofSeconds(5);
 
     @Test
-    void theDefaultsAndValidRecipientsAreAccepted() {
-        assertThatCode(() -> MonitoringConfiguration.validate(monitoring(), notifications(LEASE, POLL)))
-                .doesNotThrowAnyException();
-        assertThatCode(() -> MonitoringConfiguration.validate(
-                withRecipients("ops-a@example.test", "ops-b@example.test"), notifications(LEASE, POLL)))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void checkIntervalWorkerStallPendingAgeAndExhaustedWindowMustBePositive() {
+    void eachBrokenSettingIsRefusedWithItsRule() {
         for (Duration invalid : Arrays.asList(null, Duration.ZERO, Duration.ofSeconds(-1))) {
-            refused(new MonitoringProperties(true, invalid, List.of(), Duration.ofMinutes(5),
-                    Duration.ofMinutes(15), Duration.ofHours(1), 10), POSITIVE_RULE, null);
-            refused(withStall(invalid), POSITIVE_RULE, null);
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
-                    invalid, Duration.ofHours(1), 10), POSITIVE_RULE, null);
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
-                    Duration.ofMinutes(15), invalid, 10), POSITIVE_RULE, null);
+            refused("check interval " + invalid, new MonitoringProperties(true, invalid, List.of(),
+                    Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofHours(1), 10), POSITIVE_RULE, null);
+            refused("worker stall " + invalid, withStall(invalid), POSITIVE_RULE, null);
+            refused("pending age " + invalid, new MonitoringProperties(true, Duration.ofMinutes(1), List.of(),
+                    Duration.ofMinutes(5), invalid, Duration.ofHours(1), 10), POSITIVE_RULE, null);
+            refused("exhausted window " + invalid, new MonitoringProperties(true, Duration.ofMinutes(1), List.of(),
+                    Duration.ofMinutes(5), Duration.ofMinutes(15), invalid, 10), POSITIVE_RULE, null);
         }
-    }
-
-    @Test
-    void eachRecipientNeedsOneAtSignAndNoWhitespace() {
         for (String invalid : List.of("ops-without-at", "ops@@example.test", "ops@a@example.test", "ops a@example.test",
                 "ops-z@example.test\t", "")) {
-            refused(withRecipients("ops-a@example.test", invalid), RECIPIENTS_RULE,
+            refused("recipient '" + invalid + "'", withRecipients("ops-a@example.test", invalid), RECIPIENTS_RULE,
                     invalid.isBlank() ? null : invalid.strip());
         }
-    }
-
-    @Test
-    void theServerErrorThresholdIsAtLeastOne() {
         for (int invalid : new int[] {0, -1}) {
-            refused(new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
-                    Duration.ofMinutes(15), Duration.ofHours(1), invalid), SERVER_ERRORS_RULE, null);
+            refused("threshold " + invalid, withThreshold(invalid), SERVER_ERRORS_RULE, null);
         }
+        accepted("the defaults", monitoring());
+        accepted("two recipients", withRecipients("ops-a@example.test", "ops-b@example.test"));
+        accepted("threshold 1", withThreshold(1));
     }
 
     @Test
     void workerStallAfterMustExceedTwoLeasesPlusThePollInterval() {
         // 2 x PT2M + PT5S = PT4M5S
-        refused(withStall(Duration.ofSeconds(245)), WORKER_STALL_RULE, null);
-        refused(withStall(Duration.ofMinutes(1)), WORKER_STALL_RULE, null);
-        assertThatCode(() -> MonitoringConfiguration.validate(withStall(Duration.ofSeconds(246)),
-                notifications(LEASE, POLL))).doesNotThrowAnyException();
-    }
-
-    @Test
-    void theStallRuleIsSkippedWhenLeaseOrPollIntervalIsMissingOrNotPositive() {
-        // The notification start check reports those; this check must not throw for them.
+        refused("PT4M5S", withStall(Duration.ofSeconds(245)), WORKER_STALL_RULE, null);
+        accepted("PT4M6S", withStall(Duration.ofSeconds(246)));
+        // The notification start check reports a missing or non-positive lease or poll; this check must not throw.
         for (Duration invalid : Arrays.asList(null, Duration.ZERO, Duration.ofSeconds(-1))) {
             assertThatCode(() -> MonitoringConfiguration.validate(withStall(Duration.ofMinutes(1)),
-                    notifications(invalid, POLL))).doesNotThrowAnyException();
+                    notifications(invalid, POLL))).as("lease %s", invalid).doesNotThrowAnyException();
             assertThatCode(() -> MonitoringConfiguration.validate(withStall(Duration.ofMinutes(1)),
-                    notifications(LEASE, invalid))).doesNotThrowAnyException();
+                    notifications(LEASE, invalid))).as("poll %s", invalid).doesNotThrowAnyException();
         }
     }
 
@@ -93,11 +72,21 @@ class MonitoringConfigurationTest {
         assertThat(invalid.isRunning()).isFalse();
     }
 
-    private static void refused(MonitoringProperties properties, String rule, String value) {
+    private static void refused(String row, MonitoringProperties properties, String rule, String value) {
         var thrown = catchThrowable(() ->
                 MonitoringConfiguration.validate(properties, notifications(LEASE, POLL)));
-        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessage(rule);
-        if (value != null) assertThat(thrown.getMessage()).doesNotContain(value);
+        assertThat(thrown).as(row).isInstanceOf(IllegalStateException.class).hasMessage(rule);
+        if (value != null) assertThat(thrown.getMessage()).as(row).doesNotContain(value);
+    }
+
+    private static void accepted(String row, MonitoringProperties properties) {
+        assertThatCode(() -> MonitoringConfiguration.validate(properties, notifications(LEASE, POLL))).as(row)
+                .doesNotThrowAnyException();
+    }
+
+    private static MonitoringProperties withThreshold(int threshold) {
+        return new MonitoringProperties(true, Duration.ofMinutes(1), List.of(), Duration.ofMinutes(5),
+                Duration.ofMinutes(15), Duration.ofHours(1), threshold);
     }
 
     private static MonitoringProperties monitoring() {

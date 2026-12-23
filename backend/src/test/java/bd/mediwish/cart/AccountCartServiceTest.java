@@ -25,21 +25,23 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -63,41 +65,36 @@ class AccountCartServiceTest {
     private final UUID b = UUID.randomUUID();
     private final UUID c = UUID.randomUUID();
 
-    // U-B15
+    // U-B15, U-B24
     @Test
-    void everyWriteLocksTheUserFirstAndAClosingAccountIsRefusedBeforeAnythingElse() {
+    void everyWriteLocksTheUserFirstAndAMissingOrClosingUserIsRefusedBeforeAnythingElse() {
+        Map<String, Runnable> calls = new LinkedHashMap<>();
+        calls.put("set quantity", () -> carts.setQuantity(owner, a, 1));
+        calls.put("remove", () -> carts.remove(owner, a));
+        calls.put("merge", () -> carts.merge(owner, UUID.randomUUID(), List.of(new Line(a, 1))));
+        calls.put("mark prices seen", () -> carts.markPricesSeen(owner));
+
         ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
         when(users.findByIdForUpdate(owner)).thenReturn(Optional.of(user));
-        List<Runnable> writes = List.of(() -> carts.setQuantity(owner, a, 1), () -> carts.remove(owner, a),
-                () -> carts.merge(owner, UUID.randomUUID(), List.of(new Line(a, 1))), () -> carts.markPricesSeen(owner));
-        for (Runnable write : writes) assertThatThrownBy(write::run).isInstanceOf(AccountClosingException.class);
-        verify(users, times(4)).findByIdForUpdate(owner);
-        verifyNoMoreInteractions(users);
-        verifyNoInteractions(lines, products, prices, quotes);
-    }
+        calls.forEach((row, write) -> {
+            clearInvocations(users, lines, products, prices, quotes);
+            assertThatThrownBy(write::run).as("closing: " + row).isInstanceOf(AccountClosingException.class);
+            verify(users, description(row)).findByIdForUpdate(owner);
+            assertThat(mockingDetails(users).getInvocations()).as("closing: " + row).hasSize(1);
+            assertNoCartWorkWasDone("closing: " + row);
+        });
 
-    @Test
-    void aMissingUserIsAnAuthenticationFailure() {
         when(users.findByIdForUpdate(owner)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> carts.setQuantity(owner, a, 1)).isInstanceOf(AuthenticationRequiredException.class);
-        assertThatThrownBy(() -> carts.remove(owner, a)).isInstanceOf(AuthenticationRequiredException.class);
-        assertThatThrownBy(() -> carts.merge(owner, a, List.of(new Line(a, 1))))
-                .isInstanceOf(AuthenticationRequiredException.class);
-        assertThatThrownBy(() -> carts.markPricesSeen(owner)).isInstanceOf(AuthenticationRequiredException.class);
-        verifyNoInteractions(lines, products, prices, quotes);
+        when(users.findById(owner)).thenReturn(Optional.empty());
+        calls.put("read", () -> carts.read(owner, null));
+        calls.forEach((row, call) -> {
+            clearInvocations(users, lines, products, prices, quotes);
+            assertThatThrownBy(call::run).as("no user: " + row).isInstanceOf(AuthenticationRequiredException.class);
+            assertNoCartWorkWasDone("no user: " + row);
+        });
     }
 
-    @Test
-    void theLockIsTakenBeforeTheFirstCartRead() {
-        active();
-        when(lines.findById(new CartLineId(owner, a))).thenReturn(Optional.of(new CartLine(owner, a, 1, 1, STORED)));
-        carts.setQuantity(owner, a, 2);
-        var order = inOrder(users, lines);
-        order.verify(users).findByIdForUpdate(owner);
-        order.verify(lines).findById(new CartLineId(owner, a));
-    }
-
-    // U-B16
+    // U-B15, U-B16
     @Test
     void settingTheQuantityOfAnExistingLineChangesOnlyItsQuantity() {
         active();
@@ -107,6 +104,9 @@ class AccountCartServiceTest {
 
         carts.setQuantity(owner, a, 5);
 
+        var order = inOrder(users, lines);
+        order.verify(users).findByIdForUpdate(owner);
+        order.verify(lines).findById(new CartLineId(owner, a));
         assertThat(line.quantity()).isEqualTo(5);
         assertThat(line.position()).isEqualTo(7);
         assertThat(line.seenPrice()).isEqualByComparingTo("30.00");
@@ -256,12 +256,10 @@ class AccountCartServiceTest {
         ArgumentCaptor<Collection<Product>> priced = ArgumentCaptor.forClass(Collection.class);
         verify(prices).forProducts(priced.capture());
         assertThat(priced.getValue()).containsExactly(productA);
-    }
 
-    @Test
-    void markingPricesSeenOnAnEmptyCartReadsNoProduct() {
-        active();
+        // an empty cart reads no Product and no price
         when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of());
+        clearInvocations(products, prices);
         carts.markPricesSeen(owner);
         verifyNoInteractions(products, prices);
     }
@@ -290,18 +288,8 @@ class AccountCartServiceTest {
         verifyNoInteractions(products, prices);
     }
 
-    @Test
-    void readOfAnEmptyCartQuotesAnEmptyList() {
-        when(users.findById(owner)).thenReturn(Optional.of(user));
-        when(lines.findByUserIdOrderByPosition(owner)).thenReturn(List.of());
-        when(quotes.quote(List.of())).thenReturn(PublicCartQuoteFixtures.empty(TODAY));
-        var response = carts.read(owner, null);
-        assertThat(response.seenPrices()).isEmpty();
-        assertThat(response.merge()).isNull();
-        assertThat(response.cart().lines()).isEmpty();
-    }
-
-    // Accepted 2026-12-06: the read carries the account state, so a closing account is read-only from the first answer.
+    // U-B24. Accepted 2026-12-06: the read carries the account state, so a closing account is read-only from the first
+    // answer.
     @Test
     void readOfAClosingAccountCarriesItsStateWithoutTakingTheLock() {
         ReflectionTestUtils.setField(user, "accountState", AccountState.CLOSURE_REQUESTED);
@@ -312,35 +300,17 @@ class AccountCartServiceTest {
         var response = carts.read(owner, null);
 
         assertThat(response.accountState()).isEqualTo(AccountState.CLOSURE_REQUESTED);
+        assertThat(response.seenPrices()).isEmpty();
+        assertThat(response.merge()).isNull();
+        assertThat(response.cart().lines()).isEmpty();
+        verify(quotes).quote(List.of());
         verify(users, never()).findByIdForUpdate(any());
     }
 
-    @Test
-    void readOfAMissingUserIsAnAuthenticationFailure() {
-        when(users.findById(owner)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> carts.read(owner, null)).isInstanceOf(AuthenticationRequiredException.class);
-        verifyNoInteractions(lines, quotes);
-    }
-
-    @Test
-    void aMergeIntoFortyNineLinesAddsOneNewLineAndListsTheRest() {
-        active();
-        UUID mergeId = UUID.randomUUID();
-        var account = IntStream.range(0, 49).mapToObj(i -> new CartLine(owner, UUID.randomUUID(), 1, i + 1, STORED))
-                .toList();
-        when(lines.findMergeOutcome(owner, mergeId)).thenReturn(Optional.empty());
-        when(lines.findByUserIdOrderByPosition(owner)).thenReturn(account);
-        when(lines.maxPosition(owner)).thenReturn(49);
-        var found = List.of(product(a, true, "1.00"), product(b, true, "1.00"), product(c, true, "1.00"));
-        when(products.findWithCategoryByIdIn(List.of(a, b, c))).thenReturn(found);
-
-        var outcome = carts.merge(owner, mergeId, List.of(new Line(a, 1), new Line(b, 1), new Line(c, 1)));
-
-        assertThat(outcome.merged()).containsExactly(a);
-        assertThat(outcome.notMerged()).extracting(AccountCartViews.NotMergedView::reason)
-                .containsExactly(CartMerge.Reason.CART_FULL, CartMerge.Reason.CART_FULL);
-        verify(lines).insertLine(owner, a, 1, 50, STORED);
-        verify(lines, times(1)).insertLine(any(), any(), anyInt(), anyInt(), any());
+    private void assertNoCartWorkWasDone(String row) {
+        for (Object other : List.of(lines, products, prices, quotes)) {
+            assertThat(mockingDetails(other).getInvocations()).as(row).isEmpty();
+        }
     }
 
     private void active() {

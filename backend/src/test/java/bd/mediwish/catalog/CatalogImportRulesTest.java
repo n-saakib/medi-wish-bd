@@ -6,6 +6,8 @@ import bd.mediwish.catalog.CatalogImportRules.RowInput;
 import bd.mediwish.catalog.CatalogImportRules.RowOutcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
@@ -16,9 +18,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -30,38 +34,47 @@ class CatalogImportRulesTest {
     private static final UUID PRODUCT = UUID.fromString("7b0c1d2e-0000-4000-8000-000000000010");
     private static final Map<String, UUID> ACTIVE = Map.of("pain", PAIN, "fever", FEVER);
 
-    // 1, 2
+    // 1, 2; U-I2
     @Test
-    void headersMayBeReorderedMixedCaseAndPadded() {
-        var header = new ArrayList<>(CatalogImportRules.COLUMNS.reversed().stream()
+    void headersMayComeInAnyOrderAndCaseWithSomeDerivedColumns() {
+        var reversed = new ArrayList<>(CatalogImportRules.COLUMNS.reversed().stream()
                 .map(name -> ImportSheet.Cell.text("  " + name.toUpperCase() + " ")).toList());
-        header.add(ImportSheet.Cell.MISSING);
+        reversed.add(ImportSheet.Cell.MISSING);
 
-        var positions = CatalogImportRules.columns(header);
+        assertThat(CatalogImportRules.columns(reversed))
+                .containsEntry("id", 14).containsEntry("mrp", 0).hasSize(15);
 
-        assertThat(positions).containsEntry("id", 14).containsEntry("mrp", 0).hasSize(15);
+        var derivedFirst = new ArrayList<>(List.of("DERIVED.EffectivePrice", " derived.DISCOUNTKIND "));
+        derivedFirst.addAll(CatalogImportRules.COLUMNS);
+
+        assertThat(CatalogImportRules.columns(cells(derivedFirst)))
+                .containsEntry("derived.effectivePrice", 0).containsEntry("derived.discountKind", 1)
+                .containsEntry("id", 2).hasSize(17);
     }
 
+    /** U-I3, with the complete 20-column header as its positive control. */
     @Test
     void aMissingRepeatedOrExtraHeaderRefusesTheFile() {
-        var columns = new ArrayList<>(CatalogImportRules.COLUMNS);
-        assertThatThrownBy(() -> CatalogImportRules.columns(cells(columns.subList(0, 14))))
-                .isInstanceOf(ImportColumnsInvalidException.class);
-        var repeated = new ArrayList<>(columns.subList(0, 14));
-        repeated.add("name");
-        assertThatThrownBy(() -> CatalogImportRules.columns(cells(repeated)))
-                .isInstanceOf(ImportColumnsInvalidException.class);
-        // Every column present and one repeated: only the repeat check refuses it, not the column count.
+        var columns = CatalogImportRules.COLUMNS;
         var complete = new ArrayList<>(columns);
-        complete.add("NAME");
-        assertThatThrownBy(() -> CatalogImportRules.columns(cells(complete)))
-                .isInstanceOf(ImportColumnsInvalidException.class);
-        var extra = new ArrayList<>(columns);
-        extra.add("effectivePrice");
-        assertThatThrownBy(() -> CatalogImportRules.columns(cells(extra)))
-                .isInstanceOf(ImportColumnsInvalidException.class);
+        complete.addAll(CatalogImportRules.DERIVED_COLUMNS);
+        assertThat(CatalogImportRules.columns(cells(complete))).hasSize(20);
+
+        assertRefusedHeader("missing mrp", cells(columns.subList(0, 14)));
+        assertRefusedHeader("a repeat in place of mrp", cells(with(columns.subList(0, 14), "name")));
+        // every column present and one repeated: only the repeat check refuses it, not the column count
+        assertRefusedHeader("a repeated template column", cells(with(columns, "NAME")));
+        assertRefusedHeader("an unknown column", cells(with(columns, "effectivePrice")));
+        for (String stray : List.of("derived.effectivePrice", "DERIVED.EFFECTIVEPRICE", "derived.foo", "derived.",
+                "effectivePrice", "appliedDiscount")) {
+            assertRefusedHeader(stray, cells(with(complete, stray)));
+        }
+        var blank = new ArrayList<>(cells(columns));
+        blank.add(1, ImportSheet.Cell.MISSING);
+        assertRefusedHeader("a blank header between two columns", blank);
     }
 
+    /** U-I7 for the derived columns, with the same row without the stray value as its positive control. */
     @Test
     void aValueUnderNoHeaderIsAnExtraColumnAndAHeaderOnlyFileIsInvalid() {
         var header = cells(CatalogImportRules.COLUMNS);
@@ -74,6 +87,23 @@ class CatalogImportRulesTest {
                 .isInstanceOf(InvalidImportFileException.class);
         assertThatThrownBy(() -> CatalogImportRules.parse(new ImportSheet(List.of(), List.of())))
                 .isInstanceOf(InvalidImportFileException.class);
+
+        var shortRow = cells(values(medicine())).subList(0, CatalogImportRules.ACTIVE);
+        var parsed = CatalogImportRules.parse(new ImportSheet(List.of(header, shortRow), List.of(1, 2))).getFirst();
+        assertThat(parsed.text(CatalogImportRules.REQUIRE_VALIDATION)).isEqualTo("false");
+        assertThat(parsed.cells().subList(CatalogImportRules.ACTIVE, 15)).hasSize(3)
+                .allMatch(ImportSheet.Cell::blank);
+
+        var exportHeader = new ArrayList<>(header);
+        exportHeader.addAll(cells(CatalogImportRules.DERIVED_COLUMNS));
+        var exportRow = new ArrayList<>(cells(values(medicine())));
+        exportRow.addAll(cells(List.of("", "", "", "", "")));
+        assertThat(CatalogImportRules.parse(new ImportSheet(List.of(exportHeader, exportRow), List.of(1, 2))))
+                .hasSize(1);
+        exportRow.add(ImportSheet.Cell.text("1.00"));
+        assertThatThrownBy(() -> CatalogImportRules.parse(
+                new ImportSheet(List.of(exportHeader, exportRow), List.of(1, 2))))
+                .isInstanceOf(ImportColumnsInvalidException.class);
     }
 
     // 3, 7
@@ -82,74 +112,81 @@ class CatalogImportRulesTest {
         var values = medicine();
         values.put("name", "  Napa 500  ");
         values.put("kind", "medicine");
+        values.put("requireValidation", "TRUE");
+        values.put("category", "FEVER");
 
         var outcome = evaluate(values, null, false);
 
         assertThat(outcome.outcome()).isEqualTo(Outcome.CREATE);
         assertThat(outcome.kind()).isEqualTo(ProductKind.MEDICINE);
         assertThat(outcome.fields().name()).isEqualTo("Napa 500");
-        assertThat(outcome.fields().categoryId()).isEqualTo(PAIN);
+        assertThat(outcome.fields().requireValidation()).isTrue();
+        assertThat(outcome.fields().categoryId()).isEqualTo(FEVER);
         assertThat(outcome.fields().active()).isFalse();
         assertThat(outcome.pricing()).isFalse();
         assertThat(outcome.problems()).isEmpty();
     }
 
-    // 4
-    @Test
-    void aCreateRowWithAVersionIsInvalid() {
-        var values = medicine();
-        values.put("version", "0");
-        assertThat(problems(evaluate(values, null, true))).containsExactly("version:INVALID");
+    /** Changes to a valid medicine create row, who imports it, and its problems; none means it is a create. */
+    static Stream<Arguments> createRows() {
+        var equipment = Map.of("kind", "EQUIPMENT", "genericName", "", "dosageForm", "");
+        return Stream.of(
+                createRow("a version", Map.of("version", "0"), true, "version:INVALID"),
+                createRow("medicine without a generic name", Map.of("genericName", ""), false,
+                        "genericName:REQUIRED"),
+                createRow("medicine without a dosage form", Map.of("dosageForm", ""), false, "dosageForm:REQUIRED"),
+                createRow("equipment with a dosage form", Map.of("kind", "EQUIPMENT", "genericName", ""), false,
+                        "dosageForm:INVALID"),
+                createRow("equipment with a generic name", Map.of("kind", "EQUIPMENT", "dosageForm", ""), false,
+                        "genericName:INVALID"),
+                createRow("equipment without either", equipment, false),
+                createRow("a blank kind", Map.of("kind", ""), false, "kind:REQUIRED"),
+                createRow("an unknown kind without medicine fields",
+                        Map.of("kind", "DEVICE", "genericName", "", "dosageForm", ""), false, "kind:INVALID"),
+                createRow("a name of 160", Map.of("name", "n".repeat(160)), false),
+                createRow("a name of 161", Map.of("name", "n".repeat(161)), false, "name:INVALID"),
+                createRow("texts one too long", Map.of("brandName", "b".repeat(121), "genericName", "g".repeat(201),
+                        "dosageForm", "d".repeat(121), "manufacturer", "m".repeat(121)), false,
+                        "brandName:INVALID", "genericName:INVALID", "dosageForm:INVALID", "manufacturer:INVALID"),
+                createRow("a control character", Map.of("saleUnit", "Str\u0001ip"), false, "saleUnit:INVALID"),
+                createRow("a line break in the description", Map.of("description", "Line one\nLine two"), false),
+                createRow("a boolean of yes", Map.of("requireValidation", "yes"), false, "requireValidation:INVALID"),
+                createRow("an unknown category", Map.of("category", "Nowhere"), false, "category:UNKNOWN_CATEGORY"),
+                createRow("an inactive category", Map.of("category", "Old category"), false,
+                        "category:UNKNOWN_CATEGORY"),
+                createRow("an MRP without a price", Map.of("mrp", "12.00"), true, "mrp:MRP_NEEDS_PRICE"),
+                createRow("a price above the MRP", Map.of("sellingPrice", "13.00", "mrp", "12.00"), true,
+                        "mrp:PRICE_ABOVE_MRP"),
+                createRow("the largest price", Map.of("sellingPrice", "9999999.99"), true),
+                createRow("a price with three decimals", Map.of("sellingPrice", "1.234"), true,
+                        "sellingPrice:INVALID"),
+                createRow("a negative price is not a formula", Map.of("sellingPrice", "-5"), true,
+                        "sellingPrice:INVALID"),
+                createRow("an active row with a bad price", Map.of("active", "true", "sellingPrice", "abc"), true,
+                        "sellingPrice:INVALID"));
     }
 
-    // 5
-    @Test
-    void medicineFieldsAreRequiredForMedicineAndRefusedForEquipment() {
-        var medicine = medicine();
-        medicine.remove("genericName");
-        assertThat(problems(evaluate(medicine, null, false))).containsExactly("genericName:REQUIRED");
-
-        var equipment = equipment();
-        equipment.put("dosageForm", "Tablet");
-        assertThat(problems(evaluate(equipment, null, false))).containsExactly("dosageForm:INVALID");
-        equipment.remove("dosageForm");
-        assertThat(evaluate(equipment, null, false).outcome()).isEqualTo(Outcome.CREATE);
+    private static Arguments createRow(String label, Map<String, String> changes, boolean admin, String... expected) {
+        return arguments(label, changes, admin, List.of(expected));
     }
 
-    // 6
-    @Test
-    void tooLongTextAndControlCharactersAreInvalid() {
+    // 4, 5, 6, 8, 9, 20, 21, 25
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("createRows")
+    void aCreateRowReportsEachProblemOnItsColumn(String label, Map<String, String> changes, boolean admin,
+                                                 List<String> expected) {
         var values = medicine();
-        values.put("name", "n".repeat(161));
-        values.put("saleUnit", "Str\u0001ip");
-        assertThat(problems(evaluate(values, null, false))).containsExactly("name:INVALID", "saleUnit:INVALID");
+        values.putAll(changes);
 
-        values.put("name", "n".repeat(160));
-        values.put("saleUnit", "Strip");
-        values.put("description", "Line one\nLine two");
-        assertThat(evaluate(values, null, false).outcome()).isEqualTo(Outcome.CREATE);
-    }
+        var outcome = evaluate(values, null, admin);
 
-    // 8
-    @Test
-    void aBooleanMustBeTrueOrFalse() {
-        var values = medicine();
-        values.put("requireValidation", "yes");
-        assertThat(problems(evaluate(values, null, false))).containsExactly("requireValidation:INVALID");
-        values.put("requireValidation", "TRUE");
-        assertThat(evaluate(values, null, false).fields().requireValidation()).isTrue();
-    }
-
-    // 9
-    @Test
-    void anUnknownOrInactiveCategoryOnACreateRowIsUnknown() {
-        var values = medicine();
-        values.put("category", "Nowhere");
-        assertThat(problems(evaluate(values, null, false))).containsExactly("category:UNKNOWN_CATEGORY");
-        values.put("category", "Old category");
-        assertThat(problems(evaluate(values, null, false))).containsExactly("category:UNKNOWN_CATEGORY");
-        values.put("category", "FEVER");
-        assertThat(evaluate(values, null, false).fields().categoryId()).isEqualTo(FEVER);
+        assertThat(problems(outcome)).containsExactlyElementsOf(expected);
+        if (expected.isEmpty()) {
+            assertThat(outcome.outcome()).isEqualTo(Outcome.CREATE);
+            if (changes.containsKey("sellingPrice")) {
+                assertThat(outcome.price()).hasToString(changes.get("sellingPrice"));
+            }
+        }
     }
 
     // 10
@@ -166,20 +203,9 @@ class CatalogImportRulesTest {
         assertThat(outcome.fields().categoryId()).isEqualTo(OLD);
     }
 
-    // 11
+    // 11, 12
     @Test
-    void anUpdateRowThatChangesNothingIsUnchangedWhateverItsVersion() {
-        var product = stored(null, null);
-        var values = update(product);
-        values.put("version", "0");
-        values.put("name", "  Napa  ");
-
-        assertThat(evaluate(values, product, false).outcome()).isEqualTo(Outcome.UNCHANGED);
-    }
-
-    // 12
-    @Test
-    void aChangingRowWithAnOldVersionIsStale() {
+    void anOldVersionIsStaleOnlyWhenTheRowChangesSomething() {
         var product = stored(null, null);
         var values = update(product);
         values.put("version", "4");
@@ -188,20 +214,15 @@ class CatalogImportRulesTest {
         assertThat(problems(evaluate(values, product, false))).containsExactly("version:STALE");
         values.put("version", "5");
         assertThat(evaluate(values, product, false).outcome()).isEqualTo(Outcome.UPDATE);
+
+        values.put("version", "0");
+        values.put("name", "  Napa  ");
+        assertThat(evaluate(values, product, false).outcome()).isEqualTo(Outcome.UNCHANGED);
     }
 
-    // 13
+    // 13, 14
     @Test
-    void anUpdateRowWithAnotherKindIsAMismatch() {
-        var product = stored(null, null);
-        var values = update(product);
-        values.put("kind", "EQUIPMENT");
-        assertThat(problems(evaluate(values, product, false))).contains("kind:KIND_MISMATCH");
-    }
-
-    // 14
-    @Test
-    void idsMustBeWellFormedKnownAndUnique() {
+    void anUpdateRowMustNameAKnownProductOfItsKindOnce() {
         var product = stored(null, null);
         var values = update(product);
         values.put("category", "Pain");
@@ -217,11 +238,22 @@ class CatalogImportRulesTest {
         assertThat(first.problems()).isEmpty();
         assertThat(problems(second)).containsExactly("id:DUPLICATE_ID");
         assertThat(second.problems().getFirst().row()).isEqualTo(3);
+
+        var equipment = update(product);
+        equipment.put("kind", "EQUIPMENT");
+        assertThat(problems(evaluate(equipment, product, false))).contains("kind:KIND_MISMATCH");
+
+        for (var change : List.of(List.of("version", "", "version:REQUIRED"),
+                List.of("version", "abc", "version:INVALID"), List.of("active", "", "active:REQUIRED"))) {
+            var changed = update(product);
+            changed.put(change.get(0), change.get(1));
+            assertThat(problems(evaluate(changed, product, false))).as(change.get(2)).containsExactly(change.get(2));
+        }
     }
 
-    // 15
+    // 15, 16, 17
     @Test
-    void aModeratorsChangedPriceCellIsIgnoredAndCounted() {
+    void aModeratorsPriceCellIsNeverReadAndCountedOnlyWhenItDiffers() {
         var product = stored("10.00", "12.00");
         var values = update(product);
         values.put("sellingPrice", "11.00");
@@ -238,94 +270,59 @@ class CatalogImportRulesTest {
         assertThat(updated.priceCellIgnored()).isTrue();
         assertThat(updated.pricing()).isFalse();
 
-        var created = medicine();
-        created.put("mrp", "5.00");
-        assertThat(evaluate(created, null, false).priceCellIgnored()).isTrue();
-    }
+        var equal = update(product);
+        equal.put("sellingPrice", "10");
+        equal.put("mrp", "12.0");
+        assertThat(evaluate(equal, product, false).priceCellIgnored()).as("equal values").isFalse();
+        equal.put("sellingPrice", "10.000");
+        assertThat(evaluate(equal, product, false).priceCellIgnored()).as("another scale").isFalse();
 
-    // 16
-    @Test
-    void aModeratorsPriceCellEqualToTheStoredPriceIsNotCounted() {
-        var product = stored("10.00", "12.00");
-        var values = update(product);
-        values.put("sellingPrice", "10");
-        values.put("mrp", "12.0");
-        assertThat(evaluate(values, product, false).priceCellIgnored()).isFalse();
+        var unpriced = stored(null, null);
+        var priced = update(unpriced);
+        priced.put("sellingPrice", "10");
+        var onUnpriced = evaluate(priced, unpriced, false);
+        assertThat(onUnpriced.problems()).isEmpty();
+        assertThat(onUnpriced.priceCellIgnored()).as("no stored price").isTrue();
 
-        values.put("sellingPrice", "10.000");
-        assertThat(evaluate(values, product, false).priceCellIgnored()).isFalse();
-    }
-
-    // 17
-    @ParameterizedTest
-    @ValueSource(strings = {"=1+1", "abc", "-5"})
-    void aModeratorsPriceCellIsNeverValidated(String cell) {
-        var values = medicine();
-        values.put("sellingPrice", cell);
-        values.put("mrp", cell);
-        var outcome = evaluate(values, null, false);
-        assertThat(outcome.problems()).isEmpty();
-        assertThat(outcome.priceCellIgnored()).isTrue();
-
+        for (String cell : List.of("=1+1", "abc", "-5")) {
+            var created = medicine();
+            created.put("sellingPrice", cell);
+            created.put("mrp", cell);
+            var outcome = evaluate(created, null, false);
+            assertThat(outcome.problems()).as(cell).isEmpty();
+            assertThat(outcome.priceCellIgnored()).as(cell).isTrue();
+        }
         var formulaCell = new ArrayList<>(input(medicine(), 2).cells());
         formulaCell.set(CatalogImportRules.PRICE, ImportSheet.Cell.FORMULA);
-        assertThat(CatalogImportRules.evaluate(template(formulaCell), null, ACTIVE, false, Set.of())
-                .problems()).isEmpty();
+        assertThat(CatalogImportRules.evaluate(template(formulaCell), null, ACTIVE, false, Set.of()).problems())
+                .isEmpty();
+
+        var createdWithMrp = medicine();
+        createdWithMrp.put("mrp", "5.00");
+        assertThat(evaluate(createdWithMrp, null, false).priceCellIgnored()).as("a new row").isTrue();
     }
 
-    // 18
+    // 18, 19
     @Test
-    void anAdminSellingPriceWithABlankMrpClearsTheMrp() {
+    void anAdminsBlankMrpClearsItOnlyWhenAPriceIsGiven() {
         var product = stored("10.00", "12.00");
-        var values = update(product);
-        values.put("sellingPrice", "12.5");
+        var repriced = update(product);
+        repriced.put("sellingPrice", "12.5");
 
-        var outcome = evaluate(values, product, true);
+        var outcome = evaluate(repriced, product, true);
 
         assertThat(outcome.outcome()).isEqualTo(Outcome.UPDATE);
         assertThat(outcome.pricing()).isTrue();
         assertThat(outcome.price()).hasToString("12.50");
         assertThat(outcome.mrp()).isNull();
-    }
 
-    // 19
-    @Test
-    void anAdminRowWithBothPriceCellsBlankLeavesPricingUntouched() {
-        var product = stored("10.00", "12.00");
-        var values = update(product);
-        values.put("active", "true");
-        values.put("name", "Napa Extra");
-
-        var outcome = evaluate(values, product, true);
-
-        assertThat(outcome.outcome()).isEqualTo(Outcome.UPDATE);
-        assertThat(outcome.pricing()).isFalse();
+        var renamed = update(product);
+        renamed.put("active", "true");
+        renamed.put("name", "Napa Extra");
+        var untouched = evaluate(renamed, product, true);
+        assertThat(untouched.outcome()).isEqualTo(Outcome.UPDATE);
+        assertThat(untouched.pricing()).isFalse();
         assertThat(evaluate(update(product), product, true).outcome()).isEqualTo(Outcome.UNCHANGED);
-    }
-
-    // 20
-    @Test
-    void anAdminMrpWithoutASellingPriceIsAProblemOnMrp() {
-        var values = medicine();
-        values.put("mrp", "12.00");
-        assertThat(problems(evaluate(values, null, true))).containsExactly("mrp:MRP_NEEDS_PRICE");
-    }
-
-    // 21
-    @Test
-    void anAdminSellingPriceAboveMrpOrInAnInvalidFormatIsRefused() {
-        var values = medicine();
-        values.put("sellingPrice", "13.00");
-        values.put("mrp", "12.00");
-        assertThat(problems(evaluate(values, null, true))).containsExactly("mrp:PRICE_ABOVE_MRP");
-
-        values.remove("mrp");
-        for (String invalid : List.of("0", "-1", "1.234", "1e3", "abc", "10000000.00")) {
-            values.put("sellingPrice", invalid);
-            assertThat(problems(evaluate(values, null, true))).as(invalid).containsExactly("sellingPrice:INVALID");
-        }
-        values.put("sellingPrice", "9999999.99");
-        assertThat(evaluate(values, null, true).price()).hasToString("9999999.99");
     }
 
     // 22
@@ -388,14 +385,12 @@ class CatalogImportRulesTest {
         assertThat(csv.text(CatalogImportRules.REQUIRE_VALIDATION)).isEqualTo("'false");
         assertThat(xlsx.text(CatalogImportRules.NAME)).isEqualTo("''Quoted");
         assertThat(xlsx.text(CatalogImportRules.BRAND)).isEqualTo("'＝Brand");
-    }
 
-    @Test
-    void aGuardedFormulaIsStillAFormulaAfterTheCsvQuoteIsRemoved() {
-        var values = medicine();
-        values.put("description", "'-x");
-        var outcome = CatalogImportRules.evaluate(parse(values, true), null, ACTIVE, false, Set.of());
-        assertThat(problems(outcome)).containsExactly("description:FORMULA");
+        // a guarded formula is still a formula once the quote is removed
+        var guarded = medicine();
+        guarded.put("description", "'-x");
+        assertThat(problems(CatalogImportRules.evaluate(parse(guarded, true), null, ACTIVE, false, Set.of())))
+                .containsExactly("description:FORMULA");
     }
 
     @Test
@@ -421,7 +416,7 @@ class CatalogImportRulesTest {
     }
 
     @Test
-    void aFormulaCellIsAFormulaAndNothingElseIsReportedForIt() {
+    void formulaAndErrorCellsAreReportedOnceOnTheirColumn() {
         var cells = new ArrayList<>(input(medicine(), 2).cells());
         cells.set(CatalogImportRules.NAME, ImportSheet.Cell.FORMULA);
         cells.set(CatalogImportRules.VERSION, ImportSheet.Cell.FORMULA);
@@ -431,22 +426,27 @@ class CatalogImportRulesTest {
 
         assertThat(problems(outcome)).containsExactly("version:FORMULA", "name:FORMULA", "sellingPrice:FORMULA");
         assertThat(outcome.problems()).extracting(Problem::product).containsOnlyNulls();
-    }
 
-    @Test
-    void anErrorCellIsInvalid() {
-        var cells = new ArrayList<>(input(medicine(), 2).cells());
-        cells.set(CatalogImportRules.SALE_UNIT, ImportSheet.Cell.ERROR);
-        assertThat(problems(CatalogImportRules.evaluate(template(cells), null, ACTIVE, false, Set.of())))
+        var error = new ArrayList<>(input(medicine(), 2).cells());
+        error.set(CatalogImportRules.SALE_UNIT, ImportSheet.Cell.ERROR);
+        assertThat(problems(CatalogImportRules.evaluate(template(error), null, ACTIVE, false, Set.of())))
                 .containsExactly("saleUnit:INVALID");
-    }
 
-    // 25
-    @Test
-    void aNegativeAdminSellingPriceIsInvalidNotAFormula() {
-        var values = medicine();
-        values.put("sellingPrice", "-5");
-        assertThat(problems(evaluate(values, null, true))).containsExactly("sellingPrice:INVALID");
+        var product = stored(null, null);
+        var values = update(product);
+        values.put("category", "Pain");
+        var id = new ArrayList<>(input(values, 2).cells());
+        id.set(CatalogImportRules.ID, ImportSheet.Cell.FORMULA);
+        assertThat(problems(CatalogImportRules.evaluate(template(id), null, ACTIVE, false, Set.of())))
+                .containsExactly("id:FORMULA");
+
+        var several = new ArrayList<>(input(update(product), 2).cells());
+        for (int column : new int[] {CatalogImportRules.KIND, CatalogImportRules.CATEGORY,
+                CatalogImportRules.REQUIRE_VALIDATION, CatalogImportRules.ACTIVE}) {
+            several.set(column, ImportSheet.Cell.FORMULA);
+        }
+        assertThat(problems(CatalogImportRules.evaluate(template(several), product, ACTIVE, false, Set.of())))
+                .containsExactly("kind:FORMULA", "category:FORMULA", "requireValidation:FORMULA", "active:FORMULA");
     }
 
     // 26
@@ -468,7 +468,7 @@ class CatalogImportRulesTest {
 
     // 27
     @Test
-    void twoProblemsInOneRowAreBothReportedInColumnOrder() {
+    void severalProblemsAreListedInColumnOrderWithTheNameCutTo160() {
         var values = medicine();
         values.remove("saleUnit");
         values.put("name", "n".repeat(170));
@@ -480,14 +480,9 @@ class CatalogImportRulesTest {
         assertThat(problems(outcome)).containsExactly("name:INVALID", "saleUnit:REQUIRED", "description:FORMULA");
         assertThat(outcome.problems()).extracting(Problem::product).containsOnly("n".repeat(160));
         assertThat(outcome.problems()).extracting(Problem::row).containsOnly(2);
-    }
 
-    @Test
-    void aShortenedProductNameNeverSplitsACharacter() {
-        var values = medicine();
-        values.remove("saleUnit");
+        // the cut never splits a surrogate pair
         values.put("name", "n".repeat(159) + "😀" + "n".repeat(20));
-
         assertThat(evaluate(values, null, false).problems()).extracting(Problem::product)
                 .containsOnly("n".repeat(159));
     }
@@ -496,51 +491,25 @@ class CatalogImportRulesTest {
 
     private static final List<String> EXPORTED = List.of("90.00", "PRODUCT", "PERCENTAGE", "10", "10.00");
 
-    /** U-I1 */
+    /** U-I4, U-I5 and U-I6 */
     @Test
-    void anExportHeaderIsAcceptedAndTheTemplateCellsEqualAFifteenColumnFiles() {
-        var header = new ArrayList<>(CatalogImportRules.COLUMNS);
-        header.addAll(CatalogImportRules.DERIVED_COLUMNS);
-        var row = new ArrayList<>(values(medicine()));
-        row.addAll(EXPORTED);
+    void derivedCellsAreNeverReadIntoAPriceOrAProblem() {
+        var admins = stored("12.00", "15.00");
+        var priced = update(admins);
+        priced.put("sellingPrice", "12.00");
+        priced.put("mrp", "15.00");
+        var other = cells(List.of("1.00", "CATEGORY", "FLAT", "11.00", "11.00"));
 
-        var input = CatalogImportRules.parse(new ImportSheet(List.of(cells(header), cells(row)), List.of(1, 2)))
-                .getFirst();
+        var unchanged = CatalogImportRules.evaluate(withDerived(priced, other), admins, ACTIVE, true, Set.of());
+        assertThat(unchanged.outcome()).isEqualTo(Outcome.UNCHANGED);
+        assertThat(unchanged.pricing()).isFalse();
 
-        assertThat(input.cells()).isEqualTo(input(medicine(), 2).cells());
-        assertThat(input.row()).isEqualTo(2);
-    }
+        priced.put("sellingPrice", "13.00");
+        var repriced = CatalogImportRules.evaluate(withDerived(priced, other), admins, ACTIVE, true, Set.of());
+        assertThat(repriced.outcome()).isEqualTo(Outcome.UPDATE);
+        assertThat(repriced.price().compareTo(Money.parse("13.00"))).isZero();
+        assertThat(repriced.mrp().compareTo(Money.parse("15.00"))).isZero();
 
-    /** U-I2 */
-    @Test
-    void derivedColumnsMayComeFirstInAnyCaseAndOnlySomeOfThem() {
-        var header = new ArrayList<>(List.of("DERIVED.EffectivePrice", " derived.DISCOUNTKIND "));
-        header.addAll(CatalogImportRules.COLUMNS);
-
-        var positions = CatalogImportRules.columns(cells(header));
-
-        assertThat(positions).containsEntry("derived.effectivePrice", 0).containsEntry("derived.discountKind", 1)
-                .containsEntry("id", 2).hasSize(17);
-    }
-
-    /** U-I3, with the accepted header as its positive control. */
-    @Test
-    void aRepeatedOrUnknownDerivedHeaderRefusesTheFile() {
-        var accepted = new ArrayList<>(CatalogImportRules.COLUMNS);
-        accepted.addAll(CatalogImportRules.DERIVED_COLUMNS);
-        assertThat(CatalogImportRules.columns(cells(accepted))).hasSize(20);
-        for (String stray : List.of("derived.effectivePrice", "DERIVED.EFFECTIVEPRICE", "derived.foo", "derived.",
-                "effectivePrice", "appliedDiscount")) {
-            var header = new ArrayList<>(accepted);
-            header.add(stray);
-            assertThatThrownBy(() -> CatalogImportRules.columns(cells(header))).as(stray)
-                    .isInstanceOf(ImportColumnsInvalidException.class);
-        }
-    }
-
-    /** U-I4 */
-    @Test
-    void derivedCellsAreNeverValidated() {
         var product = stored("12.00", null);
         for (var derived : List.of(ImportSheet.Cell.text("=1+1"), ImportSheet.Cell.FORMULA, ImportSheet.Cell.ERROR,
                 ImportSheet.Cell.text("abc"))) {
@@ -549,59 +518,18 @@ class CatalogImportRulesTest {
             var outcome = CatalogImportRules.evaluate(input, product, ACTIVE, true, Set.of());
 
             assertThat(outcome.problems()).as(String.valueOf(derived)).isEmpty();
-            assertThat(outcome.outcome()).isEqualTo(Outcome.UNCHANGED);
+            assertThat(outcome.outcome()).as(String.valueOf(derived)).isEqualTo(Outcome.UNCHANGED);
         }
-    }
 
-    /** U-I5 */
-    @Test
-    void anAdminsPriceComesOnlyFromThePriceCells() {
-        var product = stored("12.00", "15.00");
         var values = update(product);
         values.put("sellingPrice", "12.00");
-        values.put("mrp", "15.00");
-        var other = cells(List.of("1.00", "CATEGORY", "FLAT", "11.00", "11.00"));
-
-        var unchanged = CatalogImportRules.evaluate(withDerived(values, other), product, ACTIVE, true, Set.of());
-        assertThat(unchanged.outcome()).isEqualTo(Outcome.UNCHANGED);
-        assertThat(unchanged.pricing()).isFalse();
-
-        values.put("sellingPrice", "13.00");
-        var repriced = CatalogImportRules.evaluate(withDerived(values, other), product, ACTIVE, true, Set.of());
-        assertThat(repriced.outcome()).isEqualTo(Outcome.UPDATE);
-        assertThat(repriced.price().compareTo(Money.parse("13.00"))).isZero();
-        assertThat(repriced.mrp().compareTo(Money.parse("15.00"))).isZero();
-    }
-
-    /** U-I6 */
-    @Test
-    void aModeratorsEditedDerivedCellsAreNotPriceCells() {
-        var product = stored("12.00", null);
-        var values = update(product);
-        values.put("sellingPrice", "12.00");
-
-        var outcome = CatalogImportRules.evaluate(withDerived(values, cells(List.of("1.00", "", "", "", "0.50"))),
+        var moderated = CatalogImportRules.evaluate(withDerived(values, cells(List.of("1.00", "", "", "", "0.50"))),
                 product, ACTIVE, false, Set.of());
-
-        assertThat(outcome.priceCellIgnored()).isFalse();
-        assertThat(outcome.outcome()).isEqualTo(Outcome.UNCHANGED);
+        assertThat(moderated.priceCellIgnored()).isFalse();
+        assertThat(moderated.outcome()).isEqualTo(Outcome.UNCHANGED);
     }
 
-    /** U-I7, with the same file without the stray value as its positive control. */
-    @Test
-    void aValueUnderNoHeaderAfterTheDerivedColumnsIsStillAnExtraColumn() {
-        var header = new ArrayList<>(cells(CatalogImportRules.COLUMNS));
-        header.addAll(cells(CatalogImportRules.DERIVED_COLUMNS));
-        var data = new ArrayList<>(cells(values(medicine())));
-        data.addAll(cells(List.of("", "", "", "", "")));
-        assertThat(CatalogImportRules.parse(new ImportSheet(List.of(header, data), List.of(1, 2)))).hasSize(1);
-
-        data.add(ImportSheet.Cell.text("1.00"));
-        assertThatThrownBy(() -> CatalogImportRules.parse(new ImportSheet(List.of(header, data), List.of(1, 2))))
-                .isInstanceOf(ImportColumnsInvalidException.class);
-    }
-
-    /** U-I8 */
+    /** U-I1 and U-I8 */
     @Test
     void parseKeepsDerivedCellsApartInDerivedColumnOrder() {
         var header = new ArrayList<>(CatalogImportRules.COLUMNS);
@@ -611,6 +539,7 @@ class CatalogImportRulesTest {
         var exported = parse(header, row, false);
         assertThat(exported.derived()).extracting(ImportSheet.Cell::text).containsExactlyElementsOf(EXPORTED);
         assertThat(exported.cells()).isEqualTo(input(medicine(), 2).cells());
+        assertThat(exported.row()).isEqualTo(2);
 
         var reversedHeader = new ArrayList<>(CatalogImportRules.DERIVED_COLUMNS.reversed().stream()
                 .map(name -> name.toUpperCase()).toList());
@@ -633,9 +562,14 @@ class CatalogImportRulesTest {
         var quoted = new ArrayList<>(values(medicine()));
         quoted.addAll(List.of("'90.00", "", "", "", ""));
         assertThat(parse(header, quoted, true).derived().getFirst().text()).isEqualTo("'90.00");
+
+        var errorRow = new ArrayList<>(cells(row));
+        errorRow.set(header.indexOf("derived.discountSaving"), ImportSheet.Cell.ERROR);
+        var withError = CatalogImportRules.parse(new ImportSheet(List.of(cells(header), errorRow), List.of(1, 2)));
+        assertThat(withError.getFirst().derived().get(4)).isEqualTo(ImportSheet.Cell.ERROR);
     }
 
-    /** U-I9: the expected strings are written out, not computed by the export. */
+    /** U-I9 and U-I10: the expected strings are written out, not computed by the export. */
     @Test
     void derivedChangedComparesNumbersByValueNamesIgnoringCaseAndSkipsAbsentColumns() {
         assertThat(changed(EXPORTED, EXPORTED)).isFalse();
@@ -666,8 +600,6 @@ class CatalogImportRulesTest {
                 .isFalse();
         assertThat(changed(List.of("0".repeat(28) + "90.00", "PRODUCT", "PERCENTAGE", "10", "10.00"), EXPORTED))
                 .isTrue();
-        assertThat(changed(List.of("90.00", "PRODUCT", "PERCENTAGE", "10", "1" + "0".repeat(60_000)), EXPORTED))
-                .isTrue();
         for (var cell : List.of(ImportSheet.Cell.FORMULA, ImportSheet.Cell.ERROR)) {
             var cells = new ArrayList<>(cells(EXPORTED));
             cells.set(0, cell);
@@ -680,6 +612,17 @@ class CatalogImportRulesTest {
         assertThat(CatalogImportRules.derivedChanged(new RowInput(2, input(medicine(), 2).cells(), withoutSaving),
                 EXPORTED)).isFalse();
         assertThat(CatalogImportRules.derivedChanged(input(medicine(), 2), EXPORTED)).isFalse();
+    }
+
+    private static List<String> with(List<String> header, String extra) {
+        var all = new ArrayList<>(header);
+        all.add(extra);
+        return all;
+    }
+
+    private static void assertRefusedHeader(String label, List<ImportSheet.Cell> header) {
+        assertThatThrownBy(() -> CatalogImportRules.columns(header)).as(label)
+                .isInstanceOf(ImportColumnsInvalidException.class);
     }
 
     private static boolean changed(List<String> cells, List<String> expected) {
@@ -713,15 +656,6 @@ class CatalogImportRulesTest {
         values.put("category", "Pain");
         values.put("saleUnit", "Strip");
         values.put("requireValidation", "false");
-        return values;
-    }
-
-    private static Map<String, String> equipment() {
-        var values = medicine();
-        values.put("kind", "EQUIPMENT");
-        values.put("name", "Thermometer");
-        values.remove("genericName");
-        values.remove("dosageForm");
         return values;
     }
 

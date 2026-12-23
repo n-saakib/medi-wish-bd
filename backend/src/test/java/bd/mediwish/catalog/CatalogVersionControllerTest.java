@@ -27,9 +27,10 @@ class CatalogVersionControllerTest {
     private final MockMvc mvc = WebTestFixtures.catalogMvc(new CatalogVersionController(catalogVersion));
 
     @Test
-    void returnsExactlyTheGenerationTheDecimalVersionStringAndTheBusinessDate() throws Exception {
-        when(catalogVersion.current()).thenReturn(new CatalogVersion.Current(GENERATION, Long.MAX_VALUE,
-                LocalDate.of(2026, 12, 4)));
+    void returnsExactlyTheCurrentVersionOnEveryRequestAndIgnoresParameters() throws Exception {
+        when(catalogVersion.current()).thenReturn(
+                new CatalogVersion.Current(GENERATION, Long.MAX_VALUE, LocalDate.of(2026, 12, 4)),
+                new CatalogVersion.Current(GENERATION, 1, LocalDate.of(2026, 12, 5)));
 
         var response = mvc.perform(get("/api/catalog/version").header("Authorization", "Bearer irrelevant"))
                 .andExpect(status().isOk())
@@ -44,15 +45,6 @@ class CatalogVersionControllerTest {
                 "businessDate":"2026-12-04"}
                 """));
         assertThat(response.getContentType()).startsWith("application/json");
-    }
-
-    @Test
-    void readsTheVersionOnEveryRequestAndIgnoresParameters() throws Exception {
-        when(catalogVersion.current()).thenReturn(
-                new CatalogVersion.Current(GENERATION, 0, LocalDate.of(2026, 12, 4)),
-                new CatalogVersion.Current(GENERATION, 1, LocalDate.of(2026, 12, 5)));
-
-        mvc.perform(get("/api/catalog/version")).andExpect(jsonPath("$.version").value("0"));
         mvc.perform(get("/api/catalog/version?cv=hostile%00&version=9"))
                 .andExpect(jsonPath("$.version").value("1")).andExpect(jsonPath("$.businessDate").value("2026-12-05"));
         verify(catalogVersion, times(2)).current();

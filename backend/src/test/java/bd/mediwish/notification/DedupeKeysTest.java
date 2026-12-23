@@ -2,7 +2,6 @@ package bd.mediwish.notification;
 
 import org.junit.jupiter.api.Test;
 
-import java.security.SecureRandom;
 import java.util.HashSet;
 import java.util.Random;
 
@@ -14,21 +13,16 @@ class DedupeKeysTest {
     @Test
     void keysUseTheCrockfordAlphabetAndTheCheckShape() {
         assertThat(DedupeKeys.ALPHABET).hasSize(32).doesNotContain("I", "L", "O", "U");
-        var random = new SecureRandom();
+        var random = new Random(26);
         var keys = new HashSet<String>();
+        var seen = new HashSet<Character>();
         for (int i = 0; i < 1000; i++) {
             String key = DedupeKeys.next(random);
             assertThat(key).matches("^[0-9A-HJKMNP-TV-Z]{20}$").matches("^[A-Za-z0-9]{1,20}$");
             keys.add(key);
+            for (char symbol : key.toCharArray()) seen.add(symbol);
         }
         assertThat(keys).hasSize(1000);
-    }
-
-    @Test
-    void everySymbolCanAppear() {
-        var seen = new HashSet<Character>();
-        var random = new Random(26);
-        for (int i = 0; i < 200; i++) for (char c : DedupeKeys.next(random).toCharArray()) seen.add(c);
-        assertThat(seen).hasSize(32);
+        assertThat(seen).as("every symbol can appear").hasSize(32);
     }
 }
