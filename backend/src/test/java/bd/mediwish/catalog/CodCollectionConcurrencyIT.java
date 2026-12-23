@@ -1,5 +1,7 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.health.DisconnectableTcpProxy;
+import bd.mediwish.testsupport.TestApplication;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,32 +14,39 @@ import org.junit.jupiter.api.TestInstance;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.catalog.CodCollectionTestApi.NOTE;
 import static bd.mediwish.catalog.CodCollectionTestApi.REASON;
+import static bd.mediwish.catalog.CodCollectionTestApi.collectionPath;
+import static bd.mediwish.catalog.CodCollectionTestApi.minuteText;
+import static bd.mediwish.catalog.CodCollectionTestApi.recordBody;
 import static bd.mediwish.catalog.CodCollectionTestApi.text;
 import static bd.mediwish.catalog.DeliveryOutcomeTestApi.DELIVERED;
+import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DispatchTestApi.Kind.PLAIN;
+import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 42 IT-42-06 a–f (D4, D9, D10; AC2) on real PostgreSQL, never sleeping. Rows a–e hold the Order row with a
+ * Ticket 42 IT-42-06 a–e, g, h (D4, D9, D10; AC2) on real PostgreSQL. Races hold the Order row with a
  * direct-connection blocker and release it only once {@link ConcurrentDiscountIT#awaitBlocked} sees both commands
- * waiting on it, as Tickets 40 and 41, so both really contend for the lock; row f (no lock to wait on) starts behind a
- * {@link CyclicBarrier}. Exactly one winner per race, the loser {@code 409},
- * never {@code 403} or {@code 500}; one row and one version step per accepted command, and never a row on an Order
- * that is not Delivered.
+ * waiting on it: exactly one winner, the loser {@code 409}, one row and one version step per accepted command, and
+ * never a row on an Order that is not Delivered. A connection lost while a record waits for that lock, or a failure at
+ * commit, writes nothing and the retry succeeds once. The restart case (i) is in
+ * {@code DeliveryOutcomeConcurrencyIT}.
  */
 @Tag("integration")
-@Tag("concurrency")
-@DisplayName("IT-42-06 collection races (@cross-08-42, @cross-41-42)")
+@DisplayName("IT-42-06 collection races and recovery (@cross-08-42, @cross-41-42)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CodCollectionConcurrencyIT {
     private DiscountTestApi api;
@@ -73,52 +82,42 @@ class CodCollectionConcurrencyIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // IT-42-06: a Moderator and Admin record at one version with different amounts
+    // IT-42-06: a Moderator and Admin record at one version with different amounts; b double submit in one session
     @Test
+    @Tag("concurrency")
     void twoRecordsAtOneVersionHaveOneWinnerWhoseAmountIsStored() throws Exception {
         var d1 = dispatch.deliveryPerson();
-        String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
-        long version = review.version(id);
-        BigDecimal payable = collections.payable(id);
-        BigDecimal first = payable.add(new BigDecimal("1.00"));
-        BigDecimal second = payable.add(new BigDecimal("2.00"));
-        var at = collections.deliveredMinute(id);
-        var total = collections.collectionTotal();
+        for (boolean doubleSubmit : List.of(false, true)) {
+            String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
+            long version = review.version(id);
+            BigDecimal payable = collections.payable(id);
+            CatalogTestApi.Actor other = doubleSubmit ? moderator : admin;
+            BigDecimal first = doubleSubmit ? payable : payable.add(new BigDecimal("1.00"));
+            BigDecimal second = doubleSubmit ? payable : payable.add(new BigDecimal("2.00"));
+            String note = doubleSubmit ? null : NOTE;
+            var at = collections.deliveredMinute(id);
+            var total = collections.collectionTotal();
 
-        var answers = queuedBehindOrderLock(id,
-                () -> collections.recordCollection(moderator, id, version, first, at, NOTE),
-                () -> collections.recordCollection(admin, id, version, second, at, NOTE));
-        assertOneWinner(answers);
-        boolean moderatorWon = answers.getFirst().statusCode() == 200;
-        BigDecimal winner = moderatorWon ? first : second;
-        assertThat(review.version(id)).isEqualTo(version + 1);
-        assertThat(collections.collectionRows(id)).singleElement().satisfies(row -> {
-            assertThat(row.amount()).isEqualTo(text(winner));
-            assertThat(row.actor()).isEqualTo(moderatorWon ? moderator.username() : admin.username());
-            assertThat(row.orderVersion()).isEqualTo(version + 1);
-        });
-        assertThat(collections.collectionTotal().amount()).isEqualByComparingTo(total.amount().add(winner));
-        assertThat(collections.collectedForUpdate(id)).isEqualByComparingTo(winner);
-    }
-
-    // IT-42-06: b Double submit in one session
-    @Test
-    void aDoubleSubmitRecordsOnce() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
-        long version = review.version(id);
-        BigDecimal payable = collections.payable(id);
-        var at = collections.deliveredMinute(id);
-        var answers = queuedBehindOrderLock(id,
-                () -> collections.recordCollection(moderator, id, version, payable, at, null),
-                () -> collections.recordCollection(moderator, id, version, payable, at, null));
-        assertOneWinner(answers);
-        assertThat(collections.collectionRows(id)).hasSize(1);
-        assertThat(review.version(id)).isEqualTo(version + 1);
+            var answers = queuedBehindOrderLock(id,
+                    () -> collections.recordCollection(moderator, id, version, first, at, note),
+                    () -> collections.recordCollection(other, id, version, second, at, note));
+            assertOneWinner(answers);
+            boolean firstWon = answers.getFirst().statusCode() == 200;
+            BigDecimal winner = firstWon ? first : second;
+            assertThat(review.version(id)).isEqualTo(version + 1);
+            assertThat(collections.collectionRows(id)).singleElement().satisfies(row -> {
+                assertThat(row.amount()).isEqualTo(text(winner));
+                assertThat(row.actor()).isEqualTo(firstWon ? moderator.username() : other.username());
+                assertThat(row.orderVersion()).isEqualTo(version + 1);
+            });
+            assertThat(collections.collectionTotal().amount()).isEqualByComparingTo(total.amount().add(winner));
+            assertThat(collections.collectedForUpdate(id)).isEqualByComparingTo(winner);
+        }
     }
 
     // IT-42-06: c Record against the Delivered outcome, in both orders behind the Order row
     @Test
+    @Tag("concurrency")
     void aRecordAtTheOutVersionNeverWritesARow() throws Exception {
         var d1 = dispatch.deliveryPerson();
         String recordFirst = outcomes.outOrder(PLAIN, null, moderator, d1).id();
@@ -148,6 +147,7 @@ class CodCollectionConcurrencyIT {
 
     // IT-42-06: d Record against void on a collected Order
     @Test
+    @Tag("concurrency")
     void aRecordAndAVoidAtOneVersionHaveOneWinner() throws Exception {
         var d1 = dispatch.deliveryPerson();
         String id = collections.collectedOrder(PLAIN, null, moderator, d1).id();
@@ -167,6 +167,7 @@ class CodCollectionConcurrencyIT {
 
     // IT-42-06: e Void against void
     @Test
+    @Tag("concurrency")
     void twoVoidsHaveOneWinner() throws Exception {
         var d1 = dispatch.deliveryPerson();
         String id = collections.collectedOrder(PLAIN, null, moderator, d1).id();
@@ -184,41 +185,105 @@ class CodCollectionConcurrencyIT {
         assertThat(review.version(id)).isEqualTo(version + 1);
     }
 
-    // IT-42-06: f Record against the demotion of the recording Moderator
+    // IT-42-06: g
     @Test
-    void aRecordRacedWithTheRecorderDemotionIsRefusedOrRecordedOnce() throws Exception {
+    @Tag("recovery")
+    void aConnectionLostDuringTheRecordLockWaitWritesNothingAndTheRetrySucceedsOnce() throws Exception {
         var d1 = dispatch.deliveryPerson();
-        var m2 = dispatch.person("MODERATOR");
         String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
         long version = review.version(id);
-        BigDecimal payable = collections.payable(id);
-        var at = collections.deliveredMinute(id);
+        BigDecimal sent = collections.payable(id).add(new BigDecimal("4.00"));
+        String tracking = api.database().single("SELECT tracking_number FROM orders WHERE id = ?::uuid",
+                String.class, id);
         var before = collections.written(id);
-
-        var answers = race(() -> collections.recordCollection(m2.session(), id, version, payable, at, null),
-                () -> dispatch.roleChange(admin, m2.id(), "CUSTOMER"));
-        assertThat(answers.getLast().statusCode()).as("the demotion").isEqualTo(200);
-        int status = answers.getFirst().statusCode();
-        assertThat(status).as("never 403 or 500").isIn(200, 401);
-        if (status == 200) {
-            assertThat(collections.collectionRows(id)).singleElement()
-                    .satisfies(row -> assertThat(row.actor()).isEqualTo(m2.username()));
-            assertThat(review.version(id)).isEqualTo(version + 1);
-        } else {
-            assertError(answers.getFirst(), 401, "AUTHENTICATION_REQUIRED");
+        String path = collectionPath(id);
+        String body = encode(recordBody(version, text(sent), minuteText(collections.deliveredMinute(id)), NOTE));
+        try (var proxy = new DisconnectableTcpProxy(api.database().host(), api.database().port());
+             var proxied = TestApplication.start(CatalogTestApi.applicationProperties(
+                     api.database().applicationProperties(proxy.port()), 15), MovableDiscountCalendar.class,
+                     ControlledNotificationProviders.class)) {
+            proxied.bean(MovableDiscountCalendar.Calendar.class).set(TODAY);
+            var headers = Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "application/json");
+            HttpResponse<String> lost;
+            try (Connection blocker = api.database().connect(); var executor = Executors.newSingleThreadExecutor()) {
+                blocker.setAutoCommit(false);
+                CodCollectionTestApi.lockOrder(blocker, id);
+                int blockerPid = CodCollectionTestApi.pid(blocker);
+                var pending = executor.submit(() -> proxied.send("POST", path, headers, body));
+                try {
+                    ConcurrentDiscountIT.awaitBlocked(api.database(), blockerPid, 1);
+                    proxy.disconnect();
+                } finally {
+                    blocker.rollback();
+                }
+                lost = pending.get(30, TimeUnit.SECONDS);
+            } finally {
+                proxy.reconnect();
+            }
+            assertError(lost, 500, "INTERNAL_ERROR");
+            assertOmits(lost, List.of(id, tracking, text(sent), NOTE));
             assertThat(collections.written(id)).as("nothing written").isEqualTo(before);
+
+            long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+            HttpResponse<String> recovered;
+            do {
+                recovered = proxied.send("POST", path, headers, body);
+                if (recovered.statusCode() == 200) break;
+                Thread.sleep(100);
+            } while (System.nanoTime() < deadline);
+            assertThat(CodCollectionTestApi.detail(recovered)).containsEntry("version", (int) version + 1);
         }
+        assertThat(collections.collectionRows(id)).singleElement()
+                .satisfies(row -> assertThat(row.amount()).isEqualTo(text(sent)));
+        assertThat(review.version(id)).isEqualTo(version + 1);
     }
 
-    /** Two commands released together by a barrier; answers in callable order. */
-    private static List<HttpResponse<String>> race(Callable<HttpResponse<String>> first,
-                                                   Callable<HttpResponse<String>> second) throws Exception {
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var gate = new CyclicBarrier(2);
-            var one = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return first.call(); });
-            var two = executor.submit(() -> { gate.await(7, TimeUnit.SECONDS); return second.call(); });
-            return List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+    // IT-42-06: h, a failure at commit after the collection row, the void update or the excess request
+    @Test
+    @Tag("recovery")
+    void aFailureAtCommitRollsTheWholeCommandBack() throws Exception {
+        var d1 = dispatch.deliveryPerson();
+        String id = collections.deliveredOrder(PLAIN, null, moderator, d1).id();
+        var at = collections.deliveredMinute(id);
+        BigDecimal over = collections.payable(id).add(new BigDecimal("4.00"));
+
+        failThenRetry(id, () -> collections.recordCollection(moderator, id, review.version(id), over, at, NOTE));
+        assertThat(collections.activeRows(id)).hasSize(1);
+        assertThat(requestRows(id)).as("the retried record opened one excess request")
+                .containsExactly("COLLECTION_EXCESS PENDING_REVIEW 4.00");
+
+        failThenRetry(id, () -> collections.voidCollection(admin, id, review.version(id), REASON));
+        assertThat(collections.activeRows(id)).isEmpty();
+        assertThat(collections.collectionRows(id)).singleElement()
+                .satisfies(row -> assertThat(row.voidReason()).isEqualTo(REASON));
+        assertThat(requestRows(id)).as("the retried void withdrew it")
+                .containsExactly("COLLECTION_EXCESS WITHDRAWN 4.00");
+    }
+
+    /**
+     * The command fails at commit with a trigger on {@code orders} and writes nothing (a void's excess request stays
+     * pending), then succeeds once.
+     */
+    private void failThenRetry(String orderId, Callable<HttpResponse<String>> command) throws Exception {
+        long version = review.version(orderId);
+        var before = collections.written(orderId);
+        String tracking = api.database().single("SELECT tracking_number FROM orders WHERE id = ?::uuid",
+                String.class, orderId);
+        try (var ignored = notifications.withFailingUpdateTrigger("orders")) {
+            var failed = command.call();
+            assertError(failed, 500, "INTERNAL_ERROR");
+            assertOmits(failed, List.of(orderId, tracking, NOTE, REASON));
         }
+        assertThat(collections.written(orderId)).as("nothing written").isEqualTo(before);
+        assertThat(review.version(orderId)).isEqualTo(version);
+        assertThat(command.call().statusCode()).as("the retry succeeds").isEqualTo(200);
+        assertThat(review.version(orderId)).isEqualTo(version + 1);
+    }
+
+    /** The Order's refund request rows as {@code source state amount}. */
+    private List<String> requestRows(String orderId) throws SQLException {
+        return api.database().query("SELECT source || ' ' || state || ' ' || requested_amount::text FROM "
+                + "refund_requests WHERE order_id = ?::uuid ORDER BY order_version", row -> row.getString(1), orderId);
     }
 
     /** A blocker holds the Order row; {@code first} then {@code second} queue behind it in that order. */

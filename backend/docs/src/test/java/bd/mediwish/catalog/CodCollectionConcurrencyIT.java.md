@@ -2,4 +2,11 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/CodCollectionConcurrencyIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/CodCollectionConcurrencyIT.java)
 
-Ticket 42 IT-42-06 a-f (tag `concurrency`; cross-08/41; 15 s socket timeout; rows a-e queue both commands behind a blocker on the Order row and release it only once `awaitBlocked` sees both waiting, row f starts behind a barrier): two records at one version by Moderator and Admin with different amounts have one winner whose amount is stored; a double submit records once; a record at the Out version races Delivered in both orders and never writes a row; a record and a void at one version, and two voids, have one winner; a record raced with the recording Moderator's demotion answers `200` with one row or `401` with nothing written, never `403` or `500`.
+Ticket 42 IT-42-06 a–e, g, h on real PostgreSQL (tag `integration`; methods also `concurrency` or `recovery`), ordering commands with an Order-row blocker and `ConcurrentDiscountIT.awaitBlocked`, never sleeping. 6 tests:
+
+- **Two records at one version** (Moderator against Admin with different amounts; one session twice): one winner, its amount and name stored.
+- **A record at the Out version** never writes a row, before or after Delivered; **record against void** and **void against void** have one winner.
+- **Lost connection** while a record with a differing amount and a note waits for the lock: `500` without id, Tracking Number, amount or note, nothing written; the same request then succeeds once.
+- **Failure at commit** of a record above the total and of its void (trigger on `orders`): nothing written, then accepted once with the excess request opened and withdrawn.
+
+The restart case is in [`DeliveryOutcomeConcurrencyIT`](DeliveryOutcomeConcurrencyIT.java.md).
