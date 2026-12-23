@@ -133,15 +133,16 @@ final class CiWorkflowPolicy {
                         && !text(map(workflow.get("env")).get("PG_IMAGE")).equals(first)) problems.add("postgres image differs");
             }
             case JOBS -> {
-                if (!jobs.keySet().containsAll(List.of("backend", "frontend", "api-smoke", "browser", "migration-upgrade"))) {
-                    problems.add("required jobs");
-                }
+                var required = List.of("backend", "frontend", "api-smoke", "browser", "migration-upgrade");
+                if (!jobs.keySet().containsAll(required)) problems.add("required jobs");
                 if (!"github.event_name == 'pull_request'".equals(condition(map(jobs.get("migration-upgrade")).get("if")))) {
                     problems.add("migration condition");
                 }
-                for (String name : List.of("api-smoke", "browser")) {
+                // Waiting for a job that a push skips would skip this one too, and the run would stay green.
+                for (String name : required) {
                     Object needs = map(jobs.get(name)).get("needs");
-                    if (!"backend".equals(needs) && !list(needs).contains("backend")) problems.add(name + " job dependency");
+                    var expected = name.equals("api-smoke") || name.equals("browser") ? List.of("backend") : List.of();
+                    if (!expected.equals(needs instanceof String job ? List.of(job) : list(needs))) problems.add(name + " job dependency");
                 }
             }
             case COMMANDS -> commands(input, steps, problems);
@@ -267,10 +268,10 @@ final class CiWorkflowPolicy {
     /** Failures cannot be ignored, and no command, script, env key or selection setting can quietly run less. */
     private static void commands(Inputs input, List<Map<?, ?>> steps, List<String> problems) {
         var jobs = map(input.workflow().get("jobs"));
-        envAllowList(input.workflow(), WORKFLOW_ENV_ALLOW_LIST, problems);
-        for (var job : jobs.values()) {
-            if (map(job).containsKey("continue-on-error")) problems.add("continue-on-error");
-            envAllowList(map(job), JOB_ENV_ALLOW_LIST, problems);
+        envAllowList("workflow", input.workflow(), WORKFLOW_ENV_ALLOW_LIST, problems);
+        for (var job : jobs.entrySet()) {
+            if (map(job.getValue()).containsKey("continue-on-error")) problems.add("continue-on-error");
+            envAllowList(text(job.getKey()), map(job.getValue()), JOB_ENV_ALLOW_LIST, problems);
         }
         for (var expected : BUILD_STEPS.entrySet()) {
             var built = new ArrayList<String>();
@@ -298,12 +299,13 @@ final class CiWorkflowPolicy {
             if (run.matches("(?s).*mvnw[^\\n]*\\s(?:-o|--offline)(?:\\s|$).*")) problems.add("offline Maven");
             if (Pattern.compile("\\bnpm\\s+(?:install|i)(?:\\s|$)").matcher(run).find()) problems.add("npm install; use npm ci");
             if (step.containsKey("continue-on-error")) problems.add("continue-on-error");
-            if (!STEP_ENV_ALLOW_LIST.containsAll(map(step.get("env")).keySet())) problems.add("step env outside allow-list");
+            envAllowList("step", step, STEP_ENV_ALLOW_LIST, problems);
             if (run.contains("||") && !run.trim().equals(SKIP_GUARD)) problems.add("ignored failure ||");
             if (step.containsKey("shell") && !"bash".equals(step.get("shell"))) problems.add("custom step shell");
-            if (run.contains("GITHUB_ENV") && Pattern.compile("\\becho\\s+[\"']?([A-Za-z_]\\w*)=").matcher(run).results()
-                    .anyMatch(match -> !match.group(1).matches(GITHUB_ENV_ALLOW_LIST))) {
-                problems.add("unlisted name written to GITHUB_ENV");
+            if (run.contains("GITHUB_ENV")) {
+                var unlisted = Pattern.compile("\\becho\\s+[\"']?([A-Za-z_]\\w*)=").matcher(run).results()
+                        .map(match -> match.group(1)).filter(name -> !name.matches(GITHUB_ENV_ALLOW_LIST)).toList();
+                if (!unlisted.isEmpty()) problems.add("unlisted name written to GITHUB_ENV: " + unlisted);
             }
             if (run.contains("tee ") && !"bash".equals(step.get("shell")) && !run.contains("pipefail")) {
                 problems.add("ignored failure pipefail");
@@ -311,8 +313,9 @@ final class CiWorkflowPolicy {
         }
     }
 
-    private static void envAllowList(Map<?, ?> owner, Set<String> allowed, List<String> problems) {
-        if (!allowed.containsAll(map(owner.get("env")).keySet())) problems.add("env outside allow-list");
+    private static void envAllowList(String owner, Map<?, ?> scope, Set<String> allowed, List<String> problems) {
+        var extra = map(scope.get("env")).keySet().stream().filter(key -> !allowed.contains(key)).toList();
+        if (!extra.isEmpty()) problems.add(owner + " env outside allow-list: " + extra);
     }
 
     /** Exact versions everywhere, the npm assertion, and the pom parts the integration and compatibility runs need. */

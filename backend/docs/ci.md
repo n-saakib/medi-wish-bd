@@ -63,6 +63,7 @@ Production releases/deployment, providers/hosting and the manual production migr
 `CiWorkflowPolicyTest`, part of the `backend` job, applies every [policy rule](src/test/java/bd/mediwish/build/CiWorkflowPolicy.java.md) to the committed files. Besides the boundaries above it pins:
 
 - one workflow file, `ci.yml`, with exactly the three triggers and no filters; no job permissions, job `container` or local action other than `test-db`;
+- the five jobs, with `needs` of `backend` on `api-smoke` and `browser` only;
 - the Maven and `verify` commands of `backend` and `frontend` in order, with the jar uploaded after the package build; the `package.json` scripts CI runs; the two `.npmrc` lines; vitest and Playwright test selection, retries and browser recording;
 - no `continue-on-error`, `||` outside the skipped-test guard or custom shell; `env` keys and names written to `GITHUB_ENV` with `echo` from allow-lists; no `${{` in a run script and no `secrets` expression;
 - exact Java, Node, npm and dependency versions; the failsafe plugin and the compatibility libraries in `pom.xml`; the failure uploads; the three migration start lines, the harness line and the skipped-test guard line.

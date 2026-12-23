@@ -45,12 +45,13 @@ class CiWorkflowPolicyTest {
             Pattern.compile("(?m)^[^/*\\n]*@(?:org\\.junit\\.jupiter\\.api\\.)?Disabled\\b");
     /**
      * Skip, only, todo or fixme whose first argument is a string, a template, true or absent; skipIf(true), runIf(false);
-     * the x-prefixed forms; a true skip-like option; an expected failure; a retry count above zero. Conditional skips pass.
+     * the x-prefixed forms; a true skip-like option; an expected failure, {@code fails} only in an object that follows a
+     * string (elsewhere it is table data); a retry count above zero. Conditional skips pass.
      */
     private static final Pattern SWITCHED_OFF_TS_TEST = Pattern.compile(
             "\\.(?:skip|only|todo|fixme)(?:\\.(?:each|for)\\b|(?:\\.\\w+)*\\s*\\(\\s*(?:['\"`]|true\\b|\\)))"
                     + "|\\.skipIf\\s*\\(\\s*true\\b|\\.runIf\\s*\\(\\s*false\\b|\\bx(?:it|test|describe)\\s*\\("
-                    + "|\\b(?:skip|only|todo|fixme)\\s*:\\s*true\\b|\\.fails\\s*[.(]"
+                    + "|\\b(?:skip|only|todo|fixme)\\s*:\\s*true\\b|\\.fails\\s*[.(]|['\"`]\\s*,\\s*\\{[^{}]*\\bfails\\s*:\\s*true\\b"
                     + "|\\btest(?:\\.describe)?\\.fail(?:\\.only)?\\s*\\(\\s*(?:['\"`]|true\\b|\\))"
                     + "|\\bretr(?:y|ies)\\s*:\\s*[1-9]");
     /** Holds test source in template literals: there, a match right after the word {@code test} is that text. */
@@ -91,13 +92,12 @@ class CiWorkflowPolicyTest {
             arguments("job declares its own permissions", PERMISSIONS, WORKFLOW,
                     "  frontend:\n", "  frontend:\n    permissions: read-all\n", "job permissions"),
             arguments("unpinned action", ACTION_PINS, WORKFLOW,
-                    "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020", "actions/setup-node@v7", "action pin SHA"),
+                    "actions/setup-node@", "actions/setup-node@v7 # ", "action pin SHA"),
             arguments("moving runner image", RUNNERS, WORKFLOW, "ubuntu-24.04", "ubuntu-latest", "runner ubuntu"),
-            arguments("image without a digest", IMAGES, WORKFLOW,
-                    "@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722", "", "postgres image digest"),
+            arguments("image without a digest", IMAGES, WORKFLOW, "@sha256:", " # sha256:", "postgres image digest"),
             arguments("service images differ between jobs", IMAGES, WORKFLOW,
-                    "    timeout-minutes: 360\n    services:\n      postgres:\n        image: postgres:18.6@sha256:5a5a",
-                    "    timeout-minutes: 360\n    services:\n      postgres:\n        image: postgres:18.6@sha256:6b6b",
+                    "  frontend:\n",
+                    "  frontend:\n    services: {postgres: {image: 'postgres:18.0@sha256:" + "0".repeat(64) + "'}}\n",
                     "postgres services differ"),
             arguments("required job missing", JOBS, WORKFLOW, "  frontend:\n", "  renamed:\n", "required jobs"),
             arguments("migration check never on pull requests", JOBS, WORKFLOW,
@@ -117,12 +117,12 @@ class CiWorkflowPolicyTest {
             arguments("step environment outside the allow-list", COMMANDS, WORKFLOW,
                     "      - name: Unit and integration tests\n",
                     "      - name: Unit and integration tests\n        env: {MEDI_WISH_TEST_PORT_SHIFT: '1'}\n",
-                    "step env outside allow-list"),
+                    "step env outside allow-list: [MEDI_WISH_TEST_PORT_SHIFT]"),
             arguments("private browser files uploaded", PATHS, WORKFLOW,
                     "path: frontend/playwright-output*.log", "path: frontend/test-results", "cache/artifact target path"),
             arguments("diagnostics uploaded on success", PATHS, WORKFLOW,
-                    "      - if: failure()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
-                    "      - if: always()\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+                    "      - if: failure()\n        uses: actions/upload-artifact@",
+                    "      - if: always()\n        uses: actions/upload-artifact@",
                     "artifact must be failure only"),
             arguments("artifact kept too long", RETENTION, WORKFLOW, "retention-days: 7", "retention-days: 30", "retention-days"),
             arguments("checkout keeps its credentials", CHECKOUT, WORKFLOW,
@@ -130,19 +130,19 @@ class CiWorkflowPolicyTest {
             arguments("literal password", CREDENTIALS, WORKFLOW,
                     "POSTGRES_PASSWORD: ci-local-only", "POSTGRES_PASSWORD: synthetic-disallowed-password", "literal password credential"),
             arguments("snapshot behind a property", VERSIONS, POM,
-                    "<jobrunr.version>8.8.2<", "<jobrunr.version>8.8.2-SNAPSHOT<", "pom dependency version range or SNAPSHOT"),
+                    "</jobrunr.version>", "-SNAPSHOT</jobrunr.version>", "pom dependency version range or SNAPSHOT"),
             arguments("exact client pin on the live archive", VERSIONS, ACTION,
                     "apt-archive.postgresql.org/pub/repos/apt noble-pgdg-archive",
                     "apt.postgresql.org/pub/repos/apt noble-pgdg",
                     "exact PostgreSQL client versions require the historical PGDG archive"),
             arguments("inexact Java version", VERSIONS, WORKFLOW,
-                    "JAVA_VERSION: '25.0.4+7.0.LTS'", "JAVA_VERSION: '25'", "JAVA_VERSION is not an exact Java 25 release"),
+                    "JAVA_VERSION: '25.", "JAVA_VERSION: '25' # ", "JAVA_VERSION is not an exact Java 25 release"),
             arguments("setup ignores the pinned version", VERSIONS, WORKFLOW,
                     "node-version: '${{ env.NODE_VERSION }}'", "node-version: '24'", "setup-node does not use NODE_VERSION"),
             arguments("Maven wrapper without a checksum", WRAPPER, WRAPPER_PROPERTIES,
                     "distributionSha256Sum=", "checksum=", "wrapper SHA256 checksum"),
             arguments("Node differs from Docker", NODE, WORKFLOW,
-                    "NODE_VERSION: '24.21.0'", "NODE_VERSION: '24.15.0'", "node frontend.Dockerfile"),
+                    "NODE_VERSION: '24.", "NODE_VERSION: '24.0.", "node frontend.Dockerfile"),
             arguments("unmasked secret", MASKING, ACTION, "        echo \"::add-mask::$password\"\n", "", "secret mask missing"),
             arguments("mask after export", MASKING, WORKFLOW,
                     "          echo \"::add-mask::$jwt\"\n          echo \"APP_AUTH_JWT_SECRET=$jwt\" >> \"$GITHUB_ENV\"\n",
@@ -155,8 +155,8 @@ class CiWorkflowPolicyTest {
                     "mask before secret use"),
             arguments("job without a time limit", TIMEOUTS, WORKFLOW, "    timeout-minutes: 360\n", "", "timeout-minutes"),
             arguments("repository secret reference", SECRET_REFERENCES, WORKFLOW,
-                    "  NODE_VERSION: '24.21.0'\n",
-                    "  NODE_VERSION: '24.21.0'\n  CI_PROOF: ${{ format('{0}', secrets.CI_PROOF) }}\n",
+                    "env:\n  JAVA_VERSION:",
+                    "env:\n  CI_PROOF: ${{ format('{0}', secrets.CI_PROOF) }}\n  JAVA_VERSION:",
                     "secret reference"),
             arguments("expression inside a run script", EVENT_INJECTION, WORKFLOW,
                     "run: npm run verify",
@@ -211,9 +211,9 @@ class CiWorkflowPolicyTest {
             arguments("failures retried away", BROWSER_COMMAND, BROWSER_CONFIG,
                     "forbidOnly: true,", "forbidOnly: true, retries: 2,", "browser config retries"),
             arguments("test setting in the workflow environment", COMMANDS, WORKFLOW,
-                    "  NODE_VERSION: '24.21.0'\n",
-                    "  NODE_VERSION: '24.21.0'\n  MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S\n",
-                    "env outside allow-list"),
+                    "env:\n  JAVA_VERSION:",
+                    "env:\n  MEDI_WISH_TEST_CLOSURE_SWEEP: PT1S\n  JAVA_VERSION:",
+                    "workflow env outside allow-list: [MEDI_WISH_TEST_CLOSURE_SWEEP]"),
             arguments("frontend verify script gutted", COMMANDS, PACKAGE_JSON,
                     "\"verify\": \"npm run lint && npm run typecheck && npm run test:unit && npm run build\"",
                     "\"verify\": \"npm run build\"",
@@ -229,19 +229,21 @@ class CiWorkflowPolicyTest {
             arguments("test setting written for later steps", COMMANDS, WORKFLOW,
                     "run: npm run verify",
                     "run: npm run verify && echo MEDI_WISH_TEST_CLOSURE_SWEEP=PT1S >> $GITHUB_ENV",
-                    "unlisted name written to GITHUB_ENV"),
+                    "unlisted name written to GITHUB_ENV: [MEDI_WISH_TEST_CLOSURE_SWEEP]"),
             arguments("vitest set to pass with no tests", COMMANDS, VITEST_CONFIG,
                     "fileParallelism: false", "fileParallelism: false, passWithNoTests: true", "vitest config selects or retries tests"),
             arguments("browser specs ignored", BROWSER_COMMAND, BROWSER_CONFIG,
                     "forbidOnly: true,", "forbidOnly: true, testIgnore: '**/cart*',", "browser config selects tests"),
             arguments("dependency version range", VERSIONS, PACKAGE_JSON,
-                    "\"next\": \"16.3.6\"", "\"next\": \"^16.3.6\"", "package.json dependency range"),
+                    "\"next\": \"", "\"next\": \"^", "package.json dependency range"),
             arguments("failure reports not uploaded", PATHS, WORKFLOW,
                     "            backend/target/failsafe-reports/\n", "", "backend failure upload missing"),
             arguments("custom shell ignores the script", COMMANDS, WORKFLOW,
                     "      - name: Compatibility profile\n",
                     "      - name: Compatibility profile\n        shell: 'true {0}'\n",
-                    "custom step shell"));
+                    "custom step shell"),
+            arguments("job waits for the pull-request job", JOBS, WORKFLOW,
+                    "  frontend:\n", "  frontend:\n    needs: [migration-upgrade]\n", "frontend job dependency"));
     }
 
     @Test
