@@ -44,4 +44,4 @@ On 2026-10-11, before implementation, native test-compile failed with 19 missing
 
 The controlled writer test checks complete old state while blocked, then complete new state after commit; it does not claim arbitrary read materialization spanning commit. The snapshot proof covers Ticket 16's immutable value contract. Real accepted Order/reduction snapshots remain Tickets 25/39. No coupon, Order or provider workflow is fabricated here.
 
-Ticket 67 moved tests named above: `DiscountCalendarTest` into `DiscountRulesTest`; `EffectivePriceTest` was removed (it only repeated the record declaration).
+Ticket 67 moved tests named above: `DiscountCalendarTest` into `DiscountRulesTest`; `EffectivePriceTest` was removed (it only repeated the record declaration); `DiscountTestApiTest` was removed, as a helper mistake fails the integration tests that use it.

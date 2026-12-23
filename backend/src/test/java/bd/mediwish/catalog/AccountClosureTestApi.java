@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * reaches the production code only over HTTP and SQL (the only new production type the Ticket 46 tests name is
  * {@code OpenOrderWork}, in {@code AccountClosureIT}; {@code AccountClosureConcurrencyIT} also calls the public
  * {@code ProfileService} and {@code AddressBookService}). Sign-in, refresh, recovery, profile and address calls are raw
- * HTTP because {@code AuthApi} is package-private to {@code bd.mediwish.auth}. Pure parts are asserted by
- * {@code AccountClosureTestApiTest}; everything that needs the database is asserted by the ITs that use it.
+ * HTTP because {@code AuthApi} is package-private to {@code bd.mediwish.auth}. The evidence and time guards
+ * are asserted by {@code IntegrationHelperGuardTest}; everything that needs the database by the ITs that use it.
  *
  * <p>Ticket 47 adds the completion readers and fixtures of the e2e plan section 5, all keyed by the User id because a
  * completed account no longer has a readable username: {@link #closedState}, {@link #removedData} with
@@ -51,7 +51,6 @@ final class AccountClosureTestApi {
     /** The pseudonymised username of a completed Customer: {@code closed:} and the User id without dashes. */
     static final Pattern CLOSED_USERNAME = Pattern.compile("closed:[0-9a-f]{32}");
     static final List<String> VIEW_KEYS = List.of("state", "requestedAt", "openItems");
-    static final int MAX_PASSWORD = 128;
     static final String ORIGIN = "http://127.0.0.1:3000";
     private static final Pattern REFRESH_COOKIE = Pattern.compile("MW_REFRESH=([A-Za-z0-9_-]+);");
     private static final String JSON_TYPE = "application/json";
