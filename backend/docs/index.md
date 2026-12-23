@@ -808,7 +808,7 @@ Backend tests for Ticket 54, written test-first on 2026-12-09 (E2E plan in the T
 | Area | Mirror |
 | --- | --- |
 | Shared IT helper | [`EnvironmentTestApi.java.md`](src/test/java/bd/mediwish/catalog/EnvironmentTestApi.java.md) |
-| IT-54-01 to IT-54-05, CT-54-02, R-54-02, R-54-03, S-54-01 | [`EnvironmentIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/EnvironmentIsolationIT.java.md) |
+| IT-54-01 to IT-54-04, CT-54-02, R-54-02, R-54-03, S-54-01 | [`EnvironmentIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/EnvironmentIsolationIT.java.md) |
 | CT-54-01, CT-54-03, CT-54-04, R-54-01, R-54-05, S-54-02 | [`ConfigurationIT.java.md`](src/test/java/bd/mediwish/health/ConfigurationIT.java.md) |
 | M-54-01 migration | [`ApplicationUpgradeMigrationIT.java.md`](src/test/java/bd/mediwish/catalog/ApplicationUpgradeMigrationIT.java.md) |
 | R-54-01 packaged defaults | [`PackagedDefaultsTest.java.md`](src/test/java/bd/mediwish/environment/PackagedDefaultsTest.java.md) |

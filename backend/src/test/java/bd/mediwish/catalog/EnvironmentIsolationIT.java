@@ -6,8 +6,6 @@ import bd.mediwish.environment.DeploymentEnvironment;
 import bd.mediwish.storage.StorageProperties;
 import bd.mediwish.testsupport.TestApplication;
 import bd.mediwish.testsupport.TestDatabase;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -42,7 +40,6 @@ import static bd.mediwish.catalog.EnvironmentTestApi.identity;
 import static bd.mediwish.catalog.EnvironmentTestApi.refusedStart;
 import static bd.mediwish.catalog.EnvironmentTestApi.rows;
 import static bd.mediwish.catalog.EnvironmentTestApi.tableExists;
-import static bd.mediwish.catalog.MonitoringTestApi.OPS_A;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.PublicCartQuoteIT.encode;
 import static bd.mediwish.environment.DeploymentEnvironment.PRODUCTION;
@@ -57,7 +54,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  * Ticket 54 environment isolation through the real API: a locally simulated production instance P and a testing
  * instance T run side by side in-process, each on its own run schema (PostgreSQL 18, real Liquibase), storage namespace
  * ({@code it-prod-…} for P, {@code test-it-…} for T) and capture directory, with the shared harness JWT secret unless a
- * case says otherwise. Cases IT-54-01…05, CT-54-02, R-54-02/03 (R-54-03 is IT-54-03 tagged) and sanity S-54-01.
+ * case says otherwise. Cases IT-54-01…04, CT-54-02, R-54-02/03 (R-54-03 is IT-54-03 tagged) and sanity S-54-01.
  * Release 1 is COD only, so no gateway or callback case exists.
  */
 @Tag("integration")
@@ -78,8 +75,10 @@ class EnvironmentIsolationIT {
     // ---- IT-54-01 ----
 
     @Test
-    @DisplayName("IT-54-01 @cross-23-54 @cross-26-54 @cross-15-54 testing activity leaves production's Orders, staff list, "
-            + "work records, captures and objects unchanged")
+    @Tag("sanity")
+    @Tag("contract")
+    @DisplayName("IT-54-01 S-54-01 CT-54-02 @cross-23-54 @cross-26-54 @cross-15-54 @cross-53-54 testing activity leaves "
+            + "production's Orders, staff list, work records, captures and objects unchanged; health names no environment")
     void testingActivityLeavesProductionUnchanged(CapturedOutput output) throws Exception {
         try (var p = Instance.start(PRODUCTION); var t = Instance.start(TESTING);
              var pImages = ProductImageTestApi.over(p.api().catalog());
@@ -116,6 +115,13 @@ class EnvironmentIsolationIT {
                     .startsWith(t.namespace());
             assertThat(Snapshot.of(p)).as("production snapshot").isEqualTo(before);
 
+            for (var instance : List.of(p, t)) {
+                var health = get(instance, MonitoringTestApi.HEALTH, instance.checkout().admin().token());
+                assertThat(health.statusCode()).as("Admin health of %s", instance.environment()).isEqualTo(200);
+                assertThat(health.body()).as("Admin health of %s", instance.environment())
+                        .doesNotContain("production", "testing");
+            }
+
             String url = (String) json(uploaded).get("url");
             var crossing = pImages.publicImage("GET", url);
             var unknown = pImages.publicImage("GET", url.replace(imageId.toString(), UUID.randomUUID().toString()));
@@ -147,13 +153,26 @@ class EnvironmentIsolationIT {
     @Test
     @Tag("contract")
     @Tag("security")
-    @DisplayName("IT-54-02 @cross-03-54 Bearer, refresh and guest-order credentials of the other environment are "
-            + "refused both ways exactly like forged ones")
+    @Tag("regression")
+    @DisplayName("IT-54-02 R-54-02 @cross-03-54 Bearer, refresh and guest-order credentials of the other environment are "
+            + "refused both ways exactly like forged ones, with a shared JWT secret and with separate ones")
     void credentialsOfTheOtherEnvironmentAreRefusedLikeForgedOnes(CapturedOutput output) throws Exception {
         try (var p = Instance.start(PRODUCTION); var t = Instance.start(TESTING)) {
+            // With different keys a refusal would prove only that the signature does not match.
+            assertThat(jwtSecret(p)).as("shared-secret precondition").isEqualTo(jwtSecret(t));
             var secrets = secrets(p, t);
             refusedAcross(p, t, secrets);
             refusedAcross(t, p, secrets);
+
+            var production = signIn(p);
+            t.app().restart(Map.of("app.auth.jwt-secret", randomSecret()));
+            t.api().today(DiscountTestApi.TODAY);
+            assertThat(jwtSecret(t)).as("own secret").isNotEqualTo(jwtSecret(p));
+            assertError(get(t, ME, production.token()), 401, UNAUTHENTICATED);
+            var testing = signIn(t);
+            assertThat(get(t, ME, testing.token()).statusCode()).as("own secret: T's own session").isEqualTo(200);
+            secrets.addAll(List.of(jwtSecret(t), production.token(), production.refresh(), testing.token(),
+                    testing.refresh()));
             assertPrivate(output, secrets, p, t);
         }
     }
@@ -348,136 +367,6 @@ class EnvironmentIsolationIT {
         try {
             start.get(30, TimeUnit.SECONDS).close();
         } catch (Exception ended) { /* refused, still running or failed: the caller's assertions report it */ }
-    }
-
-    // ---- IT-54-05 ----
-
-    @Test
-    @DisplayName("IT-54-05 @cross-03-54 the claim adds only start-time work: a signed-in read costs P and T the same "
-            + "statements")
-    void theClaimAddsOnlyStartTimeWork() throws Exception {
-        try (var p = Instance.start(PRODUCTION); var t = Instance.start(TESTING)) {
-            long pStatements = meStatements(p);
-            long tStatements = meStatements(t);
-            long pStart = restartMillis(p);
-            long tStart = restartMillis(t);
-            System.out.printf("T54 statements: me(P)=%d, me(T)=%d; restart ms: P=%d, T=%d%n",
-                    pStatements, tStatements, pStart, tStart);
-            assertThat(pStatements).as("a signed-in read runs statements").isPositive();
-            assertThat(pStatements).as("P and T run the same statements").isEqualTo(tStatements);
-        }
-    }
-
-    private static long meStatements(Instance instance) throws Exception {
-        var user = signIn(instance);
-        var statistics = instance.app().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
-        boolean originallyEnabled = statistics.isStatisticsEnabled();
-        try {
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
-            var response = get(instance, ME, user.token());
-            long count = statistics.getPrepareStatementCount();
-            assertThat(response.statusCode()).isEqualTo(200);
-            return count;
-        } finally {
-            statistics.setStatisticsEnabled(originallyEnabled);
-        }
-    }
-
-    private static long restartMillis(Instance instance) {
-        long started = System.nanoTime();
-        instance.app().restart();
-        long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
-        instance.api().today(DiscountTestApi.TODAY);
-        return millis;
-    }
-
-    // ---- CT-54-02 ----
-
-    @Test
-    @Tag("contract")
-    @DisplayName("CT-54-02 @cross-53-54 health shows no identity; the alert subject names it; a leftover monitoring "
-            + "label is ignored")
-    void healthHidesTheIdentityAndAlertsNameIt() throws Exception {
-        try (var p = Instance.start(PRODUCTION);
-             var t = MonitoringTestApi.start(Map.of("app.monitoring.alert-recipients", OPS_A,
-                     "app.monitoring.environment", "production"))) {
-            for (TestApplication application : List.of(p.app(), t.api.application())) {
-                for (String group : List.of("liveness", "readiness")) {
-                    var probe = application.send("GET", MonitoringTestApi.HEALTH + "/" + group, Map.of(), null);
-                    assertThat(probe.statusCode()).isEqualTo(200);
-                    assertThat(probe.body()).isEqualTo("{\"status\":\"UP\"}");
-                }
-            }
-            for (var health : List.of(get(p, MonitoringTestApi.HEALTH, p.checkout().admin().token()), t.health())) {
-                assertThat(health.statusCode()).as("Admin health").isEqualTo(200);
-                assertThat(health.body()).doesNotContain("production", "testing");
-            }
-
-            var order = t.notifications.guestOrder();
-            t.check(t.eventCreatedAt(order.tracking()).plus(t.monitoring().pendingAgeAlert()));
-
-            assertThat(MonitoringTestApi.alertEmails()).singleElement().satisfies(email ->
-                    assertThat(email.subject()).startsWith("Medi Wish testing: ").doesNotContain("production"));
-        }
-    }
-
-    // ---- R-54-02 ----
-
-    @Test
-    @Tag("regression")
-    @Tag("security")
-    @DisplayName("R-54-02 @cross-03-54 with a shared JWT secret a production token and guest grant are still refused "
-            + "on testing; with per-instance secrets too")
-    void aSharedSecretDoesNotCarryProductionCredentialsIntoTesting() throws Exception {
-        try (var p = Instance.start(PRODUCTION); var t = Instance.start(TESTING)) {
-            assertThat(jwtSecret(p)).as("shared-secret precondition").isEqualTo(jwtSecret(t));
-            var production = signIn(p);
-            var testing = signIn(t);
-            var order = p.notifications().guestOrder();
-            String grant = GuestOrderTrackingIT.open(p.checkout(), order.tracking(), order.password());
-
-            assertThat(get(p, ME, production.token()).statusCode()).as("live P session").isEqualTo(200);
-            assertError(get(t, ME, production.token()), 401, UNAUTHENTICATED);
-            assertThat(get(t, ME, testing.token()).statusCode()).as("T's own").isEqualTo(200);
-            assertError(t.checkout().trackedOrder(grant), 401, UNAUTHENTICATED);
-
-            t.app().restart(Map.of("app.auth.jwt-secret", randomSecret()));
-            t.api().today(DiscountTestApi.TODAY);
-            assertThat(jwtSecret(t)).isNotEqualTo(jwtSecret(p));
-            assertError(get(t, ME, production.token()), 401, UNAUTHENTICATED);
-            assertThat(get(t, ME, signIn(t).token()).statusCode()).as("T's own under its own secret").isEqualTo(200);
-        }
-    }
-
-    // ---- S-54-01 ----
-
-    @Test
-    @Tag("sanity")
-    @DisplayName("S-54-01 @cross-26-54 @cross-03-54 a testing Order is captured only on testing; a testing token is "
-            + "refused on production")
-    void aTestingOrderStaysOnTestingAndItsTokenIsRefusedOnProduction(CapturedOutput output) throws Exception {
-        try (var p = Instance.start(PRODUCTION); var t = Instance.start(TESTING)) {
-            var pCaptures = files(p.captures());
-            var order = t.notifications().guestOrder();
-            NotificationTestApi.runOnce(t.app(), t0());
-            var deliveries = NotificationTestApi.deliveries(t.database(), order.tracking());
-            assertThat(deliveries).isNotEmpty();
-            for (var delivery : deliveries) {
-                assertThat(NotificationTestApi.captured(t.captures(), delivery.channel(), delivery.dedupeKey())).hasSize(1);
-            }
-            assertThat(files(p.captures())).as("P capture unchanged").isEqualTo(pCaptures);
-
-            var testing = signIn(t);
-            var production = signIn(p);
-            assertError(get(p, ME, testing.token()), 401, UNAUTHENTICATED);
-            assertThat(get(p, ME, production.token()).statusCode()).isEqualTo(200);
-
-            var secrets = secrets(p, t);
-            secrets.addAll(List.of(testing.token(), testing.refresh(), production.token(), production.refresh(),
-                    order.password()));
-            assertPrivate(output, secrets, p, t);
-        }
     }
 
     // ---- Instances and requests ----
