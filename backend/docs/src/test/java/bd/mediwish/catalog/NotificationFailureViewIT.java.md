@@ -2,20 +2,14 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/NotificationFailureViewIT.java)
 
-Ticket 52 IT-52-01 (tags `integration`, `contract`; AC1, AC3; C1 to C8, C16): one projection per stored delivery state on `GET /api/staff/orders/{orderId}/customer-messages`, and membership of `?messages=FAILED`. Moderator and Admin bodies are byte-identical; reads change no table. 15 tests:
+Ticket 52 IT-52-01, IT-52-02, IT-52-03 and the list count of IT-52-07 (tags `integration`, `contract`; the paging test also `performance`, the secrets test `security`), with output capture: what staff read on `GET /api/staff/orders/{orderId}/customer-messages` and `?messages=FAILED`, and that a failed customer message changes nothing else. 7 tests:
 
-- **States (a to i).** Sent reads `SENT`, no reason, not listed; a queued event is one `PENDING` item with no channel at the event time; a held send and a retrying delivery read `PENDING` (no next-attempt time) and are not listed; retries used up, refused, an email removed after fan-out (no call) and a seeded local failure read `FAILED` with `RETRIES_USED`, `REFUSED`, `NO_CONTACT`, `NOT_SENT` and are listed; unknown results and an interrupted send read `UNCERTAIN` with no reason and are listed.
-- **Order and edges (j to l).** Items sort by time, event time, SMS first, all with occurrence 1; an unlabelled event type (the type check widened beyond the seven types and restored) passes through as a queued item, never a `500`; an Order without events reads an empty list.
-- **Repeated events (p, amended 2026-12-10 after Ticket 41).** Order R (a failed attempt and a retry): a queued `ORDER_OUT_FOR_DELIVERY` occurrence 2 reads as one channel-less item before the pass; after it nine items carry occurrences, the refused #2 is listed; a further failed attempt adds `ORDER_DELIVERY_FAILED` #2 without renumbering; equal `updatedAt` sorts by event time; an email removed and restored between attempts leaves `EMAIL` occurrences 1 and 3 beside `SMS` 1, 2, 3 (events are counted, not deliveries).
-- **Ticket 41 types (q).** `ORDER_DELIVERED`, `ORDER_RETURNED` and a retried `ORDER_DELIVERY_FAILED` read `FAILED`/`UNCERTAIN` with their reasons and list the Order; a guest Order has SMS only.
-- **Paging (m).** A nested class on its own application and schema (the list is global, so absolute counts are asserted only there): 20 per page by `placed_at` desc then id desc.
+- **Paging** (runs first, on the fresh schema, because it asserts absolute counts): 20 per page by `placed_at` desc then id desc, with one tie; both roles equal; the list costs the same number of statements for 1 item, page 0 and the last page, and not more past the end; an invalid parameter is `400` without echoing it.
+- **State table**, each row its own Order: sent (SMS and email), retrying (no next-attempt time), refused, interrupted, not yet processed, no event (exactly `{"items":[],"totalItems":0}`) and an unsupported event type (the type check widened and restored). Each has its staff status, reason and list membership; Admin and Moderator bodies are byte-identical and reads change no table. Unknown, malformed and upper-case Order ids answer as the Order detail `404`. That every stored state and outcome maps to one status and reason is in [`CustomerMessageViewsTest`](../notification/CustomerMessageViewsTest.java.md).
+- Items sort by time, event time, SMS first; events pass through.
+- Repeated events are numbered per type and channel; the Delivered, Returned and guest Orders of Ticket 41 pass through.
+- **One journey** on a placed Order: retries used up show `RETRIES_USED` with Order, History, money and version unchanged; staff confirm it; a later pass sends nothing; a follow-up keeps the Order and delivery rows.
+- **A failed message leaves the Order as it was**, before and after the follow-up: a rejected Order with its review, a dispatched Order (`UNCERTAIN`) with its revision, time, assignment and delivery item, and a guest Order whose guest view carries no failure words.
+- **Secrets**: bodies (the failed list too), and captured logs, carry no message text, subject, contact, dedupe key, password or note; `?include=payload` reads the same body.
 
-Ticket 38: the `ck_outbox_events_type` list that row k restores includes `ORDER_CANCELLED` (changeset 038), so later tests on the shared schema keep the production rule.
-
-Ticket 39 (tests first): the event type list in the check-constraint probe gains `ORDER_REVISED`.
-
-Ticket 35 (W21): the restored `ck_outbox_events_type` lists the latest eleven event types, built from [`NotificationEventTypes`](../notification/NotificationEventTypes.java.md).
-
-Ticket 36 W20: the comment on the latest `ck_outbox_events_type` list names changeset 036; the list still comes from every `NotificationEventType`, so it holds `REFUND_COMPLETED`. The `hasSize(11)` there counts one Order's message statuses, not event types, and is unchanged.
-
-Merge of Ticket 39 into Ticket 36 (2026-12-14): the latest-list comment names 035, 039 and 036; the list still comes from every `NotificationEventType` (thirteen).
+Who may call these routes, and their other methods and path shapes, are in [`RouteAccessIT`](RouteAccessIT.java.md); that a role change takes effect at once is in [`StaffRoleIT`](../auth/StaffRoleIT.java.md). The follow-up command and the restart case are in [`NotificationFailureFollowUpIT`](NotificationFailureFollowUpIT.java.md).
