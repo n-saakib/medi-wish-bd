@@ -25,7 +25,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.catalog.CheckoutApi.TRACKING;
-import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.items;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
@@ -42,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * email (C4); refused confirms write nothing (C5, C7); snapshots, review and payment stay as placed (C8, C9; Ticket
  * 42 widens payment, which stays not collected);
  * malformed input is bounded (C14); a closing owner's Order is still confirmed (4.5). Two concurrent confirms make one
- * transition and one email, also across a restart (C6, C12). The staff projection carries no customer profile and is
+ * transition and one email (C6, C12). The staff projection carries no customer profile and is
  * the same for Admin and Moderator (IT-34-04, C3); reads and confirms leave no Order data in the log (4.6). Who reaches
  * the routes, and that no other staff Order route exists, is in {@link RouteAccessIT}.
  */
@@ -240,9 +239,9 @@ class StaffOrderIT {
         assertThat(detail(checkout.staffDetail(moderator, id))).containsEntry("status", "PLACED");
     }
 
-    // IT-34-02: C6, C12, and the restart case
+    // IT-34-02: C6, C12; the restart case is in DispatchConcurrencyIT
     @Test
-    void twoConcurrentConfirmsMakeOneTransitionAndOneEmailAlsoAcrossARestart() throws Exception {
+    void twoConcurrentConfirmsMakeOneTransitionAndOneEmail() throws Exception {
         var customer = notifications.customer(true);
         String tracking = notifications.accountOrder(customer.actor()).tracking();
         String id = orderId(tracking);
@@ -268,19 +267,6 @@ class StaffOrderIT {
 
         notifications.runOnce(t0());
         assertConfirmationEmail(tracking, customer.email());
-
-        var later = notifications.customer(true);
-        String laterTracking = notifications.accountOrder(later.actor()).tracking();
-        notifications.runOnce(t0());                       // the placement messages go before the restart
-        ControlledNotificationProviders.reset();
-        assertThat(checkout.staffConfirm(moderator, orderId(laterTracking), Map.of("version", 0)).statusCode())
-                .isEqualTo(200);
-        api.restart(TODAY);
-        assertThat(NotificationTestApi.deliveries(api.database(), laterTracking, "ORDER_CONFIRMED"))
-                .as("still pending fan-out after the restart").isEmpty();
-        notifications.runOnce(t0());
-        assertConfirmationEmail(laterTracking, later.email());
-        assertThat(ControlledNotificationProviders.calls()).hasSize(1);
     }
 
     // IT-34-03: C7
