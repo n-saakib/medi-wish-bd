@@ -244,15 +244,15 @@ Not browser cases (the plan's 8.1 and 8.2 own them; the browser run would only r
 | Behavior | Owner |
 | --- | --- |
 | 8 parallel identical requests → one `201`, seven `200`, one Order, verifier matches the one disclosed password | IT-2 `ConcurrentCheckoutIT` |
-| Lost response and application restart → replay `200`, no password, no new rows | IT-3 `CheckoutRecoveryIT` |
-| Changed input under the same id → `409 PLACEMENT_CONFLICT`; another binding with G1's id → its own `201` Order and password; another Customer with K's id → own scope, never K's Tracking Number | IT-4 `CheckoutConflictIT`, U-B5 |
-| Price, Discount start/end, inactive, unknown, unpriced, tampered `expectedTotal` (−0.01), account lines ≠ cart → `CHECKOUT_CHANGED`; refused id then succeeds; Order rows unchanged after reprice, rename and deactivation of its Product | IT-5 `CheckoutFreshnessIT`, U-B8 |
-| Closing via API, replay of an earlier Order while closing | IT-6 `CheckoutClosureIT` |
-| Saved-address snapshot; later address edit/delete leaves the Order; foreign `savedAddressId` → `404`; post-order save refused (full, limit); the page's account `404` state (book reloaded, default preselected, `errors.checkDetails`, id kept) | IT-7 `CheckoutAddressIT`, U-F9 |
-| No binding cookie or no CSRF → `403`; every signed-in role allowed on the account route; revoked Bearer → `401`; malformed, oversized, unknown keys (`price`, `deliveryFee`, `zone`, `userId`), quantity and line bounds, other methods; log scan with `OutputCaptureExtension` | IT-8 `CheckoutSecurityIT`, U-B2–U-B4, U-B22 |
+| Lost response and application restart → replay `200`, no password, no new rows | IT-3 `CheckoutIT` |
+| Changed input under the same id → `409 PLACEMENT_CONFLICT`; another binding with G1's id → its own `201` Order and password; another Customer with K's id → own scope, never K's Tracking Number | IT-4 `CheckoutIT`, U-B5 |
+| Price, Discount start/end, inactive, unknown, unpriced, tampered `expectedTotal` (−0.01), account lines ≠ cart → `CHECKOUT_CHANGED`; refused id then succeeds; Order rows unchanged after reprice, rename and deactivation of its Product | IT-5 `CheckoutIT` (rows after reprice, rename and deactivation: `OrderHistoryIT`), U-B8 |
+| Closing via API, replay of an earlier Order while closing | IT-6 `CheckoutIT` |
+| Saved-address snapshot; later address edit/delete leaves the Order; foreign `savedAddressId` → `404`; post-order save refused (full, limit); the page's account `404` state (book reloaded, default preselected, `errors.checkDetails`, id kept) | IT-7 `OrderHistoryIT` (snapshot), `CheckoutIT` (foreign id), `AddressBookIT` (full, limit), U-F9 |
+| No binding cookie or no CSRF → `403`; every signed-in role allowed on the account route; revoked Bearer → `401`; malformed, oversized, unknown keys (`price`, `deliveryFee`, `zone`, `userId`), quantity and line bounds, other methods; log scan with `OutputCaptureExtension` | IT-8 `CheckoutSecurityIT`, `RouteAccessIT`, U-B2–U-B4, U-B22 |
 | Changeset on an empty schema and as an upgrade; every CHECK and unique index | IT-9 `OrderMigrationIT`; no FK to `saved_addresses` stays proven by the whole-schema E2E-12-83 |
-| R1: replay after 400 days still `200`, same Tracking Number, no `guestPassword`, one Order; deliberate new account purchase → second Order | R-1 `CheckoutRegressionIT` |
-| Statement counts for 1 and 50 lines | P-1 `CheckoutPerformanceIT` |
+| R1: replay after 400 days still `200`, same Tracking Number, no `guestPassword`, one Order; deliberate new account purchase → second Order | R-1 `CheckoutIT` |
+| Statement counts for 1 and 50 lines | P-1 `StaffOrderPerformanceIT` |
 
 ## Specs
 

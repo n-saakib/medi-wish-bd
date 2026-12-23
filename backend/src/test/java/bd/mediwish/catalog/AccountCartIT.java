@@ -2,32 +2,41 @@ package bd.mediwish.catalog;
 
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.function.Executable;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static bd.mediwish.catalog.AccountCartApi.CART;
 import static bd.mediwish.catalog.AccountCartApi.cart;
 import static bd.mediwish.catalog.AccountCartApi.lineIds;
 import static bd.mediwish.catalog.AccountCartApi.lines;
+import static bd.mediwish.catalog.AccountCartRegressionIT.quantities;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.id;
 import static bd.mediwish.catalog.DiscountTestApi.object;
-import static bd.mediwish.catalog.PublicCartQuoteIT.FRONTEND_ORIGIN;
+import static bd.mediwish.catalog.DiscountTestApi.successful;
+import static bd.mediwish.catalog.PublicCartQuoteIT.FRONTEND_READ_LIMIT;
 import static bd.mediwish.catalog.PublicCartQuoteIT.MAX_LINES;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.catalog.PublicCatalogIT.category;
 import static bd.mediwish.catalog.PublicCatalogIT.draft;
+import static bd.mediwish.catalog.PublicCatalogIT.image;
 import static bd.mediwish.catalog.PublicCatalogIT.listed;
 import static bd.mediwish.catalog.PublicCatalogIT.token;
 import static bd.mediwish.catalog.SearchCatalogFixture.word;
@@ -35,24 +44,26 @@ import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
- * Ticket 24 T5 IT-1 to IT-11 and the T7 sanity method: the signed-in account cart over real HTTP and PostgreSQL. Each case registers its own
- * Users and Products, so no case depends on another's rows or on method order.
+ * Tickets 24 T5 to T7: the signed-in account cart over real HTTP and PostgreSQL: commands, merge, prices, the line
+ * limit, refusals, statement counts and the largest answer. Ownership, account closure, logs and the lost database are
+ * in {@code AccountCartRegressionIT}; races are in {@code ConcurrentAccountCartIT}. Each case registers its own Users
+ * and Products; the 50 worst-case Products (longest multi-byte text, a main image, Discounts) are seeded once.
  */
 @Tag("integration")
-@Tag("contract")
-@Tag("security")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountCartIT {
-    /** V4: the owner's account state (added 2026-12-06), cart lines, then the quote's Products, Discount candidates and main images. */
-    private static final long EXPECTED_READ_STATEMENTS = 5;
+    /** A Bengali letter: one UTF-16 unit that validation counts once and UTF-8 writes as three bytes. */
+    private static final String WIDE = "ক";
 
     private DiscountTestApi api;
     private AccountCartApi carts;
     private CatalogTestApi.Actor admin;
     private Map<String, Object> shelf;
-    /** 52 listed Products for the 50-line cases; seeded on first use. */
+    private List<String> worstCaseProducts;
+    /** 52 cheap listed Products for the line limit; seeded on first use. */
     private List<String> many;
 
     @BeforeAll
@@ -61,6 +72,7 @@ class AccountCartIT {
         carts = new AccountCartApi(api);
         admin = api.actor("ADMIN");
         shelf = category(api, admin, "Account cart shelf " + token());
+        worstCaseProducts = worstCase();
     }
 
     @AfterAll
@@ -68,8 +80,11 @@ class AccountCartIT {
         if (api != null) api.close();
     }
 
-    // IT-1
+    // IT-1, T7 sanity. Each command is also sent twice (Rec-1): the second answer is equal and writes nothing.
     @Test
+    @Tag("sanity")
+    @Tag("contract")
+    @Tag("security")
     void commandsRoundTripInStoredOrderAndPriceLikeTheGuestQuote() throws Exception {
         var customer = api.actor("CUSTOMER");
         var empty = cart(carts.get(customer));
@@ -81,47 +96,27 @@ class AccountCartIT {
 
         String a = product("120.00");
         String b = product("80.00");
-        assertThat(lineIds(cart(carts.put(customer, a, 2)))).containsExactly(a);
-        assertThat(lineIds(cart(carts.put(customer, b.toUpperCase(Locale.ROOT), 1)))).containsExactly(a, b);
-        var changed = cart(carts.put(customer, a, 5));
+        assertThat(lineIds(twice(customer, () -> carts.put(customer, a, 2)))).containsExactly(a);
+        assertThat(lineIds(twice(customer, () -> carts.put(customer, b.toUpperCase(Locale.ROOT), 1))))
+                .containsExactly(a, b);
+        var changed = twice(customer, () -> carts.put(customer, a, 5));
         assertThat(lineIds(changed)).containsExactly(a, b);
         assertThat(lines(changed).getFirst()).containsEntry("quantity", 5);
-        var last = cart(carts.delete(customer, b));
+        // A removed line is gone; removing it again is a no-op answered with the cart.
+        var last = twice(customer, () -> carts.delete(customer, b));
         assertThat(lineIds(last)).containsExactly(a);
         assertThat(last).containsEntry("merge", null);
 
         assertThat(cart(carts.get(customer))).isEqualTo(last);
         assertThat(last.get("cart")).isEqualTo(PublicCartQuoteIT.quote(api, PublicCartQuoteIT.cart(List.of(line(a, 5)))));
-        // A removed line is gone; removing it again is a no-op answered with the cart.
-        assertThat(cart(carts.delete(customer, b))).isEqualTo(last);
-    }
-
-    // IT-2
-    @Test
-    void theCartSurvivesANewSessionAndBelongsToItsOwnerOnly() throws Exception {
-        var account = carts.register("CUSTOMER");
-        var first = carts.signIn(account);
-        String a = product("40.00");
-        String b = product("50.00");
-        var stored = cart(carts.put(first, a, 3));
-
-        var again = carts.signIn(account);
-        assertThat(again.token()).isNotEqualTo(first.token());
-        assertThat(cart(carts.get(again))).isEqualTo(stored);
-
-        var other = api.actor("CUSTOMER");
-        assertThat(lines(cart(carts.get(other)))).isEmpty();
-        cart(carts.put(other, a, 9));
-        cart(carts.put(other, b, 1));
-        cart(carts.delete(other, a));
-        cart(carts.merge(other, UUID.randomUUID(), List.of(line(a, 1))));
-        cart(carts.seen(other));
-        assertThat(cart(carts.get(again))).isEqualTo(stored);
-        assertThat(lineIds(cart(carts.get(other)))).containsExactly(b, a);
+        assertThat(object(lines(last).getFirst().get("price"))).as("the public price route")
+                .isEqualTo(PublicCatalogIT.priceRoute(api, a));
     }
 
     // IT-3
     @Test
+    @Tag("contract")
+    @Tag("security")
     void aMergeSumsCapsAppendsAndReportsEachGuestLine() throws Exception {
         var customer = api.actor("CUSTOMER");
         String a = product("10.00");
@@ -149,25 +144,38 @@ class AccountCartIT {
         assertThat(cart(carts.get(customer))).containsEntry("merge", null);
     }
 
-    // IT-4
+    // IT-4, R-1
     @Test
+    @Tag("contract")
+    @Tag("security")
+    @Tag("regression")
     void aMergeIdIsAppliedOnceAndAnyRepeatIsAReplay() throws Exception {
         var customer = api.actor("CUSTOMER");
         String a = product("10.00");
         String b = product("12.00");
+        String gone = UUID.randomUUID().toString();
         cart(carts.put(customer, a, 1));
         UUID mergeId = UUID.randomUUID();
-        var first = cart(carts.merge(customer, mergeId, List.of(line(a, 2), line(b, 1))));
+        var guest = List.of(line(a, 2), line(b, 1), line(gone, 1));
+        var first = cart(carts.merge(customer, mergeId, guest));
+        var outcome = new LinkedHashMap<>(object(first.get("merge")));
+        assertThat(outcome).containsEntry("mergeId", mergeId.toString()).containsEntry("replayed", false)
+                .containsEntry("merged", List.of(a, b)).containsEntry("capped", List.of())
+                .containsEntry("notMerged", List.of(Map.of("productId", gone, "reason", "UNAVAILABLE")));
+        assertThat(lines(first)).extracting(line -> line.get("quantity")).containsExactly(3, 1);
         var stored = carts.fingerprint(customer.userId());
 
-        for (var guest : List.of(List.of(line(a, 2), line(b, 1)), List.of(line(b, 7)))) {
-            var replay = cart(carts.merge(customer, mergeId, guest));
-            assertThat(object(replay.get("merge"))).containsEntry("replayed", true)
-                    .containsEntry("merged", List.of(a, b)).containsEntry("capped", List.of())
-                    .containsEntry("notMerged", List.of());
-            assertThat(replay.get("cart")).isEqualTo(first.get("cart"));
-            assertThat(carts.fingerprint(customer.userId())).isEqualTo(stored);
+        // Five sends in all, the last with other lines: the stored outcome every time, and no row changes.
+        outcome.put("replayed", true);
+        var repeats = List.of(guest, guest, guest, List.of(line(b, 7)));
+        for (int send = 0; send < repeats.size(); send++) {
+            var replay = cart(carts.merge(customer, mergeId, repeats.get(send)));
+            assertThat(replay.get("merge")).as("send %d", send + 2).isEqualTo(outcome);
+            assertThat(replay.get("cart")).as("send %d", send + 2).isEqualTo(first.get("cart"));
+            assertThat(carts.fingerprint(customer.userId())).as("send %d", send + 2).isEqualTo(stored);
         }
+        assertThat(carts.merges(customer.userId())).isOne();
+        assertThat(cart(carts.get(customer)).get("cart")).isEqualTo(first.get("cart"));
         // A new id is a new selection: it sums again (documented behavior).
         var again = cart(carts.merge(customer, UUID.randomUUID(), List.of(line(a, 2))));
         assertThat(lines(again).getFirst()).containsEntry("quantity", 5);
@@ -176,6 +184,8 @@ class AccountCartIT {
 
     // IT-5
     @Test
+    @Tag("contract")
+    @Tag("security")
     void linesAreRepricedOnEveryReadAndSeenPricesMoveOnlyWhenAcknowledged() throws Exception {
         var customer = api.actor("CUSTOMER");
         var both = category(api, admin, "Account cart greater " + token());
@@ -211,6 +221,8 @@ class AccountCartIT {
 
     // IT-6
     @Test
+    @Tag("contract")
+    @Tag("security")
     void onlyListedProductsCanBeAddedAndAnUnlistedLineStaysAsUnavailable() throws Exception {
         var customer = api.actor("CUSTOMER");
         String w = word();
@@ -246,9 +258,11 @@ class AccountCartIT {
                 .containsEntry("lineTotal", "120.00");
     }
 
-    // IT-7
+    // IT-7 (the limit)
     @Test
-    void fiftyLinesAreTheLimitAndInvalidRequestsAreRefusedWithoutEcho() throws Exception {
+    @Tag("contract")
+    @Tag("security")
+    void fiftyLinesAreTheLimitForPutsAndMerges() throws Exception {
         var products = many();
         var full = api.actor("CUSTOMER");
         carts.seedLines(full, products.subList(0, MAX_LINES));
@@ -260,6 +274,9 @@ class AccountCartIT {
                 line(products.get(MAX_LINES), 1))));
         assertThat(object(fullMerge.get("merge"))).containsEntry("merged", List.of(products.get(1)))
                 .containsEntry("notMerged", List.of(Map.of("productId", products.get(MAX_LINES), "reason", "CART_FULL")));
+        // Room opens when a line goes: the Product that did not fit is then the fiftieth.
+        assertThat(lines(cart(carts.delete(full, products.getFirst())))).hasSize(MAX_LINES - 1);
+        assertThat(lines(cart(carts.put(full, products.get(MAX_LINES), 1)))).hasSize(MAX_LINES);
 
         var almost = api.actor("CUSTOMER");
         carts.seedLines(almost, products.subList(0, MAX_LINES - 1));
@@ -269,236 +286,209 @@ class AccountCartIT {
         assertThat(object(merged.get("merge"))).containsEntry("merged", List.of(products.get(49)))
                 .containsEntry("notMerged", List.of(Map.of("productId", products.get(50), "reason", "CART_FULL"),
                         Map.of("productId", products.get(51), "reason", "CART_FULL")));
+    }
 
+    // IT-7 (refusals), S-2: one row per rule. Other shapes of a value are parser rules; media types and roles are in
+    // RouteAccessIT.
+    @Test
+    @Tag("contract")
+    @Tag("security")
+    @Tag("regression")
+    void tamperedMergeAndLineBodiesAreBoundedRefusalsThatChangeNothing() throws Exception {
         var customer = api.actor("CUSTOMER");
-        String v = products.getFirst();
+        String a = product("21.00");
+        String b = product("22.00");
+        cart(carts.put(customer, a, 2));
+        cart(carts.merge(customer, UUID.randomUUID(), List.of(line(b, 1))));
+        var before = carts.fingerprint(customer.userId());
+        long merges = carts.merges(customer.userId());
+
         String m = word();
-        for (String path : List.of("%7Buuid%7D", m, "1234", v + "0")) {
-            for (var response : List.of(api.send("PUT", CART + "/lines/" + path, customer, Map.of("quantity", 1)),
-                    api.send("DELETE", CART + "/lines/" + path, customer, null))) {
-                assertError(response, 400, "INVALID_REQUEST");
-                assertOmits(response, List.of(m));
-            }
-        }
-        for (String body : List.of("", "{", "null", "[]", "{}", "{\"quantity\":0}", "{\"quantity\":100}",
-                "{\"quantity\":2.5}", "{\"quantity\":\"1\"}", "{\"quantity\":1,\"" + m + "\":1}",
-                "{\"quantity\":1,\"price\":\"" + m + "\"}")) {
-            var response = api.send("PUT", CART + "/lines/" + v, customer, body);
+        String x = UUID.randomUUID().toString();
+        String one = "{\"productId\":\"" + a + "\",\"quantity\":1}";
+        var rows = new LinkedHashMap<String, Callable<HttpResponse<String>>>();
+        rows.put("PUT of a malformed Product id",
+                () -> api.send("PUT", CART + "/lines/" + m, customer, Map.of("quantity", 1)));
+        rows.put("DELETE of a malformed Product id", () -> api.send("DELETE", CART + "/lines/" + m, customer, null));
+        var lineBodies = new LinkedHashMap<String, String>();
+        lineBodies.put("quantity 0", "{\"quantity\":0}");
+        lineBodies.put("quantity 100", "{\"quantity\":100}");
+        lineBodies.put("quantity as text", "{\"quantity\":\"1\"}");
+        lineBodies.put("unknown key in a line body", "{\"quantity\":1,\"" + m + "\":1}");
+        lineBodies.forEach((name, body) ->
+                rows.put(name, () -> api.send("PUT", CART + "/lines/" + a, customer, body)));
+        var mergeBodies = new LinkedHashMap<String, String>();
+        mergeBodies.put("no merge id", "{\"lines\":[" + one + "]}");
+        mergeBodies.put("no lines", mergeWith(x, ""));
+        mergeBodies.put("51 lines", mergeWith(x, IntStream.rangeClosed(0, MAX_LINES)
+                .mapToObj(i -> "{\"productId\":\"" + UUID.randomUUID() + "\",\"quantity\":1}")
+                .collect(Collectors.joining(","))));
+        mergeBodies.put("a Product twice", mergeWith(x, one + "," + one));
+        mergeBodies.put("client price",
+                mergeWith(x, "{\"productId\":\"" + a + "\",\"quantity\":1,\"price\":\"" + m + "\"}"));
+        mergeBodies.put("unknown key in a merge body",
+                "{\"mergeId\":\"" + x + "\",\"" + m + "\":1,\"lines\":[" + one + "]}");
+        // Beyond Jackson's nesting depth and still under 16 KiB: unreadable JSON.
+        String deep = "{\"mergeId\":\"" + x + "\",\"lines\":" + "[".repeat(2_000) + "\"" + m + "\""
+                + "]".repeat(2_000) + "}";
+        assertThat(deep.length()).isLessThan(16 * 1024);
+        mergeBodies.put("nesting 2,000 deep", deep);
+        mergeBodies.forEach((name, body) -> rows.put(name, () -> api.send("POST", CART + "/merges", customer, body)));
+        assertAll(rows.entrySet().stream().map(row -> (Executable) () -> {
+            var response = row.getValue().call();
+            assertThat(response.statusCode()).as(row.getKey()).isEqualTo(400);
             assertError(response, 400, "INVALID_REQUEST");
-            assertOmits(response, List.of(m));
-        }
-        var mergeBodies = new ArrayList<Object>();
-        for (Object invalid : PublicCartQuoteIT.invalidBodies(v, m)) {
-            if (invalid instanceof Map<?, ?> map && map.isEmpty()) continue;
-            String lines = PublicCartQuoteIT.encode(invalid);
-            if (lines.startsWith("{\"lines\":")) mergeBodies.add("{\"mergeId\":\"" + UUID.randomUUID() + "\"," + lines.substring(1));
-        }
-        mergeBodies.add("{\"lines\":[{\"productId\":\"" + v + "\",\"quantity\":1}]}");
-        mergeBodies.add("{\"mergeId\":\"" + m + "\",\"lines\":[{\"productId\":\"" + v + "\",\"quantity\":1}]}");
-        mergeBodies.add("{\"mergeId\":null,\"lines\":[{\"productId\":\"" + v + "\",\"quantity\":1}]}");
-        mergeBodies.add("{\"mergeId\":\"" + UUID.randomUUID() + "\",\"lines\":[]}");
-        mergeBodies.add("{\"mergeId\":\"" + UUID.randomUUID() + "\",\"userId\":\"" + customer.userId()
-                + "\",\"lines\":[{\"productId\":\"" + v + "\",\"quantity\":1}]}");
-        assertThat(mergeBodies).hasSizeGreaterThan(30);
-        for (Object body : mergeBodies) {
-            var response = api.send("POST", CART + "/merges", customer, body);
-            assertError(response, 400, "INVALID_REQUEST");
-            assertOmits(response, List.of(m));
-        }
-        assertThat(carts.fingerprint(customer.userId())).isEmpty();
+            assertOmits(response, List.of(m, x, a));
+            assertThat(carts.fingerprint(customer.userId())).as(row.getKey()).isEqualTo(before);
+        }));
+        assertThat(carts.merges(customer.userId())).isEqualTo(merges);
+        // The refused merge id was never recorded: its first valid use is a first application.
+        assertThat(object(cart(api.send("POST", CART + "/merges", customer, mergeWith(x, one))).get("merge")))
+                .containsEntry("replayed", false);
 
         // The 16 KiB body limit: exactly 16 KiB is read, one byte more is refused.
         String quantity = "{\"quantity\":1}";
         String exact = quantity.substring(0, quantity.length() - 1) + " ".repeat(16 * 1024 - quantity.length()) + "}";
         assertThat(exact).hasSize(16 * 1024);
-        assertThat(lines(cart(api.send("PUT", CART + "/lines/" + v, customer, exact)))).hasSize(1);
-        assertError(api.send("PUT", CART + "/lines/" + v, customer, " " + exact), 400, "INVALID_REQUEST");
-        var fifty = new ArrayList<Map<String, Object>>();
-        for (String id : products.subList(0, MAX_LINES)) fifty.add(line(id, 99));
-        var mergeBody = new LinkedHashMap<String, Object>();
-        mergeBody.put("mergeId", UUID.randomUUID());
-        mergeBody.put("lines", fifty);
-        assertError(api.send("POST", CART + "/merges", customer, PublicCartQuoteIT.padded(mergeBody)), 400,
-                "INVALID_REQUEST");
-
-        for (String type : List.of("text/plain", "application/x-www-form-urlencoded")) {
-            var headers = Map.of("Authorization", "Bearer " + customer.token(), "Content-Type", type);
-            assertError(api.application().send("PUT", CART + "/lines/" + v, headers, quantity), 415,
-                    "INVALID_REQUEST");
-            assertError(api.application().send("POST", CART + "/merges", headers, "mergeId=" + m), 415,
-                    "INVALID_REQUEST");
-        }
+        assertThat(quantities(cart(api.send("PUT", CART + "/lines/" + a, customer, exact)))).containsEntry(a, 1);
+        var stored = carts.fingerprint(customer.userId());
+        assertError(api.send("PUT", CART + "/lines/" + a, customer, " " + exact), 400, "INVALID_REQUEST");
+        assertThat(carts.fingerprint(customer.userId())).isEqualTo(stored);
     }
 
-    // IT-8
+    // V4 (and IT-11): every count includes the Bearer filter's own session and User reads.
     @Test
-    void aClosingAccountCanReadButNotChangeItsCart() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        String a = product("11.00");
-        String b = product("12.00");
-        cart(carts.put(customer, a, 1));
-        var before = carts.fingerprint(customer.userId());
-        var read = cart(carts.get(customer));
-        assertThat(read.get("accountState")).isEqualTo("ACTIVE");
-        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
-                customer.userId())).isOne();
-        try {
-            // The read itself says the account is closing (accepted 2026-12-06), so the cart is read-only at once.
-            var closing = new LinkedHashMap<>(read);
-            closing.put("accountState", "CLOSURE_REQUESTED");
-            assertThat(cart(carts.get(customer))).isEqualTo(closing);
-            UUID mergeId = UUID.randomUUID();
-            for (var response : List.of(carts.put(customer, a, 3), carts.put(customer, b, 1),
-                    carts.put(customer, UUID.randomUUID(), 1), carts.delete(customer, a),
-                    carts.merge(customer, mergeId, List.of(line(b, 1))), carts.seen(customer))) {
-                assertError(response, 409, "ACCOUNT_CLOSING");
-                assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
-            }
-            assertThat(carts.fingerprint(customer.userId())).isEqualTo(before);
-            assertThat(carts.merges(customer.userId())).isZero();
-        } finally {
-            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.userId());
-        }
-        var reopened = cart(carts.merge(customer, UUID.randomUUID(), List.of(line(b, 1))));
-        assertThat(lineIds(reopened)).containsExactly(a, b);
-        assertThat(reopened.get("accountState")).isEqualTo("ACTIVE");
-    }
-
-    // IT-9
-    @Test
-    void onlyACurrentSessionReachesTheCartAndEveryRoleHasItsOwn() throws Exception {
-        String a = product("13.00");
-        var signedOut = api.actor("CUSTOMER");
-        cart(carts.get(signedOut));
-        assertThat(api.database().update("UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'logout' "
-                + "WHERE user_id = ? AND revoked_at IS NULL", signedOut.userId())).isOne();
-        var roleChanged = api.actor("CUSTOMER");
-        cart(carts.get(roleChanged));
-        api.database().update("UPDATE user_roles SET role = 'DELIVERY_PERSON' WHERE user_id = ?", roleChanged.userId());
-        assertThat(api.database().update("UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'role-changed' "
-                + "WHERE user_id = ? AND revoked_at IS NULL", roleChanged.userId())).isOne();
-        for (String token : new String[]{null, "garbage", signedOut.token(), roleChanged.token()}) {
-            for (var response : List.of(send("GET", CART, token, null),
-                    send("PUT", CART + "/lines/" + a, token, "{\"quantity\":1}"),
-                    send("DELETE", CART + "/lines/" + a, token, null),
-                    send("POST", CART + "/merges", token, "{\"mergeId\":\"" + UUID.randomUUID()
-                            + "\",\"lines\":[{\"productId\":\"" + a + "\",\"quantity\":1}]}"),
-                    send("PUT", CART + "/seen-prices", token, null))) {
-                assertError(response, 401, "AUTHENTICATION_REQUIRED");
-                assertThat(response.headers().allValues("WWW-Authenticate")).containsExactly("Bearer");
-            }
-        }
-        assertThat(carts.fingerprint(signedOut.userId())).isEmpty();
-        assertThat(carts.fingerprint(roleChanged.userId())).isEmpty();
-
-        var owners = new ArrayList<CatalogTestApi.Actor>();
-        int quantity = 1;
-        for (String role : List.of("DELIVERY_PERSON", "MODERATOR", "ADMIN")) {
-            var staff = api.actor(role);
-            assertThat(lines(cart(carts.get(staff)))).isEmpty();
-            cart(carts.put(staff, a, quantity++));
-            owners.add(staff);
-        }
-        for (int i = 0; i < owners.size(); i++) {
-            assertThat(lines(cart(carts.get(owners.get(i))))).singleElement().satisfies(line ->
-                    assertThat(line).containsEntry("productId", a));
-            assertThat(lines(cart(carts.get(owners.get(i)))).getFirst()).containsEntry("quantity", i + 1);
-        }
-    }
-
-    // IT-10
-    @Test
-    void everyAnswerIsNoStoreCorrelatedCookieFreeAndPreflightIsAllowed() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        String a = product("14.00");
-        var responses = new ArrayList<HttpResponse<String>>();
-        responses.add(carts.get(customer));
-        responses.add(carts.put(customer, a, 1));
-        responses.add(carts.merge(customer, UUID.randomUUID(), List.of(line(a, 1))));
-        responses.add(carts.seen(customer));
-        responses.add(carts.delete(customer, a));
-        for (var response : responses) cart(response);
-        var errors = List.of(carts.put(customer, UUID.randomUUID(), 1), carts.put(customer, a, 0),
-                carts.get(null), api.application().send("PUT", CART + "/lines/" + a,
-                        Map.of("Authorization", "Bearer " + customer.token(), "Content-Type", "text/plain"), "1"));
-        for (var response : errors) {
-            assertThat(response.statusCode()).isIn(400, 401, 404, 415);
-            assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
-            assertThat(response.headers().allValues("X-Request-ID")).singleElement().asString()
-                    .matches(bd.mediwish.testsupport.TestApplication.UUID_PATTERN);
-            assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
-        }
-        for (String method : List.of("PUT", "DELETE")) {
-            var preflight = api.application().send("OPTIONS", CART + "/lines/" + a, Map.of("Origin", FRONTEND_ORIGIN,
-                    "Access-Control-Request-Method", method,
-                    "Access-Control-Request-Headers", "authorization,content-type"), null);
-            assertThat(preflight.statusCode()).isIn(200, 204);
-            assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
-            assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()).contains(method);
-        }
-        var crossOrigin = api.application().send("GET", CART, Map.of("Origin", FRONTEND_ORIGIN,
-                "Authorization", "Bearer " + customer.token()), null);
-        cart(crossOrigin);
-        assertThat(crossOrigin.headers().firstValue("Access-Control-Allow-Origin")).hasValue(FRONTEND_ORIGIN);
-
-        // Recorded deny-by-default answers for unlisted methods and paths under the cart (no route is opened).
-        var bearer = Map.of("Authorization", "Bearer " + customer.token(), "Content-Type", "application/json");
-        for (String path : List.of(CART + "/lines/" + a, CART + "/merges", CART + "/seen-prices", CART + "/x")) {
-            var read = api.application().send("GET", path, bearer, null);
-            assertError(read, 401, "AUTHENTICATION_REQUIRED");
-        }
-        for (String[] write : new String[][]{{"POST", CART}, {"PUT", CART}, {"DELETE", CART}, {"PATCH", CART},
-                {"POST", CART + "/lines/" + a}, {"PATCH", CART + "/lines/" + a}, {"PUT", CART + "/merges"},
-                {"POST", CART + "/seen-prices"}}) {
-            assertError(api.application().send(write[0], write[1], bearer, "{}"), 403, "ACCESS_DENIED");
-        }
-    }
-
-    // IT-11 (V4)
-    @Test
-    void aCartReadCostsTheSameStatementsForOneAndFiftyLines() throws Exception {
-        var products = many();
-        var one = api.actor("CUSTOMER");
-        carts.seedLines(one, products.subList(0, 1));
-        var fifty = api.actor("CUSTOMER");
-        carts.seedLines(fifty, products.subList(0, MAX_LINES));
+    void readsAndCommandsCostBoundedStatementsAndMergesGrowOnlyByTheirWrittenRows() throws Exception {
+        var small = api.actor("CUSTOMER");
+        carts.seedLines(small, worstCaseProducts.subList(0, 1));
+        var big = api.actor("CUSTOMER");
+        carts.seedLines(big, worstCaseProducts.subList(0, MAX_LINES - 1));
+        String added = worstCaseProducts.get(MAX_LINES - 1);
+        var warm = api.actor("CUSTOMER");
         var statistics = api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        cart(carts.get(one));                                                                   // warm-up
+        boolean originallyEnabled = statistics.isStatisticsEnabled();
+        var counts = new LinkedHashMap<String, Long>();
+        try {
+            statistics.setStatisticsEnabled(true);
+            cart(carts.put(warm, worstCaseProducts.getFirst(), 1));                             // warm-up of every route
+            cart(carts.put(warm, worstCaseProducts.getFirst(), 2));
+            cart(carts.get(warm));
+            cart(carts.seen(warm));
+            cart(carts.delete(warm, worstCaseProducts.getFirst()));
+            cart(carts.merge(warm, UUID.randomUUID(), List.of(line(worstCaseProducts.getFirst(), 1))));
 
-        statistics.clear();
-        assertThat(lines(cart(carts.get(one)))).hasSize(1);
-        long single = statistics.getPrepareStatementCount();
-        statistics.clear();
-        assertThat(lines(cart(carts.get(fifty)))).hasSize(MAX_LINES);
-        long all = statistics.getPrepareStatementCount();
+            counts.put("get1", count(statistics, () -> carts.get(small), 1));
+            counts.put("get49", count(statistics, () -> carts.get(big), MAX_LINES - 1));
+            counts.put("putExisting1", count(statistics, () -> carts.put(small, worstCaseProducts.getFirst(), 5), 1));
+            counts.put("putExisting49",
+                    count(statistics, () -> carts.put(big, worstCaseProducts.getFirst(), 5), MAX_LINES - 1));
+            counts.put("putNew1", count(statistics, () -> carts.put(small, added, 1), 2));
+            counts.put("putNew49", count(statistics, () -> carts.put(big, added, 1), MAX_LINES));
+            counts.put("delete2", count(statistics, () -> carts.delete(small, added), 1));
+            counts.put("delete50", count(statistics, () -> carts.delete(big, added), MAX_LINES - 1));
+            counts.put("seenFirst1", count(statistics, () -> carts.seen(small), 1));
+            counts.put("seenFirst49", count(statistics, () -> carts.seen(big), MAX_LINES - 1));
+            counts.put("seenAgain1", count(statistics, () -> carts.seen(small), 1));
+            counts.put("seenAgain49", count(statistics, () -> carts.seen(big), MAX_LINES - 1));
 
-        assertThat(all).as("fifty lines cost the same as one").isEqualTo(single);
-        // Recorded 2026-12-06: 8 = the Bearer filter's own session and User reads (3) + the 5 cart read statements.
-        assertThat(single).as("Bearer session check plus lines, Products, Discounts, images")
-                .isBetween(EXPECTED_READ_STATEMENTS, EXPECTED_READ_STATEMENTS + 3);
+            var mergeOne = api.actor("CUSTOMER");
+            var mergeFifty = api.actor("CUSTOMER");
+            UUID oneId = UUID.randomUUID();
+            UUID fiftyId = UUID.randomUUID();
+            var oneLine = List.of(line(worstCaseProducts.getFirst(), 1));
+            var fiftyLines = guest(1);
+            counts.put("merge1", count(statistics, () -> carts.merge(mergeOne, oneId, oneLine), 1));
+            counts.put("merge50", count(statistics, () -> carts.merge(mergeFifty, fiftyId, fiftyLines), MAX_LINES));
+            counts.put("mergeSum1", count(statistics, () -> carts.merge(mergeOne, UUID.randomUUID(), oneLine), 1));
+            counts.put("mergeSum50", count(statistics, () -> carts.merge(mergeFifty, UUID.randomUUID(), fiftyLines),
+                    MAX_LINES));
+            counts.put("replay1", count(statistics, () -> carts.merge(mergeOne, oneId, oneLine), 1));
+            counts.put("replay50", count(statistics, () -> carts.merge(mergeFifty, fiftyId, fiftyLines), MAX_LINES));
+        } finally {
+            statistics.setStatisticsEnabled(originallyEnabled);
+        }
+        System.out.println("T7 account cart statements: " + counts);
+        // The Bearer check (3) plus the owner's state, the lines, Products, Discounts and images.
+        assertThat(counts.get("get1")).as("a read: Bearer check plus the cart statements").isBetween(5L, 8L);
+
+        // Recorded 2026-12-05, each including the Bearer filter's 3: GET 7 (1 and 49 lines); PUT existing line 11;
+        // PUT new line 14; DELETE 10; seen-prices 13 for 1 newly seen line, 61 for 49, 12 when nothing changed;
+        // merge 14 for 1 appended line, 63 for 50; merge summing 15 for 1 line, 64 for 50; merge replay 10.
+        // Reads, single-line commands, unchanged seen prices and replays are constant in the line count.
+        assertThat(counts.get("get49")).as("read, 49 lines vs 1").isEqualTo(counts.get("get1"));
+        assertThat(counts.get("putExisting49")).as("PUT existing, 49 lines vs 1").isEqualTo(counts.get("putExisting1"));
+        assertThat(counts.get("putNew49")).as("PUT new, 49 lines vs 1").isEqualTo(counts.get("putNew1"));
+        assertThat(counts.get("delete50")).as("DELETE, 50 lines vs 2").isEqualTo(counts.get("delete2"));
+        assertThat(counts.get("seenAgain49")).as("unchanged seen prices, 49 lines vs 1")
+                .isEqualTo(counts.get("seenAgain1"));
+        assertThat(counts.get("replay50")).as("merge replay, 50 lines vs 1").isEqualTo(counts.get("replay1"));
+        for (String constant : List.of("get1", "putExisting1", "putNew1", "delete2", "seenAgain1", "replay1")) {
+            assertThat(counts.get(constant)).as(constant).isPositive().isLessThanOrEqualTo(16);
+        }
+        // Writes grow by exactly one statement per written row, never by a read per line (no N+1): newly seen prices
+        // are one UPDATE each, a merge one INSERT per appended line or one UPDATE per summed line.
+        assertThat(counts.get("seenFirst49") - counts.get("seenFirst1")).as("one UPDATE per newly seen price")
+                .isEqualTo(MAX_LINES - 2);
+        assertThat(counts.get("merge50") - counts.get("merge1")).as("one INSERT per appended line")
+                .isEqualTo(MAX_LINES - 1);
+        assertThat(counts.get("mergeSum50") - counts.get("mergeSum1")).as("one UPDATE per summed line")
+                .isEqualTo(MAX_LINES - 1);
     }
 
-    // T7 sanity
+    // T7 size bound
     @Test
-    @Tag("sanity")
-    void sanityACustomerKeepsOneLineAtTheApiPriceAndNoTokenIsRefused() throws Exception {
+    void aWorstCaseFiftyLineAccountCartStaysBelowTheFrontendReadLimit() throws Exception {
         var customer = api.actor("CUSTOMER");
-        String p = product("30.00");
-        assertThat(lineIds(cart(carts.put(customer, p, 2)))).containsExactly(p);
-        var line = lines(cart(carts.get(customer)));
-        assertThat(line).hasSize(1);
-        assertThat(line.getFirst()).containsEntry("quantity", 2).containsEntry("lineTotal", "60.00");
-        assertThat(object(line.getFirst().get("price"))).isEqualTo(PublicCatalogIT.priceRoute(api, p));
-        assertError(send("GET", CART, null, null), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(lines(cart(carts.merge(customer, UUID.randomUUID(), guest(99))))).hasSize(MAX_LINES);
+        cart(carts.seen(customer));
+        // A second selection of the same Products: every line merged and capped, with 50 seen prices.
+        var response = carts.merge(customer, UUID.randomUUID(), guest(1));
+        var body = cart(response);
+        assertThat(lines(body)).hasSize(MAX_LINES).allSatisfy(line -> {
+            assertThat(line).containsEntry("status", "AVAILABLE").containsEntry("quantity", 99);
+            assertThat(object(line.get("product")).get("image")).isNotNull();
+            assertThat(object(line.get("price")).get("discount")).isNotNull();
+        });
+        assertThat((String) object(lines(body).getFirst().get("product")).get("name")).hasSize(160);
+        assertThat((List<?>) body.get("seenPrices")).hasSize(MAX_LINES);
+        assertThat((List<?>) object(body.get("merge")).get("capped")).hasSize(MAX_LINES);
+        int merged = response.body().getBytes(StandardCharsets.UTF_8).length;
+        int read = carts.get(customer).body().getBytes(StandardCharsets.UTF_8).length;
+        // Recorded 2026-12-05: merge 116,525 bytes, GET 112,525 bytes, limit 262,144 (about 44 % of it).
+        System.out.printf("T7 account cart bytes: merge50=%d, get50=%d, limit=%d%n", merged, read, FRONTEND_READ_LIMIT);
+        assertThat(merged).as("worst-case merge response").isLessThan(FRONTEND_READ_LIMIT);
+        assertThat(read).as("worst-case read").isLessThan(merged).isLessThan(FRONTEND_READ_LIMIT);
     }
 
-    /** A JSON request with an optional raw Bearer token. */
-    private HttpResponse<String> send(String method, String path, String token, String body) throws Exception {
-        var headers = new java.util.HashMap<String, String>();
-        if (token != null) headers.put("Authorization", "Bearer " + token);
-        if (body != null) headers.put("Content-Type", "application/json");
-        return api.application().send(method, path, headers, body);
+    /** Sends a cart command twice: the second answer is equal and no row changes. Returns the answer. */
+    private Map<String, Object> twice(CatalogTestApi.Actor actor, Callable<HttpResponse<String>> command)
+            throws Exception {
+        var first = cart(command.call());
+        var stored = carts.fingerprint(actor.userId());
+        assertThat(cart(command.call())).as("the same command again").isEqualTo(first);
+        assertThat(carts.fingerprint(actor.userId())).as("rows after the same command again").isEqualTo(stored);
+        return first;
+    }
+
+    private static String mergeWith(String mergeId, String rawLines) {
+        return "{\"mergeId\":\"" + mergeId + "\",\"lines\":[" + rawLines + "]}";
+    }
+
+    /** Prepared statements of one {@code 200} cart request with {@code size} lines in its answer. */
+    private static long count(Statistics statistics, Callable<HttpResponse<String>> request, int size)
+            throws Exception {
+        statistics.clear();
+        var response = request.call();
+        long statements = statistics.getPrepareStatementCount();
+        assertThat(lines(cart(response))).hasSize(size);
+        return statements;
+    }
+
+    /** All 50 Products as guest lines of the given quantity. */
+    private List<Map<String, Object>> guest(int quantity) {
+        var lines = new ArrayList<Map<String, Object>>();
+        for (String product : worstCaseProducts) lines.add(line(product, quantity));
+        return lines;
     }
 
     private String product(String price) throws Exception {
@@ -515,5 +505,44 @@ class AccountCartIT {
         }
         many = List.copyOf(ids);
         return many;
+    }
+
+    /**
+     * 50 listed Products with the longest text validation allows, in three-byte UTF-8 letters (name 160, generic name
+     * 200, Sale Unit 80, main image alt text 160), selling price and MRP 9,999,999.99, and two Discounts (10 % wins).
+     */
+    private List<String> worstCase() throws Exception {
+        String w = word();
+        var shelf = category(api, admin, "Account cart payload " + token());
+        var ids = new ArrayList<String>();
+        for (int i = 0; i < MAX_LINES; i++) {
+            String start = w + " %02d ".formatted(i);
+            var fields = new LinkedHashMap<String, Object>();
+            fields.put("name", sized(start, 160));
+            fields.put("genericName", sized(start, 200));
+            fields.put("saleUnit", sized(start, 80));
+            var created = draft(api, admin, "MEDICINE", id(shelf), fields);
+            assertThat(created).containsEntry("name", fields.get("name"));
+            var pricing = new LinkedHashMap<String, Object>();
+            pricing.put("sellingPrice", "9999999.99");
+            pricing.put("mrp", "9999999.99");
+            pricing.put("version", created.get("version"));
+            var priced = successful(api.send("PUT", "/api/staff/products/" + created.get("id") + "/pricing", admin,
+                    pricing), 200);
+            var product = api.edit(admin, priced, Map.of("active", true));
+            String altText = sized(start, 160);
+            assertThat(image(api, admin, product.get("id"), ProductImageTestApi.png(2, 2), altText))
+                    .containsEntry("altText", altText);
+            ids.add((String) product.get("id"));
+        }
+        api.discount(admin, "CATEGORY", id(shelf), "PERCENTAGE", "10", TODAY, null);
+        api.discount(admin, "PRODUCT", UUID.fromString(ids.getFirst()), "FLAT", "15.00", TODAY, null);
+        return List.copyOf(ids);
+    }
+
+    /** {@code start} then three-byte letters, exactly {@code length} UTF-16 units. */
+    private static String sized(String start, int length) {
+        assertThat(start.length()).isLessThan(length);
+        return start + WIDE.repeat(length - start.length());
     }
 }

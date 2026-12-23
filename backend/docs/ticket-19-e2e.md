@@ -6,7 +6,7 @@ These tests were written test-first on 2026-12-01 in `ticket-19-flexible-search`
 | --- | --- | --- |
 | `PublicSearchIT` | `integration`, `contract`, `security`, `regression` | 12 cases: shape, headers, fields, tiers, filters, sorts, prices, pages, errors, CORS, statement counts, freshness, log privacy, markup, overlap |
 | `PublicSearchRelevanceIT` | `integration` | 1 case: a table of relevance queries on the 500-Product synthetic catalog |
-| `SearchMigrationIT` | `integration`, `migration` | 3 cases: empty, occupied and repeated migration |
+| `ChangelogMigrationIT` | `integration`, `migration` | the `021` cases: fresh install, upgrade with rows and repeated migration |
 | `SearchCatalogFixtureTest` | unit | filler rows cannot match a relevance query; word and typo helpers |
 
 **`PublicSearchIT`**
@@ -31,7 +31,7 @@ Ticket 68 merged `PublicSearchRegressionIT` and `PublicSearchQueriesIT` into `Pu
 - Searchers and one price writer overlap without sleeps; every card satisfies `price + saving = sellingPrice` and the final card equals the database and price route.
 - 5 prepared statements for a 1-card and a 24-card page, the same for a bucket, each sort and no category, and no more for an empty page.
 
-**`SearchMigrationIT`** migrates an empty schema (one `021` row with `exectype MARK_RAN`, `pg_trgm` in `public`, no `word_similarity` in the run schema, `word_similarity` callable), upgrades an occupied `020` schema with identical tables, columns, indexes, constraints, functions and rows, and re-runs the changelog without change.
+**`ChangelogMigrationIT`** covers changeset `021`: a fresh install records it as `MARK_RAN` with `pg_trgm` in `public`, no `word_similarity` in the run schema and `word_similarity` callable; the step-by-step upgrade finds the same schema objects and rows after `021` as before it; a second run changes nothing.
 
 Shared helpers live in `SearchCatalogFixture` (route, page check, body builder, random 10-letter words without `q`, `x` or `z`, the typo helper and the relevance catalog). Short queries always carry a category this run created.
 
@@ -42,7 +42,7 @@ Through the plan's `backend.ps1` (which sets the guarded `TEST_DB_*` role on a t
 ```powershell
 .\mvnw.cmd -o -q -DskipTests test-compile
 .\mvnw.cmd -o test "-Dtest=SearchCatalogFixtureTest" "-Dsurefire.failIfNoSpecifiedTests=false"
-.\mvnw.cmd -o verify "-Dit.test=PublicSearch*IT,SearchMigrationIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -o verify "-Dit.test=PublicSearch*IT,ChangelogMigrationIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 Never use port 5432 or `medi_wish_dev`, and never run `mvnw clean` in the main checkout.

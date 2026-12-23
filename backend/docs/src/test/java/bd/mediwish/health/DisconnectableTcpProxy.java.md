@@ -4,7 +4,7 @@ Source: [`src/test/java/bd/mediwish/health/DisconnectableTcpProxy.java`](../../.
 
 ## Purpose and reasoning
 
-`DisconnectableTcpProxy` is a test-only loopback TCP tunnel. It lets an integration test interrupt the application's database sessions and reconnect them without stopping PostgreSQL or touching another test's resources. The helper owns its listener, virtual-thread executor and sockets and is `AutoCloseable` for deterministic cleanup. The class, its two-argument constructor, `port()`, `disconnect()` and `reconnect()` are public so that integration tests in other packages can use it (Ticket 23 `PublicCartRegressionIT` Rec-2); the listener-injection constructor stays package-private for its own unit test.
+`DisconnectableTcpProxy` is a test-only loopback TCP tunnel. It lets an integration test interrupt the application's database sessions and reconnect them without stopping PostgreSQL or touching another test's resources. The helper owns its listener, virtual-thread executor and sockets and is `AutoCloseable` for deterministic cleanup. The class, its two-argument constructor, `port()`, `disconnect()` and `reconnect()` are public so that integration tests in other packages can use it (`AccountCartRegressionIT` Rec-3); the listener-injection constructor stays package-private for its own unit test.
 
 ## Class fields and methods
 
@@ -28,4 +28,4 @@ Synchronization protects the connection set and state transitions; the helper is
 
 ## Verification
 
-`DisconnectableTcpProxyTest` covers established sessions, new connections during outage, reconnect behavior, ordinary listener-close shutdown and deterministic reporting of an unexpected accept failure. `HealthIT` uses the proxy to prove readiness recovery without a process restart; [`PublicCartRegressionIT`](../catalog/PublicCartRegressionIT.java.md) uses it to prove a bounded cart quote error during a database outage and recovery without restart.
+`DisconnectableTcpProxyTest` covers established sessions, new connections during outage, reconnect behavior, ordinary listener-close shutdown and deterministic reporting of an unexpected accept failure. `HealthIT` uses the proxy to prove readiness recovery without a process restart; [`AccountCartRegressionIT`](../catalog/AccountCartRegressionIT.java.md) uses it to prove bounded account cart and guest quote errors during a database outage and recovery without restart.

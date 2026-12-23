@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Ticket 26 IT-26-08 (AC7): {@code runOnce} costs a fixed overhead plus a constant per delivery, fan-out and claims are
  * bounded by {@code batch-size}, a status read costs the same for one or two deliveries, placement never waits for a
  * provider, and the fan-out scan does not grow per processed event. Counts are Hibernate statements as in
- * {@code CheckoutPerformanceIT}; timings are printed for information only (Ticket 59 owns load). This class has its own
+ * {@code StaffOrderPerformanceIT}; timings are printed for information only (Ticket 59 owns load). This class has its own
  * instance, so no other class's rows change its counts.
  */
 @Tag("integration")

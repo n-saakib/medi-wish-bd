@@ -13,4 +13,4 @@ Races with independent Admin sessions. Both requests of each race must be observ
 
 The winner of each race is derived from which call succeeded, never from the response content. The application starts with a 15-second JDBC socket timeout.
 
-`ConcurrentCartQuoteIT` reuses the nested `PausedPriceConfiguration` and `PausedPrices`, whose `forProducts(Collection, LocalDate)` pause also covers the cart quote; see [`ConcurrentCartQuoteIT.java.md`](ConcurrentCartQuoteIT.java.md). `awaitBlocked(TestDatabase, blockerPid, expected)` is also used by `ManualReviewConcurrencyIT` and `ManualReviewRecoveryIT`.
+`ConcurrentAccountCartIT` reuses the nested `PausedPriceConfiguration` and `PausedPrices`, whose `forProducts(Collection, LocalDate)` pause also covers the cart quote; see [`ConcurrentAccountCartIT.java.md`](ConcurrentAccountCartIT.java.md). `awaitBlocked(TestDatabase, blockerPid, expected)` is also used by `ManualReviewConcurrencyIT` and `ManualReviewRecoveryIT`.

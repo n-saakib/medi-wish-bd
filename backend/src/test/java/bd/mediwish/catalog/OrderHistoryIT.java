@@ -1,10 +1,14 @@
 package bd.mediwish.catalog;
 
+import bd.mediwish.testsupport.ApiAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
@@ -27,17 +31,22 @@ import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.PublicCartQuoteIT.line;
 import static bd.mediwish.catalog.PublicCatalogIT.token;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 33 IT-1 (I1): the signed-in User's own Order history and details on real PostgreSQL. Only the account's own
- * Orders appear, newest first in pages of 20, never a guest Order sharing its mobile (C1, C2, C4); the details are the
- * stored snapshot, unchanged by later catalog, Discount and saved-address changes (C3); a closing account reads its
- * whole history (C9); an Order placed between two page reads skips no existing Order (C14).
+ * Order history and details on real PostgreSQL. The account's own Orders only, newest first in pages of 20, never a
+ * guest Order sharing its mobile, and an Order placed between two page reads skips no existing Order (Ticket 33 C1, C2,
+ * C4, C14). Another User's, a guest, an unknown and a malformed Order id answer one identical {@code 404}, for staff
+ * too (C5, C8). The one frozen snapshot test of checkout and history: the detail and the stored rows do not change with
+ * a later Discount end, price, name, deactivation, or saved-address edit and deletion (C3; Ticket 25 IT-5, IT-7). A
+ * contact or role change keeps the history and gives none of it to a later holder of the old contact (C6, C7, S6); a
+ * staff confirmation or rejection reads back without review text (Ticket 34 C13, Ticket 37); the log holds no Order
+ * data (C13). Every answer is {@code no-store} ({@code TestApplication} asserts it on each call).
  */
 @Tag("integration")
-@Tag("contract")
+@ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OrderHistoryIT {
     static final String ADDRESSES = "/api/user/me/addresses";
@@ -62,6 +71,7 @@ class OrderHistoryIT {
 
     // IT-1: C1, C2, C4, C14
     @Test
+    @Tag("contract")
     void anAccountSeesOnlyItsOwnOrdersNewestFirstInPagesOfTwenty() throws Exception {
         String mobile = "019" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         var lines = List.of(line(product, 2));
@@ -97,7 +107,7 @@ class OrderHistoryIT {
                 + "ORDER BY placed_at DESC, id DESC", row -> row.getString(1), account.userId()));
         assertThat(page(checkout.history(customer, "?page=5"))).isEqualTo(Map.of("items", List.of(), "page", 5,
                 "size", 20, "totalItems", 23));
-        for (String bad : List.of("?page=01", "?page=-1", "?page=", "?page=0&page=1", "?size=50"))
+        for (String bad : List.of("?page=-1", "?size=50"))
             assertError(checkout.history(customer, bad), 400, "INVALID_REQUEST");
 
         // C14: an Order placed between page 0 and page 1 skips none of the Orders that existed before it.
@@ -108,22 +118,49 @@ class OrderHistoryIT {
         assertThat(read).containsAll(before);
     }
 
-    // IT-1: C5 (the owner predicate; IT-3 owns the four-way identity)
+    // IT-3: C5, C8, guest credentials independent
     @Test
-    void anotherUsersOrderIsNotFound() throws Exception {
+    @Tag("regression")
+    void anotherUsersAGuestAnUnknownAndAMalformedIdAnswerTheSameNotFound() throws Exception {
         var lines = List.of(line(product, 1));
         var owner = api.actor("CUSTOMER");
         var other = api.actor("CUSTOMER");
-        String tracking = place(owner, lines, null);
-        String id = orderId(tracking);
+        String ownTracking = place(owner, lines, null);
+        String own = orderId(ownTracking);
+        String foreign = orderId(place(other, lines, null));
+        String guestTracking = placeGuest(lines);
+        String guest = orderId(guestTracking);
+        var guestRows = checkout.orderRows(guestTracking);
 
-        assertThat(detail(checkout.detail(owner, id))).containsEntry("trackingNumber", tracking);
-        assertError(checkout.detail(other, id), 404, "NOT_FOUND");
-        assertThat(page(checkout.history(other, ""))).containsEntry("totalItems", 0);
+        var bodies = new ArrayList<String>();
+        for (String id : List.of(foreign, guest, UUID.randomUUID().toString(), "not-a-uuid", own.toUpperCase())) {
+            var refused = checkout.detail(owner, id);
+            assertError(refused, 404, "NOT_FOUND");
+            assertOmits(refused, List.of(id, foreign, guest, guestTracking));
+            bodies.add(withoutRequestId(refused));
+        }
+        // Staff read only their own account Orders on the customer route.
+        for (String role : List.of("MODERATOR", "ADMIN")) {
+            var staff = api.actor(role);
+            String theirs = place(staff, lines, null);
+            assertThat(trackingNumbers(page(checkout.history(staff, "")))).as(role).containsExactly(theirs);
+            var refused = checkout.detail(staff, own);
+            assertThat(refused.statusCode()).as(role + " reading a customer's Order").isEqualTo(404);
+            assertError(refused, 404, "NOT_FOUND");
+            bodies.add(withoutRequestId(refused));
+        }
+        assertThat(bodies).containsOnly(bodies.getFirst());
+        assertThat(detail(checkout.detail(owner, own))).containsEntry("id", own);
+        assertThat(trackingNumbers(page(checkout.history(owner, "")))).containsExactly(ownTracking);
+        var named = checkout.history(owner, "?userId=" + other.userId());
+        assertError(named, 400, "INVALID_REQUEST");
+        assertOmits(named, List.of(other.userId().toString()));
+        assertThat(checkout.orderRows(guestTracking)).isEqualTo(guestRows);
     }
 
     // IT-1: C3
     @Test
+    @Tag("contract")
     void theDetailIsTheStoredSnapshotAndLaterChangesLeaveItUnchanged() throws Exception {
         var admin = checkout.admin();
         var medicine = checkout.listed("MEDICINE", "45.00", "50.00");
@@ -163,8 +200,11 @@ class OrderHistoryIT {
         BigDecimal sum = items(detail, "lines").stream().map(line -> new BigDecimal((String) line.get("lineTotal")))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(object(detail.get("summary")).get("items")).isEqualTo(sum.toPlainString());
+        String guestTracking = placeGuest(List.of(line(medicine.get("id"), 1)));
         String before = checkout.detail(customer, id).body();
         String listBefore = checkout.history(customer, "").body();
+        var rows = checkout.orderRows(tracking);
+        var guestRows = checkout.orderRows(guestTracking);
 
         api.end(admin, discount);
         var current = api.price(admin, api.get(admin, medicineId), "47.00");
@@ -181,60 +221,101 @@ class OrderHistoryIT {
 
         assertThat(checkout.detail(customer, id).body()).isEqualTo(before);
         assertThat(checkout.history(customer, "").body()).isEqualTo(listBefore);
+        assertThat(checkout.orderRows(tracking)).as("stored account Order").isEqualTo(rows);
+        assertThat(checkout.orderRows(guestTracking)).as("stored guest Order").isEqualTo(guestRows);
     }
 
-    // IT-1: C9
+    // IT-3: C6, C7 (revoked session, role change), S6
     @Test
-    void aClosingAccountReadsItsWholeHistoryButCannotPlace() throws Exception {
-        var customer = api.actor("CUSTOMER");
+    @Tag("regression")
+    void contactAndRoleChangesKeepTheHistoryAndGiveNoneOfItToTheOldContact() throws Exception {
+        String oldMobile = mobile();
+        String oldEmail = "access." + token() + "@example.test";
+        var account = carts.register("CUSTOMER", oldMobile, oldEmail);
+        var saving = carts.signIn(account);
+        var otherSession = carts.signIn(account);
         var lines = List.of(line(product, 1));
-        String id = orderId(place(customer, lines, null));
-        checkout.fillCart(customer, lines);
-        var next = checkout.body(UUID.randomUUID(), lines);
-        String list = checkout.history(customer, "").body();
-        String detail = checkout.detail(customer, id).body();
+        place(saving, lines, null);
+        place(saving, lines, null);
+        String history = checkout.history(saving, "").body();
+        assertThat(checkout.history(otherSession, "").body()).isEqualTo(history);
 
-        assertThat(api.database().update("UPDATE users SET account_state = 'CLOSURE_REQUESTED' WHERE id = ?",
-                customer.userId())).isOne();
-        try {
-            assertThat(page(checkout.history(customer, ""))).containsEntry("totalItems", 1);
-            assertThat(checkout.history(customer, "").body()).isEqualTo(list);
-            assertThat(checkout.detail(customer, id).body()).isEqualTo(detail);
-            assertError(checkout.placeAccount(customer, next), 409, "ACCOUNT_CLOSING");
-        } finally {
-            api.database().update("UPDATE users SET account_state = 'ACTIVE' WHERE id = ?", customer.userId());
-        }
+        var profile = json(api.send("GET", "/api/user/me/profile", saving, null));
+        var change = new LinkedHashMap<String, Object>();
+        change.put("fullName", "History Owner");
+        change.put("email", "changed." + token() + "@example.test");
+        change.put("mobile", mobile());
+        change.put("dateOfBirth", profile.get("dateOfBirth"));
+        change.put("version", profile.get("version"));
+        change.put("currentPassword", account.password());
+        assertThat(api.send("PUT", "/api/user/me/profile", saving, change).statusCode()).isEqualTo(200);
+
+        assertError(checkout.history(otherSession, ""), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(checkout.history(saving, "").body()).isEqualTo(history);
+        assertThat(checkout.history(carts.signIn(account), "").body()).isEqualTo(history);
+        var oldContact = carts.signIn(carts.register("CUSTOMER", oldMobile, oldEmail));
+        assertThat(page(checkout.history(oldContact, ""))).containsEntry("totalItems", 0);
+
+        var admin = checkout.admin();
+        var user = json(api.send("GET", "/api/admin/users/" + account.userId(), admin, null));
+        assertThat(api.send("PUT", "/api/admin/users/" + account.userId() + "/roles", admin,
+                Map.of("role", "MODERATOR", "rolesVersion", user.get("rolesVersion"))).statusCode()).isEqualTo(200);
+        assertError(checkout.history(saving, ""), 401, "AUTHENTICATION_REQUIRED");
+        var moderator = carts.signIn(account);
+        assertThat(moderator.role()).isEqualTo("MODERATOR");
+        assertThat(checkout.history(moderator, "").body()).isEqualTo(history);
     }
 
-    // Ticket 34 C13: a staff confirmation reads back in the owner's history and detail.
+    // Ticket 34 C13, Ticket 37 (cross-33-37): a staff decision reads back in the owner's list and detail, no reason.
     @Test
-    void aConfirmedOrderReadsBackConfirmed() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        String tracking = place(customer, List.of(line(product, 1)), null);
+    @Tag("contract")
+    void confirmedAndRejectedOrdersReadBackWithTheirStatusAndNoReviewText() throws Exception {
+        var confirmedOwner = api.actor("CUSTOMER");
+        String tracking = place(confirmedOwner, List.of(line(product, 1)), null);
         String id = orderId(tracking);
         assertThat(checkout.staffConfirm(api.actor("MODERATOR"), id, Map.of("version", 0)).statusCode())
-                .isEqualTo(200);
-
-        assertThat(detail(checkout.detail(customer, id))).containsEntry("status", "CONFIRMED");
-        assertThat(items(page(checkout.history(customer, "")), "items")).singleElement()
+                .as("confirm").isEqualTo(200);
+        assertThat(detail(checkout.detail(confirmedOwner, id))).as("confirmed detail")
+                .containsEntry("status", "CONFIRMED");
+        assertThat(items(page(checkout.history(confirmedOwner, "")), "items")).as("confirmed list").singleElement()
                 .satisfies(item -> assertThat(item).containsEntry("status", "CONFIRMED").isEqualTo(stored(tracking)));
-    }
 
-    // Ticket 37 (cross-33-37): a staff rejection reads back Cancelled in the owner's history and detail, no reason.
-    @Test
-    void aRejectedOrderReadsBackCancelled() throws Exception {
-        var customer = api.actor("CUSTOMER");
+        var rejectedOwner = api.actor("CUSTOMER");
         var review = new ManualReviewTestApi(checkout);
-        var order = review.flagged(customer);
+        var order = review.flagged(rejectedOwner);
         assertThat(review.reject(api.actor("MODERATOR"), order.id(), 0, "Synthetic history reason").statusCode())
-                .isEqualTo(200);
-
-        var shown = checkout.detail(customer, order.id());
-        assertThat(detail(shown)).containsEntry("status", "CANCELLED");
-        assertThat(shown.body()).doesNotContain("Synthetic history reason", "review", "reason");
-        assertThat(items(page(checkout.history(customer, "")), "items")).singleElement()
+                .as("reject").isEqualTo(200);
+        var shown = checkout.detail(rejectedOwner, order.id());
+        assertThat(detail(shown)).as("rejected detail").containsEntry("status", "CANCELLED");
+        assertThat(shown.body()).as("rejected detail text")
+                .doesNotContain("Synthetic history reason", "review", "reason");
+        assertThat(items(page(checkout.history(rejectedOwner, "")), "items")).as("rejected list").singleElement()
                 .satisfies(item -> assertThat(item).containsEntry("status", "CANCELLED")
                         .isEqualTo(stored(order.tracking())));
+    }
+
+    // IT-3: C13
+    @Test
+    @Tag("regression")
+    void readsLeaveNoOrderIdTrackingNumberOrDeliveryDataInTheLog(CapturedOutput output) throws Exception {
+        var customer = api.actor("CUSTOMER");
+        checkout.fillCart(customer, List.of(line(product, 1)));
+        var body = checkout.body(UUID.randomUUID(), List.of(line(product, 1)));
+        String tracking = trackingNumber(placed(checkout.placeAccount(customer, body), 201, false));
+        String id = orderId(tracking);
+        String foreign = orderId(placeGuest(List.of(line(product, 1))));
+
+        var shown = detail(checkout.detail(customer, id));
+        page(checkout.history(customer, ""));
+        page(checkout.history(customer, "?page=3"));
+        assertError(checkout.detail(customer, foreign), 404, "NOT_FOUND");
+        assertError(checkout.detail(customer, "not-a-uuid"), 404, "NOT_FOUND");
+        assertError(checkout.history(customer, "?page=" + tracking), 400, "INVALID_REQUEST");
+
+        var secrets = new ArrayList<String>(List.of(id, foreign, tracking));
+        object(shown.get("delivery")).values().forEach(value -> secrets.add((String) value));
+        assertThat(output.getAll()).contains("\"message\":\"HTTP response status=");
+        ApiAssertions.assertOmits("captured output", output.getAll(), secrets);
     }
 
     /** Fills the cart and places one Order (typed address, or the saved one); returns its Tracking Number. */
@@ -244,6 +325,11 @@ class OrderHistoryIT {
         var body = checkout.body(UUID.randomUUID(), lines);
         return trackingNumber(placed(checkout.placeAccount(actor,
                 savedAddress == null ? body : withSavedAddress(body, savedAddress)), 201, false));
+    }
+
+    private String placeGuest(List<Map<String, Object>> lines) throws Exception {
+        return trackingNumber(placed(checkout.placeGuest(checkout.guest(), checkout.body(UUID.randomUUID(), lines)),
+                201, true));
     }
 
     private Map<String, Object> guestBody(List<Map<String, Object>> lines, String mobile) throws Exception {
@@ -264,6 +350,14 @@ class OrderHistoryIT {
 
     String orderId(String tracking) throws Exception {
         return api.database().single("SELECT id::text FROM orders WHERE tracking_number = ?", String.class, tracking);
+    }
+
+    private static String mobile() {
+        return "016" + String.format("%08d", ThreadLocalRandom.current().nextInt(100_000_000));
+    }
+
+    private static String withoutRequestId(HttpResponse<String> response) {
+        return response.body().replace(response.headers().firstValue("X-Request-ID").orElseThrow(), "");
     }
 
     /** The list item the stored {@code orders} row should produce. */
@@ -294,7 +388,6 @@ class OrderHistoryIT {
         return body;
     }
 
-    /** A {@code 200} detail: exactly the contract keys at every level. */
     /** Ticket 39: the placement answer's four-key summary; an unrevised Order's detail adds its original total. */
     private static Map<String, Object> withOriginalTotal(Object placed) {
         var summary = new LinkedHashMap<>(object(placed));
@@ -302,6 +395,7 @@ class OrderHistoryIT {
         return summary;
     }
 
+    /** A {@code 200} detail: exactly the contract keys at every level. */
     static Map<String, Object> detail(HttpResponse<String> response) {
         assertThat(response.statusCode()).as("detail status").isEqualTo(200);
         assertThat(response.headers().allValues("Set-Cookie")).isEmpty();

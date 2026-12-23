@@ -2,16 +2,10 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/StaffOrderPerformanceIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/StaffOrderPerformanceIT.java)
 
-Ticket 34 IT-34-06 (tags `integration`, `performance`), Hibernate statistics over whole requests (3 of the counted statements are the per-request authentication reads). Observed on 2026-12-08: queue 5 for 1 and for 20 items (4 past the end); detail 6 for 1 and for 50 lines (4 not found); confirm 10 for an account Order with an email (detail + 4: lock, update, audit, outbox) and 9 for a guest (detail + 3); a refused confirm 4. The counts are asserted relative to each other.
+Whole-request prepared-statement counts for the staff queue, the customer's history and placement (tags `integration`, `performance`), measured with Hibernate `Statistics`; the counts include the per-request authentication reads and are asserted relative to each other. Times are not measured (Ticket 59 owns performance acceptance). One schema seeds 50 Products; the three cases are ordered, because the queue of one item needs a schema with one Order. 3 tests.
 
-V2 (informational, printed): with 10,000 seeded Orders (three in four `PLACED`) after `ANALYZE`, `EXPLAIN (ANALYZE)` showed the Placed tab as an Index Scan and the Confirmed tab as an Index Scan Backward on `ix_orders_status_placed` (about 0.1 ms each), and the All tab as a top-N heapsort over a sequential scan in about 4 ms, inside the 50 ms budget.
+- **Staff queue, detail and confirm (Ticket 34 IT-34-06).** A queue page costs the same for 1 and 20 items and on the Placed tab, one less past the end; a detail the same for 1 and 50 lines, a not-found detail 8 less (lines, history, reviews, assignments, collections, two revision reads and the refund requests); a confirm costs the detail plus 4 for an account Order with an email (lock, update, audit, outbox) and plus 3 for a guest.
+- **History page and detail (Ticket 33 P-1).** A list of 1 Order and pages 0 and 1 of 25 cost the same, one less past the end; details of 1 and 50 lines cost the same; a not-found detail 4 less (lines, cutoff, collection and refund request).
+- **Placement (Ticket 25 P-1, V6).** After a warm-up, a placement of 50 lines costs as many statements as one of 1 line, for a guest and for an account.
 
-Ticket 37: a not-found detail costs `detailOne - 3` (the reviews read is skipped too); the V2 page SQL follows the new `PAGE` query and the counts use the `orders o` alias.
-
-Ticket 40: a not-found detail costs `detailOne - 4`, since the assignments read is skipped too.
-
-Ticket 42 (W17): the detail reads the collection list too, so a missing Order costs `detailOne - 5` statements.
-
-Ticket 39: a missing Order skips seven reads (`detailOne - 7`): lines, history, reviews, assignments, collections and the two revision reads.
-
-Ticket 35 (W21): the staff detail pin accounts for the refund reads: a missing Order costs `detailOne - 6` statements.
+The query plans once printed here (V2) were observations, not assertions: on 2026-12-08 the Placed and Confirmed tabs used `ix_orders_status_placed`, and on 2026-12-07 both owner history queries used `uk_orders_account_placement`, so no index was added.
