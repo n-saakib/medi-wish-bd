@@ -1073,10 +1073,9 @@ Integration tests written first (they drive behavior over HTTP and SQL). Release
 | Area | Mirror |
 | --- | --- |
 | IT helper | [`CancellationRequestTestApi.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestTestApi.java.md) |
-| IT-43-01 to IT-43-04 | [`CancellationRequestIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestIT.java.md) |
-| IT-43-05 regression, IT-43-10 | [`CancellationRequestRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestRegressionIT.java.md), [`DeliveryOrderViewIT.java.md`](src/test/java/bd/mediwish/catalog/DeliveryOrderViewIT.java.md) |
+| IT-43-01 to IT-43-05, IT-43-07 | [`CancellationRequestIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestIT.java.md) |
+| IT-43-10 | [`DeliveryOrderViewIT.java.md`](src/test/java/bd/mediwish/catalog/DeliveryOrderViewIT.java.md) |
 | IT-43-06 concurrency and recovery | [`CancellationRequestConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestConcurrencyIT.java.md) |
-| IT-43-07 security | [`CancellationRequestSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestSecurityIT.java.md) |
 | IT-43-08 migration | [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
 | IT-43-09 performance | [`CancellationRequestPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/CancellationRequestPerformanceIT.java.md) |
 
