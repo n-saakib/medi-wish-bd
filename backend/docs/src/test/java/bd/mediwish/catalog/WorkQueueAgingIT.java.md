@@ -2,5 +2,11 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java)
 
-Ticket 48 IT-48-04 (contract): the aging buckets and oldest anchor. Placed Orders aged just under and exactly at 24 h and 72 h and at 400 days, Refunds and Refunds to send anchored on their own timestamps, exact boundary equality through `atBoundary`, the oldest moving when it leaves, ties and a future anchor, delivery-load order (`p-a`, `p-b`, `pa`, with the database collation recorded), the 50-person cap, the SQL time control itself, and restarts with configured boundaries (`PT12H,PT48H`) and with every invalid configuration refused (each failed start must name `app.work-queues` in its exception chain).
-The delivery-load test renames its three delivery people in SQL only after their Orders exist, because the setup helpers assert the assignee by the username the account registered with.
+Ticket 48 work-queue boundaries, delivery load and cap (tags `integration`, `contract`).
+
+| Method | What it proves |
+| --- | --- |
+| `exactBoundariesInOneTransaction` | an age of exactly a boundary is in the older bucket and one microsecond younger in the newer, for each anchor, and ties; every read is rolled back |
+| `deliveryLoadOrder` | people rank by load, then by username in code-point order; the delivery-load test renames its people in SQL only after their Orders exist |
+| `theLoadIsCappedAtFifty` | a read costs authentication plus two statements whatever the queues and load hold; a query, even a bare `?`, is refused; 50 of 60 people are listed (tag `performance`) |
+| `reconfiguredBoundaries` | a restart with `PT12H,PT48H` keeps counts, oldest instants and load under the new buckets, and decreasing boundaries refuse to start; runs last (tag `recovery`) |

@@ -1,5 +1,6 @@
 package bd.mediwish.catalog;
 
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -11,49 +12,62 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URLEncoder;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static bd.mediwish.catalog.WorkQueueTestApi.QUEUES;
+import static bd.mediwish.catalog.WorkQueueTestApi.count;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 48 IT-48-01 (contract), IT-48-02 (I1: one Order through every queue, clock advanced, both dashboards) and
- * IT-48-03 (count parity and the independent oracle), on real PostgreSQL with the real migrations (e2e plan section
- * 8.1). Time is controlled in SQL ({@link WorkQueueTestApi#ageBy}); the JVM zone is pinned to UTC; the notification
- * worker runs only through {@code NotificationTestApi.runOnce}/{@code drain} and failed messages are made by the
- * failed-message routine ({@link WorkQueueTestApi#failedMessage}). The class shares one schema across its rows, so
- * IT-48-01a and b run first (an empty store, {@code @Order(1)} and {@code @Order(2)}); every other row reads the route
- * first, asserts deltas against that baseline, and closes the Orders it opened in {@code finally} by the section 4
- * close-out paths. After every accepted read the standard checks run ({@link WorkQueueTestApi#verified}): the C2 body,
- * each figure equal to the independent SQL oracle, each count equal to its staff-list tab, Admin and Moderator bodies
- * identical apart from {@code asOf}. Written test-first: red until the feature exists.
+ * Ticket 48 work queues on real PostgreSQL with the real migrations: the empty store (IT-48-01a), finished Orders
+ * (01b), one Order through every queue (IT-48-02a to k), one fleet with every queue filled (IT-48-03, with 01c to e,
+ * 05a to c, 06h and i and 08d), and one snapshot of counts and delivery load under pickups (07c). Boundaries, the load
+ * order and cap and the reconfigured boundaries are in {@code WorkQueueAgingIT}.
  *
- * <p>IT-48-02 rows a to k are one chain on one Order, so they are one test method with each row marked by a comment
- * (row j's last step runs inside row k's failed-message routine, as the plan says); rows l and m are their own methods.
+ * <p>Time is controlled in SQL ({@link WorkQueueTestApi#ageBy}); the JVM zone is pinned to UTC; the notification worker
+ * runs only through {@code NotificationTestApi.runOnce}/{@code drain}. IT-48-01a needs the empty schema and runs first;
+ * every other test reads the route first, compares with that baseline and closes the Orders it opened.
  */
 @Tag("integration")
 @Tag("contract")
-@DisplayName("IT-48-01 to IT-48-03 work queues (@cross-34-48, @cross-37-48, @cross-39-48, @cross-40-48, @cross-41-48, "
+@ExtendWith(OutputCaptureExtension.class)
+@DisplayName("IT-48 work queues (@cross-34-48, @cross-37-48, @cross-39-48, @cross-40-48, @cross-41-48, "
         + "@cross-42-48, @cross-35-48, @cross-36-48, @cross-52-48)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class WorkQueueIT {
+    private static final int ORDERS = 30;
+    private static final int READS = 200;
+    private static final int READERS = 8;
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final DispatchTestApi.Kind PLAIN = DispatchTestApi.Kind.PLAIN;
     private static final DispatchTestApi.Kind FLAGGED = DispatchTestApi.Kind.FLAGGED;
@@ -118,8 +132,6 @@ class WorkQueueIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // ---- IT-48-01: the route's contract ----
-
     // IT-48-01a: runs first, on a fresh schema
     @Test
     @Order(1)
@@ -136,141 +148,35 @@ class WorkQueueIT {
     // IT-48-01b: runs second, still on an empty store
     @Test
     @Order(2)
-    @DisplayName("IT-48-01b terminal Orders (collected, returned, cancelled, rejected, refunded, refund rejected) "
-            + "are in no queue")
+    @DisplayName("IT-48-01b finished Orders (collected, returned, cancelled, rejected, refunded, refund rejected) are "
+            + "in no queue (IT-48-02m, 05d, @cross-37-48, @cross-38-48)")
     void terminalOrdersAreInNoQueue() throws Exception {
+        var base = work.verified(moderator, admin);
+        var failed = outcomes.failedOrder(PLAIN, null, moderator, assignee);
+        var flagged = dispatch.confirmed(FLAGGED, null, moderator);
+        var declined = refunds.pendingRequest(null, moderator, assignee);
+        // positive control: each of them is counted before its final step
+        expectDelta(base, plus("FAILED_DELIVERY", 1, "CONFIRMED", 1, "REVIEW", 1, "REFUNDS", 1));
+
         collections.collectedOrder(PLAIN, null, moderator, assignee);
-
-        var returned = outcomes.failedOrder(PLAIN, null, moderator, assignee);
-        assertThat(outcomes.returned(moderator, returned.id(), review.version(returned.id())).statusCode())
-                .as("returned").isEqualTo(200);
-
-        var cancelled = review.plain(null);
-        cancels.staffCancelled(moderator, cancelled.id());
-
-        var rejected = review.flagged(null);
-        assertThat(review.reject(moderator, rejected.id(), review.version(rejected.id()), "Synthetic reason.")
-                .statusCode()).as("review reject").isEqualTo(200);
-
+        cancels.staffCancelled(moderator, dispatch.confirmed(PLAIN, null, moderator).id());
+        reject(review.flagged(null).id());                                                  // rejected while Placed
         var refunded = approvedInFull(null);
         refunds.recordedRefund(moderator, refunded.id(), RefundTestApi.money(refunded.paid()), null);
-
-        var declined = refunds.pendingRequest(null, moderator, assignee);
+        assertThat(outcomes.returned(moderator, failed.id(), review.version(failed.id())).statusCode())
+                .as("returned").isEqualTo(200);
+        reject(flagged.id());                                                              // rejected while Confirmed
         refunds.rejected(moderator, declined.id(), RefundTestApi.REJECTION);
 
-        expectEmpty(work.body(moderator));
-        work.verified(moderator, admin);
-    }
-
-    // IT-48-01c: reads write nothing
-    @Test
-    @DisplayName("IT-48-01c twenty reads by both roles, accepted and refused, change no table")
-    void readsAreReadOnly() throws Exception {
-        var customer = api.actor("CUSTOMER");
-        var base = work.body(moderator);
-        var open = new ArrayList<Held>();
-        try {
-            open.add(new Held(review.plain(null), assignee));
-            work.body(moderator);
-            var before = work.tableHashes();
-            assertThat(before).containsKeys("orders", "users", "refund_requests", "cod_collections");
-            assertThat(before).doesNotContainKeys("user_sessions", "outbox_events", "notification_deliveries");
-            for (int i = 0; i < 10; i++) {
-                work.body(moderator);
-                work.body(admin);
-            }
-            assertError(work.raw(moderator, "?period=TODAY", "GET"), 400, "INVALID_REQUEST");
-            assertError(work.read(null), 401, "AUTHENTICATION_REQUIRED");
-            assertError(work.read(customer), 403, "ACCESS_DENIED");
-            assertThat(work.tableHashes()).as("no table changed").isEqualTo(before);
-        } finally {
-            closeAll(open);
-        }
-        expectDelta(base, plus());
-    }
-
-    // IT-48-01d: aggregates only
-    @Test
-    @DisplayName("IT-48-01d the body carries no name, contact, address, identifier or Tracking Number of a guest or "
-            + "account Order in any queue")
-    void theBodyHasNoIdentifiers() throws Exception {
-        var customer = notifications.customer(true);
-        var d1 = dispatch.deliveryPerson();
-        var base = work.body(moderator);
-        var open = new ArrayList<Held>();
-        try {
-            open.addAll(fleet(1, null, d1, 1));
-            open.addAll(fleet(1, customer.actor(), d1, 1));
-            var secrets = new ArrayList<String>(List.of(customer.actor().username(),
-                    customer.actor().userId().toString(), customer.actor().token(), customer.mobile(), customer.email(),
-                    moderator.token(), admin.token()));
-            for (var held : open) {
-                secrets.add(held.order().id());
-                secrets.add(held.order().tracking());
-                if (held.order().guestPassword() != null) secrets.add(held.order().guestPassword());
-                secrets.addAll(api.database().query("SELECT recipient_name || chr(10) || mobile || chr(10) || "
-                        + "address_line FROM orders WHERE id = ?::uuid", row -> row.getString(1), held.order().id())
-                        .stream().flatMap(text -> java.util.Arrays.stream(text.split("\n"))).toList());
-            }
-            var forms = new ArrayList<String>();
-            for (String secret : secrets) {
-                if (secret == null || secret.length() < 8) continue;
-                forms.add(secret);
-                String escaped = MAPPER.writeValueAsString(secret);
-                forms.add(escaped.substring(1, escaped.length() - 1));
-                forms.add(URLEncoder.encode(secret, StandardCharsets.UTF_8));
-            }
-            assertThat(forms).as("the fixture has values worth scanning for").hasSizeGreaterThan(12);
-            for (var actor : List.of(moderator, admin)) {
-                var response = work.read(actor);
-                assertThat(response.statusCode()).isEqualTo(200);
-                assertOmits(response, forms);
-                var body = WorkQueueTestApi.expectWorkQueues(response);
-                var keys = allKeys(body);
-                assertThat(keys).as("only C2 keys at any depth").isSubsetOf(C2_KEYS);
-                assertThat(keys).as("no staff-order or delivery-answer key")
-                        .doesNotContainAnyElementsOf(withoutUsername(DispatchTestApi.FORBIDDEN_KEYS));
-                assertThat(keys).doesNotContain("orderId", "trackingNumber", "userId", "id");
-            }
-            work.verified(moderator, admin);
-        } finally {
-            closeAll(open);
-        }
-        expectDelta(base, plus());
-    }
-
-    // IT-48-01e: nothing about stock, Products, searches or visits
-    @Test
-    @DisplayName("IT-48-01e the body carries no inventory, Product, search, visit, session or funnel data (AC4)")
-    void theBodyHasNoInventoryOrTrackingData() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var base = work.body(moderator);
-        var open = new ArrayList<Held>();
-        try {
-            open.addAll(fleet(1, null, d1, 1));
-            var body = work.verified(moderator, admin);
-            assertThat(allKeys(body)).as("only C2 keys").isSubsetOf(C2_KEYS);
-            // The only free text a body may carry is a delivery person's username; scan everything else.
-            var scrubbed = new LinkedHashMap<>(body);
-            scrubbed.remove("deliveryLoad");
-            String text = MAPPER.writeValueAsString(scrubbed).toLowerCase(java.util.Locale.ROOT);
-            for (String word : List.of("stock", "inventory", "product", "sku", "search", "visit", "session", "funnel",
-                    "medicine", "equipment", "price")) {
-                assertThat(text).as("the body mentions %s", word).doesNotContain(word);
-            }
-            for (var person : WorkQueueTestApi.people(body)) {
-                assertThat(person.keySet()).containsExactly("username", "ready", "out");
-            }
-        } finally {
-            closeAll(open);
-        }
-        expectDelta(base, plus());
+        assertThat(WorkQueueTestApi.withoutAsOf(work.verified(moderator, admin))).as("as before")
+                .isEqualTo(WorkQueueTestApi.withoutAsOf(base));
     }
 
     // ---- IT-48-02: I1, one Order through every queue ----
 
     // IT-48-02a to k: the chain on Order P, flagged line quantity 2 (revisable), driven through the API
     @Test
+    @Order(3)
     @Tag("regression")
     @DisplayName("IT-48-02a to k one Order through every queue, clock advanced, both dashboards "
             + "(@cross-37-48 @cross-39-48 @cross-40-48 @cross-41-48 @cross-42-48 @cross-35-48 @cross-36-48 @cross-52-48)")
@@ -377,87 +283,55 @@ class WorkQueueIT {
         expectDelta(base, plus());
     }
 
-    // IT-48-02l: a guest Order counts exactly like an account Order
-    @Test
-    @Tag("regression")
-    @DisplayName("IT-48-02l a guest Order through rows a to d is counted exactly like an account Order")
-    void aGuestOrderIsCountedLikeAnAccountOrder() throws Exception {
-        var products = revisions.revisionProducts();
-        var base = work.body(moderator);
-        var guest = revisions.flaggedMixedOrder(products, null);
-        assertThat(guest.guest()).isTrue();
-        try {
-            reviewLeg(guest, revisions.lineOf(guest.id(), products.flagged()), base);
-        } finally {
-            closeAll(List.of(new Held(guest, assignee)));
-        }
-        expectDelta(base, plus());
-    }
+    // ---- IT-48-03: parity, the independent oracle and everything one fleet read must hold ----
 
-    // IT-48-02m: cancelled and rejected Orders leave; an Out Order with a Cancellation Request stays
     @Test
+    @Order(4)
     @Tag("regression")
-    @DisplayName("IT-48-02m a support cancel from Confirmed and a review reject leave every queue; an Out Order with a "
-            + "Cancellation Request stays Out")
-    void cancelledAndRejectedOrdersLeaveAndARequestedOutOrderStays() throws Exception {
-        var k = notifications.customer(false).actor();
+    @Tag("security")
+    @DisplayName("IT-48-03 one fleet in every queue: counts equal their tabs and the oracle, old work stays, reads "
+            + "write nothing and no identifier leaves (@cross-34-48, @cross-50-48, @cross-52-48)")
+    void everyCountEqualsItsTabAndTheOracle(CapturedOutput output) throws Exception {
+        var customer = notifications.customer(true);
+        var account = customer.actor();
         var d1 = dispatch.deliveryPerson();
         var base = work.body(moderator);
         var open = new ArrayList<Held>();
         try {
-            var second = dispatch.confirmed(PLAIN, k, moderator);
-            open.add(new Held(second, d1));
-            var flagged = review.flagged(k);
-            open.add(new Held(flagged, d1));
-            var out = requests.outOrder(k, moderator, d1);
-            open.add(new Held(out, d1));
-            requests.requestedOrder(moderator, out, CancellationRequestTestApi.CUSTOMER_REQUEST);
-            expectDelta(base, plus("PLACED", 1, "CONFIRMED", 1, "REVIEW", 1, "OUT_FOR_DELIVERY", 1));
-
-            cancels.staffCancelled(moderator, second.id());                              // Ticket 38
-            assertThat(review.reject(moderator, flagged.id(), review.version(flagged.id()), "Synthetic reason.")
-                    .statusCode()).as("review reject").isEqualTo(200);                   // Ticket 37
-            var body = expectDelta(base, plus("OUT_FOR_DELIVERY", 1));                   // Ticket 43: stays Out
-            expectLoad(body, d1, 0, 1);
-            assertThat(WorkQueueTestApi.count(body, "PLACED")).isEqualTo(WorkQueueTestApi.count(base, "PLACED"));
-            assertThat(WorkQueueTestApi.count(body, "CONFIRMED")).isEqualTo(WorkQueueTestApi.count(base, "CONFIRMED"));
-            assertThat(WorkQueueTestApi.count(body, "REVIEW")).isEqualTo(WorkQueueTestApi.count(base, "REVIEW"));
-        } finally {
-            closeAll(open);                                   // the Out Order: delivered, then its collection recorded
-        }
-        expectDelta(base, plus());
-    }
-
-    // ---- IT-48-03: parity and the independent oracle ----
-
-    @Test
-    @DisplayName("IT-48-03 three Orders in every queue: every count equals its staff-list tab and the oracle, and the "
-            + "oldest-first tabs start with the Order at oldestSince (@cross-34-48)")
-    void everyCountEqualsItsTabAndTheOracle() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var base = work.body(moderator);
-        var open = new ArrayList<Held>();
-        try {
-            // three Orders per queue (overlaps included: flagged Orders are in Review besides Placed or Confirmed)
-            open.addAll(fleet(3, null, d1, 3));
-            // closed controls: leave every queue
-            collections.collectedOrder(PLAIN, null, moderator, d1);
-            var returned = outcomes.failedOrder(PLAIN, null, moderator, d1);
-            assertThat(outcomes.returned(moderator, returned.id(), review.version(returned.id())).statusCode())
-                    .as("returned").isEqualTo(200);
-            cancels.cancelledOrder(moderator, review.plain(null));
+            // A guest and an account Order in every queue. In fleet order: 0 failed message, 1 Placed, 2 flagged
+            // Placed, 3 Confirmed, 4 flagged Confirmed, 5 Ready, 6 Out, 7 Failed, 8 Delivered, 9 pending, 10 approved
+            var guests = fleet(1, null, d1, 1);
+            open.addAll(guests);
+            var accounts = fleet(1, account, d1, 1);
+            open.addAll(accounts);
+            var requested = requests.outOrder(null, moderator, d1);
+            open.add(new Held(requested, d1));
+            requests.requestedOrder(moderator, requested, CancellationRequestTestApi.CUSTOMER_REQUEST);
+            // finished Orders, in no queue, for the detail reads
+            var cancelled = review.plain(null);
+            cancels.staffCancelled(moderator, cancelled.id());
             var rejected = review.flagged(null);
-            assertThat(review.reject(moderator, rejected.id(), review.version(rejected.id()), "Synthetic reason.")
-                    .statusCode()).as("review reject").isEqualTo(200);
+            reject(rejected.id());
             var refunded = approvedInFull(null);
             refunds.recordedRefund(moderator, refunded.id(), RefundTestApi.money(refunded.paid()), null);
+            // Last, because the routines above drain: this Order's message is not sent yet.
+            var unsent = review.plain(null);
+            open.add(new Held(unsent, d1));
 
-            var body = expectDelta(base, fleetPlus(3, 3));
+            var accountOrderId = accounts.get(1).order().id();
+            var logSecrets = logSecrets(customer, d1, open, accountOrderId);
+            var bodySecrets = bodySecrets(customer, open);
+            int offset = output.getAll().length();
+
+            // ---- counts ----
+            var body = expectDelta(base, and(fleetPlus(2, 2), "OUT_FOR_DELIVERY", 1, "PLACED", 1));
             for (String queue : QUEUES) {
                 assertThat(WorkQueueTestApi.count(body, queue) - WorkQueueTestApi.count(base, queue))
-                        .as("%s has at least three fixture Orders", queue).isGreaterThanOrEqualTo(3);
+                        .as("counts: %s has at least two fixture Orders", queue).isGreaterThanOrEqualTo(2);
             }
-            // count = listTotal for every queue but Out (verified() did it); the oldest-first tabs start at oldestSince
+            assertThat(WorkQueueTestApi.count(body, "MESSAGES") - WorkQueueTestApi.count(base, "MESSAGES"))
+                    .as("counts: the unsent message is not a failed one").isEqualTo(2);
+            // every count equals its tab (verified); the oldest-first tabs start with the Order at oldestSince
             for (String queue : OLDEST_FIRST) {
                 var page = json(checkout.staffQueue(moderator, WorkQueueTestApi.FILTERS.get(queue)));
                 @SuppressWarnings("unchecked")
@@ -467,12 +341,249 @@ class WorkQueueIT {
                 assertThat(anchorOf(queue, first)).as("first item of the %s tab", queue)
                         .isEqualTo(WorkQueueTestApi.oldest(body, queue));
             }
-            var person = WorkQueueTestApi.person(body, d1.username());
-            if (person != null) assertThat(person).containsEntry("ready", 3).containsEntry("out", 3);
+            assertThat(WorkQueueTestApi.person(body, d1.username())).as("counts: load of the fleet's delivery person")
+                    .containsEntry("ready", 2).containsEntry("out", 3);
+
+            // ---- old work (R1) ----
+            RefundTestApi.withinDhakaDay(today -> oldWorkStays(today, guests));
+
+            // ---- oldest moves on ----
+            var failedMessage = guests.get(0).order();                     // placed first, so it is the oldest Placed
+            var next = guests.get(1).order();
+            assertThat(WorkQueueTestApi.oldest(work.body(moderator), "PLACED")).as("oldest moves on: before")
+                    .isEqualTo(placedAt(failedMessage.id()));
+            assertThat(checkout.staffConfirm(moderator, failedMessage.id(),
+                    Map.of("version", review.version(failedMessage.id()))).statusCode()).as("confirm").isEqualTo(200);
+            var moved = work.verified(moderator, admin);
+            assertThat(WorkQueueTestApi.oldest(moved, "PLACED")).as("oldest moves on: the next Placed Order")
+                    .isEqualTo(placedAt(next.id()));
+            assertThat(WorkQueueTestApi.oldest(moved, "CONFIRMED")).as("the confirmed Order keeps its placement")
+                    .isEqualTo(placedAt(failedMessage.id()));
+
+            // ---- reads write nothing ----
+            readsWriteNothing(account, accountOrderId, d1, next, Map.of(
+                    "manual review", rejected.id(), "cancellation", cancelled.id(),
+                    "Cancellation Request", requested.id(), "collection", guests.get(9).order().id(),
+                    "Refund", refunded.id()));
+
+            // ---- no identifiers ----
+            for (var actor : List.of(moderator, admin)) {
+                var response = work.read(actor);
+                assertThat(response.statusCode()).as("no identifiers: read").isEqualTo(200);
+                assertOmits(response, bodySecrets);
+                var shown = WorkQueueTestApi.expectWorkQueues(response);
+                assertThat(allKeys(shown)).as("exactly the C2 keys at any depth")
+                        .containsExactlyInAnyOrderElementsOf(C2_KEYS);
+                for (var person : WorkQueueTestApi.people(shown)) {
+                    assertThat(person.keySet()).containsExactly("username", "ready", "out");
+                }
+            }
+            var detail = checkout.staffDetail(moderator, accountOrderId);
+            assertThat(detail.statusCode()).isEqualTo(200);
+            assertThat(json(detail)).as("no customer user id on an Order that is not the viewer's own")
+                    .doesNotContainKey("customerUserId").doesNotContainKey("userId");
+            assertThat(detail.body()).doesNotContain(account.userId().toString());
+
+            // ---- logs ----
+            assertError(api.send("GET", WorkQueueTestApi.ROUTE + "?period=ZzQueryProbe", moderator, null), 400,
+                    "INVALID_REQUEST");
+            String logged = output.getAll().substring(offset);
+            assertThat(logged).as("logs: positive control, the request log is captured")
+                    .contains("\"message\":\"HTTP response status=");
+            assertOmits("captured output of the fleet reads", logged, logSecrets);
         } finally {
             closeAll(open);
         }
         expectDelta(base, plus());
+    }
+
+    /**
+     * Every guest fleet Order made 400 days older: still counted, in the third bucket, although a 366-day report ending
+     * today no longer holds any of them.
+     */
+    private void oldWorkStays(LocalDate today, List<Held> guests) throws Exception {
+        String report = ReportTestApi.ROUTE + ReportTestApi.range(today.minusDays(365), today);
+        long placed = ReportTestApi.expectReport(api.send("GET", report, moderator, null)).ordersPlaced();
+        var before = work.verified(moderator, admin);
+        for (var held : guests) work.ageBy(held.order().id(), Duration.ofDays(400));
+        var after = work.verified(moderator, admin);
+
+        assertThat(WorkQueueTestApi.counts(after)).as("old work: counts unchanged")
+                .isEqualTo(WorkQueueTestApi.counts(before));
+        var aged = plus("PLACED", 3, "CONFIRMED", 2, "READY_FOR_DELIVERY", 1, "OUT_FOR_DELIVERY", 1,
+                "FAILED_DELIVERY", 1, "REVIEW", 2, "CASH_TO_RECORD", 1, "REFUNDS", 1, "REFUNDS_TO_SEND", 1);
+        for (var queue : aged.entrySet()) {
+            expectAging(before, after, queue.getKey(), -queue.getValue(), 0, queue.getValue());
+            assertThat(WorkQueueTestApi.oldest(after, queue.getKey())).as("old work: %s oldestSince", queue.getKey())
+                    .isBeforeOrEqualTo(WorkQueueTestApi.asOf(after).minus(Duration.ofDays(400)));
+        }
+        assertThat(ReportTestApi.expectReport(api.send("GET", report, moderator, null)).ordersPlaced())
+                .as("old work: the report no longer holds the aged Orders").isEqualTo(placed - guests.size());
+    }
+
+    /**
+     * Case 96: a successful read changes no table. Each read has its own name and actor, answers {@code 200}, and every
+     * table of the schema is hashed again after it.
+     */
+    private void readsWriteNothing(CatalogTestApi.Actor account, String accountOrderId, DispatchTestApi.Person d1,
+                                   ManualReviewTestApi.Placed guest, Map<String, String> details) throws Exception {
+        var lookup = checkout.lookupGuest(guest.tracking(), guest.guestPassword());          // a command, not a read
+        assertThat(lookup.statusCode()).as("guest lookup").isEqualTo(204);
+        String cookie = CheckoutApi.accessCookie(lookup);
+
+        var reads = new LinkedHashMap<String, Callable<HttpResponse<String>>>();
+        reads.put("work queues (Moderator)", () -> work.read(moderator));
+        reads.put("work queues (Admin)", () -> work.read(admin));
+        reads.put("account Order list (the account)", () -> checkout.history(account, ""));
+        reads.put("account Order detail (the account)", () -> checkout.detail(account, accountOrderId));
+        reads.put("guest tracking (the guest cookie)", () -> checkout.trackedOrder(cookie));
+        WorkQueueTestApi.FILTERS.values().stream().filter(filter -> filter != null).forEach(filter -> reads.put(
+                "staff Order list " + filter + " (Moderator)", () -> checkout.staffQueue(moderator, filter)));
+        details.forEach((kind, id) -> reads.put("staff detail of an Order with a " + kind + " (Moderator)",
+                () -> checkout.staffDetail(moderator, id)));
+        for (String status : List.of("READY_FOR_DELIVERY", "OUT_FOR_DELIVERY")) {
+            reads.put("delivery list " + status + " (the delivery person)",
+                    () -> dispatch.deliveryOrders(d1.session(), "?status=" + status));
+        }
+        reads.put("account recovery overview (Admin)", () -> api.send("GET",
+                "/api/admin/users/" + account.userId() + "/account-recovery", admin, null));
+
+        var hashes = api.catalog().tableHashes(List.of());
+        assertThat(hashes).containsKeys("orders", "users", "user_sessions", "refund_requests", "cod_collections",
+                "outbox_events", "notification_deliveries");
+        var soft = new SoftAssertions();
+        for (var read : reads.entrySet()) {
+            soft.assertThat(read.getValue().call().statusCode()).as("%s status", read.getKey()).isEqualTo(200);
+            var after = api.catalog().tableHashes(List.of());
+            soft.assertThat(after).as("reads write nothing: %s", read.getKey()).isEqualTo(hashes);
+            hashes = after;
+        }
+        soft.assertAll();
+    }
+
+    /** Every value of a customer, staff member or delivery person that the logs of the fleet's reads must not hold. */
+    private List<String> logSecrets(NotificationTestApi.Customer customer, DispatchTestApi.Person d1, List<Held> open,
+                                    String accountOrderId) throws Exception {
+        var secrets = new ArrayList<String>(List.of(customer.mobile(), customer.email(), customer.actor().token(),
+                moderator.token(), admin.token(), d1.session().token(), d1.username(), "ZzQueryProbe",
+                api.database().single("SELECT id::text FROM users WHERE username = ?", String.class,
+                        admin.username())));
+        for (var held : open) secrets.add(held.order().tracking());
+        var staff = json(checkout.staffDetail(moderator, accountOrderId));
+        DiscountTestApi.object(staff.get("delivery")).values().forEach(value -> secrets.add(String.valueOf(value)));
+        DiscountTestApi.items(staff, "lines").forEach(line -> secrets.add((String) line.get("name")));
+        secrets.removeIf(secret -> secret == null || secret.isBlank() || "null".equals(secret));
+        return secrets;
+    }
+
+    /** Every identifier and contact value of the open Orders, raw, JSON-escaped and URL-encoded. */
+    private List<String> bodySecrets(NotificationTestApi.Customer customer, List<Held> open) throws Exception {
+        var secrets = new ArrayList<String>(List.of(customer.actor().username(),
+                customer.actor().userId().toString(), customer.actor().token(), customer.mobile(), customer.email(),
+                moderator.token(), admin.token()));
+        for (var held : open) {
+            secrets.add(held.order().id());
+            secrets.add(held.order().tracking());
+            if (held.order().guestPassword() != null) secrets.add(held.order().guestPassword());
+            secrets.addAll(api.database().query("SELECT recipient_name || chr(10) || mobile || chr(10) || "
+                    + "address_line FROM orders WHERE id = ?::uuid", row -> row.getString(1), held.order().id())
+                    .stream().flatMap(text -> java.util.Arrays.stream(text.split("\n"))).toList());
+        }
+        var forms = new ArrayList<String>();
+        for (String secret : secrets) {
+            if (secret == null || secret.length() < 8) continue;
+            forms.add(secret);
+            String escaped = MAPPER.writeValueAsString(secret);
+            forms.add(escaped.substring(1, escaped.length() - 1));
+            forms.add(URLEncoder.encode(secret, StandardCharsets.UTF_8));
+        }
+        assertThat(forms).as("the fixture has values worth scanning for").hasSizeGreaterThan(12);
+        return forms;
+    }
+
+    // ---- IT-48-07: one snapshot ----
+
+    // IT-48-07c: tear detector, queue counts against the delivery load
+    @Test
+    @Order(5)
+    @Tag("concurrency")
+    @DisplayName("IT-48-07c the delivery load and the queue counts agree in every body while 30 Ready Orders are "
+            + "picked up under 200 reads")
+    void queuesAndLoadShareOneSnapshot() throws Exception {
+        var people = List.of(dispatch.deliveryPerson(), dispatch.deliveryPerson(),
+                dispatch.deliveryPerson());
+        var baseline = work.body(moderator);
+        long ready = count(baseline, "READY_FOR_DELIVERY");
+        long out = count(baseline, "OUT_FOR_DELIVERY");
+        assertThat(WorkQueueTestApi.totalPeople(baseline)).as("every person with load is listed, so the sums are whole")
+                .isLessThanOrEqualTo(WorkQueueTestApi.LOAD_LIMIT - people.size());
+        var orders = new ArrayList<DispatchTestApi.Ready>();
+        var owners = new ArrayList<DispatchTestApi.Person>();
+        try {
+            for (int i = 0; i < ORDERS; i++) {
+                var person = people.get(i % people.size());
+                orders.add(dispatch.readyOrder(DispatchTestApi.Kind.PLAIN, null, moderator, person));
+                owners.add(person);
+            }
+            var populated = work.body(moderator);
+            assertThat(count(populated, "READY_FOR_DELIVERY")).isEqualTo(ready + ORDERS);
+
+            var writer = new AtomicBoolean(true);
+            var bodies = Collections.synchronizedList(new ArrayList<Map<String, Object>>());
+            var reads = new AtomicInteger();
+            try (var executor = Executors.newFixedThreadPool(READERS + 1)) {
+                var gate = new CountDownLatch(1);
+                Future<?> picking = executor.submit(() -> {
+                    try {
+                        gate.await(10, TimeUnit.SECONDS);
+                        for (int i = 0; i < orders.size(); i++) dispatch.pickedUp(owners.get(i), orders.get(i).id());
+                        return null;
+                    } finally {
+                        writer.set(false);
+                    }
+                });
+                var readers = new ArrayList<Future<?>>();
+                for (int r = 0; r < READERS; r++) {
+                    var actor = r % 2 == 0 ? moderator : admin;
+                    readers.add(executor.submit(() -> {
+                        gate.await(10, TimeUnit.SECONDS);
+                        while (writer.get() || reads.get() < READS) {
+                            bodies.add(work.body(actor));
+                            reads.incrementAndGet();
+                        }
+                        return null;
+                    }));
+                }
+                gate.countDown();
+                picking.get(120, TimeUnit.SECONDS);
+                for (var reader : readers) reader.get(60, TimeUnit.SECONDS);
+            }
+            assertThat(bodies).hasSizeGreaterThanOrEqualTo(READS);
+            synchronized (bodies) {
+                for (var body : bodies) {
+                    long listedReady = WorkQueueTestApi.people(body).stream()
+                            .mapToLong(p -> ((Number) p.get("ready")).longValue()).sum();
+                    long listedOut = WorkQueueTestApi.people(body).stream()
+                            .mapToLong(p -> ((Number) p.get("out")).longValue()).sum();
+                    assertThat(WorkQueueTestApi.totalPeople(body)).as("all people with load are listed")
+                            .isLessThanOrEqualTo(WorkQueueTestApi.LOAD_LIMIT);
+                    assertThat(listedReady).as("Sum of people.ready = READY_FOR_DELIVERY.count: one snapshot, no tear")
+                            .isEqualTo(count(body, "READY_FOR_DELIVERY"));
+                    assertThat(listedOut).as("Sum of people.out = OUT_FOR_DELIVERY.count")
+                            .isEqualTo(count(body, "OUT_FOR_DELIVERY"));
+                    assertThat(count(body, "READY_FOR_DELIVERY") + count(body, "OUT_FOR_DELIVERY"))
+                            .as("a pickup moves an Order from one queue to the other").isEqualTo(ready + out + ORDERS);
+                }
+            }
+            var after = work.body(moderator);
+            assertThat(count(after, "READY_FOR_DELIVERY")).isEqualTo(ready);
+            assertThat(count(after, "OUT_FOR_DELIVERY")).isEqualTo(out + ORDERS);
+        } finally {
+            for (int i = 0; i < orders.size(); i++) work.closeOut(orders.get(i).order(), owners.get(i));
+        }
+        var closed = work.body(moderator);
+        assertThat(count(closed, "READY_FOR_DELIVERY")).isEqualTo(ready);
+        assertThat(count(closed, "OUT_FOR_DELIVERY")).isEqualTo(out);
     }
 
     // ---- Fixtures ----
@@ -527,6 +638,11 @@ class WorkQueueIT {
 
     private RefundTestApi.Pending approvedInFull(CatalogTestApi.Actor customer) throws Exception {
         return approvedInFull(customer, assignee);
+    }
+
+    private void reject(String orderId) throws Exception {
+        assertThat(review.reject(moderator, orderId, review.version(orderId), "Synthetic reason.").statusCode())
+                .as("review reject").isEqualTo(200);
     }
 
     /** A collected Order with its refund request approved for the whole amount paid. */
@@ -658,6 +774,13 @@ class WorkQueueIT {
 
     // ---- Small helpers ----
 
+    /** {@code base} with each (queue, number) pair added. */
+    private static Map<String, Long> and(Map<String, Long> base, Object... pairs) {
+        var sum = new LinkedHashMap<>(base);
+        plus(pairs).forEach((queue, number) -> sum.merge(queue, number, Long::sum));
+        return sum;
+    }
+
     /** A change map from (queue, number) pairs. */
     private static Map<String, Long> plus(Object... pairs) {
         var map = new LinkedHashMap<String, Long>();
@@ -694,12 +817,5 @@ class WorkQueueIT {
         } else if (value instanceof List<?> list) {
             list.forEach(item -> collectKeys(item, keys));
         }
-    }
-
-    /** The delivery-answer forbidden keys, less {@code username}, which a delivery person's row legitimately carries. */
-    private static Set<String> withoutUsername(Set<String> forbidden) {
-        var keys = new java.util.LinkedHashSet<>(forbidden);
-        keys.remove("username");
-        return keys;
     }
 }

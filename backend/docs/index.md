@@ -1193,14 +1193,10 @@ Merged into `dev` as `e856719c` (no backend product change after `ef139c4f`). Po
 | Changed files | [`StaffOrderRepository.java.md`](src/main/java/bd/mediwish/order/StaffOrderRepository.java.md) (five filter constants package-private), [`SecurityConfiguration.java.md`](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (`STAFF_WORK_QUEUE_READS`) |
 | Unit tests (U-B1 to U-B4) | [`WorkQueuePropertiesTest.java.md`](src/test/java/bd/mediwish/order/WorkQueuePropertiesTest.java.md), [`WorkQueueServiceTest.java.md`](src/test/java/bd/mediwish/order/WorkQueueServiceTest.java.md), [`WorkQueueControllerTest.java.md`](src/test/java/bd/mediwish/order/WorkQueueControllerTest.java.md), [`RouteSecurityTest.java.md`](src/test/java/bd/mediwish/web/RouteSecurityTest.java.md) |
 | IT helper and the one-transaction read | [`WorkQueueTestApi.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueTestApi.java.md), [`WorkQueueTestRead.java.md`](src/test/java/bd/mediwish/order/WorkQueueTestRead.java.md) |
-| IT-48-01 to IT-48-03 | [`WorkQueueIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIT.java.md) |
-| IT-48-04 aging | [`WorkQueueAgingIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java.md) |
-| IT-48-05 regression | [`WorkQueueRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueRegressionIT.java.md) |
-| IT-48-06 security | [`WorkQueueSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueSecurityIT.java.md) |
-| IT-48-07 concurrency | [`WorkQueueConcurrencyIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueConcurrencyIT.java.md) |
+| IT-48-01 to IT-48-03 and IT-48-05 to IT-48-07: counts, parity, privacy, one snapshot, reads that change no table | [`WorkQueueIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIT.java.md) |
+| IT-48-04 aging, delivery-load order and cap, statement cost (IT-48-10), configured boundaries | [`WorkQueueAgingIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueAgingIT.java.md) |
 | IT-48-08 recovery | [`WorkQueueRecoveryIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueRecoveryIT.java.md) |
 | IT-48-09 environment isolation | [`WorkQueueIsolationIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueueIsolationIT.java.md) |
-| IT-48-10 performance | [`WorkQueuePerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/WorkQueuePerformanceIT.java.md) |
 
 IT-48-11 is a compatibility record with no new class: the ticket adds no changeset, so the existing `*MigrationIT` suites must pass unchanged.
 
