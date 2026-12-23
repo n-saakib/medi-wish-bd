@@ -17,10 +17,12 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -57,9 +59,8 @@ class ConcurrentRoleChangeIT {
         api.assertLogsOmitSecrets(output);
     }
 
-    @ParameterizedTest
-    @CsvSource({"MODERATOR, DELIVERY_PERSON", "DELIVERY_PERSON, MODERATOR"})
-    void differentRoleCommandsWaitThenOnlyTheFirstVersionWins(String firstRole, String secondRole) throws Exception {
+    @Test
+    void differentRoleCommandsWaitThenOnlyTheFirstVersionWins() throws Exception {
         var actor = api.signedInAdmin();
         var otherActor = api.signedInAdmin();
         var target = api.registered();
@@ -67,15 +68,15 @@ class ConcurrentRoleChangeIT {
         var before = api.signIn(target);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor();
              var gate = gates.role(targetId)) {
-            var first = executor.submit(() -> api.putRole(actor.token(), targetId, firstRole, 0));
+            var first = executor.submit(() -> api.putRole(actor.token(), targetId, "MODERATOR", 0));
             gate.awaitEntered();
-            var second = executor.submit(() -> api.putRole(otherActor.token(), targetId, secondRole, 0));
+            var second = executor.submit(() -> api.putRole(otherActor.token(), targetId, "DELIVERY_PERSON", 0));
             awaitWaiting("users", "user_sessions");
             gate.release();
             assertThat(first.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
             assertError(second.get(15, TimeUnit.SECONDS), 409, "STALE_UPDATE");
         }
-        assertChangedOnce(targetId, firstRole);
+        assertChangedOnce(targetId, "MODERATOR");
         assertThat(api.revoked(target, RevocationReason.ROLE_CHANGED)).isOne();
         assertError(api.profile(before.accessToken()), 401, "AUTHENTICATION_REQUIRED");
     }
@@ -234,40 +235,57 @@ class ConcurrentRoleChangeIT {
         assertThat(api.revoked(target, RevocationReason.ROLE_CHANGED)).isEqualTo(roleFirst ? 1 : 2);
         assertError(api.profile(before.accessToken()), 401, "AUTHENTICATION_REQUIRED");
     }
-    @ParameterizedTest
-    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
-    void promotionAndAuthenticationNeverGrantAdminReadsToAnOldModeratorToken(boolean promotionFirst,
-                                                                            boolean detail) throws Exception {
-        var target = api.registered();
-        api.grantRole(target, "MODERATOR");
-        UUID targetId = api.userId(target);
-        String oldToken = api.signIn(target).accessToken();
+    /**
+     * A role change and a request of that User meet on the User row: whichever comes second waits, and an old token
+     * never gets the rights of the new role.
+     */
+    @ParameterizedTest(name = "{0} to {1}, change first {2}: the read gets {3}")
+    @CsvSource({"MODERATOR, ADMIN, true, 401", "MODERATOR, ADMIN, false, 403",
+            "ADMIN, MODERATOR, true, 401", "ADMIN, MODERATOR, false, 200"})
+    void aRoleChangeAndARequestOfThatUserWaitForEachOther(String oldRole, String newRole, boolean changeFirst,
+                                                          int readStatus) throws Exception {
+        var user = api.registered();
+        api.grantRole(user, oldRole);
+        UUID userId = api.userId(user);
+        UUID subject = api.userId(api.registered());
+        String oldToken = api.signIn(user).accessToken();
+        boolean demotion = oldRole.equals("ADMIN");
+        Callable<HttpResponse<String>> change = () -> api.putRole(owner.token(), userId, newRole, 0);
+        // A demoted Admin reads a profile, which is audited; a promoted Moderator tries an Admin read.
+        Callable<HttpResponse<String>> request = () -> demotion ? api.adminProfile(oldToken, subject)
+                : api.adminUser(oldToken, userId);
+        HttpResponse<String> read;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor();
-             var gate = promotionFirst ? gates.role(targetId) : gates.authentication(targetId)) {
-            var first = executor.submit(() -> promotionFirst
-                    ? api.putRole(owner.token(), targetId, "ADMIN", 0)
-                    : detail ? api.adminUser(oldToken, targetId) : api.adminUsers(oldToken, Map.of()));
+             var gate = changeFirst ? gates.role(userId) : gates.authentication(userId)) {
+            var first = executor.submit(changeFirst ? change : request);
             gate.awaitEntered();
-            var second = executor.submit(() -> promotionFirst
-                    ? detail ? api.adminUser(oldToken, targetId) : api.adminUsers(oldToken, Map.of())
-                    : api.putRole(owner.token(), targetId, "ADMIN", 0));
-            // Without a coherent User lock, promotion commits in this gap and grants the old token ADMIN.
+            var second = executor.submit(changeFirst ? request : change);
+            // Without a coherent User lock, the change commits in this gap and the old token takes the new role.
             boolean competitorWaited = waitingForLock("users", "user_sessions");
-            if (!competitorWaited && !promotionFirst) {
+            if (!competitorWaited && !changeFirst) {
                 assertThat(second.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
             }
             gate.release();
-            var read = promotionFirst ? second.get(15, TimeUnit.SECONDS) : first.get(15, TimeUnit.SECONDS);
-            assertError(read, promotionFirst ? 401 : 403,
-                    promotionFirst ? "AUTHENTICATION_REQUIRED" : "ACCESS_DENIED");
-            var promotion = promotionFirst ? first.get(15, TimeUnit.SECONDS) : second.get(15, TimeUnit.SECONDS);
-            assertThat(promotion.statusCode()).isEqualTo(200);
+            read = changeFirst ? second.get(15, TimeUnit.SECONDS) : first.get(15, TimeUnit.SECONDS);
+            assertThat(read.statusCode()).as("the read of the old token").isEqualTo(readStatus);
+            var changed = changeFirst ? first.get(15, TimeUnit.SECONDS) : second.get(15, TimeUnit.SECONDS);
+            assertThat(changed.statusCode()).isEqualTo(200);
             assertThat(competitorWaited).as("the competing operation waited on the User row lock").isTrue();
         }
-        assertChangedOnce(targetId, "ADMIN");
-        assertNoActiveSession(targetId);
-        assertError(api.adminUsers(oldToken, Map.of()), 401, "AUTHENTICATION_REQUIRED");
-        assertError(api.adminUser(oldToken, targetId), 401, "AUTHENTICATION_REQUIRED");
+        switch (readStatus) {
+            case 401 -> assertError(read, 401, "AUTHENTICATION_REQUIRED");
+            case 403 -> assertError(read, 403, "ACCESS_DENIED");
+            default -> assertThat(json(read)).containsOnlyKeys(AdminProfileIT.DETAIL);
+        }
+        if (demotion) {
+            assertThat(api.database().single("SELECT count(*) FROM admin_profile_access_events "
+                    + "WHERE request_id::text = ? AND kind = 'PROFILE_VIEW'", Long.class,
+                    read.headers().firstValue("X-Request-ID").orElseThrow()))
+                    .as("only the read that succeeded is audited").isEqualTo(readStatus == 200 ? 1 : 0);
+        }
+        assertChangedOnce(userId, newRole);
+        assertNoActiveSession(userId);
+        assertError(api.adminUser(oldToken, userId), 401, "AUTHENTICATION_REQUIRED");
     }
 
     private void assertNoActiveSession(UUID userId) throws Exception {

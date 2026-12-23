@@ -12,4 +12,4 @@ The route is in `SecurityConfiguration.PROTECTED_ROUTES` and requires any of `RO
 
 ## Verification
 
-`BearerAccessTokenFilterTest` covers the principal handoff. `SignInIT`, `SessionIT`, `RoleAuthorizationIT` and `LegacyUserMigrationIT` call the route over real HTTP and PostgreSQL.
+`BearerAccessTokenFilterTest` covers the principal handoff. `SignInIT`, `SessionIT`, `StaffRoleIT` and `LegacyUserMigrationIT` call the route over real HTTP and PostgreSQL.

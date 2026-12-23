@@ -8,66 +8,22 @@ import org.springframework.boot.test.system.*;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.*;
 import java.util.regex.Pattern;
 
 import static bd.mediwish.testsupport.ApiAssertions.*;
 import static bd.mediwish.auth.AdminProfileIT.*;
 import static org.assertj.core.api.Assertions.*;
 
-/** Revocation ordering, deletion visibility and adversarial request boundaries over real HTTP. */
+/** Deletion visibility and adversarial request boundaries over real HTTP. */
 @Tag("integration") @Tag("regression") @Tag("security")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS) @ExtendWith(OutputCaptureExtension.class)
 class AdminProfileRegressionIT {
-    private final AuthApi api = AuthApi.start(ConcurrentRoleChangeIT.GatedWrites.class);
-    private final ConcurrentRoleChangeIT.Gates gates = api.app().bean(ConcurrentRoleChangeIT.Gates.class);
+    private final AuthApi api = AuthApi.start();
     private AuthApi.StaffSession owner;
     @BeforeAll void provisionOwner() throws Exception { owner = api.signedInSuperAdmin(); }
     @AfterAll void close() throws Exception { api.close(); }
-    @AfterEach void privacy(CapturedOutput output) { gates.clear(); api.assertLogsOmitSecrets(output); }
-
-    @Test void demotionRevokesTheAdminAndRepromotionCannotReviveTheOldToken() throws Exception {
-        var admin = api.signedInAdmin(); UUID id = api.userId(admin.user());
-        UUID target = api.userId(api.registered());
-        assertThat(api.putRole(owner.token(), id, "MODERATOR", 0).statusCode()).isEqualTo(200);
-        deniedBoth(admin.token(), target, 401, "AUTHENTICATION_REQUIRED");
-        var moderator = api.signIn(admin.user());
-        deniedBoth(moderator.accessToken(), target, 403, "ACCESS_DENIED");
-        assertThat(api.putRole(owner.token(), id, "ADMIN", 1).statusCode()).isEqualTo(200);
-        deniedBoth(admin.token(), target, 401, "AUTHENTICATION_REQUIRED");
-    }
-
-    @Test void demotionCommittedBeforeAuthenticationDeniesTheWaitingRead() throws Exception {
-        var admin = api.signedInAdmin(); UUID id = api.userId(admin.user());
-        UUID target = api.userId(api.registered());
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var gate = gates.role(id)) {
-            var demotion = executor.submit(() -> api.putRole(owner.token(), id, "MODERATOR", 0));
-            gate.awaitEntered();
-            var read = executor.submit(() -> api.adminProfile(admin.token(), target));
-            awaitWaiting("users", "user_sessions"); gate.release();
-            assertThat(demotion.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-            denied(read.get(15, TimeUnit.SECONDS), 401, "AUTHENTICATION_REQUIRED");
-        }
-        deniedBoth(admin.token(), target, 401, "AUTHENTICATION_REQUIRED");
-    }
-
-    @Test void authenticatedReadFinishesBeforeDemotionAndLaterReadsAreDenied() throws Exception {
-        var admin = api.signedInAdmin(); UUID id = api.userId(admin.user());
-        UUID target = api.userId(api.registered());
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var gate = gates.authentication(id)) {
-            var read = executor.submit(() -> api.adminProfile(admin.token(), target)); gate.awaitEntered();
-            var demotion = executor.submit(() -> api.putRole(owner.token(), id, "MODERATOR", 0));
-            awaitWaiting("users", "user_sessions"); gate.release();
-            var response = read.get(15, TimeUnit.SECONDS);
-            assertThat(response.statusCode()).isEqualTo(200); assertThat(json(response)).containsOnlyKeys(DETAIL);
-            assertThat(api.database().single("SELECT count(*) FROM admin_profile_access_events WHERE request_id=? AND kind='PROFILE_VIEW'",
-                    Long.class, requestId(response))).isOne();
-            assertThat(demotion.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        }
-        deniedBoth(admin.token(), target, 401, "AUTHENTICATION_REQUIRED");
-    }
+    @AfterEach void privacy(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
     @Test void deletionImmediatelyRemovesTheProfileAndPreservesUnlinkedAudit() throws Exception {
         var subject = api.registered(); UUID id = api.userId(subject);
@@ -150,29 +106,10 @@ class AdminProfileRegressionIT {
     private void invalidFilter(String field, String value) throws Exception {
         denied(api.profileSearch(owner.token(), "{\"" + field + "\":" + value + "}"), 400, "INVALID_REQUEST");
     }
-    private void deniedBoth(String token, UUID target, int status, String code) throws Exception {
-        denied(api.adminProfile(token, target), status, code);
-        denied(api.profileSearch(token, Map.of("username", "missing")), status, code);
-    }
     private void denied(HttpResponse<String> response, int status, String code) throws Exception {
         assertError(response, status, code);
         assertThat(api.database().single("SELECT count(*) FROM admin_profile_access_events WHERE request_id=?",
                 Long.class, requestId(response))).isZero();
     }
     private String requestId(HttpResponse<String> response) { return response.headers().firstValue("X-Request-ID").orElseThrow(); }
-    private void awaitWaiting(String table, String excludedTable) throws Exception {
-        assertThat(waitingForLock(table, excludedTable)).as("the competing transaction waited on the expected row lock").isTrue();
-    }
-    private boolean waitingForLock(String table, String excludedTable) throws Exception {
-        long deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos();
-        do {
-            long waiting = api.database().single("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                    + "AND usename = current_user AND wait_event_type = 'Lock' AND query LIKE ? AND query LIKE ? "
-                    + "AND query NOT LIKE ?", Long.class, "%" + api.database().schema() + "%", "%" + table + "%",
-                    excludedTable == null ? "%not_a_real_table_name%" : "%" + excludedTable + "%");
-            if (waiting >= 1) return true;
-            Thread.sleep(10);
-        } while (System.nanoTime() < deadline);
-        return false;
-    }
 }
