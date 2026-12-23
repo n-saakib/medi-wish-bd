@@ -8,4 +8,6 @@ Boundary tests preserve NBSP/FEFF in submitted label/name, allow ASCII-padded ma
 
 Also covered: Bengali digits in the mobile reach the request as Latin ones; control characters, line separators, spaces only and a letter in the mobile are refused with linked errors and no write; a cleared label is sent as null and the card is then headed by the city; each refusal shows its own message; a network error, a `500` and a malformed success answer all leave the create outcome unknown; a `403`, a `500` and a malformed book show a focused alert without cards or the add slot; removing an already missing address closes quietly; nothing of the book shows while a logout is in flight.
 
+A dialog the browser closes by itself during a save opens again and shows the focused failure; when idle it closes, returns focus to Edit and can be reopened.
+
 Regressions verify Keep performs no command and keeps the draft, a held stale Reload rejects concurrent submits and permits a failed-read retry, and Tab wraps in both directions.

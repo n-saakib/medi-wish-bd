@@ -262,6 +262,27 @@ describe('Discount commands and recovery', () => {
     await settle();
     expect(document.activeElement).toBe(activeTab);
   });
+  it('reopens the dialog when the browser closes it during a save, shows the failure, and still closes when idle', async () => {
+    const held = deferred<Response>();
+    const api = replies((path, init) => init.method === 'PUT' ? held.promise : baseReply(path));
+    const page = await renderWithSession(createElement(DiscountManager), api.session);
+    const opener = requiredElement<HTMLButtonElement>(page, 'tbody button');
+    act(() => { opener.focus(); opener.click(); }); await settle();
+    const dialog = requiredElement<HTMLDialogElement>(page, 'dialog');
+    // The browser can close a modal without a cancel event that the page could refuse.
+    const closeNatively = () => act(async () => { dialog.open = false; dialog.dispatchEvent(new Event('close')); });
+    await submitForm(dialog);
+    await closeNatively();
+    expect(dialog.open).toBe(true);
+    await act(async () => held.resolve(Response.json({ code: 'SERVICE_UNAVAILABLE' }, { status: 503 }))); await settle();
+    expect(dialog.isConnected && dialog.open).toBe(true);
+    expect(document.activeElement).toBe(requiredElement(dialog, '[role="alert"]'));
+    await closeNatively(); await settle();
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    act(() => opener.click()); await settle();
+    expect(requiredElement<HTMLDialogElement>(page, 'dialog').open).toBe(true);
+  });
   it('freezes an ambiguous create and retries exactly the same id and fields; success refreshes counts', async () => {
     let committed = false;
     const api = replies((path, init) => {
@@ -291,7 +312,9 @@ describe('Discount commands and recovery', () => {
   });
   it('retains a scheduled unknown create across cancellation and an unrelated active refresh', async () => {
     let unknown = false;
+    let lists = 0;
     const api = replies((path, init) => {
+      if (path.startsWith('/api/staff/discounts?')) lists += 1;
       if (init.method === 'POST') {
         if (!unknown) { unknown = true; throw Error('lost response'); }
         return Response.json({ ...item, ...JSON.parse(String(init.body)), status: 'SCHEDULED' });
@@ -304,11 +327,15 @@ describe('Discount commands and recovery', () => {
     select(dialog, '#discount-target', category.id); setInputValue(dialog, '#discount-value', '10');
     setInputValue(dialog, '#discount-starts', '2099-01-01');
     await submitForm(dialog); await settle();
+    const before = lists;
     act(() => requiredElement<HTMLButtonElement>(dialog, '[data-cancel]').click());
+    // The browser reports the close afterwards; that must not run the closing steps again.
+    act(() => { dialog.dispatchEvent(new Event('close')); });
     // The opener is disabled now, so the selected status tab takes focus (until the refresh below fails and shows its alert).
     expect(document.activeElement).toBe(requiredElement(page, '[data-status="ACTIVE"]'));
     await settle();
     expect(requiredElement<HTMLButtonElement>(page, '.catalog-heading button').disabled).toBe(true);
+    expect(lists).toBe(before + 1);
     // The active page does not contain the scheduled create and cannot prove its outcome.
     const original = api.writes[0];
     expect(dialog.open).toBe(false);

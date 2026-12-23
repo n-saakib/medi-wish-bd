@@ -66,7 +66,12 @@ export function AddressDialog({ address, first, allowance, disabled, onClose, re
   }
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void run(false); }
   return <dialog ref={element} className="profile-dialog" aria-labelledby="address-dialog-title" aria-describedby="address-change-notice"
-    onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); close(); }} onClose={() => { if (!element.current?.open && mounted.current) close(); }}>
+    onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); close(); }} onClose={() => {
+      const dialog = element.current;
+      if (!dialog || dialog.open || !mounted.current) return;
+      // A browser may close a modal without a cancel event; keep it open until the request in flight has answered.
+      if (flight.current || disabled) dialog.showModal(); else close();
+    }}>
     <form className="stack" noValidate onSubmit={submit}>
       <h2 id="address-dialog-title">{t(address ? 'dialogEditTitle' : 'dialogAddTitle')}</h2>
       {error && <Alert key={error} tone="danger" focusOnShow>{errors(error)}</Alert>}

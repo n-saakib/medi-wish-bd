@@ -2,6 +2,7 @@
 
 Mounted image-card behavior tests exercise idle/loading/load-error/limit states, browser prechecks, preserved upload identity on transport/503 replay, fresh identity for new choices and discarded nonretryable refusals. Tests cover synchronous busy guards, dialog closure before replacement/remove/order transport, retained typed description on a transport or `400` refusal, alt/version saves that trim plain spaces only, authoritative stale/limit reloads, confirmation/cancel/removal focus, late upload callback rejection after leaving the page and a late image list of another Product (a wrapper changes the Product of one mounted card). A failed upload's **Try again** goes when the next file fails the precheck.
 
+A dialog the browser closes by itself during a description save opens again and shows the focused failure; when idle it closes, returns focus to the thumbnail and can be reopened. A close event that arrives while a removal is pending leaves the dialog closed.
 
 Repeated identical file refusals (then an oversized file) return focus to the existing status immediately, including when React skips a render because the error copy is unchanged. A mounted regression chooses two invalid files and one oversized file and requires focus after each refusal with no upload request.
 
