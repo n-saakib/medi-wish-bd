@@ -450,6 +450,19 @@ final class AuthApi implements AutoCloseable {
         return database.single("SELECT coalesce(string_agg(t::text, '|'), '') FROM " + table + " t", String.class);
     }
 
+    /** One hash per table of the run's schema, to prove that a command wrote nothing outside {@code written}. */
+    Map<String, String> tableHashes(String... written) throws SQLException {
+        var hashes = new LinkedHashMap<String, String>();
+        for (String table : database.query("SELECT table_name FROM information_schema.tables WHERE table_schema = ? "
+                + "AND table_type = 'BASE TABLE' ORDER BY table_name", row -> row.getString(1), database.schema())) {
+            if (!table.matches("[a-z][a-z0-9_]{0,62}")) throw new IllegalStateException("Unexpected table name");
+            if (List.of(written).contains(table)) continue;
+            hashes.put(table, database.single("SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) "
+                    + "FROM \"" + table + "\" r", String.class));
+        }
+        return hashes;
+    }
+
     record StaffSession(User user, Session session) {
         String token() { return session.accessToken(); }
     }

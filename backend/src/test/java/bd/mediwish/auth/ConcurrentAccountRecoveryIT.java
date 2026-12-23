@@ -2,6 +2,8 @@ package bd.mediwish.auth;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -19,7 +21,7 @@ import static bd.mediwish.testsupport.ApiAssertions.*;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Ticket 07 races, three rounds each: C-02 and C-03 release both requests together through {@link AuthApi#race}; C-01,
+ * Ticket 07 races. C-02 and C-03 release both requests together through {@link AuthApi#race}, three rounds each; C-01,
  * C-04 and C-05 queue both on the Customer's row lock in a fixed order, so the order the lock must handle always runs. The
  * code works once, a repeated command never issues a second code, one live code per Customer, and role changes or
  * sign-ins never outlive recovery.
@@ -40,7 +42,7 @@ class ConcurrentAccountRecoveryIT {
     @AfterAll void close() throws Exception { api.close(); }
     @AfterEach void logsOmitSecrets(CapturedOutput output) { api.assertLogsOmitSecrets(output); }
 
-    @RepeatedTest(3)
+    @Test
     void c_01_twoCompletionsWithTheRightCodeChangeThePasswordOnce() throws Exception {
         var customer = api.registered();
         String code = api.issueRecoveryCode(admin, customer);
@@ -107,7 +109,8 @@ class ConcurrentAccountRecoveryIT {
                 .statusCode()).isEqualTo(204);
     }
 
-    @RepeatedTest(3)
+    /** C-04 and X-08. */
+    @Test
     void c_04_aRoleChangeQueuedBeforeCompletionLeavesNoRecoveredDeliveryPerson() throws Exception {
         var customer = api.registered();
         UUID id = api.userId(customer);
@@ -123,11 +126,16 @@ class ConcurrentAccountRecoveryIT {
                 .isEqualTo("DELIVERY_PERSON");
         assertThat(api.login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
         assertThat(audits(api, customer, "ACCOUNT_RECOVERY_COMPLETED")).isZero();
+        assertThat(json(api.recoveryOverview(admin.token(), id))).containsEntry("eligibility", "NOT_CUSTOMER");
+        assertError(api.completeAccountRecovery(customer.username(), code, api.newPassword()), 400,
+                "RECOVERY_CODE_INVALID");
+        assertThat(api.login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
     }
 
-    /** Rounds 1 and 3 queue the sign-in first (the completion lock is tested), round 2 the completion first (the hash recheck). */
-    @RepeatedTest(3)
-    void c_05_anOldPasswordSignInQueuedWithCompletionEndsRevokedOrFails(RepetitionInfo round) throws Exception {
+    /** A queued sign-in first tests the completion lock; the completion first tests the hash recheck. */
+    @ParameterizedTest(name = "sign-in first: {0}")
+    @ValueSource(booleans = {true, false})
+    void c_05_anOldPasswordSignInQueuedWithCompletionEndsRevokedOrFails(boolean signInFirst) throws Exception {
         var customer = api.registered();
         UUID id = api.userId(customer);
         String code = api.issueRecoveryCode(admin, customer);
@@ -135,7 +143,6 @@ class ConcurrentAccountRecoveryIT {
         Callable<HttpResponse<String>> complete = () -> api.completeAccountRecovery(customer.username(), code, password);
         Callable<HttpResponse<String>> signIn = () -> api.login(customer.username(), customer.password());
 
-        boolean signInFirst = round.getCurrentRepetition() != 2;
         var responses = signInFirst ? queuedOnUserRow(id, signIn, complete) : queuedOnUserRow(id, complete, signIn);
 
         assertThat(responses.get(signInFirst ? 1 : 0).statusCode()).isEqualTo(204);
