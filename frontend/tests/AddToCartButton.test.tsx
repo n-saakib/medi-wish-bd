@@ -54,14 +54,6 @@ describe('AddToCartButton', () => {
     expect(view.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('U-F25 + raises the quantity to 2 and stores it', async () => {
-    const view = await render();
-    await act(async () => addButton(view)!.click());
-    await act(async () => increase(view)!.click());
-    expect(count(view)).toBe('2');
-    expect(storedLines()).toEqual([expect.objectContaining({ productId: product.productId, quantity: 2 })]);
-  });
-
   it('U-F26 − at 1 removes the line, restores Add and focuses it', async () => {
     const view = await render();
     await act(async () => addButton(view)!.click());
@@ -76,14 +68,17 @@ describe('AddToCartButton', () => {
     addToCart(product.productId, 98, shown);
     const view = await render();
     expect(count(view)).toBe('98');
+    expect(view.textContent).not.toMatch(/stock|reserve|hold/i);
     expect(increase(view)!.disabled).toBe(false);
     increase(view)!.focus();
     await act(async () => increase(view)!.click());
     expect(count(view)).toBe('99');
     expect(increase(view)!.disabled).toBe(true);
     expect(document.activeElement, 'focus moves from the disabled + to −').toBe(decrease(view));
+    expect(storedLines()).toEqual([expect.objectContaining({ productId: product.productId, quantity: 99 })]);
     await act(async () => decrease(view)!.click());
     expect(count(view)).toBe('98');
+    expect(storedLines()).toEqual([expect.objectContaining({ productId: product.productId, quantity: 98 })]);
   });
 
   it('a Product with values the cart refuses is not added and nothing is announced', async () => {
@@ -148,14 +143,5 @@ describe('AddToCartButton', () => {
     expect(count(container)).toBe('5');
     errors.mockRestore();
     await act(async () => root.unmount());
-  });
-
-  it('gives every control a 44 px class and an accessible name', async () => {
-    const view = await render();
-    expect(addButton(view)!.className).toContain('btn');
-    await act(async () => addButton(view)!.click());
-    expect(decrease(view)).not.toBeNull();
-    expect(increase(view)).not.toBeNull();
-    expect(view.textContent).not.toMatch(/stock|reserve|hold/i);
   });
 });

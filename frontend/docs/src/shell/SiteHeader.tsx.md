@@ -23,7 +23,7 @@ Ticket 19 adds the design's header search: [`HeaderSearch`](../storefront/Header
 
 ## Verification
 
-[`tests/SiteHeader.test.ts`](../../tests/SiteHeader.test.ts.md) covers the signed-out and signed-in links, only the cart link during restore, and (Ticket 19) the search form between the logo and the account link. [`CartLink.test.tsx`](../../tests/CartLink.test.tsx.md) checks the cart link's place and the navigation name. [`StorefrontComponents.test.tsx`](../../tests/StorefrontComponents.test.tsx.md) checks the root not-found page's header Logo link. Responsive behavior is verified in the browser; see the Ticket 03.01 evidence.
+[`tests/SiteHeader.test.ts`](../../tests/SiteHeader.test.ts.md) covers the signed-out and signed-in links in order, only Track order and the cart link during restore, the navigation name, the cart link's count and (Ticket 19) the search form between the logo and the navigation. [`StorefrontComponents.test.tsx`](../../tests/StorefrontComponents.test.tsx.md) checks the root not-found page's header Logo link. Responsive behavior is verified in the browser; see the Ticket 03.01 evidence.
 
 ## Ticket 65
 

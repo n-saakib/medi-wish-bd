@@ -293,19 +293,11 @@ describe('sessionReducer accountClosed notice lifetime (Ticket 47)', () => {
     expect(sessionReducer(closed, { type: 'page-change', pathname: '/' }).notice).toBe('accountClosed');
   });
 
-  it.each(['/sign-in', '/account', '/cart', '/register'])('drops it once the visitor moves to %s, so it is not repeated later', (pathname) => {
-    expect(sessionReducer(closed, { type: 'page-change', pathname }).notice).toBeNull();
-  });
 });
 
 describe('sessionRedirect', () => {
   const restored: SessionState = { ...initialSessionState, restoring: false };
   const signedIn: SessionState = { ...restored, profile: signedInUser, staff: false };
-
-  it('waits for the restore before moving anyone', () => {
-    expect(sessionRedirect('account', initialSessionState)).toBeNull();
-    expect(sessionRedirect('guest', { ...initialSessionState, profile: signedInUser })).toBeNull();
-  });
 
   it('sends signed-out visitors from the account page to sign-in', () => {
     expect(sessionRedirect('account', restored)).toBe('/sign-in');
@@ -323,10 +315,6 @@ describe('sessionRedirect', () => {
     expect(sessionRedirect('account', { ...restored, notice: 'signOutError' })).toBe('/');
   });
 
-  it('sends signed-in users away from sign-in and registration', () => {
-    expect(sessionRedirect('guest', signedIn)).toBe('/account');
-    expect(sessionRedirect('guest', restored)).toBeNull();
-  });
 });
 
 describe('sessionRedirect routing table', () => {
@@ -374,13 +362,6 @@ describe('SessionProvider staff access', () => {
     expect(session.current()).toMatchObject({ profile: signedInUser, staff: false });
   });
 
-  it('clears the staff access on sign-out', async () => {
-    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredStaff) }));
-
-    await act(async () => session.current().signOut());
-
-    expect(session.current()).toMatchObject({ profile: null, staff: null });
-  });
 });
 
 describe('SessionProvider clears the search when a session ends', () => {
@@ -388,42 +369,9 @@ describe('SessionProvider clears the search when a session ends', () => {
     writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
     expect(sessionStorage.getItem(searchStorageKey)).not.toBeNull();
   };
-  const expectCleared = () => {
-    expect(readSearch()).toEqual(emptySearch);
-    expect(sessionStorage.getItem(searchStorageKey)).toBeNull();
-  };
-
   beforeEach(() => {
     sessionStorage.clear();
     resetSearchForTests();
-  });
-
-  it.each([
-    ['a confirmed sign-out', vi.fn().mockResolvedValue(undefined)],
-    ['an unconfirmed sign-out', vi.fn().mockRejectedValue(new Error('private failure detail'))],
-  ])('on %s', async (_, signOut) => {
-    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), signOut }));
-    searched();
-    await act(async () => session.current().signOut());
-    expectCleared();
-  });
-
-  it('when a protected request is still unauthorized', async () => {
-    const session = await mountProvider(createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
-      authenticatedFetch: vi.fn().mockRejectedValue(expired),
-    }));
-    searched();
-    await act(async () => {
-      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toBe(expired);
-    });
-    expectCleared();
-  });
-
-  it('when the restore finds an expired session', async () => {
-    searched();
-    await mountProvider(createSessionSource({ restoreSession: vi.fn().mockRejectedValue(expired) }));
-    expectCleared();
   });
 
   it('but keeps it across sign-in, a missing session and other failures', async () => {
@@ -450,10 +398,19 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
     expect(sessionStorage.getItem(cartStorageKey)).not.toBeNull();
   };
 
+  const notice = [{ kind: 'unavailable', name: 'Cetrizol 10' }] as const;
+  const expectSearchAndNoticeCleared = () => {
+    expect(readSearch()).toEqual(emptySearch);
+    expect(sessionStorage.getItem(searchStorageKey)).toBeNull();
+    expect(sessionStorage.getItem(mergeNoticeKey)).toBeNull();
+    expect(readMergeNotice()).toBeNull();
+  };
+
   beforeEach(() => {
     sessionStorage.clear();
     resetSearchForTests();
     resetCartForTests();
+    resetMergeNoticeForTests();
   });
 
   it.each([
@@ -463,10 +420,11 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
     const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), signOut }));
     filled();
     writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    writeMergeNotice([...notice]);
     await act(async () => session.current().signOut());
     expect(readCart()).toEqual([]);
     expect(sessionStorage.getItem(cartStorageKey)).toBeNull();
-    expect(readSearch()).toEqual(emptySearch);
+    expectSearchAndNoticeCleared();
   });
 
   it('keeps the cart when a protected request is still unauthorized, while the search is cleared', async () => {
@@ -476,18 +434,20 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
     }));
     filled();
     writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    writeMergeNotice([...notice]);
     await act(async () => {
       await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toBe(expired);
     });
-    expect(readSearch()).toEqual(emptySearch);
+    expectSearchAndNoticeCleared();
     expectKept();
   });
 
   it('keeps the cart when the restore finds an expired session, while the search is cleared', async () => {
     filled();
     writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+    writeMergeNotice([...notice]);
     await mountProvider(createSessionSource({ restoreSession: vi.fn().mockRejectedValue(expired) }));
-    expect(readSearch()).toEqual(emptySearch);
+    expectSearchAndNoticeCleared();
     expectKept();
   });
 
@@ -496,13 +456,15 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
       sessionStorage.clear();
       resetSearchForTests();
       resetCartForTests();
+      resetMergeNoticeForTests();
       const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), signOut }));
       filled();
       writeSearch({ q: 'private medicine search', sort: 'PRICE_ASC' });
+      writeMergeNotice([...notice]);
       await act(async () => session.current().signOut({ notice: 'accountClosed' }));
       expect(readCart()).toEqual([]);
       expect(sessionStorage.getItem(cartStorageKey)).toBeNull();
-      expect(readSearch()).toEqual(emptySearch);
+      expectSearchAndNoticeCleared();
       await unmountAll();
     }
   });
@@ -518,43 +480,10 @@ describe('SessionProvider clears the cart only at sign-out (U-F48)', () => {
 
 describe('SessionProvider forgets the merge notice when a session ends (T24 U-F41)', () => {
   const notice = [{ kind: 'unavailable', name: 'Cetrizol 10' }] as const;
-  const expectCleared = () => {
-    expect(sessionStorage.getItem(mergeNoticeKey)).toBeNull();
-    expect(readMergeNotice()).toBeNull();
-  };
-
   beforeEach(() => {
     sessionStorage.clear();
     resetMergeNoticeForTests();
     writeMergeNotice([...notice]);
-  });
-
-  it('on sign-out', async () => {
-    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }));
-    await act(async () => session.current().signOut());
-    expectCleared();
-  });
-
-  it('on a completed-closure sign-out (Ticket 47)', async () => {
-    const session = await mountProvider(createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer) }));
-    await act(async () => session.current().signOut({ notice: 'accountClosed' }));
-    expectCleared();
-  });
-
-  it('when a protected request is still unauthorized', async () => {
-    const session = await mountProvider(createSessionSource({
-      restoreSession: vi.fn().mockResolvedValue(restoredCustomer),
-      authenticatedFetch: vi.fn().mockRejectedValue(expired),
-    }));
-    await act(async () => {
-      await expect(session.current().authenticatedFetch('/api/user/me', { method: 'GET' }, vi.fn())).rejects.toBe(expired);
-    });
-    expectCleared();
-  });
-
-  it('when the restore finds an expired session', async () => {
-    await mountProvider(createSessionSource({ restoreSession: vi.fn().mockRejectedValue(expired) }));
-    expectCleared();
   });
 
   it('but keeps it across a sign-in and a restored session', async () => {

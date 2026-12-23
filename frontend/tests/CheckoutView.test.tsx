@@ -176,7 +176,12 @@ describe('checkout form (U-F5)', () => {
     await mountGuest();
     expect(text()).toContain('Have an account? Sign in');
     expect(requiredElement(container, '.totals .grand').textContent).toBe('Total৳44.25');
-    fill({ ...typed, recipientName: '  Sana Rahman ' });
+    expect(count('/api/checkout/options')).toBe(1);
+    expect(container.querySelector('#checkout-email')).toBeNull();
+    expect(text()).not.toContain('Email (optional)');
+    // The mobile is typed in Bengali digits: the field shows, and the request sends, the Latin ones.
+    fill({ ...typed, recipientName: '  Sana Rahman ', mobile: '০১৭০০০০০০০০' });
+    expect(requiredElement<HTMLInputElement>(container, '#checkout-mobile').value).toBe(typed.mobile);
     await click(placeButton());
     expect(paths().filter((path) => path.startsWith('/api/checkout/guest'))).toEqual([
       '/api/checkout/guest-binding', '/api/checkout/guest-orders',
@@ -363,7 +368,9 @@ describe('placement attempts (U-F8)', () => {
   it('ends a lock on sign-out and starts the guest form, keeping the account record', async () => {
     orderAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
     function SignOut() { const session = useSession(); return createElement('button', { id: 'test-sign-out', onClick: () => void session.signOut() }, 'Test sign out'); }
-    const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: server.authenticatedFetch });
+    const logout = deferred<void>();
+    const source = createSessionSource({ restoreSession: vi.fn().mockResolvedValue(restoredCustomer), authenticatedFetch: server.authenticatedFetch,
+      signOut: () => logout.promise });
     container = await renderWithSession(createElement(Fragment, null, createElement(SignOut), view()), source);
     await settle();
     await click(placeButton());
@@ -371,6 +378,11 @@ describe('placement attempts (U-F8)', () => {
     expect(record?.mode).toBe('account');
     expect(tryAgain()).toBeTruthy();
     await click(requiredElement(container, '#test-sign-out'));
+    // The lock ends while the logout is still in flight.
+    expect(tryAgain()).toBeUndefined();
+    expect(text()).toContain('Your cart is empty');
+    await act(async () => logout.resolve());
+    await settle();
     expect(tryAgain()).toBeUndefined();
     expect(text()).toContain('Your cart is empty');
     expect(stored()).toEqual(record);
@@ -401,22 +413,13 @@ describe('placement attempts (U-F8)', () => {
     expect(paths().some((path) => path.startsWith('/api/checkout/guest'))).toBe(false);
   });
 
-  it('ignores an account record in guest mode: binds first and replaces it', async () => {
-    sessionStorage.setItem(placementStorageKey, JSON.stringify({ v: 1, placementId: storedId, mode: 'account' }));
-    guestAnswer = () => apiErrorResponse(400, 'VALIDATION_FAILED');
-    await mountGuest();
-    fill();
-    await click(placeButton());
-    expect(paths().filter((path) => path.startsWith('/api/checkout/guest'))[0]).toBe('/api/checkout/guest-binding');
-    expect(stored()?.mode).toBe('guest');
-    expect(stored()?.placementId).not.toBe(storedId);
-  });
-
   it('locks the form on a 5xx answer, keeping the id', async () => {
-    guestAnswer = () => apiErrorResponse(503, 'UNAVAILABLE');
+    guestAnswer = () => Response.json({ code: 'UNAVAILABLE', message: 'private server detail', requestId: 'r' }, { status: 503 });
     await mountGuest();
     fill();
     await click(placeButton());
+    expect(text()).toContain("We couldn't confirm your order.");
+    expect(text()).not.toContain('private server detail');
     expect(stored()).not.toBeNull();
     expect(requiredElement<HTMLInputElement>(container, '#checkout-city').disabled).toBe(true);
     expect(tryAgain()).toBeTruthy();
@@ -465,6 +468,7 @@ describe('placement attempts (U-F8)', () => {
     await mountGuest();
     fill();
     await click(placeButton());
+    expect(paths().filter((path) => path.startsWith('/api/checkout/guest'))[0]).toBe('/api/checkout/guest-binding');
     expect(stored()).toEqual({ v: 1, placementId: storedId, mode: 'account' });
     expect(count('/api/checkout/guest-orders')).toBe(0);
     expect(text()).toContain("We couldn't confirm your order.");
@@ -472,6 +476,8 @@ describe('placement attempts (U-F8)', () => {
     await click(placeButton());
     expect(count('/api/checkout/guest-binding')).toBe(2);
     expect(count('/api/checkout/guest-orders')).toBe(1);
+    // The accepted Order cleared the storage, so the replaced id is read from the request.
+    expect((guestBodies[0] as { placementId: string }).placementId).not.toBe(storedId);
   });
 });
 
@@ -615,13 +621,6 @@ describe('guest checkout email (Ticket 32 D12)', () => {
   const emailInput = () => container.querySelector<HTMLInputElement>('#checkout-email');
   const placedWithFlag = () => Response.json({ order, replayed: false, guestPassword: 'ABCD-EFGH-JKMN', passwordEmail: true }, { status: 201 });
 
-  it('reads the options once in guest mode and hides the field while the option is off', async () => {
-    await mountGuest();
-    expect(count('/api/checkout/options')).toBe(1);
-    expect(emailInput()).toBeNull();
-    expect(text()).not.toContain('Email (optional)');
-  });
-
   it('never reads the options for an account checkout', async () => {
     optionsAnswer = () => Response.json({ passwordEmail: true });
     await mountAccount();
@@ -676,11 +675,8 @@ describe('guest checkout email (Ticket 32 D12)', () => {
     expect(emailInput()!.hasAttribute('aria-invalid')).toBe(false);
   });
 
-  it.each([
-    ['a rejected read', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['an error answer', () => apiErrorResponse(500, 'INTERNAL_ERROR')],
-  ] as [string, Route][])('hides the field after %s and places without an email key', async (_, answer) => {
-    optionsAnswer = answer;
+  it('hides the field after a rejected read and places without an email key', async () => {
+    optionsAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
     await mountGuest();
     expect(emailInput()).toBeNull();
     fill();

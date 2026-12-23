@@ -39,8 +39,9 @@ const app = (strict = false) => {
   const tree = createElement(Fragment, null, createElement(AccountCartSync), createElement(Probe));
   return strict ? createElement(StrictMode, null, tree) : tree;
 };
-const signedIn = (restore: () => Promise<unknown> = () => Promise.resolve(restoredCustomer)) =>
-  createSessionSource({ restoreSession: vi.fn(restore) as never, authenticatedFetch: server.authenticatedFetch });
+const signedIn = (restore: () => Promise<unknown> = () => Promise.resolve(restoredCustomer),
+  overrides: Parameters<typeof createSessionSource>[0] = {}) =>
+  createSessionSource({ restoreSession: vi.fn(restore) as never, authenticatedFetch: server.authenticatedFetch, ...overrides });
 const routes = () => server.requests.map((request) => `${request.method} ${request.path}`);
 
 function serve(lines: FakeAccountLine[]) {
@@ -62,11 +63,14 @@ afterEach(async () => {
 
 describe('useActiveCart (T24 U-F24–U-F27)', () => {
   it('T24 U-F24 signed out it is the guest cart and the account API is never called', async () => {
-    await renderWithSession(app());
-    expect(latest.cart).toMatchObject({ account: false, lines: [], count: 0, loading: false, failed: false });
+    addToCart(idA, 1, product('Cetrizol 10', '27.00'));
+    // A source that could answer the account cart, so the empty request list below means something.
+    await renderWithSession(app(), signedIn(() => Promise.resolve(null)));
+    const stored = expect.objectContaining({ productId: idA, quantity: 1 });
+    expect(latest.cart).toMatchObject({ account: false, lines: [stored], count: 1, loading: false, failed: false });
     act(() => { expect(latest.cart.add(idB, 2, shown)).toBe('added'); });
-    expect(readCart()).toEqual([expect.objectContaining({ productId: idB, quantity: 2 })]);
-    expect(latest.cart.count).toBe(1);
+    expect(readCart()).toEqual([stored, expect.objectContaining({ productId: idB, quantity: 2 })]);
+    expect(latest.cart.count).toBe(2);
     expect(server.requests).toEqual([]);
     expect(readAccountCart().status).toBe('idle');
   });
@@ -139,27 +143,25 @@ describe('AccountCartSync (T24 U-F28)', () => {
   });
 
   it('reads the cart again when the tab becomes visible, and forgets it on sign-out without another call', async () => {
-    await renderWithSession(app(), signedIn());
+    const logout = deferred<void>();
+    await renderWithSession(app(), signedIn(undefined, { signOut: () => logout.promise }));
     expect(routes()).toEqual(['GET /api/user/me/cart']);
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await settle();
     expect(routes()).toEqual(['GET /api/user/me/cart', 'GET /api/user/me/cart']);
 
-    await act(async () => { await latest.session.signOut(); });
+    let signingOut: Promise<void> | undefined;
+    await act(async () => { signingOut = latest.session.signOut(); });
     await settle();
+    // While the logout is still in flight the account cart is already forgotten.
     expect(readAccountCart().status).toBe('idle');
     expect(latest.cart).toMatchObject({ account: false, lines: [], count: 0 });
+    await act(async () => { logout.resolve(); await signingOut; });
+    await settle();
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await settle();
     expect(server.requests).toHaveLength(2);
     delete (document as unknown as Record<string, unknown>).visibilityState;
-  });
-
-  it('never calls the cart API when no session is restored', async () => {
-    addToCart(idB, 1, shown);
-    await renderWithSession(app(), signedIn(() => Promise.resolve(null)));
-    expect(server.requests).toEqual([]);
-    expect(latest.cart.account).toBe(false);
   });
 });

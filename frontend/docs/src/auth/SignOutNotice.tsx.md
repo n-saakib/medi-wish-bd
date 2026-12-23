@@ -18,6 +18,4 @@ Reads the provider's `notice`. For `signedOut` it renders a success status (`You
 
 ## Verification
 
-[`tests/SignOutNotice.test.tsx`](../../tests/SignOutNotice.test.tsx.md) covers the `accountClosed` notice (U-F3).
-
-[`tests/AccountSummary.test.ts`](../../tests/AccountSummary.test.ts.md) mounts this component with the account summary under one provider and checks both messages, their roles and focus, the retry's busy state and a successful retry.
+[`tests/AccountSummary.test.ts`](../../tests/AccountSummary.test.ts.md) mounts this component with the account summary under one provider and checks the signed-out and failed sign-out messages, their roles and focus, the retry's busy state and a successful retry. The same file covers the `accountClosed` notice (U-F3).

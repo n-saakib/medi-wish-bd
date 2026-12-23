@@ -319,7 +319,7 @@ The homepage shows an Offers section after Categories, built from the shared Pro
 | Source | Documentation |
 | --- | --- |
 | [src/storefront/HomeOffers.tsx](../src/storefront/HomeOffers.tsx) | [src/storefront/HomeOffers.tsx.md](src/storefront/HomeOffers.tsx.md) |
-| [tests/HomeOffers.test.tsx](../tests/HomeOffers.test.tsx) | [tests/HomeOffers.test.tsx.md](tests/HomeOffers.test.tsx.md) |
+| [tests/homeSections.test.tsx](../tests/homeSections.test.tsx) | [tests/homeSections.test.tsx.md](tests/homeSections.test.tsx.md) |
 
 ## Ticket 19 acceptance tests
 
@@ -707,11 +707,10 @@ The browser flow of the guest cart (23.T3): a `sessionStorage` cart store, **Add
 | `tests/AddToCartButton.test.tsx` | [Card control units](tests/AddToCartButton.test.tsx.md) — U-F24–U-F29, U-F49 |
 | `tests/AddToCartForm.test.tsx` | [Product form units](tests/AddToCartForm.test.tsx.md) — U-F30–U-F33 |
 | `tests/CartView.test.tsx` | [Cart page units](tests/CartView.test.tsx.md) — U-F34–U-F46, U-F50–U-F52 |
-| `tests/CartLink.test.tsx` | [Header link units](tests/CartLink.test.tsx.md) — U-F47 |
 | `tests/SessionProvider.test.ts` | [Session provider units](tests/SessionProvider.test.ts.md) — U-F48 |
-| `tests/SiteHeader.test.ts` | [Header units](tests/SiteHeader.test.ts.md) — cart link while restoring |
+| `tests/SiteHeader.test.ts` | [Header units](tests/SiteHeader.test.ts.md) — cart link while restoring, line count (U-F47) |
 | `tests/StorefrontComponents.test.tsx` | [Mounted storefront units](tests/StorefrontComponents.test.tsx.md) — the card's Add button |
-| `tests/HomeOffers.test.tsx` | [Home offers units](tests/HomeOffers.test.tsx.md) — FU-09 Add buttons |
+| `tests/homeSections.test.tsx` | [Home section units](tests/homeSections.test.tsx.md) — Most Sold and Offers rows with their Add buttons |
 | `tests/fakeApi.ts` | [Shared fakes](tests/fakeApi.ts.md) — fake cart quote |
 
 ## Ticket 24 account cart implementation
@@ -817,7 +816,7 @@ Guest Order tracking (30.T3): the header **Track order** link and My orders' "Tr
 | `tests/guestTracking.test.ts` | [Guest tracking client tests](tests/guestTracking.test.ts.md) — U-F2 |
 | `tests/GuestTracking.test.tsx` | [Tracking form and view tests](tests/GuestTracking.test.tsx.md) — U-F3 |
 | `tests/Alert.test.tsx` | [Alert tests](tests/Alert.test.tsx.md) — tones, roles, `icon`, `urgent`, `focusOnShow` |
-| `tests/SiteHeader.test.ts`, `tests/CartLink.test.tsx`, `tests/OrderHistory.test.tsx`, `tests/OrderPlaced.test.tsx`, `tests/nextConfig.test.ts`, `tests/orders.test.ts` | [SiteHeader](tests/SiteHeader.test.ts.md), [CartLink](tests/CartLink.test.tsx.md), [OrderHistory](tests/OrderHistory.test.tsx.md), [OrderPlaced](tests/OrderPlaced.test.tsx.md), [nextConfig](tests/nextConfig.test.ts.md), [orders](tests/orders.test.ts.md) — Ticket 30 U-F1 and U-F4 cases |
+| `tests/SiteHeader.test.ts`, `tests/OrderHistory.test.tsx`, `tests/OrderPlaced.test.tsx`, `tests/nextConfig.test.ts`, `tests/orders.test.ts` | [SiteHeader](tests/SiteHeader.test.ts.md), [OrderHistory](tests/OrderHistory.test.tsx.md), [OrderPlaced](tests/OrderPlaced.test.tsx.md), [nextConfig](tests/nextConfig.test.ts.md), [orders](tests/orders.test.ts.md) — Ticket 30 U-F1 and U-F4 cases |
 | `tests/guestTracking.integration.test.ts` | [Guest tracking against the real API](tests/guestTracking.integration.test.ts.md) — static client import |
 
 ## Ticket 34 staff Order review implementation
@@ -1218,7 +1217,7 @@ Frontend tests, written test-first on 2026-12-19, for completing account closure
 | `tests/browser/accountClosureCompletionA11y.spec.ts` | [tests/browser/accountClosureCompletionA11y.spec.ts](tests/browser/accountClosureCompletionA11y.spec.ts.md) - E2E-47-21 accessibility and layout |
 | `tests/browser/accountClosureCompletionDemo.spec.ts` | [tests/browser/accountClosureCompletionDemo.spec.ts](tests/browser/accountClosureCompletionDemo.spec.ts.md) - E2E-47-30 demonstration |
 | `tests/accountClosureCompletion.integration.test.ts` | [tests/accountClosureCompletion.integration.test.ts](tests/accountClosureCompletion.integration.test.ts.md) - N-47-01 |
-| `tests/sessionRedirect.test.ts`, `tests/SignOutNotice.test.tsx` | [sessionRedirect](tests/sessionRedirect.test.ts.md), [SignOutNotice](tests/SignOutNotice.test.tsx.md) - U-F3 |
+| `tests/sessionRedirect.test.ts` | [sessionRedirect](tests/sessionRedirect.test.ts.md) - U-F3 |
 | `tests/browser/testApi.ts`, `playwright.config.ts`, `tests/testApi.test.ts` | [testApi](tests/browser/testApi.ts.md), [playwright.config](playwright.config.ts.md), [testApi units](tests/testApi.test.ts.md) - sweep opt-in `closureSweepSettings` |
 | `tests/browser/accountClosureSupport.ts`, `tests/accountHelpers.test.ts` | [support](tests/browser/accountClosureSupport.ts.md), [support units](tests/accountHelpers.test.ts.md) - id-keyed readers, `retainedEvidence`, completion fixtures |
 | `tests/accountClosure.test.ts`, `tests/AccountClosure.test.tsx`, `tests/SessionProvider.test.ts` | [U-F1](tests/accountClosure.test.ts.md), [U-F2](tests/AccountClosure.test.tsx.md), [U-F3](tests/SessionProvider.test.ts.md) - Ticket 47 sections |
@@ -1427,7 +1426,6 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `docs/ticket-49-e2e.md` | [ticket-49-e2e.md](ticket-49-e2e.md) — cases, assumed interface, isolation rules and commands |
 | `tests/mostSold.test.ts` | [tests/mostSold.test.ts](tests/mostSold.test.ts.md) — U-F2 staff client |
 | `tests/fixtures/mostSoldContract.json` | [tests/fixtures/mostSoldContract.json](tests/fixtures/mostSoldContract.json.md) — contract examples |
-| `tests/HomeMostSold.test.tsx` | [tests/HomeMostSold.test.tsx](tests/HomeMostSold.test.tsx.md) — homepage row |
 | `tests/MostSoldCard.test.tsx` | [tests/MostSoldCard.test.tsx](tests/MostSoldCard.test.tsx.md) — Reports card |
 | `tests/mostSold.integration.test.ts` | [tests/mostSold.integration.test.ts](tests/mostSold.integration.test.ts.md) — E2E-49-30, 31 |
 | `tests/mostSoldSupport.test.ts` | [tests/mostSoldSupport.test.ts](tests/mostSoldSupport.test.ts.md) — helper checks |
@@ -1459,7 +1457,6 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/fixtures/messageNumericArguments.json` | [Catalog parity fixture](tests/fixtures/messageNumericArguments.json.md) — numeric-argument inventory and the format-example and identical-in-both allowlists (T3) |
 | `tests/messageCatalogs.ts` | [tests/messageCatalogs.ts](tests/messageCatalogs.ts.md) — pure catalog comparison, fixture-integrity and format checks, not a test |
 | `tests/messagesParity.test.ts` | [messagesParity](tests/messagesParity.test.ts.md) — U-F3 and U-F4, `en.json` and `bn.json` parity and the comparer's mutation cases |
-| `tests/missingMessage.test.tsx` | [missingMessage](tests/missingMessage.test.tsx.md) — U-F5, a missing Bangla key shows no English and reports `MISSING_MESSAGE` |
 | `tests/metadata.test.ts` | [metadata](tests/metadata.test.ts.md) — U-F10, page title and description follow the active catalog |
 | `tests/sweepRoutes.test.ts` | [sweepRoutes](tests/sweepRoutes.test.ts.md) — U-F9, every route file has a sweep row |
 | `tests/browser/banglaRoutes.ts` | [tests/browser/banglaRoutes.ts](tests/browser/banglaRoutes.ts.md) — the committed route table of the Bangla English-leak sweep, not a spec |
@@ -1474,5 +1471,5 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/browser/banglaRegression.spec.ts` | [tests/browser/banglaRegression.spec.ts](tests/browser/banglaRegression.spec.ts.md) — R-65-02, 03, 04 |
 | `tests/browser/banglaSecurity.spec.ts` | [tests/browser/banglaSecurity.spec.ts](tests/browser/banglaSecurity.spec.ts.md) — SEC-65-01, 03 |
 | `tests/browser/banglaA11y.spec.ts` | [tests/browser/banglaA11y.spec.ts](tests/browser/banglaA11y.spec.ts.md) — A-65-01..03, P-65-01, 02 |
-| `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/HomeOffers.test.tsx`, `tests/HomeMostSold.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
+| `tests/dateTime.test.ts`, `tests/catalog.test.ts`, `tests/reports.test.ts`, `tests/testApi.test.ts`, `tests/renderWithSession.ts`, `tests/homeSections.test.tsx`, `tests/StorefrontComponents.test.tsx` | Ticket 65 sections of their pages: `bn` formatting cases, the API locale knob, the optional `{ locale }` render option, `getLocale`/`getFormatter` mock stubs |
 | `tests/browser/checkoutPages.spec.ts`, `addresses.spec.ts`, `addressesApi.spec.ts`, `profileApi.spec.ts`, `catalogApi.spec.ts` | Ticket 65 sections of their pages: the six cases that expected Bengali digits to be refused now expect them accepted and stored Latin |

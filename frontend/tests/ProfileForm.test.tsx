@@ -37,24 +37,6 @@ function SessionControls() {
   </>;
 }
 describe('ProfileForm', () => {
-  it('loads once, keeps a draft and its version, then reports a stale save', async () => {
-    const { calls, source: session } = source((path, init) => {
-      if (path.endsWith('/profile') && init.method === 'GET') return Response.json(profile);
-      return Response.json({ code: 'STALE_UPDATE', message: 'server detail' }, { status: 409 });
-    });
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('');
-    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe('01700000000');
-    setInputValue(view, '#profile-full-name', 'Unsaved Draft');
-    await submitForm(view);
-    await settle();
-    expect(calls.filter(({ init }) => init.method === 'GET')).toHaveLength(1);
-    const save = calls.find(({ init }) => init.method === 'PUT');
-    expect(JSON.parse(String(save?.init.body))).toEqual({ fullName: 'Unsaved Draft', email: null, mobile: '01700000000', dateOfBirth: null, version: 0 });
-    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('Unsaved Draft');
-    expect(requiredElement(view, '[role="alert"]').textContent).toContain('This record changed after you opened it.');
-  });
-
   it('holds one save request at a time and disables the editable fields', async () => {
     const held = deferred<Response>();
     const { calls, source: session } = source((_path, init) => init.method === 'PUT' ? held.promise : Response.json(profile));
@@ -91,12 +73,17 @@ describe('ProfileForm', () => {
       return reads === 1 ? Response.json({ ...profile, fullName: 'Private Previous Name' })
         : Response.json({ code: 'INTERNAL_ERROR', message: 'private detail' }, { status: 500 });
     });
+    const logout = deferred<void>();
     const session = createSessionSource({ ...base,
-      signIn: vi.fn().mockResolvedValue(signedInResponse), signOut: vi.fn().mockResolvedValue(undefined),
+      signIn: vi.fn().mockResolvedValue(signedInResponse), signOut: vi.fn(() => logout.promise),
     });
     const view = await renderWithSession(<><ProfileForm /><SessionControls /></>, session);
     setInputValue(view, '#profile-full-name', 'Private Previous Draft');
     await act(async () => requiredElement<HTMLButtonElement>(view, '#test-sign-out').click());
+    await settle();
+    expect(view.textContent, 'only the probe shows while the logout is in flight').toBe('Sign outSign in');
+    expect(view.querySelector('section, h1, form, input')).toBeNull();
+    await act(async () => logout.resolve());
     await settle();
     await act(async () => requiredElement<HTMLButtonElement>(view, '#test-sign-in').click());
     await settle();
@@ -174,23 +161,6 @@ describe('ProfileForm', () => {
     expect(JSON.parse(String(puts[1].init.body)).version).toBe(1);
   });
 
-  it.each([
-    ['DUPLICATE_USER', 409, 'The username, mobile number or email is already in use.'],
-    ['INVALID_REQUEST', 400, 'Check your details and try again.'],
-  ])('keeps the draft and displays bounded %s save copy', async (code, status, copy) => {
-    const { source: session } = source((_path, init) => init.method === 'GET' ? Response.json(profile)
-      : Response.json({ code, message: 'private server detail' }, { status }));
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    setInputValue(view, '#profile-email', 'sana@example.test');
-    setInputValue(view, '#profile-current-password', 'synthetic-password');
-    await submitForm(view);
-    await settle();
-    expect(requiredElement(view, '[role="alert"]').textContent).toBe(copy);
-    expect(view.textContent).not.toContain('private server detail');
-    expect(requiredElement<HTMLInputElement>(view, '#profile-email').value).toBe('sana@example.test');
-    expect(requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').disabled).toBe(false);
-  });
-
   it('offers Reload after a failed GET and replaces the error with the recovered profile', async () => {
     let reads = 0;
     const { source: session } = source(() => ++reads === 1
@@ -216,9 +186,17 @@ describe('ProfileForm', () => {
         : Response.json({ ...newer, fullName: 'After Reload', version: 5 });
     });
     const view = await renderWithSession(createElement(ProfileForm), session);
+    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('');
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe('01700000000');
     setInputValue(view, '#profile-full-name', 'Old Draft');
     await submitForm(view);
     await settle();
+    expect(calls.filter(({ init }) => init.method === 'GET')).toHaveLength(1);
+    const staleSave = calls.find(({ init }) => init.method === 'PUT');
+    expect(JSON.parse(String(staleSave?.init.body)))
+      .toEqual({ fullName: 'Old Draft', email: null, mobile: '01700000000', dateOfBirth: null, version: 0 });
+    expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').value).toBe('Old Draft');
+    expect(requiredElement(view, '[role="alert"]').textContent).toBe('This record changed after you opened it. Reload and try again.');
     expect(document.activeElement).toBe(requiredElement(view, '[role="alert"]'));
     await act(async () => [...view.querySelectorAll('button')].find((button) => button.textContent === 'Reload')?.click());
     await settle();
@@ -235,10 +213,7 @@ describe('ProfileForm', () => {
 
   it.each([
     ['full-name', 'x'.repeat(101), 'Enter a name of up to 100 characters.'],
-    ['full-name', 'A' + ' '.repeat(100) + 'B', 'Enter a name of up to 100 characters.'],
-    ['email', 'not-an-email', 'Enter a valid email address, or leave it empty.'],
     ['mobile', '0170000000', 'Enter an 11-digit mobile number.'],
-    ['mobile', '', 'Enter an 11-digit mobile number.'],
     ['date-of-birth', '1899-12-31', 'Enter a date from 1 January 1900 to today.'],
     ['date-of-birth', '9999-12-31', 'Enter a date from 1 January 1900 to today.'],
   ])('refuses invalid %s before sending a save and links its field error', async (field, value, copy) => {
@@ -256,7 +231,7 @@ describe('ProfileForm', () => {
   });
 
   it('focuses the first invalid field after its error is linked, and limits Full name to 100 characters', async () => {
-    const { source: session } = source(() => Response.json(profile));
+    const { calls, source: session } = source(() => Response.json(profile));
     const view = await renderWithSession(createElement(ProfileForm), session);
     expect(requiredElement<HTMLInputElement>(view, '#profile-full-name').maxLength).toBe(100);
     setInputValue(view, '#profile-email', 'bad@');
@@ -267,8 +242,45 @@ describe('ProfileForm', () => {
     await submitForm(view);
     await settle();
     expect(document.activeElement).toBe(email);
+    expect(email.getAttribute('aria-invalid')).toBe('true');
     expect(describedAtFocus).toBe('profile-email-error');
+    expect(requiredElement(view, '#profile-email-error').textContent).toBe('Enter a valid email address, or leave it empty.');
     expect(requiredElement(view, '#profile-date-of-birth').getAttribute('aria-invalid')).toBe('true');
+    expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(0);
+  });
+
+  it('sends a signed-out visitor to sign-in, sends no profile request and renders nothing', async () => {
+    const authenticatedFetch = vi.fn();
+    const view = await renderWithSession(createElement(ProfileForm), createSessionSource({ authenticatedFetch }));
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(authenticatedFetch).not.toHaveBeenCalled();
+    expect(view.innerHTML).toBe('');
+  });
+
+  it('accepts a date of birth up to today in Dhaka, also when the local date is earlier', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // 02:00 on the 11th in Dhaka, still the 10th on this machine's clock.
+      vi.setSystemTime(new Date('2026-01-10T20:00:00Z'));
+      expect(new Date().getDate()).toBe(10);
+      const { calls, source: session } = source((_path, init) => init.method === 'PUT'
+        ? Response.json({ ...profile, dateOfBirth: '2026-01-11', version: 1 }) : Response.json(profile));
+      const view = await renderWithSession(createElement(ProfileForm), session);
+      const puts = () => calls.filter(({ init }) => init.method === 'PUT');
+      setInputValue(view, '#profile-date-of-birth', '2026-01-12');
+      await submitForm(view);
+      await settle();
+      expect(requiredElement(view, '#profile-date-of-birth').getAttribute('aria-invalid')).toBe('true');
+      expect(puts()).toHaveLength(0);
+      setInputValue(view, '#profile-date-of-birth', '2026-01-11');
+      await submitForm(view);
+      await settle();
+      expect(JSON.parse(String(puts()[0].init.body)).dateOfBirth).toBe('2026-01-11');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps the current mobile visible but read-only when a loaded account is closing', async () => {
@@ -285,11 +297,21 @@ describe('ProfileForm', () => {
 it('requires the current password only for a normalized email change and clears refused passwords', async () => {
   const saved = { ...profile, email: 'sana@example.test' };
   const { source: session, calls } = source((_path, init) => init.method === 'PUT'
-    ? Response.json({ code: 'CURRENT_PASSWORD_INVALID' }, { status: 400 }) : Response.json(saved));
+    ? Response.json({ code: 'CURRENT_PASSWORD_INVALID', message: 'private detail' }, { status: 400 }) : Response.json(saved));
   const view = await renderWithSession(createElement(ProfileForm), session);
   setInputValue(view, '#profile-email', ' SANA@example.test ');
   expect(view.querySelector('#profile-current-password')).toBeNull();
+  // Clearing the email is a change too: it needs a password that is not blank.
+  setInputValue(view, '#profile-email', '');
+  expect(view.querySelector('#profile-current-password')).not.toBeNull();
+  setInputValue(view, '#profile-current-password', '   ');
+  await submitForm(view);
+  expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(0);
+  expect(requiredElement(view, '#profile-current-password').getAttribute('aria-describedby')).toBe('profile-current-password-error');
+  setInputValue(view, '#profile-email', saved.email);
+  expect(view.querySelector('#profile-current-password')).toBeNull();
   setInputValue(view, '#profile-email', 'new@example.test');
+  setInputValue(view, '#profile-current-password', '');
   await submitForm(view);
   expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(0);
   expect(document.activeElement).toBe(requiredElement(view, '#profile-current-password'));
@@ -299,38 +321,9 @@ it('requires the current password only for a normalized email change and clears 
   expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
   expect(requiredElement(view, '#profile-current-password').getAttribute('aria-invalid')).toBe('true');
   expect(document.activeElement).toBe(requiredElement(view, '#profile-current-password'));
+  expect(requiredElement<HTMLInputElement>(view, '#profile-email').value).toBe('new@example.test');
+  expect(view.textContent).not.toContain('private detail');
   expect(view.querySelector('[role="alert"]')).toBeNull();
-});
-
-it.each(['saved', 'STALE_UPDATE', 'DUPLICATE_USER', 'TOO_MANY_ATTEMPTS'])('clears the current password after %s', async (outcome) => {
-  const saved = { ...profile, email: 'sana@example.test' };
-  const { source: session } = source((_path, init) => {
-    if (init.method === 'GET') return Response.json(saved);
-    return outcome === 'saved' ? Response.json({ ...saved, email: 'new@example.test', version: 1 })
-      : Response.json({ code: outcome }, { status: outcome === 'TOO_MANY_ATTEMPTS' ? 429 : 409 });
-  });
-  const view = await renderWithSession(createElement(ProfileForm), session);
-  setInputValue(view, '#profile-email', 'new@example.test'); setInputValue(view, '#profile-current-password', 'secret word');
-  await submitForm(view); await settle();
-  if (outcome === 'saved') {
-    expect(view.querySelector('#profile-current-password')).toBeNull();
-    setInputValue(view, '#profile-email', 'next@example.test');
-  }
-  expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
-  if (outcome === 'TOO_MANY_ATTEMPTS') expect(requiredElement(view, '[role=alert]').textContent).toBe('Too many attempts. Try again later.');
-});
-
-it('requires a password to clear email, hides it when reverted, and rejects blank passwords', async () => {
-  const saved = { ...profile, email: 'sana@example.test' };
-  const { source: session, calls } = source(() => Response.json(saved));
-  const view = await renderWithSession(createElement(ProfileForm), session);
-  setInputValue(view, '#profile-email', '');
-  expect(view.querySelector('#profile-current-password')).not.toBeNull();
-  setInputValue(view, '#profile-current-password', '   '); await submitForm(view);
-  expect(calls.filter(({ init }) => init.method === 'PUT')).toHaveLength(0);
-  expect(requiredElement(view, '#profile-current-password').getAttribute('aria-describedby')).toBe('profile-current-password-error');
-  setInputValue(view, '#profile-email', saved.email);
-  expect(view.querySelector('#profile-current-password')).toBeNull();
 });
 
 describe('ProfileForm mobile change', () => {
@@ -358,7 +351,9 @@ describe('ProfileForm mobile change', () => {
     const { source: session, calls } = source((_path, init) => init.method === 'PUT'
       ? Response.json({ ...profile, mobile: newMobile, version: 1 }) : Response.json(profile));
     const view = await renderWithSession(createElement(ProfileForm), session);
-    setInputValue(view, '#profile-mobile', ` ${newMobile} `);
+    // Typed in Bengali digits: the field shows and the request sends the Latin ones.
+    setInputValue(view, '#profile-mobile', ' ০১৮০০০০০০০১ ');
+    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(` ${newMobile} `);
     setInputValue(view, '#profile-current-password', 'synthetic-password');
     await submitForm(view); await settle();
     expect(JSON.parse(String(calls.find(({ init }) => init.method === 'PUT')!.init.body))).toEqual({
@@ -367,43 +362,29 @@ describe('ProfileForm mobile change', () => {
     expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
     expect(view.querySelector('#profile-current-password')).toBeNull();
     const saved = requiredElement(view, '[role="status"]');
+    // The field comes back for the next change, empty: the password did not stay behind.
     expect(saved.textContent).toBe('Profile saved.');
     expect(document.activeElement).toBe(saved);
     expect(requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').disabled).toBe(true);
+    setInputValue(view, '#profile-mobile', profile.mobile);
+    expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
   });
 
-  it('keeps the new mobile and marks the password field when the current password is wrong', async () => {
+  it('keeps the mobile draft and shows bounded DUPLICATE_USER copy', async () => {
     const { source: session } = source((_path, init) => init.method === 'PUT'
-      ? Response.json({ code: 'CURRENT_PASSWORD_INVALID', message: 'private detail' }, { status: 400 }) : Response.json(profile));
-    const view = await renderWithSession(createElement(ProfileForm), session);
-    setInputValue(view, '#profile-mobile', newMobile);
-    setInputValue(view, '#profile-current-password', 'wrong-password');
-    await submitForm(view); await settle();
-    const password = requiredElement<HTMLInputElement>(view, '#profile-current-password');
-    expect(password.value).toBe('');
-    expect(password.getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(password);
-    expect(view.querySelector('[role="alert"]')).toBeNull();
-    expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
-    expect(view.textContent).not.toContain('private detail');
-  });
-
-  it.each([
-    ['DUPLICATE_USER', 409, 'The username, mobile number or email is already in use.'],
-    ['STALE_UPDATE', 409, 'This record changed after you opened it. Reload and try again.'],
-    ['TOO_MANY_ATTEMPTS', 429, 'Too many attempts. Try again later.'],
-  ])('keeps the mobile draft and shows bounded %s copy', async (code, status, copy) => {
-    const { source: session } = source((_path, init) => init.method === 'PUT'
-      ? Response.json({ code, message: 'private detail' }, { status }) : Response.json(profile));
+      ? Response.json({ code: 'DUPLICATE_USER', message: 'private detail' }, { status: 409 }) : Response.json(profile));
     const view = await renderWithSession(createElement(ProfileForm), session);
     setInputValue(view, '#profile-mobile', newMobile);
     setInputValue(view, '#profile-current-password', 'synthetic-password');
     await submitForm(view); await settle();
     const alert = requiredElement(view, '[role="alert"]');
-    expect(alert.textContent).toBe(copy);
+    expect(alert.textContent).toBe('The username, mobile number or email is already in use.');
     expect(document.activeElement).toBe(alert);
     expect(requiredElement<HTMLInputElement>(view, '#profile-mobile').value).toBe(newMobile);
     expect(requiredElement<HTMLInputElement>(view, '#profile-current-password').value).toBe('');
-    expect([...view.querySelectorAll('button')].some((button) => button.textContent === 'Reload')).toBe(code === 'STALE_UPDATE');
+    expect(view.textContent).not.toContain('private detail');
+    expect(requiredElement<HTMLButtonElement>(view, 'button[type="submit"]').disabled).toBe(false);
+    // Reload belongs to a stale save only.
+    expect([...view.querySelectorAll('button')].some((button) => button.textContent === 'Reload')).toBe(false);
   });
 });

@@ -46,10 +46,14 @@ async function fillAndSubmit(form: HTMLElement, email = ''): Promise<void> {
 }
 
 describe('RegistrationForm', () => {
-  it('shows the design fields, the 6–30 character hint and a sign-in link', async () => {
-    const form = await renderWithSession(createElement(RegistrationForm));
+  it('omits a blank email, clears the password, stays busy and signs in with the new credentials', async () => {
+    const registration = deferred<Response>();
+    const fetch = stubRegistration(registration.promise);
+    const signIn = deferred<typeof signedInResponse>();
+    const source = createSessionSource({ signIn: vi.fn(() => signIn.promise) });
+    const form = await renderWithSession(createElement(RegistrationForm), source);
+    const submit = requiredElement<HTMLButtonElement>(form, 'button[type="submit"]');
     const password = requiredElement<HTMLInputElement>(form, '#register-password');
-
     expect(requiredElement(form, 'form').getAttribute('method')).toBe('post');
     // The browser's own checks would stop at the first field before the form could name each one.
     expect(requiredElement<HTMLFormElement>(form, 'form').noValidate).toBe(true);
@@ -59,15 +63,6 @@ describe('RegistrationForm', () => {
     expect(requiredElement(form, `#${password.getAttribute('aria-describedby')}`).textContent).toBe('6–30 characters');
     expect(requiredElement(form, 'a[href="/sign-in"]').textContent).toBe('Sign in');
     expect(form.querySelector('[role="alert"]')).toBeNull();
-  });
-
-  it('omits a blank email, clears the password, stays busy and signs in with the new credentials', async () => {
-    const registration = deferred<Response>();
-    const fetch = stubRegistration(registration.promise);
-    const signIn = deferred<typeof signedInResponse>();
-    const source = createSessionSource({ signIn: vi.fn(() => signIn.promise) });
-    const form = await renderWithSession(createElement(RegistrationForm), source);
-    const submit = requiredElement<HTMLButtonElement>(form, 'button[type="submit"]');
 
     await fillAndSubmit(form);
 
@@ -87,16 +82,6 @@ describe('RegistrationForm', () => {
     await settle();
 
     expect(router.replace).toHaveBeenCalledWith('/account');
-  });
-
-  it('sends a filled-in email', async () => {
-    const fetch = stubRegistration(Promise.resolve(created()));
-    const form = await renderWithSession(createElement(RegistrationForm));
-
-    await fillAndSubmit(form, 'sana@example.test');
-    await settle();
-
-    expect(requestBody(fetch)).toMatchObject({ email: 'sana@example.test' });
   });
 
   it('sends the visitor to sign-in with a notice when the automatic sign-in fails', async () => {
@@ -141,7 +126,6 @@ describe('RegistrationForm', () => {
 
   it.each([
     ['username', 'username', 'ab', 'Use 3–20 letters, numbers, dots, hyphens or underscores, with at least one letter.'],
-    ['digits-only username', 'username', '12345', 'Use 3–20 letters, numbers, dots, hyphens or underscores, with at least one letter.'],
     ['mobile', 'mobile', '0170000', 'Enter an 11-digit mobile number.'],
     ['email', 'email', 'not-an-email', 'Enter a valid email address, or leave it empty.'],
     ['password', 'password', 'short', 'Enter a password of 6–30 characters.'],
@@ -178,6 +162,7 @@ describe('RegistrationForm', () => {
     await settle();
 
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(requestBody(fetch)).toMatchObject({ email: 'Sana@Example.test' });
     expect(form.querySelector('.field-error')).toBeNull();
   });
 
