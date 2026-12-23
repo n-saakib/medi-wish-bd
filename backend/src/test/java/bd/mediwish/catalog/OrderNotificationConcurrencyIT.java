@@ -215,6 +215,29 @@ class OrderNotificationConcurrencyIT {
             assertThat(calls).extracting(ControlledNotificationProviders.Call::dedupeKey).as("distinct keys")
                     .containsOnly(key);
         }
+
+        // Above the row is already SENT, which the state check alone protects. Here a newer attempt's claim is still
+        // open when the older attempt's result arrives, so only the attempt number can turn it away.
+        ControlledNotificationProviders.reset();                   // HOLD needs a fresh latch
+        var next = notifications.guestOrder();
+        ControlledNotificationProviders.script("SMS", HOLD);
+        Instant t2 = t0();
+        var stale = CompletableFuture.runAsync(() -> api.application().bean(NotificationWorker.class).runOnce(t2));
+        String nextKey;
+        String claimed;
+        try {
+            assertThat(ControlledNotificationProviders.awaitHeld(Duration.ofSeconds(10))).isTrue();
+            nextKey = notifications.delivery(next.tracking(), "SMS").dedupeKey();
+            assertThat(api.database().update("UPDATE notification_deliveries SET attempts = attempts + 1 "
+                    + "WHERE dedupe_key = ? AND state = 'SENDING'", nextKey)).as("claimed again").isOne();
+            claimed = notifications.deliveryRow(nextKey);
+        } finally {
+            ControlledNotificationProviders.release();
+            catchThrowable(() -> stale.get(30, TimeUnit.SECONDS));
+        }
+        assertThat(stale).as("older pass completes normally").succeedsWithin(Duration.ofSeconds(30));
+        assertThat(notifications.deliveryRow(nextKey)).as("an older attempt's result leaves the newer claim alone")
+                .isEqualTo(claimed);
     }
 
     // IT-26-05f, IT-52-05c
