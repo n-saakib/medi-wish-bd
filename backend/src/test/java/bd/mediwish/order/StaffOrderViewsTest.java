@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * the current contents revision. Ticket 35 U-B4 and 36 U-B4: the refund figures, {@code minApproval} (the excess check
  * asked only when it can matter) and {@code ownOrder} (A7). Ticket 38 U-B7 and 41 U-B5: history entries. Ticket 39
  * U-B7: revisions. Ticket 42 U-B4: the payment figures from the active collection. Ticket 43 U-B5: the cancellation
- * request and its notes. The text forms hold no entered note, reason, amount or username.
+ * request and its notes. The redacting text forms hold no entered note, reason, amount or username.
  */
 class StaffOrderViewsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
