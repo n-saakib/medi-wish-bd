@@ -25,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.UUID;
@@ -116,30 +117,34 @@ class AccountCartControllerTest {
         mergeOrder.verify(carts).read(owner, outcome);
     }
 
-    // U-B27
+    // U-B27, U-B13: the parser tests own the body rules; here each route is shown to use its parser.
     @Test
     void badPathIdsAndBodiesAreRefusedBeforeTheService() throws Exception {
-        for (String id : new String[]{"%7Buuid%7D", "word", "4c1f6f1e-6f3c-4a9e-9d62", a + "0"}) {
-            invalid(perform(put(CART + "/lines/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")));
-            invalid(perform(delete(CART + "/lines/" + id)));
+        for (String id : new String[]{"word", "4c1f6f1e-6f3c-4a9e-9d62", "{" + a + "}", a + "0",
+                a.toString().replace("-", "")}) {
+            invalid("PUT " + id, perform(put(CART + "/lines/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"quantity\":1}")));
+            invalid("DELETE " + id, perform(delete(CART + "/lines/{id}", id)));
         }
-        for (String body : new String[]{"", "{", "null", "[]", "{}", "{\"quantity\":0}", "{\"quantity\":100}",
-                "{\"quantity\":1.5}", "{\"quantity\":\"1\"}", "{\"quantity\":1,\"price\":\"1.00\"}"}) {
-            invalid(perform(put(CART + "/lines/" + a).contentType(MediaType.APPLICATION_JSON).content(body)));
+        for (String body : new String[]{"", "{", "{\"quantity\":0}"}) {
+            invalid("PUT line " + body, perform(put(CART + "/lines/" + a).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)));
         }
-        String line = "{\"productId\":\"" + a + "\",\"quantity\":1}";
-        for (String body : new String[]{"{}", "{\"lines\":[" + line + "]}", "{\"mergeId\":\"x\",\"lines\":[" + line + "]}",
-                "{\"mergeId\":\"" + b + "\",\"lines\":[]}", "{\"mergeId\":\"" + b + "\",\"lines\":[" + line + "," + line + "]}",
-                "{\"mergeId\":\"" + b + "\",\"lines\":[" + line + "],\"userId\":\"" + b + "\"}",
-                "{\"mergeId\":\"" + b + "\",\"lines\":[{\"productId\":\"" + a + "\",\"quantity\":1,\"price\":\"1.00\"}]}"}) {
-            invalid(perform(post(CART + "/merges").contentType(MediaType.APPLICATION_JSON).content(body)));
+        for (String body : new String[]{"{}", "{\"mergeId\":\"" + b + "\",\"lines\":[{\"productId\":\"" + a
+                + "\",\"quantity\":1}],\"userId\":\"" + b + "\"}"}) {
+            invalid("merge " + body, perform(post(CART + "/merges").contentType(MediaType.APPLICATION_JSON)
+                    .content(body)));
         }
-        for (RequestBuilder request : List.<RequestBuilder>of(
-                put(CART + "/lines/" + a).contentType(MediaType.TEXT_PLAIN).content("{\"quantity\":1}"),
-                post(CART + "/merges").contentType(MediaType.APPLICATION_FORM_URLENCODED).content("mergeId=x"))) {
-            var response = perform(request);
-            assertThat(response.getStatus()).isEqualTo(415);
-            assertThat(JSON.readTree(response.getContentAsString()).get("code").asString()).isEqualTo("INVALID_REQUEST");
+        Map<String, RequestBuilder> wrongTypes = Map.of(
+                "PUT line as text", put(CART + "/lines/" + a).contentType(MediaType.TEXT_PLAIN)
+                        .content("{\"quantity\":1}"),
+                "merge as a form", post(CART + "/merges").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .content("mergeId=x"));
+        for (var wrong : wrongTypes.entrySet()) {
+            var response = perform(wrong.getValue());
+            assertThat(response.getStatus()).as(wrong.getKey()).isEqualTo(415);
+            assertThat(JSON.readTree(response.getContentAsString()).get("code").asString()).as(wrong.getKey())
+                    .isEqualTo("INVALID_REQUEST");
         }
         verifyNoInteractions(carts);
     }
@@ -154,14 +159,14 @@ class AccountCartControllerTest {
         when(carts.merge(eq(owner), any(), any())).thenThrow(new AccountClosingException());
         var messages = ResourceBundle.getBundle("messages", Locale.ROOT);
 
-        envelope(perform(put(CART + "/lines/" + a).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
+        envelope("unknown Product", perform(put(CART + "/lines/" + a).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
                 404, "NOT_FOUND", messages.getString("error.NOT_FOUND"));
-        envelope(perform(put(CART + "/lines/" + b).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
+        envelope("full cart", perform(put(CART + "/lines/" + b).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
                 409, "CART_FULL", "Your cart can have up to 50 different Products.");
-        envelope(perform(put(CART + "/lines/" + c).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
+        envelope("closing, set", perform(put(CART + "/lines/" + c).contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1}")),
                 409, "ACCOUNT_CLOSING", messages.getString("error.ACCOUNT_CLOSING"));
-        envelope(perform(put(CART + "/seen-prices")), 409, "ACCOUNT_CLOSING", messages.getString("error.ACCOUNT_CLOSING"));
-        envelope(perform(post(CART + "/merges").contentType(MediaType.APPLICATION_JSON)
+        envelope("closing, seen prices", perform(put(CART + "/seen-prices")), 409, "ACCOUNT_CLOSING", messages.getString("error.ACCOUNT_CLOSING"));
+        envelope("closing, merge", perform(post(CART + "/merges").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"mergeId\":\"" + b + "\",\"lines\":[{\"productId\":\"" + a + "\",\"quantity\":1}]}")),
                 409, "ACCOUNT_CLOSING", messages.getString("error.ACCOUNT_CLOSING"));
         assertThat(messages.getString("error.CART_FULL")).isEqualTo("Your cart can have up to 50 different Products.");
@@ -172,22 +177,26 @@ class AccountCartControllerTest {
     }
 
     private static JsonNode json(MockHttpServletResponse response, int status) throws Exception {
-        assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getHeader("Set-Cookie")).isNull();
+        return json("answer", response, status);
+    }
+
+    private static JsonNode json(String row, MockHttpServletResponse response, int status) throws Exception {
+        assertThat(response.getStatus()).as(row).isEqualTo(status);
+        assertThat(response.getHeader("Cache-Control")).as(row).isEqualTo("no-store");
+        assertThat(response.getHeader("Set-Cookie")).as(row).isNull();
         return JSON.readTree(response.getContentAsString());
     }
 
-    private static void invalid(MockHttpServletResponse response) throws Exception {
-        envelope(response, 400, "INVALID_REQUEST", null);
+    private static void invalid(String row, MockHttpServletResponse response) throws Exception {
+        envelope(row, response, 400, "INVALID_REQUEST", null);
     }
 
-    private static void envelope(MockHttpServletResponse response, int status, String code, String message)
-            throws Exception {
-        JsonNode body = json(response, status);
-        assertThat(Set.copyOf(body.propertyNames())).containsExactlyInAnyOrder("code", "message", "requestId");
-        assertThat(body.get("code").asString()).isEqualTo(code);
-        if (message != null) assertThat(body.get("message").asString()).isEqualTo(message);
-        assertThat(body.get("requestId").asString()).isNotBlank();
+    private static void envelope(String row, MockHttpServletResponse response, int status, String code,
+                                 String message) throws Exception {
+        JsonNode body = json(row, response, status);
+        assertThat(Set.copyOf(body.propertyNames())).as(row).containsExactlyInAnyOrder("code", "message", "requestId");
+        assertThat(body.get("code").asString()).as(row).isEqualTo(code);
+        if (message != null) assertThat(body.get("message").asString()).as(row).isEqualTo(message);
+        assertThat(body.get("requestId").asString()).as(row).isNotBlank();
     }
 }

@@ -581,7 +581,7 @@ The signed-in User's server cart and the guest-cart merge on sign-in (implementa
 | User-locked writes and repeatable-read read | [`AccountCartService.java.md`](src/main/java/bd/mediwish/cart/AccountCartService.java.md) |
 | Five `/api/user/me/cart` routes (T4) | [`AccountCartController.java.md`](src/main/java/bd/mediwish/cart/AccountCartController.java.md) |
 | Public quote record moved out of `PublicCartViews` (E14) | [`PublicCartQuote.java.md`](src/main/java/bd/mediwish/catalog/PublicCartQuote.java.md) |
-| Merge unit tests U-B1-U-B12 | [`CartMergeTest.java.md`](src/test/java/bd/mediwish/cart/CartMergeTest.java.md) |
+| Merge unit tests U-B1, U-B4-U-B11 | [`CartMergeTest.java.md`](src/test/java/bd/mediwish/cart/CartMergeTest.java.md) |
 | Parser unit tests U-B13, U-B14 | [`AccountCartRequestsTest.java.md`](src/test/java/bd/mediwish/cart/AccountCartRequestsTest.java.md) |
 | Service Mockito tests U-B15-U-B24 | [`AccountCartServiceTest.java.md`](src/test/java/bd/mediwish/cart/AccountCartServiceTest.java.md) |
 | View tests U-B25 | [`AccountCartViewsTest.java.md`](src/test/java/bd/mediwish/cart/AccountCartViewsTest.java.md) |
