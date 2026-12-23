@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { ApiError } from '../src/lib/api';
+import type { ApiClientOptions } from '../src/lib/api';
 import { requestCartQuote, type QuoteRequestLine } from '../src/lib/cartQuote';
 import { createCatalogClient } from '../src/lib/catalog';
 import { createCatalogExportClient } from '../src/lib/catalogExport';
@@ -11,10 +11,9 @@ import { createProductImageClient } from '../src/lib/productImages';
 import { searchPrices, searchProducts, searchSorts, type SearchRequest } from '../src/lib/productSearch';
 import { createStorefrontClient } from '../src/lib/storefront';
 import { HEADERS, parseCsv } from './browser/catalogExportSupport';
-import { assertAwayFromDhakaMidnight } from './browser/discountSupport';
 import { pngFixture } from './browser/imageFixtures';
 import { testSchemaVariable } from './browser/testApi';
-import { apiBase, expectEnvelope, freshUser, refusal, seedProduct, send, signedIn } from './integrationSupport';
+import { apiBase, expectEnvelope, freshUser, recordingFetch, refusal, seedProduct, send, signedIn } from './integrationSupport';
 
 // The catalog clients against the packaged API: the public reads need nothing seeded; import, export and images make
 // their own Product and look only at it, so they need the harness's staff roles.
@@ -49,7 +48,7 @@ it('ticket 17: the real storefront client projects categories and maps unknown r
   await expect(client.product('not-a-uuid')).resolves.toBeNull();
   await expect(client.categoryPage(randomUUID(), 0)).resolves.toBeNull();
 
-  await expect.soft(client.catalogVersion()).resolves.toMatch(catalogKey);
+  await expect(client.catalogVersion()).resolves.toMatch(catalogKey);
 });
 
 // FI-01
@@ -79,19 +78,19 @@ it('ticket 19: the real search client reads a valid page for every price bucket,
     options)).resolves.toEqual({ items: [], page: 9, size: 24, totalItems: 0 });
 });
 
-const oneLetter = 'x';
+const oneLetter = 'Ω'; // in no message or request id, so an echo would show
 const refusedLine = { productId: randomUUID(), quantity: 0 };
 
 it.each([
-  { client: 'searchProducts', input: oneLetter, call: () =>
-    searchProducts(searchRequest({ q: oneLetter }), new AbortController().signal, { baseUrl: apiBase() }) },
-  { client: 'requestCartQuote', input: refusedLine.productId, call: () =>
-    requestCartQuote([refusedLine], new AbortController().signal, { baseUrl: apiBase() }) },
-])('tickets 19 and 23: $client maps a refused request to INVALID_REQUEST without the input', async ({ input, call }) => {
-  const failure = await call().catch((reason: unknown) => reason);
-  expect(failure).toBeInstanceOf(ApiError);
-  expect(failure).toMatchObject({ code: 'INVALID_REQUEST', status: 400 });
-  expect(String((failure as Error).message)).not.toContain(input);
+  { client: 'searchProducts', input: oneLetter, call: (options: ApiClientOptions) =>
+    searchProducts(searchRequest({ q: oneLetter }), new AbortController().signal, options) },
+  { client: 'requestCartQuote', input: refusedLine.productId, call: (options: ApiClientOptions) =>
+    requestCartQuote([refusedLine], new AbortController().signal, options) },
+])('tickets 19 and 23: $client maps a refused request to INVALID_REQUEST without the input', async ({ client, input, call }) => {
+  const recorder = recordingFetch();
+  expect(await refusal(client, () => call({ baseUrl: apiBase(), fetch: recorder.fetch })))
+    .toEqual({ status: 400, code: 'INVALID_REQUEST' });
+  expectEnvelope(recorder.last(), 400, 'INVALID_REQUEST', [input]);
 });
 
 it('ticket 23: the real quote client reads an empty cart and unknown Products as UNAVAILABLE lines with nulls', async () => {
@@ -157,18 +156,19 @@ it.skipIf(!inHarness)('ticket 21: an Admin previews and applies an import, and t
   }, 120_000);
 
 it.skipIf(!inHarness)('ticket 22: an Admin downloads the filtered catalog as CSV and as a workbook', async () => {
-  // The file name carries the Dhaka date.
-  assertAwayFromDhakaMidnight();
+  const before = dhakaToday();
   const price = '23.75';
   const id = await seedProduct(price);
   const admin = await freshUser('exportadm', 'ADMIN');
   const session = await signedIn(admin);
   const { name } = await createCatalogClient(session).loadProduct(id);
   const exports = createCatalogExportClient(session);
-  const fileName = `medi-wish-catalog-${dhakaToday().replaceAll('-', '')}`;
+  // The file name carries the Dhaka date, which may change while the test runs.
+  const expectNamed = (fileName: string, extension: string) => expect([before, dhakaToday()]
+    .map((day) => `medi-wish-catalog-${day.replaceAll('-', '')}.${extension}`)).toContain(fileName);
 
   const csv = await exports.download('csv', { q: name });
-  expect(csv.fileName).toBe(`${fileName}.csv`);
+  expectNamed(csv.fileName, 'csv');
   const bytes = Buffer.from(await csv.blob.arrayBuffer());
   expect(bytes.toString('utf8').endsWith('\r\n'), 'a final CRLF').toBe(true);
   // `parseCsv` refuses a file without the BOM.
@@ -181,7 +181,7 @@ it.skipIf(!inHarness)('ticket 22: an Admin downloads the filtered catalog as CSV
   });
 
   const workbook = await exports.download('xlsx', { q: name });
-  expect(workbook.fileName).toBe(`${fileName}.xlsx`);
+  expectNamed(workbook.fileName, 'xlsx');
   expect(Buffer.from(await workbook.blob.arrayBuffer()).subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
 }, 120_000);
 

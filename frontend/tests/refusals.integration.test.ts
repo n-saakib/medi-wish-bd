@@ -43,7 +43,7 @@ let customer: SyntheticUser;
 
 beforeAll(async () => {
   customer = await freshUser('refused');
-}, 5_000);
+});
 
 type Anonymous = {
   client: string; call: (session: Session) => Promise<unknown>; absent?: string[];

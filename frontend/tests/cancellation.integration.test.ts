@@ -20,7 +20,8 @@ it.skipIf(withoutHarness)('N-38-01 only the owner cancels a Placed Order', async
   const { orderId } = await placeAccountOrderFor(customer, productId);
 
   const recorder = recordingFetch();
-  expect(await cancelOrder(await signedIn(other, recorder), orderId)).toEqual({ kind: 'notFound' });
+  const refused = await cancelOrder(await signedIn(other, recorder), orderId);
+  expect(refused.kind, 'another Customer finds no Order').toBe('notFound');
   expectEnvelope(recorder.last(), 404, 'NOT_FOUND');
 
   const cancelled = await cancelOrder(await signedIn(customer, recorder), orderId);

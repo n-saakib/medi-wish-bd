@@ -22,8 +22,8 @@ What the API integration tests share. It is not a test. Journey steps go through
 | `placeAccountOrderFor`, `placeGuestOrderFor` | One COD Order; the guest one takes the price given to `seedProduct` and answers the guest password. |
 | `guestOrderId`, `staffOrder` | Staff reads: the id behind a guest Tracking Number, and the staff Order detail. |
 | `outForDelivery` | Confirms a Placed Order that needs no review, assigns and picks it up; answers the new version. |
-| `minuteOf` | The whole UTC minute of an instant, as a collection time. |
+| `deliveredMinute` | The whole UTC minute of an Order's last Delivered entry, as a collection time. |
 
 ## Verification
 
-On 2026-12-24 (revision `3303d31e` plus this change) every helper ran against the packaged jar in a temporary test, both Order kinds through `outForDelivery` and a cash collection at `minuteOf`.
+On 2026-12-24 (revision `3303d31e` plus this change) every helper ran against the packaged jar in a temporary test, both Order kinds through `outForDelivery` and a cash collection at the Delivered minute.

@@ -260,9 +260,9 @@ export async function outForDelivery(moderator: SyntheticUser, person: Synthetic
   return picked.version;
 }
 
-/** The whole-minute UTC instant at or before `instant`, as a cash collection time. */
-export function minuteOf(instant: string): string {
-  const ms = Date.parse(instant);
-  if (Number.isNaN(ms)) throw new Error('minuteOf needs a valid instant');
-  return `${new Date(ms).toISOString().slice(0, 16)}:00Z`;
+/** The UTC minute of an Order's last Delivered entry, which the collection dialog prefills as the collection time. */
+export function deliveredMinute({ history }: StaffOrderDetail): string {
+  const entry = history.filter((event) => event.status === 'DELIVERED').at(-1);
+  if (!entry) throw new Error('the staff history has no Delivered entry');
+  return `${new Date(entry.at).toISOString().slice(0, 16)}:00Z`;
 }

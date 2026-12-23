@@ -20,15 +20,16 @@ it.skipIf(!process.env[testSchemaVariable])('ticket 07: an Admin records checks 
   expect(await refusal('a wrong Admin password', () => recordRecoveryCheck(adminSession, listed.id, {
     commandId: randomUUID(), method: 'IN_PERSON', outcome: 'VERIFIED', password: `${admin.password}x`,
   }))).toEqual({ status: 400, code: 'CURRENT_PASSWORD_INVALID' });
-  const notVerified = await recordRecoveryCheck(adminSession, listed.id, { commandId: randomUUID(),
+  // The code is taken out of every answer, so no failure prints it.
+  const { recoveryCode: noCode, ...notVerified } = await recordRecoveryCheck(adminSession, listed.id, { commandId: randomUUID(),
     method: 'IN_PERSON', outcome: 'NOT_VERIFIED', password: admin.password });
-  expect(notVerified).toMatchObject({ outcome: 'NOT_VERIFIED', username: customer.username, recoveryCode: null,
-    codeExpiresAt: null, replayed: false });
+  expect(notVerified).toMatchObject({ outcome: 'NOT_VERIFIED', username: customer.username, codeExpiresAt: null,
+    replayed: false });
+  expect(noCode === null, 'a check that fails issues no code').toBe(true);
 
   const phase2 = await signedIn(admin);
   const check = { commandId: randomUUID(), method: 'VIDEO_CALL' as const, outcome: 'VERIFIED' as const,
     password: admin.password };
-  // The code is taken out of both answers, so no failure prints it.
   const { recoveryCode, ...issued } = await recordRecoveryCheck(phase2, listed.id, check);
   expect(issued).toMatchObject({ outcome: 'VERIFIED', method: 'VIDEO_CALL', username: customer.username,
     replayed: false });

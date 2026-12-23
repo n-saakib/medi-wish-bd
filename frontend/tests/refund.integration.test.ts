@@ -9,7 +9,7 @@ import {
 } from '../src/lib/staffOrders';
 import { testSchemaVariable } from './browser/testApi';
 import {
-  expectEnvelope, freshUser, guestOrderId, guestSession, minuteOf, outForDelivery, placeAccountOrderFor,
+  deliveredMinute, expectEnvelope, freshUser, guestOrderId, guestSession, outForDelivery, placeAccountOrderFor,
   placeGuestOrderFor, recordingFetch, refusal, seedProduct, send, signedIn, staffOrder, type SyntheticUser,
 } from './integrationSupport';
 
@@ -29,7 +29,7 @@ beforeAll(async () => {
   productId = await seedProduct(price);
   moderator = await freshUser('refmod', 'MODERATOR');
   courier = await freshUser('aa.dp', 'DELIVERY_PERSON');
-}, 120_000);
+}, 30_000);
 
 type Delivery = { version: number; collectedAt: string };
 
@@ -37,10 +37,7 @@ type Delivery = { version: number; collectedAt: string };
 async function deliver(orderId: string): Promise<Delivery> {
   const out = await outForDelivery(moderator, courier, orderId);
   const { version } = await recordDelivered(await signedIn(courier), orderId, out);
-  const { history } = await staffOrder(moderator, orderId);
-  const entry = history.filter((event) => event.status === 'DELIVERED').at(-1);
-  if (!entry) throw new Error('the staff history has no Delivered entry');
-  return { version, collectedAt: minuteOf(entry.at) };
+  return { version, collectedAt: deliveredMinute(await staffOrder(moderator, orderId)) };
 }
 
 /** The Moderator records `amount` as the cash of a delivery; an amount other than the total needs a `note` (Ticket 42 OD5). */

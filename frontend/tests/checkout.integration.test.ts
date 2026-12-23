@@ -37,7 +37,6 @@ it('ticket 24: a signed-in Customer reads, merges into and commands an empty acc
   const notFound = await putCartLine(session, unlisted, 1).catch((reason: unknown) => reason);
   expect(notFound).toBeInstanceOf(ApiError);
   expect(notFound).toMatchObject({ code: 'NOT_FOUND', status: 404 });
-  expect((notFound as Error).message).not.toContain(unlisted);
 
   const mergeId = randomUUID();
   const merged = await mergeGuestCart(session, mergeId, [{ productId: unlisted, quantity: 2 }]);

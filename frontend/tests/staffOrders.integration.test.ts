@@ -23,15 +23,16 @@ beforeAll(async () => {
   productId = await seedProduct('44.00');
   customer = await freshUser('socust');
   moderator = await freshUser('somod', 'MODERATOR');
-}, 120_000);
+}, 30_000);
 
 /** Pages a queue tab from page 0 to the Order with `trackingNumber`. */
 async function findListed(session: SessionClient, recorder: Recorder, filter: StaffOrderFilter, trackingNumber: string):
   Promise<StaffOrderItem> {
   for (let page = 0; ; page += 1) {
-    const { items, size, totalItems } = await loadStaffOrderPage(session, filter, page);
+    const { items, page: answered, size, totalItems } = await loadStaffOrderPage(session, filter, page);
     expect(recorder.last().headers.get('cache-control'), 'the queue page is not cached').toBe('no-store');
-    expect(size).toBe(20);
+    expect([answered, size]).toEqual([page, 20]);
+    expect(items.length).toBeLessThanOrEqual(20);
     const found = items.find((item) => item.trackingNumber === trackingNumber);
     if (found) return found;
     if ((page + 1) * size >= totalItems) throw new Error(`the Order is not listed under ${filter}`);
@@ -45,10 +46,10 @@ it.skipIf(withoutHarness)('N-34-01 a Moderator finds, confirms and re-reads an O
   async () => {
     const { orderId, trackingNumber } = await placeAccountOrderFor(customer, productId);
     const recorder = recordingFetch();
-    const session = await signedIn(moderator, recorder);
-    const found = await findListed(session, recorder, 'PLACED', trackingNumber);
+    const found = await findListed(await signedIn(moderator, recorder), recorder, 'PLACED', trackingNumber);
     expect([found.id, found.status]).toEqual([orderId, 'PLACED']);
 
+    const session = await signedIn(moderator, recorder);
     const opened = await loadStaffOrderDetail(session, orderId);
     expect(recorder.last().headers.get('cache-control'), 'the detail is not cached').toBe('no-store');
     if (opened.kind !== 'found') throw new Error('the staff detail read found no Order');

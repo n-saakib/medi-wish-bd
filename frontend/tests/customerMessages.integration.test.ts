@@ -39,9 +39,10 @@ it.skipIf(!process.env[testSchemaVariable])('N-52-01 a failed customer message i
     .toEqual(['attempts', 'channel', 'event', 'followedUp', 'occurrence', 'reason', 'status', 'updatedAt']);
   expect(failed).toMatchObject({ occurrence: 1, status: 'FAILED', reason: 'REFUSED', followedUp: null });
 
+  const pager = await signedIn(moderator);
   const listed: string[] = [];
   for (let page = 0; ; page += 1) {
-    const list = await loadStaffOrderPage(staff, 'MESSAGES', page);
+    const list = await loadStaffOrderPage(pager, 'MESSAGES', page);
     listed.push(...list.items.filter((item) => item.id === orderId).map((item) => item.status));
     if (listed.length > 0 || list.items.length === 0 || (page + 1) * list.size >= list.totalItems) break;
   }

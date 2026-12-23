@@ -92,7 +92,7 @@ it.skipIf(!process.env[testSchemaVariable])(
     const printed = JSON.stringify([health, metric, moderatorHealth, refused]);
     const users = [admin, moderator, customer];
     for (const value of [...tokens, ...users.map((user) => user.password), ...users.map((user) => user.mobile)]) {
-      expect(printed).not.toContain(value);
+      expect(printed.includes(value), 'no token, password or mobile in the results').toBe(false);
     }
   },
   60_000,

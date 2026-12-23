@@ -15,7 +15,7 @@ Checks the frontend's storefront, search, cart quote, catalog import, catalog ex
 - `ticket 23`: the quote client reads an empty cart and unknown Products as `UNAVAILABLE` lines with nulls.
 - `story 15`: an unknown public image is a bounded `no-store` 404 for `GET` and has no body for `HEAD`.
 - `ticket 21` (harness): an Admin previews a one-row CSV (nothing is added), applies it (one Product with that price), and the same id and file again answer the same report without a second Product.
-- `ticket 22` (harness): an Admin downloads the catalog filtered to one Product as CSV (file name with the Dhaka date, BOM, final CRLF, the 20 columns, one row) and as a workbook. It refuses to run near Dhaka midnight.
+- `ticket 22` (harness): an Admin downloads the catalog filtered to one Product as CSV (file name with the Dhaka date, BOM, final CRLF, the 20 columns, one row) and as a workbook. The date may be that of the start or the end of the test.
 - `story 15` (harness): a Moderator uploads two images, sets a text (a second text at the old version is `409 STALE_UPDATE`), swaps the order and removes one; the public address of the kept image answers it with `public, max-age=60` and `nosniff`, the removed one is 404.
 
 Harness cases are skipped without `MEDI_WISH_TEST_SCHEMA` and have a 120-second limit; each makes its own Product and looks only at it. The shared steps are in [`integrationSupport.ts`](integrationSupport.ts.md). The CSV reader, the column list, the PNG fixtures and the midnight guard come from `tests/browser/`.

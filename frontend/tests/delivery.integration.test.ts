@@ -7,7 +7,7 @@ import {
 } from '../src/lib/staffOrders';
 import { testSchemaVariable } from './browser/testApi';
 import {
-  expectEnvelope, freshUser, minuteOf, outForDelivery, placeAccountOrderFor, recordingFetch, refusal, seedProduct,
+  deliveredMinute, expectEnvelope, freshUser, outForDelivery, placeAccountOrderFor, recordingFetch, refusal, seedProduct,
   signedIn, staffOrder, type Recorder, type SyntheticUser,
 } from './integrationSupport';
 
@@ -21,7 +21,7 @@ let moderator: SyntheticUser;
 beforeAll(async () => {
   customer = await freshUser('dlcust');
   moderator = await freshUser('dlmod', 'MODERATOR');
-}, 120_000);
+}, 30_000);
 
 /** The Order in the DeliveryPerson's Ready list (page 0; a fresh DeliveryPerson has fewer than 20). */
 async function readyItem(courier: SessionClient, recorder: Recorder, orderId: string): Promise<DeliveryOrder> {
@@ -87,13 +87,11 @@ it.skipIf(withoutHarness)('N-41-01 and N-42-01 the DeliveryPerson records Delive
     .toEqual([orderId, 'DELIVERED', false, version + 1]);
 
   // The Delivered minute, which the dialog prefills: the time rule cannot refuse it.
-  const { review, history } = await staffOrder(moderator, orderId);
-  expect(review, 'a plain Order needs no approval').toBe('NOT_REQUIRED');
-  const entry = history.filter((event) => event.status === 'DELIVERED').at(-1);
-  if (!entry) throw new Error('the staff history has no Delivered entry');
+  const seen = await staffOrder(moderator, orderId);
+  expect(seen.review, 'a plain Order needs no approval').toBe('NOT_REQUIRED');
 
   const recorded = await recordCollection(await signedIn(moderator, recorder), orderId, delivered.version,
-    { amount: total, collectedAt: minuteOf(entry.at), note: null });
+    { amount: total, collectedAt: deliveredMinute(seen), note: null });
   expect(recorder.last().headers.get('cache-control'), 'the collection is not cached').toBe('no-store');
   expect([recorded.id, recorded.status, recorded.version]).toEqual([orderId, 'DELIVERED', version + 2]);
   // Booleans, so a failure names the check and prints no amount.
