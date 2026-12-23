@@ -14,8 +14,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.core.env.Environment;
 
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -24,7 +27,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,7 +37,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Ticket 48 IT-48-04 and IT-48-10 on real PostgreSQL: the two aging boundaries to the microsecond for every anchor, the
- * delivery-load order, the cap of fifty people at a fixed statement cost, and reconfigured boundaries after a restart.
+ * delivery-load order, the cap of fifty people at a fixed statement cost, a read held past the socket timeout
+ * (IT-48-08b) and reconfigured boundaries after a restart.
  * Times are set in SQL; the exact boundary rows run in one rolled-back transaction
  * ({@link WorkQueueTestApi#atBoundary}). Every test closes its Orders, so each starts with empty queues; the restart
  * test runs last. The other work-queue contracts are in {@code WorkQueueIT}.
@@ -305,9 +311,54 @@ class WorkQueueAgingIT {
         return statements;
     }
 
-    // IT-48-04d, 04e and 08c: reconfigured boundaries (restarts the application; runs last)
+    // IT-48-08b: the read ends at the data source's socket timeout, not when the lock is released
     @Test
     @Order(4)
+    @Tag("recovery")
+    @DisplayName("IT-48-08b a read held past the 3 s socket timeout is a bounded 500 and the retry is 200")
+    void aReadHeldPastTheSocketTimeoutIsABounded500AndTheRetrySucceeds() throws Exception {
+        assertThat(api.application().bean(Environment.class).getRequiredProperty("spring.datasource.url"))
+                .containsPattern("[?&]socketTimeout=3(&|$)");
+        var baseline = work.body(moderator);
+
+        HttpResponse<String> timedOut;
+        long elapsed;
+        try (Connection blocker = api.database().connect(); var executor = Executors.newSingleThreadExecutor()) {
+            blocker.setAutoCommit(false);
+            try (var statement = blocker.createStatement()) {
+                statement.execute("LOCK TABLE orders IN ACCESS EXCLUSIVE MODE");
+            }
+            int blockerPid = CodCollectionTestApi.pid(blocker);
+            long started = System.nanoTime();
+            var pending = executor.submit(() -> work.read(moderator));
+            try {
+                ConcurrentDiscountIT.awaitBlocked(api.database(), blockerPid, 1);
+                // The lock is held until the answer has arrived: the bound is the socket timeout, not the release.
+                timedOut = pending.get(30, TimeUnit.SECONDS);
+                elapsed = System.nanoTime() - started;
+            } finally {
+                blocker.rollback();
+            }
+        }
+        assertError(timedOut, 500, "INTERNAL_ERROR");
+        assertThat(timedOut.body()).as("no figures and no internals").doesNotContain("asOf", "queues", "deliveryLoad",
+                "SQL", "Exception", "orders");
+        assertThat(Duration.ofNanos(elapsed)).as("bounded by the 3 s socket timeout")
+                .isBetween(Duration.ofMillis(2_500), Duration.ofSeconds(12));
+
+        // The pool replaces the dead connection.
+        var retried = work.read(moderator);
+        for (long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+             retried.statusCode() != 200 && System.nanoTime() < deadline; retried = work.read(moderator)) {
+            Thread.sleep(100);
+        }
+        assertThat(WorkQueueTestApi.counts(WorkQueueTestApi.expectWorkQueues(retried)))
+                .isEqualTo(WorkQueueTestApi.counts(baseline));
+    }
+
+    // IT-48-04d, 04e and 08c: reconfigured boundaries (restarts the application; runs last)
+    @Test
+    @Order(5)
     @Tag("recovery")
     @DisplayName("IT-48-04d a restart with PT12H,PT48H shows the same work under the new boundaries, and decreasing "
             + "boundaries stop the start (IT-48-04e, 08c)")
@@ -348,6 +399,10 @@ class WorkQueueAgingIT {
                     Duration.ofNanos(1_000)));
             assertThat(WorkQueueTestApi.aging(almost, "PLACED")).as("48 h less 1 us is in bucket 2")
                     .isEqualTo(expected);
+            var twoDays = work.atBoundary(WorkQueueTestApi.anchorAtNow(fresh.id(), "PLACED", Duration.ofHours(48),
+                    false));
+            assertThat(WorkQueueTestApi.aging(twoDays, "PLACED")).as("48 h is in bucket 3")
+                    .isEqualTo(moved(WorkQueueTestApi.aging(after, "PLACED"), 0, 2));
 
             assertThatThrownBy(() -> api.application().restart(Map.of(BOUNDARIES, "PT72H,PT24H")))
                     .as("decreasing boundaries").isInstanceOf(RuntimeException.class)

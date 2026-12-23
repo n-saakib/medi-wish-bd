@@ -657,7 +657,7 @@ class WorkQueueIT {
         for (var entry : held) work.closeOut(entry.order(), entry.assignee());
     }
 
-    // ---- The I1 review leg (rows a to d), shared by P and the guest Order ----
+    // ---- The I1 review leg (rows a to d), on Order P ----
 
     /**
      * IT-48-02 rows a to d on {@code order} (flagged line quantity 2): placed, aged 30 h, confirmed unapproved,

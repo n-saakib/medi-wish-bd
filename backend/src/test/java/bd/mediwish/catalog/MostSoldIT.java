@@ -45,12 +45,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 49 Most Sold on one running application and one schema: the untouched store, Orders that do not qualify, Seed M
  * with its privacy checks, the edges of the placed window, money events, the cut at ten and the read-time filter, the
- * run day, the statement cost and the poll. Fixtures lie in the real past; only run instants are chosen.
+ * run day, the statement cost, the poll and the reads at volume. Fixtures lie in the real past; only run instants are
+ * chosen.
  *
  * <p>Every test has its own window: a test in slot {@code s} takes the business date {@code D - 31 s} days and shifts
  * each placed, delivered, collected and run instant by the same days ({@link #in}), so no test sees another's Orders
  * (a window holds 30 days). Slots 1 and 3 stay empty; Seed M keeps its fixed dates in slot 0. The order is fixed: the
- * never-calculated store is first, the cut at ten precedes its read-time filter and the restarts are last.
+ * never-calculated store is first, the cut at ten precedes its read-time filter, and the restarts and then the volume
+ * test are last.
  */
 @Tag("integration")
 @Tag("contract")
@@ -65,6 +67,11 @@ class MostSoldIT {
     private static final Instant RUN_AT = T0.minus(Duration.ofMinutes(30));
     /** The units of thirteen Products, two pairs of them tied. */
     private static final int[] UNITS = {13, 12, 11, 10, 10, 8, 7, 7, 5, 4, 3, 2, 1};
+    /**
+     * Orders of the volume test: at this size a per-row subquery in the report, work-queue or Most Sold statement
+     * passes the 3 s socket timeout; at 50 Orders it does not.
+     */
+    private static final int VOLUME = 20_000;
 
     private TimeZone previousZone;
     private DiscountTestApi api;
@@ -600,7 +607,7 @@ class MostSoldIT {
         assertThat(one.statements()).as("1 line: lock select, delete, insert-select, run-row update").isEqualTo(4);
         assertThat(most.stored(template)).isEqualTo(3);
 
-        stack.reports().bulkSales(999, in(8, placed(1)), order.id());
+        stack.reports().bulkSales(999, in(8, placed(1)), order.id(), 0);
         var thousand = most.countedRunAt(in(8, at(3)));
         assertThat(thousand.ran()).isTrue();
         assertThat(thousand.statements()).as("1,000 lines").isEqualTo(4);
@@ -689,6 +696,47 @@ class MostSoldIT {
         } finally {
             restart("03:00", "PT5M", false);
         }
+    }
+
+    // The application runs with the real 3 s socketTimeout, so a read that is slow only at volume fails here
+    @Test
+    @Order(11)
+    @Tag("performance")
+    @DisplayName("Over 20,000 more Orders the dated report, the work queues and a Most Sold run answer within the "
+            + "socket timeout with the seeded totals")
+    void theReadsAnswerAtVolume() throws Exception {
+        int openEvery = 10;
+        String product = most.plain();
+        Instant from = in(9, placed(1));
+        var template = most.paid(customer, in(9, placed(0)), item(product, 2));
+        var queuesBefore = workQueues();
+        stack.reports().bulkSales(VOLUME, from, template.id(), openEvery);
+
+        // the template and every seeded Order except the open ones are Delivered and collected
+        long sold = VOLUME - VOLUME / openEvery + 1;
+        var total = api.database().single("SELECT original_total FROM orders WHERE id = ?::uuid", BigDecimal.class,
+                template.id());
+        var report = stack.reports().report(moderator, ReportTestApi.dhakaDate(in(9, placed(0))),
+                ReportTestApi.dhakaDate(from.plusSeconds(VOLUME)));
+        assertThat(report.ordersPlaced()).as("Orders placed").isEqualTo(VOLUME + 1);
+        assertThat(report.originalOrderValue()).as("sales amount")
+                .isEqualByComparingTo(total.multiply(BigDecimal.valueOf(VOLUME + 1)));
+        assertThat(report.collected()).as("collected").isEqualByComparingTo(total.multiply(BigDecimal.valueOf(sold)));
+
+        var queuesAfter = workQueues();
+        var expected = new LinkedHashMap<String, Long>();
+        WorkQueueTestApi.QUEUES.forEach(queue -> expected.put(queue, 0L));
+        expected.put("CONFIRMED", (long) VOLUME / openEvery);
+        assertThat(WorkQueueTestApi.delta(queuesBefore, queuesAfter)).as("queue counts").isEqualTo(expected);
+
+        most.runAt(in(9, at(2)));
+        assertThat(most.stored(product)).as("units of the Product").isEqualTo(2 * sold);
+    }
+
+    private Map<String, Object> workQueues() throws Exception {
+        var response = api.send("GET", WorkQueueTestApi.ROUTE, moderator, null);
+        assertThat(response.statusCode()).as("work-queue read").isEqualTo(200);
+        return json(response);
     }
 
     /** A restart with these Most Sold settings; both test calendars are set again on the new application. */

@@ -16,3 +16,4 @@ Ticket 49 Most Sold on one application and schema (tags `integration`, `contract
 | `beforeRunAtNothingAtRunAtARun` | nothing before `run-at`, once per business date, the same window later that day, a moved window next day, a later stored date skips (tag `recovery`) |
 | `aRunCostsFourStatements` | run cost over 1 and 1,000 lines, read cost for 1 and 10 listed Products, bodies under 8 KB, no read runs the job (tag `performance`) |
 | `thePollRunsOncePerBusinessDate` | report, work-queue, collection and Refund paths never run the job; the poll runs once per business date on the real clock; restarts (tag `recovery`) |
+| `theReadsAnswerAtVolume` | over 20,000 seeded Orders (a tenth open), under the real 3 s socket timeout, the dated report, the work-queue read and a Most Sold run succeed with totals computed from the seed; no time is asserted (tag `performance`) |
