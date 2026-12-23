@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Catalog version lock keep the previous list, never a mix, and an Order delivered meanwhile is counted once by the run
  * after; a connection cut during a run changes nothing and the retry succeeds; a Product deactivated while a run is
  * held leaves both reads. Waiting is observed through {@link ConcurrentDiscountIT#awaitBlocked}. Each test uses its own
- * run instants.
+ * run instants. Ordered: the first test needs a schema without a run, and the second reads that run as the old state.
  */
 @Tag("integration")
 @Tag("concurrency")

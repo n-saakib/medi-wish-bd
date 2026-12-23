@@ -2,7 +2,7 @@
 
 Source: [`src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java`](../../../../../../../src/test/java/bd/mediwish/catalog/MostSoldConcurrencyIT.java)
 
-Ticket 49 the nightly run beside other work and a failed run (tags `integration`, `concurrency`). Methods run in order.
+Ticket 49 the nightly run beside other work and a failed run (tags `integration`, `concurrency`). Methods run in order: the first needs a schema without a run, and the second reads that run as the old state.
 
 | Method | What it proves |
 | --- | --- |
