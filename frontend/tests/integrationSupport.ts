@@ -22,9 +22,9 @@ import { grantRole, type GrantableRole } from './browser/testApi';
 
 export type SyntheticUser = { username: string; mobile: string; password: string };
 /** A raw answer: `bytes` keeps a BOM that `text` drops, and `body` is `{}` unless the content type is JSON. */
-export type Answer = { status: number; headers: Headers; bytes: Buffer; text: string; body: Record<string, unknown> };
+type Answer = { status: number; headers: Headers; bytes: Buffer; text: string; body: Record<string, unknown> };
 export type Recorder = { fetch: ApiFetch; last(): Answer };
-export type Guest = { csrfToken: string; options: ApiClientOptions; has(cookie: string): boolean };
+type Guest = { csrfToken: string; options: ApiClientOptions; has(cookie: string): boolean };
 
 export function apiBase(): string {
   const baseUrl = process.env.MEDI_WISH_API_URL;
@@ -132,7 +132,7 @@ export async function refusal(step: string, run: () => Promise<unknown>): Promis
 }
 
 /** One browser's cookies by hand (Node keeps none): sends every held cookie and drops a cleared one. */
-export function cookieJar(): { fetch: ApiFetch; has(cookie: string): boolean } {
+function cookieJar(): { fetch: ApiFetch; has(cookie: string): boolean } {
   const cookies = new Map<string, string>();
   return {
     fetch: async (input, init) => {
