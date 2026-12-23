@@ -140,7 +140,7 @@ Ticket 37 adds changeset `037-manual-order-review`: `orders.contents_revision IN
 
 ## Ticket 54 environment identity (054)
 
-`054-environment-identity` (raw SQL, appended after `037-manual-order-review`) creates the empty table `environment_identity` (`id SMALLINT` primary key with `CHECK (id = 1)`, so at most one row; `environment TEXT NOT NULL` with `CHECK (environment IN ('production', 'testing'))`; `claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()`). The identity is not a Liquibase parameter or precondition, so the checksum does not depend on it and a direct changelog run leaves the table empty. Only [`DatabaseEnvironmentClaim`](../../../java/bd/mediwish/environment/DatabaseEnvironmentClaim.java.md) writes the row, on a schema's first start after this changeset; a pre-054 schema is claimed by its first post-upgrade start. Never re-stamp the row by hand. Proven by `EnvironmentIdentityMigrationIT` (empty and upgrade from `037-manual-order-review`, constraints). Additive; rollback is a forward fix.
+`054-environment-identity` (raw SQL, appended after `037-manual-order-review`) creates the empty table `environment_identity` (`id SMALLINT` primary key with `CHECK (id = 1)`, so at most one row; `environment TEXT NOT NULL` with `CHECK (environment IN ('production', 'testing'))`; `claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()`). The identity is not a Liquibase parameter or precondition, so the checksum does not depend on it and a direct changelog run leaves the table empty. Only [`DatabaseEnvironmentClaim`](../../../java/bd/mediwish/environment/DatabaseEnvironmentClaim.java.md) writes the row, on a schema's first start after this changeset; a pre-054 schema is claimed by its first post-upgrade start. Never re-stamp the row by hand. Proven by `ApplicationUpgradeMigrationIT` (a pre-054 schema claimed on its first start) and `ChangelogMigrationIT` (constraints). Additive; rollback is a forward fix.
 
 Ticket 40, changeset `040-dispatch` (appended after `054-environment-identity`):
 
@@ -205,7 +205,7 @@ Ticket 47 changeset `047-account-closed` (appended last, after `046-account-clos
 - `ix_users_closing`: partial index on `users (id) WHERE account_state = 'CLOSURE_REQUESTED'`, for the sweep's keyset page.
 - No data change: accounts already `CLOSURE_REQUESTED` are completed at runtime by `ClosureSweep` with the same code. Rollback is a forward fix; re-adding `NOT NULL` on `mobile` would first need the closed rows handled.
 
-Covered by `AccountClosureCompletionMigrationIT`; the tail pins and the `users` snapshots (which also ignore `closed_at`) of the older migration ITs name this changeset.
+Covered by `ApplicationUpgradeMigrationIT` (the first closure pass after the upgrade) and `ChangelogMigrationIT` (existing rows).
 
 ## Ticket 49 Most Sold (049)
 
@@ -214,4 +214,4 @@ Changeset `049-most-sold` (appended last, after `047-account-closed`; `splitStat
 - `most_sold_runs`: a singleton run record. `id SMALLINT PRIMARY KEY` with `ck_most_sold_runs_singleton CHECK (id = 1)`; `business_date DATE`, `window_start`, `window_end` and `computed_at` (`TIMESTAMPTZ`), all null until the first run. `ck_most_sold_runs_complete` requires all four null or all four set, and `ck_most_sold_runs_window` requires `window_start < window_end`. The changeset inserts row 1 with the four columns null (never calculated).
 - `most_sold_products`: the stored ranking. `product_id UUID PRIMARY KEY` and `units BIGINT NOT NULL` with `ck_most_sold_products_units CHECK (units > 0)`. No foreign key (as `order_lines.item_id` has none); readers join `products`.
 
-No extra index: the placed-time range uses the existing `ix_orders_status_placed (status, placed_at, id)` and the job runs once a night. Rollback is a forward fix; the ranking is derived and rebuilt every night. Covered by `MostSoldMigrationIT`.
+No extra index: the placed-time range uses the existing `ix_orders_status_placed (status, placed_at, id)` and the job runs once a night. Rollback is a forward fix; the ranking is derived and rebuilt every night. Covered by `ApplicationUpgradeMigrationIT` (upgrade and first run) and `ChangelogMigrationIT`.
