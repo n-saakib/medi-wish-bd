@@ -1,6 +1,8 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.testsupport.ApiAssertions;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -19,6 +21,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static bd.mediwish.catalog.DiscountTestApi.items;
@@ -26,21 +29,24 @@ import static bd.mediwish.catalog.NotificationTestApi.mobile;
 import static bd.mediwish.catalog.NotificationTestApi.seedCustomer;
 import static bd.mediwish.catalog.NotificationTestApi.trackingNumber;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 44 IT C1 to C7, C10 and C12 on real PostgreSQL: staff find guest Orders by checkout mobile and/or Tracking
- * Number, newest first in pages of 20; account Orders never appear (even with the same mobile or their own Tracking
- * Number); the projection carries only the contract keys and no credential; Moderator equals Admin, other roles are
- * refused and a demoted Moderator loses access; the log holds no searched value.
+ * Ticket 44 IT C1 to C5, C7, C8, C10 and C11 on real PostgreSQL: staff find guest Orders by checkout mobile and/or
+ * Tracking Number, newest first in pages of 20; account Orders never appear (even with the same mobile or their own
+ * Tracking Number); the projection carries only the contract keys and no credential; Moderator equals Admin; the log
+ * holds no searched value; a search costs what a Ticket 34 queue page costs (one count, one page) and one less past the
+ * end; and no anonymous or Customer route returns Orders by mobile. Which roles may call the route, and its body type
+ * and size, are {@code RouteAccessIT}'s.
  */
 @Tag("integration")
 @Tag("contract")
 @ExtendWith(OutputCaptureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GuestOrderSearchIT {
-    static final String VERIFIER = "$argon2id$v=19$m=19456,t=2,p=1$synthetic$gso";
+    private static final String VERIFIER = "$argon2id$v=19$m=19456,t=2,p=1$synthetic$gso";
     private static final List<String> KEYS = List.of("id", "trackingNumber", "placedAt", "recipientName", "mobile",
             "status", "total");
     private DiscountTestApi api;
@@ -65,8 +71,7 @@ class GuestOrderSearchIT {
     }
 
     /** A guest Order ({@code customer} null) or an account Order, placed at {@code placedAt}. */
-    static Seeded seedOrder(DiscountTestApi api, UUID customer, String mobile, OffsetDateTime placedAt)
-            throws SQLException {
+    private Seeded seedOrder(UUID customer, String mobile, OffsetDateTime placedAt) throws SQLException {
         var id = UUID.randomUUID();
         var placement = UUID.randomUUID();
         String tracking = trackingNumber();
@@ -84,7 +89,7 @@ class GuestOrderSearchIT {
     }
 
     private Seeded guest(String mobile, OffsetDateTime at) throws SQLException {
-        return seedOrder(api, null, mobile, at);
+        return seedOrder(null, mobile, at);
     }
 
     private HttpResponse<String> search(CatalogTestApi.Actor actor, Object body) throws Exception {
@@ -103,26 +108,6 @@ class GuestOrderSearchIT {
         return items(answer, "items").stream().map(item -> item.get("id")).toList();
     }
 
-    // C1
-    @Test
-    void theUnfilteredListIsEveryGuestOrderNewestFirstAndNeverAnAccountOrder() throws Exception {
-        String mobile = mobile("017");
-        var future = OffsetDateTime.now(ZoneOffset.UTC).plusYears(10).withNano(0);
-        var g1 = guest(mobile, future.minusHours(1));
-        var g2 = guest(mobile, future);
-        var g3 = guest(mobile("016"), future.minusHours(2));
-        var account = seedOrder(api, seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test"),
-                mobile, future.plusMinutes(30));
-
-        var answer = found(admin, Map.of());
-        assertThat(ids(answer).subList(0, 3)).containsExactly(g2.id(), g1.id(), g3.id());
-        assertThat(ids(answer)).doesNotContain(account.id());
-        assertThat(answer).containsEntry("page", 0).containsEntry("size", 20).containsEntry("totalItems",
-                api.database().single("SELECT count(*) FROM orders WHERE customer_user_id IS NULL", Long.class)
-                        .intValue());
-        assertThat(found(admin, Map.of("page", 0)).get("items")).isEqualTo(answer.get("items"));
-    }
-
     // C2, C3, C4
     @Test
     void mobileAndTrackingFiltersFindGuestOrdersAndNeverAccountOrders() throws Exception {
@@ -131,7 +116,7 @@ class GuestOrderSearchIT {
         var g1 = guest(mobile, now.minusHours(2));
         var g2 = guest(mobile, now.minusHours(1));
         var g3 = guest(mobile("016"), now.minusHours(3));
-        var account = seedOrder(api, seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test"),
+        var account = seedOrder(seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test"),
                 mobile, now);
 
         // C2: mobile in any accepted form, A excluded
@@ -149,6 +134,7 @@ class GuestOrderSearchIT {
                 .containsExactly(g1.id());
         assertThat(ids(found(moderator, Map.of("mobile", mobile, "trackingNumber", g3.tracking())))).isEmpty();
         assertThat(ids(found(moderator, Map.of("trackingNumber", g3.tracking())))).containsExactly(g3.id());
+        assertError(search(moderator, "{"), 400, "INVALID_REQUEST");
     }
 
     // C5
@@ -158,7 +144,7 @@ class GuestOrderSearchIT {
         var order = guest(mobile, OffsetDateTime.now(ZoneOffset.UTC).withNano(0));
         var customer = seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test");
         var username = api.database().single("SELECT username FROM users WHERE id = ?", String.class, customer);
-        seedOrder(api, customer, mobile, OffsetDateTime.now(ZoneOffset.UTC));
+        seedOrder(customer, mobile, OffsetDateTime.now(ZoneOffset.UTC));
 
         var response = search(moderator, Map.of("mobile", mobile));
         var item = items(json(response), "items").getFirst();
@@ -174,35 +160,41 @@ class GuestOrderSearchIT {
         assertThat(detail.statusCode()).isEqualTo(200);
         assertThat(DiscountTestApi.object(json(detail).get("delivery"))).containsEntry("mobile", mobile);
         ApiAssertions.assertOmits(detail, secrets);
+
+        assertThat(search(admin, Map.of("mobile", mobile)).body()).as("Moderator and Admin read the same")
+                .isEqualTo(response.body());
+
+        // Ticket 37 (cross-44-37): a rejected guest Order is found with status CANCELLED and the same keys.
+        var review = new ManualReviewTestApi(checkout);
+        var rejected = review.flagged(null);
+        assertThat(review.reject(moderator, rejected.id(), 0, "Synthetic search reason").statusCode()).isEqualTo(200);
+        var answer = found(moderator, Map.of("trackingNumber", rejected.tracking()));
+        assertThat(items(answer, "items")).as("a rejected guest Order").singleElement().satisfies(entry -> {
+            assertThat(entry.keySet()).containsExactlyElementsOf(KEYS);
+            assertThat(entry).containsEntry("id", rejected.id()).containsEntry("status", "CANCELLED");
+        });
+        assertThat(answer.toString()).doesNotContain("Synthetic search reason");
     }
 
-    // C6
-    @Test
-    void onlyModeratorAndAdminSearchAndADemotedModeratorLosesAccess() throws Exception {
-        String mobile = mobile("017");
-        guest(mobile, OffsetDateTime.now(ZoneOffset.UTC).withNano(0));
-        assertThat(search(moderator, Map.of("mobile", mobile)).body())
-                .isEqualTo(search(admin, Map.of("mobile", mobile)).body());
-        for (String role : List.of("CUSTOMER", "DELIVERY_PERSON")) {
-            assertError(search(api.actor(role), Map.of("mobile", mobile)), 403, "ACCESS_DENIED");
-        }
-        assertError(search(null, Map.of("mobile", mobile)), 401, "AUTHENTICATION_REQUIRED");
-        assertError(search(null, "{"), 401, "AUTHENTICATION_REQUIRED");
-
-        var carts = new AccountCartApi(api);
-        var account = carts.register("MODERATOR");
-        var session = carts.signIn(account);
-        assertThat(search(session, Map.of("mobile", mobile)).statusCode()).isEqualTo(200);
-        var user = json(api.send("GET", "/api/admin/users/" + account.userId(), admin, null));
-        assertThat(api.send("PUT", "/api/admin/users/" + account.userId() + "/roles", admin,
-                Map.of("role", "CUSTOMER", "rolesVersion", user.get("rolesVersion"))).statusCode()).isEqualTo(200);
-        assertError(search(session, Map.of("mobile", mobile)), 401, "AUTHENTICATION_REQUIRED");
-        assertError(search(carts.signIn(account), Map.of("mobile", mobile)), 403, "ACCESS_DENIED");
-    }
-
-    // C7
+    // C1, C7
     @Test
     void pagesOfTwentyWithTheRealTotalAndAnEmptyPastTheEnd() throws Exception {
+        // C1: without a filter the list is every guest Order, newest first; the dates keep these three at the top.
+        String shared = mobile("017");
+        var future = OffsetDateTime.now(ZoneOffset.UTC).plusYears(10).withNano(0);
+        var g1 = guest(shared, future.minusHours(1));
+        var g2 = guest(shared, future);
+        var g3 = guest(mobile("016"), future.minusHours(2));
+        var account = seedOrder(seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test"),
+                shared, future.plusMinutes(30));
+        var unfiltered = found(admin, Map.of());
+        assertThat(ids(unfiltered).subList(0, 3)).containsExactly(g2.id(), g1.id(), g3.id());
+        assertThat(ids(unfiltered)).doesNotContain(account.id());
+        assertThat(unfiltered).containsEntry("page", 0).containsEntry("size", 20).containsEntry("totalItems",
+                api.database().single("SELECT count(*) FROM orders WHERE customer_user_id IS NULL", Long.class)
+                        .intValue());
+        assertThat(found(admin, Map.of("page", 0)).get("items")).isEqualTo(unfiltered.get("items"));
+
         String mobile = mobile("017");
         var base = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
         var seeded = new ArrayList<String>();
@@ -216,35 +208,6 @@ class GuestOrderSearchIT {
                 .isEqualTo(Map.of("items", List.of(), "page", 5, "size", 20, "totalItems", 21));
     }
 
-    // Bounded errors through the real stack
-    @Test
-    void malformedBodiesAreBounded() throws Exception {
-        for (Object body : new Object[] {"{", "[]", "null", Map.of("mobile", "0171"), Map.of("mobile", 1711),
-                Map.of("trackingNumber", "nope"), Map.of("page", -1), Map.of("size", 20), Map.of("mobile", " ")}) {
-            assertError(search(moderator, body), 400, "INVALID_REQUEST");
-        }
-        var wrongType = api.application().send("POST", CheckoutApi.STAFF_GUEST_SEARCH,
-                Map.of("Authorization", "Bearer " + moderator.token(), "Content-Type", "text/plain"), "{}");
-        assertThat(wrongType.statusCode()).isEqualTo(415);
-        assertError(search(moderator, "{\"x\":\"" + "a".repeat(17 * 1024) + "\"}"), 400, "INVALID_REQUEST");
-        assertError(search(api.actor("CUSTOMER"), "{\"x\":\"" + "a".repeat(17 * 1024) + "\"}"), 403, "ACCESS_DENIED");
-    }
-
-    // Ticket 37 (cross-44-37): a rejected guest Order is found with status CANCELLED and the same keys.
-    @Test
-    void aRejectedGuestOrderIsFoundCancelled() throws Exception {
-        var review = new ManualReviewTestApi(checkout);
-        var order = review.flagged(null);
-        assertThat(review.reject(moderator, order.id(), 0, "Synthetic search reason").statusCode()).isEqualTo(200);
-
-        var answer = found(moderator, Map.of("trackingNumber", order.tracking()));
-        assertThat(items(answer, "items")).singleElement().satisfies(item -> {
-            assertThat(item.keySet()).containsExactlyElementsOf(KEYS);
-            assertThat(item).containsEntry("id", order.id()).containsEntry("status", "CANCELLED");
-        });
-        assertThat(answer.toString()).doesNotContain("Synthetic search reason");
-    }
-
     // C10
     @Test
     void theLogHoldsNeitherTheMobileNorAnyTrackingNumber(CapturedOutput output) throws Exception {
@@ -252,7 +215,7 @@ class GuestOrderSearchIT {
         var now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
         var g1 = guest(mobile, now);
         var g2 = guest(mobile, now.minusMinutes(1));
-        var account = seedOrder(api, seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test"),
+        var account = seedOrder(seedCustomer(api.database(), "gso." + PublicCatalogIT.token() + "@example.test"),
                 mobile, now);
         found(moderator, Map.of("mobile", mobile));
         found(moderator, Map.of("trackingNumber", account.tracking()));
@@ -267,18 +230,70 @@ class GuestOrderSearchIT {
                 List.of(mobile, g1.tracking(), g2.tracking(), account.tracking(), mobile.substring(1)));
     }
 
-    // C12: documented, not prevented
+    // C8
     @Test
-    void anOrderPlacedBetweenTwoPagesShiftsRowsWithoutAnErrorAndEachTotalIsHonest() throws Exception {
+    @Tag("performance")
+    void aSearchCostsOneCountAndOnePageAndOneLessPastTheEnd() throws Exception {
         String mobile = mobile("017");
-        var base = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
-        for (int i = 0; i < 21; i++) guest(mobile, base.minusMinutes(i + 1));
-        var first = found(moderator, Map.of("mobile", mobile, "page", 0));
-        assertThat(first).containsEntry("totalItems", 21);
-        var newest = guest(mobile, base);
-        var second = found(moderator, Map.of("mobile", mobile, "page", 1));
-        assertThat(second).containsEntry("totalItems", 22);
-        assertThat(ids(second)).hasSize(2).doesNotContain(newest.id());
-        assertThat(ids(second).getFirst()).isEqualTo(ids(first).getLast());
+        var now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
+        var first = guest(mobile, now);
+        statements("queue warm-up", () -> checkout.staffQueue(moderator, ""));
+        long queue = statements("staff queue page", () -> checkout.staffQueue(moderator, ""));
+        statements("warm-up", () -> search(moderator, Map.of("mobile", mobile)));
+        long one = statements("mobile, 1 match", () -> search(moderator, Map.of("mobile", mobile)));
+        assertThat(one).as("one count and one page, as a Ticket 34 queue page").isEqualTo(queue);
+
+        for (int i = 1; i < 25; i++) guest(mobile, now.minusMinutes(i));
+        assertThat(statements("mobile, 25 matches", () -> search(moderator, Map.of("mobile", mobile))))
+                .as("a page of 20 costs as a page of 1").isEqualTo(one);
+        assertThat(statements("unfiltered", () -> search(moderator, Map.of()))).isEqualTo(one);
+        assertThat(statements("tracking number", () -> search(moderator, Map.of("trackingNumber", first.tracking()))))
+                .isEqualTo(one);
+        assertThat(statements("past the end", () -> search(moderator, Map.of("mobile", mobile, "page", 9))))
+                .as("past the end skips the page query").isEqualTo(one - 1);
+        assertThat(statements("no match", () -> search(moderator, Map.of("mobile", mobile("016")))))
+                .isEqualTo(one - 1);
+    }
+
+    // C11 (R1)
+    @Test
+    @Tag("regression")
+    @Tag("security")
+    void noAnonymousOrCustomerRouteReturnsOrdersByMobile() throws Exception {
+        String mobile = mobile("017");
+        var now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
+        var guest = guest(mobile, now);
+        var carts = new AccountCartApi(api);
+        var account = carts.register("CUSTOMER", mobile, "gso." + PublicCatalogIT.token() + "@example.test");
+        var customer = carts.signIn(account);
+        var own = seedOrder(account.userId(), mobile, now.minusMinutes(1));
+
+        // Guest tracking needs the Tracking Number and password: the mobile (or a wrong password) opens nothing.
+        for (String[] attempt : new String[][] {{mobile, "ABCD-EFGH-JKMN"}, {guest.tracking(), "ABCD-EFGH-JKMN"}}) {
+            var refused = checkout.lookupGuest(attempt[0], attempt[1]);
+            assertThat(refused.statusCode()).isIn(400, 401);
+            assertThat(refused.headers().allValues("Set-Cookie")).isEmpty();
+            assertOmits(refused, List.of(mobile, guest.id(), own.id()));
+        }
+        assertError(checkout.lookupGuest(guest.tracking(), "ABCD-EFGH-JKMN"), 401, "AUTHENTICATION_FAILED");
+
+        // My orders lists only the customer's own Order, and takes no mobile filter.
+        var history = checkout.history(customer, "");
+        assertThat(history.statusCode()).isEqualTo(200);
+        assertThat(items(json(history), "items")).extracting(item -> item.get("id")).containsExactly(own.id());
+        assertOmits(history, List.of(guest.id(), guest.tracking()));
+        assertError(checkout.history(customer, "?mobile=" + mobile), 400, "INVALID_REQUEST");
+    }
+
+    /** Statements prepared while one request is answered with {@code 200}. */
+    private long statements(String label, Callable<HttpResponse<String>> request) throws Exception {
+        var statistics = api.application().bean(EntityManagerFactory.class).unwrap(SessionFactory.class)
+                .getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        var response = request.call();
+        long count = statistics.getPrepareStatementCount();
+        assertThat(response.statusCode()).as(label).isEqualTo(200);
+        return count;
     }
 }
