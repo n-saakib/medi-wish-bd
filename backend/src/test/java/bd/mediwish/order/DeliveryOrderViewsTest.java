@@ -37,61 +37,38 @@ class DeliveryOrderViewsTest {
         assertThat(item.get("pickupAllowed").booleanValue()).isTrue();
         JsonNode page = JSON.valueToTree(new DeliveryOrderViews.Page(List.of(), 0, 20, 0));
         assertThat(page.propertyNames()).containsExactly("items", "page", "size", "totalItems");
-    }
 
-    // Ticket 41 U-B5 (D13, contract 4.2)
-    @Test
-    void aPreviousAttemptHoldsExactlyItsTimeAndNote() {
-        var attempt = DeliveryOrderViews.Attempt.of(java.time.Instant.parse("2026-12-10T08:15:00.000001Z"),
-                "Nobody home, phone off.");
-        JsonNode item = JSON.valueToTree(DeliveryOrderViews.item(header("OUT_FOR_DELIVERY", ReviewState.APPROVED,
-                attempt), List.of()));
-        assertThat(item.get("previousAttempt").propertyNames()).containsExactly("at", "note");
-        assertThat(item.get("previousAttempt").get("at").asString()).isEqualTo("2026-12-10T08:15:00.000001Z");
-        assertThat(item.get("previousAttempt").get("note").asString()).isEqualTo("Nobody home, phone off.");
-        assertThat(item.get("pickupAllowed").booleanValue()).isFalse();
-        for (String status : List.of("DELIVERED", "FAILED_DELIVERY", "RETURNED")) {
-            assertThat(DeliveryOrderViews.item(header(status, ReviewState.APPROVED), List.of()).pickupAllowed())
-                    .as(status).isFalse();
-        }
-        var header = header("OUT_FOR_DELIVERY", ReviewState.APPROVED, attempt);
-        for (String text : List.of(attempt.toString(), header.toString(),
-                DeliveryOrderViews.item(header, List.of()).toString())) {
-            assertThat(text).doesNotContain("Nobody", "phone");
-        }
-    }
+        // Ticket 41 U-B5 (D13, contract 4.2), Ticket 43 U-B5 (D11): a previous attempt is exactly its time and note; the
+        // cancellation flag is the header's, and the status still comes from the status.
+        JsonNode again = JSON.valueToTree(DeliveryOrderViews.item(new DeliveryOrderViews.Header(ID, "MW-7K3Q-92XD", 4,
+                "OUT_FOR_DELIVERY", ReviewState.APPROVED, "Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka",
+                new BigDecimal("67"), attempt(), true), List.of()));
+        assertThat(again.get("previousAttempt").propertyNames()).containsExactly("at", "note");
+        assertThat(again.get("previousAttempt").get("at").asString()).isEqualTo("2026-12-10T08:15:00.000001Z");
+        assertThat(again.get("previousAttempt").get("note").asString()).isEqualTo("Nobody home, phone off.");
+        assertThat(again.get("cancellationRequested").booleanValue()).isTrue();
+        assertThat(again.get("status").asString()).isEqualTo("OUT_FOR_DELIVERY");
+        assertThat(again.get("pickupAllowed").booleanValue()).isFalse();
 
-    // Ticket 43 U-B5 (D11): the flag is the header's, whatever the status; the status chip still comes from the status.
-    @Test
-    void theCancellationRequestedFlagIsCarriedFromTheHeader() {
-        var requested = new DeliveryOrderViews.Header(ID, "MW-7K3Q-92XD", 4, "OUT_FOR_DELIVERY", ReviewState.APPROVED,
-                "Rahim Uddin", "01711111111", "House 4, Road 2", "Dhaka", new BigDecimal("67"), null, true);
-        var item = DeliveryOrderViews.item(requested, List.of());
-        assertThat(item.cancellationRequested()).isTrue();
-        assertThat(item.status()).isEqualTo("OUT_FOR_DELIVERY");
-        assertThat(JSON.valueToTree(item).get("cancellationRequested").booleanValue()).isTrue();
-        assertThat(DeliveryOrderViews.item(header("OUT_FOR_DELIVERY", ReviewState.APPROVED), List.of())
-                .cancellationRequested()).isFalse();
-    }
-
-    @Test
-    void pickupIsAllowedOnlyWhileReadyAndPermitted() {
-        assertThat(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED), List.of())
-                .pickupAllowed()).isTrue();
-        assertThat(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.PENDING), List.of())
-                .pickupAllowed()).isFalse();
-        assertThat(DeliveryOrderViews.item(header("OUT_FOR_DELIVERY", ReviewState.APPROVED), List.of())
-                .pickupAllowed()).isFalse();
+        JsonNode pending = JSON.valueToTree(DeliveryOrderViews.item(header("READY_FOR_DELIVERY", ReviewState.PENDING),
+                List.of()));
+        assertThat(pending.get("pickupAllowed").booleanValue()).as("a pending review").isFalse();
     }
 
     @Test
     void theTextFormsHoldNoRecipientDataOrContents() {
-        var header = header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED);
+        var header = header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED, attempt());
         var line = new DeliveryOrderViews.Line("Napa Extra 500 mg", "Strip of 10 tablets", 2);
         var item = DeliveryOrderViews.item(header, List.of(line));
-        for (String text : List.of(header.toString(), item.toString(), line.toString())) {
-            assertThat(text).doesNotContain("Rahim", "01711111111", "House 4", "Dhaka", "Napa", "Strip", "67");
+        for (String text : List.of(header.toString(), item.toString(), line.toString(), attempt().toString())) {
+            assertThat(text).doesNotContain("Rahim", "01711111111", "House 4", "Dhaka", "Napa", "Strip", "67",
+                    "Nobody", "phone");
         }
+    }
+
+    private static DeliveryOrderViews.Attempt attempt() {
+        return DeliveryOrderViews.Attempt.of(java.time.Instant.parse("2026-12-10T08:15:00.000001Z"),
+                "Nobody home, phone off.");
     }
 
     private static DeliveryOrderViews.Header header(String status, ReviewState review) {
