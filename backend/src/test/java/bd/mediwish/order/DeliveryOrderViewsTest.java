@@ -60,9 +60,9 @@ class DeliveryOrderViewsTest {
         var header = header("READY_FOR_DELIVERY", ReviewState.NOT_REQUIRED, attempt());
         var line = new DeliveryOrderViews.Line("Napa Extra 500 mg", "Strip of 10 tablets", 2);
         var item = DeliveryOrderViews.item(header, List.of(line));
-        for (String text : List.of(header.toString(), item.toString(), line.toString(), attempt().toString())) {
-            assertThat(text).doesNotContain("Rahim", "01711111111", "House 4", "Dhaka", "Napa", "Strip", "67",
-                    "Nobody", "phone");
+        for (Object shown : List.of(header, item, line, attempt())) {
+            assertThat(shown.toString()).as(shown.getClass().getSimpleName()).doesNotContain("Rahim",
+                    "01711111111", "House 4", "Dhaka", "Napa", "Strip", "67", "Nobody", "phone");
         }
     }
 

@@ -335,6 +335,8 @@ class AccountRecoveryServiceTest {
             "customer without a code"})
     void everyAccountThatCannotCompleteGetsTheSameInvalidCodeAndNothingChanges(String account) {
         var check = liveCheck();
+        // A live code is there to be read, so a lost filter would use it.
+        when(checks.findLiveForTargetForUpdate(customer.id())).thenReturn(Optional.of(check));
         String username = "customer.test";
         String passwordHash = "old-hash";
         switch (account) {
@@ -357,13 +359,13 @@ class AccountRecoveryServiceTest {
         assertThatThrownBy(() -> service.complete(presented, CODE, "new-secret"))
                 .isInstanceOf(RecoveryCodeInvalidException.class);
 
-        // Only an open Customer's code is ever read.
-        if (!account.equals("customer without a code")) verify(checks, never()).findLiveForTargetForUpdate(any());
         verifyNoInteractions(audit);
         verify(sessions, never()).revokeAllForUser(any(), any());
         assertThat(customer.passwordHash()).isEqualTo(passwordHash);
         assertThat(check.codeHash()).isNotNull();
         assertThat(check.completedAt()).isNull();
+        // Only an open Customer's code is ever read.
+        if (!account.equals("customer without a code")) verify(checks, never()).findLiveForTargetForUpdate(any());
     }
 
     // ---- Ticket 47 U-B7: a closed account cannot be recovered ----

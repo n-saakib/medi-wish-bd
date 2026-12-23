@@ -31,7 +31,7 @@ class AddressRulesTest {
         // The longest and shortest digit values are accepted; every other shape is refused under the mobile field.
         for (String mobile : new String[]{"00000000000", "99999999999"}) {
             assertThat(AddressRules.validate(new AddressFields(null, valid.recipientName(), mobile, valid.addressLine(), valid.city())).mobile())
-                    .isEqualTo(mobile);
+                    .as(mobile).isEqualTo(mobile);
         }
         for (String invalid : new String[]{null, "", "0170000000", "+8801700000000", "0170000000x",
                 "০১৭০০০০০০০", "০১৭০০০০০০০০০", "ſ1700000000", "০১৭০০০০০০০অ",

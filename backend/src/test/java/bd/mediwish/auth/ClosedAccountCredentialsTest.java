@@ -10,6 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -44,6 +47,18 @@ class ClosedAccountCredentialsTest {
         order.verify(audit).record(SecurityAuditEvent.Type.ACCOUNT_CLOSED, userId, null);
         verifyNoMoreInteractions(sessions, recoveryChecks, attempts, audit);
         verifyNoInteractions(roleChanges);
+
+        // A failed step propagates and nothing after it runs.
+        clearInvocations(recoveryChecks, attempts, audit);
+        doThrow(new IllegalStateException("synthetic")).when(attempts).deleteById(userId);
+        assertThatThrownBy(() -> credentials.retire(userId)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(audit);
+
+        clearInvocations(recoveryChecks, attempts);
+        doThrow(new IllegalStateException("synthetic")).when(sessions)
+                .revokeAllForUser(userId, RevocationReason.ACCOUNT_CLOSED);
+        assertThatThrownBy(() -> credentials.retire(userId)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(recoveryChecks, attempts, audit);
     }
 
     @Test

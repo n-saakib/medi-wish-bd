@@ -22,10 +22,10 @@ class GuestOrderRequestsTest {
                 {"\tMW-7K3Q-92XD\n", " H4F7-pq2m-X9QZ "},
                 {"MW-\u09ED" + "K\u09E9" + "Q-\u09EF\u09E8" + "XD", "H4F7-PQ2M-X9QZ"}}) {
             var lookup = parse(body(typed[0], typed[1]));
-            assertThat(lookup.trackingNumber()).isEqualTo("MW-7K3Q-92XD");
-            assertThat(lookup.password()).isEqualTo("H4F7PQ2MX9QZ");
-            assertThat(lookup.toString()).doesNotContain("MW-7K3Q-92XD", "7K3Q", "92XD", "H4F7", "PQ2M", "X9QZ",
-                    "H4F7PQ2MX9QZ");
+            assertThat(lookup.trackingNumber()).as(typed[0]).isEqualTo("MW-7K3Q-92XD");
+            assertThat(lookup.password()).as(typed[0]).isEqualTo("H4F7PQ2MX9QZ");
+            assertThat(lookup.toString()).as(typed[0]).doesNotContain("MW-7K3Q-92XD", "7K3Q", "92XD", "H4F7", "PQ2M",
+                    "X9QZ", "H4F7PQ2MX9QZ");
         }
     }
 

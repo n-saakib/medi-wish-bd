@@ -336,7 +336,7 @@ class StaffOrderViewsTest {
 
     // Ticket 35 (D16), 36 (D18), 37, 38, 39, 41 (D24), 42 (D18) and 43 (D16): text forms are what a log would show
     @Test
-    void noTextFormHoldsAPersonAmountOrNote() {
+    void theRedactingTextFormsHoldNoPersonAmountOrNote() {
         String at = "2026-12-08T06:01:00.000001Z";
         var note = StaffOrderViews.CoordinationNoteEntry.of("Secret coordination note", CONFIRMED, "mod1");
         assertThat(note).hasToString("CoordinationNoteEntry[at=2026-12-08T05:10:02.000001Z]");

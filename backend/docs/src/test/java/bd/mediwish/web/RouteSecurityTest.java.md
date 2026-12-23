@@ -12,6 +12,6 @@ Every response checked against an expected status is `no-store` and carries `X-R
 
 - Each protected route admits exactly its roles for anonymous, invalid-Bearer and all four roles, each actor holding only its own authority so that the role hierarchy does the rest. No CSRF pair is needed and no cookie is set.
 - Public routes never read the Bearer. The cookie-authenticated commands need the CSRF pair, with or without a Bearer.
-- Bodies of exactly 16 KiB pass and one byte more is `400`: before authentication and CSRF on the early-bounded routes, only after authorization on the late-bounded ones. Multipart uploads and `/api/auth/refresh` are not held to the JSON bound.
+- Bodies of exactly 16 KiB pass and one byte more is `400`: before authentication and CSRF on the early-bounded routes, only after authorization on the late-bounded ones. Every command without a JSON bound (guest access end, refresh, logout, image upload and delete, both imports) takes an over-limit JSON body, and the three upload routes take a multipart body over 16 KiB.
 - Deny by default, even for an Admin: unlisted methods on listed paths, trailing-slash and deeper neighbours, and removed or unexposed paths.
 - The firewall refuses encoded path shapes with `400`; refusals under the public image path are `403` without a challenge; the frontend preflight needs no credential; a query string never changes the decision.

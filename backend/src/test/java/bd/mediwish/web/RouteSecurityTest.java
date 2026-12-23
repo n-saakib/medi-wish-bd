@@ -333,8 +333,14 @@ class RouteSecurityTest {
                     signedIn(send("POST", path).contentType(MULTIPART).content(large), UserRole.DELIVERY_PERSON), 403);
             expect(softly, path + " anonymous", send("POST", path).contentType(MULTIPART).content(large), 401);
         }
-        expect(softly, "refresh",
-                csrfPair(send("POST", "/api/auth/refresh").contentType("application/json").content(OVER_LIMIT)), 200);
+        var unbounded = ROUTES.stream().filter(route -> route.command() && route.bound() == Bound.NONE).toList();
+        softly.assertThat(unbounded).hasSize(7);
+        for (Route route : unbounded) {
+            var command = json(route, OVER_LIMIT);
+            if (route.access() != Access.PUBLIC) signedIn(command, lowestAdmitted(route));
+            if (route.csrf() == Csrf.REQUIRED) csrfPair(command);
+            expect(softly, route + " over", command, 200);
+        }
         softly.assertAll();
     }
 

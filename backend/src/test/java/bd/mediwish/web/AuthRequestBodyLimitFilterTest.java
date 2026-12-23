@@ -52,19 +52,12 @@ class AuthRequestBodyLimitFilterTest {
 
     @ParameterizedTest
     @CsvSource({"POST,/api/auth/login,text/plain", "POST,/api/auth/register,", "POST,/api/auth/refresh,application/json",
-            "GET,/api/auth/login,application/json", "POST,/api/auth/login,garbage",
-            "DELETE,/api/user/me/addresses/4c1f6f1e-6f3c-4a9e-9d62-0b8f7f3b2a11,"})
+            "GET,/api/auth/login,application/json", "POST,/api/auth/login,garbage"})
     void otherRequestsPassThroughToTheirNormalHandling(String method, String path, String contentType) throws Exception {
         var request = request(path, contentType, "x".repeat(LIMIT + 1).getBytes(StandardCharsets.UTF_8));
-        var applied = filter;
-        if (method.equals("DELETE")) {
-            // A bodyless Bearer command needs no Content-Type.
-            request = new MockHttpServletRequest(method, path);
-            applied = new AuthRequestBodyLimitFilter(SecurityConfiguration.BEARER_COMMAND_ROUTES, apiErrors());
-        }
         request.setMethod(method);
 
-        applied.doFilter(request, response, chain);
+        filter.doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).isSameAs(request);
     }

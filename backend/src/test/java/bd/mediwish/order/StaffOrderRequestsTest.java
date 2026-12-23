@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -157,6 +158,11 @@ class StaffOrderRequestsTest {
                 changed.set(body.textKey(), JSON.readTree(bad));
                 refused(body, changed, body.textKey() + " " + bad);
             }
+            String longest = "n".repeat(500);
+            ObjectNode full = object(body.json()).put(body.textKey(), longest);
+            assertThatCode(() -> assertThat(body.parse().apply(full))
+                    .hasFieldOrPropertyWithValue(body.textKey(), longest))
+                    .as(body.name()).doesNotThrowAnyException();
             if (!body.noteOptional()) {
                 ObjectNode none = object(body.json());
                 none.putNull(body.textKey());

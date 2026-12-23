@@ -147,6 +147,10 @@ class SessionServiceTest {
 
     @Test
     void revokingByRefreshTokensLocksTheirSessionsByHashAndRevokesEach() {
+        // A sign-out without a refresh value queries and locks nothing.
+        service.revokeByRefreshTokens(List.of(), RevocationReason.LOGOUT);
+        verifyNoInteractions(sessions, refreshTokens);
+
         var first = session(NOW.plusSeconds(500));
         var second = session(NOW.plusSeconds(500));
         when(sessions.findByRefreshTokenHashesForUpdate(
