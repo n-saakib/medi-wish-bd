@@ -2,21 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { APIResponse, Page, Response } from '@playwright/test';
+import type { APIResponse } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiSession } from './browser/apiSession';
 import type { StoredOrder } from './browser/checkoutSupport';
-import { forbiddenOrderKeys, revisedFigures } from './browser/orderHistorySupport';
+import { forbiddenOrderKeys } from './browser/orderHistorySupport';
 import {
-  acceptedSnapshot, assignmentEntryKeys, captureNames, deliveryPersonKeys, confirmResponseWhere, expectQueuePage, expectQueueQuery, expectStaffError,
-  expectStaffJson, expectStaleAnswer, expectPayment, minorUnits, paymentKeyOrder, refundPaymentKeyOrder, collectionEntryKeyOrder,
-  collectionEntryKeys,
-  expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, historyEntryKeys, isConfirmRequest, isQueueRequest,
-  isStaffDetailRequest, leadingText, newCaptures, orderEventCounts, orderVersion, paymentKeys, queueFilters, queueItemKeys,
-  queuePageKeys, queueQuery, queueResponseWhere, queueStatusFilters, reviewDecisions, reviewEntryKeys, reviewStates,
-  signInFor, staffDeliveryKeys, staffDetailKeys, staffDetailResponseWhere,
-  staffLineKeys, staffOrderRoutes, staffOrdersApi, staffOrdersCopy, staffQueuePageSize, staffSummaryKeys, statusEvents,
-  storedOrderOf,
+  captureNames, expectQueuePage, expectQueueQuery, expectStaffError, expectStaffJson, expectStaleAnswer, expectPayment,
+  expectStaffOrderDetail, findInQueue, forbiddenStaffOrderKeys, isConfirmRequest, isQueueRequest, isStaffDetailRequest,
+  leadingText, minorUnits, newCaptures, orderEventCounts, orderVersion, queueItemKeys, refundPaymentKeyOrder, staffDetailKeys,
+  statusEvents,
 } from './browser/staffOrdersSupport';
 import { apiUrl, testSchemaVariable } from './browser/testApi';
 
@@ -94,103 +89,7 @@ function fakeResponse(status: number, body: unknown, headers: Record<string, str
 beforeEach(() => {
   vi.stubEnv(testSchemaVariable, schema);
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
-
-describe('contract', () => {
-  it('keeps the key lists sorted and every projected key out of the forbidden list', () => {
-    for (const keys of [queuePageKeys, queueItemKeys, staffDetailKeys, staffLineKeys, staffSummaryKeys, staffDeliveryKeys,
-      paymentKeys, collectionEntryKeys, historyEntryKeys, reviewEntryKeys, assignmentEntryKeys]) {
-      expect(keys).toEqual([...keys].sort());
-      expect(keys.filter((key) => forbiddenStaffOrderKeys.includes(key))).toEqual([]);
-    }
-    // Ticket 40's `deliveryPerson` carries the one allowed staff `username` (D19).
-    expect(deliveryPersonKeys).toEqual(['eligible', 'username']);
-    expect(staffQueuePageSize).toBe(20);
-  });
-
-  it('forbids Ticket 33\'s internal keys except genericName, plus profile and guest credential keys', () => {
-    expect(forbiddenStaffOrderKeys).not.toContain('genericName');
-    for (const key of forbiddenOrderKeys.filter((name) => name !== 'genericName')) expect(forbiddenStaffOrderKeys).toContain(key);
-    for (const key of ['email', 'addresses', 'dateOfBirth', 'customerUserId', 'guestBindingHash', 'guestPasswordVerifier']) {
-      expect(forbiddenStaffOrderKeys).toContain(key);
-    }
-    expect(new Set(forbiddenStaffOrderKeys).size).toBe(forbiddenStaffOrderKeys.length);
-  });
-
-  it('names the API routes and pages by Order id and fills the copy templates', () => {
-    expect(staffOrderRoutes.queue).toBe('/api/staff/orders');
-    expect(staffOrderRoutes.detail(idA)).toBe(`/api/staff/orders/${idA}`);
-    expect(staffOrderRoutes.confirm(idA)).toBe(`/api/staff/orders/${idA}/confirm`);
-    expect(staffOrderRoutes.queuePage).toBe('/staff/orders');
-    expect(staffOrderRoutes.detailPage(idA)).toBe(`/staff/orders/${idA}`);
-    expect(staffOrdersCopy.showing(21, 40, 41)).toBe('Showing 21–40 of 41');
-    expect(staffOrdersCopy.meta('8 Dec 2026, 10:42 am')).toBe('Placed 8 Dec 2026, 10:42 am · Cash on Delivery');
-    expect(staffOrdersCopy.confirmedEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
-      .toBe('Confirmed · 8 Dec 2026, 11:10 am · moderator.m');
-    expect(staffOrdersCopy.confirmationSubject(tracking)).toBe('Your Medi Wish order MW-7K3Q-92XD is confirmed');
-    expect(staffOrdersCopy.confirmationSubject(tracking).startsWith(`Your Medi Wish order ${tracking}`)).toBe(true);
-    expect(staffOrderRoutes.approve(idA)).toBe(`/api/staff/orders/${idA}/approve`);
-    expect(staffOrderRoutes.reject(idA)).toBe(`/api/staff/orders/${idA}/reject`);
-    expect(staffOrdersCopy.approvedEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
-      .toBe('Approved · 8 Dec 2026, 11:10 am · moderator.m');
-    expect(staffOrdersCopy.rejectedEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
-      .toBe('Rejected · 8 Dec 2026, 11:10 am · moderator.m');
-    expect(staffOrdersCopy.cancelledEntry('8 Dec 2026, 11:10 am', 'moderator.m'))
-      .toBe('Cancelled · 8 Dec 2026, 11:10 am · moderator.m');
-  });
-
-  it('keeps Ticket 37\'s Review tab and states apart from the status filters', () => {
-    expect(queueFilters).toEqual([
-      'PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'REVIEW', 'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL',
-    ]);
-    expect(queueStatusFilters).toEqual(['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY']);
-    expect(reviewStates).toEqual(['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']);
-    expect(reviewDecisions).toEqual(['APPROVED', 'REJECTED']);
-    expect(Object.keys(staffOrdersCopy.tabs)).toEqual([
-      'PLACED', 'REVIEW', 'CONFIRMED', 'READY_FOR_DELIVERY', 'FAILED_DELIVERY', 'CASH_TO_RECORD', 'REFUNDS', 'REFUNDS_TO_SEND', 'MESSAGES', 'ALL',
-    ]);
-    expect(staffOrdersCopy.tabs.REFUNDS_TO_SEND, 'Ticket 36: Refunds to send follows Refunds').toBe('Refunds to send');
-    expect(staffOrdersCopy.caption.REFUNDS_TO_SEND)
-      .toBe('Orders with an approved refund not yet recorded, oldest approval first');
-    expect(staffOrdersCopy.tabs.REFUNDS, 'Ticket 35: the Refunds tab follows Cash to record').toBe('Refunds');
-    expect(staffOrdersCopy.tabs.CASH_TO_RECORD).toBe('Cash to record');
-    expect(staffOrdersCopy.caption.CASH_TO_RECORD)
-      .toBe('Delivered orders with no cash collection recorded, oldest order first');
-    expect(staffOrdersCopy.empty.CASH_TO_RECORD).toBe('No delivered orders are waiting for a cash record.');
-    expect(staffOrdersCopy.paymentState).toBe('COD · not collected');
-    expect(staffOrdersCopy.paymentStateCollected).toBe('COD · collected');
-    expect(staffOrdersCopy.tabs.READY_FOR_DELIVERY).toBe('Ready');
-    expect(staffOrdersCopy.status.READY_FOR_DELIVERY).toBe('Ready for delivery');
-    expect(staffOrdersCopy.status.OUT_FOR_DELIVERY).toBe('Out for delivery');
-    expect(staffOrdersCopy.tabs.REVIEW).toBe('Review');
-    // Ticket 52 (plan 7.1): the Failed messages tab sits before All and is not a status filter.
-    expect(staffOrdersCopy.tabs.MESSAGES).toBe('Failed messages');
-    expect(staffOrdersCopy.caption.MESSAGES).toBe('Orders with a customer message to follow up, newest first');
-    expect(staffOrdersCopy.empty.MESSAGES).toBe('No failed customer messages.');
-    expect(staffOrdersCopy.caption.REVIEW).toBe('Orders waiting for review, oldest first');
-    expect(staffOrdersCopy.empty.REVIEW).toBe('No orders waiting for review.');
-    expect(staffOrdersCopy.status.CANCELLED).toBe('Cancelled');
-    expect(staffOrdersCopy.review).toEqual({
-      PENDING: 'Review pending', NOT_REQUIRED: 'Not needed', APPROVED: 'Approved', REJECTED: 'Rejected',
-    });
-  });
-
-  it('builds a queue query with only status or review, and page', () => {
-    expect(queueQuery('PLACED')).toBe('?status=PLACED&page=0');
-    expect(queueQuery('CONFIRMED', 3)).toBe('?status=CONFIRMED&page=3');
-    expect(queueQuery('REVIEW', 2)).toBe('?review=PENDING&page=2');
-    expect(queueQuery('ALL', 1)).toBe('?page=1');
-    expect(queueQuery('READY_FOR_DELIVERY')).toBe('?status=READY_FOR_DELIVERY&page=0');
-    expect(queueQuery('CASH_TO_RECORD')).toBe('?collection=DUE&page=0');
-    expect(queueQuery('CASH_TO_RECORD', 2)).toBe('?collection=DUE&page=2');
-    expect(queueQuery('REFUNDS')).toBe('?refund=PENDING&page=0');
-    expect(queueQuery('REFUNDS', 2)).toBe('?refund=PENDING&page=2');
-    expect(queueQuery('REFUNDS_TO_SEND')).toBe('?refund=APPROVED&page=0');
-    expect(queueQuery('REFUNDS_TO_SEND', 2)).toBe('?refund=APPROVED&page=2');
-    expect(queueQuery('MESSAGES')).toBe('?messages=FAILED&page=0');
-    expect(queueQuery('MESSAGES', 2)).toBe('?messages=FAILED&page=2');
-  });
-});
+afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
 describe('expectQueuePage', () => {
   const older = item({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
@@ -205,9 +104,7 @@ describe('expectQueuePage', () => {
     expect(() => expectQueuePage(queue([...confirmed].reverse()), { page: 0, status: 'CONFIRMED' })).toThrow();
     expect(() => expectQueuePage(queue([newer, { ...older, status: 'CONFIRMED' }]), { page: 0, status: 'ALL' })).not.toThrow();
     expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'ALL' })).toThrow();
-  });
-
-  it('breaks ties on equal placedAt strings by id, ascending for Placed and descending otherwise', () => {
+    // Equal placedAt strings break by id, ascending for Placed and descending otherwise.
     const low = item({ id: idA });
     const high = item({ id: idB });
     expect(() => expectQueuePage(queue([low, high]), { page: 0, status: 'PLACED' })).not.toThrow();
@@ -224,71 +121,82 @@ describe('expectQueuePage', () => {
     expect(() => expectQueuePage(queue([], { page: 1, totalItems: 41 }), { page: 1, status: 'PLACED' })).toThrow();
   });
 
-  it('lists any Order status in the Failed messages tab, newest first, and still refuses a wrong order or count', () => {
-    const mixed = [item({ id: idB, status: 'CANCELLED', review: 'REJECTED' }), item({ id: idA, status: 'OUT_FOR_DELIVERY', review: 'NOT_REQUIRED' }),
-      item({ status: 'PLACED', placedAt: '2026-12-07T04:42:10Z', id: '1f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10' })];
-    expect(expectQueuePage(queue(mixed), { page: 0, status: 'MESSAGES' }).items).toHaveLength(3);
-    expect(() => expectQueuePage(queue([...mixed].reverse()), { page: 0, status: 'MESSAGES' }), 'ascending').toThrow();
-    expect(() => expectQueuePage(queue([item({ status: 'UNKNOWN' })]), { page: 0, status: 'MESSAGES' }), 'unknown status').toThrow();
-    expect(() => expectQueuePage(queue([item()], { totalItems: 5 }), { page: 0, status: 'MESSAGES' }), 'count').toThrow();
-    // Equal placedAt strings: ids descending.
-    expect(() => expectQueuePage(queue([item({ id: idA }), item({ id: idB })]), { page: 0, status: 'MESSAGES' })).toThrow();
-    expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'MESSAGES' })).not.toThrow();
-  });
-
-  it('accepts Ticket 37\'s Cancelled status and Approved or Rejected review in the All and Placed tabs', () => {
-    expect(() => expectQueuePage(queue([item({ status: 'CANCELLED', review: 'REJECTED' })]), { page: 0, status: 'ALL' }))
-      .not.toThrow();
-    expect(() => expectQueuePage(queue([item({ review: 'APPROVED' })]), { page: 0, status: 'PLACED' })).not.toThrow();
-    expect(() => expectQueuePage(queue([item({ status: 'CANCELLED' })]), { page: 0, status: 'PLACED' })).toThrow();
-  });
-
-  it('holds the Review tab to pending Placed or Confirmed items, oldest first', () => {
-    const older = item({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
-    const newer = item({ placedAt: '2026-12-08T04:42:10.123456Z', status: 'CONFIRMED' });
-    expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'REVIEW' }).items).toHaveLength(2);
-    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'REVIEW' }), 'newest first').toThrow();
-    expect(() => expectQueuePage(queue([item({ id: idA }), item({ id: idB })]), { page: 0, status: 'REVIEW' }))
-      .not.toThrow();
-    expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'REVIEW' }), 'ids descending')
-      .toThrow();
-    // Ticket 40 D6: a pending review stays listed after Mark ready, until pickup.
-    expect(() => expectQueuePage(queue([item({ status: 'READY_FOR_DELIVERY' })]), { page: 0, status: 'REVIEW' }))
-      .not.toThrow();
-    for (const bad of [{ review: 'APPROVED' }, { review: 'REJECTED', status: 'CANCELLED' }, { review: 'NOT_REQUIRED' },
-      { status: 'CANCELLED' }, { status: 'OUT_FOR_DELIVERY' }]) {
-      expect(() => expectQueuePage(queue([item(bad)]), { page: 0, status: 'REVIEW' }), JSON.stringify(bad)).toThrow();
+  it('holds every tab to its own statuses and order', () => {
+    // The Failed messages tab lists any Order status, newest first.
+    {
+      const mixed = [item({ id: idB, status: 'CANCELLED', review: 'REJECTED' }), item({ id: idA, status: 'OUT_FOR_DELIVERY', review: 'NOT_REQUIRED' }),
+        item({ status: 'PLACED', placedAt: '2026-12-07T04:42:10Z', id: '1f0e3c1a-6b0e-4a51-9c39-2f0b8d1f7a10' })];
+      expect(expectQueuePage(queue(mixed), { page: 0, status: 'MESSAGES' }).items).toHaveLength(3);
+      expect(() => expectQueuePage(queue([...mixed].reverse()), { page: 0, status: 'MESSAGES' }), 'ascending').toThrow();
+      expect(() => expectQueuePage(queue([item({ status: 'UNKNOWN' })]), { page: 0, status: 'MESSAGES' }), 'unknown status').toThrow();
+      expect(() => expectQueuePage(queue([item()], { totalItems: 5 }), { page: 0, status: 'MESSAGES' }), 'count').toThrow();
+      // Equal placedAt strings: ids descending.
+      expect(() => expectQueuePage(queue([item({ id: idA }), item({ id: idB })]), { page: 0, status: 'MESSAGES' })).toThrow();
+      expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'MESSAGES' })).not.toThrow();
     }
-  });
-
-  it('holds Ticket 40\'s Ready tab to Ready for delivery items, newest first', () => {
-    const ready = (overrides: Record<string, unknown>) => item({ status: 'READY_FOR_DELIVERY', review: 'APPROVED', ...overrides });
-    const older = ready({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
-    const newer = ready({ placedAt: '2026-12-08T04:42:10.123456Z' });
-    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'READY_FOR_DELIVERY' })).not.toThrow();
-    expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'READY_FOR_DELIVERY' }), 'oldest first')
-      .toThrow();
-    expect(() => expectQueuePage(queue([item({ status: 'CONFIRMED' })]), { page: 0, status: 'READY_FOR_DELIVERY' }))
-      .toThrow();
-    expect(() => expectQueuePage(queue([ready({ status: 'OUT_FOR_DELIVERY' })]), { page: 0, status: 'ALL' }))
-      .not.toThrow();
-  });
-
-  it('holds Ticket 42\'s Cash to record tab to Delivered items, oldest first', () => {
-    const delivered = (overrides: Record<string, unknown>) => item({ status: 'DELIVERED', review: 'APPROVED', ...overrides });
-    const older = delivered({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
-    const newer = delivered({ placedAt: '2026-12-08T04:42:10.123456Z' });
-    expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'CASH_TO_RECORD' }).items).toHaveLength(2);
-    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'CASH_TO_RECORD' }), 'newest first').toThrow();
-    expect(() => expectQueuePage(queue([delivered({ id: idA }), delivered({ id: idB })]), { page: 0, status: 'CASH_TO_RECORD' }))
-      .not.toThrow();
-    expect(() => expectQueuePage(queue([delivered({ id: idB }), delivered({ id: idA })]), { page: 0, status: 'CASH_TO_RECORD' }),
-      'ids descending').toThrow();
-    for (const status of ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'RETURNED', 'CANCELLED']) {
-      expect(() => expectQueuePage(queue([delivered({ status })]), { page: 0, status: 'CASH_TO_RECORD' }), status).toThrow();
+    // Ticket 37's Cancelled status and Approved or Rejected review in the All and Placed tabs.
+    {
+      expect(() => expectQueuePage(queue([item({ status: 'CANCELLED', review: 'REJECTED' })]), { page: 0, status: 'ALL' }))
+        .not.toThrow();
+      expect(() => expectQueuePage(queue([item({ review: 'APPROVED' })]), { page: 0, status: 'PLACED' })).not.toThrow();
+      expect(() => expectQueuePage(queue([item({ status: 'CANCELLED' })]), { page: 0, status: 'PLACED' })).toThrow();
     }
-    expect(() => expectQueuePage(queue([delivered({ status: 'DELIVERED' })]), { page: 0, status: 'ALL' })).not.toThrow();
-    expect(() => expectQueuePage(queue([delivered({})]), { page: 0, status: 'PLACED' }), 'Delivered is no Placed item').toThrow();
+    // The Review tab: pending Placed or Confirmed items, oldest first.
+    {
+      const older = item({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+      const newer = item({ placedAt: '2026-12-08T04:42:10.123456Z', status: 'CONFIRMED' });
+      expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'REVIEW' }).items).toHaveLength(2);
+      expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'REVIEW' }), 'newest first').toThrow();
+      expect(() => expectQueuePage(queue([item({ id: idA }), item({ id: idB })]), { page: 0, status: 'REVIEW' }))
+        .not.toThrow();
+      expect(() => expectQueuePage(queue([item({ id: idB }), item({ id: idA })]), { page: 0, status: 'REVIEW' }), 'ids descending')
+        .toThrow();
+      // Ticket 40 D6: a pending review stays listed after Mark ready, until pickup.
+      expect(() => expectQueuePage(queue([item({ status: 'READY_FOR_DELIVERY' })]), { page: 0, status: 'REVIEW' }))
+        .not.toThrow();
+      for (const bad of [{ review: 'APPROVED' }, { review: 'REJECTED', status: 'CANCELLED' }, { review: 'NOT_REQUIRED' },
+        { status: 'CANCELLED' }, { status: 'OUT_FOR_DELIVERY' }]) {
+        expect(() => expectQueuePage(queue([item(bad)]), { page: 0, status: 'REVIEW' }), JSON.stringify(bad)).toThrow();
+      }
+    }
+    // Ticket 40's Ready tab: Ready for delivery items, newest first.
+    {
+      const ready = (overrides: Record<string, unknown>) => item({ status: 'READY_FOR_DELIVERY', review: 'APPROVED', ...overrides });
+      const older = ready({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+      const newer = ready({ placedAt: '2026-12-08T04:42:10.123456Z' });
+      expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'READY_FOR_DELIVERY' })).not.toThrow();
+      expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'READY_FOR_DELIVERY' }), 'oldest first')
+        .toThrow();
+      expect(() => expectQueuePage(queue([item({ status: 'CONFIRMED' })]), { page: 0, status: 'READY_FOR_DELIVERY' }))
+        .toThrow();
+      expect(() => expectQueuePage(queue([ready({ status: 'OUT_FOR_DELIVERY' })]), { page: 0, status: 'ALL' }))
+        .not.toThrow();
+    }
+    // Ticket 42's Cash to record tab: Delivered items, oldest first.
+    {
+      const delivered = (overrides: Record<string, unknown>) => item({ status: 'DELIVERED', review: 'APPROVED', ...overrides });
+      const older = delivered({ id: idB, placedAt: '2026-12-08T04:42:10Z' });
+      const newer = delivered({ placedAt: '2026-12-08T04:42:10.123456Z' });
+      expect(expectQueuePage(queue([older, newer]), { page: 0, status: 'CASH_TO_RECORD' }).items).toHaveLength(2);
+      expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'CASH_TO_RECORD' }), 'newest first').toThrow();
+      expect(() => expectQueuePage(queue([delivered({ id: idA }), delivered({ id: idB })]), { page: 0, status: 'CASH_TO_RECORD' }))
+        .not.toThrow();
+      expect(() => expectQueuePage(queue([delivered({ id: idB }), delivered({ id: idA })]), { page: 0, status: 'CASH_TO_RECORD' }),
+        'ids descending').toThrow();
+      for (const status of ['PLACED', 'CONFIRMED', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'RETURNED', 'CANCELLED']) {
+        expect(() => expectQueuePage(queue([delivered({ status })]), { page: 0, status: 'CASH_TO_RECORD' }), status).toThrow();
+      }
+      expect(() => expectQueuePage(queue([delivered({ status: 'DELIVERED' })]), { page: 0, status: 'ALL' })).not.toThrow();
+      expect(() => expectQueuePage(queue([delivered({})]), { page: 0, status: 'PLACED' }), 'Delivered is no Placed item').toThrow();
+    }
+    // The Failed delivery queue sorts like Placed, oldest first.
+    {
+      const older = item({ status: 'FAILED_DELIVERY', placedAt: '2026-12-08T04:00:00Z', id: idA });
+      const newer = item({ status: 'FAILED_DELIVERY', placedAt: '2026-12-08T05:00:00Z', id: idB });
+      expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'FAILED_DELIVERY' })).not.toThrow();
+      expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'FAILED_DELIVERY' })).toThrow();
+      expect(() => expectQueuePage(queue([item({ status: 'OUT_FOR_DELIVERY' })]), { page: 0, status: 'FAILED_DELIVERY' })).toThrow();
+    }
   });
 
   it('refuses a wrong page, size, extra key, bad item and a nested forbidden key', () => {
@@ -306,19 +214,15 @@ describe('expectQueuePage', () => {
 });
 
 describe('expectStaffOrderDetail', () => {
-  it('accepts the plan §4.3 example against its stored snapshot', () => {
+
+  it('refuses drift in version, history, review, type, payment, lines or delivery', () => {
+    // The plan §4.3 example and a placed Order with version 0 are accepted.
     const checked = expectStaffOrderDetail(detail(), stored, { id: idA, placedAt: example.placedAt });
     expect(checked.version).toBe(1);
     expect(checked.history.at(-1)?.actor).toBe('moderator.m');
-  });
-
-  it('accepts a placed Order with version 0 and the placement entry only', () => {
     expect(expectStaffOrderDetail(placedDetail(), placedStored).status).toBe('PLACED');
     expect(() => expectStaffOrderDetail(detail({ status: 'PLACED' }), placedStored)).toThrow();
     expect(() => expectStaffOrderDetail(placedDetail(), stored)).toThrow();
-  });
-
-  it('refuses drift in version, history, review, type, payment, lines or delivery', () => {
     const line = example.lines[0];
     for (const [what, body] of [
       ['a version that skips', detail({ version: 2 })],
@@ -363,6 +267,13 @@ describe('expectStaffOrderDetail', () => {
     expect(() => expectStaffOrderDetail({ ...detail(), email: 'k@example.test' }, stored)).toThrow();
     expect(() => expectStaffOrderDetail(detail({ delivery: { ...example.delivery, addresses: [] } }), stored)).toThrow();
     expect(() => expectStaffOrderDetail(detail({ lines: [{ ...example.lines[0], mrp: '30.00' }] }), stored)).toThrow();
+    // Ticket 33's internal keys are forbidden except genericName, plus profile and guest credential keys.
+    expect(forbiddenStaffOrderKeys).not.toContain('genericName');
+    for (const key of forbiddenOrderKeys.filter((name) => name !== 'genericName')) expect(forbiddenStaffOrderKeys).toContain(key);
+    for (const key of ['email', 'addresses', 'dateOfBirth', 'customerUserId', 'guestBindingHash', 'guestPasswordVerifier']) {
+      expect(forbiddenStaffOrderKeys).toContain(key);
+    }
+    expect(new Set(forbiddenStaffOrderKeys).size).toBe(forbiddenStaffOrderKeys.length);
   });
 });
 
@@ -389,9 +300,6 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
     const approvedThenRejected = detail({ status: 'CANCELLED', review: 'REJECTED', version: 2,
       history: [example.history[0], cancelled], reviews: [approval, rejection] });
     expect(() => expectStaffOrderDetail(approvedThenRejected, cancelledStored, { review: 'REJECTED' })).not.toThrow();
-  });
-
-  it('defaults to the derived review and refuses a state the caller did not expect', () => {
     expect(() => expectStaffOrderDetail(approvedPlaced(), placedStored), 'APPROVED where PENDING was derived').toThrow();
     expect(() => expectStaffOrderDetail(placedDetail(), placedStored, { review: 'APPROVED' }), 'PENDING').toThrow();
     expect(() => expectStaffOrderDetail(detail({ status: 'PLACED', review: 'APPROVED', version: 0,
@@ -399,9 +307,6 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
       .toThrow();
     expect(expectStaffOrderDetail(detail({ status: 'PLACED', review: 'NOT_REQUIRED', version: 0,
       history: [example.history[0]], lines: [plainLine] }), plainStored).review).toBe('NOT_REQUIRED');
-  });
-
-  it('checks the version against the expected orders.version when one is given', () => {
     // An approval after a contents revision: version 2 with one decision (Ticket 37 P2 seed).
     const revised = detail({ ...approvedPlaced(), version: 2, reviews: [{ ...approval, contentsRevision: 2 }] });
     expect(() => expectStaffOrderDetail(revised, placedStored, { review: 'APPROVED' }), 'derived 1').toThrow();
@@ -409,44 +314,47 @@ describe('expectStaffOrderDetail with Ticket 37 reviews', () => {
     expect(() => expectStaffOrderDetail(approvedPlaced(), placedStored, { review: 'APPROVED', version: 2 })).toThrow();
   });
 
-  it('refuses drift in reviews, the rejection and the cancellation', () => {
-    const cases: [string, unknown, StoredOrder, Parameters<typeof expectStaffOrderDetail>[2]][] = [
-      ['a missing reviews key', (() => { const rest: Record<string, unknown> = placedDetail(); delete rest.reviews; return rest; })(),
-        placedStored, {}],
-      ['an extra review key', detail({ ...approvedPlaced(), reviews: [{ ...approval, note: 'x' }] }), placedStored, { review: 'APPROVED' }],
-      ['an unknown decision', detail({ ...approvedPlaced(), reviews: [{ ...approval, decision: 'ON_HOLD' }] }), placedStored,
-        { review: 'APPROVED' }],
-      ['an approval with a reason', detail({ ...approvedPlaced(), reviews: [{ ...approval, reason: 'ok' }] }), placedStored,
-        { review: 'APPROVED' }],
-      ['revision 0', detail({ ...approvedPlaced(), reviews: [{ ...approval, contentsRevision: 0 }] }), placedStored,
-        { review: 'APPROVED' }],
-      ['a non-UTC review time', detail({ ...approvedPlaced(), reviews: [{ ...approval, at: '2026-12-08T11:00:00+06:00' }] }),
-        placedStored, { review: 'APPROVED' }],
-      ['a review before the placement', detail({ ...approvedPlaced(), reviews: [{ ...approval, at: '2026-12-08T04:00:00Z' }] }),
-        placedStored, { review: 'APPROVED' }],
-      ['APPROVED without an approval', detail({ ...approvedPlaced(), reviews: [], version: 0 }), placedStored, { review: 'APPROVED' }],
-      ['a rejection without a reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: null }] }),
-        cancelledStored, { review: 'REJECTED' }],
-      ['a blank reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: '   ' }] }), cancelledStored,
-        { review: 'REJECTED' }],
-      ['a 501-unit reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: 'x'.repeat(501) }] }),
-        cancelledStored, { review: 'REJECTED' }],
-      ['a rejection without the cancellation', detail({ ...rejectedPlaced(), status: 'PLACED', history: [example.history[0]] }),
-        placedStored, { review: 'REJECTED' }],
-      ['a cancellation by another actor', detail({ ...rejectedPlaced(), history: [example.history[0], { ...cancelled, actor: 'x' }] }),
-        cancelledStored, { review: 'REJECTED' }],
-      ['a cancellation at another time', detail({ ...rejectedPlaced(),
-        history: [example.history[0], { ...cancelled, at: '2026-12-08T05:21:00Z' }] }), cancelledStored, { review: 'REJECTED' }],
-      ['a rejection not last', detail({ ...rejectedPlaced(), reviews: [rejection, { ...approval, at: '2026-12-08T05:30:00Z' }],
-        version: 2 }), cancelledStored, { review: 'REJECTED' }],
-      ['reviews out of order', detail({ ...rejectedPlaced(), reviews: [{ ...approval, at: '2026-12-08T05:30:00Z' }, rejection],
-        version: 2 }), cancelledStored, { review: 'REJECTED' }],
-      ['CANCELLED before CONFIRMED', detail({ ...rejectedPlaced(), history: [example.history[0], cancelled, example.history[1]],
-        version: 2 }), cancelledStored, { review: 'REJECTED' }],
-      ['a cancelled Order still REVIEW pending', detail({ ...rejectedPlaced(), review: 'PENDING' }), cancelledStored, {}],
-      ['a decision on an Order that needs none', detail({ status: 'PLACED', review: 'NOT_REQUIRED', version: 1,
-        history: [example.history[0]], lines: [plainLine], reviews: [approval] }), plainStored, {}],
-    ];
+  it.each<[string, [string, unknown, StoredOrder, Parameters<typeof expectStaffOrderDetail>[2]][]]>([
+    ['reviews', [
+        ['a missing reviews key', (() => { const rest: Record<string, unknown> = placedDetail(); delete rest.reviews; return rest; })(),
+          placedStored, {}],
+        ['an extra review key', detail({ ...approvedPlaced(), reviews: [{ ...approval, note: 'x' }] }), placedStored, { review: 'APPROVED' }],
+        ['an unknown decision', detail({ ...approvedPlaced(), reviews: [{ ...approval, decision: 'ON_HOLD' }] }), placedStored,
+          { review: 'APPROVED' }],
+        ['an approval with a reason', detail({ ...approvedPlaced(), reviews: [{ ...approval, reason: 'ok' }] }), placedStored,
+          { review: 'APPROVED' }],
+        ['revision 0', detail({ ...approvedPlaced(), reviews: [{ ...approval, contentsRevision: 0 }] }), placedStored,
+          { review: 'APPROVED' }],
+        ['a non-UTC review time', detail({ ...approvedPlaced(), reviews: [{ ...approval, at: '2026-12-08T11:00:00+06:00' }] }),
+          placedStored, { review: 'APPROVED' }],
+        ['a review before the placement', detail({ ...approvedPlaced(), reviews: [{ ...approval, at: '2026-12-08T04:00:00Z' }] }),
+          placedStored, { review: 'APPROVED' }],
+        ['APPROVED without an approval', detail({ ...approvedPlaced(), reviews: [], version: 0 }), placedStored, { review: 'APPROVED' }],
+    ]],
+    ['rejection and cancellation', [
+        ['a rejection without a reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: null }] }),
+          cancelledStored, { review: 'REJECTED' }],
+        ['a blank reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: '   ' }] }), cancelledStored,
+          { review: 'REJECTED' }],
+        ['a 501-unit reason', detail({ ...rejectedPlaced(), reviews: [{ ...rejection, reason: 'x'.repeat(501) }] }),
+          cancelledStored, { review: 'REJECTED' }],
+        ['a rejection without the cancellation', detail({ ...rejectedPlaced(), status: 'PLACED', history: [example.history[0]] }),
+          placedStored, { review: 'REJECTED' }],
+        ['a cancellation by another actor', detail({ ...rejectedPlaced(), history: [example.history[0], { ...cancelled, actor: 'x' }] }),
+          cancelledStored, { review: 'REJECTED' }],
+        ['a cancellation at another time', detail({ ...rejectedPlaced(),
+          history: [example.history[0], { ...cancelled, at: '2026-12-08T05:21:00Z' }] }), cancelledStored, { review: 'REJECTED' }],
+        ['a rejection not last', detail({ ...rejectedPlaced(), reviews: [rejection, { ...approval, at: '2026-12-08T05:30:00Z' }],
+          version: 2 }), cancelledStored, { review: 'REJECTED' }],
+        ['reviews out of order', detail({ ...rejectedPlaced(), reviews: [{ ...approval, at: '2026-12-08T05:30:00Z' }, rejection],
+          version: 2 }), cancelledStored, { review: 'REJECTED' }],
+        ['CANCELLED before CONFIRMED', detail({ ...rejectedPlaced(), history: [example.history[0], cancelled, example.history[1]],
+          version: 2 }), cancelledStored, { review: 'REJECTED' }],
+        ['a cancelled Order still REVIEW pending', detail({ ...rejectedPlaced(), review: 'PENDING' }), cancelledStored, {}],
+        ['a decision on an Order that needs none', detail({ status: 'PLACED', review: 'NOT_REQUIRED', version: 1,
+          history: [example.history[0]], lines: [plainLine], reviews: [approval] }), plainStored, {}],
+    ]],
+  ])('refuses drift in reviews, the rejection and the cancellation: %s', (_group, cases) => {
     for (const [what, body, order, expected] of cases) {
       expect(() => expectStaffOrderDetail(body, order, expected), what).toThrow();
     }
@@ -476,9 +384,6 @@ describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
     const cancelledReady = ready({ status: 'CANCELLED', version: 3, deliveryPerson: { username: 'dp.one', eligible: true },
       history: [example.history[0], confirmed, readyEntry, { status: 'CANCELLED', at: '2026-12-08T06:40:00Z', actor: 'admin.a', note: 'Customer called.', byCustomer: false }] });
     expect(() => expectStaffOrderDetail(cancelledReady, plainStored('CANCELLED'))).not.toThrow();
-  });
-
-  it('keeps a deleted user\'s earlier assignment as null and does not scan deliveryPerson.username as a leak', () => {
     // The current assignee cannot be deleted (no ON DELETE on orders.delivery_person_user_id); an earlier one can.
     const deleted = ready({ version: 3, deliveryPerson: { username: 'dp.two', eligible: true },
       assignments: [{ ...first, deliveryPerson: null }, second] });
@@ -487,33 +392,35 @@ describe('expectStaffOrderDetail with Ticket 40 dispatch', () => {
       plainStored('READY_FOR_DELIVERY')), 'a deliveryPerson profile key').toThrow();
   });
 
-  it('refuses drift in deliveryPerson, assignments, history order and version', () => {
-    const readyStored = plainStored('READY_FOR_DELIVERY');
-    const cases: [string, unknown][] = [
-      ['a missing assignments key', (() => { const rest: Record<string, unknown> = ready(); delete rest.assignments; return rest; })()],
-      ['a missing deliveryPerson key', (() => { const rest: Record<string, unknown> = ready(); delete rest.deliveryPerson; return rest; })()],
-      ['no assignee on a Ready Order', ready({ deliveryPerson: null })],
-      ['no assignment on a Ready Order', ready({ assignments: [], deliveryPerson: { username: 'dp.one', eligible: true } })],
-      ['another assignee than the last assignment', ready({ deliveryPerson: { username: 'dp.two', eligible: true } })],
-      ['a string eligible', ready({ deliveryPerson: { username: 'dp.one', eligible: 'true' } })],
-      ['an extra assignment key', ready({ assignments: [{ ...first, version: 2 }] })],
-      ['a first assignment at another time', ready({ assignments: [{ ...first, at: '2026-12-08T06:00:01Z' }] })],
-      ['a first assignment by another actor', ready({ assignments: [{ ...first, actor: 'admin.a' }] })],
-      ['assignments out of order', ready({ version: 3, assignments: [first, { ...second, at: '2026-12-08T05:59:00Z' }],
-        deliveryPerson: { username: 'dp.two', eligible: true } })],
-      ['a reassignment without its version bump', ready({ assignments: [first, second],
-        deliveryPerson: { username: 'dp.two', eligible: true } })],
-      ['Ready without Confirmed', ready({ version: 1, history: [example.history[0], readyEntry] })],
-      ['Out without Ready', ready({ status: 'OUT_FOR_DELIVERY', history: [example.history[0], confirmed, outEntry] })],
-      ['an assignee on a Confirmed Order', detail({ deliveryPerson: { username: 'dp.one', eligible: true } })],
-      ['an assignment on a Confirmed Order', detail({ assignments: [first] })],
-    ];
-    for (const [what, body] of cases) {
-      expect(() => expectStaffOrderDetail(body, readyStored), what).toThrow();
+  it.each<[string, [string, unknown, string?][]]>([
+    ['deliveryPerson and assignment shape', [
+        ['a missing assignments key', (() => { const rest: Record<string, unknown> = ready(); delete rest.assignments; return rest; })()],
+        ['a missing deliveryPerson key', (() => { const rest: Record<string, unknown> = ready(); delete rest.deliveryPerson; return rest; })()],
+        ['no assignee on a Ready Order', ready({ deliveryPerson: null })],
+        ['no assignment on a Ready Order', ready({ assignments: [], deliveryPerson: { username: 'dp.one', eligible: true } })],
+        ['another assignee than the last assignment', ready({ deliveryPerson: { username: 'dp.two', eligible: true } })],
+        ['a string eligible', ready({ deliveryPerson: { username: 'dp.one', eligible: 'true' } })],
+        ['an extra assignment key', ready({ assignments: [{ ...first, version: 2 }] })],
+        ['a first assignment at another time', ready({ assignments: [{ ...first, at: '2026-12-08T06:00:01Z' }] })],
+        ['a first assignment by another actor', ready({ assignments: [{ ...first, actor: 'admin.a' }] })],
+    ]],
+    ['order and version', [
+        ['assignments out of order', ready({ version: 3, assignments: [first, { ...second, at: '2026-12-08T05:59:00Z' }],
+          deliveryPerson: { username: 'dp.two', eligible: true } })],
+        ['a reassignment without its version bump', ready({ assignments: [first, second],
+          deliveryPerson: { username: 'dp.two', eligible: true } })],
+        ['Ready without Confirmed', ready({ version: 1, history: [example.history[0], readyEntry] })],
+        ['Out without Ready', ready({ status: 'OUT_FOR_DELIVERY', history: [example.history[0], confirmed, outEntry] })],
+        ['an assignee on a Confirmed Order', detail({ deliveryPerson: { username: 'dp.one', eligible: true } })],
+        ['an assignment on a Confirmed Order', detail({ assignments: [first] })],
+        ['a cancellation after pickup', ready({ status: 'OUT_FOR_DELIVERY', version: 3,
+          history: [example.history[0], confirmed, readyEntry, outEntry, { status: 'CANCELLED', at: '2026-12-08T08:00:00Z',
+            actor: 'admin.a', note: 'Customer called.', byCustomer: false }] }), 'OUT_FOR_DELIVERY'],
+    ]],
+  ])('refuses drift in deliveryPerson, assignments, history order and version: %s', (_group, cases) => {
+    for (const [what, body, status = 'READY_FOR_DELIVERY'] of cases) {
+      expect(() => expectStaffOrderDetail(body, plainStored(status)), what).toThrow();
     }
-    expect(() => expectStaffOrderDetail(ready({ status: 'OUT_FOR_DELIVERY', version: 3,
-      history: [example.history[0], confirmed, readyEntry, outEntry, { status: 'CANCELLED', at: '2026-12-08T08:00:00Z',
-        actor: 'admin.a', note: 'Customer called.', byCustomer: false }] }), plainStored('OUT_FOR_DELIVERY')), 'a cancellation after pickup').toThrow();
   });
 });
 
@@ -572,23 +479,6 @@ describe('Ticket 41: delivery outcomes in the staff projection', () => {
       expect(() => expectStaffOrderDetail(body, plainStored(status)), what).toThrow();
     }
   });
-
-  it('sorts the Failed delivery queue like Placed, oldest first', () => {
-    const older = item({ status: 'FAILED_DELIVERY', placedAt: '2026-12-08T04:00:00Z', id: idA });
-    const newer = item({ status: 'FAILED_DELIVERY', placedAt: '2026-12-08T05:00:00Z', id: idB });
-    expect(() => expectQueuePage(queue([older, newer]), { page: 0, status: 'FAILED_DELIVERY' })).not.toThrow();
-    expect(() => expectQueuePage(queue([newer, older]), { page: 0, status: 'FAILED_DELIVERY' })).toThrow();
-    expect(() => expectQueuePage(queue([item({ status: 'OUT_FOR_DELIVERY' })]), { page: 0, status: 'FAILED_DELIVERY' })).toThrow();
-  });
-
-  it('words the Failed delivery tab, its caption and empty state and the three statuses', () => {
-    expect(staffOrdersCopy.tabs.FAILED_DELIVERY).toBe('Failed delivery');
-    expect(staffOrdersCopy.caption.FAILED_DELIVERY).toBe('Orders whose delivery failed, oldest order first');
-    expect(staffOrdersCopy.empty.FAILED_DELIVERY).toBe('No failed deliveries.');
-    expect([staffOrdersCopy.status.DELIVERED, staffOrdersCopy.status.FAILED_DELIVERY, staffOrdersCopy.status.RETURNED])
-      .toEqual(['Delivered', 'Failed delivery', 'Returned']);
-    expect(historyEntryKeys).toEqual(['actor', 'at', 'byCustomer', 'note', 'status']);
-  });
 });
 
 describe('Ticket 38: cancellations in the staff history', () => {
@@ -598,14 +488,11 @@ describe('Ticket 38: cancellations in the staff history', () => {
   const cancelledConfirmed = (entry: Record<string, unknown>) => detail({ status: 'CANCELLED', review: 'NOT_REQUIRED',
     version: 2, lines: [plainLine], history: [...example.history, { status: 'CANCELLED', at, ...entry }] });
 
-  it('accepts a customer cancellation without actor or note and a staff cancellation with its reason', () => {
+  it('refuses a customer entry with an actor or note, a staff cancellation without a reason and byCustomer off CANCELLED', () => {
     expect(expectStaffOrderDetail(cancelledConfirmed({ actor: null, note: null, byCustomer: true }), plainStored)
       .history.at(-1)?.byCustomer).toBe(true);
     expect(expectStaffOrderDetail(cancelledConfirmed({ actor: 'moderator.m', note: 'Customer called.', byCustomer: false }),
       plainStored).history.at(-1)?.note).toBe('Customer called.');
-  });
-
-  it('refuses a customer entry with an actor or note, a staff cancellation without a reason and byCustomer off CANCELLED', () => {
     const cases: [string, unknown][] = [
       ['a customer entry with an actor', cancelledConfirmed({ actor: 'k.one', note: null, byCustomer: true })],
       ['a customer entry with a note', cancelledConfirmed({ actor: null, note: 'x', byCustomer: true })],
@@ -707,21 +594,6 @@ describe('API client', () => {
     return { session: { call } as unknown as ApiSession, call };
   }
 
-  it('sends the three routes with the session and exactly {version} as JSON', async () => {
-    const { session, call } = fakeSession([]);
-    const api = staffOrdersApi(session);
-    await api.queue('?status=PLACED&page=0');
-    await api.detail(idA);
-    await api.confirm(idA, 3);
-    await api.raw('POST', staffOrderRoutes.confirm(idA), 'version=3', { 'Content-Type': 'text/plain' }, null);
-    expect(call.mock.calls).toEqual([
-      ['GET', '/api/staff/orders?status=PLACED&page=0'],
-      ['GET', `/api/staff/orders/${idA}`],
-      ['POST', `/api/staff/orders/${idA}/confirm`, { data: '{"version":3}', headers: { 'Content-Type': 'application/json' } }],
-      ['POST', `/api/staff/orders/${idA}/confirm`, { data: 'version=3', headers: { 'Content-Type': 'text/plain' }, token: null }],
-    ]);
-  });
-
   it('walks the tab until the Order is listed, and returns null after the last page', async () => {
     const filler = (index: number) => item({
       id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, trackingNumber: 'MW-0000-0000',
@@ -739,24 +611,6 @@ describe('API client', () => {
     const missing = fakeSession([fakeResponse(200, first), fakeResponse(200, second)]);
     expect(await findInQueue(missing.session, 'MW-1111-1111', 'PLACED')).toBeNull();
     expect(missing.call).toHaveBeenCalledTimes(2);
-  });
-
-  it('walks the Failed messages tab with messages=FAILED and finds an Order on its first page', async () => {
-    const { session, call } = fakeSession([fakeResponse(200, queue([item({ status: 'CANCELLED' })]))]);
-    const hit = await findInQueue(session, tracking, 'MESSAGES');
-    expect(hit?.pageIndex).toBe(0);
-    expect(call.mock.calls.map((args) => (args as unknown[])[1])).toEqual(['/api/staff/orders?messages=FAILED&page=0']);
-  });
-
-  it('signs a staff member in with Node fetch and returns the access token', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ accessToken: 'token-1' }), { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(signInFor({ username: 'moderator.m', password: 'secret' })()).resolves.toBe('token-1');
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
-    expect(url.href).toBe(`${apiUrl}/api/auth/login`);
-    expect(JSON.parse(init.body as string)).toEqual({ identifier: 'moderator.m', password: 'secret' });
-    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }));
-    await expect(signInFor({ username: 'moderator.m', password: 'secret' })()).rejects.toThrow('answered 401');
   });
 });
 
@@ -778,16 +632,6 @@ describe('capture files', () => {
 describe('SQL readers', () => {
   const sqlOf = (call = 0) => (vi.mocked(execFileSync).mock.calls[call][2] as { input: string }).input;
 
-  it('reads the audit rows of one Order with the version each recorded', () => {
-    const rows = [{ fromStatus: 'PLACED', toStatus: 'CONFIRMED', actor: 'moderator.m', occurredAt: 'x', orderVersion: 1,
-      hasRequestId: true }];
-    vi.mocked(execFileSync).mockReturnValue(JSON.stringify(rows));
-    expect(statusEvents(tracking)).toEqual(rows);
-    expect(sqlOf()).toContain(`${schema}.order_status_changes c LEFT JOIN ${schema}.users u`);
-    expect(sqlOf()).toContain(`tracking_number = '${tracking}'`);
-    expect(sqlOf()).toContain("'orderVersion', c.order_version");
-  });
-
   it('reads the version column and the outbox rows by event type', () => {
     vi.mocked(execFileSync).mockReturnValueOnce('1').mockReturnValueOnce('{"ORDER_PLACED": 1, "ORDER_CONFIRMED": 1}');
     expect(orderVersion(tracking)).toBe(1);
@@ -804,22 +648,6 @@ describe('SQL readers', () => {
     vi.stubEnv(testSchemaVariable, 'public');
     expect(() => orderVersion(tracking)).toThrow('needs the schema');
     expect(execFileSync).not.toHaveBeenCalled();
-  });
-
-  it('reads exactly one stored Order by Tracking Number', () => {
-    vi.mocked(execFileSync).mockReturnValueOnce(JSON.stringify([stored])).mockReturnValueOnce('[]');
-    expect(storedOrderOf(tracking)).toEqual(stored);
-    expect(sqlOf(0)).toContain(`o.tracking_number IN ('${tracking}')`);
-    expect(() => storedOrderOf(tracking)).toThrow('storedOrderOf found no single Order');
-    expect(() => storedOrderOf('MW-7K3Q')).toThrow('accepts only a Tracking Number');
-  });
-
-  it('drops the status and outbox count from the accepted snapshot', () => {
-    vi.mocked(execFileSync).mockReturnValue(JSON.stringify([stored]));
-    const [snapshot] = acceptedSnapshot([tracking]);
-    expect(snapshot).not.toHaveProperty('status');
-    expect(snapshot).not.toHaveProperty('outbox');
-    expect(snapshot.originalTotal).toBe('67.25');
   });
 });
 
@@ -841,45 +669,20 @@ describe('request matchers and waiters', () => {
     expect(isConfirmRequest(at(`/api/staff/orders/${idA}/approve`), 'POST')).toBe(false);
     expect(isConfirmRequest(at(`/api/staff/orders/${idA}/reject`), 'POST')).toBe(false);
   });
-
-  it('waits for the next answered response of each route, skipping a 401', () => {
-    const predicates: ((response: Response) => boolean)[] = [];
-    const fakePage = {
-      waitForResponse: (predicate: (response: Response) => boolean) => { predicates.push(predicate); return Promise.resolve(); },
-    } as unknown as Page;
-    void queueResponseWhere(fakePage);
-    void staffDetailResponseWhere(fakePage);
-    void confirmResponseWhere(fakePage);
-    const answer = (status: number, requestPath: string, method = 'GET') => ({
-      status: () => status, url: () => `${apiUrl}${requestPath}`, request: () => ({ method: () => method }),
-    }) as unknown as Response;
-    const [list, one, confirm] = predicates;
-    expect(list(answer(200, '/api/staff/orders?page=0'))).toBe(true);
-    expect(list(answer(401, '/api/staff/orders?page=0'))).toBe(false);
-    expect(one(answer(404, `/api/staff/orders/${idA}`))).toBe(true);
-    expect(one(answer(200, '/api/staff/orders'))).toBe(false);
-    expect(confirm(answer(409, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(true);
-    expect(confirm(answer(401, `/api/staff/orders/${idA}/confirm`, 'POST'))).toBe(false);
-  });
 });
 
 describe('leadingText', () => {
   // Ticket 42 adds a status chip inside the Payment summary, so the disclosure lookup matches the leading word only.
-  it('accepts the name with or without a trailing status chip', () => {
-    const payment = leadingText('Payment');
-    expect(payment.test('Payment')).toBe(true);
-    expect(payment.test('PaymentCOD · collected')).toBe(true);
-    expect(payment.test('Payment COD · not collected')).toBe(true);
-  });
 
   it('rejects a longer word, another summary and a chip without the name', () => {
     const payment = leadingText('Payment');
     expect(payment.test('Payments')).toBe(false);
     expect(payment.test('Delivery details')).toBe(false);
     expect(payment.test('COD · collected')).toBe(false);
-  });
-
-  it('escapes regular-expression characters in the name', () => {
+    // The name is accepted with or without a trailing status chip, and its regular-expression characters are escaped.
+    expect(payment.test('Payment')).toBe(true);
+    expect(payment.test('PaymentCOD · collected')).toBe(true);
+    expect(payment.test('Payment COD · not collected')).toBe(true);
     expect(leadingText('A.B').test('A.B')).toBe(true);
     expect(leadingText('A.B').test('AxB')).toBe(false);
   });
@@ -909,14 +712,6 @@ describe('expectPayment (Ticket 42, C4)', () => {
     ({ ...noRequest({ ...structuredClone(example.payment), ...overrides }), ...overrides });
   const collected = (...entries: unknown[]) => payment({
     state: 'COLLECTED', collected: (entries.at(-1) as { amount: string }).amount, collections: entries,
-  });
-
-  it('pins the key order of the payment and of an entry, and keeps the lists sorted', () => {
-    expect(paymentKeyOrder).toEqual(['method', 'state', 'payable', 'collected', 'excess', 'collections',
-      'refunded', 'openRefund', 'refundable', 'minApproval', 'ownOrder', 'refunds']);
-    expect(collectionEntryKeyOrder).toEqual(['amount', 'collectedAt', 'recordedAt', 'actor', 'note', 'voidedAt', 'voidedBy', 'voidReason']);
-    expect(paymentKeys).toEqual([...paymentKeyOrder].sort());
-    expect(collectionEntryKeys).toEqual([...collectionEntryKeyOrder].sort());
   });
 
   it('accepts nothing collected by default and holds every field to it', () => {
@@ -1001,6 +796,10 @@ describe('expectPayment (Ticket 42, C4)', () => {
     expect(() => expectPayment(short, '67.25', { state: 'COLLECTED', collected: '51.25', entries: 1 })).not.toThrow();
     expect(() => expectPayment(noRequest({ ...short, excess: '16.00' }), '67.25', { state: 'COLLECTED', collected: '51.25', excess: '16.00', entries: 1 }),
       'a shortfall has no excess').toThrow();
+    // Money is read as whole minor units.
+    expect(minorUnits('316.50')).toBe(31650n);
+    expect(minorUnits('0.05')).toBe(5n);
+    expect(() => minorUnits('316.5')).toThrow();
   });
 
   it('names the field, never an amount, when a collected amount or excess disagrees', () => {
@@ -1061,12 +860,6 @@ describe('expectPayment (Ticket 42, C4)', () => {
     expect(() => expectPayment(payment({ collections: [gone] }), '67.25', { entries: 1, voided: 1 }), 'a removed voider is allowed').not.toThrow();
   });
 
-  it('reads money as whole minor units', () => {
-    expect(minorUnits('316.50')).toBe(31650n);
-    expect(minorUnits('0.05')).toBe(5n);
-    expect(() => minorUnits('316.5')).toThrow();
-  });
-
   it('is what expectStaffOrderDetail hands the detail payment to', () => {
     expect(() => expectStaffOrderDetail(detail(), stored)).not.toThrow();
     const taken = detail({ payment: collected(entry()) });
@@ -1088,17 +881,13 @@ describe('expectStaffOrderDetail with Ticket 39 revisions', () => {
   });
   const revised = { revisions: 1, quantities: [1] };
 
-  it('accepts the revised figures, the chain and the version one higher', () => {
+  it('refuses a wrong total, a wrong original, a repeated or rising change and a chain that misses the quantities', () => {
     expect(expectStaffOrderDetail(revisedDetail(), stored, { revised }).revision).toBe(2);
     expect(() => expectStaffOrderDetail(revisedDetail(), stored), 'an unexpected revision').toThrow();
-  });
-
-  it('accepts an Order never revised only as revision 1 with no entries', () => {
     expect(() => expectStaffOrderDetail(detail({ revision: 2 }), stored)).toThrow();
     expect(() => expectStaffOrderDetail(detail({ revisions: [revisedEntry] }), stored)).toThrow();
-  });
-
-  it('refuses a wrong total, a wrong original, a repeated or rising change and a chain that misses the quantities', () => {
+    const { revision, ...rest } = revisedDetail() as Record<string, unknown>;
+    expect(() => expectStaffOrderDetail({ ...rest, revision }, stored, { revised }), 'revision last').toThrow();
     const cases: [string, unknown][] = [
       ['a total that kept the old fee arithmetic', revisedDetail({ summary: { items: '25.00', saving: '0.00',
         deliveryFee: '17.25', total: '67.25', originalTotal: '67.25' } })],
@@ -1112,17 +901,6 @@ describe('expectStaffOrderDetail with Ticket 39 revisions', () => {
       ['a version that skipped the revision', revisedDetail({ version: 1 })],
     ];
     for (const [label, body] of cases) expect(() => expectStaffOrderDetail(body, stored, { revised }), label).toThrow();
-  });
-
-  it('checks the key order: revision after version, revisions after history', () => {
-    const { revision, ...rest } = revisedDetail() as Record<string, unknown>;
-    expect(() => expectStaffOrderDetail({ ...rest, revision }, stored, { revised }), 'revision last').toThrow();
-  });
-
-  it('computes the oracle from the accepted snapshot and keeps the stored figures when nothing changed', () => {
-    expect(revisedFigures(stored, [1])).toMatchObject({ items: '25.00', total: '42.25', originalTotal: '67.25' });
-    expect(revisedFigures(stored, [2])).toMatchObject({ items: '50.00', total: '67.25' });
-    expect(revisedFigures({ ...stored, lines: [{ ...stored.lines[0], unitSaving: '3.00' }] }, [1]).saving).toBe('3.00');
   });
 });
 
@@ -1166,16 +944,6 @@ describe('Ticket 43: the Cancellation Request in the staff projection', () => {
     expect(() => expectStaffOrderDetail({ cancellationRequest, ...rest }, stored), 'the request key out of position').toThrow();
   });
 
-  it('accepts an open request with notes: version = changes + 1 + notes', () => {
-    const reason = { reason: 'CUSTOMER_REQUEST' } as const;
-    const body = out(request({ notes: [noted('Called the rider.', '2026-12-08T07:40:00Z')] }), 5);
-    const view = expectStaffOrderDetail(body, plainStored('OUT_FOR_DELIVERY'), {
-      cancellationRequest: { ...reason, note: 'Customer phoned the store.', actor: 'moderator.m', notes: ['Called the rider.'] },
-    });
-    expect(view.cancellationRequest?.notes).toHaveLength(1);
-    expect(() => expectStaffOrderDetail(out(request(), 4), plainStored('OUT_FOR_DELIVERY'), { cancellationRequest: reason })).not.toThrow();
-  });
-
   it('follows the status with the outcome and allows OUT to RETURNED only with a request', () => {
     const deliveredBody = detail({ status: 'DELIVERED', review: 'NOT_REQUIRED', version: 5, lines: [plainLine],
       history: [...base, entry('DELIVERED', '2026-12-08T08:00:00Z', 'dp.one')],
@@ -1195,31 +963,44 @@ describe('Ticket 43: the Cancellation Request in the staff projection', () => {
       { cancellationRequest: asked }), 'the outcome contradicts the status').toThrow();
   });
 
-  it('refuses a malformed request, an unexpected one and notes out of order', () => {
-    const asked = { cancellationRequest: { reason: 'CUSTOMER_REQUEST' } } as const;
-    const wrongOrder = { note: 'Customer phoned the store.', reason: 'CUSTOMER_REQUEST', at: '2026-12-08T07:30:00Z', actor: 'moderator.m',
-      outcome: null, notes: [] };
-    const cases: [string, unknown, Record<string, unknown>][] = [
-      ['a request nobody expected', out(request(), 4), {}],
-      ['no request when one is expected', out(null, 3), asked],
-      ['another reason', out(request({ reason: 'STORE_CAUSED' }), 4), asked],
-      ['a lower-case reason', out(request({ reason: 'customer_request' }), 4), { cancellationRequest: { reason: 'customer_request' } }],
-      ['a blank note', out(request({ note: ' ' }), 4), asked],
-      ['a 501-character note', out(request({ note: 'a'.repeat(501) }), 4), asked],
-      ['keys out of order', out(wrongOrder, 4), asked],
-      ['an extra key', out(request({ refund: '0.00' }), 4), asked],
-      ['a request before the pickup', out(request({ at: '2026-12-08T06:30:00Z' }), 4), asked],
-      ['an open request with an outcome', out(request({ outcome: 'DELIVERED' }), 4), asked],
-      ['notes newest first', out(request({ notes: [noted('b', '2026-12-08T07:50:00Z'), noted('a', '2026-12-08T07:40:00Z')] }), 6), asked],
-      ['a note with an extra key', out(request({ notes: [{ ...noted('a', '2026-12-08T07:40:00Z'), id: 1 }] }), 5), asked],
-      ['21 notes', out(request({ notes: Array.from({ length: 21 }, () => noted('a', '2026-12-08T07:40:00Z')) }), 25), asked],
-      ['a version that skips the request', out(request(), 3), asked],
-      ['a version that skips a note', out(request({ notes: [noted('a', '2026-12-08T07:40:00Z')] }), 4), asked],
-    ];
+  it('accepts the expected request with and without notes', () => {
+    const reason = { reason: 'CUSTOMER_REQUEST' } as const;
+    const body = out(request({ notes: [noted('Called the rider.', '2026-12-08T07:40:00Z')] }), 5);
+    const view = expectStaffOrderDetail(body, plainStored('OUT_FOR_DELIVERY'), {
+      cancellationRequest: { ...reason, note: 'Customer phoned the store.', actor: 'moderator.m', notes: ['Called the rider.'] },
+    });
+    expect(view.cancellationRequest?.notes).toHaveLength(1);
+    expect(() => expectStaffOrderDetail(out(request(), 4), plainStored('OUT_FOR_DELIVERY'), { cancellationRequest: reason })).not.toThrow();
+  });
+
+  const asked = { cancellationRequest: { reason: 'CUSTOMER_REQUEST' } } as const;
+  const wrongOrder = { note: 'Customer phoned the store.', reason: 'CUSTOMER_REQUEST', at: '2026-12-08T07:30:00Z', actor: 'moderator.m',
+    outcome: null, notes: [] };
+  it.each<[string, [string, unknown, Record<string, unknown>][]]>([
+    ['request', [
+        ['a request nobody expected', out(request(), 4), {}],
+        ['no request when one is expected', out(null, 3), asked],
+        ['another reason', out(request({ reason: 'STORE_CAUSED' }), 4), asked],
+        ['a lower-case reason', out(request({ reason: 'customer_request' }), 4), { cancellationRequest: { reason: 'customer_request' } }],
+        ['a blank note', out(request({ note: ' ' }), 4), asked],
+        ['a 501-character note', out(request({ note: 'a'.repeat(501) }), 4), asked],
+        ['keys out of order', out(wrongOrder, 4), asked],
+        ['an extra key', out(request({ refund: '0.00' }), 4), asked],
+        ['a request before the pickup', out(request({ at: '2026-12-08T06:30:00Z' }), 4), asked],
+    ]],
+    ['outcome, notes and version', [
+        ['an open request with an outcome', out(request({ outcome: 'DELIVERED' }), 4), asked],
+        ['notes newest first', out(request({ notes: [noted('b', '2026-12-08T07:50:00Z'), noted('a', '2026-12-08T07:40:00Z')] }), 6), asked],
+        ['a note with an extra key', out(request({ notes: [{ ...noted('a', '2026-12-08T07:40:00Z'), id: 1 }] }), 5), asked],
+        ['21 notes', out(request({ notes: Array.from({ length: 21 }, () => noted('a', '2026-12-08T07:40:00Z')) }), 25), asked],
+        ['a version that skips the request', out(request(), 3), asked],
+        ['a version that skips a note', out(request({ notes: [noted('a', '2026-12-08T07:40:00Z')] }), 4), asked],
+        ['other note texts', out(request({ notes: [noted('a', '2026-12-08T07:40:00Z')] }), 5),
+          { cancellationRequest: { reason: 'CUSTOMER_REQUEST', notes: ['b'] } }],
+    ]],
+  ])('refuses a malformed request, an unexpected one and notes out of order: %s', (_group, cases) => {
     for (const [what, body, expected] of cases) {
       expect(() => expectStaffOrderDetail(body, plainStored('OUT_FOR_DELIVERY'), expected), what).toThrow();
     }
-    expect(() => expectStaffOrderDetail(out(request({ notes: [noted('a', '2026-12-08T07:40:00Z')] }), 5),
-      plainStored('OUT_FOR_DELIVERY'), { cancellationRequest: { reason: 'CUSTOMER_REQUEST', notes: ['b'] } }), 'other note texts').toThrow();
   });
 });

@@ -14,7 +14,7 @@ Report dated Orders, collections, Refunds and Net Collections. Worktree `worktre
 | E2E-50-21, 22 | [`reportsA11y.spec.ts`](tests/browser/reportsA11y.spec.ts.md) | `@t50-T7 @a11y @compat` | keyboard, announcements, focus, targets, layouts |
 | E2E-50-30 | [`reportsDemo.spec.ts`](tests/browser/reportsDemo.spec.ts.md) | `@t50-T8` | demonstration; skipped without `MEDI_WISH_DEMO_DIR` |
 | N-50-01 to 03 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | Vitest `integration` | refusals, contract, read-only |
-| U-50-F1 to F5 | [`reports.test.ts`](tests/reports.test.ts.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`reportsSupport.test.ts`](tests/reportsSupport.test.ts.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`catalog.test.ts`](tests/catalog.test.ts.md) | Vitest `unit` | client, view, fixture, helpers, staff link, money format |
+| U-50-F1 to F5 | [`reports.test.ts`](tests/reports.test.ts.md), [`ReportsView.test.tsx`](tests/ReportsView.test.tsx.md), [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`catalog.test.ts`](tests/catalog.test.ts.md) | Vitest `unit` | client, view, fixture, helpers, staff link, money format |
 
 ## Assumed production interface
 

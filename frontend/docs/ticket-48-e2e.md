@@ -17,7 +17,7 @@ Monitor current fulfillment, review and refund work: the staff `/staff/dashboard
 | U-F1 | [`workQueues.test.ts`](tests/workQueues.test.ts.md) | Vitest `unit` | client, projection, contract examples |
 | U-F2 | [`DashboardView.test.tsx`](tests/DashboardView.test.tsx.md) | Vitest `unit` | the view |
 | U-F4, U-F5 | [`staffOrders.test.ts`](tests/staffOrders.test.ts.md), [`StaffOrderList.test.tsx`](tests/StaffOrderList.test.tsx.md), [`StaffHome.test.ts`](tests/StaffHome.test.ts.md), [`staffRoles.spec.ts`](tests/browser/staffRoles.spec.ts.md) | Vitest `unit`, `@cross-08-48` | drill-down parameter, `initialFilter`, Dashboard link |
-| U-48-H1 | [`dashboardSupport.test.ts`](tests/dashboardSupport.test.ts.md) | Vitest `unit` | helper checks (passing) |
+| U-48-H1 | [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md) | Vitest `unit` | helper checks (passing) |
 
 ## Assumed production interface
 

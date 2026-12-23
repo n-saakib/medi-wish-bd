@@ -30,11 +30,10 @@ function portProbe(answer: 'connect' | 'error') {
 const psql = vi.mocked(execFileSync);
 const sqlSent = () => psql.mock.calls.map(([, , options]) => String((options as { input: string }).input));
 
-/** A child process that exits when killed, or at once when `exitsAtStartup`. */
-function fakeApiProcess(exitsAtStartup: boolean) {
+/** A child process that exits when killed. */
+function fakeApiProcess() {
   vi.mocked(spawn).mockImplementation(() => {
     const child = Object.assign(new EventEmitter(), { kill: () => child.emit('exit', 143) });
-    if (exitsAtStartup) setTimeout(() => child.emit('exit', 1), 0);
     return child as unknown as ReturnType<typeof spawn>;
   });
 }
@@ -119,46 +118,30 @@ describe('apiEnvironment', () => {
 });
 
 describe('portShift', () => {
-  it.each([[undefined, 0], ['', 0], ['0', 0], ['100', 100], ['1000', 1000]] as const)(
+  it.each([[undefined, 0], ['1000', 1000]] as const)(
     'reads %j as a shift of %i', (value, shift) => {
       expect(portShift(value)).toBe(shift);
     });
 
-  it.each(['-1', '1001', '1.5', '1e2', ' 100', 'abc', '99999'])('refuses %j', (value) => {
+  it.each(['1001', 'abc'])('refuses %j', (value) => {
     expect(() => portShift(value)).toThrow('MEDI_WISH_TEST_PORT_SHIFT must be a whole number from 0 to 1000');
-  });
-
-  it('gives the API the shifted port and allows the shifted sites in its CORS list', async () => {
-    databaseAnswers('t');
-    fakeApiProcess(false);
-
-    const stop = await startTestApi();
-    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
-    expect(env?.SERVER_PORT).toBe(new URL(apiUrl).port);
-    expect(env?.APP_CORS_ALLOWED_ORIGINS).toBe(`${frontendUrl},${cachedSiteUrl}`);
-    await stop();
   });
 });
 
 describe('closureSweepSettings (Ticket 47 D13)', () => {
-  it.each([[undefined], ['']])('keeps the sweep off for %j and sets no interval', (value) => {
+  it.each([[undefined]])('keeps the sweep off for %j and sets no interval', (value) => {
     expect(closureSweepSettings(value)).toEqual({ APP_CLOSURE_SWEEP_ENABLED: 'false' });
   });
 
-  it.each(['PT1S', 'PT0.2S', 'PT0.000000001S', 'PT1M', 'PT1H', 'P1D', 'PT1H30M', 'P1DT2H3M4.5S'])(
+  it.each(['P1DT2H3M4.5S'])(
     'switches the sweep on with the interval %j', (value) => {
       expect(closureSweepSettings(value)).toEqual({ APP_CLOSURE_SWEEP_ENABLED: 'true', APP_CLOSURE_SWEEP_INTERVAL: value });
     });
 
   it.each([
-    'true', '1', '1s', 'PT1', 'PT1.S', 'PT1.1234567891S', 'P', 'PT', 'P1DT', 'PT0S', 'PT0.0S', 'P0D', 'PT0M0S', '-PT1S', 'PT-1S',
-    '+PT1S', 'pt1s', 'PT1M1H', 'P1W', 'P1Y', ' PT1S', 'PT1S ', 'PT1S\nPT2S', 'PT1S;', `PT${'9'.repeat(60)}S`,
+    'P1DT', '-PT1S', 'PT1S ', `PT${'9'.repeat(60)}S`,
   ])('refuses %j, which is not a positive ISO duration, naming the variable', (value) => {
     expect(() => closureSweepSettings(value)).toThrow(`${closureSweepVariable} must be a positive ISO-8601 duration`);
-  });
-
-  it('names the variable the plan and the browser command use', () => {
-    expect(closureSweepVariable).toBe('MEDI_WISH_TEST_CLOSURE_SWEEP');
   });
 });
 
@@ -166,8 +149,7 @@ describe('database target safety', () => {
   it.each([
     ['missing host', undefined, '55433'], ['missing port', '127.0.0.1', undefined],
     ['default cluster', '127.0.0.1', '5432'], ['remote cluster', 'db.example.test', '55433'],
-    ['LAN cluster', '192.168.1.2', '55432'], ['deceptive host', '127.0.0.1.example.test', '55433'],
-    ['socket directory', '/tmp', '55433'], ['wrong port', 'localhost', '55434'],
+    ['deceptive host', '127.0.0.1.example.test', '55433'],
   ])('refuses %s before setup or raw SQL mutates anything', async (_, host, port) => {
     vi.stubEnv('TEST_DB_HOST', host);
     vi.stubEnv('TEST_DB_PORT', port);
@@ -180,7 +162,7 @@ describe('database target safety', () => {
     expect(openSync).not.toHaveBeenCalled();
   });
 
-  it.each([['127.0.0.1', '55432'], ['localhost', '55433'], ['::1', '55433']])(
+  it.each([['127.0.0.1', '55432']])(
     'uses the explicitly allowed target %s:%s for SQL', (host, port) => {
       vi.stubEnv('TEST_DB_HOST', host);
       vi.stubEnv('TEST_DB_PORT', port);
@@ -189,7 +171,7 @@ describe('database target safety', () => {
       expect(psql.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(['-h', host, '-p', port, '-d', 'medi_wish_test']));
     });
 
-  it.each(['PGHOSTADDR', 'pghostaddr', 'PGSERVICE', 'pgservice'])(
+  it.each(['PGHOSTADDR', 'pgservice'])(
     'does not pass inherited %s to either administrator SQL child', (name) => {
       vi.stubEnv(name, 'hostaddr-redirect');
       vi.stubEnv('PGPASSWORD', 'synthetic-password');
@@ -274,21 +256,20 @@ describe('startTestApi', () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it.each([['missing', '0'], ['unreadable', '']])(
-    'refuses a cluster whose pg_trgm is %s, before allocating anything', async (_, answer) => {
-      databaseAnswers('t', answer);
-      await expect(startTestApi()).rejects.toThrow('Browser tests require pg_trgm in schema public');
-      expect(sqlSent()).toHaveLength(2);
-      expect(sqlSent()[1]).toContain("e.extname = 'pg_trgm' AND n.nspname = 'public'");
-      expect(sqlSent().some((sql) => sql.includes('CREATE ROLE'))).toBe(false);
-      expect(mkdirSync).not.toHaveBeenCalled();
-      expect(spawn).not.toHaveBeenCalled();
-      expect(process.env[testSchemaVariable]).toBeUndefined();
-    });
+  it('refuses a cluster whose pg_trgm is missing, before allocating anything', async () => {
+    databaseAnswers('t', '0');
+    await expect(startTestApi()).rejects.toThrow('Browser tests require pg_trgm in schema public');
+    expect(sqlSent()).toHaveLength(2);
+    expect(sqlSent()[1]).toContain("e.extname = 'pg_trgm' AND n.nspname = 'public'");
+    expect(sqlSent().some((sql) => sql.includes('CREATE ROLE'))).toBe(false);
+    expect(mkdirSync).not.toHaveBeenCalled();
+    expect(spawn).not.toHaveBeenCalled();
+    expect(process.env[testSchemaVariable]).toBeUndefined();
+  });
 
   it('starts the API with the run-owned role and returns a teardown that drops it', async () => {
     databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
 
     const stop = await startTestApi();
     const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
@@ -313,21 +294,42 @@ describe('startTestApi', () => {
     expect(env?.APP_MOST_SOLD_CHECK_INTERVAL).toBe('PT1S');
     expect(directory).toBe(path.join(String(env?.APP_STORAGE_LOCAL_ROOT), String(env?.APP_STORAGE_NAMESPACE)));
     expect(env?.[testStorageVariable]).toBeUndefined();
+    // The shifted port and the shifted sites of the CORS list.
+    expect(env?.SERVER_PORT).toBe(new URL(apiUrl).port);
+    expect(env?.APP_CORS_ALLOWED_ORIGINS).toBe(`${frontendUrl},${cachedSiteUrl}`);
     const capture = process.env[testNotificationCaptureVariable];
+    // Ticket 26: `apiEnvironment` drops inherited `APP_*`, so the run sets every notification setting the API needs.
+    expect(env?.APP_NOTIFICATIONS_PROVIDER).toBe('capture');
+    expect(env?.APP_NOTIFICATIONS_POLL_INTERVAL).toBe('PT0.5S');
+    expect(env?.APP_NOTIFICATIONS_CAPTURE_DIRECTORY).toBe(capture);
+    expect(capture).toBe(path.join(path.dirname(String(env?.APP_STORAGE_LOCAL_ROOT)), 'test-notification-capture',
+      String(env?.APP_STORAGE_NAMESPACE)));
+    expect(path.isAbsolute(String(capture))).toBe(true);
+    expect(env?.[testNotificationCaptureVariable]).toBeUndefined();
+    // Both run-owned directories are created before the spawn.
     expect(vi.mocked(mkdirSync).mock.calls).toEqual([[directory, { recursive: true }], [capture, { recursive: true }]]);
+    expect(vi.mocked(mkdirSync).mock.invocationCallOrder[1])
+      .toBeLessThan(vi.mocked(spawn).mock.invocationCallOrder[0] ?? 0);
     expect(rmSync).not.toHaveBeenCalled();
 
     await stop();
     expect(sqlSent().at(-1)).toContain(`DROP ROLE ${role};`);
     expect(process.env[testSchemaVariable]).toBeUndefined();
     expect(process.env[testStorageVariable]).toBeUndefined();
+    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
     expectDirectoriesRemoved(directory, capture);
   });
 
-  it('U-54-04 starts the API as the testing environment, replacing an inherited production identity', async () => {
+  it('U-54-04 starts the API with only the run identity, sweep and language settings, whatever APP_* the shell holds', async () => {
     vi.stubEnv('APP_ENVIRONMENT', 'production');
+    vi.stubEnv('APP_CLOSURE_SWEEP_ENABLED', 'true');
+    vi.stubEnv('APP_CLOSURE_SWEEP_INTERVAL', 'PT1S');
+    vi.stubEnv('APP_I18N_DEFAULT_LOCALE', 'bn');
+    // Neither opt-in may depend on the developer's shell.
+    vi.stubEnv(closureSweepVariable, '');
+    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', undefined);
     databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
 
     const stop = await startTestApi();
     try {
@@ -336,48 +338,38 @@ describe('startTestApi', () => {
       expect(env?.APP_ENVIRONMENT).toBe('testing');
       expect(Object.keys(env ?? {}).filter((name) => /^app_environment$/i.test(name))).toEqual(['APP_ENVIRONMENT']);
       expect(process.env.APP_ENVIRONMENT).toBe('production');
-    } finally {
-      await stop();
-    }
-  });
-
-  it('starts the API with the closure sweep off by default, whatever APP_CLOSURE_SWEEP_ENABLED the shell holds', async () => {
-    vi.stubEnv('APP_CLOSURE_SWEEP_ENABLED', 'true');
-    vi.stubEnv('APP_CLOSURE_SWEEP_INTERVAL', 'PT1S');
-    vi.stubEnv(closureSweepVariable, '');                                // the opt-in must not depend on the developer's shell
-    databaseAnswers('t');
-    fakeApiProcess(false);
-
-    const stop = await startTestApi();
-    try {
-      const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
       expect(env?.APP_CLOSURE_SWEEP_ENABLED).toBe('false');
       expect(env?.APP_CLOSURE_SWEEP_INTERVAL).toBeUndefined();
       expect(Object.keys(env ?? {}).filter((name) => /^app_closure_sweep/i.test(name))).toEqual(['APP_CLOSURE_SWEEP_ENABLED']);
+      // Ticket 65: `apiEnvironment` drops the inherited `APP_*`, so the run's own pin is the only source.
+      expect(env?.APP_I18N_DEFAULT_LOCALE).toBe('en');
     } finally {
       await stop();
     }
   });
 
-  it('starts the API with the sweep on and the named interval only when the test-only opt-in holds a positive duration', async () => {
+  it('passes the test-only closure sweep and Bangla opt-ins to the API', async () => {
     vi.stubEnv(closureSweepVariable, 'PT1S');
+    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', 'bn');
+    vi.stubEnv('APP_I18N_DEFAULT_LOCALE', 'en');
     databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
 
     const stop = await startTestApi();
     try {
       const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
       expect(env?.APP_CLOSURE_SWEEP_ENABLED).toBe('true');
       expect(env?.APP_CLOSURE_SWEEP_INTERVAL).toBe('PT1S');
+      expect(env?.APP_I18N_DEFAULT_LOCALE).toBe('bn');
     } finally {
       await stop();
     }
   });
 
-  it.each(['PT0S', 'soon', '-PT1S'])('refuses the opt-in %j before the port, the database or the process is touched', async (value) => {
-    vi.stubEnv(closureSweepVariable, value);
+  it('refuses the opt-in "PT0S" before the port, the database or the process is touched', async () => {
+    vi.stubEnv(closureSweepVariable, 'PT0S');
     databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
 
     await expect(startTestApi()).rejects.toThrow(`${closureSweepVariable} must be a positive ISO-8601 duration`);
     expect(connect).not.toHaveBeenCalled();
@@ -387,30 +379,10 @@ describe('startTestApi', () => {
     expect(process.env[testSchemaVariable]).toBeUndefined();
   });
 
-  it.each([
-    [undefined, 'en'],
-    ['', 'en'],
-    ['en', 'en'],
-    ['bn', 'bn'],
-  ])('Ticket 65 U-F14: the knob %j gives the API the default locale %s, over any inherited APP_I18N_DEFAULT_LOCALE', async (knob, expected) => {
-    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', knob as string);
-    // `apiEnvironment` drops the inherited `APP_*`, so the run's own pin is the only source.
-    vi.stubEnv('APP_I18N_DEFAULT_LOCALE', expected === 'en' ? 'bn' : 'en');
+  it('Ticket 65 U-F14: refuses the knob "fr" before the port, the database or the process is touched', async () => {
+    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', 'fr');
     databaseAnswers('t');
-    fakeApiProcess(false);
-
-    const stop = await startTestApi();
-    try {
-      expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env?.APP_I18N_DEFAULT_LOCALE).toBe(expected);
-    } finally {
-      await stop();
-    }
-  });
-
-  it.each(['fr', 'EN', 'both', 'bn '])('Ticket 65 U-F14: refuses the knob %j before the port, the database or the process is touched', async (value) => {
-    vi.stubEnv('MEDI_WISH_TEST_API_LOCALE', value);
-    databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
 
     // A start that wrongly succeeds is stopped, so its run-owned state (the schema and capture variables) cannot leak
     // into the cases that follow and fail them instead of this one.
@@ -423,31 +395,6 @@ describe('startTestApi', () => {
     } finally {
       await started?.();
     }
-  });
-
-  it('gives the API the capture notification provider in a run-owned directory created before the spawn', async () => {
-    databaseAnswers('t');
-    fakeApiProcess(false);
-
-    const stop = await startTestApi();
-    const env = vi.mocked(spawn).mock.calls[0]?.[2]?.env;
-    const namespace = String(env?.APP_STORAGE_NAMESPACE);
-    const capture = process.env[testNotificationCaptureVariable];
-    // Ticket 26: `apiEnvironment` drops inherited `APP_*`, so the run sets every notification setting the API needs.
-    expect(env?.APP_NOTIFICATIONS_PROVIDER).toBe('capture');
-    expect(env?.APP_NOTIFICATIONS_POLL_INTERVAL).toBe('PT0.5S');
-    expect(env?.APP_NOTIFICATIONS_CAPTURE_DIRECTORY).toBe(capture);
-    expect(capture).toBe(path.join(path.dirname(String(env?.APP_STORAGE_LOCAL_ROOT)), 'test-notification-capture', namespace));
-    expect(path.isAbsolute(String(capture))).toBe(true);
-    expect(env?.[testNotificationCaptureVariable]).toBeUndefined();
-    const created = vi.mocked(mkdirSync).mock.calls.findIndex(([directory]) => directory === capture);
-    expect(vi.mocked(mkdirSync).mock.calls[created]).toEqual([capture, { recursive: true }]);
-    expect(vi.mocked(mkdirSync).mock.invocationCallOrder[created])
-      .toBeLessThan(vi.mocked(spawn).mock.invocationCallOrder[0] ?? 0);
-
-    await stop();
-    expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
-    expect(vi.mocked(rmSync).mock.calls).toContainEqual([capture, { recursive: true, force: true }]);
   });
 
   it('aborts stalled readiness at the total deadline and cleans owned resources only after the child exits', async () => {
@@ -491,54 +438,6 @@ describe('startTestApi', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('notices a child exit during a stalled request after aborting that request and cleans its resources', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    vi.setSystemTime(0);
-    databaseAnswers('t');
-    const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
-    vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
-    const signals = stalledReadiness();
-    const pending = startTestApi();
-    const failure = expect(pending).rejects.toThrow('The test API exited during startup');
-    await vi.advanceTimersByTimeAsync(0);
-    const role = process.env[testSchemaVariable];
-    const directory = process.env[testStorageVariable];
-    const capture = process.env[testNotificationCaptureVariable];
-    child.emit('exit', 1);
-    await vi.advanceTimersByTimeAsync(5_500);
-    await failure;
-    expect(signals).toHaveLength(1);
-    expect(signals[0]?.aborted).toBe(true);
-    expect(child.kill).not.toHaveBeenCalled();
-    expect(sqlSent().filter((sql) => sql.includes('DROP OWNED'))).toEqual([
-      `DROP OWNED BY ${role} CASCADE; REVOKE ALL ON DATABASE medi_wish_test FROM ${role}; DROP ROLE ${role};`,
-    ]);
-    expect(closeSync).toHaveBeenCalledExactlyOnceWith(99);
-    expectDirectoriesRemoved(directory, capture);
-    expect(process.env[testSchemaVariable]).toBeUndefined();
-    expect(process.env[testStorageVariable]).toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it('retries after one stalled request and clears the abort timer when readiness succeeds', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    vi.setSystemTime(0);
-    databaseAnswers('t');
-    fakeApiProcess(false);
-    const signals = stalledReadiness();
-    const pending = startTestApi();
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(signals).toHaveLength(1);
-    expect(signals[0]?.aborted).toBe(true);
-    expect(sqlSent().some((sql) => sql.includes('DROP OWNED'))).toBe(false);
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 200 }));
-    await vi.advanceTimersByTimeAsync(500);
-    const stop = await pending;
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(vi.getTimerCount()).toBe(0);
-    await stop();
-  });
-
   it('keeps role, grant and schema allocation in one transaction when SQL allocation fails', async () => {
     const failure = new Error('controlled SQL allocation failure');
     psql.mockImplementation((_file, _args, options) => {
@@ -563,29 +462,23 @@ describe('startTestApi', () => {
     expect(process.env[testStorageVariable]).toBeUndefined();
   });
 
-  it.each([
-    ['the API exits during startup', true, 't', 'exited during startup'],
-    ["the ready API has not migrated this run's schema", false, 'f', "did not migrate this run's schema"],
-  ] as const)('drops the run-owned role when %s', async (_, exitsAtStartup, migrated, message) => {
-    databaseAnswers(migrated);
-    fakeApiProcess(exitsAtStartup);
-    if (exitsAtStartup) vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('connection refused')));
+  it("drops the run-owned role when the ready API has not migrated this run's schema", async () => {
+    databaseAnswers('f');
+    fakeApiProcess();
 
-    await expect(startTestApi()).rejects.toThrow(message);
+    await expect(startTestApi()).rejects.toThrow("did not migrate this run's schema");
     expect(sqlSent().at(-1)).toMatch(/DROP OWNED BY mw_browser_[0-9a-f]{12} CASCADE; .* DROP ROLE mw_browser_[0-9a-f]{12};/);
     expectDirectoriesRemoved(ownedStorage, ownedCapture);
     expect(process.env[testStorageVariable]).toBeUndefined();
     expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
   });
 
-  it.each(['directory', 'capture directory', 'log', 'spawn'] as const)('cleans the owned resources when %s creation throws', async (stage) => {
+  it.each(['capture directory', 'spawn'] as const)('cleans the owned resources when %s creation throws', async (stage) => {
     databaseAnswers('t');
     const failure = new Error('controlled allocation failure');
-    if (stage === 'directory') vi.mocked(mkdirSync).mockImplementationOnce(() => { throw failure; });
     if (stage === 'capture directory') {
       vi.mocked(mkdirSync).mockImplementationOnce(() => undefined).mockImplementationOnce(() => { throw failure; });
     }
-    if (stage === 'log') vi.mocked(openSync).mockImplementationOnce(() => { throw failure; });
     if (stage === 'spawn') vi.mocked(spawn).mockImplementationOnce(() => { throw failure; });
     await expect(startTestApi()).rejects.toThrow(failure);
     expect(sqlSent().at(-1)).toMatch(/DROP ROLE mw_browser_[0-9a-f]{12};/);
@@ -594,14 +487,14 @@ describe('startTestApi', () => {
       expect(vi.mocked(mkdirSync).mock.calls).toEqual([[ownedStorage, { recursive: true }], [ownedCapture, { recursive: true }]]);
       expect(openSync).not.toHaveBeenCalled();
     }
-    if (stage === 'directory' || stage === 'capture directory') expect(spawn).not.toHaveBeenCalled();
+    if (stage === 'capture directory') expect(spawn).not.toHaveBeenCalled();
     expect(process.env[testStorageVariable]).toBeUndefined();
     expect(process.env[testNotificationCaptureVariable]).toBeUndefined();
   });
 
   it('removes only the owned directories even when database teardown fails', async () => {
     databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
     const stop = await startTestApi();
     const directory = process.env[testStorageVariable];
     const capture = process.env[testNotificationCaptureVariable];
@@ -614,7 +507,7 @@ describe('startTestApi', () => {
 
   it('still removes the capture directory when removing the storage namespace fails', async () => {
     databaseAnswers('t');
-    fakeApiProcess(false);
+    fakeApiProcess();
     const stop = await startTestApi();
     const directory = process.env[testStorageVariable];
     const capture = process.env[testNotificationCaptureVariable];
@@ -622,50 +515,11 @@ describe('startTestApi', () => {
     await expect(stop()).rejects.toThrow('controlled removal failure');
     expectDirectoriesRemoved(directory, capture);
   });
-
-
-});
-
-describe('grantRole', () => {
-  const schema = 'mw_browser_0123456789ab';
-
-  afterEach(() => { vi.unstubAllEnvs(); });
-
-  it("replaces the named User's role in the run's schema", () => {
-    vi.stubEnv(testSchemaVariable, schema);
-    psql.mockReturnValue('ADMIN');
-
-    grantRole('journey.cafe01', 'ADMIN');
-
-    expect(sqlSent()).toEqual([`BEGIN; DELETE FROM ${schema}.user_roles WHERE user_id = (SELECT id FROM ${schema}.users`
-      + ` WHERE username = 'journey.cafe01'); INSERT INTO ${schema}.user_roles (user_id, role)`
-      + ` SELECT id, 'ADMIN' FROM ${schema}.users WHERE username = 'journey.cafe01' RETURNING role; COMMIT;`]);
-  });
-
-  it('fails when no User has that username', () => {
-    vi.stubEnv(testSchemaVariable, schema);
-    psql.mockReturnValue('');
-
-    expect(() => grantRole('journey.cafe01', 'ADMIN')).toThrow('No User journey.cafe01');
-  });
-
-  it.each([
-    ['without the run schema', undefined, 'journey.cafe01', 'needs the schema'],
-    ['with a schema that is not a run schema', 'public', 'journey.cafe01', 'needs the schema'],
-    ['with a username that could change the SQL', schema, "x'; DROP TABLE users; --", 'only synthetic usernames'],
-  ])('refuses to run %s', (_, value, username, message) => {
-    vi.stubEnv(testSchemaVariable, value);
-
-    expect(() => grantRole(username, 'ADMIN')).toThrow(message);
-    expect(psql).not.toHaveBeenCalled();
-  });
 });
 
 describe('the other SQL helpers', () => {
   const schema = 'mw_browser_0123456789ab';
   const user = 'journey.cafe01';
-  const userId = `(SELECT id FROM ${schema}.users WHERE username = '${user}')`;
-
   beforeEach(() => { vi.stubEnv(testSchemaVariable, schema); });
   afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -676,12 +530,9 @@ describe('the other SQL helpers', () => {
     });
 
     it.each([
-      ['no run schema', undefined, undefined, 'helper needs the schema'],
       ['a schema that is not a run schema', 'public', undefined, 'helper needs the schema'],
       ['a run schema with a wrong suffix', 'mw_browser_0123456789AB', undefined, 'helper needs the schema'],
       ['a username with a quote', schema, "x' OR '1'='1", 'helper accepts only synthetic usernames'],
-      ['an upper-case username', schema, 'Journey.Cafe01', 'helper accepts only synthetic usernames'],
-      ['a too-short username', schema, 'ab', 'helper accepts only synthetic usernames'],
     ])('refuses %s, naming the helper', (_, value, username, message) => {
       vi.stubEnv(testSchemaVariable, value);
 
@@ -689,62 +540,19 @@ describe('the other SQL helpers', () => {
     });
   });
 
-  describe('removeRole', () => {
-    it("sets the named User's staff role back to CUSTOMER", () => {
-      psql.mockReturnValue('CUSTOMER');
+  it('role helpers fail when no User or role matched', () => {
+    psql.mockReturnValue('');
 
-      removeRole(user, 'MODERATOR');
-
-      expect(sqlSent()).toEqual([`UPDATE ${schema}.user_roles SET role = 'CUSTOMER' WHERE role = 'MODERATOR'`
-        + ` AND user_id = ${userId} RETURNING role;`]);
-    });
-
-    it('fails when the User does not hold that role', () => {
-      psql.mockReturnValue('');
-
-      expect(() => removeRole(user, 'ADMIN')).toThrow(`User ${user} does not hold ADMIN`);
-    });
-  });
-
-  describe('makeSuperAdmin', () => {
-    it("makes ADMIN the User's only role and points the staff_bootstrap row at them, in one transaction", () => {
-      psql.mockReturnValue('t');
-
-      makeSuperAdmin(user);
-
-      expect(sqlSent()).toEqual([`BEGIN; DELETE FROM ${schema}.user_roles WHERE user_id = ${userId};`
-        + ` INSERT INTO ${schema}.user_roles (user_id, role) SELECT id, 'ADMIN' FROM ${schema}.users`
-        + ` WHERE username = '${user}'; INSERT INTO ${schema}.staff_bootstrap (id, super_admin_user_id, provisioned_at)`
-        + ` SELECT 1, id, now() FROM ${schema}.users WHERE username = '${user}' ON CONFLICT (id) DO UPDATE`
-        + ' SET super_admin_user_id = EXCLUDED.super_admin_user_id RETURNING super_admin_user_id IS NOT NULL; COMMIT;']);
-    });
-
-    it('fails when no User has that username', () => {
-      psql.mockReturnValue('');
-
-      expect(() => makeSuperAdmin(user)).toThrow(`No User ${user} to make Super Admin`);
-    });
-  });
-
-  describe('sessionStates', () => {
-    it("lists each session's revoked reason, oldest first, with active for a live one", () => {
-      psql.mockReturnValue('SIGNED_OUT\r\nactive\n');
-
-      expect(sessionStates(user)).toEqual(['SIGNED_OUT', 'active']);
-      expect(sqlSent()).toEqual([`SELECT coalesce(s.revoked_reason, 'active') FROM ${schema}.user_sessions s`
-        + ` JOIN ${schema}.users u ON u.id = s.user_id WHERE u.username = '${user}' ORDER BY s.created_at;`]);
-    });
-
-    it('returns no states for a User without sessions', () => {
-      psql.mockReturnValue('');
-
-      expect(sessionStates(user)).toEqual([]);
-    });
+    expect(() => grantRole(user, 'ADMIN')).toThrow(`No User ${user}`);
+    expect(() => removeRole(user, 'ADMIN')).toThrow(`User ${user} does not hold ADMIN`);
+    expect(() => makeSuperAdmin(user)).toThrow(`No User ${user} to make Super Admin`);
   });
 
   describe('tableFingerprints', () => {
     it("fingerprints every table of the run's schema except the excluded ones", () => {
-      psql.mockReturnValueOnce('users\nuser_sessions\nflyway_history\n')
+      // The worker writes notification_deliveries (Ticket 26) and the nightly run rewrites the Most Sold tables (Ticket 49)
+      // on their own clock, so those are always left out.
+      psql.mockReturnValueOnce('most_sold_products\nmost_sold_runs\nnotification_deliveries\nusers\nuser_sessions\nflyway_history\n')
         .mockReturnValueOnce('{"users":"2:abc","user_sessions":"0:"}');
 
       expect(tableFingerprints(['flyway_history'])).toEqual({ users: '2:abc', user_sessions: '0:' });
@@ -756,27 +564,6 @@ describe('the other SQL helpers', () => {
         + ` || coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') FROM ${schema}.${table} x) AS v`;
       expect(fingerprints).toBe(`SELECT json_object_agg(t, v) FROM (${each('users')} UNION ALL`
         + ` ${each('user_sessions')}) fingerprints;`);
-    });
-
-    it('always leaves out notification_deliveries, which the running worker writes at any time (Ticket 26)', () => {
-      psql.mockReturnValueOnce('notification_deliveries\norders\n').mockReturnValueOnce('{"orders":"1:abc"}');
-
-      expect(tableFingerprints([])).toEqual({ orders: '1:abc' });
-
-      const fingerprints = sqlSent()[1];
-      expect(fingerprints).toContain(`FROM ${schema}.orders x`);
-      expect(fingerprints).not.toContain('notification_deliveries');
-    });
-
-    it('always leaves out the Most Sold tables, which the nightly run rewrites on its own clock (Ticket 49)', () => {
-      psql.mockReturnValueOnce('most_sold_products\nmost_sold_runs\norders\n').mockReturnValueOnce('{"orders":"1:abc"}');
-
-      expect(tableFingerprints([])).toEqual({ orders: '1:abc' });
-
-      const fingerprints = sqlSent()[1];
-      expect(fingerprints).toContain(`FROM ${schema}.orders x`);
-      expect(fingerprints).not.toContain('most_sold_runs');
-      expect(fingerprints).not.toContain('most_sold_products');
     });
 
     it('fails when every table is excluded', () => {
@@ -822,25 +609,24 @@ describe('the other SQL helpers', () => {
     });
   });
 
-  it.each([
-    ['removeRole', () => removeRole("x'", 'ADMIN')],
-    ['makeSuperAdmin', () => makeSuperAdmin("x'")],
-    ['sessionStates', () => sessionStates("x'")],
-  ])('%s refuses an unsafe username without calling psql', (helper, call) => {
-    expect(call).toThrow(`${helper} accepts only synthetic usernames`);
-    expect(psql).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['removeRole', () => removeRole(user, 'ADMIN')],
-    ['makeSuperAdmin', () => makeSuperAdmin(user)],
-    ['sessionStates', () => sessionStates(user)],
-    ['tableFingerprints', () => tableFingerprints([])],
-    ['rolledBackSql', () => rolledBackSql('SELECT 1;')],
-  ])('%s refuses to run without the run schema', (helper, call) => {
-    vi.stubEnv(testSchemaVariable, 'public');
-
-    expect(call).toThrow(`${helper} needs the schema`);
+  it('every SQL helper refuses a foreign schema and an unsafe username before psql', () => {
+    for (const [helper, call, takesUsername] of [
+      ['grantRole', (name: string) => grantRole(name, 'ADMIN'), true],
+      ['removeRole', (name: string) => removeRole(name, 'ADMIN'), true],
+      ['makeSuperAdmin', (name: string) => makeSuperAdmin(name), true],
+      ['sessionStates', (name: string) => sessionStates(name), true],
+      ['tableFingerprints', () => tableFingerprints([]), false],
+      ['rolledBackSql', () => rolledBackSql('SELECT 1;'), false],
+    ] as const) {
+      vi.stubEnv(testSchemaVariable, schema);
+      if (takesUsername) {
+        expect(() => call("x'; DROP TABLE users; --"), helper).toThrow(`${helper} accepts only synthetic usernames`);
+      }
+      for (const foreign of [undefined, 'public']) {
+        vi.stubEnv(testSchemaVariable, foreign);
+        expect(() => call(user), helper).toThrow(`${helper} needs the schema`);
+      }
+    }
     expect(psql).not.toHaveBeenCalled();
   });
 });

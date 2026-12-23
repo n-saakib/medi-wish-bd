@@ -581,7 +581,6 @@ Frontend tests for durable Order notifications, written test-first on 2026-12-07
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/notificationStatus.ts` | [tests/browser/notificationStatus.ts](tests/browser/notificationStatus.ts.md) — status route client and projection check, delivery poll, capture-file reader, per-Order row counts; leaf-only, not a spec |
-| `tests/notificationStatus.test.ts` | [tests/notificationStatus.test.ts](tests/notificationStatus.test.ts.md) — unit checks of the projection, poll, capture format and SQL guards |
 | `tests/orderNotifications.integration.test.ts` | [tests/orderNotifications.integration.test.ts](tests/orderNotifications.integration.test.ts.md) — N-26-01 account SMS and email `SENT` (skipped without the harness's `MEDI_WISH_TEST_SCHEMA`); always-run Customer `403` |
 | `tests/browser/orderNotificationsApi.spec.ts` | [tests/browser/orderNotificationsApi.spec.ts](tests/browser/orderNotificationsApi.spec.ts.md) — E2E-26-01 guest SMS through the capture provider, no password anywhere (Chrome only) |
 | `docs/ticket-26-e2e.md` | [ticket-26-e2e.md](ticket-26-e2e.md) — contract, coverage map, commands and open points |
@@ -938,7 +937,6 @@ E2E test plan for Admin and Moderator approval or reasoned rejection of Orders t
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-37-e2e.md` | [ticket-37-e2e.md](ticket-37-e2e.md) — cases, isolation, cross-story map, commands and verification record |
-| `tests/manualReviewSupport.test.ts` | [tests/manualReviewSupport.test.ts](tests/manualReviewSupport.test.ts.md) — unit checks of the review contract, reason rules, checks, API client, SQL readers and matchers |
 | `tests/browser/manualReviewSupport.ts` | [tests/browser/manualReviewSupport.ts](tests/browser/manualReviewSupport.ts.md) — review contract, checks, API client, fixtures, SQL readers, matchers and page object, not a spec |
 | `tests/browser/manualReviewApi.spec.ts` | [tests/browser/manualReviewApi.spec.ts](tests/browser/manualReviewApi.spec.ts.md) — API-37-01–03, Chrome only |
 | `tests/browser/manualReviewPages.spec.ts` | [tests/browser/manualReviewPages.spec.ts](tests/browser/manualReviewPages.spec.ts.md) — E2E-37-01–04 |
@@ -988,7 +986,6 @@ E2E test plan for staff recording the actual cash collected on a Delivered COD O
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-42-e2e.md` | [ticket-42-e2e.md](ticket-42-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
-| `tests/codCollectionSupport.test.ts` | [tests/codCollectionSupport.test.ts](tests/codCollectionSupport.test.ts.md) — unit checks of the collection contract, request-body checkers, money and clock helpers, API client, SQL readers and matchers |
 | `tests/browser/codCollectionSupport.ts` | [tests/browser/codCollectionSupport.ts](tests/browser/codCollectionSupport.ts.md) — collection contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
 | `tests/browser/codCollectionApi.spec.ts` | [tests/browser/codCollectionApi.spec.ts](tests/browser/codCollectionApi.spec.ts.md) — API-42-01-03, Chrome only |
 | `tests/browser/codCollectionPages.spec.ts` | [tests/browser/codCollectionPages.spec.ts](tests/browser/codCollectionPages.spec.ts.md) — E2E-42-01-06 |
@@ -1013,6 +1010,10 @@ E2E test plan for a Customer or guest asking for a refund on a collected Order a
 | `tests/catalogHelpers.test.ts` | [tests/catalogHelpers.test.ts](tests/catalogHelpers.test.ts.md) — Ticket 69: unit checks of the catalog cache, export, import fixture, discount, home offers, image fixture, search and storefront browser helpers |
 | `tests/guestHelpers.test.ts` | [tests/guestHelpers.test.ts](tests/guestHelpers.test.ts.md) — Ticket 69: unit checks of the guest Orders, guest password, password email and guest tracking browser helpers |
 | `tests/orderHelpers.test.ts` | [tests/orderHelpers.test.ts](tests/orderHelpers.test.ts.md) — Ticket 69: unit checks of the cancellation, cancellation request, Order history and revision browser helpers |
+| `tests/deliveryHelpers.test.ts` | [tests/deliveryHelpers.test.ts](tests/deliveryHelpers.test.ts.md) — Ticket 69: unit checks of the dispatch, delivery outcome, COD collection and manual review browser helpers |
+| `tests/notificationHelpers.test.ts` | [tests/notificationHelpers.test.ts](tests/notificationHelpers.test.ts.md) — Ticket 69: unit checks of the notification failure and notification status browser helpers |
+| `tests/reportHelpers.test.ts` | [tests/reportHelpers.test.ts](tests/reportHelpers.test.ts.md) — Ticket 69: unit checks of the dashboard and report browser helpers |
+| `tests/browserGuards.test.ts` | [tests/browserGuards.test.ts](tests/browserGuards.test.ts.md) — Ticket 69: unit checks of the locale, route-table and diagnostics guards of the browser specs |
 | `tests/browser/refundSupport.ts` | [tests/browser/refundSupport.ts](tests/browser/refundSupport.ts.md) — refund contract, checks, API clients, fixtures, SQL readers, matchers and page objects, not a spec |
 | `tests/browser/refundsApi.spec.ts` | [tests/browser/refundsApi.spec.ts](tests/browser/refundsApi.spec.ts.md) — API-35-01-03 contract, guest and refusal matrix |
 | `tests/browser/refundsPages.spec.ts` | [tests/browser/refundsPages.spec.ts](tests/browser/refundsPages.spec.ts.md) — E2E-35-01-05, 16 |
@@ -1045,7 +1046,6 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-41-e2e.md` | [ticket-41-e2e.md](ticket-41-e2e.md) — cases, isolation rules, commands, deviations and verification record (pending) |
-| `tests/deliveryOutcomeSupport.test.ts` | [tests/deliveryOutcomeSupport.test.ts](tests/deliveryOutcomeSupport.test.ts.md) — unit checks of the outcome contract, tracker states, checks, API client, SQL readers and matchers |
 | `tests/browser/deliveryOutcomeSupport.ts` | [tests/browser/deliveryOutcomeSupport.ts](tests/browser/deliveryOutcomeSupport.ts.md) — outcome contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
 | `tests/browser/deliveryOutcomeApi.spec.ts` | [tests/browser/deliveryOutcomeApi.spec.ts](tests/browser/deliveryOutcomeApi.spec.ts.md) — API-41-01–03, Chrome only |
 | `tests/browser/deliveryOutcomePages.spec.ts` | [tests/browser/deliveryOutcomePages.spec.ts](tests/browser/deliveryOutcomePages.spec.ts.md) — E2E-41-01–06 |
@@ -1055,7 +1055,6 @@ E2E test plan for the assignee recording Delivered or a failed attempt with a no
 | `tests/browser/deliveryOutcomeDemo.spec.ts` | [tests/browser/deliveryOutcomeDemo.spec.ts](tests/browser/deliveryOutcomeDemo.spec.ts.md) — E2E-41-30 opt-in demonstration |
 | `tests/deliveryOutcomes.integration.test.ts` | [Delivery outcomes against the real API](tests/deliveryOutcomes.integration.test.ts.md) — N-41-01 anonymous `401`, Customer `403`, assignee-only Delivered `404`/`200`/replay `409` |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — Ticket 41: outcome statuses, `previousAttempt`, To deliver copy, `settle`, extra command kinds |
-| `tests/dispatchSupport.test.ts` | [tests/dispatchSupport.test.ts](tests/dispatchSupport.test.ts.md) — Ticket 41 unit rows |
 | `tests/browser/staffOrdersSupport.ts` | [tests/browser/staffOrdersSupport.ts](tests/browser/staffOrdersSupport.ts.md) — Ticket 41: Failed delivery, Delivered and Returned statuses, History notes |
 | `tests/staffOrdersSupport.test.ts` | [tests/staffOrdersSupport.test.ts](tests/staffOrdersSupport.test.ts.md) — Ticket 41 unit rows |
 | `tests/browser/orderHistorySupport.ts` | [tests/browser/orderHistorySupport.ts](tests/browser/orderHistorySupport.ts.md) — Ticket 41: Delivered, Delivery attempt failed and Returned |
@@ -1085,7 +1084,6 @@ E2E test plan for staff marking a Confirmed Order ready for an eligible Delivery
 | Project file | Documentation |
 | --- | --- |
 | `docs/ticket-40-e2e.md` | [ticket-40-e2e.md](ticket-40-e2e.md) — cases, isolation rules, commands, deviations and verification record |
-| `tests/dispatchSupport.test.ts` | [tests/dispatchSupport.test.ts](tests/dispatchSupport.test.ts.md) — unit checks of the dispatch contract, checks, API client, SQL readers and matchers |
 | `tests/browser/dispatchSupport.ts` | [tests/browser/dispatchSupport.ts](tests/browser/dispatchSupport.ts.md) — dispatch contract, checks, API client, fixtures, SQL readers, matchers and page objects, not a spec |
 | `tests/browser/dispatchApi.spec.ts` | [tests/browser/dispatchApi.spec.ts](tests/browser/dispatchApi.spec.ts.md) — API-40-01–03, Chrome only |
 | `tests/browser/dispatchPages.spec.ts` | [tests/browser/dispatchPages.spec.ts](tests/browser/dispatchPages.spec.ts.md) — E2E-40-01–04 |
@@ -1136,9 +1134,7 @@ Test-first browser, API and Node tests for staff seeing failed customer notifica
 | Project file | Documentation |
 | --- | --- |
 | `tests/browser/notificationFailureSeeds.ts` | [tests/browser/notificationFailureSeeds.ts](tests/browser/notificationFailureSeeds.ts.md) — Seed helpers standing in for provider failures, per occurrence and in bulk |
-| `tests/notificationFailureSeeds.test.ts` | [tests/notificationFailureSeeds.test.ts](tests/notificationFailureSeeds.test.ts.md) — Seed units |
 | `tests/browser/notificationFailuresSupport.ts` | [tests/browser/notificationFailuresSupport.ts](tests/browser/notificationFailuresSupport.ts.md) — Ticket 52 contract, API client, matchers, page object and fixtures, not a spec |
-| `tests/notificationFailuresSupport.test.ts` | [tests/notificationFailuresSupport.test.ts](tests/notificationFailuresSupport.test.ts.md) — Contract helper units |
 | `tests/browser/notificationFailuresApi.spec.ts` | [tests/browser/notificationFailuresApi.spec.ts](tests/browser/notificationFailuresApi.spec.ts.md) — API-52-01–05, Chrome only |
 | `tests/browser/notificationFailuresPages.spec.ts` | [tests/browser/notificationFailuresPages.spec.ts](tests/browser/notificationFailuresPages.spec.ts.md) — E2E-52-01–09 |
 | `tests/browser/notificationFailuresRegression.spec.ts` | [tests/browser/notificationFailuresRegression.spec.ts](tests/browser/notificationFailuresRegression.spec.ts.md) — E2E-52-11–14 |
@@ -1267,7 +1263,7 @@ E2E test plan for support-agreed Product removals and quantity reductions (`POST
 | `tests/revision.integration.test.ts` | [tests/revision.integration.test.ts](tests/revision.integration.test.ts.md) - N-39-01 anonymous `401`, Customer `403`, Moderator `200` |
 | `tests/browser/staffOrdersSupport.ts`, `orderHistorySupport.ts`, `dispatchSupport.ts`, `guestTrackingSupport.ts`, `cancellationSupport.ts` | [staffOrdersSupport](tests/browser/staffOrdersSupport.ts.md), [orderHistorySupport](tests/browser/orderHistorySupport.ts.md), [dispatchSupport](tests/browser/dispatchSupport.ts.md), [guestTrackingSupport](tests/browser/guestTrackingSupport.ts.md), [cancellationSupport](tests/browser/cancellationSupport.ts.md) - revision keys and `quantities` options |
 | `tests/fakeApi.ts`, `tests/fixtures/codCollectionContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [fakeApi](tests/fakeApi.ts.md), [codCollectionContract](tests/fixtures/codCollectionContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) - revision fields |
-| `tests/staffOrdersSupport.test.ts`, `orderHelpers.test.ts`, `dispatchSupport.test.ts`, `guestHelpers.test.ts` | [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md), [orderHelpers](tests/orderHelpers.test.ts.md), [dispatchSupport](tests/dispatchSupport.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md) - Ticket 39 cases |
+| `tests/staffOrdersSupport.test.ts`, `orderHelpers.test.ts`, `deliveryHelpers.test.ts`, `guestHelpers.test.ts` | [staffOrdersSupport](tests/staffOrdersSupport.test.ts.md), [orderHelpers](tests/orderHelpers.test.ts.md), [deliveryHelpers](tests/deliveryHelpers.test.ts.md), [guestHelpers](tests/guestHelpers.test.ts.md) - Ticket 39 cases |
 
 ## Ticket 38 cancellation implementation
 
@@ -1286,7 +1282,7 @@ Customer, guest and staff cancellation and the Admin cutoff card (frontend side 
 | `tests/CancelOrder.test.tsx` | [CancelOrder](tests/CancelOrder.test.tsx.md) — customer and guest cancel units |
 | `tests/orders.test.ts`, `tests/guestTracking.test.ts`, `tests/staffOrders.test.ts`, `tests/storeSettings.test.ts`, `tests/checkout.test.ts` | [orders](tests/orders.test.ts.md), [guestTracking](tests/guestTracking.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [storeSettings](tests/storeSettings.test.ts.md), [checkout](tests/checkout.test.ts.md) — client units |
 | `tests/StoreSettings.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/StaffOrderList.test.tsx`, `tests/OrderDetail.test.tsx`, `tests/GuestTracking.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/ManualReviewSection.test.tsx` | [StoreSettings](tests/StoreSettings.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [StaffOrderList](tests/StaffOrderList.test.tsx.md), [OrderDetail](tests/OrderDetail.test.tsx.md), [GuestTracking](tests/GuestTracking.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) — component units |
-| `tests/customerMessages.test.ts`, `tests/notificationFailuresSupport.test.ts`, `tests/browser/notificationFailuresSupport.ts`, `tests/fakeApi.ts`, `tests/fixtures/customerMessagesContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationFailuresSupport.test.ts.md), [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [fakeApi](tests/fakeApi.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) — `ORDER_CANCELLED` and `byCustomer` fixtures |
+| `tests/customerMessages.test.ts`, `tests/notificationHelpers.test.ts`, `tests/browser/notificationFailuresSupport.ts`, `tests/fakeApi.ts`, `tests/fixtures/customerMessagesContract.json`, `tests/fixtures/deliveryOutcomeContract.json` | [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationHelpers.test.ts.md), [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [fakeApi](tests/fakeApi.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md), [deliveryOutcomeContract](tests/fixtures/deliveryOutcomeContract.json.md) — `ORDER_CANCELLED` and `byCustomer` fixtures |
 
 ## Ticket 39 revision implementation
 
@@ -1300,7 +1296,7 @@ Staff **Reduce or remove**, Current and Original contents, revision History, and
 | `src/lib/orders.ts`, `src/lib/staffOrders.ts`, `src/lib/customerMessages.ts` | [orders](src/lib/orders.ts.md), [staffOrders](src/lib/staffOrders.ts.md), [customerMessages](src/lib/customerMessages.ts.md) - revised projections, `reviseStaffOrder`, `ORDER_REVISED` and the 437-item bound |
 | `messages/en.json`, `src/app/globals.css` | [en.json](messages/en.json.md), [globals.css](src/app/globals.css.md) - `staffOrders.revise`, `contents`, `orders.lines`, `.tabs`, `.is-removed` |
 | `tests/ReviseOrderAction.test.tsx` | [ReviseOrderAction](tests/ReviseOrderAction.test.tsx.md) - U-F2 |
-| `tests/orders.test.ts`, `tests/staffOrders.test.ts`, `tests/checkout.test.ts`, `tests/customerMessages.test.ts`, `tests/notificationFailuresSupport.test.ts` | [orders](tests/orders.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [checkout](tests/checkout.test.ts.md), [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationFailuresSupport.test.ts.md) - U-F1, U-F2, U-F5 |
+| `tests/orders.test.ts`, `tests/staffOrders.test.ts`, `tests/checkout.test.ts`, `tests/customerMessages.test.ts`, `tests/notificationHelpers.test.ts` | [orders](tests/orders.test.ts.md), [staffOrders](tests/staffOrders.test.ts.md), [checkout](tests/checkout.test.ts.md), [customerMessages](tests/customerMessages.test.ts.md), [notificationFailuresSupport.test](tests/notificationHelpers.test.ts.md) - U-F1, U-F2, U-F5 |
 | `tests/OrderDetail.test.tsx`, `tests/StaffOrderDetail.test.tsx`, `tests/DispatchSection.test.tsx`, `tests/ManualReviewSection.test.tsx` | [OrderDetail](tests/OrderDetail.test.tsx.md), [StaffOrderDetail](tests/StaffOrderDetail.test.tsx.md), [DispatchSection](tests/DispatchSection.test.tsx.md), [ManualReviewSection](tests/ManualReviewSection.test.tsx.md) - component units |
 | `tests/browser/notificationFailuresSupport.ts`, `tests/fixtures/customerMessagesContract.json` | [notificationFailuresSupport](tests/browser/notificationFailuresSupport.ts.md), [customerMessagesContract](tests/fixtures/customerMessagesContract.json.md) - nine events, 437 items |
 
@@ -1340,7 +1336,6 @@ Merged into `dev` as `e856719c` after the date-input layout fix `0b5dc15d`; post
 | `tests/reports.test.ts` | [tests/reports.test.ts](tests/reports.test.ts.md) — client, date checks, refresh delay and signed money units, and the CSV download client |
 | `tests/ReportsView.test.tsx` | [tests/ReportsView.test.tsx](tests/ReportsView.test.tsx.md) — Reports view units, including Download CSV |
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — contract examples |
-| `tests/reportsSupport.test.ts` | [tests/reportsSupport.test.ts](tests/reportsSupport.test.ts.md) — helper unit checks |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-50-01 to 03 against the real API |
 | `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — browser helpers, not a spec |
 | `tests/browser/reportsPages.spec.ts` | [tests/browser/reportsPages.spec.ts](tests/browser/reportsPages.spec.ts.md) — E2E-50-01 to 06 |
@@ -1368,7 +1363,6 @@ Test-first cases for **Download CSV** on `/staff/reports` and `GET /api/staff/re
 | --- | --- |
 | `docs/ticket-51-e2e.md` | [ticket-51-e2e.md](ticket-51-e2e.md) — cases, assumed interface, isolation rules, commands and status |
 | `tests/fixtures/reportsContract.json` | [tests/fixtures/reportsContract.json](tests/fixtures/reportsContract.json.md) — the `export` and `errors.internal` examples |
-| `tests/reportsSupport.test.ts` | [tests/reportsSupport.test.ts](tests/reportsSupport.test.ts.md) — U-51-F5 export helper checks |
 | `tests/reports.integration.test.ts` | [tests/reports.integration.test.ts](tests/reports.integration.test.ts.md) — N-51-01 and N-51-02 against the real API |
 | `tests/browser/reportsSupport.ts` | [tests/browser/reportsSupport.ts](tests/browser/reportsSupport.ts.md) — export helpers |
 | `tests/browser/reportsCsv.spec.ts` | [tests/browser/reportsCsv.spec.ts](tests/browser/reportsCsv.spec.ts.md) — E2E-51-01, 03, 05, 10, 11, 12, 14 |
@@ -1387,10 +1381,8 @@ Test-first cases for the staff `/staff/dashboard` page and `GET /api/staff/work-
 | `tests/workQueues.test.ts` | [tests/workQueues.test.ts](tests/workQueues.test.ts.md) — U-F1 client |
 | `tests/fixtures/workQueuesContract.json` | [tests/fixtures/workQueuesContract.json](tests/fixtures/workQueuesContract.json.md) — contract examples |
 | `tests/DashboardView.test.tsx` | [tests/DashboardView.test.tsx](tests/DashboardView.test.tsx.md) — U-F2 view |
-| `tests/dashboardSupport.test.ts` | [tests/dashboardSupport.test.ts](tests/dashboardSupport.test.ts.md) — helper unit checks |
 | `tests/workQueues.integration.test.ts` | [tests/workQueues.integration.test.ts](tests/workQueues.integration.test.ts.md) — N-48-01 to 03 against the real API |
 | `tests/browser/diagnostics.ts` | [tests/browser/diagnostics.ts](tests/browser/diagnostics.ts.md) — safe one-line CI diagnostics for specs and helpers, not a spec |
-| `tests/diagnostics.test.ts` | [tests/diagnostics.test.ts](tests/diagnostics.test.ts.md) — unit checks of the CI diagnostics helper |
 | `tests/browser/dhakaMidnight.ts` | [tests/browser/dhakaMidnight.ts](tests/browser/dhakaMidnight.ts.md) — the 17:55–18:05 UTC Dhaka-midnight window and the wait that clears it, not a spec |
 | `tests/browser/dashboardSupport.ts` | [tests/browser/dashboardSupport.ts](tests/browser/dashboardSupport.ts.md) — browser helpers, not a spec |
 | `tests/browser/dashboardPages.spec.ts` | [tests/browser/dashboardPages.spec.ts](tests/browser/dashboardPages.spec.ts.md) — E2E-48-01 to 06 |
@@ -1452,13 +1444,11 @@ Tests written before the implementation. T2 (locale, switch, digits, formatters,
 | `tests/localePins.test.ts` | [localePins](tests/localePins.test.ts.md) — U-F14, the English pins in `playwright.config.ts` and `storefrontEnvironment` |
 | `tests/digitInputs.test.tsx` | [digitInputs](tests/digitInputs.test.tsx.md) — U-F13, typed numeric fields show and send Latin digits; passwords, usernames, emails and search text stay as typed |
 | `tests/localeCallSites.test.ts` | [localeCallSites](tests/localeCallSites.test.ts.md) — U-F15: every formatter call under `src/` passes the locale; Ticket 69 G69-48: no text is written straight into a component |
-| `tests/localeSupport.test.ts` | [localeSupport](tests/localeSupport.test.ts.md) — U-F7, unit checks of the browser locale helpers |
 | `tests/browser/localeSupport.ts` | [browser/localeSupport](tests/browser/localeSupport.ts.md) — locale cookie, digit-class and catalog helpers of the Ticket 65 specs, not a spec |
 | `tests/fixtures/messageNumericArguments.json` | [Catalog parity fixture](tests/fixtures/messageNumericArguments.json.md) — numeric-argument inventory and the format-example and identical-in-both allowlists (T3) |
 | `tests/messageCatalogs.ts` | [tests/messageCatalogs.ts](tests/messageCatalogs.ts.md) — pure catalog comparison, fixture-integrity and format checks, not a test |
 | `tests/messagesParity.test.ts` | [messagesParity](tests/messagesParity.test.ts.md) — U-F3 and U-F4, `en.json` and `bn.json` parity and the comparer's mutation cases |
 | `tests/metadata.test.ts` | [metadata](tests/metadata.test.ts.md) — U-F10, page title and description follow the active catalog |
-| `tests/sweepRoutes.test.ts` | [sweepRoutes](tests/sweepRoutes.test.ts.md) — U-F9, every route file has a sweep row |
 | `tests/browser/banglaRoutes.ts` | [tests/browser/banglaRoutes.ts](tests/browser/banglaRoutes.ts.md) — the committed route table of the Bangla English-leak sweep, not a spec |
 | `tests/locale.integration.test.ts` | [tests/locale.integration.test.ts](tests/locale.integration.test.ts.md) — N-65-01, API error language on the packaged jar |
 | `tests/browser/banglaDefault.spec.ts` | [tests/browser/banglaDefault.spec.ts](tests/browser/banglaDefault.spec.ts.md) — E2E-65-01, 03 |

@@ -9,7 +9,7 @@ Authority: the plans `51-e2e-test-plan.md` and `51-implementation-plan.md` under
 | Case | Spec or test | Tags |
 | --- | --- | --- |
 | N-51-01, N-51-02 | [`reports.integration.test.ts`](tests/reports.integration.test.ts.md) | `@cross-34-51` |
-| U-51-F5 helper units | [`reportsSupport.test.ts`](tests/reportsSupport.test.ts.md) | |
+| U-51-F5 helper units | [`reportHelpers.test.ts`](tests/reportHelpers.test.ts.md) | |
 | E2E-51-01, 03, 05 | [`reportsCsv.spec.ts`](tests/browser/reportsCsv.spec.ts.md) | `@t51 @t51-T5` |
 | E2E-51-10, 11, 12, 14 | [`reportsCsv.spec.ts`](tests/browser/reportsCsv.spec.ts.md) | `@t51 @t51-T6` |
 | E2E-51-20 | [`reportsSmoke.spec.ts`](tests/browser/reportsSmoke.spec.ts.md) | `@t51 @t51-T7 @smoke` |
