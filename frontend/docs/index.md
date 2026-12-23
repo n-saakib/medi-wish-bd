@@ -106,6 +106,9 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/fakeApi.ts`](../tests/fakeApi.ts) | [`tests/fakeApi.ts.md`](tests/fakeApi.ts.md) — shared API, lock and promise fakes, not a test file |
 | [`tests/browser/catalogSupport.ts`](../tests/browser/catalogSupport.ts) | [`tests/browser/catalogSupport.ts.md`](tests/browser/catalogSupport.ts.md) — shared catalog-spec helpers and contract strings, not a spec |
 | [`tests/browser/journey.spec.ts`](../tests/browser/journey.spec.ts) | [`tests/browser/journey.spec.ts.md`](tests/browser/journey.spec.ts.md) |
+| [`tests/browser/homeSections.spec.ts`](../tests/browser/homeSections.spec.ts) | [`tests/browser/homeSections.spec.ts.md`](tests/browser/homeSections.spec.ts.md) — Home Offers and Most Sold sections and pages |
+| [`tests/browser/productImages.spec.ts`](../tests/browser/productImages.spec.ts) | [`tests/browser/productImages.spec.ts.md`](tests/browser/productImages.spec.ts.md) — Product image upload, order, replace, remove, and the public image URLs |
+| [`tests/browser/storefront.spec.ts`](../tests/browser/storefront.spec.ts) | [`tests/browser/storefront.spec.ts.md`](tests/browser/storefront.spec.ts.md) — Home, Category and Product pages, their server HTML, search metadata and outages |
 | [`tests/browser/discounts.spec.ts`](../tests/browser/discounts.spec.ts) | [`tests/browser/discounts.spec.ts.md`](tests/browser/discounts.spec.ts.md) — Discounts page: journeys, stale tabs, lost answers and layout |
 | [`tests/browser/catalogAdmin.spec.ts`](../tests/browser/catalogAdmin.spec.ts) | [`tests/browser/catalogAdmin.spec.ts.md`](tests/browser/catalogAdmin.spec.ts.md) — Products, Categories, prices, roles and layout of the staff catalog pages |
 | [`tests/browser/privacy.spec.ts`](../tests/browser/privacy.spec.ts) | [`tests/browser/privacy.spec.ts.md`](tests/browser/privacy.spec.ts.md) — Credentials, tokens and contacts stay out of every surface |
@@ -144,10 +147,6 @@ The session client keeps the access token in memory, refuses off-origin Bearer r
 | [`tests/browser/imageFixtures.ts`](../tests/browser/imageFixtures.ts) | [`tests/browser/imageFixtures.ts.md`](tests/browser/imageFixtures.ts.md) |
 | [`tests/browser/productImageSupport.ts`](../tests/browser/productImageSupport.ts) | [`tests/browser/productImageSupport.ts.md`](tests/browser/productImageSupport.ts.md) |
 | [`tests/browser/productImageConcurrencySupport.ts`](../tests/browser/productImageConcurrencySupport.ts) | [`tests/browser/productImageConcurrencySupport.ts.md`](tests/browser/productImageConcurrencySupport.ts.md) |
-| [`tests/browser/productImagesApi.spec.ts`](../tests/browser/productImagesApi.spec.ts) | [`tests/browser/productImagesApi.spec.ts.md`](tests/browser/productImagesApi.spec.ts.md) |
-| [`tests/browser/productImagesUi.spec.ts`](../tests/browser/productImagesUi.spec.ts) | [`tests/browser/productImagesUi.spec.ts.md`](tests/browser/productImagesUi.spec.ts.md) |
-| [`tests/browser/productImagesRecovery.spec.ts`](../tests/browser/productImagesRecovery.spec.ts) | [`tests/browser/productImagesRecovery.spec.ts.md`](tests/browser/productImagesRecovery.spec.ts.md) |
-| [`tests/browser/productImagesResources.spec.ts`](../tests/browser/productImagesResources.spec.ts) | [`tests/browser/productImagesResources.spec.ts.md`](tests/browser/productImagesResources.spec.ts.md) |
 | [`tests/productImageSupport.test.ts`](../tests/productImageSupport.test.ts) | [`tests/productImageSupport.test.ts.md`](tests/productImageSupport.test.ts.md) |
 | [`tests/productImageConcurrencySupport.test.ts`](../tests/productImageConcurrencySupport.test.ts) | [`tests/productImageConcurrencySupport.test.ts.md`](tests/productImageConcurrencySupport.test.ts.md) |
 | [`tests/productImages.integration.test.ts`](../tests/productImages.integration.test.ts) | [`tests/productImages.integration.test.ts.md`](tests/productImages.integration.test.ts.md) |
@@ -279,12 +278,6 @@ E2E-17-06 compares each seeded Product's public API image order and first catego
 | --- | --- |
 | [tests/browser/storefrontSupport.ts](../tests/browser/storefrontSupport.ts) | [tests/browser/storefrontSupport.ts.md](tests/browser/storefrontSupport.ts.md) |
 | [tests/storefront.integration.test.ts](../tests/storefront.integration.test.ts) | [tests/storefront.integration.test.ts.md](tests/storefront.integration.test.ts.md) |
-| [tests/browser/storefrontApi.spec.ts](../tests/browser/storefrontApi.spec.ts) | [tests/browser/storefrontApi.spec.ts.md](tests/browser/storefrontApi.spec.ts.md) |
-| [tests/browser/storefrontPages.spec.ts](../tests/browser/storefrontPages.spec.ts) | [tests/browser/storefrontPages.spec.ts.md](tests/browser/storefrontPages.spec.ts.md) |
-| [tests/browser/storefrontSmoke.spec.ts](../tests/browser/storefrontSmoke.spec.ts) | [tests/browser/storefrontSmoke.spec.ts.md](tests/browser/storefrontSmoke.spec.ts.md) |
-| [tests/browser/storefrontRegression.spec.ts](../tests/browser/storefrontRegression.spec.ts) | [tests/browser/storefrontRegression.spec.ts.md](tests/browser/storefrontRegression.spec.ts.md) |
-| [tests/browser/storefrontA11y.spec.ts](../tests/browser/storefrontA11y.spec.ts) | [tests/browser/storefrontA11y.spec.ts.md](tests/browser/storefrontA11y.spec.ts.md) |
-| [tests/browser/storefrontOutage.spec.ts](../tests/browser/storefrontOutage.spec.ts) | [tests/browser/storefrontOutage.spec.ts.md](tests/browser/storefrontOutage.spec.ts.md) |
 | [tests/browser/storefrontServer.ts](../tests/browser/storefrontServer.ts) | [tests/browser/storefrontServer.ts.md](tests/browser/storefrontServer.ts.md) |
 
 ## Ticket 18 acceptance tests
@@ -294,12 +287,6 @@ Written test-first on 2026-12-01 before the homepage Offers section and `GET /ap
 | Source | Documentation |
 | --- | --- |
 | [tests/browser/homeOffersSupport.ts](../tests/browser/homeOffersSupport.ts) | [tests/browser/homeOffersSupport.ts.md](tests/browser/homeOffersSupport.ts.md) |
-| [tests/browser/homeOffersApi.spec.ts](../tests/browser/homeOffersApi.spec.ts) | [tests/browser/homeOffersApi.spec.ts.md](tests/browser/homeOffersApi.spec.ts.md) |
-| [tests/browser/homeOffersPages.spec.ts](../tests/browser/homeOffersPages.spec.ts) | [tests/browser/homeOffersPages.spec.ts.md](tests/browser/homeOffersPages.spec.ts.md) |
-| [tests/browser/homeOffersRegression.spec.ts](../tests/browser/homeOffersRegression.spec.ts) | [tests/browser/homeOffersRegression.spec.ts.md](tests/browser/homeOffersRegression.spec.ts.md) |
-| [tests/browser/homeOffersA11y.spec.ts](../tests/browser/homeOffersA11y.spec.ts) | [tests/browser/homeOffersA11y.spec.ts.md](tests/browser/homeOffersA11y.spec.ts.md) |
-| [tests/browser/homeOffersOutage.spec.ts](../tests/browser/homeOffersOutage.spec.ts) | [tests/browser/homeOffersOutage.spec.ts.md](tests/browser/homeOffersOutage.spec.ts.md) |
-| [tests/browser/homeOffersSmoke.spec.ts](../tests/browser/homeOffersSmoke.spec.ts) | [tests/browser/homeOffersSmoke.spec.ts.md](tests/browser/homeOffersSmoke.spec.ts.md) |
 
 ## Ticket 18 homepage Offers implementation
 
@@ -1378,13 +1365,8 @@ The homepage `section#most-sold` and the staff Most Sold card on `/staff/reports
 | `tests/mostSold.integration.test.ts` | [tests/mostSold.integration.test.ts](tests/mostSold.integration.test.ts.md) — E2E-49-30, 31 |
 | `tests/mostSoldSupport.test.ts` | [tests/mostSoldSupport.test.ts](tests/mostSoldSupport.test.ts.md) — helper checks |
 | `tests/browser/mostSoldSupport.ts` | [tests/browser/mostSoldSupport.ts](tests/browser/mostSoldSupport.ts.md) — helpers, run control, sales desk, page objects, adapter |
-| `tests/browser/mostSoldPages.spec.ts` | [tests/browser/mostSoldPages.spec.ts](tests/browser/mostSoldPages.spec.ts.md) — E2E-49-40, 41, 44, 49, 50 |
-| `tests/browser/mostSoldRegression.spec.ts` | [tests/browser/mostSoldRegression.spec.ts](tests/browser/mostSoldRegression.spec.ts.md) — E2E-49-43, 45, 46 |
-| `tests/browser/mostSoldOutage.spec.ts` | [tests/browser/mostSoldOutage.spec.ts](tests/browser/mostSoldOutage.spec.ts.md) — E2E-49-42 |
-| `tests/browser/mostSoldSmoke.spec.ts` | [tests/browser/mostSoldSmoke.spec.ts](tests/browser/mostSoldSmoke.spec.ts.md) — E2E-49-47 |
-| `tests/browser/mostSoldA11y.spec.ts` | [tests/browser/mostSoldA11y.spec.ts](tests/browser/mostSoldA11y.spec.ts.md) — E2E-49-48 |
 | `tests/storefront.test.ts`, `tests/catalogVersion.test.ts`, `tests/catalogHelpers.test.ts`, `tests/ReportsView.test.tsx`, `tests/StorefrontComponents.test.tsx`, `tests/testApi.test.ts` | Ticket 49 sections of their pages: public projection and fifth cached read, Reports card, rank badge, the two API settings |
-| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `homeOffersPages.spec.ts`, `homeOffersA11y.spec.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
+| `tests/browser/testApi.ts`, `storefrontSupport.ts`, `reportsSupport.ts`, `catalogCacheSupport.ts`, `catalogCacheRegression.spec.ts`, `catalogCacheApi.spec.ts`, `catalogCachePages.spec.ts` | Ticket 49 sections of their pages: run settings and outage port, card lists, the Reports "absent" list, the `mostSold` request kind |
 
 ## Ticket 65: Bangla default (test-first tests)
 

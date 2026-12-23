@@ -18,4 +18,4 @@ Used by [`ProductList`](../catalog/ProductList.tsx.md), [`CategoryManager`](../c
 
 ## Verification
 
-Pager focus tests in [`tests/catalogPages.test.ts`](../../tests/catalogPages.test.ts.md) and [`tests/UserList.test.ts`](../../tests/UserList.test.ts.md); browser product paging in [`catalogUi.spec.ts`](../../tests/browser/catalogUi.spec.ts.md).
+Pager focus tests in [`tests/catalogPages.test.ts`](../../tests/catalogPages.test.ts.md) and [`tests/UserList.test.ts`](../../tests/UserList.test.ts.md); browser product paging in [`catalogAdmin.spec.ts`](../../tests/browser/catalogAdmin.spec.ts.md).

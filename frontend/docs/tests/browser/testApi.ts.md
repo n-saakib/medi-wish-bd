@@ -77,7 +77,7 @@ Ticket 15 verification uses frontend port3115 because concurrent Ticket12 runs o
 
 ## Ticket 49: Most Sold
 
-Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). The API now starts with `APP_MOST_SOLD_RUN_AT=00:00` and `APP_MOST_SOLD_CHECK_INTERVAL=PT1S`, so a test forces a run by setting the stored business date back a day (`awaitMostSoldRun` in [`mostSoldSupport.ts`](mostSoldSupport.ts.md)) and waits about a second, not until midnight. `mostSoldOutagePort` (3119 + the run shift) is the third `next start` port, used only by E2E-49-42. `most_sold_runs` and `most_sold_products` join `notification_deliveries` among the asynchronous tables, which the schema fingerprint leaves out because the job rewrites them at any time. Unit checks: [`testApi.test.ts`](../testApi.test.ts.md).
+Ticket 49 (Most Sold), written test-first on 2026-12-19. See [`ticket-49-e2e.md`](../../ticket-49-e2e.md). The API now starts with `APP_MOST_SOLD_RUN_AT=00:00` and `APP_MOST_SOLD_CHECK_INTERVAL=PT1S`, so a test forces a run by setting the stored business date back a day (`awaitMostSoldRun` in [`mostSoldSupport.ts`](mostSoldSupport.ts.md)) and waits about a second, not until midnight. `mostSoldOutagePort` (3119 + the run shift) is the third `next start` port. No spec uses it now: E2E-49-42 runs in [`homeSections.spec.ts`](homeSections.spec.ts.md) on `homeOffersOutagePort`. `most_sold_runs` and `most_sold_products` join `notification_deliveries` among the asynchronous tables, which the schema fingerprint leaves out because the job rewrites them at any time. Unit checks: [`testApi.test.ts`](../testApi.test.ts.md).
 
 ## Ticket 65: API error language
 
