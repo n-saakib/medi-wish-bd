@@ -485,8 +485,8 @@ class CheckoutIT {
         } finally {
             api.application().restart(Map.of("app.checkout.delivery-fee", "17.25"));
             api.today(TODAY);
-            assertThat(checkout.deliveryFee()).as("the fee is restored for the other tests").isEqualTo("17.25");
         }
+        assertThat(checkout.deliveryFee()).as("the fee is restored for the other tests").isEqualTo("17.25");
     }
 
     // Ticket 25 (8.2): the cart is emptied in the Order's own transaction. The deferred triggers fail at COMMIT, when the

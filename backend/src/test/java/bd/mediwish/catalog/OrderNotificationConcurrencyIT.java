@@ -62,6 +62,9 @@ class OrderNotificationConcurrencyIT {
     private static final Set<String> STATUS_PAIRS = Set.of("PENDING/0", "SENDING/1", "PENDING/1", "SENDING/2", "SENT/2");
     /** The same for the staff messages, where a claimed delivery still reads {@code PENDING}. */
     private static final Set<String> STAFF_PAIRS = Set.of("PENDING/0", "PENDING/1", "PENDING/2", "SENT/2");
+    /** A read that starts after every delivery has recorded its first attempt shows none of the earlier pairs. */
+    private static final Set<String> LATER_STATUS_PAIRS = Set.of("PENDING/1", "SENDING/2", "SENT/2");
+    private static final Set<String> LATER_STAFF_PAIRS = Set.of("PENDING/1", "PENDING/2", "SENT/2");
 
     private DiscountTestApi api;
     private CheckoutApi checkout;
@@ -111,6 +114,7 @@ class OrderNotificationConcurrencyIT {
 
         var failures = Collections.synchronizedList(new ArrayList<String>());
         var passesDone = new AtomicBoolean();
+        var firstPhaseDone = new AtomicBoolean();
         var readsDuringPasses = new AtomicInteger();
         var start = new CountDownLatch(1);
         try (var second = notifications.secondProcess(Map.of());
@@ -121,7 +125,7 @@ class OrderNotificationConcurrencyIT {
                 for (int i = 0; !passesDone.get(); i++) {
                     try {
                         int at = i % orders.size();
-                        readPairs(orders.get(at).tracking(), ids.get(at), failures);
+                        readPairs(orders.get(at).tracking(), ids.get(at), failures, firstPhaseDone.get());
                         if (i % 5 == 0) {
                             for (var listed : items(notifications.affectedPage(moderator, 0), "items")) {
                                 if (trackings.contains((String) listed.get("trackingNumber"))) failures.add("listed");
@@ -148,6 +152,7 @@ class OrderNotificationConcurrencyIT {
                     assertThat(row.state() + "/" + row.attempts()).as("after phase 1").isEqualTo("PENDING/1");
                 }
                 assertThat(callKeys(mobiles)).as("first calls").hasSize(20).doesNotHaveDuplicates();
+                firstPhaseDone.set(true);
 
                 // Phase 2: after the backoff both claim again, with one send held until every Order has been read.
                 ControlledNotificationProviders.script("SMS", HOLD);
@@ -156,7 +161,7 @@ class OrderNotificationConcurrencyIT {
                 try {
                     assertThat(ControlledNotificationProviders.awaitHeld(Duration.ofSeconds(30))).isTrue();
                     for (int at = 0; at < orders.size(); at++) {
-                        assertThat(readPairs(orders.get(at).tracking(), ids.get(at), failures))
+                        assertThat(readPairs(orders.get(at).tracking(), ids.get(at), failures, true))
                                 .as("delivery rows on the status route").isOne();
                     }
                     readsDuringPasses.incrementAndGet();
@@ -498,19 +503,21 @@ class OrderNotificationConcurrencyIT {
      * Reads the Order's status and staff messages, adds to {@code failures} every state and attempts pair that may not
      * show, and returns the number of delivery rows on the status route.
      */
-    private int readPairs(String tracking, UUID orderId, List<String> failures) throws Exception {
+    private int readPairs(String tracking, UUID orderId, List<String> failures, boolean later) throws Exception {
         var event = event(notifications.status(moderator, tracking));
         if (!Set.of("QUEUED", "PROCESSED").contains(event.get("state"))) failures.add("event " + event.get("state"));
         var rows = items(event, "deliveries");
         for (var row : rows) {
             String pair = row.get("state") + "/" + row.get("attempts");
-            if (!STATUS_PAIRS.contains(pair)) failures.add("status " + pair);
+            if (!(later ? LATER_STATUS_PAIRS : STATUS_PAIRS).contains(pair)) failures.add("status " + pair);
         }
         var messages = items(notifications.staffMessages(moderator, orderId), "items");
         if (messages.isEmpty()) failures.add("staff: no item");
         for (var item : messages) {
             String pair = item.get("status") + "/" + item.get("attempts");
-            if (!STAFF_PAIRS.contains(pair) || item.get("reason") != null) failures.add("staff " + pair);
+            if (!(later ? LATER_STAFF_PAIRS : STAFF_PAIRS).contains(pair) || item.get("reason") != null) {
+                failures.add("staff " + pair);
+            }
         }
         return rows.size();
     }
@@ -545,7 +552,7 @@ class OrderNotificationConcurrencyIT {
         var response = notifications.messagesResponse(moderator, orderId);
         assertThat(response.body().toLowerCase(Locale.ROOT)).doesNotContain("interrupt");
         assertThat(message(NotificationTestApi.messagesBody(response), "ORDER_PLACED", "SMS"))
-                .containsEntry("status", "PENDING").containsEntry("attempts", 1);
+                .containsEntry("status", "PENDING").containsEntry("attempts", 1).containsEntry("reason", null);
     }
 
     private static boolean allSent(NotificationTestApi notifications, NotificationTestApi.Placed... orders)

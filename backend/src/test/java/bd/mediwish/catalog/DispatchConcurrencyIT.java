@@ -25,7 +25,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static bd.mediwish.catalog.CheckoutApi.STAFF_ORDERS;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.object;
 import static bd.mediwish.catalog.DispatchTestApi.DELIVERY_ORDERS;

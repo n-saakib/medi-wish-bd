@@ -9,7 +9,7 @@ Ticket 52 IT-52-01, IT-52-02, IT-52-03 and the list count of IT-52-07 (tags `int
 - Items sort by time, event time, SMS first; events pass through.
 - Repeated events are numbered per type and channel; the Delivered, Returned and guest Orders of Ticket 41 pass through.
 - **One journey** on a placed Order: retries used up show `RETRIES_USED` with Order, History, money and version unchanged; staff confirm it; a later pass sends nothing; a follow-up keeps the Order and delivery rows.
-- **A failed message leaves the Order as it was**, before and after the follow-up: a rejected Order with its review, a dispatched Order (`UNCERTAIN`) with its revision, time, assignment and delivery item, and a guest Order whose guest view carries no failure words.
+- **A failed message leaves the Order as it was**, before and after the follow-up: a rejected Order with its review, a dispatched Order (`UNCERTAIN`) with its revision, time, assignment and delivery item, and a guest Order whose guest view carries no failure words. The three are reported apart.
 - **Secrets**: bodies (the failed list too), and captured logs, carry no message text, subject, contact, dedupe key, password or note; `?include=payload` reads the same body.
 
 Who may call these routes, and their other methods and path shapes, are in [`RouteAccessIT`](RouteAccessIT.java.md); that a role change takes effect at once is in [`StaffRoleIT`](../auth/StaffRoleIT.java.md). The follow-up command and the restart case are in [`NotificationFailureFollowUpIT`](NotificationFailureFollowUpIT.java.md).

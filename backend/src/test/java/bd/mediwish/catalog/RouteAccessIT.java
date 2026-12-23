@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.actuate.endpoint.web.WebEndpointsSupplier;
+import org.springframework.http.MediaType;
 import org.springframework.http.server.PathContainer;
 import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -298,6 +299,7 @@ class RouteAccessIT {
     void everyMappedRouteHasARow() {
         var mapped = new ArrayList<String>();
         var everyMethod = new ArrayList<String>();
+        var uploads = new ArrayList<String>();
         api.application().bean(HandlerMappingIntrospector.class).getHandlerMappings().stream()
                 .filter(RequestMappingHandlerMapping.class::isInstance).map(RequestMappingHandlerMapping.class::cast)
                 .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream())
@@ -305,6 +307,10 @@ class RouteAccessIT {
                     var methods = info.getMethodsCondition().getMethods();
                     if (methods.isEmpty()) everyMethod.add(pattern);
                     methods.forEach(method -> mapped.add(method.name() + " " + pattern));
+                    if (info.getConsumesCondition().getConsumableMediaTypes().stream()
+                            .anyMatch(type -> type.isCompatibleWith(MediaType.MULTIPART_FORM_DATA))) {
+                        methods.forEach(method -> uploads.add(method.name() + " " + pattern));
+                    }
                 }));
         var rows = ROUTES.stream().map(Route::toString).toList();
         var softly = new SoftAssertions();
@@ -312,6 +318,8 @@ class RouteAccessIT {
         softly.assertThat(mapped).as("handler mappings").containsExactlyInAnyOrderElementsOf(
                 rows.stream().filter(row -> !row.contains(" /actuator/")).toList());
         softly.assertThat(everyMethod).as("handlers that answer every method").containsExactly("/error");
+        softly.assertThat(uploads).as("routes that take an upload").containsExactlyInAnyOrderElementsOf(
+                ROUTES.stream().filter(route -> route.body() == Body.MULTIPART).map(Route::toString).toList());
         softly.assertThat(api.application().bean(WebEndpointsSupplier.class).getEndpoints())
                 .as("exposed actuator endpoints").extracting(endpoint -> endpoint.getEndpointId().toString())
                 .containsExactlyInAnyOrder("health", "metrics");

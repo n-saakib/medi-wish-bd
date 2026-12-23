@@ -140,7 +140,7 @@ class OrderHistoryIT {
             bodies.add(withoutRequestId(refused));
         }
         // Staff read only their own account Orders on the customer route.
-        for (String role : List.of("MODERATOR", "ADMIN")) {
+        for (String role : List.of("DELIVERY_PERSON", "MODERATOR", "ADMIN")) {
             var staff = api.actor(role);
             String theirs = place(staff, lines, null);
             assertThat(trackingNumbers(page(checkout.history(staff, "")))).as(role).containsExactly(theirs);

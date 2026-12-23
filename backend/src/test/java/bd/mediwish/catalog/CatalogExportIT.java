@@ -417,6 +417,7 @@ class CatalogExportIT {
             assertThat(smallCount).isPositive();
             assertThat(largeCount - smallCount).as("two more batches at three statements each")
                     .isLessThanOrEqualTo(6L);
+            assertThat(largeCount).as("statements for three batches").isLessThan(50L);
             for (String format : List.of("csv", "xlsx")) {
                 var rows = parse(format, format.equals("csv") ? largeFile.body()
                         : api.download(admin, EXPORT + "?format=xlsx").body());

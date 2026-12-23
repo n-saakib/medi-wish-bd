@@ -42,6 +42,7 @@ import static bd.mediwish.catalog.NotificationTestApi.secretForms;
 import static bd.mediwish.catalog.NotificationTestApi.t0;
 import static bd.mediwish.catalog.NotificationTestApi.triples;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -504,9 +505,8 @@ class NotificationFailureViewIT {
     @Test
     @DisplayName("IT-52-02c/d/e @cross-37-52 @cross-40-52 @cross-30-52 a failed message leaves the Order as it was")
     void aFailedMessageLeavesTheOrderAsItWas() throws Exception {
-        aRejectedOrderKeepsItsReview();
-        aDispatchedOrderKeepsItsSnapshot();
-        aGuestOrderKeepsItsAccess();
+        assertAll(this::aRejectedOrderKeepsItsReview, this::aDispatchedOrderKeepsItsSnapshot,
+                this::aGuestOrderKeepsItsAccess);
     }
 
     /** A rejected Order stays {@code CANCELLED} with its review when its message fails. */

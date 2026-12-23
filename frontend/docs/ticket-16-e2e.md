@@ -15,7 +15,7 @@ Targets stay fixed; a started Discount retains its start date. End now is immedi
 | AC1, T3/T4: kinds, targets, dates, current Admin/MFA permissions | `discountApi.spec.ts` E2E-16-01/02/05/06/07 plus input/auth/CORS variants; `discountUi.spec.ts` E2E-16-09/10/11/13 |
 | AC2, T2/T4/T6: one greatest saving, rounding, eligibility, ties, no coupons | E2E-16-03/04, calculator/eligibility variants, strict create/update bodies, database tie fixtures and retained catalog price guards |
 | AC3, T1/T5: deterministic dates, start/end, rounding and tie hierarchy | Browser helper unit boundaries; database historical fixtures and inclusive today; backend `DiscountCalendarTest`, `StaffDiscountIT` controlled-calendar transitions and tie cases |
-| AC4, T6: no Product writes, fresh recomputation, immutable price evidence | E2E-16-14 and database fingerprints/audit; backend `DiscountRegressionIT`, `EffectivePriceTest` |
+| AC4, T6: no Product writes, fresh recomputation, immutable price evidence | E2E-16-14 and database fingerprints/audit; backend `StaffDiscountIT`, `EffectivePriceTest` |
 | AC5, T5/T8: actual browser → backend → PostgreSQL | E2E-16-10/11/12/13 CRUD/reload/permission/failure journeys; one opt-in `discountDemo.spec.ts` test implements demo steps 1–7 |
 | AC6, T5/T6/T7: regression, recovery, resources, accessibility | Lost real committed responses, pending/duplicate submits, latest-only reads, pagination/payload, locale, keyboard/focus/labels/errors/44 px targets and narrow/wide layouts; backend migration/race/restart/query/log tests |
 

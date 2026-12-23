@@ -174,11 +174,18 @@ class CatalogVersionIT {
 
     interface Command { void run() throws Exception; }
 
-    /** Runs one named command and records softly whether the version moved by exactly {@code expected}. */
+    /**
+     * Runs one named command and records softly whether it passed its own assertions and the version moved by exactly
+     * {@code expected}, so that one failed command does not stop the later groups.
+     */
     static void bumps(SoftAssertions softly, DiscountTestApi api, String name, long expected, Command command)
             throws Exception {
         long before = version(api);
-        command.run();
+        try {
+            command.run();
+        } catch (AssertionError failed) {
+            softly.fail("command failed: " + name, failed);
+        }
         softly.assertThat(version(api) - before).as("catalog version change: %s", name).isEqualTo(expected);
     }
 
