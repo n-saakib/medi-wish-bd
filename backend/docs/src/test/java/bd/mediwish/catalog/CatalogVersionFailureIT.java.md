@@ -4,6 +4,5 @@ Ticket 20 T5/T6 (U6, AC2 recovery). The run role (owner of the table) has `UPDAT
 
 - **Product edit:** the Product row and its change history are unchanged; the retry advances the Product version, its history and the catalog version by one.
 - **Image upload** (`ProductImageTestApi`): no `product_images` row commits, and the object written before commit is compensated, so the image path is absent and the storage file count is unchanged; the retry with the same image id returns `201`, stores the object and raises the catalog version by one.
-- **One-row catalog import** (`CatalogImportTestApi`, a CSV update row renaming one Product): the Product row and its change history are unchanged and no `catalog_imports` row commits; the retry with the same import id applies, renames the Product and raises the catalog version by one.
 
-Helpers `revoke`/`grant`, `row` (the Product as JSON), `changes` and `imageRows` read through the guarded `TestDatabase`.
+The one-row import case is in `StaffCatalogImportIT`. Helpers `imageRows` and, from `CatalogVersionIT`, `revoke`/`grant`, `row` and `changes` read through the guarded `TestDatabase`.

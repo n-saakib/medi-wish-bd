@@ -1,6 +1,7 @@
 package bd.mediwish.catalog;
 
 import bd.mediwish.testsupport.TestApplication;
+import bd.mediwish.testsupport.TestDatabase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -15,10 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static bd.mediwish.catalog.CatalogImportTestApi.createRow;
-import static bd.mediwish.catalog.CatalogImportTestApi.csv;
-import static bd.mediwish.catalog.CatalogImportTestApi.report;
-import static bd.mediwish.catalog.CatalogImportTestApi.updateRow;
 import static bd.mediwish.catalog.DiscountTestApi.TODAY;
 import static bd.mediwish.catalog.DiscountTestApi.id;
 import static bd.mediwish.catalog.DiscountTestApi.successful;
@@ -142,44 +139,6 @@ class CatalogVersionIT {
     }
 
     @Test
-    void anImportBumpsOnceForAllItsRowsAndAnUnchangedOrReplayedImportDoesNot() throws Exception {
-        try (var imports = CatalogImportTestApi.start()) {
-            var api = imports.catalog;
-            var moderator = api.actor("MODERATOR");
-            String categoryName = "Import version " + UUID.randomUUID();
-            api.category(moderator, categoryName);
-            UUID categoryId = api.database().single("SELECT id FROM product_categories WHERE name = ?", UUID.class,
-                    categoryName);
-            var a = api.equipment(moderator, categoryId);
-            var b = api.equipment(moderator, categoryId);
-            byte[] writing = csv(List.of(updateRow(a, Map.of("name", "Imported A " + token())),
-                    updateRow(b, Map.of("name", "Imported B " + token())),
-                    createRow("EQUIPMENT", "Imported C " + token(), categoryName)));
-            UUID importId = UUID.randomUUID();
-
-            long before = version(api.application());
-            var applied = report(imports.apply(moderator, importId, "writing.csv", writing));
-            assertThat(applied).containsEntry("applied", true).containsEntry("updated", 2).containsEntry("created", 1);
-            assertThat(version(api.application())).isEqualTo(before + 1);
-
-            assertThat(report(imports.apply(moderator, importId, "writing.csv", writing))).isEqualTo(applied);
-            assertThat(version(api.application())).isEqualTo(before + 1);
-
-            byte[] unchanged = csv(List.of(updateRow(api.get(moderator, a.get("id")), Map.of()),
-                    updateRow(api.get(moderator, b.get("id")), Map.of())));
-            assertThat(report(imports.apply(moderator, UUID.randomUUID(), "unchanged.csv", unchanged)))
-                    .containsEntry("applied", true).containsEntry("unchanged", 2).containsEntry("updated", 0);
-            assertThat(version(api.application())).isEqualTo(before + 1);
-
-            byte[] problem = csv(List.of(updateRow(api.get(moderator, a.get("id")), Map.of("name", "Problem " + token())),
-                    updateRow(b, Map.of("name", "Stale " + token()))));
-            assertThat(report(imports.apply(moderator, UUID.randomUUID(), "problem.csv", problem)))
-                    .containsEntry("applied", false);
-            assertThat(version(api.application())).isEqualTo(before + 1);
-        }
-    }
-
-    @Test
     void theVersionIsReadFromTheTableOnEveryRequestAndSurvivesARestart() throws Exception {
         try (var api = DiscountTestApi.start()) {
             var admin = api.actor("ADMIN");
@@ -253,6 +212,24 @@ class CatalogVersionIT {
         long before = version(api);
         command.run();
         assertThat(version(api)).as("catalog version change").isEqualTo(before + expected);
+    }
+
+    /** Makes every version bump fail with a real PostgreSQL permission error: the run role owns the table. */
+    static void revoke(TestDatabase database) throws Exception {
+        assertThat(database.update("REVOKE UPDATE ON catalog_version FROM CURRENT_USER")).isZero();
+    }
+
+    static void grant(TestDatabase database) throws Exception {
+        database.update("GRANT UPDATE ON catalog_version TO CURRENT_USER");
+    }
+
+    /** The stored Product row as JSON. */
+    static String row(TestDatabase database, UUID productId) throws Exception {
+        return database.single("SELECT to_jsonb(p)::text FROM products p WHERE id = ?", String.class, productId);
+    }
+
+    static long changes(TestDatabase database, UUID productId) throws Exception {
+        return database.single("SELECT count(*) FROM product_changes WHERE product_id = ?", Long.class, productId);
     }
 
     /** One multipart image upload with optional {@code altText} and {@code replaces} fields. */

@@ -9,9 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static bd.mediwish.catalog.CatalogImportTestApi.csv;
-import static bd.mediwish.catalog.CatalogImportTestApi.report;
-import static bd.mediwish.catalog.CatalogImportTestApi.updateRow;
+import static bd.mediwish.catalog.CatalogVersionIT.changes;
+import static bd.mediwish.catalog.CatalogVersionIT.grant;
+import static bd.mediwish.catalog.CatalogVersionIT.revoke;
+import static bd.mediwish.catalog.CatalogVersionIT.row;
 import static bd.mediwish.catalog.CatalogVersionIT.version;
 import static bd.mediwish.catalog.DiscountTestApi.id;
 import static bd.mediwish.catalog.PublicCatalogIT.token;
@@ -21,8 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Ticket 20 T5/T6 (U6): a failed version bump rolls the whole staff command back with the existing 500 envelope, so no
  * catalog change commits without its version; the same retry succeeds once the bump works again. The failure is a
- * real PostgreSQL permission error on the run role, which owns the table. Covered for a Product edit, an image upload
- * (whose stored object is compensated) and a one-row catalog import.
+ * real PostgreSQL permission error on the run role, which owns the table. Covered for a Product edit and an image upload
+ * (whose stored object is compensated).
  */
 @Tag("integration")
 @Tag("recovery")
@@ -89,57 +90,6 @@ class CatalogVersionFailureIT {
             assertThat(Files.exists(images.object(productId, imageId, "png"))).isTrue();
             assertThat(version(api.application())).isEqualTo(before + 1);
         }
-    }
-
-    @Test
-    void aFailedBumpRollsAOneRowCatalogImportBackAndTheSameRetryApplies() throws Exception {
-        try (var imports = CatalogImportTestApi.start()) {
-            var api = imports.catalog;
-            var admin = api.actor("ADMIN");
-            UUID categoryId = id(api.category(admin, "Failed import bump " + token()));
-            UUID productId = id(api.medicine(admin, categoryId));
-            var product = api.get(admin, productId);
-            String name = "Imported after failed bump " + token();
-            byte[] file = csv(List.of(updateRow(product, Map.of("name", name))));
-            UUID importId = UUID.randomUUID();
-            long before = version(api.application());
-            String row = row(api.database(), productId);
-            long changes = changes(api.database(), productId);
-
-            revoke(api.database());
-            try {
-                assertError(imports.apply(admin, importId, "catalog.csv", file), 500, "INTERNAL_ERROR");
-                assertThat(row(api.database(), productId)).as("the Product row is unchanged").isEqualTo(row);
-                assertThat(changes(api.database(), productId)).as("no change record commits").isEqualTo(changes);
-                assertThat(api.database().single("SELECT count(*) FROM catalog_imports WHERE id = ?", Long.class,
-                        importId)).as("no import record commits").isZero();
-                assertThat(version(api.application())).isEqualTo(before);
-            } finally {
-                grant(api.database());
-            }
-
-            assertThat(report(imports.apply(admin, importId, "catalog.csv", file))).containsEntry("applied", true)
-                    .containsEntry("updated", 1);
-            assertThat(api.get(admin, productId)).containsEntry("name", name);
-            assertThat(changes(api.database(), productId)).isEqualTo(changes + 1);
-            assertThat(version(api.application())).isEqualTo(before + 1);
-        }
-    }
-
-    private static void revoke(TestDatabase database) throws Exception {
-        assertThat(database.update("REVOKE UPDATE ON catalog_version FROM CURRENT_USER")).isZero();
-    }
-
-    private static void grant(TestDatabase database) throws Exception {
-        database.update("GRANT UPDATE ON catalog_version TO CURRENT_USER");
-    }
-
-    private static String row(TestDatabase database, UUID productId) throws Exception {
-        return database.single("SELECT to_jsonb(p)::text FROM products p WHERE id = ?", String.class, productId);
-    }
-
-    private static long changes(TestDatabase database, UUID productId) throws Exception {
-        return database.single("SELECT count(*) FROM product_changes WHERE product_id = ?", Long.class, productId);
     }
 
     private static long imageRows(TestDatabase database, UUID productId) throws Exception {
