@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static bd.mediwish.catalog.CodCollectionTestApi.NOTE;
@@ -36,29 +37,38 @@ import static bd.mediwish.catalog.RefundTestApi.expectCustomer;
 import static bd.mediwish.catalog.RefundTestApi.figures;
 import static bd.mediwish.catalog.RefundTestApi.money;
 import static bd.mediwish.catalog.RefundTestApi.rejectBody;
+import static bd.mediwish.catalog.RefundTestApi.reviewPath;
 import static bd.mediwish.catalog.RefundTestApi.submitBody;
 import static bd.mediwish.catalog.RefundTestApi.trackedBody;
 import static bd.mediwish.catalog.RefundTestApi.with;
 import static bd.mediwish.catalog.RefundTestApi.without;
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
+import static bd.mediwish.testsupport.ApiAssertions.assertOmits;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ticket 35 IT-35-01 (AC1 to AC4; implementation plan A1 to A8, C1 to C14, C23, C27, C32) on real PostgreSQL: the
- * account and guest submit (exact A6 answers, one {@code CUSTOMER} request of the collected amount, one version bump,
- * one {@code REFUND_REQUESTED} row, no collected money moved), nothing refundable ({@code 409}), the staff reads (A7
- * figures, {@code ownOrder}), approve all and part with the bounds, reject and ask again, the reason rules, no time
- * limit, own-Order submits by any role, the A4 check order, the Refunds tab ({@code ?refund=PENDING}), a pending
- * account closure, no pending request ({@code 409}) and no self-review (C32, Q13(b)). Every refusal writes nothing and
- * is paired with an accepted command. Written test-first: red until the feature exists.
+ * Ticket 35 IT-35-01, IT-35-03b and IT-35-05 (AC1 to AC4, AC6; implementation plan A1 to A8, C1 to C14, C23, C27, C32)
+ * on real PostgreSQL: the account and guest submit (exact A6 answers, one {@code CUSTOMER} request of the collected
+ * amount, one version bump, one {@code REFUND_REQUESTED} row), a replaced guest password, nothing refundable
+ * ({@code 409}), the staff reads (A7 figures, {@code ownOrder}), approve all and part with the bounds, reject and ask
+ * again, no collected money moved, the customer projections with no id, actor or source and no guest secret, the reason
+ * rules and literal markup, no time limit and a pending account closure, the A4 check order with one 404 body, the
+ * Refunds tab ({@code ?refund=PENDING}), no pending request ({@code 409}) and no self-review (C32, Q13(b)). Every
+ * refusal writes nothing and is paired with an accepted command. The denied-path matrix, body limits, media types and
+ * path forms are in {@link RouteAccessIT}, the body shapes in the request unit tests, the logs in
+ * {@link RefundRecordIT}.
  */
 @Tag("integration")
-@Tag("contract")
-@DisplayName("IT-35-01 refund contract (@cross-08-35, @cross-30-35, @cross-33-35, @cross-34-35, @cross-42-35)")
+@DisplayName("IT-35-01 refund contract (@cross-03-35, @cross-08-35, @cross-25-35, @cross-30-35, @cross-33-35, "
+        + "@cross-34-35, @cross-42-35, @cross-45-35)")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RefundRequestIT {
     private static final String JSON = "application/json";
+    private static final String MARKUP = "<img src=x onerror=alert(1)> & \"quoted\"";
+    /** Keys no customer payment may carry. */
+    private static final Set<String> STAFF_KEYS = Set.of("username", "actor", "decidedBy", "source", "customerUserId",
+            "guestBinding", "reference", "note", "recordedBy", "recordedAt");
 
     private DiscountTestApi api;
     private CheckoutApi checkout;
@@ -95,8 +105,9 @@ class RefundRequestIT {
     @AfterEach
     void drain() throws Exception { notifications.drain(); }
 
-    // IT-35-01a: account submit
+    // IT-35-01a, d: account submit, read by Moderator and Admin
     @Test
+    @Tag("contract")
     void anAccountSubmitOpensOneCustomerRequestOfTheCollectedAmount() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(true).actor();
@@ -126,15 +137,20 @@ class RefundRequestIT {
                 .containsEntry("id", row.id()).containsEntry("source", CUSTOMER).containsEntry("state", PENDING)
                 .containsEntry("requestedAmount", paid).containsEntry("customerReason", REASON)
                 .containsEntry("decidedBy", null));
+        assertBothStaffReadTheSame(id, staff);
     }
 
-    // IT-35-01b: guest submit
+    // IT-35-01b, d, IT-35-03b, IT-35-05: guest submit, its repeat and the cookie of a replaced password
     @Test
+    @Tag("contract")
+    @Tag("regression")
+    @Tag("security")
     void aGuestSubmitThroughTrackingOpensTheSameRequest() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var order = refunds.collected(null, moderator, d1);
         String paid = money(collections.payable(order.id()));
         long version = refunds.version(order.id());
+        var money = refunds.collectedMoney(order.id());
         String cookie = refunds.guestCookie(order);
 
         var body = trackedBody(refunds.submitGuest(cookie, REASON));
@@ -144,10 +160,31 @@ class RefundRequestIT {
                 .satisfies(row -> assertThat(row.source()).isEqualTo(CUSTOMER));
         assertThat(refunds.version(order.id())).isEqualTo(version + 1);
         assertThat(refunds.events(order.id(), "REFUND_REQUESTED")).isOne();
+        assertThat(refunds.collectedMoney(order.id())).as("after guest submit").isEqualTo(money);
+
+        var staff = refunds.staffDetail(moderator, order.id());
+        assertThat(figures(staff)).containsExactly("0.00", paid, "0.00", "0.01", false);
+        assertThat(RefundTestApi.refunds(staff)).singleElement()
+                .satisfies(entry -> assertThat(entry).containsEntry("customerReason", REASON));
+        assertBothStaffReadTheSame(order.id(), staff);
+
+        var rows = refunds.refundRows(order.id());
+        expectCustomer(customerPayment(trackedBody(refunds.submitGuest(cookie, "A repeat changes nothing."))), paid,
+                false, "REQUESTED", null, REASON, null, null);
+        assertThat(refunds.refundRows(order.id())).as("the same request").isEqualTo(rows);
+        assertThat(refunds.version(order.id())).as("a repeat does not bump").isEqualTo(version + 1);
+        assertThat(refunds.events(order.id(), "REFUND_REQUESTED")).as("no second notice").isOne();
+
+        assertThat(api.database().update("UPDATE orders SET guest_credential_version = guest_credential_version + 1 "
+                + "WHERE id = ?::uuid", order.id())).isOne();
+        var before = refunds.written(order.id());
+        assertError(refunds.submitGuest(cookie, REASON), 401, "AUTHENTICATION_REQUIRED");
+        assertThat(refunds.written(order.id())).as("replaced password: nothing written").isEqualTo(before);
     }
 
     // IT-35-01c: nothing refundable (AC1)
     @Test
+    @Tag("contract")
     void nothingRefundableIsStaleAndWritesNothing() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -173,34 +210,23 @@ class RefundRequestIT {
         refunds.pendingRequest(k, moderator, d1);                                             // positive control
     }
 
-    // IT-35-01d: staff reads
+    // IT-35-01e, IT-35-03b, IT-35-05: approve all; no collected money moves; nothing of the staff reaches the customer
     @Test
-    void moderatorsAndAdminsReadTheSameRefundSection() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var k = notifications.customer(false).actor();
-        for (var pending : List.of(refunds.pendingRequest(k, moderator, d1), refunds.pendingRequest(null, moderator, d1))) {
-            var before = refunds.written(pending.id());
-            var byModerator = refunds.staffDetail(moderator, pending.id());
-            var byAdmin = refunds.staffDetail(admin, pending.id());
-            String paid = money(pending.paid());
-            assertThat(figures(byModerator)).containsExactly("0.00", paid, "0.00", "0.01", false);
-            assertThat(RefundTestApi.refunds(byModerator)).singleElement()
-                    .satisfies(entry -> assertThat(entry).containsEntry("customerReason", REASON));
-            assertThat(byAdmin).as("neither placed the Order").isEqualTo(byModerator);
-            assertThat(refunds.written(pending.id())).as("reads change nothing").isEqualTo(before);
-        }
-    }
-
-    // IT-35-01e: approve all
-    @Test
+    @Tag("contract")
+    @Tag("regression")
+    @Tag("security")
     void approvingTheWholeAmountIsRecordedAndMovesNoMoney() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
-        var pending = refunds.pendingRequest(k, moderator, d1);
-        String id = pending.id();
-        String paid = money(pending.paid());
+        String id = refunds.collected(k, moderator, d1).id();
+        String paid = money(collections.payable(id));
+        var total = collections.collectionTotal();
         var money = refunds.collectedMoney(id);
+        long submitted = refunds.version(id);
+        accountBody(refunds.submit(k, id, REASON));
+        assertThat(refunds.collectedMoney(id)).as("after submit").isEqualTo(money);
         long version = refunds.version(id);
+        assertThat(version).isEqualTo(submitted + 1);
 
         var shown = refunds.staffDetail(refunds.approve(moderator, id, version, paid, DECISION));
         assertThat(shown).containsEntry("version", (int) version + 1);
@@ -214,11 +240,18 @@ class RefundRequestIT {
         assertThat(refunds.version(id)).isEqualTo(version + 1);
         assertThat(refunds.findRefund(moderator, id)).as("leaves the Refunds tab").isNull();
         assertThat(refunds.collectedMoney(id)).as("R1: approval is not a Refund").isEqualTo(money);
-        expectCustomer(customerPayment(refunds.account(k, id)), paid, false, APPROVED, paid, REASON, null, null);
+        assertThat(collections.collectionTotal()).as("no collection inserted or changed").isEqualTo(total);
+
+        var response = checkout.detail(k, id);
+        var payment = customerPayment(accountBody(response));
+        expectCustomer(payment, paid, false, APPROVED, paid, REASON, null, null);
+        assertThat(DispatchTestApi.keys(payment)).doesNotContainAnyElementsOf(STAFF_KEYS);
+        assertOmits(response, List.of(moderator.username(), "COLLECTION_EXCESS", "CUSTOMER"));
     }
 
     // IT-35-01f: approve part; bounds; the outstanding identity; a submit while approved returns it
     @Test
+    @Tag("contract")
     @Tag("regression")
     void partialApprovalsKeepToTheBoundsAndTheOutstandingIdentity() throws Exception {
         var d1 = dispatch.deliveryPerson();
@@ -251,28 +284,51 @@ class RefundRequestIT {
         assertThat(refunds.version(a2.id())).isEqualTo(version);
     }
 
-    // IT-35-01g: reject, ask again
+    // IT-35-01g, IT-35-03b, IT-35-05: reject, ask again; no money moves; no staff name and no guest secret
     @Test
+    @Tag("contract")
+    @Tag("regression")
+    @Tag("security")
     void aRejectedGuestMayAskAgain() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var pending = refunds.pendingRequest(null, moderator, d1);
+        String id = pending.id();
         String paid = money(pending.paid());
-        refunds.rejected(admin, pending.id(), REJECTION);
-        expectCustomer(customerPayment(refunds.tracked(pending.cookie())), paid, true, REJECTED, null, REASON,
-                REJECTION, null);
-        var first = refunds.refundRows(pending.id()).getFirst();
+        var total = collections.collectionTotal();
+        var money = refunds.collectedMoney(id);
+        long version = refunds.version(id);
+        refunds.rejected(admin, id, REJECTION);
+        assertThat(refunds.collectedMoney(id)).as("after reject").isEqualTo(money);
+        assertThat(refunds.version(id)).isEqualTo(version + 1);
+        assertThat(collections.collectionTotal()).as("no collection inserted or changed").isEqualTo(total);
+
+        String binding = api.database().single("SELECT guest_binding_hash FROM orders WHERE id = ?::uuid",
+                String.class, id);
+        String verifier = api.database().single("SELECT guest_password_verifier FROM orders WHERE id = ?::uuid",
+                String.class, id);
+        var secrets = List.of(binding, verifier, pending.order().guestPassword());
+        var response = checkout.trackedOrder(pending.cookie());
+        var payment = customerPayment(trackedBody(response));
+        expectCustomer(payment, paid, true, REJECTED, null, REASON, REJECTION, null);
+        assertThat(DispatchTestApi.keys(payment)).doesNotContainAnyElementsOf(STAFF_KEYS);
+        assertOmits(response, List.of(admin.username()));
+        assertOmits(response, secrets);
+        assertOmits(checkout.staffDetail(moderator, id), secrets);
+        var first = refunds.refundRows(id).getFirst();
 
         expectCustomer(customerPayment(trackedBody(refunds.submitGuest(pending.cookie(), "Still damaged."))), paid,
                 false, "REQUESTED", null, "Still damaged.", null, null);
-        var rows = refunds.refundRows(pending.id());
+        var rows = refunds.refundRows(id);
         assertThat(rows).hasSize(2);
         assertThat(rows.getFirst()).as("the first request unchanged").isEqualTo(first);
         assertThat(rows.getLast().state()).isEqualTo(PENDING);
-        assertThat(refunds.events(pending.id(), "REFUND_REQUESTED")).isEqualTo(2);
+        assertThat(refunds.events(id, "REFUND_REQUESTED")).isEqualTo(2);
     }
 
-    // IT-35-01h: reason rules, strip() first
+    // IT-35-01h, IT-35-05: reason rules, strip() first; one wrong body of each kind; markup stays literal
     @Test
+    @Tag("contract")
+    @Tag("security")
     void reasonsAreCheckedAfterStripping() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -285,6 +341,12 @@ class RefundRequestIT {
         // A lone surrogate survives only as a JSON escape; a Java string would reach the server as "a?b".
         assertError(refunds.raw(k, accountPath(id), JSON, "{\"reason\":\"a\\uD800b\"}"), 400, "INVALID_REQUEST");
         assertError(refunds.raw(k, accountPath(id), JSON, ""), 400, "INVALID_REQUEST");
+        // One additional field and one body that is no object; the other shapes are in OrderHistoryRequestsTest.
+        for (var refused : List.of(refunds.submit(k, id, with(submitBody(REASON), "amount", "1.00")),
+                refunds.raw(k, accountPath(id), JSON, "\"" + REASON + "\""))) {
+            assertError(refused, 400, "INVALID_REQUEST");
+            assertOmits(refused, List.of(REASON));
+        }
         assertThat(refunds.written(id)).as("nothing written").isEqualTo(before);
 
         accountBody(refunds.submit(k, id, "First line\nsecond line"));
@@ -296,52 +358,67 @@ class RefundRequestIT {
 
         long version = refunds.version(other);
         var reviewBefore = refunds.written(other);
-        var body = rejectBody(version, REJECTION);
-        for (var bad : List.of(without(body, "reason"), with(body, "reason", "   "),
-                with(body, "reason", "x".repeat(501)))) {
-            assertError(refunds.review(moderator, other, bad), 400, "INVALID_REQUEST");
+        var approve = approveBody(version, "1.00", DECISION);
+        var reject = rejectBody(version, REJECTION);
+        // Each rule of the reason and one wrong body of each kind; the other shapes are in StaffOrderRequestsTest.
+        var refusals = new ArrayList<HttpResponse<String>>();
+        for (var bad : List.of(without(reject, "reason"), with(reject, "reason", "   "),
+                with(reject, "reason", "x".repeat(501)), with(approve, "reason", "a\u0007b"), without(approve, "version"),
+                with(approve, "outcome", "CANCEL"), with(approve, "amount", 1), with(reject, "amount", "1.00"),
+                without(approve, "amount"))) {
+            refusals.add(refunds.review(moderator, other, bad));
+        }
+        refusals.add(refunds.raw(moderator, reviewPath(other), JSON, "{\"version\":" + version
+                + ",\"outcome\":\"APPROVE\",\"amount\":\"1.00\",\"reason\":\"a\\uD800b\"}"));
+        for (var refused : refusals) {
+            assertError(refused, 400, "INVALID_REQUEST");
+            assertOmits(refused, List.of(DECISION, REJECTION));
         }
         assertThat(refunds.written(other)).isEqualTo(reviewBefore);
         refunds.staffDetail(refunds.reject(moderator, other, version, "d".repeat(500)));
+
+        // Markup of a customer and of a staff member is stored and shown as typed.
+        String markup = refunds.collected(k, moderator, d1).id();
+        accountBody(refunds.submit(k, markup, MARKUP));
+        assertThat(refunds.refundRows(markup).getFirst().customerReason()).as("stored literally").isEqualTo(MARKUP);
+        assertThat(RefundTestApi.refunds(refunds.staffDetail(moderator, markup)).getFirst())
+                .containsEntry("customerReason", MARKUP);
+        assertThat(object(customerPayment(refunds.account(k, markup)).get("refund"))).containsEntry("reason", MARKUP);
+        var shown = refunds.rejected(moderator, markup, MARKUP);
+        assertThat(RefundTestApi.refunds(shown).getFirst()).containsEntry("decisionReason", MARKUP);
+        assertThat(refunds.refundRows(markup).getFirst().decisionReason()).isEqualTo(MARKUP);
     }
 
-    // IT-35-01i: no time limit
+    // IT-35-01i, m: neither a 400-day-old collection (no time limit) nor a pending account closure (C27) blocks
     @Test
-    void aCollectionFourHundredDaysOldIsStillRefundable() throws Exception {
+    @Tag("contract")
+    void aCustomerWithAPendingClosureMayStillAsk() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
-        String id = refunds.collected(k, moderator, d1).id();
+        String old = refunds.collected(k, moderator, d1).id();
         assertThat(api.database().update("UPDATE order_status_changes SET occurred_at = occurred_at - interval "
-                + "'400 days' WHERE order_id = ?::uuid AND to_status = 'DELIVERED'", id)).isOne();
+                + "'400 days' WHERE order_id = ?::uuid AND to_status = 'DELIVERED'", old)).isOne();
         assertThat(api.database().update("UPDATE cod_collections SET collected_at = collected_at - interval '400 days', "
-                + "recorded_at = recorded_at - interval '400 days' WHERE order_id = ?::uuid", id)).isOne();
-        accountBody(refunds.submit(k, id, REASON));
-    }
+                + "recorded_at = recorded_at - interval '400 days' WHERE order_id = ?::uuid", old)).isOne();
+        var aged = refunds.submit(k, old, REASON);
+        assertThat(aged.statusCode()).as("a collection 400 days old").isEqualTo(200);
+        accountBody(aged);
 
-    // IT-35-01j: own Order, any role submits; another staff member decides
-    @Test
-    void anyRoleSubmitsOnItsOwnOrderAndAnotherStaffMemberDecides() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var placedByModerator = collections.deliveredOrder(PLAIN, moderator, admin, d1);
-        refunds.record(admin, placedByModerator.id(), null, null);
-        accountBody(refunds.submit(moderator, placedByModerator.id(), REASON));
-        refunds.approved(admin, placedByModerator.id(), money(collections.payable(placedByModerator.id())));
-
-        var second = collections.deliveredOrder(PLAIN, moderator, admin, d1);
-        refunds.record(admin, second.id(), null, null);
-        accountBody(refunds.submit(moderator, second.id(), REASON));
-        refunds.rejected(admin, second.id(), REJECTION);
-
-        for (var owner : List.of(api.actor("DELIVERY_PERSON"), api.actor("ADMIN"))) {
-            var order = collections.deliveredOrder(PLAIN, owner, moderator, d1);
-            refunds.record(moderator, order.id(), null, null);
-            expectCustomer(customerPayment(accountBody(refunds.submit(owner, order.id(), REASON))),
-                    money(collections.payable(order.id())), false, "REQUESTED", null, REASON, null, null);
+        String closing = refunds.collected(k, moderator, d1).id();
+        dispatch.accountState(k.userId(), "CLOSURE_REQUESTED");
+        try {
+            var response = refunds.submit(k, closing, REASON);
+            assertThat(response.statusCode()).as("an account with a pending closure").isEqualTo(200);
+            accountBody(response);
+        } finally {
+            dispatch.accountState(k.userId(), "ACTIVE");
         }
     }
 
-    // IT-35-01k: check order (A4)
+    // IT-35-01k, IT-35-05: check order (A4)
     @Test
+    @Tag("contract")
+    @Tag("security")
     void theChecksRunInContractOrder() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -358,6 +435,17 @@ class RefundRequestIT {
         assertError(refunds.submit(l, id, submitBody("")), 400, "INVALID_REQUEST");
         assertError(refunds.submitGuest(null, submitBody("")), 401, "AUTHENTICATION_REQUIRED");
         assertThat(refunds.written(id)).isEqualTo(before);
+
+        // Another owner, an unknown id and a guest Order: one 404 body apart from the request id.
+        var guest = refunds.collected(null, moderator, d1);
+        var guestBefore = refunds.written(guest.id());
+        var notFound = List.of(refunds.submit(l, id, REASON), refunds.submit(k, UUID.randomUUID(), REASON),
+                refunds.submit(k, guest.id(), REASON));
+        for (var response : notFound) assertError(response, 404, "NOT_FOUND");
+        assertThat(notFound.stream().map(RefundRequestIT::withoutRequestId).distinct()).as("one 404 body").hasSize(1);
+        assertError(refunds.reject(moderator, UUID.randomUUID(), 1, REJECTION), 404, "NOT_FOUND");
+        assertError(refunds.reject(moderator, "not-a-uuid", 1, REJECTION), 404, "NOT_FOUND");
+        assertThat(List.of(refunds.written(id), refunds.written(guest.id()))).isEqualTo(List.of(before, guestBefore));
 
         // An open request beats C = 0 [Q5, Q17].
         var a6 = refunds.pendingRequest(k, moderator, d1);
@@ -379,6 +467,7 @@ class RefundRequestIT {
 
     // IT-35-01l: the Refunds tab (C23)
     @Test
+    @Tag("contract")
     void theRefundsTabListsPendingRequestsOldestRequestFirst() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -399,30 +488,16 @@ class RefundRequestIT {
                 .as("the older request first, though its Order is newer").isTrue();
         assertThat(refunds.findRefund(moderator, a8.id())).as("approved: not pending").isNull();
         assertThat(refunds.findRefund(moderator, a9.id())).as("rejected: not pending").isNull();
+        StaffOrderIT.queue(refunds.tab(moderator, 0));
         StaffOrderIT.queue(refunds.tab(admin, 0));
 
-        for (String query : List.of("?refund=PENDING&status=DELIVERED", "?refund=PENDING&review=PENDING",
-                "?refund=PENDING&collection=DUE", "?refund=PENDING&messages=FAILED", "?refund=COMPLETED", "?refund=")) {
-            assertError(checkout.staffQueue(moderator, query), 400, "INVALID_REQUEST");
-        }
-    }
-
-    // IT-35-01m: a pending account closure (C27)
-    @Test
-    void aCustomerWithAPendingClosureMayStillAsk() throws Exception {
-        var d1 = dispatch.deliveryPerson();
-        var k = notifications.customer(false).actor();
-        String id = refunds.collected(k, moderator, d1).id();
-        dispatch.accountState(k.userId(), "CLOSURE_REQUESTED");
-        try {
-            accountBody(refunds.submit(k, id, REASON));
-        } finally {
-            dispatch.accountState(k.userId(), "ACTIVE");
-        }
+        // One bad value over HTTP; the other refused queries are in StaffOrderRequestsTest.
+        assertError(checkout.staffQueue(moderator, "?refund=COMPLETED"), 400, "INVALID_REQUEST");
     }
 
     // IT-35-01n: no pending request (C13)
     @Test
+    @Tag("contract")
     void aReviewWithoutAPendingRequestIsStale() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -440,10 +515,27 @@ class RefundRequestIT {
         assertError(refunds.reject(admin, pending.id(), fresh, REJECTION), 409, "STALE_UPDATE");
         assertError(refunds.approve(admin, pending.id(), fresh, "1.00", DECISION), 409, "STALE_UPDATE");
         assertThat(refunds.written(pending.id())).isEqualTo(decided);
+
+        // A rejected and a withdrawn request cannot be decided again either.
+        var rejected = refunds.pendingRequest(k, moderator, d1);
+        refunds.rejected(moderator, rejected.id(), REJECTION);
+        var withdrawn = collections.deliveredOrder(PLAIN, k, moderator, d1);
+        refunds.record(moderator, withdrawn.id(), collections.payable(withdrawn.id()).add(new BigDecimal("4.00")), NOTE);
+        refunds.voided(moderator, withdrawn.id());
+        assertThat(refunds.refundRows(withdrawn.id()).getFirst().state()).isEqualTo(RefundTestApi.WITHDRAWN);
+        for (String over : List.of(rejected.id(), withdrawn.id())) {
+            long current = refunds.version(over);
+            var closed = refunds.written(over);
+            assertError(refunds.approve(admin, over, current, "1.00", DECISION), 409, "STALE_UPDATE");
+            assertError(refunds.reject(admin, over, current, REJECTION), 409, "STALE_UPDATE");
+            assertThat(refunds.written(over)).as("nothing written").isEqualTo(closed);
+        }
     }
 
-    // IT-35-01o: no self-review (C32, Q13(b))
+    // IT-35-01j, o, IT-35-05: Staff submit on their own Order and never decide it (C32, Q13(b))
     @Test
+    @Tag("contract")
+    @Tag("security")
     void staffNeverDecideRefundsOnTheirOwnOrder() throws Exception {
         var d1 = dispatch.deliveryPerson();
         var k = notifications.customer(false).actor();
@@ -483,6 +575,7 @@ class RefundRequestIT {
                     var refused = refunds.review(self, id, body);
                     assertError(refused, 403, "ACCESS_DENIED");
                     assertThat(withoutRequestId(refused)).as("the wrong-role body").isEqualTo(withoutRequestId(wrongRole));
+                    assertOmits(refused, List.of(id, self.username(), o1.tracking(), o2.tracking()));
                 }
                 assertThat(refunds.written(id)).as("nothing written").isEqualTo(before);
                 assertThat(refunds.collectedMoney(id)).isEqualTo(money);
@@ -500,6 +593,14 @@ class RefundRequestIT {
             var control = refunds.pendingRequest(k, other, d1);
             refunds.approved(self, control.id(), "0.01");                    // the rule is per Order, not per role
         }
+    }
+
+    /** Admin reads the same detail as the Moderator did (neither placed the Order), and reads change nothing. */
+    private void assertBothStaffReadTheSame(String orderId, Map<String, Object> shown) throws Exception {
+        var before = refunds.written(orderId);
+        assertThat(refunds.staffDetail(moderator, orderId)).as("staff read: Moderator").isEqualTo(shown);
+        assertThat(refunds.staffDetail(admin, orderId)).as("staff read: Admin").isEqualTo(shown);
+        assertThat(refunds.written(orderId)).as("reads change nothing").isEqualTo(before);
     }
 
     private static Map<String, Object> withoutRequestId(HttpResponse<String> response) {
