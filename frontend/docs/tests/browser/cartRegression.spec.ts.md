@@ -2,7 +2,7 @@
 
 Source: [`../../../tests/browser/cartRegression.spec.ts`](../../../tests/browser/cartRegression.spec.ts)
 
-Ticket 23 T6 browser regressions; the backend halves, S-1, S-2, C-1, Rec-1 and Rec-2 are in `PublicCartRegressionIT`.
+Ticket 23 T6 browser regressions; the backend halves are in `PublicCartQuoteIT` (S-1), `AccountCartRegressionIT` (S-2, Rec-2) and `ConcurrentCartQuoteIT` (C-1). A quote stores nothing, so there is no backend restart case (Rec-1).
 
 - **R-1**: a `Box of 50 strips` at quantity 2 is priced `৳2,300.00`, shown as 2 with its Sale Unit text unchanged.
 - **R-2**: adding, editing, removing and repeated API quotes change no table (session tables excluded).
