@@ -8,7 +8,7 @@ Checks the frontend's storefront, search, cart quote, catalog import, catalog ex
 
 ## Cases covered
 
-- `ticket 17`: the storefront client projects the category list (exact `id` and `name` keys), reads an unknown or malformed Product and an unknown category as `null`, and reads the catalog version key.
+- `ticket 17`: the storefront client projects the category list (exact `id` and `name` keys), reads an unknown or malformed Product and an unknown category as `null`, and reads the catalog version key. On an empty catalog the key check has no Category to look at; the browser case E2E-20-10 reads real ones.
 - `ticket 18`: the discounted Products read is a list of offers, each with a public id and a discount. Nothing here seeds a Discount, so it normally proves only the route and the empty list; real cards are proven by the browser case E2E-18-05.
 - `ticket 19`: every price bucket and sort, and page 9 of an unknown category, are a valid empty page.
 - `tickets 19 and 23`: a one-letter search and a quote with quantity 0 are `400 INVALID_REQUEST` without the input.

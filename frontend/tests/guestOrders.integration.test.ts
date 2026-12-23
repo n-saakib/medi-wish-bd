@@ -9,8 +9,8 @@ import { regenerateGuestPassword, type RegenerationOutcome } from '../src/lib/st
 import { loadGuestPasswordEmailSetting, saveGuestPasswordEmailSetting } from '../src/lib/storeSettings';
 import { testSchemaVariable } from './browser/testApi';
 import {
-  apiBase, freshUser, guestOrderId, guestSession, placeGuestOrderFor, refusal, seedProduct, signedIn, staffOrder,
-  syntheticAddress,
+  apiBase, expectEnvelope, freshUser, guestOrderId, guestSession, placeGuestOrderFor, recordingFetch, refusal, seedProduct,
+  signedIn, staffOrder, syntheticAddress,
 } from './integrationSupport';
 
 // The guest Order clients against the packaged API: tracking, the password email, the staff search and the password
@@ -96,10 +96,12 @@ it.skipIf(!inHarness)(
     const byBoth = await searchGuestOrders(await signedIn(moderator), { mobile, trackingNumber }, 0);
     expect(byBoth.items.map((item) => item.trackingNumber === trackingNumber), 'both filters find it').toEqual([true]);
 
-    const session = await signedIn(moderator);
+    const recorder = recordingFetch();
+    const session = await signedIn(moderator, recorder);
     expect(await refusal('an invalid Tracking Number',
       () => searchGuestOrders(session, { trackingNumber: 'MW-IIII-0000' }, 0)))
       .toEqual({ status: 400, code: 'INVALID_REQUEST' });
+    expectEnvelope(recorder.last(), 400, 'INVALID_REQUEST', ['MW-IIII-0000']);
   }, 120_000);
 
 it.skipIf(!inHarness)(
@@ -138,8 +140,10 @@ it.skipIf(!inHarness)(
       .toEqual(['NOT_VERIFIED', 2, false]);
     expect(await guestAccess(), 'a not-verified check leaves the version').toEqual({ credentialVersion: 2 });
 
-    const session = await signedIn(moderator);
+    const recorder = recordingFetch();
+    const session = await signedIn(moderator, recorder);
     expect(await refusal('a stale version', () => regenerateGuestPassword(session, orderId, command(1))))
       .toEqual({ status: 409, code: 'STALE_UPDATE' });
+    expectEnvelope(recorder.last(), 409, 'STALE_UPDATE', [note]);
     expect(await guestAccess(), 'a refused command leaves the version').toEqual({ credentialVersion: 2 });
   }, 180_000);

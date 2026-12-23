@@ -79,13 +79,13 @@ it.skipIf(withoutHarness)('N-37-01 a Moderator is refused a blank reason and app
   const flagged = await seedProduct('52.00', { requireValidation: true });
   const { orderId, trackingNumber } = await placeAccountOrderFor(customer, flagged);
   const recorder = recordingFetch();
-  const session = await signedIn(moderator, recorder);
-  const found = await findListed(session, recorder, 'REVIEW', trackingNumber);
+  const found = await findListed(await signedIn(moderator, recorder), recorder, 'REVIEW', trackingNumber);
   expect([found.id, found.status, found.review]).toEqual([orderId, 'PLACED', 'PENDING']);
   const opened = await staffOrder(moderator, orderId);
   expect([opened.status, opened.review, opened.reviews.length]).toEqual(['PLACED', 'PENDING', 0]);
   const { version } = opened;
 
+  const session = await signedIn(moderator, recorder);
   expect(await refusal('the blank reason', () => rejectStaffOrder(session, orderId, version, ' \t \n ')))
     .toEqual({ status: 400, code: 'INVALID_REQUEST' });
   expectEnvelope(recorder.last(), 400, 'INVALID_REQUEST');
