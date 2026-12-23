@@ -4,38 +4,30 @@ import bd.mediwish.auth.AuthApi.User;
 import bd.mediwish.user.ProfileService;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import static bd.mediwish.testsupport.ApiAssertions.assertError;
 import static bd.mediwish.testsupport.ApiAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Ticket 11 owner-facing API contract and restart durability on its own guarded PostgreSQL schema. */
+/** Ticket 11: the owner's profile over real HTTP and PostgreSQL. A restart is in SessionRestartIT. */
 @Tag("integration")
 @Tag("security")
 @Tag("recovery")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@ExtendWith(OutputCaptureExtension.class)
+@Tag("regression")
+@ExtendWith({OutputCaptureExtension.class, AuthApi.Shared.class})
 class UserProfileIT {
-    private final AuthApi api = AuthApi.start();
+    private final AuthApi api;
 
-    @AfterAll
-    void close() throws Exception {
-        api.close();
+    UserProfileIT(AuthApi api) {
+        this.api = api;
     }
 
     @AfterEach
@@ -44,7 +36,7 @@ class UserProfileIT {
     }
 
     @Test
-    void savedFieldsAndAChangedMobileSurviveRestart() throws Exception {
+    void aSaveNormalizesTheFieldsAndMovesSignInToTheNewMobile() throws Exception {
         User user = api.registered();
         String token = api.signIn(user).accessToken();
         String name = api.track("Restart Profile Tester");
@@ -71,11 +63,9 @@ class UserProfileIT {
         assertThat(moved.statusCode()).isEqualTo(200);
         assertThat(json(moved)).containsEntry("mobile", applied).containsEntry("version", 2);
 
-        api.app().restart();
-
-        var durable = api.profileOf(token);
-        assertThat(durable.statusCode()).as("the change keeps the current session").isEqualTo(200);
-        assertThat(json(durable)).containsEntry("fullName", name).containsEntry("email", email)
+        var after = api.profileOf(token);
+        assertThat(after.statusCode()).as("the change keeps the current session").isEqualTo(200);
+        assertThat(json(after)).containsEntry("fullName", name).containsEntry("email", email)
                 .containsEntry("dateOfBirth", dob).containsEntry("mobile", applied)
                 .containsEntry("username", user.username()).containsEntry("version", 2);
         assertThat(api.login(applied, user.password()).statusCode()).isEqualTo(200);
@@ -86,11 +76,17 @@ class UserProfileIT {
     void normalizedRetriesAreNoOpsButDifferentStaleValuesAndClosingWritesAreRefused() throws Exception {
         User user = api.registered();
         String token = api.signIn(user).accessToken();
+        var second = api.signIn(user);
         String name = api.track("Normalized Profile");
         String body = api.profileEdit(user, 0, name, null);
         assertThat(json(api.putProfile(token, body))).containsEntry("version", 1);
+        // The retry sends the same email and mobile without a password, so no other session ends.
         assertThat(json(api.putProfile(token, api.profileEdit(user, 0, "  Normalized   Profile ", null))))
-                .containsEntry("version", 1);
+                .containsEntry("version", 1).containsEntry("mobile", user.mobile()).containsEntry("email", user.email());
+        assertThat(api.profile(second.accessToken()).statusCode()).as("the second session still works").isEqualTo(200);
+        assertThat(api.attemptLimits(user)).isEmpty();
+        assertThat(api.database().single("SELECT count(*) FROM security_audit_events WHERE subject_user_id = ? "
+                + "AND event_type IN ('MOBILE_CHANGED', 'EMAIL_CHANGED')", Long.class, api.userId(user))).isZero();
         assertError(api.putProfile(token, api.profileEdit(user, 0, "Different Name", null)),
                 409, "STALE_UPDATE");
         var before = json(api.profileOf(token));
@@ -104,56 +100,54 @@ class UserProfileIT {
         assertThat(json(api.profileOf(token))).isEqualTo(before);
     }
 
+    /** R1: name, email and mobile saves leave every other table, the username and other Users untouched. */
     @Test
-    void aUsersTokenReadsAndChangesOnlyThatUsersProfile() throws Exception {
-        User owner = api.registered();
-        String ownerToken = api.signIn(owner).accessToken();
-        String privateName = api.track("Owner Private Profile");
-        assertThat(api.putProfile(ownerToken, api.profileEdit(owner, 0, privateName, "1992-04-04"))
+    void aSaveChangesOnlyItsOwnersProfileAndNoOtherTable() throws Exception {
+        User user = api.registered();
+        String token = api.signIn(user).accessToken();
+        assertThat(api.postAddress(token, AuthApi.addressBody(UUID.randomUUID(), api.newAddress(), true)).statusCode())
+                .isEqualTo(201);
+        var addressBook = json(api.addresses(token));
+
+        User courier = api.registered();
+        api.removeRole(courier, "CUSTOMER");
+        api.grantRole(courier, "DELIVERY_PERSON");
+        String courierToken = api.signIn(courier).accessToken();
+        String courierName = api.track("Courier Private Profile");
+        assertThat(api.putProfile(courierToken, api.profileEdit(courier, 0, courierName, api.track("1992-04-04")))
                 .statusCode()).isEqualTo(200);
-        var before = json(api.profileOf(ownerToken));
-        User other = api.registered();
-        String otherToken = api.signIn(other).accessToken();
-        assertThat(json(api.profileOf(otherToken))).containsEntry("username", other.username())
-                .containsEntry("fullName", null);
-        assertThat(api.putProfile(otherToken, api.profileEdit(other, 0, "Another Profile", null))
-                .statusCode()).isEqualTo(200);
-        var foreign = api.send("GET", "/api/user/" + api.userId(owner) + "/profile",
-                Map.of("Authorization", "Bearer " + otherToken), null);
-        assertThat(foreign.statusCode()).isIn(401, 403, 404);
-        assertThat(foreign.body()).doesNotContain(privateName);
-        assertThat(json(api.profileOf(ownerToken))).isEqualTo(before);
+        String courierRow = userRow(courier);
+        String[] written = {"users", "user_sessions", "user_session_refresh_tokens",
+                "current_password_attempt_limits", "security_audit_events"};
+        var others = api.tableHashes(written);
+
+        String email = api.track("profile.regression." + UUID.randomUUID() + "@example.test");
+        var saved = api.putProfile(token, api.profileEdit(user, 0, "Regression Profile", "1990-05-01"));
+        assertThat(saved.statusCode()).isEqualTo(200);
+        assertThat(json(saved)).containsEntry("fullName", "Regression Profile").containsEntry("version", 1);
+        var renamed = api.putProfile(token, api.profileEdit(user, 1, "Regression Profile", email, "1990-05-01"));
+        assertThat(renamed.statusCode()).isEqualTo(200);
+        assertThat(json(renamed)).containsEntry("email", email).containsEntry("version", 2);
+        String mobile = api.newUser().mobile();
+        var moved = api.putProfileWithPassword(token, 2, "Regression Profile", email, mobile, "1990-05-01",
+                user.password());
+        assertThat(moved.statusCode()).isEqualTo(200);
+        assertThat(json(moved)).containsEntry("mobile", mobile).containsEntry("version", 3);
+
+        assertThat(api.tableHashes(written)).isEqualTo(others);
+        assertThat(json(api.profileOf(token))).containsEntry("username", user.username());
+        assertThat(json(api.addresses(token))).isEqualTo(addressBook);
+        assertThat(userRow(courier)).as("the other User's row").isEqualTo(courierRow);
+        var read = api.profileOf(courierToken);
+        assertThat(read.statusCode()).isEqualTo(200);
+        assertThat(json(read)).containsEntry("username", courier.username()).containsEntry("fullName", courierName);
+        assertThat(api.putProfile(courierToken, api.profileEdit(courier, 1, courierName, null)).statusCode())
+                .isEqualTo(200);
     }
 
-    @Test
-    void onlyTheAcceptedOwnerRoutesAreMappedAndNoneIsAMobileChangeRoute() throws Exception {
-        String token = api.signIn(api.registered()).accessToken();
-        assertThat(api.profileOf(token).statusCode()).isEqualTo(200);
-        var mappings = api.app().bean(org.springframework.web.servlet.handler.HandlerMappingIntrospector.class)
-                .getHandlerMappings().stream().filter(RequestMappingHandlerMapping.class::isInstance)
-                .map(RequestMappingHandlerMapping.class::cast)
-                .flatMap(mapping -> mapping.getHandlerMethods().keySet().stream()).collect(Collectors.toSet());
-        Set<String> profileMappings = mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream()
-                        .filter(path -> path.startsWith("/api/user/me"))
-                        .flatMap(path -> mapping.getMethodsCondition().getMethods().stream()
-                                .map(method -> method.name() + " " + path)))
-                .collect(Collectors.toSet());
-        assertThat(profileMappings).containsExactlyInAnyOrder("GET /api/user/me", "GET /api/user/me/profile",
-                "PUT /api/user/me/profile",
-                "GET /api/user/me/addresses", "POST /api/user/me/addresses",
-                "PUT /api/user/me/addresses/{id}", "DELETE /api/user/me/addresses/{id}",
-                "GET /api/user/me/cart", "PUT /api/user/me/cart/lines/{productId}",
-                "DELETE /api/user/me/cart/lines/{productId}", "POST /api/user/me/cart/merges",
-                "PUT /api/user/me/cart/seen-prices", "POST /api/user/me/orders",
-                "GET /api/user/me/orders", "GET /api/user/me/orders/{orderId}",
-                // Ticket 38: the owner's cancel.
-                "POST /api/user/me/orders/{orderId}/cancel",
-                // Ticket 35: the Customer's own refund request on an Order.
-                "POST /api/user/me/orders/{orderId}/refund-request",
-                // Ticket 46: the Customer's own Account Closure request and progress.
-                "GET /api/user/me/closure", "POST /api/user/me/closure");
-        assertThat(mappings.stream().flatMap(mapping -> mapping.getPatternValues().stream())
-                .filter(path -> path.contains("mobile")).toList()).isEmpty();
+    /** A digest of the whole row, so assertion diagnostics contain no personal data. */
+    private String userRow(User user) throws Exception {
+        return api.database().single("SELECT md5(u::text) FROM users u WHERE u.id = ?", String.class, api.userId(user));
     }
 
     @Test
@@ -175,7 +169,6 @@ class UserProfileIT {
                             null));
             long saveQueries = statistics.getPrepareStatementCount();
             assertThat(saveQueries).as("save lock, roles and update").isBetween(2L, 6L);
-            System.out.println("Ticket 11 service query counts: GET=" + readQueries + ", PUT=" + saveQueries);
         } finally {
             statistics.setStatisticsEnabled(false);
         }

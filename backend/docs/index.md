@@ -146,8 +146,6 @@ Shared-contract correction verification on 2026-10-08, revision b357d50 plus Tic
 | [UserProfileIT.java.md](src/test/java/bd/mediwish/auth/UserProfileIT.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
 | [ProfileBodyLimitTest.java.md](src/test/java/bd/mediwish/web/ProfileBodyLimitTest.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
 | [ProfileControllerTest.java.md](src/test/java/bd/mediwish/web/ProfileControllerTest.java.md) | Ticket 11 owner profile contract; email and mobile changes apply immediately after current-password confirmation |
-| [UserProfileRegressionIT.java.md](src/test/java/bd/mediwish/auth/UserProfileRegressionIT.java.md) | Ticket 11 all-table fingerprints and immutable username across profile save, mobile stage/cancel and activation |
-| [UserProfilePermissionIT.java.md](src/test/java/bd/mediwish/auth/UserProfilePermissionIT.java.md) | Ticket 11 real HTTP permission matrix: missing/malformed/revoked tokens, all four sole roles, ownership and denial persistence |
 ## Ticket 08 staff roles
 
 | Source | Documentation |
@@ -303,8 +301,6 @@ Ticket 12 saved delivery addresses:
 | `CurrentPasswordAttemptLimitTest.java` | [CurrentPasswordAttemptLimitTest](src/test/java/bd/mediwish/auth/CurrentPasswordAttemptLimitTest.java.md) |
 | `ContactChangeSecurityTest.java` | [ContactChangeSecurityTest](src/test/java/bd/mediwish/auth/ContactChangeSecurityTest.java.md) |
 | `ContactChangeIT.java` | [ContactChangeIT](src/test/java/bd/mediwish/auth/ContactChangeIT.java.md) |
-| `ContactChangeRegressionIT.java` | [ContactChangeRegressionIT](src/test/java/bd/mediwish/auth/ContactChangeRegressionIT.java.md) |
-| `ConcurrentContactChangeIT.java` | [ConcurrentContactChangeIT](src/test/java/bd/mediwish/auth/ConcurrentContactChangeIT.java.md) |
 | `PasswordPolicyTest.java` | [PasswordPolicyTest](src/test/java/bd/mediwish/user/PasswordPolicyTest.java.md) |
 
 ## Ticket 17 public catalog reads and acceptance tests
@@ -385,7 +381,6 @@ Changed for Ticket 19 (sections appended to the existing mirrors): [ProductRepos
 - [AdminProfileService.java](src/main/java/bd/mediwish/admin/AdminProfileService.java.md)
 - [AdminProfileRulesTest.java](src/test/java/bd/mediwish/admin/AdminProfileRulesTest.java.md)
 - [AdminProfileServiceTest.java](src/test/java/bd/mediwish/admin/AdminProfileServiceTest.java.md)
-- [AdminProfileReadIT.java](src/test/java/bd/mediwish/auth/AdminProfileReadIT.java.md)
 
 ## Ticket 13 HTTP boundary
 
@@ -401,20 +396,10 @@ The existing SecurityConfiguration mirror records the explicit matchers and post
 
 | Boundary | Documentation |
 | --- | --- |
-| Real route mappings, filters, projections and failed commit | [`AdminProfileIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileIT.java.md) |
-| Actor and guessed-identifier denials | [`AdminProfilePermissionIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfilePermissionIT.java.md) |
-| Exact access metadata | [`AdminProfileAuditIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileAuditIT.java.md) |
-| UTF8 round-trip | [`AdminProfileUnicodeIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileUnicodeIT.java.md) |
-| Actual SQL data/writes allow-list | [`AdminProfileSchemaGuardIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileSchemaGuardIT.java.md) |
+| Route mappings, filters, projections, denials, access audit, account states, SQL allow-list, statement counts and failed commit | [`AdminProfileIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileIT.java.md) |
 | Fresh/upgrade schema, constraints and retained audit identity | [`AdminProfileMigrationIT.java.md`](src/test/java/bd/mediwish/admin/AdminProfileMigrationIT.java.md) |
 
 The existing AuthApi mirror documents the three body-only profile-search/detail helpers. SQL and fixture assertions run against an isolated PostgreSQL schema; final cumulative verification remains separate.
-
-| Ticket 13 resource boundary | Documentation |
-| --- | --- |
-| Constant request-wide query counts and bounded payloads | [`AdminProfilePerformanceIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfilePerformanceIT.java.md) |
-| Revocation, deletion, hostile requests and state tripwire | [`AdminProfileRegressionIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileRegressionIT.java.md) |
-| Concurrent read audits, owner-edit consistency and restart | [`AdminProfileRecoveryIT.java.md`](src/test/java/bd/mediwish/auth/AdminProfileRecoveryIT.java.md) |
 
 Ticket 13 original acceptance at 505299c plus the pre-review working snapshot (2026-10-25/26): default 1,230 units passed and 477 integration entries ran (476 passed, one expected compatibility-only skip); full compatibility 1,230 units and all 477 integrations passed with no skips. Focused profile 43, role-management 33 and owner-profile/address 63 cases passed, including UTF8. Both independent review axes found zero actionable issues. All task-owned roles/schemas and processes were released; no commit/merge.
 
@@ -653,7 +638,7 @@ One durable COD Order per placement from guest or account checkout (implementati
 | IT-7, IT-8, IT-9 | [`CheckoutAddressIT.java.md`](src/test/java/bd/mediwish/catalog/CheckoutAddressIT.java.md), [`CheckoutSecurityIT.java.md`](src/test/java/bd/mediwish/catalog/CheckoutSecurityIT.java.md), [`OrderMigrationIT.java.md`](src/test/java/bd/mediwish/order/OrderMigrationIT.java.md) |
 | R-1, P-1 | [`CheckoutRegressionIT.java.md`](src/test/java/bd/mediwish/catalog/CheckoutRegressionIT.java.md), [`CheckoutPerformanceIT.java.md`](src/test/java/bd/mediwish/catalog/CheckoutPerformanceIT.java.md) |
 
-Changed for Ticket 25 (sections appended to the existing mirrors): [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (three matchers, CSRF on guest commands, 16 KiB limit, four roles), [ApiError](src/main/java/bd/mediwish/web/ApiError.java.md) and [ApiExceptionHandler](src/main/java/bd/mediwish/web/ApiExceptionHandler.java.md) (`CHECKOUT_CHANGED`, `PLACEMENT_CONFLICT` with `trackingNumber`, binding `ACCESS_DENIED`), [messages.properties](src/main/resources/messages.properties.md), [application.yaml](src/main/resources/application.yaml.md) and [.env.example](.env.example.md) (`APP_CHECKOUT_DELIVERY_FEE`, no default), [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md) (`025-orders`), [CartLineRepository](src/main/java/bd/mediwish/cart/CartLineRepository.java.md) (`deleteByUserId`), [TestDatabase](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (fee `17.25`), [TestApplication](src/test/java/bd/mediwish/testsupport/TestApplication.java.md) (`restart(Map)`), [ConfigurationIT](src/test/java/bd/mediwish/health/ConfigurationIT.java.md), [AdminProfileSchemaGuardIT](src/test/java/bd/mediwish/auth/AdminProfileSchemaGuardIT.java.md), [UserProfileIT](src/test/java/bd/mediwish/auth/UserProfileIT.java.md), [AddressBookIT](src/test/java/bd/mediwish/auth/AddressBookIT.java.md) and [AccountCartRegressionIT](src/test/java/bd/mediwish/catalog/AccountCartRegressionIT.java.md). No new log statement.
+Changed for Ticket 25 (sections appended to the existing mirrors): [SecurityConfiguration](src/main/java/bd/mediwish/web/SecurityConfiguration.java.md) (three matchers, CSRF on guest commands, 16 KiB limit, four roles), [ApiError](src/main/java/bd/mediwish/web/ApiError.java.md) and [ApiExceptionHandler](src/main/java/bd/mediwish/web/ApiExceptionHandler.java.md) (`CHECKOUT_CHANGED`, `PLACEMENT_CONFLICT` with `trackingNumber`, binding `ACCESS_DENIED`), [messages.properties](src/main/resources/messages.properties.md), [application.yaml](src/main/resources/application.yaml.md) and [.env.example](.env.example.md) (`APP_CHECKOUT_DELIVERY_FEE`, no default), [db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml.md) (`025-orders`), [CartLineRepository](src/main/java/bd/mediwish/cart/CartLineRepository.java.md) (`deleteByUserId`), [TestDatabase](src/test/java/bd/mediwish/testsupport/TestDatabase.java.md) (fee `17.25`), [TestApplication](src/test/java/bd/mediwish/testsupport/TestApplication.java.md) (`restart(Map)`), [ConfigurationIT](src/test/java/bd/mediwish/health/ConfigurationIT.java.md), [AdminProfileIT](src/test/java/bd/mediwish/auth/AdminProfileIT.java.md), [UserProfileIT](src/test/java/bd/mediwish/auth/UserProfileIT.java.md), [AddressBookIT](src/test/java/bd/mediwish/auth/AddressBookIT.java.md) and [AccountCartRegressionIT](src/test/java/bd/mediwish/catalog/AccountCartRegressionIT.java.md). No new log statement.
 
 Verification on 2026-12-06, working changes over `2859583`, cluster 55433 with a disposable non-superuser role per run (offline Maven from `backend/`):
 

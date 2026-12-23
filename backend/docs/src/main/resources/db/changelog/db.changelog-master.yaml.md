@@ -67,7 +67,7 @@ Changeset 017-saved-addresses adds owner-scoped saved addresses and owner/time-o
 
 Appends admin_profile_access_events for successful Admin profile views/searches. It records only UUID identities, time, kind/data-group/filter-kind enums, result count and request correlation; no contact or search text. Nullable actor/subject foreign keys use ON DELETE SET NULL and each has a supporting time index. Checks bound view/search row shapes and count 0–50.
 
-The existing migration history is unchanged. The schema is additive and forward-only: a prior jar remains compatible; fixes use another changeset rather than deleting audit evidence. AdminProfileReadIT proves startup/Hibernate mapping and committed rows; T5 AdminProfileMigrationIT owns complete fresh/upgrade/constraint/FK proofs.
+The existing migration history is unchanged. The schema is additive and forward-only: a prior jar remains compatible; fixes use another changeset rather than deleting audit evidence. AdminProfileIT proves startup/Hibernate mapping and committed rows; T5 AdminProfileMigrationIT owns complete fresh/upgrade/constraint/FK proofs.
 
 ## Ticket 19 search extension (021)
 
